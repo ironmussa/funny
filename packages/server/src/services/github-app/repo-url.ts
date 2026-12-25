@@ -4,6 +4,12 @@
  * @domain layer: domain
  */
 
+/** A file of `repo` on `branch`, as a page. */
+export function githubFileUrl(repo: string, branch: string, path: string): string {
+  const encoded = [...branch.split('/'), ...path.split('/')].map(encodeURIComponent).join('/');
+  return `https://github.com/${repo}/blob/${encoded}`;
+}
+
 /** `owner/name` of a GitHub https or ssh URL, or null for anything else. */
 export function githubRepoOf(url: string | null | undefined): string | null {
   if (!url) return null;

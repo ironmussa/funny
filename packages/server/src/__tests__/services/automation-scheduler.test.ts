@@ -792,12 +792,8 @@ describe('automation scheduler', () => {
       const [run] = runs();
       expect(run).toMatchObject({ status: 'failed', triageStatus: 'pending' });
       expect(run.summary).toContain('No online runner found');
-      const placeholder = t.db
-        .select()
-        .from(schema.threads)
-        .where(eq(schema.threads.id, run.threadId))
-        .get();
-      expect(placeholder).toMatchObject({ userId: 'alice', archived: 1, status: 'failed' });
+      expect(run.threadId).toBeNull();
+      expect(t.db.select().from(schema.threads).all()).toEqual([]);
     });
 
     test('runs stuck in running for over a day are failed on start', async () => {

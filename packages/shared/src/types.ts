@@ -335,6 +335,7 @@ export type {
   RunTriageStatus,
   Automation,
   AutomationRun,
+  AutomationRunIssue,
   CreateAutomationRequest,
   UpdateAutomationRequest,
   InboxItem,

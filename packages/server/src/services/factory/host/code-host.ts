@@ -38,6 +38,26 @@ export interface BranchCommit {
   committedAt: string;
 }
 
+/** An entry of a folder of the repository, at one commit. */
+export interface RepoEntry {
+  name: string;
+  type: 'file' | 'dir' | 'symlink' | 'other';
+  /** Git's id of its content: a folder's changes when anything inside it does. */
+  oid: string;
+  /** Bytes, for a file. */
+  size: number;
+}
+
+/** A new file, offered as a pull request into the DEFAULT branch. */
+export interface ProposedFile {
+  /** A branch that does not exist yet. */
+  branch: string;
+  path: string;
+  content: string;
+  title: string;
+  body: string;
+}
+
 export interface CodeHost {
   /** The project's repository on the host, or null when it cannot be resolved now. */
   resolveRepo(userId: string, projectId: string): Promise<HostRepoRef | null>;
@@ -68,6 +88,17 @@ export interface CodeHost {
     path: string,
     ref: string,
   ): ResultAsync<string | null, HostCallError>;
+  /** The entries of a folder as of commit `sha`, or null when it is absent there. */
+  listFolderAt(
+    reader: FactoryRepoReader,
+    path: string,
+    sha: string,
+  ): ResultAsync<RepoEntry[] | null, HostCallError>;
+  /** Write a file that does not exist on a new branch, and open its pull request. */
+  proposeFile(
+    reader: FactoryRepoReader,
+    file: ProposedFile,
+  ): ResultAsync<{ number: number; url: string }, HostCallError>;
   /**
    * The pull request whose head is `branch` in the repository itself, or null:
    * the open one unless `state` is `'all'` (the newest, merged or closed too).

@@ -12,6 +12,7 @@
 
 import {
   addIssueBlocker,
+  addSubIssue,
   removeIssueBlocker,
   type GithubCallError,
   type RepoGithub,
@@ -19,7 +20,7 @@ import {
 import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import { isString } from '../../../lib/value-guards.js';
-import type { IssueAuthorRole, IssueListPage, IssueListQuery } from '../host/index.js';
+import type { IssueAuthorRole, IssueListPage, IssueListQuery, MarkedIssue } from '../host/index.js';
 
 /** Label names from GitHub's issue payload, which lists labels as objects or strings. */
 export function labelNames(labels: Array<string | { name?: string }> | undefined): string[] {
@@ -86,6 +87,53 @@ function listIssuesPage(
     }));
 }
 
+interface RawTextIssue {
+  number: number;
+  html_url: string;
+  created_at: string;
+  body?: string | null;
+  user?: { login?: string } | null;
+  pull_request?: unknown;
+}
+
+/** Longer searches are cut: the marker is looked for from minutes before it was written. */
+const MARKED_PAGES_MAX = 10;
+
+/** The issues an App opened since `since` whose body carries `marker`, newest first. */
+function findMarkedIssues(
+  github: RepoGithub,
+  repo: string,
+  marker: string,
+  since: string,
+): ResultAsync<MarkedIssue[], GithubCallError> {
+  const from = Date.parse(since);
+  const read = (page: number): ResultAsync<MarkedIssue[], GithubCallError> => {
+    const params = new URLSearchParams({
+      state: 'all',
+      sort: 'created',
+      direction: 'desc',
+      since,
+      per_page: String(LIST_PAGE_MAX),
+      page: String(page),
+    });
+    return github
+      .json<RawTextIssue[]>(repo, 'GET', `/repos/${repo}/issues?${params.toString()}`)
+      .andThen((raw) => {
+        const recent = raw.filter((issue) => Date.parse(issue.created_at) >= from);
+        const found = recent.flatMap(({ number, html_url: url, body, user, pull_request: pull }) =>
+          // Anyone can copy a marker; no person can post as an App.
+          !pull && body?.includes(marker) && user?.login?.endsWith('[bot]')
+            ? [{ number, url, body }]
+            : [],
+        );
+        // GitHub's `since` is by update, this one by creation: an older issue ends the search.
+        const last = recent.length < LIST_PAGE_MAX || page >= MARKED_PAGES_MAX;
+        return last ? okAsync(found) : read(page + 1).map((older) => [...found, ...older]);
+      });
+  };
+  return read(1);
+}
+
 export function createFactoryIssueWrites(repo: string, github: RepoGithub) {
   return {
     /** One page of the repository's issues, newest update first. */
@@ -120,6 +168,16 @@ export function createFactoryIssueWrites(repo: string, github: RepoGithub) {
       return github
         .json(repo, 'PATCH', `/repos/${repo}/issues/${issueNumber}`, { state: 'open' })
         .map(() => undefined);
+    },
+
+    /** The issues an App opened since `since` whose body carries `marker`. */
+    markedIssues(marker: string, since: string): ResultAsync<MarkedIssue[], GithubCallError> {
+      return findMarkedIssues(github, repo, marker, since);
+    },
+
+    /** Issue `child` is a sub-issue of `parent` from now on. */
+    addSubIssue(parent: number, child: number): ResultAsync<void, GithubCallError> {
+      return addSubIssue(github, repo, parent, child);
     },
 
     /** Issue `blocker` blocks `issueNumber` from now on. */

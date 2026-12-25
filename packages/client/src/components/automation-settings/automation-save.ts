@@ -1,9 +1,13 @@
-import type { Automation } from '@funny/shared';
+import type { AgentProvider, Automation } from '@funny/shared';
+import type { RepoAutomation } from '@funny/shared/contracts/automations';
+import { getDefaultModel } from '@funny/shared/models';
 
 import { createAutomation, updateAutomation } from '@/data/automations/actions';
 import { normalizeEffort } from '@/lib/providers';
 
-import type { FormState } from './automation-form';
+import { checkFormOf, checkOf } from './automation-check-form';
+import { defaultForm, type FormState } from './automation-form';
+import { issuesFormOf, issuesOf } from './automation-issues-form';
 
 /** The dialog's form for an automation being edited. */
 export function formFromAutomation(a: Automation): FormState {
@@ -15,12 +19,40 @@ export function formFromAutomation(a: Automation): FormState {
     model: a.model,
     effort: normalizeEffort(a.model, a.provider, a.effort),
     permissionMode: a.permissionMode,
+    check: a.check ? checkFormOf(a.check) : null,
+    issues: a.issues ? issuesFormOf(a.issues) : null,
   };
 }
 
-/** A form can be saved once it has a name and a prompt. */
+/** The dialog's form for a copy, made in funny, of an automation of the repository. */
+export function formFromRepoAutomation(
+  definition: NonNullable<RepoAutomation['definition']>,
+): FormState {
+  const { name, prompt, schedule, check, issues } = definition;
+  // SAFETY: the server refuses a file whose provider is not one of funny's.
+  const provider = (definition.provider ?? defaultForm.provider) as AgentProvider;
+  const model = definition.model ?? getDefaultModel(provider);
+  return {
+    ...defaultForm,
+    name,
+    prompt,
+    schedule,
+    provider,
+    model,
+    effort: normalizeEffort(model, provider, definition.effort),
+    check: check ? checkFormOf(check) : null,
+    issues: issues ? issuesFormOf(issues) : null,
+  };
+}
+
+/** The issue settings to save: none without a check. */
+const savedIssues = ({ check, issues }: FormState) => (check && issues ? issuesOf(issues) : null);
+
+/** A form can be saved once it has a name, a prompt and, with a check, a valid one. */
 export function isFormComplete(form: FormState): boolean {
-  return Boolean(form.name.trim()) && Boolean(form.prompt.trim());
+  if (!form.name.trim() || !form.prompt.trim()) return false;
+  if (!form.check) return true;
+  return checkOf(form.check) !== null && (!form.issues || issuesOf(form.issues) !== null);
 }
 
 function fieldsOf(form: FormState) {
@@ -50,6 +82,8 @@ async function saveEdited(input: SaveAutomationInput, editingId: string) {
     // Sent only when changed: the server re-checks access to the new project.
     projectId: input.targetProjectId !== input.editingProjectId ? input.targetProjectId : undefined,
     ...fieldsOf(input.form),
+    check: input.form.check && checkOf(input.form.check),
+    issues: savedIssues(input.form),
   });
   return updated.isErr() ? null : editingId;
 }
@@ -58,6 +92,8 @@ async function saveCreated(input: SaveAutomationInput) {
   const created = await createAutomation({
     projectId: input.targetProjectId,
     ...fieldsOf(input.form),
+    check: (input.form.check && checkOf(input.form.check)) ?? undefined,
+    issues: savedIssues(input.form) ?? undefined,
   });
   return created.isErr() ? null : created.value.id;
 }

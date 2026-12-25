@@ -85,6 +85,7 @@
     "./project-secrets": "./src/project-secrets.ts",
     "./worktree-cleanup": "./src/worktree-cleanup.ts",
     "./activities": "./src/activities/kinds.ts",
+    "./automation-run-machine": "./src/automation-run-machine.ts",
     "./activity-machine": "./src/activity-machine.ts",
     "./factory-flow-setup-machine": "./src/factory-flow-setup-machine.ts",
     "./avatar-policy": "./src/avatar-policy.ts",

@@ -31,6 +31,7 @@ import {
 import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createFactoryTriggersRepository } from '../../../services/factory/settings/factory-triggers.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
+import { createIssueSender } from '../../../trpc/ports/factory-port-queue.js';
 import {
   launchedThread,
   passingProof,
@@ -41,7 +42,13 @@ import {
   unusedRunnerPorts,
   type LaunchResult,
 } from '../../helpers/builders-services.js';
-import { createTestDb, seedProject, seedThread, seedUser } from '../../helpers/test-db.js';
+import {
+  seedAutomation,
+  createTestDb,
+  seedProject,
+  seedThread,
+  seedUser,
+} from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
 
@@ -129,12 +136,16 @@ function fakeGithub(script: Script = {}): FakeGithub {
           addBlocker: () => okAsync(undefined),
           removeBlocker: () => okAsync(undefined),
         },
+    subIssues: null,
     listDefaultBranchDir: () => okAsync(script.repoFlows ?? []),
     readDefaultBranchFile: (_reader: unknown, path: string) =>
       script.repoUnreadable
         ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
         : okAsync({ ...proofReadyFlowFiles(), ...script.repoFiles }[path] ?? null),
     defaultBranchHead: () => okAsync({ branch: 'main', sha: 'head-sha' }),
+    listFolderAt: () => okAsync(null),
+    proposeFile: () =>
+      errAsync({ kind: 'invalid' as const, message: 'the factory proposes no file' }),
     readFileAt: (_reader: unknown, path: string) =>
       script.repoUnreadable
         ? errAsync({ kind: 'transient' as const, message: 'GitHub answered 500' })
@@ -492,6 +503,49 @@ describe('sending issues', () => {
     expect(again.accepted).toEqual([8]);
     expect(again.refused).toMatchObject([{ issue: 7, reason: 'already-in-factory' }]);
     expect((await runsOf(factoryId)).filter((r) => r.issueNumber === 7)).toHaveLength(1);
+  });
+
+  // The Issues tab and `funny_factory_send_issues` both send through this.
+  test.each([
+    ['a member', undefined],
+    ['an agent', 'thread-1'],
+  ])("%s cannot send an automation's permanent issue", async (_who, askedByThread) => {
+    const { factoryId, queue } = await setUp();
+    seedAutomation(testDb.db, {
+      id: 'a',
+      projectId: 'p1',
+      userId: 'alice',
+      name: 'Dead code',
+      permanentIssue: 7,
+    });
+    const at = '2026-01-01';
+    testDb.db
+      .insert(testDb.schema.automationFindings)
+      .values([
+        {
+          automationId: 'a',
+          key: 'x',
+          content: 'x',
+          firstSeenAt: at,
+          lastSeenAt: at,
+          issueNumber: 8,
+        },
+        { automationId: 'a', key: 'y', content: 'y', firstSeenAt: at, lastSeenAt: at },
+      ])
+      .run();
+    const send = createIssueSender({ queue }, { configured: () => okAsync(factoryId) });
+    const input = { issueNumbers: [7, 9], flowName: 'issue-to-merge' };
+    const sent = (await send('alice', 'p1', input, askedByThread))._unsafeUnwrap();
+
+    expect(sent.accepted).toEqual([9]);
+    expect(sent.refused).toEqual([
+      {
+        issue: 7,
+        reason: 'automation-parent',
+        message:
+          '#7 collects the issues of the automation "Dead code": send its sub-issues instead (#8).',
+      },
+    ]);
   });
 
   test('a paused factory refuses a send and queues nothing', async () => {

@@ -13,11 +13,11 @@ import {
   loadFactoryFlow,
   type FactoryFlowError,
 } from '../../../services/factory/flow/factory-flow.js';
-import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 import {
   runStepOnRunner,
   type FactoryStepDeps,
 } from '../../../services/factory/runner-jobs/factory-step-runner.js';
+import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/runner-request.js';
 
 const scope = {
   runId: 'r1',

@@ -35,6 +35,7 @@ import { createDurabilityReads } from './factory-durability-reads.js';
 import { authorRoleOf, createFactoryIssueWrites, labelNames } from './factory-issue-writes.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
+import { createRepoFiles } from './repo-files.js';
 
 /** An issue as the factory admits it (`FactoryIssue`), with what a send checks. */
 export interface RepoIssue {
@@ -244,6 +245,7 @@ export function createFactoryRepoReads(
       return mergeTarget();
     },
 
+    ...createRepoFiles(repo, github),
     ...createFactoryBranchReads(repo, github, mergeTarget),
     ...createFactoryLanePicks(repo, github),
     ...createFactoryLaneReportReads(repo, github),

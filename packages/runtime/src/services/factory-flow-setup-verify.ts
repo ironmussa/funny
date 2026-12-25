@@ -28,7 +28,6 @@ import {
   gitRead,
   LARGE_OUTPUT_BYTES,
   removeTempWorktree,
-  sweepTempWorktrees,
 } from '@funny/core/git';
 import { postCreateCommands, readProjectConfig } from '@funny/core/ports';
 import { pruneRegressionProofRules } from '@funny/workflows';
@@ -38,10 +37,9 @@ import {
   fillCommand,
   inconclusiveBaseFailure,
   matchesGlobList,
-  runShellCommand,
   type ProofRule,
-  type RunOutcome,
 } from './regression-proof.js';
+import { type RunOutcome, runShellCommand, sweepLeftoverCheckouts } from './temp-checkouts.js';
 
 const ns = 'factory-flow-setup-verify';
 
@@ -638,25 +636,6 @@ export async function runFlowSetupVerification(
 // ── Job registry ──────────────────────────────────────────────
 
 const jobs = new Map<string, VerifyFlowSetupJob>();
-const swept = new Map<string, Promise<void>>();
-
-function sweepOnce(projectPath: string): Promise<void> {
-  let pending = swept.get(projectPath);
-  if (!pending) {
-    pending = sweepTempWorktrees(projectPath).match(
-      () => {},
-      (error) => {
-        log.warn('Could not sweep leftover verification worktrees', {
-          namespace: ns,
-          projectPath,
-          error: error.message,
-        });
-      },
-    );
-    swept.set(projectPath, pending);
-  }
-  return pending;
-}
 
 export function startFlowSetupVerifyJob(
   threadId: string,
@@ -681,7 +660,7 @@ export function startFlowSetupVerifyJob(
   };
   jobs.set(threadId, job);
 
-  sweepOnce(projectPath)
+  sweepLeftoverCheckouts(projectPath)
     .then(() => runFlowSetupVerification(projectPath, request, controller.signal))
     .then((result) => {
       job.result = result;

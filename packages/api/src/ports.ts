@@ -58,7 +58,11 @@ import type {
   CreateFormArtifactBody,
 } from '@funny/shared/contracts/artifacts';
 import type {
+  CheckTrial,
+  CheckTrialRef,
   CreateAutomationRequest,
+  RepoAutomations,
+  TryCheckRequest,
   UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
 import type {
@@ -200,11 +204,27 @@ export interface AutomationsPort {
     query: { projectId?: string; triageStatus?: string },
   ): PortResult<InboxItem[]>;
   list(userId: string, query: { projectId?: string }): PortResult<Automation[]>;
+  /** What the project's repository defines, for a member who sees the project. */
+  repository(userId: string, query: { projectId: string }): PortResult<RepoAutomations>;
+  /** Read the repository now; needs `steer`. */
+  checkRepository(userId: string, query: { projectId: string }): PortResult<RepoAutomations>;
+  /** Turn a definition on as the caller, approving the check it was shown with. */
+  turnOn(userId: string, input: { id: string; checkVersion: string }): PortResult<Automation>;
+  turnOff(userId: string, id: string): PortResult<Ok>;
+  /** Offer the caller's automation as a file of the repository: its pull request. */
+  saveToRepository(
+    userId: string,
+    input: { id: string; definitionId: string },
+  ): PortResult<{ url: string }>;
   get(userId: string, id: string): PortResult<Automation>;
   create(userId: string, data: CreateAutomationRequest): PortResult<Automation>;
   update(userId: string, id: string, data: UpdateAutomationRequest): PortResult<Automation>;
   remove(userId: string, id: string): PortResult<Ok>;
-  trigger(userId: string, id: string): PortResult<Ok & { runId: string; threadId: string }>;
+  /** `threadId` is absent when the run starts with a check. */
+  trigger(userId: string, id: string): PortResult<Ok & { runId: string; threadId?: string }>;
+  /** Run a check once, storing nothing and starting no agent. */
+  tryCheck(userId: string, data: TryCheckRequest): PortResult<{ jobId: string }>;
+  checkTrial(userId: string, trial: CheckTrialRef): PortResult<CheckTrial>;
   runs(userId: string, id: string): PortResult<AutomationRun[]>;
   triageRun(userId: string, runId: string, triageStatus: RunTriageStatus): PortResult<Ok>;
 }

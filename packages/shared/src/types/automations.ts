@@ -1,3 +1,4 @@
+import type { AutomationCheck, AutomationIssues } from '../contracts/automations.js';
 import type { AgentModel } from '../models.js';
 import type { AgentProvider, EffortLevel, PermissionMode, ThreadMode } from '../primitives.js';
 import type { AutomationSource } from './funny-config.js';
@@ -23,24 +24,42 @@ export interface Automation {
   mode: ThreadMode;
   permissionMode: PermissionMode;
   baseBranch?: string;
+  /** The command that looks for findings before the agent starts; absent: none. */
+  check?: AutomationCheck;
+  /** The issues its findings open; absent: none. */
+  issues?: AutomationIssues;
   enabled: boolean;
   maxRunHistory: number;
   lastRunAt?: string;
   nextRunAt?: string;
-  /** Whether this automation was created in the UI or synced from .funny.json */
+  /** `repo`: defined by a file of the repository, so its fields are changed there. */
   source?: AutomationSource;
+  /** The pull request that saves it to the repository, until its file is merged. */
+  pendingPullRequest?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AutomationRunIssue {
+  number: number;
+  url: string;
+  findings: number;
 }
 
 export interface AutomationRun {
   id: string;
   automationId: string;
-  threadId: string;
-  status: 'running' | 'completed' | 'failed' | 'archived';
+  /** Absent when no agent was started: its check gave nothing new, or it could not run. */
+  threadId?: string;
+  /** `checking`: the automation's check command runs, before any agent. */
+  status: 'checking' | 'running' | 'completed' | 'failed' | 'archived';
   triageStatus: RunTriageStatus;
   hasFindings?: boolean;
   summary?: string;
+  /** The issues opened for its findings, with how many each one covers. */
+  issues?: AutomationRunIssue[];
+  /** The findings its agent said need nothing, and why. */
+  dismissed?: { finding: string; reason: string }[];
   startedAt: string;
   completedAt?: string;
 }
@@ -54,5 +73,6 @@ export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch
 export interface InboxItem {
   run: AutomationRun;
   automation: Automation;
-  thread: InboxThread;
+  /** Absent for a run that failed before it had a thread. */
+  thread?: InboxThread;
 }

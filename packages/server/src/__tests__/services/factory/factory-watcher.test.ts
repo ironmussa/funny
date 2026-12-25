@@ -68,6 +68,7 @@ import {
   type LaunchResult,
 } from '../../helpers/builders-services.js';
 import {
+  seedAutomation,
   createTestDb,
   seedMessage,
   seedProject,
@@ -354,6 +355,7 @@ function fakeGithub(
       addBlocker: () => okAsync(undefined),
       removeBlocker: () => okAsync(undefined),
     },
+    subIssues: null,
     listDefaultBranchDir: (_reader: unknown, path: string, kind: 'file' | 'dir' = 'file') => {
       const prefix = path.endsWith('/') ? path : `${path}/`;
       const entries = Object.keys(script.files ?? {})
@@ -372,6 +374,9 @@ function fakeGithub(
       return okAsync({ ...repoFlows, ...script.files }[path] ?? null);
     },
     defaultBranchHead: () => okAsync({ branch: 'main', sha: 'head-sha' }),
+    listFolderAt: () => okAsync(null),
+    proposeFile: () =>
+      errAsync({ kind: 'invalid' as const, message: 'the factory proposes no file' }),
     readFileAt: (_reader: unknown, path: string) => {
       port.fileReads.push(path);
       const repoFlows = script.builtInFlow ? {} : proofReadyFlowFiles();
@@ -590,6 +595,24 @@ describe('factory watcher', () => {
 
     expect(scheduledFactoryCount()).toBe(1);
     expect((await listEnabledFactories()).map((f) => f.projectId)).toEqual(['p1']);
+  });
+
+  test('a labelled permanent issue of an automation is not admitted, the others are', async () => {
+    const factoryId = await enableFactory();
+    seedAutomation(testDb.db, { id: 'a', projectId: 'p1', userId: 'alice', permanentIssue: 7 });
+    const poll = fakePoll();
+    const issue = (number: number) => ({ number, title: `Issue ${number}`, url: `u/${number}` });
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('o/r', [issue(7), issue(8)]),
+      createPoll: poll.createPoll,
+      launch: fakeLauncher().launch,
+      resolveRuntime: async () => 'local' as const,
+      waitThread: pendingThreads,
+    });
+    await poll.ticks[0]!();
+    const runs = (await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap();
+    expect(runs.map((run) => run.issueNumber)).toEqual([8]);
   });
 
   test("a tick admits an open issue and starts its flow's agent step for the enabler", async () => {

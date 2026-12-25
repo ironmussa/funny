@@ -1,10 +1,12 @@
 import type { Automation, AutomationRun } from '@funny/shared';
+import type { RepoAutomations } from '@funny/shared/contracts/automations';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
 import { useMemo } from 'react';
 
-import { useDataLayer } from '../hooks';
+import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
+import { repoAutomationsQuery } from './repository';
 import {
   compareAutomations,
   compareInbox,
@@ -44,6 +46,11 @@ export function useProjectAutomations(projectId: string | null | undefined): Aut
     if (!rows || rows.length === 0) return NONE;
     return rows.map((row) => data.fromRow(row)).sort(compareAutomations(data));
   }, [rows, data]);
+}
+
+/** What the project's repository defines; `undefined` while loading. */
+export function useRepoAutomations(projectId: string): RepoAutomations | undefined {
+  return useDataQuery(repoAutomationsQuery(projectId)).data;
 }
 
 /** One automation's runs, newest first. */

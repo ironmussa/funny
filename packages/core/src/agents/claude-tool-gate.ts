@@ -7,8 +7,12 @@
  *
  * An approval is a card answered on the live process (`ToolApprovals`), so it
  * allows the one call it showed. The model never has to repeat the call.
+ *
+ * In auto mode Claude Code's own classifier decides what no rule or approval
+ * did (openspec auto-mode-classifier). An `allow` from this hook skips it, and
+ * so does an entry of `allowedTools`, so the gate gives neither there.
  */
-import type { SyncHookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
+import type { PermissionResult, SyncHookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
 import type { JsonObject } from '@funny/shared/json';
 import {
   commandToolDenial,
@@ -20,7 +24,11 @@ import { createDebugLogger } from '../debug.js';
 import { checkRedirectReason } from './check-redirect.js';
 import type { AskedCall } from './permission-queue.js';
 import { denyToolUse, readOnlyDenial } from './read-only.js';
-import { isString, touchesSensitivePath } from './sdk-claude-helpers.js';
+import {
+  isString,
+  touchesSensitivePath,
+  unattendedPermissionDenial,
+} from './sdk-claude-helpers.js';
 import {
   askedCallOf,
   DENIED_BY_RULE,
@@ -39,6 +47,9 @@ const ALLOW = {
   },
 };
 
+/** No opinion: Claude Code's permission mode decides the call. */
+const UNDECIDED: SyncHookJSONOutput = {};
+
 /** A tool's input as Claude sends it; each field is checked before use. */
 type ClaudeToolInput = JsonObject & ShellToolInput;
 
@@ -46,6 +57,13 @@ type ClaudeToolInput = JsonObject & ShellToolInput;
 interface HookInput {
   tool_name?: string;
   tool_input?: ClaudeToolInput;
+}
+
+/** What `canUseTool` tells about the call the CLI asks about. */
+interface PromptContext {
+  signal: AbortSignal;
+  toolUseID: string;
+  decisionReason?: string;
 }
 
 export class ClaudeToolGate {
@@ -65,6 +83,46 @@ export class ClaudeToolGate {
       ...options.allowedTools,
       ...mcpAutoAllowWildcards(Object.keys(options.mcpServers ?? {})),
     ];
+  }
+
+  /**
+   * True when Claude's classifier decides the calls funny does not: auto mode,
+   * except on a read-only thread, whose sandbox and hook decide every call.
+   */
+  get classifierDecides(): boolean {
+    return this.options.originalPermissionMode === 'auto' && !this.options.readOnly;
+  }
+
+  /**
+   * The tools the CLI runs without its own check. None in auto mode: a listed
+   * tool skips the classifier, funny's own server included, since
+   * `funny_run_command` is a shell.
+   */
+  preapprovedTools(): string[] | undefined {
+    if (this.classifierDecides) return undefined;
+    const { allowedTools, mcpServers } = this.options;
+    if (!mcpServers) return allowedTools;
+    return [...(allowedTools ?? []), ...mcpAutoAllowWildcards(Object.keys(mcpServers))];
+  }
+
+  /**
+   * The CLI asks a person about a call (`canUseTool`). In auto mode that is the
+   * classifier handing over, after several blocks or when it could not check:
+   * a card on the live process answers it. In any other mode the denial's words
+   * make the runtime show the card, and the answer restarts the agent.
+   */
+  async answerPrompt(
+    toolName: string,
+    input: JsonObject,
+    { signal, toolUseID, decisionReason }: PromptContext,
+  ): Promise<PermissionResult> {
+    if (!this.classifierDecides) return unattendedPermissionDenial(toolName, decisionReason);
+    dlog.info(`canUseTool ASKING for ${toolName}`, { toolName, decisionReason });
+    const call = { ...askedCallOf(toolName, input), toolCallId: toolUseID };
+    const answer = await this.approvals.ask(call, signal);
+    return answer.allowed
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: answer.reason };
   }
 
   async decide(
@@ -128,6 +186,7 @@ export class ClaudeToolGate {
     }
 
     if (!this.asks(call.toolName, sensitive)) {
+      if (this.classifierDecides) return UNDECIDED;
       dlog.debug(`preToolUseHook ALLOW ${toolName}`);
       return ALLOW;
     }

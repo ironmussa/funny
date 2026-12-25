@@ -18,7 +18,9 @@ export type {
   BranchCommit,
   CodeHost,
   FactoryPullRequestFound,
+  ProposedFile,
   PullRequestLookup,
+  RepoEntry,
 } from './code-host.js';
 export type {
   HostAccessError,
@@ -36,6 +38,7 @@ export type {
   IssueListPage,
   IssueListQuery,
   IssueTracker,
+  MarkedIssue,
   TrackerIssue,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';

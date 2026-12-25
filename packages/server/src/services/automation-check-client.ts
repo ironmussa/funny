@@ -1,0 +1,89 @@
+/**
+ * An automation's check on its owner's runner: start it, read where it stands,
+ * stop it (openspec repo-automations, D3). The runner is chosen as for the
+ * run's thread, by the project, and is never another user's.
+ *
+ * @domain subdomain: Automation
+ * @domain type: infrastructure-adapter
+ * @domain layer: infrastructure
+ */
+
+import {
+  checkJobAnswer,
+  type CheckJobAnswer,
+  checkStarted,
+} from '@funny/shared/contracts/automation-checks';
+import type { AutomationCheck } from '@funny/shared/contracts/automations';
+import { err, type Result } from 'neverthrow';
+
+import {
+  requestRunner,
+  RUNNER_UNAVAILABLE_PREFIX,
+  runnerAnswer,
+  runnerErrorText,
+} from './runner-request.js';
+import type { RunnerPorts } from './runner-thread-launcher.js';
+
+export interface CheckTarget {
+  userId: string;
+  projectId: string;
+}
+
+/** `unreachable`: the runner did not answer now and may later; the check may go on there. */
+export interface CheckCallError {
+  unreachable: boolean;
+  message: string;
+}
+
+const pathOf = (projectId: string, jobId?: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/automation-checks` +
+  (jobId ? `/${encodeURIComponent(jobId)}` : '');
+
+const callError = (message: string): CheckCallError =>
+  message.startsWith(RUNNER_UNAVAILABLE_PREFIX)
+    ? { unreachable: true, message: 'the runner is not connected' }
+    : { unreachable: false, message };
+
+/** Start a check; its job's id on the runner. */
+export async function startCheck(
+  ports: RunnerPorts,
+  target: CheckTarget,
+  check: AutomationCheck,
+): Promise<Result<string, CheckCallError>> {
+  const sent = await requestRunner(ports, target.userId, 'POST', pathOf(target.projectId), check);
+  return sent
+    .andThen((reply) =>
+      // A route the runner does not have answers 404 without a reason.
+      reply.status === 404 && !runnerErrorText(reply.body)
+        ? err('this runner cannot run checks yet: update the runner')
+        : runnerAnswer(reply, checkStarted, 'check'),
+    )
+    .map((started) => started.jobId)
+    .mapErr(callError);
+}
+
+/** Where a check stands on the runner. */
+export async function readCheck(
+  ports: RunnerPorts,
+  target: CheckTarget,
+  jobId: string,
+): Promise<Result<CheckJobAnswer, CheckCallError>> {
+  const path = pathOf(target.projectId, jobId);
+  const sent = await requestRunner(ports, target.userId, 'GET', path, null);
+  return sent
+    .andThen((reply) =>
+      reply.status === 404
+        ? err('the runner restarted while the check ran')
+        : runnerAnswer(reply, checkJobAnswer, 'check result'),
+    )
+    .mapErr(callError);
+}
+
+/** Stop a check, best effort: the runner also stops it at its own limit. */
+export async function cancelCheck(
+  ports: RunnerPorts,
+  target: CheckTarget,
+  jobId: string,
+): Promise<void> {
+  await requestRunner(ports, target.userId, 'DELETE', pathOf(target.projectId, jobId), null);
+}

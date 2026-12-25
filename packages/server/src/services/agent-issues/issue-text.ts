@@ -73,7 +73,8 @@ export function withAttribution(
   body: string,
   ownerName: string,
   what: 'Opened' | 'Written',
+  by: 'agent' | 'member' = 'agent',
 ): string {
-  const line = `_${what} from funny by ${ownerName}, through an agent._`;
+  const line = `_${what} from funny by ${ownerName}${by === 'agent' ? ', through an agent' : ''}._`;
   return `${body.trimEnd()}\n\n${AGENT_ISSUE_MARKER}\n${line}`;
 }

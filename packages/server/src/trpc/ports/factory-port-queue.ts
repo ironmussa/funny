@@ -74,7 +74,10 @@ type SendInput = Parameters<FactoryPort['submitIssues']>[2];
  * (`askedByThread`, openspec factory-agent-tools). One activity row and one
  * `factory.issues_sent` audit record per send, whoever asked.
  */
-export function createIssueSender({ queue }: FactoryPortDeps, { configured }: FactoryScope) {
+export function createIssueSender(
+  { queue }: Pick<FactoryPortDeps, 'queue'>,
+  { configured }: Pick<FactoryScope, 'configured'>,
+) {
   return (userId: string, projectId: string, input: SendInput, askedByThread?: string) =>
     serverActivities.trackServerActivity(
       sendActivity(userId, projectId, input, askedByThread),

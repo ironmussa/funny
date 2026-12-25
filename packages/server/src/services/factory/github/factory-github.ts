@@ -204,6 +204,10 @@ export function createFactoryGithub(
       removeBlocker: (reader, issueNumber, blocker) =>
         hostResult(reads(reader).removeBlocker(issueNumber, blocker)),
     },
+    subIssues: {
+      add: (reader, parent, child) => hostResult(reads(reader).addSubIssue(parent, child)),
+    },
+    markedIssues: (reader, marker, since) => hostResult(reads(reader).markedIssues(marker, since)),
     listIssues: (reader, query) => hostResult(reads(reader).listIssues(query)),
     editLabels: (reader, issueNumber, labels) =>
       hostResult(reads(reader).editLabels(issueNumber, labels)),
@@ -213,6 +217,8 @@ export function createFactoryGithub(
     readDefaultBranchFile: (reader, path) => hostResult(reads(reader).readDefaultBranchFile(path)),
     defaultBranchHead: (reader) => hostResult(reads(reader).defaultBranchHead()),
     readFileAt: (reader, path, ref) => hostResult(reads(reader).readFileAt(path, ref)),
+    listFolderAt: (reader, path, sha) => hostResult(reads(reader).listFolderAt(path, sha)),
+    proposeFile: (reader, file) => hostResult(reads(reader).proposeFile(file)),
     findPullRequest: (reader, branch, state) =>
       hostResult(reads(reader).findPullRequest(branch, state)),
     branchAhead: (reader, branch, against) =>

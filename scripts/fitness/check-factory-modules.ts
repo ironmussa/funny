@@ -72,7 +72,7 @@ export const MODULES: ModuleTable = {
     imports: [],
     db: false,
     // A job in a sandbox wakes its machine first, and says the machine is in use.
-    services: ['runner-access', 'runner-thread-launcher', 'thread-sandboxes'],
+    services: ['runner-request', 'runner-thread-launcher', 'thread-sandboxes'],
   },
   flow: { imports: ['host', 'definition'], db: false, services: [] },
   'flow-setup': {

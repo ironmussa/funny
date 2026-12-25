@@ -17,6 +17,7 @@ import type {
   Query,
 } from '@anthropic-ai/claude-agent-sdk';
 import { consumeAsync } from '@funny/shared/async';
+import type { JsonObject } from '@funny/shared/json';
 import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import { isRestrictingToolPolicy } from '@funny/shared/tool-policy';
 
@@ -48,11 +49,9 @@ import {
   requireWorkingDirectory,
   toResultMessage,
   toUserMessage,
-  unattendedPermissionDenial,
   type ResultMessage,
 } from './sdk-claude-helpers.js';
 import { createStartupTracker } from './startup-progress.js';
-import { mcpAutoAllowWildcards } from './tool-approval.js';
 import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './types.js';
 
 /**
@@ -332,7 +331,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       cwd: this.options.cwd,
       maxTurns: this.options.maxTurns,
       abortController: this.abortController,
-      allowedTools: this.options.allowedTools,
+      allowedTools: this.gate.preapprovedTools(),
       // Always-disallow the inert CLI tools (e.g. ScheduleWakeup) merged with
       // any caller-supplied disallow list, deduped.
       disallowedTools: mergeDisallowedTools(this.options.disallowedTools),
@@ -368,8 +367,11 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       // Declaring a permission prompt is what makes the CLI offer
       // AskUserQuestion and ExitPlanMode to the model at all: a
       // non-interactive CLI with no prompt tool drops them from its tool list.
-      canUseTool: (toolName, _input, { decisionReason }) =>
-        Promise.resolve(unattendedPermissionDenial(toolName, decisionReason)),
+      canUseTool: (toolName, input, context) =>
+        // SAFETY: a tool's input comes off the CLI's JSON stream.
+        this.gate.answerPrompt(toolName, input as JsonObject, context),
+      // Where the auto mode check is missing, ask with a card instead of refusing.
+      askWhenAutoModeCannotCheck: this.gate.classifierDecides,
       stderr: (data: string) => {
         const trimmed = data.trimEnd();
         dlog.error('process stderr', { output: trimmed });
@@ -511,10 +513,6 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       // project server converted by `toSdkEntry`); `McpServerMap` keeps only the
       // fields the other agents' converters read.
       sdkOptions.mcpServers = this.options.mcpServers as Record<string, McpServerConfig>;
-      sdkOptions.allowedTools = [
-        ...(sdkOptions.allowedTools || []),
-        ...mcpAutoAllowWildcards(Object.keys(this.options.mcpServers)),
-      ];
     }
 
     dlog.info('Starting SDK query', {

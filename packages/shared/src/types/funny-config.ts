@@ -94,8 +94,8 @@ export interface FunnyProjectConfig {
   worktree?: FunnyWorktreeConfig;
 }
 
-/** Source of an automation: created in UI or synced from .funny.json config */
-export type AutomationSource = 'ui' | 'config';
+/** Where an automation comes from: made in the UI, or defined by a file of the repository. */
+export type AutomationSource = 'ui' | 'config' | 'repo';
 
 /** Process health metrics emitted via WebSocket */
 export interface WSCommandMetricsData {

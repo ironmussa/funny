@@ -1,8 +1,13 @@
 import {
   automationInboxQuery,
+  checkTrialQuery,
   createAutomationBody,
   listAutomationsQuery,
+  repoAutomationsQuery,
   runTriageStatus,
+  saveToRepositoryBody,
+  tryCheckBody,
+  turnOnRepoAutomationBody,
   updateAutomationBody,
 } from '@funny/shared/contracts/automations';
 import { z } from 'zod';
@@ -22,6 +27,27 @@ export const automationsRouter = router({
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.automations.list(ctx.userId, input ?? {})),
     ),
+  repository: protectedProcedure
+    .input(repoAutomationsQuery)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.repository(ctx.userId, input)),
+    ),
+  checkRepository: protectedProcedure
+    .input(repoAutomationsQuery)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.checkRepository(ctx.userId, input)),
+    ),
+  turnOn: protectedProcedure
+    .input(turnOnRepoAutomationBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.turnOn(ctx.userId, input)),
+    ),
+  turnOff: idMutation((ports, userId, id) => ports.automations.turnOff(userId, id)),
+  saveToRepository: protectedProcedure
+    .input(saveToRepositoryBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.saveToRepository(ctx.userId, input)),
+    ),
   get: protectedProcedure
     .input(byId)
     .query(async ({ ctx, input }) => unwrap(await ctx.ports.automations.get(ctx.userId, input.id))),
@@ -37,6 +63,16 @@ export const automationsRouter = router({
     ),
   remove: idMutation((ports, userId, id) => ports.automations.remove(userId, id)),
   trigger: idMutation((ports, userId, id) => ports.automations.trigger(userId, id)),
+  tryCheck: protectedProcedure
+    .input(tryCheckBody)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.tryCheck(ctx.userId, input)),
+    ),
+  checkTrial: protectedProcedure
+    .input(checkTrialQuery)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.automations.checkTrial(ctx.userId, input)),
+    ),
   runs: protectedProcedure
     .input(byId)
     .query(async ({ ctx, input }) =>

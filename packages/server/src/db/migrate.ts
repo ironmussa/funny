@@ -3698,6 +3698,94 @@ const migrations: Migration[] = [
       if (ctx().dialect === 'sqlite') await indexMessageSearchText(ctx());
     },
   },
+  {
+    // openspec repo-automations: an automation may run a check before its
+    // agent, and a run whose check gave nothing new has no thread.
+    name: '202612242114_automation_checks',
+    async up() {
+      await ctx().addColumn('automations', 'check_config', 'TEXT');
+      await ctx().addColumn('automation_runs', 'check_deadline_at', 'TEXT');
+      await makeAutomationRunsThreadNullable();
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS automation_findings (
+          automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+          key TEXT NOT NULL,
+          content TEXT NOT NULL,
+          first_seen_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          run_id TEXT,
+          handled_at TEXT,
+          gone_at TEXT,
+          PRIMARY KEY (automation_id, key)
+        )
+      `);
+    },
+  },
+  {
+    // openspec repo-automations, D7: the findings of a check become issues.
+    name: '202612242133_automation_issues',
+    async up() {
+      await ctx().addColumn('automations', 'issues_config', 'TEXT');
+      await ctx().addColumn('automations', 'permanent_issue', 'INTEGER');
+      await ctx().addColumn('automations', 'permanent_issue_asked_at', 'TEXT');
+      await ctx().addColumn('automation_findings', 'issue_number', 'INTEGER');
+      await ctx().addColumn('automation_findings', 'issue_url', 'TEXT');
+      await ctx().addColumn('automation_findings', 'issue_asked_at', 'TEXT');
+      await ctx().addColumn('automation_findings', 'dismissed_reason', 'TEXT');
+    },
+  },
+  {
+    // openspec repo-automations, D8, D10 and D13: automations defined by files
+    // of the repository's default branch.
+    name: '202612242330_repo_automations',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS repo_automations (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          definition_id TEXT,
+          path TEXT NOT NULL,
+          definition TEXT,
+          sources TEXT,
+          definition_version TEXT,
+          commit_sha TEXT,
+          error TEXT,
+          removed_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS repo_automations_project_definition
+        ON repo_automations (project_id, definition_id)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS repo_automation_syncs (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          repository TEXT,
+          branch TEXT,
+          commit_sha TEXT,
+          checked_at TEXT,
+          next_check_at TEXT NOT NULL,
+          lease_until TEXT,
+          error TEXT
+        )
+      `);
+      await ctx().addColumn('automations', 'repo_automation_id', 'TEXT');
+      await ctx().addColumn('automations', 'approved_check', 'TEXT');
+      await ctx().addColumn('automations', 'skill_config', 'TEXT');
+      await ctx().addColumn('automations', 'definition_version', 'TEXT');
+      await ctx().addColumn('automations', 'definition_commit', 'TEXT');
+      await ctx().addColumn('automations', 'pending_definition_id', 'TEXT');
+      await ctx().addColumn('automations', 'pending_pull_request', 'TEXT');
+      await ctx().addColumn('automation_runs', 'definition_version', 'TEXT');
+      await ctx().addColumn('automation_runs', 'definition_commit', 'TEXT');
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS automations_repo_automation
+        ON automations (repo_automation_id)
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */
@@ -3846,6 +3934,33 @@ async function makePrCommentsOwnedByRunOrLane(): Promise<void> {
     CREATE INDEX IF NOT EXISTS factory_pr_comments_run_state
     ON factory_pr_comments (run_id, state)
   `);
+}
+
+/**
+ * Let an automation run have no thread. PostgreSQL alters the column; SQLite
+ * cannot, so a nullable copy takes its place, as for `threads.project_id`.
+ * Idempotent.
+ */
+async function makeAutomationRunsThreadNullable(): Promise<void> {
+  if (ctx().dialect === 'pg') {
+    await ctx().exec(sql`ALTER TABLE automation_runs ALTER COLUMN thread_id DROP NOT NULL`);
+    return;
+  }
+  const column = await ctx().queryOne<{ required: number }>(
+    sql`SELECT "notnull" AS required FROM pragma_table_info('automation_runs') WHERE name = 'thread_id'`,
+  );
+  if (!column?.required) return;
+
+  // DROP COLUMN refuses an indexed one.
+  await ctx().exec(sql`DROP INDEX IF EXISTS idx_automation_runs_thread`);
+  await ctx().exec(sql`
+    ALTER TABLE automation_runs
+    ADD COLUMN thread_id_nullable TEXT REFERENCES threads(id) ON DELETE CASCADE
+  `);
+  await ctx().exec(sql`UPDATE automation_runs SET thread_id_nullable = thread_id`);
+  await ctx().exec(sql`ALTER TABLE automation_runs DROP COLUMN thread_id`);
+  await ctx().exec(sql`ALTER TABLE automation_runs RENAME COLUMN thread_id_nullable TO thread_id`);
+  await ctx().exec(sql`CREATE INDEX idx_automation_runs_thread ON automation_runs (thread_id)`);
 }
 
 /**

@@ -431,6 +431,23 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({ automationId: z.string().max(128), schedule: z.string().max(256) }),
   },
+  // repo-automations (D8): what a change of its file changed for its owner.
+  'automation.definition_changed': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      automationId: z.string().max(128),
+      path: z.string().max(400),
+      fields: z.array(z.string().max(32)).max(20),
+    }),
+  },
+  'automation.save_to_repository': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({ automationId: z.string().max(128), path: z.string().max(400) }),
+  },
   'automation.skipped': {
     scope: 'project',
     destructive: false,

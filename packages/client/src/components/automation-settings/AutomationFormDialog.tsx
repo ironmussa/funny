@@ -27,6 +27,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getEffortLevels, normalizeEffort } from '@/lib/providers';
 
 import { automationProviderOptions, SCHEDULE_PRESETS, type FormState } from './automation-form';
+import { isFormComplete } from './automation-save';
+import { CheckFields } from './CheckFields';
+import { IssueFields } from './IssueFields';
 
 interface AutomationFormDialogProps {
   open: boolean;
@@ -177,7 +180,7 @@ export function AutomationFormDialog({
   projectField,
 }: AutomationFormDialogProps) {
   const needsProject = Boolean(projectField && !projectField.value);
-  const cannotSave = !form.name.trim() || !form.prompt.trim() || needsProject;
+  const cannotSave = !isFormComplete(form) || needsProject;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
@@ -234,6 +237,17 @@ export function AutomationFormDialog({
             />
           </div>
           <ScheduleField form={form} setForm={setForm} />
+          <CheckFields
+            check={form.check}
+            projectId={projectField?.value ?? null}
+            onChange={(check) => setForm((f) => ({ ...f, check }))}
+          />
+          {form.check && (
+            <IssueFields
+              issues={form.issues}
+              onChange={(issues) => setForm((f) => ({ ...f, issues }))}
+            />
+          )}
           <ModelFields form={form} setForm={setForm} />
           <p className="text-muted-foreground text-xs">
             Automations run locally in read-only mode (no file writes).

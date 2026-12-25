@@ -1,11 +1,14 @@
 import type { Automation } from '@funny/shared';
-import { Pencil, Trash2, Play, Pause, History } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { FolderGit2, History, Pause, Pencil, Play, Trash2 } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+
+import { SaveToRepositoryDialog } from './SaveToRepositoryDialog';
 
 interface RowActionProps {
   /** The accessible name of the button. */
@@ -93,7 +96,7 @@ function ToggleEnabledAction({
   );
 }
 
-/** Edit and delete: not offered for an automation declared in `.funny.json`. */
+/** Edit, save as a file and delete: only for an automation made in funny. */
 function OwnAutomationActions({
   a,
   onEdit,
@@ -103,6 +106,8 @@ function OwnAutomationActions({
   onEdit: (a: Automation) => void;
   onDelete: (a: Automation) => void;
 }) {
+  const { t } = useTranslation();
+  const [saving, setSaving] = useState(false);
   return (
     <>
       <RowAction
@@ -114,6 +119,14 @@ function OwnAutomationActions({
         <Pencil className="icon-sm" />
       </RowAction>
       <RowAction
+        label={t('repoAutomations.save.action')}
+        tooltip={t('repoAutomations.save.action')}
+        testId={`automation-save-to-repository-${a.id}`}
+        onClick={() => setSaving(true)}
+      >
+        <FolderGit2 className="icon-sm" />
+      </RowAction>
+      <RowAction
         label="Delete"
         tooltip="Delete"
         testId={`automation-delete-${a.id}`}
@@ -122,6 +135,7 @@ function OwnAutomationActions({
       >
         <Trash2 className="icon-sm" />
       </RowAction>
+      {saving && <SaveToRepositoryDialog automation={a} onClose={() => setSaving(false)} />}
     </>
   );
 }
@@ -155,7 +169,10 @@ export function AutomationRowActions({
       )}
     >
       <RunNowAction a={a} triggering={triggering} onTrigger={onTrigger} />
-      <ToggleEnabledAction a={a} onToggleEnabled={onToggleEnabled} />
+      {/* One of the repository is turned on where its check is shown (RepoAutomations). */}
+      {(a.source !== 'repo' || a.enabled) && (
+        <ToggleEnabledAction a={a} onToggleEnabled={onToggleEnabled} />
+      )}
       <RowAction
         label="Run history"
         tooltip="Run History"
@@ -164,7 +181,9 @@ export function AutomationRowActions({
       >
         <History className="icon-sm" />
       </RowAction>
-      {a.source !== 'config' && <OwnAutomationActions a={a} onEdit={onEdit} onDelete={onDelete} />}
+      {(a.source ?? 'ui') === 'ui' && (
+        <OwnAutomationActions a={a} onEdit={onEdit} onDelete={onDelete} />
+      )}
     </div>
   );
 }

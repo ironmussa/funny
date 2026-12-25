@@ -58,7 +58,7 @@ async function ownerFactory(userId: string, projectId: string): Promise<OwnerFac
   };
 }
 
-async function ownerName(userId: string): Promise<string> {
+export async function ownerName(userId: string): Promise<string> {
   const [row] = await db
     .select({ name: user.name, username: user.username })
     .from(user)

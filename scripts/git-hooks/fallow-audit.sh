@@ -1,6 +1,8 @@
 #!/bin/sh
 # fallow audit of the code a commit or a push adds: blocks when it introduces
-# findings (verdict `fail`; `gate=new-only`, so inherited findings never block).
+# findings (verdict `fail`; `gate=new-only`, so inherited findings never block)
+# or a large copy of existing code (scripts/fallow-dupes.ts: fallow itself only
+# warns about a new duplicate).
 # It runs in the git hooks, so every agent and every human gets it, not only one
 # harness. CI runs the same audit on every pull request (ci.yml, job `fallow`),
 # so a skipped hook is still caught there.
@@ -54,6 +56,15 @@ audit() {
       echo "fallow-audit: fallow audit exited $status (runtime error), skipping:" >&2
       sed -n '1,5p' "$OUT" >&2
       ;;
+  esac
+
+  # Prints its own findings: large copies (exit 1) and warnings (exit 0).
+  bun scripts/fallow-dupes.ts "$@" </dev/null
+  status=$?
+  case "$status" in
+    0) ;;
+    1) failed=1 ;;
+    *) echo "fallow-audit: the duplicate check could not run (exit $status), skipping." >&2 ;;
   esac
 }
 

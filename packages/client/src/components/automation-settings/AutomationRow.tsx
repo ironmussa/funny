@@ -1,11 +1,15 @@
 import type { Automation, AutomationRun } from '@funny/shared';
+import { useTranslation } from 'react-i18next';
 
+import { RunStateDot, runStateLabel } from '@/components/automation-inbox/RunStateDot';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { getScheduleLabel } from './automation-form';
 import { AutomationRowActions } from './AutomationRowActions';
+import { RunDecisions } from './RunDecisions';
 
 interface AutomationRunHistoryProps {
   runs: AutomationRun[];
@@ -13,7 +17,27 @@ interface AutomationRunHistoryProps {
   onClose: () => void;
 }
 
+function ViewRunButton({
+  threadId,
+  onOpenThread,
+}: {
+  threadId: string;
+  onOpenThread: (threadId: string) => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="2xs"
+      data-testid={`automation-run-view-${threadId}`}
+      onClick={() => onOpenThread(threadId)}
+    >
+      View
+    </Button>
+  );
+}
+
 function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
+  const { t } = useTranslation();
   return (
     <div className="ml-4 space-y-1">
       {runs.length === 0 ? (
@@ -22,36 +46,32 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
         runs.slice(0, 10).map((run) => (
           <div
             key={run.id}
-            className="border-border/30 flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-xs"
+            className="border-border/30 space-y-1 rounded border px-2 py-1.5 text-xs"
           >
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full shrink-0',
-                  // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-                  run.status === 'running'
-                    ? 'bg-status-info animate-pulse'
-                    : run.status === 'completed'
-                      ? 'bg-status-success/80'
-                      : run.status === 'failed'
-                        ? 'bg-status-error'
-                        : 'bg-muted-foreground/30',
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <RunStateDot state={run.status} className="size-1.5" />
+                <span className="text-muted-foreground truncate">
+                  {new Date(run.startedAt).toLocaleString()}
+                </span>
+                <span className="text-muted-foreground/70">{runStateLabel(t, run.status)}</span>
+                {/* No agent ran: what the check said is all there is to see. */}
+                {!run.threadId && run.summary && (
+                  <WithTooltip label={run.summary}>
+                    <span
+                      className="text-muted-foreground/70 truncate"
+                      data-testid={`automation-run-summary-${run.id}`}
+                    >
+                      {run.summary}
+                    </span>
+                  </WithTooltip>
                 )}
-              />
-              <span className="text-muted-foreground truncate">
-                {new Date(run.startedAt).toLocaleString()}
-              </span>
-              <span className="text-muted-foreground/70">{run.status}</span>
+              </div>
+              {run.threadId && (
+                <ViewRunButton threadId={run.threadId} onOpenThread={onOpenThread} />
+              )}
             </div>
-            <Button
-              variant="ghost"
-              size="2xs"
-              onClick={() => {
-                onOpenThread(run.threadId);
-              }}
-            >
-              View
-            </Button>
+            <RunDecisions run={run} />
           </div>
         ))
       )}
@@ -63,6 +83,7 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
 }
 
 function AutomationSummary({ a }: { a: Automation }) {
+  const { t } = useTranslation();
   return (
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2">
@@ -80,6 +101,29 @@ function AutomationSummary({ a }: { a: Automation }) {
           {a.model}
           {a.effort ? ` · ${a.effort}` : ''}
         </Badge>
+        {a.check && (
+          <WithTooltip label={a.check.command}>
+            <Badge size="xs" variant="subtle" data-testid={`automation-check-badge-${a.id}`}>
+              {t('automationCheck.title')}
+            </Badge>
+          </WithTooltip>
+        )}
+        {a.source === 'repo' && (
+          <Badge size="xs" variant="info" data-testid={`automation-repo-badge-${a.id}`}>
+            {t('repoAutomations.badge')}
+          </Badge>
+        )}
+        {a.pendingPullRequest && (
+          <a
+            href={a.pendingPullRequest}
+            target="_blank"
+            rel="noreferrer"
+            className="text-link text-xs hover:underline"
+            data-testid={`automation-pull-request-${a.id}`}
+          >
+            {t('repoAutomations.save.pending')}
+          </a>
+        )}
         {a.source === 'config' && (
           <Badge size="xs" variant="info" data-testid={`automation-config-badge-${a.id}`}>
             .funny.json

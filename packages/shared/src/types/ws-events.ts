@@ -288,11 +288,15 @@ export interface WSCommandStatusData {
 export interface WSAutomationRunStartedData {
   automationId: string;
   runId: string;
+  /** The run executes its check: it has no thread yet (the event's `threadId` is empty). */
+  checking?: boolean;
 }
 
 export interface WSAutomationRunCompletedData {
   automationId: string;
   runId: string;
+  /** The run's end. A completed run without findings started no agent. */
+  status: 'completed' | 'failed';
   hasFindings: boolean;
   summary?: string;
 }

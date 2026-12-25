@@ -16,9 +16,19 @@ _Avoid_: Run (alone), session, job
 
 **Automation**:
 A prompt that runs on a schedule as one read-only thread in a project, with its result kept
-in an inbox for its owner. It needs no GitHub repository and no issue factory. For scheduled
+in an inbox for its owner. With a check, the thread starts only when there is something new. It needs no GitHub repository and no issue factory. For scheduled
 work that changes code or has several steps, use a factory schedule instead.
-_Avoid_: Scheduled flow, cron job, trigger
+_Avoid_: Scheduled flow, cron job, trigger, routine
+
+**Check** (of an automation):
+A command that looks for problems, without a model, before the automation's agent starts.
+Each line it prints is a finding.
+_Avoid_: CI check (that is a pull request's), detector, scan
+
+**Finding** (of a check):
+One problem a check reported, recognized again in later runs by its text or its `id`. It is
+new until a run that received it completes, and new again if it goes away and comes back.
+_Avoid_: Issue (that is GitHub's), result, alert
 
 **Trigger**:
 What starts a factory run and with which input values: an issue sent to the factory, a

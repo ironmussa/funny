@@ -18,6 +18,7 @@ import type {
 } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
+import { permanentIssueRefusals } from '../../automation-permanent-issues.js';
 import {
   admissionPass,
   labelledQueueChanges,
@@ -707,7 +708,10 @@ async function syncLabelledQueue(
     pageSize: READY_ISSUES_PAGE,
   });
   await dropLabelled(w, factory, changes.drop);
-  await queueLabelled(w, factory, issues.value, changes.candidates);
+  // An automation's permanent issue has no work of its own; its text says so.
+  const permanent = await permanentIssueRefusals(factory.projectId);
+  const candidates = changes.candidates.filter((number) => !permanent.has(number));
+  await queueLabelled(w, factory, issues.value, candidates);
 }
 
 /** Queue the candidates whose history lets them run again, in listing order. */

@@ -49,6 +49,12 @@ function openProjectWorktrees(activity: Activity, deps: RetryDeps): boolean {
   return true;
 }
 
+function openProjectAutomations(activity: Activity, deps: RetryDeps): boolean {
+  if (!activity.projectId) return false;
+  deps.navigate(buildPath(`/projects/${activity.projectId}/settings/automations`));
+  return true;
+}
+
 /** Retry handlers, keyed by activity kind. */
 const RETRY_TARGETS = new Map<string, RetryTarget>(
   Object.entries({
@@ -68,11 +74,9 @@ const RETRY_TARGETS = new Map<string, RetryTarget>(
     'workspace.prune': openProjectWorktrees,
     'checkout.switch': (activity, deps) => openThreadOrProject(activity, deps) !== null,
     // track-user-and-scheduled-actions: where each new kind is redone.
-    'automation.unscheduled': (activity, deps) => {
-      if (!activity.projectId) return false;
-      deps.navigate(buildPath(`/projects/${activity.projectId}/settings/automations`));
-      return true;
-    },
+    'automation.unscheduled': openProjectAutomations,
+    'automation.definition_changed': openProjectAutomations,
+    'automation.save_to_repository': openProjectAutomations,
     'github.write': (activity, deps) => {
       if (!activity.projectId) return false;
       deps.navigate(buildPath(`/projects/${activity.projectId}`));

@@ -3,7 +3,11 @@
  * Pure data operations only — scheduler hooks live in the runtime.
  */
 
-import { eq, and, desc, isNull, lt } from 'drizzle-orm';
+import {
+  AUTOMATION_RUN_WRITTEN_FROM,
+  type AutomationRunState,
+} from '@funny/shared/automation-run-machine';
+import { eq, and, desc, inArray, isNull, lt } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -12,7 +16,7 @@ import * as schema from '../db/schema.js';
 export type AutomationRowUpdate = Partial<typeof schema.automations.$inferInsert>;
 
 /** Columns a run update may set. */
-export type AutomationRunUpdate = Partial<typeof schema.automationRuns.$inferInsert>;
+type AutomationRunUpdate = Partial<typeof schema.automationRuns.$inferInsert>;
 
 // ── Automation CRUD ──────────────────────────────────────────────
 
@@ -104,34 +108,49 @@ export async function pruneOccurrenceClaims(cutoffIso: string): Promise<void> {
 
 // ── Run CRUD ─────────────────────────────────────────────────────
 
+/** The version of its definition that a run of an automation of the repository follows. */
+export const versionOfRun = ({
+  definitionVersion,
+  definitionCommit,
+}: Pick<typeof schema.automations.$inferSelect, 'definitionVersion' | 'definitionCommit'>) => ({
+  definitionVersion,
+  definitionCommit,
+});
+
+/** Insert a run in the state it starts in. */
 export async function createRun(data: {
   id: string;
   automationId: string;
-  threadId: string;
-  status: string;
+  threadId: string | null;
+  status: AutomationRunState;
   triageStatus: string;
   startedAt: string;
+  checkDeadlineAt?: string;
+  definitionVersion?: string | null;
+  definitionCommit?: string | null;
+  hasFindings?: number;
+  summary?: string;
+  completedAt?: string;
 }) {
   await dbRun(db.insert(schema.automationRuns).values(data));
 }
 
-export async function updateRun(id: string, updates: AutomationRunUpdate) {
-  await dbRun(
-    db.update(schema.automationRuns).set(updates).where(eq(schema.automationRuns.id, id)),
-  );
-}
-
 /**
- * Finish a run: `running` → `updates.status`, as a compare-and-set. Returns
- * false when the run is no longer `running` (the stale sweep or another
- * completion got there first), in which case nothing is written.
+ * Move a run to `to`, as a compare-and-set from the states the machine allows
+ * (`automation-run-machine`). False when the run is in none of them (another
+ * completion or the stale sweep got there first): nothing is written.
  */
-export async function finishRunningRun(id: string, updates: AutomationRunUpdate): Promise<boolean> {
+export async function transitionRun(
+  id: string,
+  to: AutomationRunState,
+  updates: Omit<AutomationRunUpdate, 'status'>,
+): Promise<boolean> {
+  const from = [...AUTOMATION_RUN_WRITTEN_FROM[to]];
   const rows = await dbAll<{ id: string }>(
     db
       .update(schema.automationRuns)
-      .set(updates)
-      .where(and(eq(schema.automationRuns.id, id), eq(schema.automationRuns.status, 'running')))
+      .set({ ...updates, status: to })
+      .where(and(eq(schema.automationRuns.id, id), inArray(schema.automationRuns.status, from)))
       .returning({ id: schema.automationRuns.id }),
   );
   return rows.length > 0;
@@ -141,4 +160,28 @@ export async function getRunByThreadId(threadId: string) {
   return dbGet(
     db.select().from(schema.automationRuns).where(eq(schema.automationRuns.threadId, threadId)),
   );
+}
+
+/** The runs whose server stopped while it opened their issues, by `now` (ISO). */
+export async function lostOpeningRuns(now: string) {
+  const { automationRuns: runs } = schema;
+  return dbAll(
+    db
+      .select()
+      .from(runs)
+      .where(and(eq(runs.status, 'opening'), lt(runs.checkDeadlineAt, now))),
+  );
+}
+
+/** Take such a run over from the `lost` deadline to `next`. False when another process did. */
+export async function takeOverOpening(id: string, lost: string, next: string): Promise<boolean> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ id: string }>(
+    db
+      .update(runs)
+      .set({ checkDeadlineAt: next })
+      .where(and(eq(runs.id, id), eq(runs.status, 'opening'), eq(runs.checkDeadlineAt, lost)))
+      .returning({ id: runs.id }),
+  );
+  return rows.length > 0;
 }

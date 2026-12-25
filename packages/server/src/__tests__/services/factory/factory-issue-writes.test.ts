@@ -189,3 +189,38 @@ describe('issue writes', () => {
     expect(toHostCallError(missing._unsafeUnwrapErr()).kind).toBe('not-found');
   });
 });
+
+describe('sub-issues and marked issues', () => {
+  test('a sub-issue is added by its REST id', async () => {
+    const { reads, calls } = githubOver({
+      'GET /repos/o/r/issues/9': { id: 9009, number: 9 },
+      'POST /repos/o/r/issues/4/sub_issues': {},
+    });
+    expect((await reads.addSubIssue(4, 9)).isOk()).toBe(true);
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { sub_issue_id: 9009 } });
+  });
+
+  test("only an App's issues opened since then carry a marker that counts", async () => {
+    const issue = (number: number, over: Record<string, unknown> = {}) => ({
+      number,
+      html_url: `u/${number}`,
+      created_at: '2026-01-02T00:00:00Z',
+      body: 'text <!-- mark --> more',
+      user: { login: 'funny[bot]' },
+      ...over,
+    });
+    const query =
+      'state=all&sort=created&direction=desc&since=2026-01-01T00%3A00%3A00Z&per_page=100&page=1';
+    const { reads } = githubOver({
+      [`GET /repos/o/r/issues?${query}`]: [
+        issue(1),
+        issue(2, { user: { login: 'mallory' } }),
+        issue(3, { body: null }),
+        issue(4, { pull_request: {} }),
+        issue(5, { created_at: '2025-12-31T00:00:00Z' }),
+      ],
+    });
+    const found = await reads.markedIssues('<!-- mark -->', '2026-01-01T00:00:00Z');
+    expect(found._unsafeUnwrap().map((i) => i.number)).toEqual([1]);
+  });
+});

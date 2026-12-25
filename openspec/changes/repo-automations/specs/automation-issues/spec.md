@@ -1,0 +1,61 @@
+## Purpose
+
+Turns the findings of an automation into issues of the project's repository, without duplicates and without flooding it.
+
+## ADDED Requirements
+
+### Requirement: Findings become issues when the automation asks for it
+
+An automation with a check MAY open issues, grouped or separate. The agent SHALL only propose them; the system SHALL open them as the automation's owner, within that owner's access to the repository, and record each one in the owner's activities. A proposal that is not valid SHALL fail the run and open nothing.
+
+#### Scenario: Several findings, one fix
+
+- **WHEN** the agent proposes one issue for four findings
+- **THEN** one issue is opened and the four findings are linked to it
+
+#### Scenario: False positive
+
+- **WHEN** the agent dismisses a finding with a reason
+- **THEN** no issue is opened for it, the reason shows in the run, and later runs do not give it again
+
+#### Scenario: Issues are off
+
+- **WHEN** an automation with a check and without issues completes a run with new findings
+- **THEN** the result waits in the owner's inbox and no issue is opened
+
+### Requirement: Grouped issues hang from one permanent issue
+
+In grouped mode the system SHALL keep one permanent issue per automation and open each new issue as its sub-issue. It SHALL reopen the permanent issue if it was closed. The permanent issue SHALL NOT be accepted by the issue factory.
+
+#### Scenario: Second night
+
+- **WHEN** a grouped automation opens an issue on a later run
+- **THEN** it is a sub-issue of the same permanent issue
+
+#### Scenario: Sending the permanent issue to the factory
+
+- **WHEN** a member or an agent sends the permanent issue to the factory
+- **THEN** it is refused with a reason that names its sub-issues
+
+### Requirement: The number of open issues is bounded
+
+An automation SHALL NOT have more open issues than its limit, nor open more than 10 in one run. When there is no room, the run SHALL end without starting an agent, say so, and keep its findings for a later run.
+
+#### Scenario: No room
+
+- **WHEN** a grouped automation with a limit of 5 has 5 open issues and new findings
+- **THEN** no agent starts, the run says the limit is reached, and the findings are given to a later run
+
+### Requirement: A finding opens at most one issue
+
+The system SHALL NOT open a second issue for a finding that is still present, also when a run is interrupted while opening issues or when the issue was closed.
+
+#### Scenario: Interrupted while opening
+
+- **WHEN** the server stops after an issue was opened and before it was recorded
+- **THEN** the next run finds that issue and does not open another
+
+#### Scenario: Closed as not planned
+
+- **WHEN** a member closes the issue of a finding that is still present
+- **THEN** no new issue is opened for it

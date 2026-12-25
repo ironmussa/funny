@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { cn } from '@/lib/utils';
 
 const DOT_CLASS: Record<AutomationRun['status'], string> = {
+  checking: 'bg-status-info/50 animate-pulse',
   running: 'bg-status-info animate-pulse',
   completed: 'bg-status-success',
   failed: 'bg-status-error',

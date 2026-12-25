@@ -53,7 +53,7 @@ const APPLIED_FIELDS = new Set([
 const UNATTENDED_MODES = new Set(['autoEdit', 'plan']);
 
 const modeProblem = (mode: string) =>
-  `permission_mode "${mode}" cannot run unattended: a factory step uses autoEdit or plan (ask and confirmEdit wait for a person, auto approves every tool)`;
+  `permission_mode "${mode}" cannot run unattended: a factory step uses autoEdit or plan (ask and confirmEdit wait for a person, and so does auto once Claude's safety check blocked several calls)`;
 
 /** Every node `id` depends on, directly or not. */
 function ancestorsOf(id: string, depsOf: Map<string, string[]>): Set<string> {

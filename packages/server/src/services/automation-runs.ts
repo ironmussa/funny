@@ -9,45 +9,154 @@
  * @domain layer: application
  */
 
-import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { OPEN_AUTOMATION_RUN_STATES } from '@funny/shared/automation-run-machine';
+import { errorMessage } from '@funny/shared/errors';
+import { and, desc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { log } from '../lib/logger.js';
+import { findingsOfRun, markFindingsHandled } from './automation-findings-store.js';
+import { storedIssues } from './automation-issue-answer.js';
+import { liveIssueDeps } from './automation-issues-live.js';
+import {
+  type AutomationIssuesDeps,
+  openRunIssues,
+  type RunIssuesOutcome,
+} from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
 import { relayToUser } from './browser-events.js';
 
 const SUMMARY_MAX_CHARS = 500;
 
 /**
+ * End a run, once: the first end wins, and only it is announced to the owner.
+ * A completed run whose agent ran has findings to review and has handled the
+ * ones it was given (unless `decided`: their issues say which); one that ended after its check has none, and does not
+ * wait for review.
+ */
+export async function endRun(
+  automation: { id: string; userId: string },
+  run: { id: string; threadId: string | null },
+  status: 'completed' | 'failed',
+  end: { summary: string; at?: Date; decided?: boolean },
+): Promise<boolean> {
+  const hasFindings = status === 'completed' && run.threadId !== null;
+  const summary = end.summary.slice(0, SUMMARY_MAX_CHARS);
+  const completedAt = (end.at ?? new Date()).toISOString();
+  const quiet = status === 'completed' && !hasFindings;
+  const ended = await automationRepo.transitionRun(run.id, status, {
+    hasFindings: hasFindings ? 1 : 0,
+    summary,
+    completedAt,
+    ...(quiet ? { triageStatus: 'reviewed' } : null),
+  });
+  if (!ended) return false;
+  if (hasFindings && !end.decided) await markFindingsHandled(automation.id, run.id, completedAt);
+  relayToUser(automation.userId, {
+    type: 'automation:run_completed',
+    threadId: run.threadId ?? '',
+    data: { automationId: automation.id, runId: run.id, status, hasFindings, summary },
+  });
+  return true;
+}
+
+/** A server has this long to open a run's issues; the sweep then takes them over. */
+const OPENING_MS = 30 * 60_000;
+
+/**
  * Complete the automation run attached to `threadId`, if any. Idempotent: only
  * a run still `running` is updated; any other thread is ignored.
  */
-export async function onAutomationThreadTerminal(threadId: string, status: string): Promise<void> {
+export async function onAutomationThreadTerminal(
+  threadId: string,
+  status: string,
+  issueDeps: AutomationIssuesDeps = liveIssueDeps,
+): Promise<void> {
   const run = await automationRepo.getRunByThreadId(threadId);
   if (!run || run.status !== 'running') return;
   const automation = await automationRepo.getAutomation(run.automationId);
   if (!automation) return;
 
-  const completed = status === 'completed';
-  const summary = (await lastAssistantReply(threadId)) ?? 'No summary available';
-  const finished = await automationRepo.finishRunningRun(run.id, {
-    status: completed ? 'completed' : 'failed',
-    hasFindings: completed ? 1 : 0,
-    summary,
-    completedAt: new Date().toISOString(),
-  });
-  // Finished meanwhile (the stale sweep, or a second terminal event): that
+  if (status === 'completed' && automation.issuesConfig !== null && (await wasGivenFindings(run))) {
+    // Only the process that takes it opens issues: a thread may end twice.
+    const checkDeadlineAt = openingDeadline(issueDeps);
+    if (!(await automationRepo.transitionRun(run.id, 'opening', { checkDeadlineAt }))) return;
+    await openIssuesAndEnd(issueDeps, automation, { id: run.id, threadId });
+    return;
+  }
+  const reply = await lastAssistantReply(threadId);
+  const ended = await endRun(
+    automation,
+    { id: run.id, threadId },
+    status === 'completed' ? 'completed' : 'failed',
+    { summary: reply ?? 'No summary available' },
+  );
+  // Ended meanwhile (the stale sweep, or a second terminal event): that
   // outcome stands and its notification has already been sent.
-  if (!finished) return;
-
-  relayToUser(automation.userId, {
-    type: 'automation:run_completed',
-    threadId,
-    data: { automationId: automation.id, runId: run.id, hasFindings: completed, summary },
-  });
+  if (!ended) return;
 
   await archiveRunsBeyondHistory(automation.id, automation.maxRunHistory);
+}
+
+type Automation = typeof schema.automations.$inferSelect;
+
+const openingDeadline = ({ now }: AutomationIssuesDeps): string =>
+  new Date((now?.() ?? new Date()).getTime() + OPENING_MS).toISOString();
+
+/** Whether the run's agent had findings to propose issues for. */
+async function wasGivenFindings(run: { id: string; automationId: string }): Promise<boolean> {
+  return (await findingsOfRun(run.automationId, run.id)).length > 0;
+}
+
+/** Open the issues of a run this process took (`opening`), and end it. */
+async function openIssuesAndEnd(
+  deps: AutomationIssuesDeps,
+  automation: Automation,
+  run: { id: string; threadId: string },
+): Promise<void> {
+  const { status, summary } = await runIssues(deps, automation, run).catch(
+    (error): RunIssuesOutcome => {
+      log.error('Automation issues could not be opened', {
+        namespace: 'automation',
+        automationId: automation.id,
+        runId: run.id,
+        error: errorMessage(error),
+      });
+      return { status: 'failed', summary: 'Its issues could not be opened' };
+    },
+  );
+  if (await endRun(automation, run, status, { summary, decided: true, at: deps.now?.() })) {
+    await archiveRunsBeyondHistory(automation.id, automation.maxRunHistory);
+  }
+}
+
+async function runIssues(
+  deps: AutomationIssuesDeps,
+  automation: Automation,
+  run: { id: string; threadId: string },
+): Promise<RunIssuesOutcome> {
+  const issues = storedIssues(automation.issuesConfig);
+  if (issues.isErr()) {
+    return { status: 'failed', summary: 'Its issue settings cannot be read: save them again' };
+  }
+  // Turned off after the agent answered.
+  if (!issues.value) return { status: 'completed', summary: 'Its issues were turned off' };
+  return openRunIssues(deps, automation, issues.value, run, await lastAssistantReply(run.threadId));
+}
+
+/** Finish the runs whose server stopped while it opened their issues. */
+export async function resumeOpeningRuns(deps: AutomationIssuesDeps = liveIssueDeps): Promise<void> {
+  const at = (deps.now?.() ?? new Date()).toISOString();
+  for (const run of await automationRepo.lostOpeningRuns(at)) {
+    const { id, threadId, checkDeadlineAt } = run;
+    const automation = await automationRepo.getAutomation(run.automationId);
+    if (!automation || threadId === null || checkDeadlineAt === null) continue;
+    if (!(await automationRepo.takeOverOpening(id, checkDeadlineAt, openingDeadline(deps)))) {
+      continue;
+    }
+    await openIssuesAndEnd(deps, automation, { id, threadId });
+  }
 }
 
 const TERMINAL_THREAD_STATUSES = new Set(['completed', 'failed', 'stopped', 'interrupted']);
@@ -58,7 +167,10 @@ const TERMINAL_THREAD_STATUSES = new Set(['completed', 'failed', 'stopped', 'int
  * before the run row exists; that one terminal event then finds no run, so
  * the scheduler calls this right after it inserts the row.
  */
-export async function completeRunIfThreadEnded(threadId: string): Promise<void> {
+export async function completeRunIfThreadEnded(
+  threadId: string,
+  issueDeps?: AutomationIssuesDeps,
+): Promise<void> {
   const thread = await dbGet<{ status: string }>(
     db
       .select({ status: schema.threads.status })
@@ -66,7 +178,7 @@ export async function completeRunIfThreadEnded(threadId: string): Promise<void> 
       .where(eq(schema.threads.id, threadId)),
   );
   if (thread && TERMINAL_THREAD_STATUSES.has(thread.status)) {
-    await onAutomationThreadTerminal(threadId, thread.status);
+    await onAutomationThreadTerminal(threadId, thread.status, issueDeps);
   }
 }
 
@@ -79,24 +191,25 @@ async function lastAssistantReply(threadId: string): Promise<string | null> {
       .orderBy(desc(schema.messages.timestamp))
       .limit(1),
   );
-  return row?.content ? row.content.slice(0, SUMMARY_MAX_CHARS) : null;
+  return row?.content || null;
 }
 
 /** Archive the threads of finished runs older than the newest `maxRunHistory`. */
 async function archiveRunsBeyondHistory(automationId: string, maxRunHistory: number) {
-  const finished = await dbAll<{ threadId: string }>(
+  const finished = await dbAll<{ threadId: string | null }>(
     db
       .select({ threadId: schema.automationRuns.threadId })
       .from(schema.automationRuns)
       .where(
         and(
           eq(schema.automationRuns.automationId, automationId),
-          ne(schema.automationRuns.status, 'running'),
+          isNotNull(schema.automationRuns.threadId),
+          notInArray(schema.automationRuns.status, [...OPEN_AUTOMATION_RUN_STATES]),
         ),
       )
       .orderBy(desc(schema.automationRuns.startedAt)),
   );
-  const old = finished.slice(Math.max(0, maxRunHistory)).map((r) => r.threadId);
+  const old = finished.slice(Math.max(0, maxRunHistory)).flatMap((r) => r.threadId ?? []);
   if (old.length === 0) return;
   await dbRun(
     db

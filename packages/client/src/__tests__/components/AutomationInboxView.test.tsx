@@ -246,6 +246,30 @@ describe('AutomationInboxView — run list', () => {
     expect(time.textContent).toContain(expected);
   });
 
+  test('a run that failed before its agent shows why, and opens nothing', () => {
+    const { run } = inboxItem('run-5', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        {
+          automation,
+          run: {
+            ...run,
+            status: 'failed',
+            threadId: undefined,
+            summary: 'The check exited with 2',
+          },
+        },
+      ],
+    });
+    renderAt('/inbox?projects=proj-1');
+
+    expect(screen.getByTestId('inbox-row-summary-run-5')).toHaveTextContent(
+      'The check exited with 2',
+    );
+    expect(screen.queryByTestId('inbox-row-open-run-5')).toBeNull();
+  });
+
   test('changes the status of every selected run at once', async () => {
     renderAt('/inbox');
 

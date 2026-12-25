@@ -798,7 +798,23 @@
     "confirmDropStashButton": "Descartar stash",
     "viewOnGithub": "Ver no GitHub"
   },
+  "threadCard": {
+    "branch": "Branch",
+    "changes": "Alterações",
+    "updated": "Atualizado",
+    "files_one": "{{count}} arquivo",
+    "files_other": "{{count}} arquivos"
+  },
   "graph": {
+    "branchStateSynced": "Sincronizada",
+    "branchStateAhead": "{{count}} por enviar",
+    "branchStateBehind": "{{count}} por trazer",
+    "branchStateDiverged": "{{ahead}} por enviar, {{behind}} por trazer",
+    "branchStateLocalOnly": "Somente local",
+    "branchStateRemoteOnly": "Somente no remoto",
+    "publishBranch": "Publicar",
+    "copyRef": "Copiar {{ref}}",
+    "copiedRef": "{{ref}} copiado",
     "loadingAuthors": "Carregando autores…",
     "currentBranchScope": "Atual",
     "allCommits": "Todos os commits",

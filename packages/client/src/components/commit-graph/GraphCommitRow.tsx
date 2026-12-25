@@ -425,6 +425,7 @@ export function GraphCommitRow({
           {foldedRefs.length > 0 && (
             <GraphCommitRefsLine
               foldedRefs={foldedRefs}
+              committedAt={entry.committedAt}
               prOwner={rowRefs.prOwner}
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
@@ -682,6 +683,7 @@ interface GraphCommitRefsLineProps extends Pick<
   | 'searchCaseSensitive'
   | 'threadBranch'
 > {
+  committedAt: string;
   foldedRefs: CommitRowRefs['foldedRefs'];
   prOwner: CommitRowRefs['prOwner'];
   branchMenu: BranchMenuContext;
@@ -759,6 +761,7 @@ function refLineTrailing(
 /** The branch/tag chips and PR badges on their own line above the commit title. */
 function GraphCommitRefsLine({
   foldedRefs,
+  committedAt,
   prOwner,
   prProjectId,
   branchSummaryByName,
@@ -797,6 +800,8 @@ function GraphCommitRefsLine({
       <GraphRefChips
         refs={foldedRefs}
         branchSummaryByName={branchSummaryByName}
+        branchUncommittedStats={branchUncommittedStats}
+        committedAt={committedAt}
         worktreeBranches={worktreeBranches}
         githubBrowseBaseUrl={githubBrowseBaseUrl}
         projectId={prProjectId}

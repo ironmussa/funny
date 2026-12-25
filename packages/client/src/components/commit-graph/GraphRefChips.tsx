@@ -19,11 +19,19 @@ import {
   BRANCH_CHIP_HEIGHT_PX,
   BRANCH_CHIP_OUTLINE_CLASS,
 } from '@/components/BranchBadge';
-import { BranchDetailCard, BranchHoverCardContent } from '@/components/BranchDetailCard';
+import {
+  BranchChangesRow,
+  BranchDetailCard,
+  BranchHoverCardContent,
+  BranchStateRow,
+  UpdatedRow,
+} from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { branchStateLabel } from '@/lib/branch-state';
 import { githubBranchUrl } from '@/lib/github-url';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
@@ -48,33 +56,6 @@ export const GRAPH_REF_CHIP_GAP_PX = 4;
 export const THREAD_BRANCH_MARKER_WIDTH_PX = 7;
 const THREAD_BRANCH_MARKER_HEIGHT_PX = 10;
 export const THREAD_BRANCH_MARKER_GAP_PX = 2;
-
-function branchStateLabel(t: ReturnType<typeof useTranslation>['t'], branch: GraphBranchSummary) {
-  switch (branch.state) {
-    case 'synced':
-      return t('graph.branchStateSynced', 'Synced');
-    case 'ahead':
-      return t('graph.branchStateAhead', {
-        count: branch.ahead,
-        defaultValue: `Ahead ${branch.ahead}`,
-      });
-    case 'behind':
-      return t('graph.branchStateBehind', {
-        count: branch.behind,
-        defaultValue: `Behind ${branch.behind}`,
-      });
-    case 'diverged':
-      return t('graph.branchStateDiverged', {
-        ahead: branch.ahead,
-        behind: branch.behind,
-        defaultValue: `Diverged ${branch.ahead}/${branch.behind}`,
-      });
-    case 'local-only':
-      return t('graph.branchStateLocalOnly', 'Local only');
-    case 'remote-only':
-      return t('graph.branchStateRemoteOnly', 'Remote only');
-  }
-}
 
 /** The label of the card's button; only push, publish and pull have one (`branchActionForRef`). */
 function branchActionLabel(t: ReturnType<typeof useTranslation>['t'], branch: GraphBranchSummary) {
@@ -380,6 +361,10 @@ interface BranchRefDetailProps {
   /** The branch is checked out in a linked worktree. */
   inWorktree: boolean;
   summary: GraphBranchSummary | undefined;
+  /** The uncommitted changes of the checkout the branch is in, when it has any. */
+  uncommitted?: BranchUncommittedStatsDTO;
+  /** When the commit the ref is on was made. */
+  committedAt?: string;
   githubBrowseBaseUrl: string | null;
   actionInProgress: string | null;
   onPushBranch: (branch: string) => void;
@@ -401,12 +386,14 @@ function BranchRefDetail({
   projectId,
   inWorktree,
   summary,
+  uncommitted,
+  committedAt,
   githubBrowseBaseUrl,
   actionInProgress,
   onPushBranch,
   onPullCurrentBranch,
 }: BranchRefDetailProps) {
-  const { t } = useTranslation();
+  const testId = `graph-branch-detail-${gitRef.name}`;
   const action = branchActionForRef(gitRef, summary);
   const githubUrl = githubUrlForBranch(githubBrowseBaseUrl, summary);
   const actionButton =
@@ -425,11 +412,21 @@ function BranchRefDetail({
       branch={summary?.branch ?? gitRef.name}
       projectId={projectId}
       icon={detailIconForRef(gitRef, inWorktree)}
-      status={summary && branchStateLabel(t, summary)}
-      testId={`graph-branch-detail-${gitRef.name}`}
+      testId={testId}
       githubUrl={githubUrl}
       actions={actionButton}
-    />
+    >
+      {summary && <BranchStateRow sync={summary} testId={`${testId}-state`} />}
+      {uncommitted && (
+        <BranchChangesRow
+          files={uncommitted.filesChanged}
+          linesAdded={uncommitted.linesAdded}
+          linesDeleted={uncommitted.linesDeleted}
+          testId={`${testId}-changes`}
+        />
+      )}
+      <UpdatedRow at={Date.parse(committedAt ?? '') || 0} testId={`${testId}-updated`} />
+    </BranchDetailCard>
   );
 }
 
@@ -569,6 +566,8 @@ function GraphRefChip({
 export function GraphRefChips({
   refs,
   branchSummaryByName,
+  branchUncommittedStats,
+  committedAt,
   worktreeBranches,
   githubBrowseBaseUrl = null,
   projectId,
@@ -585,6 +584,10 @@ export function GraphRefChips({
 }: {
   refs: FoldedRef[];
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
+  /** Each local branch's uncommitted changes, for its card. */
+  branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
+  /** When the commit these refs are on was made, for their cards. */
+  committedAt?: string;
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
   githubBrowseBaseUrl?: string | null;
@@ -666,6 +669,10 @@ export function GraphRefChips({
             <GraphRefChip
               gitRef={gitRef}
               summary={summary}
+              uncommitted={
+                gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined
+              }
+              committedAt={committedAt}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               projectId={projectId}
               actionInProgress={actionInProgress}

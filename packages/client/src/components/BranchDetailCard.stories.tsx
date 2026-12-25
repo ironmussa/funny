@@ -2,7 +2,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FolderGit2 } from 'lucide-react';
 
 import { BranchBadge } from '@/components/BranchBadge';
-import { BranchDetailCard, BranchHoverCardContent } from '@/components/BranchDetailCard';
+import {
+  BranchChangesRow,
+  BranchDetailCard,
+  BranchHoverCardContent,
+  BranchStateRow,
+  UpdatedRow,
+} from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { withSampleProject } from '@/data/projects/testing';
@@ -15,9 +21,15 @@ const meta = {
     branch: 'master',
     projectId: 'proj-1',
     icon: FolderGit2,
-    status: 'Local only',
     githubUrl: null,
-    actions: <Button size="sm">Publish</Button>,
+    children: (
+      <>
+        <BranchStateRow sync={{ state: 'ahead', ahead: 41, behind: 0 }} />
+        <BranchChangesRow files={25} linesAdded={552} linesDeleted={295} />
+        <UpdatedRow at={Date.UTC(2026, 11, 25, 9, 6)} />
+      </>
+    ),
+    actions: <Button size="xs">Push</Button>,
     testId: 'branch-card',
   },
   render: (args) => {

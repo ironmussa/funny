@@ -47,6 +47,7 @@ mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (_key: string, fallbackOrOpts?: string | Record<string, any>) =>
       typeof fallbackOrOpts === 'string' ? fallbackOrOpts : fallbackOrOpts?.defaultValue || _key,
+    i18n: { language: 'en' },
   }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
@@ -254,6 +255,22 @@ describe('GraphRefChips', () => {
       <GraphRefChips
         refs={refs}
         branchSummaryByName={new Map([[branch.branch, branch]])}
+        branchUncommittedStats={
+          new Map([
+            [
+              'feat/video',
+              {
+                branch: 'feat/video',
+                worktreePath: '/repo',
+                isCurrent: true,
+                filesChanged: 25,
+                linesAdded: 552,
+                linesDeleted: 295,
+              },
+            ],
+          ])
+        }
+        committedAt="2026-03-05T12:00:00.000Z"
         actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
@@ -277,12 +294,17 @@ describe('GraphRefChips', () => {
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
       'feat/video',
     );
-    // Like a thread row's tooltip: the state, then the branch, named only once.
-    expect(screen.getByTestId('graph-branch-detail-feat/video-status')).toHaveTextContent(
-      'Ahead 2',
-    );
+    // Like a thread row's card: the branch, named only once, then its rows.
     expect(screen.getByTestId('graph-branch-detail-feat/video').textContent).toBe(
-      'Ahead 2feat/videoPush',
+      'feat/video' +
+        'threadCard.branchAhead 2' +
+        'threadCard.changesthreadCard.files · +552 -295' +
+        `threadCard.updated${screen.getByTestId('graph-branch-detail-feat/video-updated').textContent}` +
+        'Push',
+    );
+    expect(screen.getByTestId('graph-branch-detail-feat/video-updated')).toHaveAttribute(
+      'datetime',
+      '2026-03-05T12:00:00.000Z',
     );
     expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveTextContent('Push');
     expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveClass('bg-primary');

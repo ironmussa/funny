@@ -71,7 +71,7 @@ describe('statusConfig', () => {
     expect(statusConfig.failed.className).toContain('text-thread-icon-failed');
   });
 
-  // Minimal swaps these icons for dots in the sidebar (`.status-glyph-dots`);
+  // The thread lists show these icons as dots (`.status-glyph-dots`);
   // a status without a dot keeps its icon everywhere.
   test('finished and interrupted statuses carry a dot fill', () => {
     expect(statusConfig.completed.dotClassName).toBe('bg-thread-dot-completed');
@@ -87,6 +87,13 @@ describe('statusConfig', () => {
       expect(statusConfig[status].dotClassName).toContain('bg-thread-dot-running');
       expect(statusConfig[status].dotClassName).toContain('status-glyph-blink');
     }
+  });
+
+  // Only Minimal showed the dots, so a running thread was a spinner elsewhere.
+  test('the dots replace the icons in every theme', async () => {
+    const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();
+    expect(css).toMatch(/^ {2}\.status-glyph-dots \.status-glyph-icon \{\s*display: none;/m);
+    expect(css).toMatch(/^ {2}\.status-glyph-dots \.status-glyph-dot \{\s*display: block;/m);
   });
 
   // setting_up → pending → running is one launch; a different icon for

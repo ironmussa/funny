@@ -1,6 +1,6 @@
 /**
- * A board card's status glyph follows the theme like a sidebar thread row: a
- * dot theme (Minimal) swaps icons for dots only inside `.status-glyph-dots`,
+ * A board card's status glyph reads like a sidebar thread row's: a
+ * CSS rule swaps icons for dots only inside `.status-glyph-dots`,
  * and the factory board showed icons while the sidebar showed dots.
  */
 import { describe, expect, test } from 'bun:test';
@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/react';
 import { BoardCard } from '@/components/board/BoardCard';
 
 describe('BoardCard', () => {
-  test('its status glyph sits where a dot theme shows dots', () => {
+  test('its status glyph sits where statuses show as dots', () => {
     render(
       <BoardCard
         testId="card"

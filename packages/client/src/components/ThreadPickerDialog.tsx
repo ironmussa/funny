@@ -129,7 +129,7 @@ function ThreadPickerDialogContent({
                     onOpenChange(false);
                   }}
                 >
-                  {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
+                  {/* `status-glyph-dots`: like a sidebar thread row, statuses show as dots here. */}
                   <span className="status-glyph-dots inline-flex shrink-0">
                     <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
                   </span>

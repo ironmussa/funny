@@ -31,9 +31,8 @@ import type { RunnerStatus } from '@/stores/runner-status-store';
 export type DisplayThreadStatus = ThreadStatus | 'runner_offline';
 
 /**
- * A thread status glyph. `dotClassName` is the fill of the dot a theme may show
- * instead of the icon (Minimal does in the sidebar, see `.status-glyph-dots` in
- * globals.css); statuses without one always show their icon.
+ * A thread status glyph. `dotClassName` is the fill of the dot shown
+ * instead of the icon inside `.status-glyph-dots` (globals.css); statuses without one always show their icon.
  */
 export interface StatusGlyphConfig {
   icon: typeof Clock;

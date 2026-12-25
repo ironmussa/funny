@@ -158,7 +158,7 @@
   --color-thread-icon-waiting: var(--thread-icon-waiting, var(--color-yellow-400));
   --color-thread-icon-failed: var(--thread-icon-failed, var(--color-red-400));
   --color-thread-icon-interrupted: var(--thread-icon-interrupted, var(--color-orange-400));
-  /* Status dots (Minimal's sidebar): small, so they take a stronger color than
+  /* Status dots (thread lists): small, so they take a stronger color than
      the icon of the same status. */
   --color-thread-dot-running: var(--thread-dot-running, var(--color-gray-400));
   --color-thread-dot-completed: var(--thread-dot-completed, var(--color-thread-icon-completed));
@@ -1295,17 +1295,17 @@ mark.md-search-match[data-active='true'] {
   }
 
   /* Status glyphs (`StatusGlyph` in ThreadStatusPin.tsx): a status with a dot
-     renders both the icon and the dot. The dot stays hidden unless a theme
-     swaps it in; Minimal does inside sidebar thread rows, grid column headers, thread pickers, the factory list and board cards (`.status-glyph-dots`)
-     for running (a blinking gray dot), completed, failed and interrupted /
-     runner offline. */
+     renders both the icon and the dot. In every theme the dot takes the icon's
+     place inside `.status-glyph-dots` (sidebar thread rows, grid column headers,
+     thread pickers, the factory list and board cards) for running (a blinking
+     gray dot), completed, failed and interrupted / runner offline. */
   .status-glyph-dot {
     display: none;
   }
-  .theme-minimal .status-glyph-dots .status-glyph-icon {
+  .status-glyph-dots .status-glyph-icon {
     display: none;
   }
-  .theme-minimal .status-glyph-dots .status-glyph-dot {
+  .status-glyph-dots .status-glyph-dot {
     display: block;
   }
   /* The running dot blinks in place of the spinner. */

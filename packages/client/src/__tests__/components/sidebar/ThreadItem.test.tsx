@@ -753,7 +753,7 @@ describe('ThreadItem', () => {
       expect(screen.queryByText('sidebar.archive')).not.toBeInTheDocument();
     });
 
-    test('a working run has the running dot, so a dot theme does not show a spinner', () => {
+    test('a working run has the running dot, so the row does not show a spinner', () => {
       seedActiveRuns([run()]);
       renderThread();
 
@@ -777,10 +777,10 @@ describe('ThreadItem', () => {
       expect(blinking).not.toHaveClass('[content-visibility:auto]');
     });
 
-    // The theme hides `.status-glyph-icon` with a rule in the base layer. A
+    // The dot list hides `.status-glyph-icon` with a rule in the base layer. A
     // display utility on that element wins over it, and the spinner then shows
     // beside the dot.
-    test('the spinner a dot theme hides carries no display class of its own', () => {
+    test('the spinner the row hides carries no display class of its own', () => {
       seedActiveRuns([run()]);
       renderThread();
 

@@ -285,9 +285,9 @@ function ThreadStatusIcon({
 }
 
 /**
- * A status icon, plus the dot a theme may show in its place when the status has
- * one (`dotClassName`). Both render; `.status-glyph-dots` in globals.css picks
- * which one is visible, so no component has to know the active theme.
+ * A status icon, plus the dot shown in its place when the status has one
+ * (`dotClassName`). Both render; the dot is visible inside `.status-glyph-dots`
+ * (globals.css), the icon anywhere else.
  */
 function StatusGlyph({
   cfg,
@@ -322,8 +322,8 @@ function StatusGlyph({
   return (
     <span className="inline-flex items-center justify-center">
       {cfg.spinner ? (
-        // No display utility here: a dot theme hides `.status-glyph-icon` from
-        // the base layer, and any utility (`inline-flex`) would win over it.
+        // No display utility here: `.status-glyph-dots` hides `.status-glyph-icon`
+        // from the base layer, and any utility (`inline-flex`) would win over it.
         <span className="status-glyph-icon" data-testid={testId} data-activity={activity}>
           <Spinner icon={StatusIcon} size={SPINNER_SIZE[size]} tone={cfg.spinner} />
         </span>
@@ -355,8 +355,8 @@ function StatusGlyph({
  * member, the thread's own error icon once its pipeline stopped on an error, and
  * a muted minus once it ended without a merge and without an error (stopped, no
  * change), so it does not read as done.
- * A theme that shows dots (Minimal) shows the working run as the running dot,
- * like any other thread in progress.
+ * Where statuses show as dots, the working run shows the running dot, like any
+ * other thread in progress.
  */
 const ACTIVITY_GLYPH: Record<Exclude<ThreadActivityView['activity'], 'none'>, StatusGlyphConfig> = {
   factory: {

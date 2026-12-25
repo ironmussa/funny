@@ -1,0 +1,21 @@
+# Openspec changes with every task done that nobody archived.
+# How these files work: docs/guides/repo-automations.md
+id: unarchived-specs
+name: Unarchived specs
+schedule: '0 5 * * 1' # Mondays at 05:00
+prompt: |
+  Each finding is a change of `openspec/changes/` whose tasks are all done and that is not in `openspec/changes/archive/`.
+
+  For each one, read its tasks.md, its design.md and its `specs/` folder, and check that the code does what they say.
+  It is not ready to archive when a task was marked done without the code, or when the code has moved on since.
+
+  Propose ONE issue to archive the ready ones in one pull request with the openspec-archive-change skill. In the issue:
+  - list the changes, oldest first when two change the same spec, since the last one archived wins;
+  - for each one that is not ready, say what differs, with the file. Do not dismiss it.
+check:
+  command: bun scripts/unarchived-specs.ts
+  timeout_minutes: 2
+issues:
+  mode: separate
+  label: maintenance
+  max_open: 1

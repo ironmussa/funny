@@ -11,7 +11,7 @@ A file runs nothing by itself. It runs while **one member has it on**, with that
 ```yaml
 id: dead-code
 name: Dead code
-schedule: '0 3 * * 1' # Mondays at 03:00, five-field cron
+schedule: '0 3 * * *' # Every night at 03:00, five-field cron
 prompt: |
   Each finding is an export or a file nothing uses.
   Check that it is really unused: look for dynamic imports and for uses in configuration.
@@ -52,6 +52,8 @@ An unknown field is refused, so a typo is not silently ignored. A folder holds a
 Turning on an automation with a check approves its **command line, exit codes and time limit**. If a merge changes any of them, it stops running until its owner approves the new one, shown beside the old one. Changes to the other fields apply at once and appear in **Activity**.
 
 > **Important:** you approve the command line, not what it runs. A command like `bun scripts/check.ts`, and the project's setup commands, run code of the default branch with your user, on your machine. That code can change without asking you again. It is the same trust you give the branch when you install its dependencies.
+
+A finding is known by its line, or by the `id` of a line that is a JSON object. Print the same line for the same problem: a count, a date or a line number in it makes an old problem look new. With an `id`, the rest of the object can carry what the agent needs to know, since it has no network. A command that cannot look must exit with a code that is not in `findings_exit_codes`: with an accepted code, printing nothing means that every problem is gone.
 
 The command gets no credential of funny or of the project in its environment, but it can read what your user can read. The agent itself runs read-only.
 

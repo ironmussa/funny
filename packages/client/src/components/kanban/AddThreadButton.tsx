@@ -3,16 +3,7 @@ import { SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { colorFromName } from '@/components/ui/project-chip';
+import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const COLUMN_BUTTON_CLASS =
@@ -29,9 +20,10 @@ interface Props {
 }
 
 /**
- * "+" button at the top of a kanban column (and in the board's header). In single-project mode it goes
- * straight to a new thread; otherwise it opens a Popover with a project
- * search list so the user picks the target project first.
+ * New-thread button at the top of a kanban column (and in the board's header).
+ * In single-project mode it goes straight to a new thread; otherwise it opens
+ * the grid's project picker so the user picks the target project first. The
+ * picker offers no scratch thread: the board shows only threads of a project.
  */
 export function AddThreadButton({
   projectId,
@@ -43,14 +35,14 @@ export function AddThreadButton({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
-  if (projectId) {
-    return (
+  return (
+    <>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             data-testid={testId}
             className={className ?? COLUMN_BUTTON_CLASS}
-            onClick={() => onSelect(projectId)}
+            onClick={() => (projectId ? onSelect(projectId) : setOpen(true))}
             aria-label={t('kanban.addThread')}
           >
             <SquarePen className="icon-base" />
@@ -58,55 +50,15 @@ export function AddThreadButton({
         </TooltipTrigger>
         <TooltipContent>{t('kanban.addThread')}</TooltipContent>
       </Tooltip>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <button
-              data-testid={testId}
-              className={className ?? COLUMN_BUTTON_CLASS}
-              aria-label={t('kanban.addThread')}
-            >
-              <SquarePen className="icon-base" />
-            </button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{t('kanban.addThread')}</TooltipContent>
-      </Tooltip>
-      <PopoverContent align="start" padding="none" className="w-64">
-        <Command>
-          <CommandInput
-            placeholder={t('kanban.searchProject')}
-            data-testid="kanban-add-thread-search-input"
-          />
-          <CommandList>
-            <CommandEmpty>{t('commandPalette.noResults')}</CommandEmpty>
-            <CommandGroup>
-              {projects.map((project) => (
-                <CommandItem
-                  key={project.id}
-                  value={`${project.name} ${project.path}`}
-                  onSelect={() => {
-                    setOpen(false);
-                    onSelect(project.id);
-                  }}
-                  data-testid={`kanban-add-thread-project-${project.id}`}
-                >
-                  <span
-                    className="size-2.5 shrink-0 rounded-full bg-[color:var(--project-dot-color)]"
-                    style={{ '--project-dot-color': project.color || colorFromName(project.name) }}
-                  />
-                  <span className="truncate">{project.name}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+      {!projectId && (
+        <ProjectPickerDialog
+          open={open}
+          onOpenChange={setOpen}
+          onSelect={onSelect}
+          projects={projects}
+          allowScratch={false}
+        />
+      )}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import type { Project } from '@funny/shared';
 import { NotebookPen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +20,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** A project id, or {@link SCRATCH_PICK} for a scratch thread. */
   onSelect: (projectId: string) => void;
+  /** The projects offered; every project by default. */
+  projects?: Project[];
+  /** Offers a scratch thread after the projects ({@link SCRATCH_PICK}). On by default. */
+  allowScratch?: boolean;
   placeholder?: string;
   title?: string;
   /**
@@ -34,20 +39,23 @@ function projectItemValue(p: { name: string; path?: string | null }): string {
 }
 
 /**
- * Modal project picker for the grid (Live) view. Shared by the header "+"
- * button, the per-cell "New thread" button, and the Alt+Shift+N shortcut so the
- * user always sees the same dialog.
+ * Modal project picker for a new thread. Shared by the grid (its header "+"
+ * button, the per-cell "New thread" button and the Alt+Shift+N shortcut) and the
+ * kanban board's new-thread buttons, so the user always sees the same dialog.
  */
 export function ProjectPickerDialog({
   open,
   onOpenChange,
   onSelect,
+  projects: offeredProjects,
+  allowScratch = true,
   placeholder,
   title,
   preselectedThreadId,
 }: Props) {
   const { t } = useTranslation();
-  const projects = useProjects();
+  const allProjects = useProjects();
+  const projects = offeredProjects ?? allProjects;
   const preselectedProjectId = useThreadById(preselectedThreadId)?.projectId;
   const preselected = preselectedProjectId
     ? projects.find((p) => p.id === preselectedProjectId)
@@ -87,14 +95,16 @@ export function ProjectPickerDialog({
             </CommandItem>
           ))}
           {/* Last: a scratch thread, which belongs to no project. */}
-          <CommandItem
-            data-testid="grid-project-pick-scratch"
-            value={t('sidebar.scratchTitle', 'Quick Chats')}
-            onSelect={() => commit(SCRATCH_PICK)}
-          >
-            <NotebookPen className="icon-sm text-muted-foreground shrink-0" />
-            <span className="truncate">{t('sidebar.scratchTitle', 'Quick Chats')}</span>
-          </CommandItem>
+          {allowScratch && (
+            <CommandItem
+              data-testid="grid-project-pick-scratch"
+              value={t('sidebar.scratchTitle', 'Quick Chats')}
+              onSelect={() => commit(SCRATCH_PICK)}
+            >
+              <NotebookPen className="icon-sm text-muted-foreground shrink-0" />
+              <span className="truncate">{t('sidebar.scratchTitle', 'Quick Chats')}</span>
+            </CommandItem>
+          )}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

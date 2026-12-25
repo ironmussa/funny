@@ -1275,9 +1275,7 @@ mark.md-search-match[data-active='true'] {
   /* The right pane's dockview group (its tab strip) takes the same surface. The
      dockview variables are resolved where they are declared, so they are set
      here rather than through `--background`. */
-  .theme-minimal
-    .dockview-theme-funny
-    .dv-groupview:has(.dv-funny-right-tab, .right-panel-surface) {
+  .theme-minimal .dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
     --dv-group-view-background-color: hsl(var(--right-panel-background));
     --dv-tabs-and-actions-container-background-color: hsl(var(--right-panel-background));
     --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--right-panel-background));
@@ -2176,14 +2174,14 @@ mark.md-search-match[data-active='true'] {
   --dv-overlay-z-index: 999;
 
   /* Panel content + tab bar surfaces. Panels keep the thread's background
-     (`RIGHT_PANEL_SURFACE` in App.tsx); the tab bar and its tabs take the
-     sidebar's gray, and the underline marks the active tab. */
+     (`RIGHT_PANEL_SURFACE` in App.tsx); the tab bar takes the
+     sidebar's gray, and its tabs are chips on the panel's background. */
   --dv-group-view-background-color: hsl(var(--background));
   --dv-tabs-and-actions-container-background-color: hsl(var(--sidebar-background));
-  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
+  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--background));
+  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--background));
 
   /* Tab labels */
   --dv-activegroup-visiblepanel-tab-color: hsl(var(--foreground));
@@ -2207,8 +2205,8 @@ mark.md-search-match[data-active='true'] {
   /* Tab close / overflow icon hover backdrop */
   --dv-icon-hover-background-color: hsl(var(--accent));
 
-  /* Tab strip sizing — matches the 40px (h-10) top headers across the app. */
-  --dv-tabs-and-actions-container-height: 40px;
+  /* Tab strip sizing — the height of the top headers across the app (`h-10`, which follows the font size). */
+  --dv-tabs-and-actions-container-height: 2.5rem;
   --dv-tabs-and-actions-container-font-size: var(--text-xs);
   --dv-tab-font-size: var(--text-xs);
 
@@ -2220,9 +2218,10 @@ mark.md-search-match[data-active='true'] {
   --dv-tab-group-color-blue: hsl(var(--ring));
 }
 
-/* Tab strip — chip tabs (like Antigravity): each tab is a rounded chip with
-   room between them, the active one filled, the others filled on hover. The
-   strip keeps a single bottom rule. */
+/* Tab strip — chip tabs (like Antigravity): each tab is an outlined chip
+   with room between them, on the background of the column below the strip. The
+   active one has a stronger outline, the others are filled on hover. The strip
+   keeps a single bottom rule. */
 .dockview-theme-funny .dv-groupview.dv-active-group > .dv-tabs-and-actions-container,
 .dockview-theme-funny .dv-groupview.dv-inactive-group > .dv-tabs-and-actions-container {
   box-sizing: border-box;
@@ -2231,7 +2230,7 @@ mark.md-search-match[data-active='true'] {
 
 .dockview-theme-funny .dv-tabs-and-actions-container .dv-tabs-container {
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   padding-inline: 4px;
   /* Overflowing tabs scroll with the wheel or a drag, with no scrollbar;
      the side with more tabs beyond it fades out (`.scroll-fade-x`). */
@@ -2265,8 +2264,8 @@ mark.md-search-match[data-active='true'] {
 
 .dockview-theme-funny .dv-tabs-and-actions-container .dv-tabs-container > .dv-tab {
   height: 28px;
-  padding: 0 4px 0 8px;
-  border: none;
+  padding: 0 3px 0 7px;
+  border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
 }
 
@@ -2283,7 +2282,7 @@ mark.md-search-match[data-active='true'] {
   > .dv-tabs-and-actions-container
   .dv-tabs-container
   > .dv-tab.dv-active-tab {
-  background-color: var(--color-sidebar-selected);
+  border-color: hsl(var(--foreground) / 0.5);
 }
 
 .dockview-theme-funny
@@ -2291,7 +2290,7 @@ mark.md-search-match[data-active='true'] {
   > .dv-tabs-and-actions-container
   .dv-tabs-container
   > .dv-tab.dv-active-tab {
-  background-color: color-mix(in oklab, var(--color-sidebar-selected) 60%, transparent);
+  border-color: hsl(var(--foreground) / 0.3);
 }
 
 /* The close button shows only while the pointer is over its tab (or the
@@ -2317,9 +2316,9 @@ mark.md-search-match[data-active='true'] {
   }
 }
 
-/* No vertical rule between the left side pane (navigator) and the center: the
-   sidebar's gray already sets them apart. Horizontal rules (the terminal's top
-   edge) stay. */
+/* Dockview's own vertical rules are off: each side pane draws one on the edge
+   that faces the center (the left pane in PanelHost.tsx, the workbench below).
+   Horizontal rules (the terminal's top edge) stay. */
 .dockview-theme-funny
   .dv-split-view-container.dv-horizontal.dv-separator-border
   > .dv-view-container
@@ -2329,7 +2328,8 @@ mark.md-search-match[data-active='true'] {
 
 /* Left border on the right sidebar (workbench) so it stays visually separated
    from the center even when its panel background matches the center. */
-.dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab, .right-panel-surface) {
+  box-sizing: border-box;
+.dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
   box-sizing: border-box;
   border-left: 1px solid hsl(var(--border));
 }
@@ -2358,7 +2358,7 @@ mark.md-search-match[data-active='true'] {
 }
 
 /* Hover highlight for inactive tabs: the thread rows' hover (`hover:bg-accent/50`,
-   ThreadItem.tsx), as the active tab takes their selected color. */
+   ThreadItem.tsx). */
 .dockview-theme-funny
   .dv-groupview
   > .dv-tabs-and-actions-container

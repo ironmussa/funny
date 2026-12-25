@@ -29,7 +29,9 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
 
   return (
     <div
-      className="flex h-full items-center gap-1.5 select-none"
+      // `dv-funny-right-tab` marks the workbench's groups for globals.css (their
+      // left border): Dockview renders the panels' content outside the group.
+      className="dv-funny-right-tab flex h-full items-center gap-1.5 select-none"
       onAuxClick={(e) => {
         if (e.button === 1) {
           e.preventDefault();

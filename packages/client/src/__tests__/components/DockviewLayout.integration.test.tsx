@@ -230,3 +230,24 @@ test('a terminal opened from the launcher joins the workbench and ignores Ctrl+`
   await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Terminal w1']), WAIT);
   expect(screen.getByText('workbench shell')).toBeInTheDocument();
 }, 20_000);
+
+test("the workbench's group, and no other, carries the mark of its left border", async () => {
+  // Regression: globals.css looked for the mark in the group, and nothing set
+  // it there, so the right side had no border.
+  render(
+    <DockviewLayout
+      left={<div>Sidebar</div>}
+      center={<div>Thread content</div>}
+      workbench={GIT_WORKBENCH}
+    />,
+  );
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  openTool('changes');
+  await waitFor(() => expect(screen.getByText('Commit buttons')).toBeVisible(), WAIT);
+
+  const marked = [...document.querySelectorAll('.dv-groupview')].filter((group) =>
+    group.querySelector('.dv-funny-right-tab'),
+  );
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toHaveTextContent('Changes');
+}, 20_000);

@@ -67,13 +67,20 @@ type PreviewCardPositionerProps = React.ComponentPropsWithoutRef<
 type HoverCardContentProps = React.ComponentPropsWithoutRef<typeof PreviewCardPrimitive.Popup> &
   Pick<
     PreviewCardPositionerProps,
-    'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'
+    'anchor' | 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'
   > & {
+    /**
+     * Hide the desktop app's native browser view while the card is open, so the
+     * card is never under it (default). Off for a card that opens all the time.
+     */
+    coversBrowser?: boolean;
     ref?: React.Ref<HTMLDivElement>;
   };
 
 function HoverCardContent({
   className,
+  coversBrowser = true,
+  anchor,
   side,
   align = 'center',
   sideOffset = 4,
@@ -85,8 +92,9 @@ function HoverCardContent({
   const portalContainer = usePortalContainer();
   return (
     <PreviewCardPrimitive.Portal container={portalContainer}>
-      <BrowserOverlayGuard />
+      {coversBrowser && <BrowserOverlayGuard />}
       <PreviewCardPrimitive.Positioner
+        anchor={anchor}
         side={side}
         align={align}
         sideOffset={sideOffset}

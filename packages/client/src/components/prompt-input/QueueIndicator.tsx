@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useImageLightbox } from '@/hooks/use-image-lightbox';
+import { queuedLightboxImages } from '@/lib/image-attachment-url';
 
-import type { QueueEditing } from './use-queue-editing';
+import { useQueueEditing, type QueueEditing } from './use-queue-editing';
 
 interface QueueIconButtonProps {
   testId: string;
@@ -61,21 +63,31 @@ function QueueIndex({ index }: { index: number }) {
   );
 }
 
-/** The images that go with a queued message: an icon with their count. */
-function QueueImages({ messageId, count }: { messageId: string; count: number }) {
+interface QueueImagesProps {
+  messageId: string;
+  count: number;
+  onOpen: () => void;
+}
+
+/** The images that go with a queued message: an icon with their count, which opens the viewer. */
+function QueueImages({ messageId, count, onOpen }: QueueImagesProps) {
   const { t } = useTranslation();
   const label = t('prompt.queuedImages', '{{count}} image(s) attached', { count });
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
+        <Button
           data-testid={`queue-images-${messageId}`}
+          type="button"
+          variant="muted"
+          size="3xs"
+          onClick={onOpen}
           aria-label={label}
-          className="text-muted-foreground bg-muted text-2xs inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5"
+          className="shrink-0"
         >
           <ImageIcon className="icon-xs" />
           {count}
-        </span>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
@@ -86,6 +98,7 @@ interface QueueItemProps {
   message: QueuedMessage;
   index: number;
   queue: QueueEditing;
+  onOpenImages: (message: QueuedMessage) => void;
 }
 
 function QueueItemEditor({ message, index, queue }: QueueItemProps) {
@@ -128,7 +141,7 @@ function QueueItemEditor({ message, index, queue }: QueueItemProps) {
   );
 }
 
-function QueueItemView({ message, index, queue }: QueueItemProps) {
+function QueueItemView({ message, index, queue, onOpenImages }: QueueItemProps) {
   const { t } = useTranslation();
   const isBusy = queue.busyId === message.id;
   const actionsDisabled = isBusy || message.id.startsWith('preview-queued-message:');
@@ -144,7 +157,11 @@ function QueueItemView({ message, index, queue }: QueueItemProps) {
         </TooltipContent>
       </Tooltip>
       {message.imageCount ? (
-        <QueueImages messageId={message.id} count={message.imageCount} />
+        <QueueImages
+          messageId={message.id}
+          count={message.imageCount}
+          onOpen={() => onOpenImages(message)}
+        />
       ) : null}
       <div className="flex shrink-0 items-center gap-0.5">
         <QueueIconButton
@@ -177,14 +194,17 @@ interface QueueIndicatorProps {
   queuedMessages: QueuedMessage[];
   queueLoading: boolean;
   queue: QueueEditing;
+  /** Show a queued message's images in the viewer. */
+  onOpenImages: (message: QueuedMessage) => void;
 }
 
 /** Queued follow-up messages shown above the prompt box. */
-export function QueueIndicator({
+function QueueIndicator({
   queuedCount,
   queuedMessages,
   queueLoading,
   queue,
+  onOpenImages,
 }: QueueIndicatorProps) {
   const { t } = useTranslation();
   if (queuedCount === 0 && queuedMessages.length === 0) return null;
@@ -219,12 +239,40 @@ export function QueueIndicator({
                 data-testid={`queue-item-${message.id}`}
                 className="bg-transparent px-1 py-1 first:pt-0 last:pb-0"
               >
-                <Row message={message} index={index} queue={queue} />
+                <Row message={message} index={index} queue={queue} onOpenImages={onOpenImages} />
               </div>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+interface PromptQueueProps extends Pick<
+  QueueIndicatorProps,
+  'queuedCount' | 'queuedMessages' | 'queueLoading'
+> {
+  onQueueEditSave?: (messageId: string, content: string) => void;
+  onQueueDelete?: (messageId: string) => void;
+}
+
+/**
+ * The composer's queue with its image viewer. The viewer is held outside the
+ * list, so it stays open when the agent takes the message meanwhile.
+ */
+export function PromptQueue({ onQueueEditSave, onQueueDelete, ...list }: PromptQueueProps) {
+  const { t } = useTranslation();
+  const queue = useQueueEditing({ t, onQueueEditSave, onQueueDelete });
+  const { openLightbox, lightbox } = useImageLightbox();
+  return (
+    <>
+      {lightbox}
+      <QueueIndicator
+        {...list}
+        queue={queue}
+        onOpenImages={(message) => openLightbox(queuedLightboxImages(message), 0)}
+      />
+    </>
   );
 }

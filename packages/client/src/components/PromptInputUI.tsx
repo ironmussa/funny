@@ -29,7 +29,7 @@ import {
 } from './prompt-input/PromptChrome';
 import { PromptFooterBar, type RuntimeMode } from './prompt-input/PromptFooterBar';
 import { PromptToolbar } from './prompt-input/PromptToolbar';
-import { QueueIndicator } from './prompt-input/QueueIndicator';
+import { PromptQueue } from './prompt-input/QueueIndicator';
 import { useMessageHistory } from './prompt-input/use-message-history';
 import {
   usePromptAttachments,
@@ -43,7 +43,6 @@ import {
   useSelectorHandlers,
 } from './prompt-input/use-prompt-editor-bindings';
 import { usePromptSubmit, type PromptOnSubmit } from './prompt-input/use-prompt-submit';
-import { useQueueEditing } from './prompt-input/use-queue-editing';
 import type { ModelSelectGroup } from './PromptSelectors';
 export { ModelSelect, type ModelSelectGroup } from './PromptSelectors';
 
@@ -383,12 +382,6 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
     onEditorPaste: props.onEditorPaste,
   });
 
-  const queue = useQueueEditing({
-    t,
-    onQueueEditSave: props.onQueueEditSave,
-    onQueueDelete: props.onQueueDelete,
-  });
-
   // ── Render ──
   return (
     <PromptInputFrame
@@ -417,11 +410,12 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
         onClose={lightbox.close}
       />
 
-      <QueueIndicator
+      <PromptQueue
         queuedCount={props.queuedCount}
         queuedMessages={props.queuedMessages}
         queueLoading={props.queueLoading}
-        queue={queue}
+        onQueueEditSave={props.onQueueEditSave}
+        onQueueDelete={props.onQueueDelete}
       />
 
       <PromptContextBar

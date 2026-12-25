@@ -1,4 +1,4 @@
-import type { ImageAttachment, MessageImage } from '@funny/shared';
+import type { ImageAttachment, MessageImage, QueuedMessage } from '@funny/shared';
 
 /**
  * One `data:` URL per attachment object. Building the template on every render
@@ -23,6 +23,15 @@ export function imageAttachmentUrl({ source }: MessageImage): string {
 export function imageAttachmentKey({ source }: MessageImage, index: number): string {
   if (source.type === 'url') return `${index}-${source.url}`;
   return `${index}-${source.media_type}-${source.data.length}-${source.data.slice(-16)}`;
+}
+
+/** A queued message's images for the viewer: the list has their count, the server has the images. */
+export function queuedLightboxImages({ id, threadId, imageCount = 0 }: QueuedMessage) {
+  const base = `/api/threads/${encodeURIComponent(threadId)}/queue/${encodeURIComponent(id)}/images`;
+  return Array.from({ length: imageCount }, (_, idx) => ({
+    src: `${base}/${idx}`,
+    alt: `Attachment ${idx + 1}`,
+  }));
 }
 
 export function toLightboxImages(images: readonly MessageImage[]) {

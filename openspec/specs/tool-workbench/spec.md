@@ -79,12 +79,17 @@ Every tool SHALL be a singleton, except Terminal. Opening a singleton that is al
 
 ### Requirement: No tool rail; one workbench toggle
 
-The window SHALL NOT show a tool rail. A single toggle in the window's top-right corner, and a keyboard shortcut, SHALL show and hide the right workbench of a composed view. Hiding the workbench MUST keep its open tabs, and showing it again MUST restore them. A single view MUST NOT show the toggle.
+The window SHALL NOT show a tool rail. A single toggle in the window's top-right corner, and a keyboard shortcut, SHALL show and hide the right workbench of a composed view. Hiding the workbench MUST keep its open tabs, and showing it again MUST restore them. A single view MUST NOT show the toggle or the workbench, and neither MUST the inbox or the kanban board while no thread is open from it; the factory's board keeps them for Factory lanes. The hidden tabs MUST come back with the next view that shows the workbench.
 
 #### Scenario: Hide and show
 
 - **WHEN** Changes and Files are open and the user hides the workbench and shows it again
 - **THEN** Changes and Files are open again, with the same active tab
+
+#### Scenario: A board with no thread
+
+- **WHEN** the user opens the inbox or the kanban board with no thread open
+- **THEN** no workbench, no toggle and no tool shortcut is active, and opening a thread from the board shows them again
 
 #### Scenario: Show an empty workbench
 

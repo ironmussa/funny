@@ -124,8 +124,14 @@ describe('the buttons', () => {
     expect(screen.queryByTestId('workbench-toggle')).toBeNull();
   });
 
-  test('a board that fills the window has no left pane to hide', () => {
+  test('a board that fills the window has neither', () => {
     renderToggles('/kanban');
+    expect(screen.queryByTestId('navigator-toggle')).toBeNull();
+    expect(screen.queryByTestId('workbench-toggle')).toBeNull();
+  });
+
+  test("the factory's board keeps the right one, for its lanes", () => {
+    renderToggles('/factory');
     expect(screen.queryByTestId('navigator-toggle')).toBeNull();
     expect(screen.getByTestId('workbench-toggle')).toBeInTheDocument();
   });

@@ -37,7 +37,7 @@ The inbox, kanban and factory are **board views**: while no thread is open from 
 #### Scenario: Board view with no thread
 
 - **WHEN** the user opens the factory view with no thread
-- **THEN** the queue fills the navigator and the center, and the docks the view accepts stay around it
+- **THEN** the queue fills the navigator and the center, and its Factory lanes tool stays beside it
 
 ### Requirement: Board views open threads the same way
 

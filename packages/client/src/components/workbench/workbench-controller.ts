@@ -95,6 +95,8 @@ let workbenchTools: ReadonlySet<ToolId> = new Set();
 let dock: WorkbenchDock | null = null;
 let detachDock: (() => void) | null = null;
 let queue: Intent[] = [];
+/** The view on screen shows no workbench: it stays hidden, whatever opens or is restored in it. */
+let suspended = false;
 let nextInstance = 0;
 let nextLauncher = 0;
 /** The right panels at the last change, to tell the user closing the last tool. */
@@ -119,6 +121,8 @@ function settleEmptyArea(right: readonly string[]): void {
 
 function mirror(): void {
   if (!dock) return;
+  // A tab added in a new group would show it.
+  if (suspended) dock.setShown(false);
   const panels = dock.panels().filter((p) => p.id.startsWith(PANEL_PREFIX));
   const activePanelId = panels.find((p) => p.active)?.id ?? null;
   const openPanelIds = panels.map((p) => p.id);
@@ -194,7 +198,7 @@ export function attachWorkbenchDock(next: WorkbenchDock): () => void {
 /** Show the right area before opening a tool in it. */
 function revealRightArea(): void {
   if (!dock || useWorkbenchStore.getState().shown) return;
-  dock.setShown(true);
+  if (!suspended) dock.setShown(true);
   useWorkbenchStore.setState({ shown: true });
 }
 
@@ -329,16 +333,14 @@ export function closeWorkbenchPanel(panelId: string): void {
 }
 
 /**
- * A single view (settings, analytics…) shows no tools: it hides the workbench
- * while it is open, without changing whether the workbench is shown, so
+ * A view without a workbench (a single view, a board with no thread open)
+ * hides it while it is on screen, without changing whether the workbench is shown, so
  * leaving it brings the tabs back as they were.
  */
-export function suspendWorkbench(suspended: boolean): void {
-  runOrQueue(() => {
-    if (!dock) return;
-    if (suspended) dock.setShown(false);
-    else if (useWorkbenchStore.getState().shown) dock.setShown(true);
-  });
+export function suspendWorkbench(next: boolean): void {
+  suspended = next;
+  if (suspended) dock?.setShown(false);
+  else if (useWorkbenchStore.getState().shown) dock?.setShown(true);
 }
 
 /** Open a New tab (the launcher) in the right area; `+` and an empty workbench call it. */
@@ -377,6 +379,7 @@ export function resetWorkbenchControllerForTests(opts: { instanceIds?: () => str
   workbenchTools = new Set();
   dock = null;
   queue = [];
+  suspended = false;
   nextInstance = 0;
   nextLauncher = 0;
   lastRightPanels = [];

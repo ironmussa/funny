@@ -8,6 +8,7 @@ import {
   resolveActiveView,
   toolNeedsThread,
   showsNavigator,
+  showsWorkbench,
   viewAcceptsTool,
   viewDef,
   viewHasNavigator,
@@ -32,6 +33,22 @@ const resolved = (patch: Partial<ViewInputs> = {}) => {
   const v = resolveActiveView(inputs(patch));
   return { id: v.def.id, fills: v.boardFillsWindow, tests: v.testsInCenter };
 };
+
+describe('showsWorkbench', () => {
+  const shows = (patch: Partial<ViewInputs>) => showsWorkbench(resolveActiveView(inputs(patch)));
+
+  test('only with threads on screen, plus the factory board for its lanes', () => {
+    expect(shows({})).toBe(true);
+    expect(shows({ liveColumnsOpen: true })).toBe(true);
+    expect(shows({ analyticsOpen: true })).toBe(false);
+    expect(shows({ automationInboxOpen: true })).toBe(false);
+    expect(shows({ leftView: { view: 'kanban', fillsWindow: true } })).toBe(false);
+    expect(shows({ leftView: { view: 'factory', fillsWindow: true } })).toBe(true);
+    // A thread opened from a board has its tools.
+    expect(shows({ leftView: { view: 'inbox', fillsWindow: false } })).toBe(true);
+    expect(shows({ leftView: { view: 'kanban', fillsWindow: false } })).toBe(true);
+  });
+});
 
 describe('view registry', () => {
   test('ids are unique and every composed view declares its tools', () => {

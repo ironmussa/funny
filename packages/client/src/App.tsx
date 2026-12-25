@@ -62,6 +62,7 @@ import { boardOverlayOf, centerContentOf, type CenterContentKind } from '@/lib/v
 import {
   type ViewDef,
   toolNeedsThread,
+  showsWorkbench,
   viewAcceptsTool,
   showsNavigator,
 } from '@/lib/views/registry';
@@ -338,15 +339,14 @@ function WorkbenchToolPanel({
 }
 
 /**
- * A single view (settings, analytics…) hides the workbench and leaving it
- * brings the tabs back. The tools a composed view does not accept are closed
+ * A view without a workbench now (`showsWorkbench`: a single view, or a board
+ * with no thread open) hides it, and leaving it brings the tabs back. The tools a composed view does not accept are closed
  * by the view workspaces (`useViewWorkspaces`).
  */
-function useSuspendWorkbenchInSingleViews(view: ViewDef) {
-  const single = view.kind === 'single';
+function useSuspendWorkbench(suspended: boolean) {
   useEffect(() => {
-    suspendWorkbench(single);
-  }, [single]);
+    suspendWorkbench(suspended);
+  }, [suspended]);
 }
 
 /** The tools outside the workbench that a view hides: every one in a single view, else those it does not accept. */
@@ -580,7 +580,7 @@ export function App() {
   const { hidesTerminal } = hiddenDocks(viewDef);
   // Whether the git tools have a thread with git or a project to show.
   const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
-  useSuspendWorkbenchInSingleViews(viewDef);
+  useSuspendWorkbench(!showsWorkbench(activeView));
   const { t } = useTranslation();
   const workbench: WorkbenchToolsSpec = {
     tools: WORKBENCH_TOOLS,

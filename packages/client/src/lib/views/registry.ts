@@ -164,6 +164,16 @@ export function hasLeftPane(view: ActiveView): boolean {
 }
 
 /**
+ * Whether the view shows the workbench and its toggle now. The workbench is
+ * about a thread: a board with no thread open from it has none. The factory's
+ * board keeps it for its own tool, the lanes, which are nowhere else.
+ */
+export function showsWorkbench({ def, boardFillsWindow }: ActiveView): boolean {
+  if (def.kind !== 'composed') return false;
+  return !boardFillsWindow || def.defaultTools.length > 0;
+}
+
+/**
  * `location` (path and query) without `?panel=tests`, the query that names the
  * tests view. The tests are a view of their own: the workspace of the view
  * under them never keeps them, and leaving them drops it.

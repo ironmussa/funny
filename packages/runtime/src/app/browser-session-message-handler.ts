@@ -41,6 +41,13 @@ function commandData<T extends BrowserSessionCommandData>(data: BrowserSessionCo
   return data as T;
 }
 
+/** Sent for every mouse move and key, or on a timer: logged, they were a quarter of the runner's log. */
+const FREQUENT_COMMANDS: ReadonlySet<string> = new Set([
+  'browser-session:input',
+  'browser-session:heartbeat',
+  'browser-session:inspect-at',
+]);
+
 /**
  * Dispatches inbound WS messages typed `browser-session:*` to the manager.
  * Mirrors the shape of `handlePtyMessage` — call from the central WS handler
@@ -51,7 +58,9 @@ export function handleBrowserSessionMessage(
   data: BrowserSessionCommandData,
   userId: string,
 ): boolean {
-  log.info('WS message received', { namespace: NS, type, userId });
+  if (!FREQUENT_COMMANDS.has(type)) {
+    log.info('WS message received', { namespace: NS, type, userId });
+  }
   switch (type) {
     case 'browser-session:open': {
       const d = commandData<WSBrowserSessionOpenData>(data);

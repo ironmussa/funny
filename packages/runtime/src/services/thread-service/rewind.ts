@@ -171,31 +171,44 @@ async function restoreCheckpointOrThrow(params: {
   return result.value;
 }
 
+/**
+ * Run `restore` with the thread claimed for a rewind. Claimed before the first
+ * await, so a follow-up or an approval arriving at any point of it is refused
+ * (`admitTurn`), and refused while one of them is still preparing its turn.
+ */
+async function withRewindClaim<T>(threadId: string, restore: () => Promise<T>): Promise<T> {
+  if (isPreparingTurn(threadId)) {
+    throw new ThreadServiceError('A message is being sent to this thread; rewind after it', 409);
+  }
+  if (!claimRewind(threadId)) {
+    throw new ThreadServiceError('This thread is already being rewound', 409);
+  }
+  try {
+    return await restore();
+  } finally {
+    releaseRewind(threadId);
+  }
+}
+
+/**
+ * The stored status can be stale (the runner's thread cache) or `waiting` with
+ * the agent alive: ask the agent runner itself.
+ */
+function refuseWithLiveAgent(threadId: string): void {
+  if (isTurnOpen(threadId) || isAgentStarting(threadId)) {
+    throw new ThreadServiceError('Stop the agent before rewinding', 409);
+  }
+}
+
 // ── Public API ──────────────────────────────────────────────────────
 
 export function rewindCode(
   params: RewindCodeParams,
 ): ResultAsync<RewindCodeResult, ThreadServiceError> {
-  return ResultAsync.fromPromise(rewindCodeImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
+  return ResultAsync.fromPromise(
+    withRewindClaim(params.threadId, () => rewindClaimed(params)),
+    (err) => (err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500)),
   );
-}
-
-async function rewindCodeImpl(params: RewindCodeParams): Promise<RewindCodeResult> {
-  // Claimed before the first await, so a follow-up or an approval arriving at
-  // any point of the rewind is refused (`admitTurn`), and refused while one of
-  // them is still preparing its turn.
-  if (isPreparingTurn(params.threadId)) {
-    throw new ThreadServiceError('A message is being sent to this thread; rewind after it', 409);
-  }
-  if (!claimRewind(params.threadId)) {
-    throw new ThreadServiceError('This thread is already being rewound', 409);
-  }
-  try {
-    return await rewindClaimed(params);
-  } finally {
-    releaseRewind(params.threadId);
-  }
 }
 
 async function rewindClaimed(params: RewindCodeParams): Promise<RewindCodeResult> {
@@ -204,11 +217,7 @@ async function rewindClaimed(params: RewindCodeParams): Promise<RewindCodeResult
   });
   try {
     const anchor = await resolveAnchor(params);
-    // The stored status can be stale (the runner's thread cache) or `waiting`
-    // with the agent alive: ask the agent runner itself.
-    if (isTurnOpen(params.threadId) || isAgentStarting(params.threadId)) {
-      throw new ThreadServiceError('Stop the agent before rewinding', 409);
-    }
+    refuseWithLiveAgent(params.threadId);
 
     // 1. Restore files from the checkpoint taken before the anchor turn.
     const rewindResult = await restoreCheckpointOrThrow({
@@ -256,8 +265,11 @@ async function rewindClaimed(params: RewindCodeParams): Promise<RewindCodeResult
 export function forkAndRewind(
   params: ForkAndRewindParams,
 ): ResultAsync<ForkAndRewindResult, ThreadServiceError> {
-  return ResultAsync.fromPromise(forkAndRewindImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
+  // The fork works in the source's folder, so restoring its files takes them
+  // from under the source too: the source is held like in its own rewind.
+  return ResultAsync.fromPromise(
+    withRewindClaim(params.sourceThreadId, () => forkAndRewindImpl(params)),
+    (err) => (err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500)),
   );
 }
 
@@ -274,6 +286,7 @@ async function forkAndRewindImpl(params: ForkAndRewindParams): Promise<ForkAndRe
       messageId: params.messageId,
       userId: params.userId,
     });
+    refuseWithLiveAgent(params.sourceThreadId);
 
     const forkResult = await forkThread({
       sourceThreadId: params.sourceThreadId,

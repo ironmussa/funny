@@ -407,3 +407,54 @@ describe('rewindCode — a live agent or a rewind in progress', () => {
     expect(isRewinding('t-1')).toBe(false);
   });
 });
+
+describe('forkAndRewind — a live agent or a rewind in progress', () => {
+  const params = { sourceThreadId: 't-1', messageId: 'm-user-1', userId: 'u-1' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    agent.turnOpen = false;
+    agent.starting = false;
+    seedAnchorMocks();
+    mocks.forkThread.mockResolvedValue(ok({ id: 't-fork', sessionId: null, worktreePath: null }));
+  });
+
+  // The fork works in the source's folder: restoring its files is restoring the source's.
+  test.each(['turnOpen', 'starting'] as const)(
+    "is refused before forking while the source's agent is live (%s)",
+    async (field) => {
+      agent[field] = true;
+      const refused = await forkAndRewind(params);
+      expect(refused._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(mocks.forkThread).not.toHaveBeenCalled();
+      expect(mocks.restoreGitCheckpoint).not.toHaveBeenCalled();
+    },
+  );
+
+  test('is refused while a message is being sent to the source', async () => {
+    const release = admitTurn('t-1');
+    try {
+      expect((await forkAndRewind(params))._unsafeUnwrapErr().statusCode).toBe(409);
+      expect(mocks.forkThread).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  test('holds the source until its files are restored, and lets it go when it fails', async () => {
+    let heldAtFork = false;
+    let heldAtRestore = false;
+    mocks.forkThread.mockImplementation(async () => {
+      heldAtFork = isRewinding('t-1');
+      return ok({ id: 't-fork', sessionId: null, worktreePath: null });
+    });
+    mocks.restoreGitCheckpoint.mockImplementation(async () => {
+      heldAtRestore = isRewinding('t-1');
+      return { canRewind: false, filesChanged: [], error: 'boom' };
+    });
+
+    expect((await forkAndRewind(params)).isErr()).toBe(true);
+    expect([heldAtFork, heldAtRestore]).toEqual([true, true]);
+    expect(isRewinding('t-1')).toBe(false);
+  });
+});

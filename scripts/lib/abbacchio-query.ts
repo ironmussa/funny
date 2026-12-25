@@ -16,6 +16,9 @@ const DAY_MS = 86_400_000;
 /** The start of a window of `days`, in epoch milliseconds. */
 export const daysAgo = (days: number, now = Date.now()) => now - days * DAY_MS;
 
+/** The UTC day of a moment in epoch milliseconds, as `2026-12-25`. */
+export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
 /** Every row of one `SELECT` without a `LIMIT`; `Row` is what its columns are. */
 export async function queryAbbacchio<Row>(sql: string): Promise<Row[]> {
   const endpoint = telemetryEndpoint(process.env) ?? DEFAULT_ENDPOINT;

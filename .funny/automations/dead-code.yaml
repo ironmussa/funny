@@ -3,6 +3,7 @@
 id: dead-code
 name: Dead code
 schedule: '0 3 * * *' # Every night at 03:00
+model: opus-5.6
 prompt: |
   Each finding is something fallow says nothing uses, as `kind:path:name`.
 
@@ -11,10 +12,15 @@ prompt: |
   - loaded by a path built at run time, or served as a static file;
   - a class member that an interface or another package calls;
   - a part of a shadcn component in a `components/ui/` folder.
+  Dismiss only what you can show is used. When you are in doubt, propose it and say what you could not confirm.
   When one kind of false positive repeats, say in one issue which entry of `.fallowrc.json` would end it.
 
-  Propose one issue per area that one pull request can fix. In each, list what to delete, how you checked that
-  nothing uses it, and the tests that cover the code around it. Leave out a finding you are not sure of.
+  Propose one issue per area that one pull request can fix. Write facts first: each finding, the searches you ran
+  and every match they gave, and the tests that cover the code around it. Search the name itself, not only its imports:
+  a call to the same name through an interface, or an empty function in its place, can mean that something was left
+  disconnected and not that it is dead. Say so in the issue.
+  Put what to delete, or to connect again, under "Hypothesis, not confirmed", with what you did not check.
+  Whoever takes the issue decides it.
 check:
   # Without the line number: code that only moves is not a new finding.
   command: ./node_modules/.bin/fallow dead-code --quiet --format compact | sed -E 's/:[0-9]+:/:/'

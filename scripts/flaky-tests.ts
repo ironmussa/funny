@@ -5,13 +5,13 @@
 //
 //   bun scripts/flaky-tests.ts
 //
-// A finding is known by its `id`; the tests and their errors are there because
-// the agent has no network to look them up. Fails when no run was recorded.
+// A finding is known by its `id`; the runs, the day of the last one (UTC), the
+// tests and their errors are there because the agent has no network to look them up. Fails when no run was recorded.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { daysAgo, queryAbbacchio } from './lib/abbacchio-query';
+import { dayOf, daysAgo, queryAbbacchio } from './lib/abbacchio-query';
 import { publicText } from './lib/public-text';
 
 const WINDOW_DAYS = 14;
@@ -19,11 +19,13 @@ const WINDOW_DAYS = 14;
 const MIN_RUNS = 2;
 const MAX_TESTS = 5;
 
-/** The attributes of a `tests.file.flaky` point. */
+/** The attributes of a `tests.file.flaky` point, and when it was recorded. */
 export interface FlakyFile {
   run_id: string;
   suite: string;
   file: string;
+  /** Epoch milliseconds. */
+  time: number;
 }
 
 /** The data of a "Test failed" log. */
@@ -41,17 +43,18 @@ export function flakyFindings(
   failures: readonly FailedTest[],
   folderOf: ReadonlyMap<string, string>,
 ): string[] {
-  const byFile = new Map<string, { first: FlakyFile; runs: Set<string> }>();
+  const byFile = new Map<string, { first: FlakyFile; runs: Set<string>; last: number }>();
   for (const record of flaky) {
     const path = `${folderOf.get(record.suite) ?? record.suite}/${record.file.replace(/^\.\//, '')}`;
-    const known = byFile.get(path) ?? { first: record, runs: new Set<string>() };
+    const known = byFile.get(path) ?? { first: record, runs: new Set<string>(), last: 0 };
     known.runs.add(record.run_id);
+    known.last = Math.max(known.last, record.time);
     byFile.set(path, known);
   }
   return [...byFile]
     .filter(([, { runs }]) => runs.size >= MIN_RUNS)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([path, { first, runs }]) => {
+    .map(([path, { first, runs, last }]) => {
       const tests = new Map<string, string | undefined>();
       for (const failure of failures) {
         if (failure.suite !== first.suite || !runs.has(failure.run_id)) continue;
@@ -70,7 +73,12 @@ export function flakyFindings(
           test,
           error: error && publicText(error.replaceAll('\n', ' ')),
         }));
-      return JSON.stringify({ id: `flaky-test:${path}`, tests: listed });
+      return JSON.stringify({
+        id: `flaky-test:${path}`,
+        runs: runs.size,
+        last: dayOf(last),
+        tests: listed,
+      });
     });
 }
 
@@ -96,8 +104,8 @@ if (import.meta.main) {
      WHERE name = 'tests.suite.duration_ms' AND time_unix_nano >= ${since}000000`,
   );
   if (!Number(recorded?.suites)) throw new Error('Abbacchio holds no test run to look at');
-  const flaky = await queryAbbacchio<{ attributes: string }>(
-    `SELECT attributes FROM metrics
+  const flaky = await queryAbbacchio<{ attributes: string; time: number | string }>(
+    `SELECT attributes, time_unix_nano / 1000000 AS time FROM metrics
      WHERE name = 'tests.file.flaky' AND time_unix_nano >= ${since}000000
      ORDER BY time_unix_nano`,
   );
@@ -107,7 +115,7 @@ if (import.meta.main) {
      ORDER BY time`,
   );
   const findings = flakyFindings(
-    flaky.map((row): FlakyFile => JSON.parse(row.attributes)),
+    flaky.map((row): FlakyFile => ({ ...JSON.parse(row.attributes), time: Number(row.time) })),
     failures.map((row): FailedTest => JSON.parse(row.data)),
     packageFolders(join(import.meta.dir, '..')),
   );

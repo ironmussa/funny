@@ -3,6 +3,7 @@
 id: outdated-packages
 name: Outdated packages
 schedule: '0 4 1 * *' # The first of the month at 04:00
+model: opus-5.6
 prompt: |
   The finding lists the packages of the workspace that have a newer version. `breaking` names those
   whose update may break something: a new major, or a new minor below 1.0. `otherUpdates` counts the rest.
@@ -13,6 +14,7 @@ prompt: |
   - for each one in `breaking`, say where the repository uses the package. You have no network: do not guess what changed in it;
   - name the packages that must move together.
   For the rest, give only their number.
+  These are facts. If you expect one to be hard to update, say it under "Hypothesis, not confirmed", with what points to it.
 check:
   command: bun scripts/outdated-packages.ts
   timeout_minutes: 5

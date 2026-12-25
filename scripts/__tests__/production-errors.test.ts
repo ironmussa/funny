@@ -12,6 +12,7 @@ const logged = (
   msg,
   data: JSON.stringify(data),
   times: 3,
+  last: Date.UTC(2026, 11, 20, 23, 59),
   ...more,
 });
 const ids = (...rows: LoggedError[]) => errorFindings(rows).map((line) => JSON.parse(line).id);
@@ -33,6 +34,14 @@ describe('the errors of a week', () => {
       'funny-server | Failed to create thread | Tunnel to runner <id> timed out after <n>ms in <path>',
     ]);
     expect(ids(...rows.slice(1))).toEqual([]);
+  });
+
+  test('says how many times in all and the day of the last one, whatever the order', () => {
+    const at = (times: string, last: string) => logged('boom', {}, { times, last });
+    const rows = [at('2', String(Date.UTC(2026, 11, 22))), at('4', String(Date.UTC(2026, 11, 21)))];
+    expect(errorFindings(rows).map((line) => JSON.parse(line))).toEqual([
+      { id: 'funny-server | boom', times: 6, last: '2026-12-22', source: [] },
+    ]);
   });
 
   test('another cause, or another request, is another finding', () => {
@@ -70,6 +79,8 @@ describe('the errors of a week', () => {
     const [first] = errorFindings([logged(carried)]).map((line) => JSON.parse(line));
     expect(first).toEqual({
       id: 'funny-server | TypeError: x is null',
+      times: 3,
+      last: '2026-12-20',
       source: ['packages/client/src/a/B.tsx'],
     });
     expect(

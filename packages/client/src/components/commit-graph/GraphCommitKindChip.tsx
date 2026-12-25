@@ -16,8 +16,10 @@ export function graphCommitTitle(entry: GraphEntry): string {
 
 /**
  * How a commit came in, next to its title: the pull request a GitHub squash
- * merge came from (with how many commits it joined), or a gray `merge` chip
- * for a commit with two or more parents. A plain commit shows nothing.
+ * merge came from (with how many commits it joined), or a `merge` chip for a
+ * commit with two or more parents. A plain commit shows nothing. Both are
+ * outlined on a light theme: they repeat on most rows, and a colored fill would
+ * compete with the branch chips.
  */
 export function GraphCommitKindChip({
   entry,
@@ -42,6 +44,7 @@ export function GraphCommitKindChip({
       <TooltipTrigger asChild>
         <LabelBadge
           tone="neutral"
+          grayOnLight
           className="shrink-0"
           data-testid={`graph-commit-merge-${entry.shortHash}`}
         >
@@ -74,6 +77,7 @@ function SquashChip({
   const chip = (
     <LabelBadge
       tone="info"
+      grayOnLight
       interactive={!!url}
       className="shrink-0"
       data-testid={`graph-commit-squash-${shortHash}`}

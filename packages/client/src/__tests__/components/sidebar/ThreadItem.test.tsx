@@ -883,8 +883,8 @@ describe('ThreadItem', () => {
         watcher.querySelector('svg')?.getAttribute('class'),
       );
       // Both are the same chip widget: the watcher looks like the jobs chip.
-      expect(job).toHaveClass('bg-chip');
-      expect(watcher).toHaveClass('bg-chip');
+      expect(job).toHaveClass('border-border', 'bg-transparent');
+      expect(watcher).toHaveClass('border-border', 'bg-transparent');
       act(() => seedBackgroundActivity({}));
     });
 

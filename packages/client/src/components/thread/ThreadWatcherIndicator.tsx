@@ -92,8 +92,8 @@ export function jobThreadScope(threadId: string | null | undefined): string | nu
 const stopRowEvent = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
- * The running background jobs as a chip on the `chip` fill (the git stats
- * chip's look): the terminal icon, plus `×n` when more than one runs. A click
+ * The running background jobs as an outlined chip (the git stats chip's
+ * look): the terminal icon, plus `×n` when more than one runs. A click
  * (not a hover) opens the list of jobs; the click never reaches the row, so it
  * does not open the thread.
  */

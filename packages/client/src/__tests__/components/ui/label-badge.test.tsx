@@ -15,6 +15,7 @@ describe('LabelBadge', () => {
     const chip = screen.getByTestId('chip');
     expect(chip).toHaveAttribute('data-slot', 'badge');
     expect(chip).toHaveClass('rounded-full', 'font-medium', 'h-chip', 'px-1.5', 'chip-text');
-    expect(chip.style.backgroundColor).not.toBe('');
+    expect(chip).toHaveClass('bg-[color:var(--label-bg)]');
+    expect(chip.style.getPropertyValue('--label-bg')).not.toBe('');
   });
 });

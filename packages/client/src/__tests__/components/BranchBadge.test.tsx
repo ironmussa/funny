@@ -6,7 +6,12 @@ import { describe, expect, test, setDefaultTimeout } from 'bun:test';
  */
 import { screen } from '@testing-library/react';
 
-import { BRANCH_CHIP_HEIGHT_PX, BranchBadge } from '@/components/BranchBadge';
+import {
+  BRANCH_CHIP_COLOR_CLASSES,
+  BRANCH_CHIP_HEIGHT_PX,
+  BRANCH_CHIP_OUTLINE_CLASS,
+  BranchBadge,
+} from '@/components/BranchBadge';
 import { GRAPH_REF_CHIP_HEIGHT_PX } from '@/components/commit-graph/GraphRefChips';
 import { computeGraphRows } from '@/lib/git-graph-lanes';
 import { branchColor, graphColorKey, graphLanePastel } from '@/lib/graph-colors';
@@ -30,8 +35,13 @@ describe('BranchBadge color', () => {
 
     renderWithProviders(<BranchBadge branch={branch} data-testid="badge" />);
     const badge = screen.getByTestId('badge');
-    expect(badge.style.getPropertyValue('--branch-badge-bg')).toBe(graphColor);
-    expect(badge).toHaveClass('bg-[color:var(--branch-badge-bg)]');
+    expect(badge.style.getPropertyValue('--branch-color')).toBe(graphColor);
+    // The full color on a dark theme, a wash of it on a light one.
+    expect(badge).toHaveClass(...BRANCH_CHIP_COLOR_CLASSES.split(' '));
+    expect(badge).toHaveClass(
+      'bg-[color:var(--branch-color)]',
+      'light-theme:bg-[color:color-mix(in_oklab,var(--branch-color)_40%,hsl(var(--background)))]',
+    );
   });
 
   test('the same name gets the same color, different names can differ', () => {
@@ -76,7 +86,7 @@ describe('BranchBadge xs chip', () => {
       'min-w-0',
       'shrink',
       'font-mono',
-      '[box-shadow:inset_0_0_0_1.5px_var(--branch-badge-outline)]',
+      BRANCH_CHIP_OUTLINE_CLASS,
     );
     // A border would show the fill outside the inset outline.
     expect(badge).toHaveClass('border-0');

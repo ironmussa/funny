@@ -22,7 +22,14 @@ describe('PRBadge', () => {
       expect(inner.querySelector('.font-mono')).toHaveTextContent('#9');
       expect(screen.getByTestId(`pr-icon-${state}`)).toHaveClass('icon-chip');
       const badge = inner.closest('[data-slot="badge"]');
-      expect(badge).toHaveClass('bg-chip', 'rounded-full', 'h-chip', 'px-1.5', 'chip-text');
+      expect(badge).toHaveClass(
+        'border-border',
+        'bg-transparent',
+        'rounded-full',
+        'h-chip',
+        'px-1.5',
+        'chip-text',
+      );
     },
   );
 

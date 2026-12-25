@@ -61,7 +61,14 @@ describe('GitStatsChip', () => {
     renderChip(status({ dirtyFileCount: 8, unpushedCommitCount: 7 }));
 
     const chip = screen.getByTestId('card-git-stats-t-1');
-    expect(chip).toHaveClass('bg-chip', 'rounded-full', 'h-chip', 'px-1.5', 'chip-text');
+    expect(chip).toHaveClass(
+      'border-border',
+      'bg-transparent',
+      'rounded-full',
+      'h-chip',
+      'px-1.5',
+      'chip-text',
+    );
     expect(chip).not.toHaveClass('rounded-md');
     const dirty = screen.getByTestId('card-git-dirty-t-1');
     expect(dirty).toHaveClass('chip-text', 'leading-none');

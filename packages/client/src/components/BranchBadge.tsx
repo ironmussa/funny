@@ -2,7 +2,6 @@ import { FolderGit2, GitBranch } from 'lucide-react';
 
 import { badgeVariants } from '@/components/ui/badge';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { branchColor } from '@/lib/graph-colors';
 import { cn, ICON_SIZE } from '@/lib/utils';
@@ -11,13 +10,13 @@ interface BranchBadgeProps {
   branch: string;
   size?: 'xs' | 'sm' | 'md';
   /**
-   * `badge` (default): pastel chip in the branch's History graph color (`branchColor`), for a
+   * `badge` (default): chip colored with the branch's History graph color (`branchColor`), for a
    * branch inside a row's metadata or a sentence.
    * `plain`: no chip, inherits the surrounding color, for headers, toggles and row titles.
    */
   variant?: 'badge' | 'plain';
   /**
-   * Outline the chip in a darker shade of its own color, the way the History
+   * Outline the chip in a stronger shade of its own color, the way the History
    * graph marks the open thread's branch. `highlightLabel` is read by screen
    * readers and shown in the tooltip, since the outline alone says nothing.
    */
@@ -77,16 +76,38 @@ const sizeStyles = {
   },
 };
 
-const BRANCH_COLOR_CLASSES =
-  'bg-[color:var(--branch-badge-bg)] text-[color:var(--branch-badge-fg)]';
-// Inset, like the History chip's outline: an outer ring is clipped by rows
-// that cut at the chip's exact height.
-const BRANCH_OUTLINE_CLASS = '[box-shadow:inset_0_0_0_1.5px_var(--branch-badge-outline)]';
+/**
+ * The colors of a branch chip, here and in the History graph, from the branch's
+ * color in `--branch-color`.
+ * - Light themes: a wash of it over the theme's background with the theme's text
+ *   (the full color was too heavy there), and the icon in a darker shade of it.
+ * - Dark themes: the full color with black text and icon, which every color of
+ *   the lane palette is light enough for.
+ */
+export const BRANCH_CHIP_COLOR_CLASSES = cn(
+  'bg-[color:var(--branch-color)] text-black',
+  'light-theme:bg-[color:color-mix(in_oklab,var(--branch-color)_40%,hsl(var(--background)))] light-theme:text-secondary-foreground light-theme:[&_svg]:text-[color:color-mix(in_oklab,var(--branch-color)_65%,hsl(var(--secondary-foreground)))]',
+);
 
-/** Classes that read the branch color variables set in the chip's style. */
-function branchColorClasses(bg: string | undefined, outlined: boolean) {
-  if (!bg) return undefined;
-  return outlined ? [BRANCH_COLOR_CLASSES, BRANCH_OUTLINE_CLASS] : BRANCH_COLOR_CLASSES;
+/**
+ * Outline of the highlighted chip (the open thread's branch), in a darker
+ * shade of its color. Inset: an outer ring is clipped by rows that cut at the chip's exact
+ * height.
+ */
+export const BRANCH_CHIP_OUTLINE_CLASS =
+  '[box-shadow:inset_0_0_0_1.5px_color-mix(in_srgb,var(--branch-color)_65%,black)]';
+
+/** The chip's colors, outlined when it is the highlighted one. */
+function branchChipColors(highlighted: boolean) {
+  return [BRANCH_CHIP_COLOR_CLASSES, highlighted && BRANCH_CHIP_OUTLINE_CLASS];
+}
+
+/** The values of the CSS variables the classes read: the `xs` chip's height and, for a chip, its branch's color. */
+function branchVars(size: keyof typeof sizeStyles, chipBranch: string | null) {
+  return {
+    height: size === 'xs' ? `${BRANCH_CHIP_HEIGHT_PX}px` : undefined,
+    color: chipBranch === null ? undefined : branchColor(chipBranch),
+  };
 }
 
 /** The classes of one variant: the bare inline row, or the chip of that size. */
@@ -101,15 +122,6 @@ function branchVariantClasses(
   // background and the text round differently: the name sits up to
   // 1px off-center depending on where the row lands.
   return [s.badge, 'w-auto min-w-0 shrink justify-start border-0 will-change-transform'];
-}
-
-/** The values of the chip's CSS variables (height and branch colors), read by its classes. */
-function branchChipVars(isXs: boolean, bg: string | undefined, outlined: boolean) {
-  return {
-    height: isXs ? `${BRANCH_CHIP_HEIGHT_PX}px` : undefined,
-    fg: bg ? contrastText(bg) : undefined,
-    outline: outlined && bg ? darkenHex(bg, 0.35) : undefined,
-  };
 }
 
 /** A worktree icon for a branch checked out in a linked worktree, as the History graph's chip. */
@@ -139,9 +151,8 @@ export function BranchBadge({
   'data-testid': testId = 'branch-badge',
 }: BranchBadgeProps) {
   const s = sizeStyles[size];
-  const bg = variant === 'badge' ? branchColor(branch) : undefined;
-  const outlined = highlighted && !!bg;
-  const chipVars = branchChipVars(size === 'xs', bg, outlined);
+  const isChip = variant === 'badge';
+  const vars = branchVars(size, isChip ? branch : null);
   // What the highlight means, for screen readers and the tooltip.
   const label = (highlighted && highlightLabel) || null;
 
@@ -154,14 +165,9 @@ export function BranchBadge({
         className,
         // Last, so the branch color wins over a caller's color classes
         // (it used to be an inline style).
-        branchColorClasses(bg, outlined),
+        isChip && branchChipColors(highlighted),
       )}
-      style={{
-        '--branch-chip-height': chipVars.height,
-        '--branch-badge-bg': bg,
-        '--branch-badge-fg': chipVars.fg,
-        '--branch-badge-outline': chipVars.outline,
-      }}
+      style={{ '--branch-chip-height': vars.height, '--branch-color': vars.color }}
       data-testid={testId}
       data-highlighted={highlighted || undefined}
     >

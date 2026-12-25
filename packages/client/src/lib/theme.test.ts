@@ -30,3 +30,14 @@ describe('isLightTheme', () => {
     expect(isLightTheme(null)).toBe(false);
   });
 });
+
+test('the light-theme CSS variant names exactly the light themes', async () => {
+  const css = await Bun.file(new URL('../globals.css', import.meta.url).pathname).text();
+  const variant = css.match(/@custom-variant light-theme \((.*)\);/)?.[1] ?? '';
+  const named = [...variant.matchAll(/\.(theme-[\w-]+)/g)].map((m) => m[1]);
+  expect(named.sort()).toEqual(
+    THEMES.filter(isLightTheme)
+      .map((t) => THEME_CLASSES[t])
+      .sort(),
+  );
+});

@@ -14,7 +14,7 @@ export const GIT_STAT_CHIP_CLASS = 'flex shrink-0 items-center gap-0.5 chip-text
 export const GIT_STAT_ICON_CLASS = 'icon-chip';
 
 /**
- * The shadcn badge (`chip` pill, lighter than secondary, at the dense cards' size) that holds git stat,
+ * The shadcn badge (`chip`: an outlined pill, at the dense cards' size) that holds git stat,
  * PR, issue and factory chips, so the sidebar, kanban and factory board show
  * them the same way. `inverse` is for a chip on an inverted surface (the
  * user's message card), where the pill's own fill and state colors do not read.

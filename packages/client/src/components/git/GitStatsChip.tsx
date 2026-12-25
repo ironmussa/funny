@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 /**
  * A thread's PR and the pending work it cannot show — uncommitted changes (the
  * `DiffStats` line: files · +added -deleted) and commits not yet pushed — grouped in
- * one chip on the theme's muted fill, split by separators. Each stat keeps its
+ * one outlined chip, split by separators. Each stat keeps its
  * state color (icon and count) and tooltip. Nothing renders when none applies.
  * Used by the sidebar's thread rows and the kanban cards.
  */

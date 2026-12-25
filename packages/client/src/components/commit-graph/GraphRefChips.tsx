@@ -14,12 +14,16 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { BRANCH_CHIP_CLASSES, BRANCH_CHIP_HEIGHT_PX } from '@/components/BranchBadge';
+import {
+  BRANCH_CHIP_CLASSES,
+  BRANCH_CHIP_COLOR_CLASSES,
+  BRANCH_CHIP_HEIGHT_PX,
+  BRANCH_CHIP_OUTLINE_CLASS,
+} from '@/components/BranchBadge';
 import { BranchDetailCard, BranchDetailRow } from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { githubBranchUrl } from '@/lib/github-url';
@@ -530,7 +534,6 @@ function RefChipName({
 
 interface GraphRefChipProps extends BranchRefDetailProps {
   color: string;
-  textColor: string;
   hasSearchQuery: boolean;
   searchQuery: string;
   searchCaseSensitive?: boolean;
@@ -544,7 +547,6 @@ function GraphRefChip({
   gitRef,
   summary,
   color,
-  textColor,
   hasSearchQuery,
   searchQuery,
   searchCaseSensitive,
@@ -568,17 +570,16 @@ function GraphRefChip({
         // `BranchBadge`'s chip (the chip size every chip shares); its padding is
         // split with the button inside, which carries the focus ring.
         BRANCH_CHIP_CLASSES,
-        'max-w-full gap-0.5 bg-[color:var(--graph-ref-chip-bg)] px-1 text-[color:var(--graph-ref-chip-fg)] transition-[filter] hover:brightness-90',
+        BRANCH_CHIP_COLOR_CLASSES,
+        'max-w-full gap-0.5 px-1 transition-[filter] hover:brightness-90',
         // The thread's chip is outlined in a darker shade of its own color. The
         // ring is inset: the refs line clips at the chip's exact height, so an
         // outer ring would be cut at the top and bottom.
-        isThreadBranch && '[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]',
+        isThreadBranch && BRANCH_CHIP_OUTLINE_CLASS,
       )}
       style={{
         '--branch-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
-        '--graph-ref-chip-bg': color,
-        '--graph-ref-chip-fg': textColor,
-        '--graph-ref-chip-outline': isThreadBranch ? darkenHex(color, 0.35) : undefined,
+        '--branch-color': color,
       }}
       data-testid={`graph-ref-chip-${gitRef.kind}:${gitRef.name}`}
       data-merged={isMergedRef(gitRef) || undefined}
@@ -723,7 +724,6 @@ export function GraphRefChips({
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               actionInProgress={actionInProgress}
               color={chipColor}
-              textColor={contrastText(chipColor)}
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
               searchCaseSensitive={searchCaseSensitive}

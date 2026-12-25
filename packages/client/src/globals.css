@@ -4,6 +4,8 @@
 @import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
+/* The themes with a light background: `LIGHT_THEMES` in lib/theme.ts. */
+@custom-variant light-theme (&:is(.theme-monochrome *, .theme-sunrise *));
 
 @layer utilities {
   /* Edge fades on a scroller, opt-in (never on every scroller: a mask per

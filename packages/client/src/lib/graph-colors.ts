@@ -9,7 +9,9 @@ import { stringHash } from '@/lib/string-hash';
  * - the first eight are light pastels (lane-index callers get these first);
  * - the next eight are mid pastels, a step darker, on hues interleaved between
  *   them.
- * Chips pick their text color with `contrastText()`, so both tiers stay legible.
+ * Lines and nodes use the color as is; a branch chip is the color with
+ * black text on a dark theme and a wash of it on a light one
+ * (`BRANCH_CHIP_COLOR_CLASSES`), so keep every color light enough for black text.
  */
 const GRAPH_LANE_HSL: ReadonlyArray<readonly [number, number, number]> = [
   // Light tier.
@@ -38,8 +40,7 @@ const GRAPH_LANE_HEX = GRAPH_LANE_HSL.map(([h, s, l]) => hslToHex(h, s, l));
  * Lane color for a graph lane index or color key, cycling through the
  * 16-slot palette (and handling negative indices). Single source of truth for
  * every colored surface in the commit graph — the gutter lines/nodes AND the
- * powerline branch chips — so a branch's chip, node, and line are all the exact
- * same color.
+ * branch chips (a wash of it on a light theme) — so a branch's chip, node, and line share a hue.
  */
 export function graphLanePastel(index: number): string {
   const n = GRAPH_LANE_HEX.length;

@@ -150,11 +150,10 @@ describe('ThreadPowerline', () => {
     const prChip = screen.getByTestId('pr').closest('[data-slot="badge"]');
     expect(diffChip).not.toBeNull();
     expect(prChip).not.toBeNull();
-    for (const cls of ['h-chip', 'bg-chip', 'rounded-full', 'chip-text']) {
+    for (const cls of ['h-chip', 'border-border', 'bg-transparent', 'rounded-full', 'chip-text']) {
       expect(diffChip!.className).toContain(cls);
       expect(prChip!.className).toContain(cls);
     }
-    expect(diffChip!.className).not.toContain('border-border');
   });
 
   describe('the diff chip as a button', () => {

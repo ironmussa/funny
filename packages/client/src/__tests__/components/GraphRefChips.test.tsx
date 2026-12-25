@@ -6,13 +6,13 @@ import { describe, expect, test, vi, setDefaultTimeout } from 'bun:test';
  */
 import { fireEvent, screen } from '@testing-library/react';
 
+import { BRANCH_CHIP_OUTLINE_CLASS } from '@/components/BranchBadge';
 import {
   GRAPH_REF_CHIP_GAP_PX,
   GRAPH_REF_CHIP_HEIGHT_PX,
   GraphRefChips,
 } from '@/components/commit-graph/GraphRefChips';
 import { findThreadBranchRowIndex } from '@/components/CommitGraphTab';
-import { darkenHex } from '@/components/ui/project-chip';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
 
@@ -55,7 +55,7 @@ describe('GraphRefChips', () => {
     const chipBg = (ref: FoldedRef) =>
       screen
         .getByTestId(`graph-ref-chip-${ref.kind}:${ref.name}`)
-        .style.getPropertyValue('--graph-ref-chip-bg');
+        .style.getPropertyValue('--branch-color');
     const { unmount } = renderWithProviders(
       <GraphRefChips
         refs={refs}
@@ -243,19 +243,14 @@ describe('GraphRefChips', () => {
     expect(marker.style.getPropertyValue('--graph-thread-marker-color')).toBe(ownColor);
     expect(marker).toHaveClass('text-[color:var(--graph-thread-marker-color)]');
     const threadChip = screen.getByTestId('graph-ref-chip-local:funny/fix-issues');
-    expect(threadChip.style.getPropertyValue('--graph-ref-chip-outline')).toBe(
-      darkenHex(ownColor, 0.35),
-    );
+    expect(threadChip.style.getPropertyValue('--branch-color')).toBe(ownColor);
     // Inset: the refs line clips at the chip's height, so an outer ring is cut.
-    expect(threadChip).toHaveClass('[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]');
+    expect(threadChip).toHaveClass(BRANCH_CHIP_OUTLINE_CLASS);
     // No border: a transparent one shows a rim of fill outside the outline.
     expect(threadChip).toHaveClass('border-0');
     expect(threadChip).not.toHaveClass('border');
     const masterChip = screen.getByTestId('graph-ref-chip-local:master');
-    expect(masterChip.style.getPropertyValue('--graph-ref-chip-outline')).toBe('');
-    expect(masterChip).not.toHaveClass(
-      '[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]',
-    );
+    expect(masterChip).not.toHaveClass(BRANCH_CHIP_OUTLINE_CLASS);
   });
 
   test('stacks chips at the px height and gap the graph places its node with', () => {

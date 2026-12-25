@@ -23,7 +23,7 @@ window.addEventListener(
   true,
 );
 import { domAnimation, LazyMotion } from 'motion/react';
-import { ThemeProvider, useTheme } from 'next-themes';
+import { ThemeProvider } from 'next-themes';
 import React, { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -32,7 +32,7 @@ import { AppShellSkeleton } from './components/AppShellSkeleton';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoadingState } from './components/ui/loading-state';
 import { TooltipProvider } from './components/ui/tooltip';
-import { loadProfile } from './data/profile/queries';
+import { useSessionProfile } from './hooks/use-session-profile';
 import { resolveClientLogLevel } from './lib/client-logger';
 import { keepHotUpdatesLocal } from './lib/console-capture';
 import { bindDataLayerToSession } from './lib/data-layer-session';
@@ -42,7 +42,6 @@ import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
 import { clientChannel, clientTelemetryIdentity } from './lib/telemetry-identity';
 import { onAccountSwitched, onBeforeSignOut, useAuthStore } from './stores/auth-store';
 import { useProjectStore } from './stores/project-store';
-import { useSettingsStore } from './stores/settings-store';
 import {
   finishUiStateSync,
   startUiStateSync,
@@ -168,13 +167,8 @@ if (!formToken) {
 function AuthGate() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isLoading = useAuthStore((s) => s.isLoading);
-  const initializeFromProfile = useSettingsStore((s) => s.initializeFromProfile);
-  const { setTheme } = useTheme();
   const [inviteToken] = useState<string | null>(getInviteToken);
-  const [setupCompleted, setSetupCompleted] = useState<boolean | null>(() => {
-    // Use cached value so a backend restart doesn't flash the setup wizard
-    return localStorage.getItem('funny:setupCompleted') === 'true' ? true : null;
-  });
+  const { setupCompleted, setSetupCompleted } = useSessionProfile(!isLoading && isAuthenticated);
 
   // Start the project-name request as soon as auth and the cached setup gate
   // allow it. Waiting for the lazy App chunk to evaluate and commit delayed
@@ -184,68 +178,6 @@ function AuthGate() {
     if (isLoading || !isAuthenticated || setupCompleted !== true) return;
     void useProjectStore.getState().loadProjects();
   }, [isAuthenticated, isLoading, setupCompleted]);
-
-  // Fetch profile from server once authenticated (or in local mode)
-  // This loads setup status, settings, and theme in a single request.
-  // Retries on failure so a slow server start doesn't force the user
-  // back through the setup wizard.
-  const canCheckSetup = !isLoading && isAuthenticated;
-  // The cleanup clears the retry timeout, and cancelled gates both pending promise continuations.
-  // react-doctor-disable-next-line effect-needs-cleanup
-  useEffect(() => {
-    if (!canCheckSetup) return;
-
-    let retries = 0;
-    const maxRetries = 3;
-    let retryTimeout: ReturnType<typeof setTimeout> | undefined;
-    let cancelled = false;
-
-    const fetchProfile = () => {
-      loadProfile().then(
-        (profile) => {
-          if (cancelled) return;
-          const completed = profile.setupCompleted ?? false;
-          setSetupCompleted(completed);
-          if (completed) {
-            localStorage.setItem('funny:setupCompleted', 'true');
-          } else {
-            localStorage.removeItem('funny:setupCompleted');
-          }
-          initializeFromProfile(profile);
-          if (profile.theme) {
-            setTheme(profile.theme);
-          }
-        },
-        () => {
-          if (cancelled) return;
-          if (retries < maxRetries) {
-            // Server might still be starting — retry with backoff
-            retries += 1;
-            retryTimeout = setTimeout(fetchProfile, retries * 1000);
-            return;
-          }
-          // The request layer does not auto-logout on initial profile 401.
-          // Re-check Better Auth session; if the cookie never stuck, this clears
-          // isAuthenticated and returns to login with a real cause.
-          void useAuthStore
-            .getState()
-            .initialize()
-            .then(() => {
-              if (cancelled) return;
-              if (!useAuthStore.getState().isAuthenticated) return;
-              setSetupCompleted((current) => current ?? false);
-            });
-        },
-      );
-    };
-
-    fetchProfile();
-
-    return () => {
-      cancelled = true;
-      if (retryTimeout !== undefined) clearTimeout(retryTimeout);
-    };
-  }, [canCheckSetup, initializeFromProfile, setTheme]);
 
   if (isLoading) {
     return <AppShellSkeleton />;

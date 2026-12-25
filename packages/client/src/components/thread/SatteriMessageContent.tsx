@@ -293,7 +293,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
       'overflow-auto',
       'p-2',
       'font-mono',
-      // The chat's code scale: JetBrains Mono at text-sm read as large as the prose.
+      // The chat's code scale: the size of the message text and its inline code.
       'text-[length:var(--code-font-size)]',
       'leading-relaxed',
     );

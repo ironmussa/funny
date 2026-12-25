@@ -1889,10 +1889,12 @@ mark.md-search-match[data-active='true'] {
 @layer utilities {
   /* Code blocks in markdown messages — override highlight.js theme background
    so they inherit the bg-muted from the parent <pre> instead of adding
-   the blue-tinted #22272e from github-dark-dimmed */
+   the blue-tinted #22272e from github-dark-dimmed. The theme's own 1em padding
+   goes too: the <pre> already pads the block. */
   .prose pre .hljs,
   .group\/codeblock .hljs {
     background: transparent !important;
+    padding: 0;
   }
 
   /* Code viewer (highlight.js). The <pre> carries `code-viewer` and `hljs` on

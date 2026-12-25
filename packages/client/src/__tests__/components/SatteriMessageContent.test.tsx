@@ -56,9 +56,8 @@ describe('SatteriMessageContent', () => {
     expect(container.querySelector('[data-satteri-pending]')).toBeNull();
   });
 
-  // Regression: code blocks used text-sm, at which JetBrains Mono's lowercase
-  // stood as tall as the prose's, so a block read larger than the text around it.
-  test("a code block uses the chat's code scale, not the prose's", () => {
+  // The scale itself equals the message text (settings-store.test.ts).
+  test("a code block uses the chat's code scale", () => {
     markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
       '<pre><code class="language-text">1. La puerta</code></pre>',
     );

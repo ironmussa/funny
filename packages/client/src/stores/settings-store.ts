@@ -84,21 +84,22 @@ const FONT_SIZE_VALUES: Record<FontSize, string> = {
 };
 
 /**
- * Monospace code font size (px) — denser scale for inline code blocks in chat
- * (`WaitingCards`, prose code) and the `--code-font-size` var. NOT used by the
- * diff anymore — the diff aligns with the editor via `DIFF_FONT_SIZE_PX`.
+ * Monospace code font size (px) in chat (`WaitingCards`, prose code blocks) and
+ * the `--code-font-size` var. It equals the message text, `text-sm` (0.875 of the
+ * root size), so blocks, inline code and prose are one size. NOT used by the
+ * diff — the diff aligns with the editor via `DIFF_FONT_SIZE_PX`.
  */
 export const CODE_FONT_SIZE_PX: Record<FontSize, number> = {
-  small: 11,
-  default: 11,
-  large: 13,
+  small: 11.375,
+  default: 12.25,
+  large: 14,
 };
 
-/** Monospace code row/line height (px) — for the dense CODE scale (chat code). */
+/** Chat code line height (px): `leading-relaxed` (1.625) of `CODE_FONT_SIZE_PX`. */
 export const CODE_LINE_HEIGHT_PX: Record<FontSize, number> = {
-  small: 20,
-  default: 20,
-  large: 24,
+  small: 18.5,
+  default: 19.9,
+  large: 22.75,
 };
 
 /** Monaco editor font size (px) — also exposed as `--editor-font-size`. */

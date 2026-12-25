@@ -16,6 +16,7 @@ mock.module('@/lib/api/profile', async () => {
 
 import {
   ALL_STANDARD_TOOLS,
+  CODE_FONT_SIZE_PX,
   TOOL_LABELS,
   editorLabels,
   useSettingsStore,
@@ -61,6 +62,18 @@ describe('SettingsStore', () => {
         expect(TOOL_LABELS[tool].length).toBeGreaterThan(0);
       }
     });
+  });
+
+  // Regression: code blocks were smaller than the message text and its inline code.
+  test('chat code is the size of the message text (text-sm) at every font size', () => {
+    for (const size of ['small', 'default', 'large'] as const) {
+      useSettingsStore.getState().setFontSize(size);
+      const root = document.documentElement.style;
+      const textSm = parseFloat(root.fontSize) * 0.875;
+      expect(CODE_FONT_SIZE_PX[size]).toBe(textSm);
+      expect(root.getPropertyValue('--code-font-size')).toBe(`${textSm}px`);
+    }
+    useSettingsStore.getState().setFontSize('default');
   });
 
   describe('editorLabels', () => {

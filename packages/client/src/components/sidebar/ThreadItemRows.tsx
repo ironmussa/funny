@@ -40,7 +40,6 @@ import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
 import { hasPowerlineContent, showsGitState } from './thread-row-meta';
-import { ThreadRowTooltip, type ThreadRowTooltipProps } from './ThreadRowTooltip';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
@@ -124,18 +123,12 @@ export function ThreadItemTitleRow({
   thread,
   search,
   titleBadge,
-  tooltip,
-  status,
   compact = false,
   indicators,
 }: {
   thread: Thread;
   search?: string;
   titleBadge?: ReactNode;
-  /** A compact row's details, shown in a tooltip on the title. */
-  tooltip?: ThreadRowTooltipProps['details'];
-  /** The status the row shows, in words, for the title's tooltip. */
-  status?: string;
   /** The row is this line alone: its icons are shown here. */
   compact?: boolean;
   /** A compact row's icons, after the title. */
@@ -147,7 +140,8 @@ export function ThreadItemTitleRow({
       projectId={thread.projectId || undefined}
       search={search}
       density="compact"
-      className="text-thread-title text-sm leading-tight"
+      // The font and color of the messages' text (`.prose`), whatever the row's tone.
+      className="text-foreground font-[family-name:var(--font-reading,var(--font-sans))] text-sm leading-tight"
       badgeTestId={`thread-item-attachments-${thread.id}`}
     />
   );
@@ -163,9 +157,7 @@ export function ThreadItemTitleRow({
           'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
       )}
     >
-      <ThreadRowTooltip thread={thread} details={tooltip} status={status}>
-        {title}
-      </ThreadRowTooltip>
+      {title}
       {titleBadge}
       {/* External creator icon */}
       <CreatedByIcon createdBy={thread.createdBy} />

@@ -11,7 +11,7 @@ import {
 /**
  * What a compact row (the sidebar's thread list) shows of a thread, always on
  * one line: its title, then small icons (pull request, running commands, live
- * browser…). Its project, branch and uncommitted changes are in the title's
+ * browser…). Its project, branch and uncommitted changes are in the row's
  * tooltip (`ThreadRowTooltip`).
  */
 

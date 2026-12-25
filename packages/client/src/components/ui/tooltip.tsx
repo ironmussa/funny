@@ -106,7 +106,7 @@ type TooltipPositionerProps = React.ComponentPropsWithoutRef<typeof TooltipPrimi
 type TooltipContentProps = React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Popup> &
   Pick<
     TooltipPositionerProps,
-    'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'
+    'anchor' | 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'
   > & {
     variant?: keyof typeof TOOLTIP_VARIANT_CLASSES;
     ref?: React.Ref<HTMLDivElement>;
@@ -114,6 +114,7 @@ type TooltipContentProps = React.ComponentPropsWithoutRef<typeof TooltipPrimitiv
 
 function TooltipContent({
   className,
+  anchor,
   side,
   align,
   sideOffset = 4,
@@ -129,6 +130,7 @@ function TooltipContent({
     <TooltipPrimitive.Portal container={portalContainer}>
       <TooltipPrimitive.Positioner
         ref={coverRef}
+        anchor={anchor}
         side={side}
         align={align}
         sideOffset={sideOffset}

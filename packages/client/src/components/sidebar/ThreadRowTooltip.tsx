@@ -1,5 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import type { ReactNode } from 'react';
+import type { ReactElement, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ThreadPowerline } from '@/components/ThreadPowerline';
@@ -20,28 +20,33 @@ export interface ThreadRowTooltipProps {
   details?: RowDetails;
   /** The status the row shows, in words, with the time it takes the place of. */
   status?: string;
-  /** The row's title. */
-  children: ReactNode;
+  /** The whole row: the tooltip opens past its end, clear of the row's actions. */
+  rowRef: RefObject<HTMLElement | null>;
+  /** The row's button: hovering or focusing any part of it opens the tooltip. */
+  children: ReactElement;
 }
 
 /**
- * What a row does not show, on its title: its status in words with its time,
+ * What a row does not show, in a tooltip: its status in words with its time,
  * and a compact row's project and branch (as the powerline), its uncommitted
  * changes and when it last changed (a scratch thread has only the last). The status is here, not on its glyph, because the row's
  * actions cover the glyph on hover.
  */
-export function ThreadRowTooltip({ thread, details, status, children }: ThreadRowTooltipProps) {
-  if (!details && !status) return children;
+export function ThreadRowTooltip({
+  thread,
+  details,
+  status,
+  rowRef,
+  children,
+}: ThreadRowTooltipProps) {
   return (
-    // Not hoverable: it lies over the row's actions, and must let the pointer reach them.
-    <Tooltip disableHoverablePopup>
-      <TooltipTrigger asChild>
-        <div className="min-w-0" data-testid={`thread-row-title-${thread.id}`}>
-          {children}
-        </div>
-      </TooltipTrigger>
+    // Not hoverable: nothing in it to click. Disabled rather than left out when
+    // it has nothing to say, so the row's button is not mounted again (and does
+    // not lose the focus) when its status comes and goes.
+    <Tooltip disableHoverablePopup disabled={!details && !status}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
       {/* Beside the list, so it does not cover the rows below. */}
-      <TooltipContent side="right" className="max-w-md">
+      <TooltipContent anchor={rowRef} side="right" className="max-w-md">
         <div data-testid={`thread-row-details-${thread.id}`}>
           {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
           {details && <ThreadRowDetails thread={thread} {...details} />}

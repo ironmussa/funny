@@ -11,7 +11,7 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react';
-import { useState, memo, useCallback, useId, type ReactNode } from 'react';
+import { useState, memo, useCallback, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -54,6 +54,7 @@ import {
   useRenameThreadDialog,
 } from './ThreadItemDialogs';
 import { ThreadItemMetaRow, ThreadItemTitleRow, ThreadRowIndicators } from './ThreadItemRows';
+import { ThreadRowTooltip } from './ThreadRowTooltip';
 
 export interface ThreadItemProps {
   thread: Thread;
@@ -85,7 +86,7 @@ export interface ThreadItemProps {
   worktreeIcon?: boolean;
   /**
    * Always one line (the sidebar's list): the title and its icons, with the
-   * project, the branch and the changes in the title's tooltip.
+   * project, the branch and the changes in the row's tooltip.
    * `with-project` adds the project's icon, for a list that mixes projects.
    */
   compact?: CompactRow;
@@ -169,7 +170,7 @@ function rowRest(time: string, status: ThreadRowStatus | null, descriptionId: st
  */
 function ThreadItemRest({ thread, rest }: { thread: Thread; rest: RowRest }) {
   return (
-    // `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons.
+    // `status-glyph-dots`: statuses show as dots here instead of icons.
     <span
       className={cn('status-glyph-dots flex min-w-10 items-center justify-end', TITLE_LINE_HEIGHT)}
       data-testid={`thread-rest-${thread.id}`}
@@ -612,11 +613,13 @@ function useThreadItemState({
 
   const { status, activity } = useThreadRowStatus(thread);
   const descriptionId = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
   const displayTime = timeValue ?? timeAgo(thread.createdAt, t, now);
   const threadHref = href ?? buildThreadPath(thread);
   const rowHandlers = useThreadRowHandlers(thread.id, isSelected, threadHref, onSelect);
 
   return {
+    rowRef,
     rest: rowRest(displayTime, status, descriptionId),
     activity,
     details: resolveRowDetails(thread, {
@@ -658,6 +661,7 @@ export const ThreadItem = memo(function ThreadItem({
   ...menuActions
 }: ThreadItemProps) {
   const {
+    rowRef,
     rest,
     activity,
     details,
@@ -680,53 +684,61 @@ export const ThreadItem = memo(function ThreadItem({
   });
 
   return (
-    <div className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}>
+    <div
+      ref={rowRef}
+      className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}
+    >
       {/* A `div` with the button role, not a `<button>`: the title row holds the
           PR chip, itself a button and a GitHub link, and HTML does not allow
           either inside a `<button>`. `rowHandlers` handles Enter and Space. */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-describedby={rest.descriptionId}
-        data-testid={`thread-item-${thread.id}`}
-        {...rowHandlers}
-        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-2 text-left"
+      <ThreadRowTooltip
+        thread={thread}
+        details={details.tooltip}
+        status={rest.text}
+        rowRef={rowRef}
       >
-        {/* Row 1: Title */}
-        <ThreadItemTitleRow
-          thread={thread}
-          search={search}
-          titleBadge={titleBadge}
-          tooltip={details.tooltip}
-          status={rest.text}
-          compact={!!compact}
-          indicators={
-            <ThreadRowIndicators
-              thread={thread}
-              projectName={subtitle}
-              markedProject={details.projectName}
-              projectColor={projectColor}
-              gitStatus={details.gitStatus}
-              metadataBadge={metadataBadge}
-            />
-          }
-        />
+        <div
+          role="button"
+          tabIndex={0}
+          aria-describedby={rest.descriptionId}
+          data-testid={`thread-item-${thread.id}`}
+          {...rowHandlers}
+          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-2 text-left"
+        >
+          {/* Row 1: Title */}
+          <ThreadItemTitleRow
+            thread={thread}
+            search={search}
+            titleBadge={titleBadge}
+            compact={!!compact}
+            indicators={
+              <ThreadRowIndicators
+                thread={thread}
+                projectName={subtitle}
+                markedProject={details.projectName}
+                projectColor={projectColor}
+                gitStatus={details.gitStatus}
+                metadataBadge={metadataBadge}
+              />
+            }
+          />
 
-        {/* Row 2, not in a compact row: project chip, PR and git chip + Snippet */}
-        <ThreadItemMetaRow
-          compact={!!compact}
-          thread={thread}
-          subtitle={details.projectName}
-          projectColor={projectColor}
-          projectPath={projectPath}
-          gitStatus={details.gitStatus}
-          metadataBadge={metadataBadge}
-          contentSnippet={contentSnippet}
-          showLastMessage={showLastMessage}
-          search={search}
-          worktreeIcon={worktreeIcon}
-        />
-      </div>
+          {/* Row 2, not in a compact row: project chip, PR and git chip + Snippet */}
+          <ThreadItemMetaRow
+            compact={!!compact}
+            thread={thread}
+            subtitle={details.projectName}
+            projectColor={projectColor}
+            projectPath={projectPath}
+            gitStatus={details.gitStatus}
+            metadataBadge={metadataBadge}
+            contentSnippet={contentSnippet}
+            showLastMessage={showLastMessage}
+            search={search}
+            worktreeIcon={worktreeIcon}
+          />
+        </div>
+      </ThreadRowTooltip>
       <ThreadItemTrailing
         thread={thread}
         rest={rest}

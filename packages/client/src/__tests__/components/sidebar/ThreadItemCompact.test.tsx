@@ -103,10 +103,10 @@ describe('compact ThreadItem', () => {
     expect(icon.style.getPropertyValue('--project-color')).toBe('#ff0000');
   });
 
-  test('the title’s tooltip has the project, the branch and the changes', async () => {
+  test('the row’s tooltip has the project, the branch and the changes', async () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
-    fireEvent.mouseEnter(screen.getByTestId('thread-row-title-t1'));
-    fireEvent.mouseMove(screen.getByTestId('thread-row-title-t1'));
+    fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
+    fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
     const details = await screen.findByTestId('thread-row-details-t1');
     expect(details).toHaveTextContent('funny');
     // Whole names, as the powerline: project / branch.
@@ -115,13 +115,13 @@ describe('compact ThreadItem', () => {
     expect(details).toHaveTextContent('+10');
   });
 
-  test('the title’s tooltip says when the thread last changed, its last run included', async () => {
+  test('the row’s tooltip says when the thread last changed, its last run included', async () => {
     renderRow({
       updatedAt: '2026-03-02T12:00:00.000Z',
       completedAt: '2026-03-05T12:00:00.000Z',
     });
-    fireEvent.mouseEnter(screen.getByTestId('thread-row-title-t1'));
-    fireEvent.mouseMove(screen.getByTestId('thread-row-title-t1'));
+    fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
+    fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
     expect(await screen.findByTestId('thread-row-updated-t1')).toHaveAttribute(
       'datetime',
       '2026-03-05T12:00:00.000Z',

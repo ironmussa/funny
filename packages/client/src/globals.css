@@ -150,9 +150,6 @@
   /* Opt-in theme hooks. A theme sets the raw variable (a full color, e.g.
      `hsl(var(--status-info))`); every other theme falls back to the look it
      always had. Used by the Minimal theme. */
-  /* Sidebar thread titles follow the row's tone (muted, foreground on hover)
-     unless a theme pins them. */
-  --color-thread-title: var(--thread-title, currentColor);
   --color-thread-icon-running: var(--thread-icon-running, var(--color-gray-400));
   --color-thread-icon-completed: var(--thread-icon-completed, var(--color-gray-400));
   --color-thread-icon-waiting: var(--thread-icon-waiting, var(--color-yellow-400));
@@ -1224,7 +1221,6 @@ mark.md-search-match[data-active='true'] {
     --status-violet: 270 48% 76%; /* #C3A6E0 */
 
     --tool-card-border-color: transparent;
-    --thread-title: hsl(var(--foreground));
     --thread-icon-running: hsl(var(--status-info));
     --thread-icon-completed: hsl(var(--status-success));
     --thread-icon-waiting: hsl(var(--status-warning));

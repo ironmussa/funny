@@ -95,8 +95,8 @@ describe('the status of a thread row', () => {
     ['full', { compact: undefined }],
   ])('the title’s tooltip of a %s row has the status and the time', async (_, props) => {
     renderRow({ status: 'failed', completedAt: DONE_AT }, props);
-    fireEvent.mouseEnter(screen.getByTestId('thread-row-title-t1'));
-    fireEvent.mouseMove(screen.getByTestId('thread-row-title-t1'));
+    fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
+    fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
     expect(await screen.findByTestId('thread-row-status-t1')).toHaveTextContent('· 2d');
   });
 

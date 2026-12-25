@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { NewThreadButton } from '@/components/app-toolbar/NewThreadButton';
 import { ProjectSettingsDialog } from '@/components/app-toolbar/ProjectSettingsDialog';
+import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
@@ -27,7 +28,6 @@ import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButto
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -56,7 +56,7 @@ interface ViewItem {
 
 /**
  * The primary views, in switcher order: the composed ones and, with one project
- * picked, its workflows. The test runner opens from the workbench's launcher
+ * picked, its workflows, last so that they move no other button. The test runner opens from the workbench's launcher
  * (`ToolLauncher`).
  */
 const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
@@ -69,6 +69,12 @@ const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
   { id: 'kanban', icon: Columns3, labelKey: 'sidebar.kanbanView', labelFallback: 'Kanban' },
   { id: 'factory', icon: Factory, labelKey: 'sidebar.factory', labelFallback: 'Factory' },
   {
+    id: 'inbox',
+    icon: Inbox,
+    labelKey: 'automationInbox.title',
+    labelFallback: 'Automation Inbox',
+  },
+  {
     id: 'workflows',
     icon: Workflow,
     labelKey: 'sidebar.workflows',
@@ -76,14 +82,6 @@ const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
     needsProject: true,
   },
 ];
-
-/** The automations' inbox: in the bar while it has something pending, in the "More" menu otherwise. */
-const INBOX_ITEM: ViewItem = {
-  id: 'inbox',
-  icon: Inbox,
-  labelKey: 'automationInbox.title',
-  labelFallback: 'Automation Inbox',
-};
 
 /** The views opened now and then, listed in the "More" menu. */
 const MORE_VIEW_ITEMS: readonly ViewItem[] = [
@@ -110,29 +108,28 @@ const initials = (name: string | undefined) =>
     .slice(0, 2)
     .toUpperCase();
 
-/** A view's button in the bar, with the count of what waits in it. */
+/** A view's button in the bar, with a dot while something waits in it; its name says how many. */
 function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number }) {
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
-  const label = t(item.labelKey, item.labelFallback);
+  const name = t(item.labelKey, item.labelFallback);
+  const label =
+    pending > 0 ? `${name} · ${t('automationInbox.pendingCount', { count: pending })}` : name;
   const isActive = active === item.id;
   const Icon = item.icon;
   return (
     <ToolbarTip label={label}>
       <Button
         variant={isActive ? 'pressed' : 'muted'}
-        size={pending > 0 ? 'sm' : 'icon-sm'}
+        size="icon-sm"
+        className="relative"
         aria-label={label}
         aria-current={isActive ? 'page' : undefined}
         data-testid={`app-sidebar-view-${item.id}`}
         onClick={() => open(item.id)}
       >
         <Icon className="icon-base" />
-        {pending > 0 && (
-          <Badge variant="secondary" size="xs" data-testid={`app-sidebar-${item.id}-badge`}>
-            {pending > 99 ? '99+' : pending}
-          </Badge>
-        )}
+        {pending > 0 && <ToolbarDot testId={`app-sidebar-${item.id}-dot`} />}
       </Button>
     </ToolbarTip>
   );
@@ -140,17 +137,24 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
 
 function PrimaryViews() {
   const { projectId } = useProjectScope();
+  const { pendingCount } = useAutomationInbox();
   return PRIMARY_VIEW_ITEMS.map((item) =>
-    item.needsProject && !projectId ? null : <ViewButton key={item.id} item={item} />,
+    item.needsProject && !projectId ? null : (
+      <ViewButton
+        key={item.id}
+        item={item}
+        pending={item.id === 'inbox' ? pendingCount : undefined}
+      />
+    ),
   );
 }
 
 /** The menu of the views that have no button of their own. Marked while one of them is open. */
-function MoreViewsMenu({ items }: { items: readonly ViewItem[] }) {
+function MoreViewsMenu() {
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
   const label = t('sidebar.more', 'More');
-  const holdsActive = items.some((item) => item.id === active);
+  const holdsActive = MORE_VIEW_ITEMS.some((item) => item.id === active);
   return (
     <DropdownMenu>
       <ToolbarTip label={label}>
@@ -166,8 +170,8 @@ function MoreViewsMenu({ items }: { items: readonly ViewItem[] }) {
           </Button>
         </DropdownMenuTrigger>
       </ToolbarTip>
-      <DropdownMenuContent align="end" className="w-52">
-        {items.map((item) => {
+      <DropdownMenuContent align="start" className="w-52">
+        {MORE_VIEW_ITEMS.map((item) => {
           const Icon = item.icon;
           return (
             <DropdownMenuItem
@@ -183,21 +187,6 @@ function MoreViewsMenu({ items }: { items: readonly ViewItem[] }) {
         })}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** At the right end: the inbox while it needs the user, the activity panel and "More". */
-function SecondaryViews() {
-  const { active } = useViewSwitch();
-  const { pendingCount } = useAutomationInbox();
-  // The open view keeps its button, so clearing the inbox does not take it away.
-  const inboxInBar = pendingCount > 0 || active === 'inbox';
-  return (
-    <>
-      {inboxInBar && <ViewButton item={INBOX_ITEM} pending={pendingCount} />}
-      <ActivityPanelButton />
-      <MoreViewsMenu items={inboxInBar ? MORE_VIEW_ITEMS : [INBOX_ITEM, ...MORE_VIEW_ITEMS]} />
-    </>
   );
 }
 
@@ -273,13 +262,12 @@ function UserMenu() {
 
 /**
  * The app toolbar (openspec `composed-views`): one row across the top of the
- * window in every view. On the left, the organization, the views, add
- * project and new thread; on the right, the project filter (also
- * Ctrl+K), the thread search, the inbox while it needs the user, the activity
- * panel, the less used views in a "More" menu and the user, whose menu opens
- * the preferences and a project's settings. It is the same in every view, and
- * nothing hides it. Its test ids keep the
- * `app-sidebar-` prefix of the column of icons it replaced.
+ * window in every view. Every tool is on the left: the organization, new thread
+ * and add project, the views, then the project filter (also Ctrl+K), the thread
+ * search, the activity panel and the less used views in a "More" menu. Only the user is at the right end, whose menu
+ * opens the preferences and a project's settings. It is the same in every view,
+ * and nothing hides it. Its test ids keep the `app-sidebar-` prefix of the
+ * column of icons it replaced.
  */
 export function AppToolbar() {
   const { t } = useTranslation();
@@ -292,6 +280,11 @@ export function AppToolbar() {
       <div className="w-44 shrink-0 empty:hidden">
         <OrgSwitcher />
       </div>
+      <div className="flex items-center gap-0.5" data-testid="app-sidebar-create-group">
+        <NewThreadButton />
+        <NewProjectButton testId="sidebar-new-project" />
+      </div>
+      <Separator orientation="vertical" className="h-4" />
       <nav
         aria-label={t('sidebar.views', 'Views')}
         className="flex items-center gap-0.5"
@@ -300,14 +293,13 @@ export function AppToolbar() {
         <PrimaryViews />
       </nav>
       <Separator orientation="vertical" className="h-4" />
-      <div className="flex items-center gap-0.5" data-testid="app-sidebar-create-group">
-        <NewProjectButton testId="sidebar-new-project" />
-        <NewThreadButton />
-      </div>
-      <div className="ml-auto flex items-center gap-0.5" data-testid="app-sidebar-secondary-group">
+      <div className="flex items-center gap-0.5" data-testid="app-sidebar-secondary-group">
         <ProjectScopeButton testId="sidebar-project-filter" />
         <ThreadSearchButton testId="sidebar-search" />
-        <SecondaryViews />
+        <ActivityPanelButton />
+        <MoreViewsMenu />
+      </div>
+      <div className="ml-auto flex items-center">
         <UserMenu />
       </div>
       <KeyboardShortcutsDialog />

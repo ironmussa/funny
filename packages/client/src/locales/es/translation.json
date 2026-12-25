@@ -2780,6 +2780,10 @@
   },
   "activity": {
     "title": "Actividad",
+    "runningCount_one": "{{count}} en curso",
+    "runningCount_other": "{{count}} en curso",
+    "failedCount_one": "{{count}} fallida",
+    "failedCount_other": "{{count}} fallidas",
     "tabActivity": "Actividad",
     "tabJobs": "Jobs",
     "tabWatchers": "Watchers",
@@ -3229,6 +3233,8 @@
   },
   "automationInbox": {
     "title": "Bandeja de automatizaciones",
+    "pendingCount_one": "{{count}} pendiente",
+    "pendingCount_other": "{{count}} pendientes",
     "subtitle": "{{projects}} proyectos · {{runs}} ejecuciones",
     "manage": "Gestionar automatizaciones",
     "searchPlaceholder": "Buscar por automatización o título del hilo...",

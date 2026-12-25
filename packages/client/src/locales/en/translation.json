@@ -2786,6 +2786,10 @@
   },
   "activity": {
     "title": "Activity",
+    "runningCount_one": "{{count}} running",
+    "runningCount_other": "{{count}} running",
+    "failedCount_one": "{{count}} failed",
+    "failedCount_other": "{{count}} failed",
     "tabActivity": "Activity",
     "tabJobs": "Jobs",
     "tabWatchers": "Watchers",
@@ -3235,6 +3239,8 @@
   },
   "automationInbox": {
     "title": "Automation Inbox",
+    "pendingCount_one": "{{count}} pending",
+    "pendingCount_other": "{{count}} pending",
     "subtitle": "{{projects}} projects · {{runs}} runs",
     "manage": "Manage Automations",
     "searchPlaceholder": "Search by automation name or thread title...",

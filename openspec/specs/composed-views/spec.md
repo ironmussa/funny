@@ -82,8 +82,8 @@ Every tool SHALL be declared once in a catalog with its id, icon, title, group, 
 
 The window SHALL have an app toolbar, one row across its top, over the active view, in every view except the login, invitation and setup screens. Nothing SHALL hide it. Each button SHALL show its name in a tooltip. It SHALL hold:
 
-- **Left:** the organization (when the user has any), the views: threads, kanban, factory and, with exactly one project picked, workflows; then add project and new thread, which starts a thread the way the shown view does (a new grid column, the board's backlog) and from any other view opens the grid to start it.
-- **Right:** the project filter, the thread search, the automation inbox with its count while it has pending items or is open, the activity panel with its counts, a **More** menu with the other views (analytics, artifacts, code tours, and the inbox otherwise), and the user's avatar with its menu (preferences, project settings, keyboard shortcuts, logout).
+- **Left:** the organization (when the user has any), new thread and add project; the views: threads, kanban, factory, the automation inbox, with a dot while it has pending items, and, with exactly one project picked, workflows; then the project filter, the thread search, the activity panel with a dot while something runs or failed (a failure wins), and a **More** menu with the other views (analytics, artifacts, code tours). The counts behind a dot SHALL be in its button's tooltip. New thread starts a thread the way the shown view does (a new grid column, the board's backlog) and from any other view opens the grid to start it.
+- **Right:** only the user's avatar with its menu (preferences, project settings, keyboard shortcuts, logout).
 
 A view's header SHALL NOT repeat the project filter. No other place SHALL carry the user menu or the preferences button.
 

@@ -2749,6 +2749,10 @@
   },
   "activity": {
     "title": "Atividade",
+    "runningCount_one": "{{count}} em andamento",
+    "runningCount_other": "{{count}} em andamento",
+    "failedCount_one": "{{count}} com falha",
+    "failedCount_other": "{{count}} com falha",
     "tabActivity": "Atividade",
     "tabJobs": "Jobs",
     "tabWatchers": "Watchers",
@@ -3198,6 +3202,8 @@
   },
   "automationInbox": {
     "title": "Caixa de automações",
+    "pendingCount_one": "{{count}} pendente",
+    "pendingCount_other": "{{count}} pendentes",
     "subtitle": "{{projects}} projetos · {{runs}} execuções",
     "manage": "Gerenciar automações",
     "searchPlaceholder": "Buscar por automação ou título da conversa...",

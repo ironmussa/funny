@@ -6,12 +6,12 @@
 
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: string) => fallback ?? key,
+    t: mockT,
     i18n: { language: 'en' },
   }),
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -28,6 +28,7 @@ import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 function LocationProbe() {
@@ -118,9 +119,8 @@ describe('AppToolbar', () => {
   });
 
   for (const mode of ['factory', 'kanban', 'inbox'] as const) {
-    test(`entering ${mode} opens it on its own URL`, async () => {
+    test(`entering ${mode} opens it on its own URL`, () => {
       renderToolbar('/projects/p1/threads/t1');
-      if (mode === 'inbox') await openMore();
       fireEvent.click(view(mode));
       expect(screen.getByTestId('location')).toHaveTextContent(`/${mode}`);
       expect(isActive(mode)).toBe(true);
@@ -168,12 +168,23 @@ describe('AppToolbar', () => {
     renderToolbar('/');
     const primary = screen.getByTestId('app-sidebar-primary-group');
     const secondary = screen.getByTestId('app-sidebar-secondary-group');
-    expect(secondary.className).toContain('ml-auto');
-    for (const id of ['grid', 'kanban', 'factory', 'workflows']) {
-      expect(primary).toContainElement(view(id));
-    }
+    // Every tool is on the left; only the user is at the right end.
+    expect(secondary).not.toHaveClass('ml-auto');
+    const user = screen.getByTestId('app-sidebar-user-menu');
+    expect(secondary).not.toContainElement(user);
+    expect(user.parentElement).toHaveClass('ml-auto');
+    const buttonIds = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.dataset.testid);
+    const create = screen.getByTestId('app-sidebar-create-group');
+    expect(buttonIds(create)).toEqual(['sidebar-new-thread', 'sidebar-new-project']);
+    expect(create.compareDocumentPosition(primary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(buttonIds(primary)).toEqual(
+      ['grid', 'kanban', 'factory', 'inbox', 'workflows'].map((id) => `app-sidebar-view-${id}`),
+    );
     expect(secondary).toContainElement(screen.getByTestId('sidebar-activity'));
-    const inMenu = ['inbox', 'analytics', 'artifacts', 'code-tours'];
+    const inMenu = ['analytics', 'artifacts', 'code-tours'];
     for (const id of inMenu) {
       expect(screen.queryByTestId(`app-sidebar-view-${id}`)).toBeNull();
     }
@@ -186,13 +197,13 @@ describe('AppToolbar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
   });
 
-  test('the inbox leaves the More menu for the bar while something is pending', async () => {
+  test('the inbox has a dot while something is pending', () => {
     seedAutomations({ inbox: [pendingInboxItem] });
     renderToolbar('/');
-    expect(screen.getByTestId('app-sidebar-secondary-group')).toContainElement(view('inbox'));
-    expect(screen.getByTestId('app-sidebar-inbox-badge')).toHaveTextContent('1');
-    await openMore();
-    expect(screen.getAllByTestId('app-sidebar-view-inbox')).toHaveLength(1);
+    // A dot, not a number: the count is in the button's name.
+    expect(screen.getByTestId('app-sidebar-inbox-dot')).toBeInTheDocument();
+    expect(view('inbox')).toHaveTextContent(/^$/);
+    expect(view('inbox')).toHaveAccessibleName('Automation Inbox · automationInbox.pendingCount:1');
   });
 
   test('the activity panel opens from the bar', async () => {

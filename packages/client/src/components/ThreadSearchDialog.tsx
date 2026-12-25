@@ -37,7 +37,7 @@ export function ThreadSearchDialog({ open, onOpenChange, onSelect }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         flush
-        className="flex h-[80vh] max-w-5xl flex-col overflow-hidden"
+        className="flex h-[90vh] w-[95vw] max-w-7xl flex-col overflow-hidden"
         data-testid="thread-search-dialog"
       >
         <DialogTitle className="sr-only">{t('allThreads.globalSearchPlaceholder')}</DialogTitle>

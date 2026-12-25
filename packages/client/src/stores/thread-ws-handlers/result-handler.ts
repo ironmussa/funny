@@ -4,7 +4,9 @@ import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
+import { readProject } from '@/data/projects/read';
 import { readThreadIndex, readThreadRow } from '@/data/threads/read';
+import i18n from '@/i18n/config';
 import { isThreadFocused } from '@/lib/thread-focus';
 import { isFactoryThread, isScratch } from '@/lib/thread-variant';
 
@@ -311,6 +313,26 @@ function resultToastTarget(row: Thread | undefined, payload: Thread | undefined)
   return { threadTitle, projectId };
 }
 
+/** A message's start as one line of plain text, without its Markdown marks. */
+function plainSnippet(markdown: string | undefined): string {
+  return (markdown ?? '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+    .replace(/^\s*#+\s+/gm, '')
+    .replace(/\*\*|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Under the title: how the run ended and its project, then the agent's last words. */
+function resultToastDescription(
+  outcome: string,
+  projectId: string | null,
+  lastMessage: string | undefined,
+): string {
+  const facts = [outcome, readProject(projectId)?.name].filter(Boolean).join(' · ');
+  return [facts, plainSnippet(lastMessage)].filter(Boolean).join('\n');
+}
+
 function notifyThreadResult(
   threadId: string,
   resultStatus: ThreadStatus,
@@ -339,17 +361,29 @@ function notifyThreadResult(
   const toastOpts: Parameters<typeof toast.success>[1] = {
     id: `result-${threadId}`,
     action: { label: 'View', onClick: navigateToThread },
-    duration: 4000,
+    duration: 6000,
   };
-  const truncated = threadTitle.length > 20 ? threadTitle.slice(0, 20) + '…' : threadTitle;
+  const lastMessage = (row ?? payload)?.lastAssistantMessage;
   if (resultStatus === 'completed') {
-    toast.success(`"${truncated}" completed`, toastOpts);
+    toast.success(threadTitle, {
+      ...toastOpts,
+      description: resultToastDescription(
+        i18n.t('thread.status.completed'),
+        projectId,
+        lastMessage,
+      ),
+    });
   } else if (resultStatus === 'failed') {
     const reason = errorReason
       ? (ERROR_REASON_MESSAGES.get(errorReason) ?? errorReason)
       : 'Unknown error';
-    toast.error(`"${truncated}" failed: ${reason}`, {
+    toast.error(threadTitle, {
       ...toastOpts,
+      description: resultToastDescription(
+        `${i18n.t('thread.status.failed')}: ${reason}`,
+        projectId,
+        undefined,
+      ),
       duration: 8000,
     });
   }

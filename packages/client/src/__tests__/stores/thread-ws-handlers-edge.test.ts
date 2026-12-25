@@ -78,6 +78,7 @@ const {
   handleWSStageChanged,
 } = await import('@/stores/thread-ws-handlers');
 import { toast } from '@/components/ui/toast';
+import { buildProject, seedProjects } from '@/data/projects/testing';
 import { setThreadRoute } from '@/lib/thread-focus';
 
 const THREAD_ID = 'thread-edge';
@@ -425,13 +426,15 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     vi.useRealTimers();
   });
 
-  test('handleWSResult shows completion toast with truncated title for project threads', () => {
-    const longTitle = 'This is a very long thread title that should truncate';
+  test('handleWSResult names the thread by its whole title, then its project and last message', () => {
+    seedProjects([buildProject({ id: 'p1', name: 'funny' })]);
+    const longTitle = 'This is a very long thread title that must not be cut';
     const thread = buildThreadWithMessages({
       id: THREAD_ID,
       projectId: 'p1',
       title: longTitle,
       status: 'running',
+      lastAssistantMessage: '## Done\n**Fixed** `a.ts`, see [the PR](https://x.test/1)',
     });
     const state = makeState({
       threadsById: { [THREAD_ID]: thread },
@@ -443,8 +446,11 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     handleWSResult(get, set, THREAD_ID, { status: 'completed', cost: 0.02, duration: 5 });
 
     expect(mocked(toast.success)).toHaveBeenCalledWith(
-      expect.stringContaining('completed'),
-      expect.objectContaining({ id: `result-${THREAD_ID}` }),
+      longTitle,
+      expect.objectContaining({
+        id: `result-${THREAD_ID}`,
+        description: 'Completed · funny\nDone Fixed a.ts, see the PR',
+      }),
     );
   });
 
@@ -490,8 +496,11 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     });
 
     expect(mocked(toast.error)).toHaveBeenCalledWith(
-      expect.stringContaining('Budget limit exceeded'),
-      expect.objectContaining({ id: `result-${THREAD_ID}` }),
+      'Budget run',
+      expect.objectContaining({
+        id: `result-${THREAD_ID}`,
+        description: expect.stringContaining('Budget limit exceeded'),
+      }),
     );
   });
 

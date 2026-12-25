@@ -140,7 +140,7 @@ function ToastList({ position }: { position: ToasterPosition }) {
             {t.description && (
               <Toast.Description
                 data-description=""
-                className="text-muted-foreground mt-1 line-clamp-4 text-xs break-words"
+                className="text-muted-foreground mt-1 line-clamp-4 text-xs break-words whitespace-pre-line"
               />
             )}
           </Toast.Content>

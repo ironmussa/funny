@@ -42,7 +42,7 @@ export function ReactionBar({
           <TooltipTrigger asChild>
             <Button
               variant="muted"
-              size="icon-xs"
+              size="icon-3xs"
               disabled={disabled}
               onClick={() => setPickerOpen((v) => !v)}
               data-testid={`${testIdBase}-react-open`}

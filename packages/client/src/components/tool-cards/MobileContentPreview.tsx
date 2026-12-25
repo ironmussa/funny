@@ -70,6 +70,7 @@ export function MobileContentPreview({
                 {title}
               </DialogTitle>
               <DialogClose asChild>
+                {/* ui-rules-allow: a 44px touch target on a phone */}
                 <Button variant="outline" className="min-h-11">
                   {t('tools.closeViewer')}
                 </Button>

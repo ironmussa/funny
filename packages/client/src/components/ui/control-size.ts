@@ -8,13 +8,14 @@
  * 36px while a `Select size="sm"` was 32px), which is why rows of mixed
  * controls never lined up.
  *
- * App default density is `sm` (32px) — a compact, IDE-like baseline that suits
- * dense lists, settings rows and dialogs. Reach for `md` when a control needs
- * a more comfortable / touch-friendly target, and `lg` for hero CTAs.
+ * A control has one of two heights, by where it is (CLAUDE.md, "Control heights"):
+ * `sm` (32px, the default) in a form, a settings page or a dialog, and `xs`
+ * (28px) in a toolbar, a panel or edited in place inside a row. `md` and `lg`
+ * are for touch targets and hero CTAs, not for desktop controls.
  *
  * ── Scale ──────────────────────────────────────────────────────────────
- *   xs → h-7  (28px) · dense toolbars, inline chips
- *   sm → h-8  (32px) · DEFAULT — rows, settings, dialogs
+ *   xs → h-7  (28px) · toolbars, panels, search and filter fields, a field inside a row
+ *   sm → h-8  (32px) · DEFAULT — forms, settings, dialogs
  *   md → h-9  (36px) · comfortable / touch
  *   lg → h-10 (40px) · hero / primary CTA
  * ──────────────────────────────────────────────────────────────────────── */

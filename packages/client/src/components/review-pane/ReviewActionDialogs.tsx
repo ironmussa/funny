@@ -73,7 +73,6 @@ export function CreatePRDialog({
             }
           />
           <Textarea
-            size="xs"
             className="resize-none"
             rows={4}
             placeholder={t('review.commitBody', 'Description (optional)')}
@@ -178,14 +177,13 @@ export function MergeBranchDialog({
             >
               <SelectTrigger
                 id="review-merge-target-select"
-                textSize="xs"
                 data-testid="review-merge-target-select"
               >
                 <SelectValue placeholder={t('review.selectBranch', 'Select branch')} />
               </SelectTrigger>
               <SelectContent>
                 {mergeDialog?.branches.map((b) => (
-                  <SelectItem key={b} value={b} textSize="xs">
+                  <SelectItem key={b} value={b}>
                     {b}
                   </SelectItem>
                 ))}

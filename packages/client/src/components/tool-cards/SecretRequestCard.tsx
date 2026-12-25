@@ -186,8 +186,6 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
         <Input
           // A CSS-masked text field would still expose the value to screen readers.
           type={revealed ? 'text' : 'password'}
-          size="sm"
-          textSize="xs"
           value={value}
           disabled={busy}
           autoComplete="off"

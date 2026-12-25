@@ -332,8 +332,8 @@ function ShareRow({
       </span>
       <Button
         variant="muted-destructive"
-        size="icon-sm"
-        className="h-7 w-7 shrink-0"
+        size="icon-xs"
+        className="shrink-0"
         disabled={busy}
         onClick={() => onRevoke(share.sharedWithUserId)}
         data-testid={`share-revoke-${share.sharedWithUserId}`}

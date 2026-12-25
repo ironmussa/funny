@@ -143,7 +143,7 @@ function CommitOpenButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={onOpen}
           disabled={commitInProgress}
           data-testid="review-commit-open"
@@ -182,7 +182,7 @@ function CommitMessageFields({
   return (
     <>
       <Input
-        size="form-xs"
+        size="xs"
         type="text"
         placeholder={t('review.commitTitle')}
         aria-label={t('review.commitTitle', 'Commit title')}

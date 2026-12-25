@@ -8,7 +8,7 @@ const textareaVariants = cva(
   {
     variants: {
       size: {
-        default: 'min-h-[80px] px-3 py-2 text-base',
+        default: 'min-h-[80px] px-3 py-2 text-sm',
         xs: 'min-h-[60px] px-2 py-1 text-xs',
         sm: 'min-h-[70px] px-3 py-1.5 text-sm',
       },
@@ -28,7 +28,7 @@ const textareaVariants = cva(
         '2xs': 'text-2xs',
         compact: 'text-compact',
         xs: 'text-xs',
-        sm: 'text-sm',
+        base: 'text-base',
       },
     },
     defaultVariants: {

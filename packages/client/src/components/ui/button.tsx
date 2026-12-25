@@ -83,24 +83,17 @@ const buttonVariants = cva(
         icon: cn(ICON_SIZE.lg, CONTROL_ICON.md),
         'icon-xs': cn(ICON_SIZE.xs, CONTROL_ICON.sm),
         'icon-sm': cn(ICON_SIZE.sm, CONTROL_ICON.md),
-        'icon-md': cn(ICON_SIZE.md, CONTROL_ICON.md),
         // Tiny inline actions inside a row or a chip (20px).
         '2xs': cn('h-5 px-1.5 text-xs', CONTROL_ICON.xs),
         '3xs': cn('h-5 px-1.5 text-2xs', CONTROL_ICON.xs),
-        // The `sm` height with tight side padding (show more / less toggles).
-        'sm-tight': cn('h-8 px-2 text-sm', CONTROL_ICON.sm),
         // A full-height, square-cornered button in a tab strip.
         strip: cn('h-full rounded-none px-2.5 text-sm', CONTROL_ICON.sm),
-        // A 24px toolbar chip with tiny text (the grid size picker).
-        chip: cn('h-6 px-2 text-2xs', CONTROL_ICON.sm),
         // A 24px square icon button inside a dense list row.
         'icon-2xs': cn('size-6 p-0 text-sm', CONTROL_ICON.sm),
+        // The same, 20px: in a tree row, a card's title line or beside a chip.
+        'icon-3xs': cn('size-5 p-0', CONTROL_ICON.xs),
         // A 20px text action with 4px side padding (dismiss at the end of a banner).
         '3xs-tight': cn('h-5 px-1 text-2xs', CONTROL_ICON.sm),
-        // The `xs` height with roomier side padding: the send button beside a plan comment.
-        'xs-wide': cn('h-7 px-3 text-xs', CONTROL_ICON.xs),
-        // The submit button beside an inline comment field: `xs` height, `sm` text.
-        'xs-submit': cn('h-7 px-3 text-sm', CONTROL_ICON.xs),
         // A text action set inside prose (a link button): no box of its own.
         inline: cn('h-auto p-0 text-sm', CONTROL_ICON.sm),
         // An icon button as small as its glyph plus 4px on every side.

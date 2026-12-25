@@ -87,7 +87,6 @@ function CheckEditor({
         <Textarea
           id="automation-check-command"
           mono
-          textSize="sm"
           className="min-h-16 resize-y"
           placeholder="bunx knip --reporter compact"
           data-testid="automation-check-command"
@@ -104,7 +103,6 @@ function CheckEditor({
           <Input
             id="automation-check-exit-codes"
             mono
-            size="xs"
             data-testid="automation-check-exit-codes"
             value={check.exitCodes}
             onChange={(e) => change({ exitCodes: e.target.value })}
@@ -120,7 +118,6 @@ function CheckEditor({
             type="number"
             min={1}
             max={60}
-            size="xs"
             data-testid="automation-check-timeout"
             value={check.timeoutMinutes}
             onChange={(e) => change({ timeoutMinutes: e.target.value })}

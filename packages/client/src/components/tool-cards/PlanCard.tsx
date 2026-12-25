@@ -55,8 +55,7 @@ export function PlanCard({
             )}
           </div>
           <TooltipIconButton
-            size="icon"
-            className="size-5"
+            size="icon-3xs"
             onClick={handleCopy}
             data-testid="plan-copy-button"
             tooltip={copied ? t('common.copied') : t('common.copy')}

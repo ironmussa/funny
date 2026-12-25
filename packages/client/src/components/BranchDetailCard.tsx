@@ -81,7 +81,8 @@ export function BranchDetailCard({
           value={branch}
           label={t('graph.copyRef', 'Copy {{ref}}', { ref: branch })}
           copiedLabel={t('graph.copiedRef', 'Copied {{ref}}', { ref: branch })}
-          className="size-4 shrink-0"
+          size="icon-3xs"
+          className="shrink-0"
           data-testid={`${testId}-copy`}
         />
       </div>

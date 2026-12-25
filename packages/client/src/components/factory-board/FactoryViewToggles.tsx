@@ -58,7 +58,7 @@ export function FactoryBoardColumnsMenu() {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
               aria-label={label}
               data-testid="factory-board-columns-menu"
             >
@@ -216,7 +216,7 @@ export function FactoryLayoutToggle({
   const stepper = t('factoryView.layoutStepper', 'Stepper list (experiment)');
   return (
     <ToggleGroup
-      size="sm"
+      size="xs"
       variant="outline"
       value={[layout]}
       onValueChange={([value]) => {

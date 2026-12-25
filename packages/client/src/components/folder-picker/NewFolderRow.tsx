@@ -26,6 +26,7 @@ export function NewFolderRow({
     <div className="bg-accent/50 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5">
       <FolderPlus className="icon-sm text-status-info shrink-0" />
       <Input
+        size="xs"
         ref={inputRef}
         type="text"
         value={name}
@@ -36,25 +37,24 @@ export function NewFolderRow({
           if (e.key === 'Escape') onCancel();
         }}
         placeholder={t('folderPicker.newFolderPlaceholder')}
-        textSize="xs"
         mono="explorer"
-        className="h-6 flex-1"
+        className="flex-1"
         data-testid="folder-picker-new-folder-input"
       />
       <TooltipIconButton
-        size="icon"
+        size="icon-xs"
         onClick={onCreate}
         disabled={!name.trim()}
-        className="size-6 shrink-0"
+        className="shrink-0"
         tooltip={t('folderPicker.create')}
         data-testid="folder-picker-new-folder-confirm"
       >
         <Check className="icon-xs" />
       </TooltipIconButton>
       <TooltipIconButton
-        size="icon"
+        size="icon-xs"
         onClick={onCancel}
-        className="size-6 shrink-0"
+        className="shrink-0"
         tooltip={t('folderPicker.cancel')}
         data-testid="folder-picker-new-folder-cancel"
       >

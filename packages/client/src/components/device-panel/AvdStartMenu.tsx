@@ -82,12 +82,9 @@ export function AvdStartMenu({
           </TooltipTrigger>
           <TooltipContent side="top">{label}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end" size="xs" {...menu.contentProps}>
-          <DropdownMenuLabel size="xs">
-            {t('devicePanel.everyStart', 'Every start')}
-          </DropdownMenuLabel>
+        <DropdownMenuContent align="end" {...menu.contentProps}>
+          <DropdownMenuLabel>{t('devicePanel.everyStart', 'Every start')}</DropdownMenuLabel>
           <DropdownMenuCheckboxItem
-            size="xs"
             checked={headless}
             onCheckedChange={(checked) => setPreference('headless', checked === true)}
             data-testid="device-avd-option-headless"
@@ -95,7 +92,6 @@ export function AvdStartMenu({
             {t('devicePanel.optionHeadless', 'No window of its own (only in funny)')}
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
-            size="xs"
             checked={saveState && !alwaysCold}
             disabled={alwaysCold}
             onCheckedChange={(checked) => setPreference('saveState', checked === true)}
@@ -117,7 +113,6 @@ export function AvdStartMenu({
           <DropdownMenuSeparator />
           {!alwaysCold && (
             <DropdownMenuItem
-              size="xs"
               onClick={() => onStart(avd, { coldBoot: true })}
               data-testid={`device-avd-cold-boot-${avd}`}
             >
@@ -126,7 +121,6 @@ export function AvdStartMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            size="xs"
             variant="destructive"
             onClick={() => setConfirmingWipe(true)}
             data-testid={`device-avd-wipe-${avd}`}

@@ -58,27 +58,16 @@ function bridgeAutoFocusHandler(handler?: (event: Event) => void) {
   };
 }
 
-const dropdownMenuContentVariants = cva(
-  'z-50 min-w-32 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
-  {
-    variants: {
-      size: {
-        default: 'p-1',
-        sm: 'p-1',
-        xs: 'p-0.5',
-      },
-    },
-    defaultVariants: {
-      size: 'sm',
-    },
-  },
-);
+const DROPDOWN_MENU_CONTENT =
+  'z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2';
 
 type MenuPositionerProps = React.ComponentPropsWithoutRef<typeof MenuPrimitive.Positioner>;
 
 type DropdownMenuContentProps = React.ComponentPropsWithoutRef<typeof MenuPrimitive.Popup> &
-  Pick<MenuPositionerProps, 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'> &
-  VariantProps<typeof dropdownMenuContentVariants> & {
+  Pick<
+    MenuPositionerProps,
+    'side' | 'align' | 'sideOffset' | 'alignOffset' | 'collisionPadding'
+  > & {
     ref?: React.Ref<HTMLDivElement>;
     onCloseAutoFocus?: (event: Event) => void;
   };
@@ -90,7 +79,6 @@ function DropdownMenuContent({
   sideOffset = 4,
   alignOffset,
   collisionPadding,
-  size,
   finalFocus,
   onCloseAutoFocus,
   ref,
@@ -111,7 +99,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           ref={ref}
           finalFocus={finalFocus ?? bridgeAutoFocusHandler(onCloseAutoFocus)}
-          className={cn(dropdownMenuContentVariants({ size }), className)}
+          className={cn(DROPDOWN_MENU_CONTENT, className)}
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -124,9 +112,7 @@ const dropdownMenuItemVariants = cva(
   {
     variants: {
       size: {
-        default: 'gap-2 px-2 py-1.5 text-base [&>svg]:size-4 [&>svg]:shrink-0',
         sm: 'gap-2 px-2 py-1.5 text-sm [&>svg]:size-3.5 [&>svg]:shrink-0',
-        xs: 'gap-1.5 px-1.5 py-1 text-xs [&>svg]:size-3 [&>svg]:shrink-0',
         // A square of a matrix menu (the grid size).
         cell: 'size-5 border p-0',
       },
@@ -152,7 +138,6 @@ function getDropdownInsetClass(
   size?: VariantProps<typeof dropdownMenuItemVariants>['size'],
 ): string | false {
   if (!inset) return false;
-  if (size === 'xs') return 'pl-6';
   if (size === 'sm') return 'pl-7';
   return 'pl-8';
 }
@@ -208,9 +193,7 @@ function DropdownMenuItem({
 const dropdownMenuLabelVariants = cva('font-semibold', {
   variants: {
     size: {
-      default: 'px-2 py-1.5 text-xs',
       sm: 'px-2 py-1.5 text-xs',
-      xs: 'px-1.5 py-1 text-2xs',
     },
   },
   defaultVariants: {
@@ -326,9 +309,7 @@ const dropdownMenuSubTriggerVariants = cva(
   {
     variants: {
       size: {
-        default: 'gap-2 px-2 py-1.5 text-base [&>svg]:size-4 [&>svg]:shrink-0',
         sm: 'gap-2 px-2 py-1.5 text-sm [&>svg]:size-3.5 [&>svg]:shrink-0',
-        xs: 'gap-1.5 px-1.5 py-1 text-xs [&>svg]:size-3 [&>svg]:shrink-0',
       },
     },
     defaultVariants: {
@@ -354,8 +335,7 @@ function DropdownMenuSubTrigger({
       ref={ref}
       className={cn(
         dropdownMenuSubTriggerVariants({ size }),
-        // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-        inset && (size === 'xs' ? 'pl-6' : size === 'sm' ? 'pl-7' : 'pl-8'),
+        inset && (size === 'sm' ? 'pl-7' : 'pl-8'),
         className,
       )}
       {...props}
@@ -368,15 +348,13 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
-  size,
   sideOffset = 2,
   alignOffset = -4,
   collisionPadding,
   ref,
   ...props
 }: React.ComponentPropsWithoutRef<typeof MenuPrimitive.Popup> &
-  Pick<MenuPositionerProps, 'sideOffset' | 'alignOffset' | 'collisionPadding'> &
-  VariantProps<typeof dropdownMenuContentVariants> & {
+  Pick<MenuPositionerProps, 'sideOffset' | 'alignOffset' | 'collisionPadding'> & {
     ref?: React.Ref<HTMLDivElement>;
   }) {
   const portalContainer = usePortalContainer();
@@ -392,9 +370,7 @@ function DropdownMenuSubContent({
         <MenuPrimitive.Popup
           ref={ref}
           className={cn(
-            'z-50 min-w-32 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-lg data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
-            // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-            size === 'xs' ? 'p-0.5' : size === 'sm' ? 'p-1' : 'p-1',
+            'z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
             className,
           )}
           {...props}

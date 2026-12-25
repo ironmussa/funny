@@ -561,7 +561,6 @@ function LabeledInput({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         mono={mono}
-        className="h-8"
         data-testid={testId}
       />
     </label>
@@ -664,7 +663,7 @@ function LoginShellPicker({
   const { t } = useTranslation();
   return (
     <ToggleGroup
-      size="xs"
+      size="sm"
       segmented
       className="w-fit"
       value={[loginShell]}

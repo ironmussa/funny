@@ -296,7 +296,7 @@ function SecretValueField({
           />
           <Button
             type="button"
-            size="icon"
+            size="icon-sm"
             variant="ghost"
             disabled={disabled}
             aria-pressed={revealed}

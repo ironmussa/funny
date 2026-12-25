@@ -118,7 +118,7 @@ export function ToolToolbar() {
             <TooltipTrigger asChild>
               <Button
                 variant={active ? 'selected' : 'muted'}
-                size="icon-sm"
+                size="icon-xs"
                 tabIndex={-1}
                 data-testid={`browser-panel-tool-${id}`}
                 aria-pressed={active}
@@ -138,7 +138,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-toggle-visibility"
             aria-pressed={!overlaysVisible}
@@ -156,7 +156,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-copy-markdown"
             onClick={handleCopyMarkdown}
@@ -172,7 +172,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant="muted-destructive"
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-clear-all"
             onClick={clearAllAnnotations}
@@ -190,7 +190,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant={showTestIds ? 'selected' : 'muted'}
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-show-testids"
             aria-pressed={showTestIds}
@@ -209,7 +209,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-screenshot"
             disabled={!cdpReady}
@@ -227,7 +227,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant={animationsPaused ? 'selected' : 'muted'}
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-pause-anims"
             aria-pressed={animationsPaused}
@@ -250,7 +250,7 @@ export function ToolToolbar() {
         <TooltipTrigger asChild>
           <Button
             variant={inspectActive ? 'selected' : 'muted'}
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             data-testid="browser-panel-inspect-mode"
             aria-pressed={inspectActive}

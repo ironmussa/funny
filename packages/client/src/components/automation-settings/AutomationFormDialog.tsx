@@ -92,7 +92,7 @@ function ModelFields({ form, setForm }: Pick<AutomationFormDialogProps, 'form' |
         <fieldset>
           <legend className="settings-label">Effort</legend>
           <ToggleGroup
-            size="xs"
+            size="sm"
             segmented
             className="w-fit"
             value={[form.effort]}
@@ -156,7 +156,6 @@ export function ScheduleField({
       {showCustom && (
         <Input
           mono
-          size="xs"
           className="mt-1.5"
           placeholder="*/30 * * * *"
           data-testid="automation-schedule-custom"
@@ -229,7 +228,6 @@ export function AutomationFormDialog({
             </label>
             <Textarea
               id="automation-prompt"
-              textSize="sm"
               className="min-h-[45vh] resize-y"
               placeholder="What should the agent do?"
               value={form.prompt}

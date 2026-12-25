@@ -559,7 +559,8 @@ function MembersSection({
                   disabled={isLastOwner && member.role === 'owner'}
                 >
                   <SelectTrigger
-                    className="h-8 w-[100px]"
+                    size="xs"
+                    className="w-[100px]"
                     data-testid={`team-member-role-select-${member.userId}`}
                   >
                     <SelectValue />

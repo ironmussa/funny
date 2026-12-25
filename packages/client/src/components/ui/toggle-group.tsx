@@ -7,7 +7,7 @@ import { toggleVariants } from '@/components/ui/toggle';
 import { cn } from '@/lib/utils';
 
 const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariants>>({
-  size: 'default',
+  size: 'sm',
   variant: 'default',
 });
 
@@ -29,7 +29,9 @@ function ToggleGroup({
     <ToggleGroupPrimitive
       className={cn(
         'flex items-center justify-center gap-1',
-        segmented && 'gap-0 rounded-md border border-border',
+        // The frame takes the size's height, so its border does not add 2px to it.
+        segmented && 'gap-0 rounded-md border border-border *:h-full',
+        segmented && (size === 'xs' ? 'h-7' : 'h-8'),
         className,
       )}
       {...props}

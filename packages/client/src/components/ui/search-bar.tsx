@@ -67,10 +67,11 @@ const SEARCH_BAR_VARIANT = {
   'overlay-compact': 'rounded-md border border-border bg-popover px-1.5 py-1 shadow-md',
   // A thread's find bar floating inside a live column, framed on every side.
   'column-overlay': 'rounded-md border border-border bg-popover px-2 py-1.5 shadow-md',
-  // A filter field in a toolbar, framed like an input on a transparent background.
-  outline: 'rounded-md border border-input bg-transparent px-2',
-  // A search field in a form, the height and text of an input.
-  field: 'rounded-md border border-input bg-background px-3 [&_input]:px-0 [&_input]:text-sm',
+  // A filter field in a toolbar (28px, the `xs` size), framed like an input on a transparent background.
+  outline: 'h-7 rounded-md border border-input bg-transparent px-2',
+  // A search field in a form (32px, the `sm` size), the height and text of an input.
+  field:
+    'h-8 rounded-md border border-input bg-background px-3 [&_input]:h-full [&_input]:px-0 [&_input]:text-sm',
 } as const;
 
 export function SearchBar({

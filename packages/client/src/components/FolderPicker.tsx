@@ -374,19 +374,19 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
         {/* Navigation bar: back/forward + breadcrumbs */}
         <div className="border-border bg-muted/30 flex items-center gap-1 border-b px-4 py-2">
           <TooltipIconButton
-            size="icon"
+            size="icon-xs"
             onClick={() => goStep(-1)}
             disabled={!history.canGoBack}
-            className="size-6 shrink-0"
+            className="shrink-0"
             tooltip={t('folderPicker.back')}
           >
             <ArrowLeft className="icon-sm" />
           </TooltipIconButton>
           <TooltipIconButton
-            size="icon"
+            size="icon-xs"
             onClick={() => goStep(1)}
             disabled={!history.canGoForward}
-            className="size-6 shrink-0"
+            className="shrink-0"
             tooltip={t('folderPicker.forward')}
           >
             <ArrowRight className="icon-sm" />
@@ -399,7 +399,7 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
             size="xs"
             onClick={newFolder.start}
             disabled={!currentPath || loading}
-            className="ml-1 h-6 shrink-0"
+            className="ml-1 shrink-0"
             data-testid="folder-picker-new-folder"
           >
             <FolderPlus className="icon-xs mr-1" />
@@ -413,7 +413,7 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
             {roots.map((root) => (
               <Tooltip key={root}>
                 <TooltipTrigger asChild>
-                  <Button variant="muted" size="xs" onClick={() => loadDir(root)} className="h-6">
+                  <Button variant="muted" size="xs" onClick={() => loadDir(root)}>
                     <HardDrive className="icon-xs mr-1" />
                     {root.replace(':\\', '')}
                   </Button>

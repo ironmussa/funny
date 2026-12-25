@@ -191,8 +191,6 @@ describe('#556 Button variants and sizes', () => {
   const sizes: [string, string, string][] = [
     // [new size, old size, old className]
     ['3xs-tight', 'sm', 'text-2xs h-5 px-1'],
-    ['xs-wide', 'xs', 'px-3'],
-    ['xs-submit', 'xs', 'px-3 text-sm'],
     ['inline', 'sm', 'h-auto p-0'],
     ['icon-fit', 'icon-xs', 'size-auto p-1 [&_svg]:size-3.5'],
     ['row', 'default', 'h-auto px-1 py-1'],

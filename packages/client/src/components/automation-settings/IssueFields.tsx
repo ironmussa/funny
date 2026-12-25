@@ -67,7 +67,6 @@ export function IssueFields({
             </label>
             <Input
               id="automation-issues-label"
-              size="xs"
               maxLength={50}
               placeholder="maintenance"
               data-testid="automation-issues-label"
@@ -84,7 +83,6 @@ export function IssueFields({
               type="number"
               min={1}
               max={50}
-              size="xs"
               placeholder={
                 issues.mode === 'grouped'
                   ? String(DEFAULT_MAX_OPEN_ISSUES)

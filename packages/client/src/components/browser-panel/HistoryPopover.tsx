@@ -48,7 +48,7 @@ export function HistoryPopover() {
           <PopoverTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               tabIndex={-1}
               data-testid="browser-panel-history"
             >
@@ -67,7 +67,6 @@ export function HistoryPopover() {
               size="xs"
               data-testid="browser-panel-history-clear"
               onClick={clearSentHistory}
-              className="h-6"
             >
               Clear
             </Button>

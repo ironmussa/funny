@@ -86,7 +86,6 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         <Button
           variant="default"
           size="sm"
-          className="h-7"
           data-testid={`grid-empty-new-${cellIndex}`}
           onClick={onRequestPickProject}
         >
@@ -96,7 +95,6 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         <Button
           variant="outline"
           size="sm"
-          className="h-7"
           data-testid={`grid-empty-new-scratch-${cellIndex}`}
           onClick={() => setScratchMode(true)}
         >
@@ -106,7 +104,6 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         <Button
           variant="outline"
           size="sm"
-          className="h-7"
           data-testid={`grid-empty-search-${cellIndex}`}
           onClick={() => setThreadPickerOpen(true)}
         >

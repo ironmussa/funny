@@ -24,7 +24,7 @@ export function BrowserZoomControls() {
       <WithTooltip label={zoomOut}>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           aria-label={zoomOut}
           disabled={zoom <= MIN_BROWSER_ZOOM}
           onClick={() => zoomBy(1 / BROWSER_ZOOM_STEP)}
@@ -47,7 +47,7 @@ export function BrowserZoomControls() {
       <WithTooltip label={zoomIn}>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           aria-label={zoomIn}
           disabled={zoom >= MAX_BROWSER_ZOOM}
           onClick={() => zoomBy(BROWSER_ZOOM_STEP)}

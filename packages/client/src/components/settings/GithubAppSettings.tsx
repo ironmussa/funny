@@ -414,7 +414,6 @@ function ExistingAppFields({
         data-testid="github-app-existing-app-id"
       />
       <Textarea
-        size="xs"
         mono
         rows={6}
         placeholder="-----BEGIN RSA PRIVATE KEY-----"

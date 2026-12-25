@@ -62,7 +62,7 @@ function DaysField({
       <Input
         type="number"
         min={min}
-        className="h-8 w-20"
+        className="w-20"
         value={draft}
         disabled={value === null}
         onChange={(event) => setDraft(event.target.value)}
@@ -162,7 +162,7 @@ function useRuleRows(
             if (mode) onChange({ keepLocalChanges: mode });
           }}
         >
-          <SelectTrigger className="h-8 w-48" data-testid={`${testIdPrefix}-keep-changes`}>
+          <SelectTrigger className="w-48" data-testid={`${testIdPrefix}-keep-changes`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

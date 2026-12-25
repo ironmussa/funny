@@ -32,7 +32,6 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
             value={addName}
             onChange={(e) => setAddName(e.target.value)}
             placeholder="my-server"
-            size="sm-tight"
           />
         </div>
         <div>
@@ -45,7 +44,7 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
               if (v === 'stdio' || v === 'http' || v === 'sse') setAddType(v);
             }}
           >
-            <SelectTrigger id="mcp-custom-type" className="h-8">
+            <SelectTrigger id="mcp-custom-type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -68,7 +67,6 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
             value={addUrl}
             onChange={(e) => setAddUrl(e.target.value)}
             placeholder="https://api.example.com/mcp"
-            size="sm-tight"
           />
         </div>
       ) : (
@@ -83,7 +81,6 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
               value={addCommand}
               onChange={(e) => setAddCommand(e.target.value)}
               placeholder="npx"
-              size="sm-tight"
             />
           </div>
           <div>
@@ -96,7 +93,6 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
               value={addArgs}
               onChange={(e) => setAddArgs(e.target.value)}
               placeholder="-y @package/name"
-              size="sm-tight"
             />
           </div>
         </div>

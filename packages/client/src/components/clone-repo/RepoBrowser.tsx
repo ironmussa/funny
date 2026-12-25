@@ -224,7 +224,6 @@ function RepoSearch({ search, onSearchChange, onSearchKeyDown, matches }: RepoSe
       autoFocus={false}
       testIdPrefix="clone-repo-search"
       variant="field"
-      className="h-8 [&_input]:h-full"
     />
   );
 }

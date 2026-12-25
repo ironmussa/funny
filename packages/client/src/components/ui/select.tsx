@@ -80,19 +80,10 @@ const selectTriggerVariants = cva(
         default: '',
         ghost: 'border-none bg-transparent shadow-none',
       },
-      // Text size only, keeping the size's height and padding.
-      textSize: {
-        default: '',
-        '2xs': 'text-2xs',
-        compact: 'text-compact',
-        xs: 'text-xs',
-        sm: 'text-sm',
-      },
     },
     defaultVariants: {
       size: 'sm',
       variant: 'default',
-      textSize: 'default',
     },
   },
 );
@@ -102,7 +93,6 @@ function SelectTrigger({
   children,
   size,
   variant,
-  textSize,
   hideChevron,
   ref,
   ...props
@@ -113,7 +103,7 @@ function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       ref={ref}
-      className={cn(selectTriggerVariants({ size, variant, textSize }), className)}
+      className={cn(selectTriggerVariants({ size, variant }), className)}
       {...props}
     >
       {children}
@@ -207,13 +197,11 @@ function SelectLabel({
 const selectItemVariants = cva(
   'relative flex w-full cursor-pointer select-none items-center rounded-sm outline-hidden hover:bg-accent/50 data-highlighted:bg-accent data-highlighted:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
   {
-    // Option rows mirror the trigger's `size` text scale (no height — they
-    // size to content). See control-size.ts for the shared scale.
+    // An option row is 32px with 14px text whatever the trigger's size, as in
+    // every menu; `lg` is for a phone.
     variants: {
       size: {
-        xs: 'py-1 pl-2 pr-6 text-xs',
         sm: 'py-1.5 pl-2 pr-8 text-sm',
-        md: 'py-1.5 pl-2 pr-8 text-sm',
         lg: 'py-1.5 pl-2 pr-8 text-base',
       },
       // Text size only, keeping the size's height and padding.
@@ -249,14 +237,9 @@ function SelectItem({
       className={cn(selectItemVariants({ size, textSize }), className)}
       {...props}
     >
-      <span
-        className={cn(
-          'absolute flex items-center justify-center',
-          size === 'xs' ? 'right-1.5 h-3 w-3' : 'right-2 h-3.5 w-3.5',
-        )}
-      >
+      <span className={cn('absolute flex items-center justify-center', 'right-2 h-3.5 w-3.5')}>
         <SelectPrimitive.ItemIndicator>
-          <Check className={cn(size === 'xs' ? 'icon-2xs' : 'icon-xs')} />
+          <Check className="icon-xs" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText className="min-w-0">{children}</SelectPrimitive.ItemText>

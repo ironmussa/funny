@@ -43,15 +43,9 @@ export const ExtraSmall: Story = {
         <SelectValue placeholder="Select..." />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="option1" size="xs">
-          Option 1
-        </SelectItem>
-        <SelectItem value="option2" size="xs">
-          Option 2
-        </SelectItem>
-        <SelectItem value="option3" size="xs">
-          Option 3
-        </SelectItem>
+        <SelectItem value="option1">Option 1</SelectItem>
+        <SelectItem value="option2">Option 2</SelectItem>
+        <SelectItem value="option3">Option 3</SelectItem>
       </SelectContent>
     </Select>
   ),
@@ -64,15 +58,9 @@ export const Small: Story = {
         <SelectValue placeholder="Select..." />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="option1" size="sm">
-          Option 1
-        </SelectItem>
-        <SelectItem value="option2" size="sm">
-          Option 2
-        </SelectItem>
-        <SelectItem value="option3" size="sm">
-          Option 3
-        </SelectItem>
+        <SelectItem value="option1">Option 1</SelectItem>
+        <SelectItem value="option2">Option 2</SelectItem>
+        <SelectItem value="option3">Option 3</SelectItem>
       </SelectContent>
     </Select>
   ),
@@ -86,12 +74,8 @@ export const AllSizes: Story = {
           <SelectValue placeholder="Extra Small" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="a" size="xs">
-            Option A
-          </SelectItem>
-          <SelectItem value="b" size="xs">
-            Option B
-          </SelectItem>
+          <SelectItem value="a">Option A</SelectItem>
+          <SelectItem value="b">Option B</SelectItem>
         </SelectContent>
       </Select>
       <Select>
@@ -99,12 +83,8 @@ export const AllSizes: Story = {
           <SelectValue placeholder="Small" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="a" size="sm">
-            Option A
-          </SelectItem>
-          <SelectItem value="b" size="sm">
-            Option B
-          </SelectItem>
+          <SelectItem value="a">Option A</SelectItem>
+          <SelectItem value="b">Option B</SelectItem>
         </SelectContent>
       </Select>
       <Select>
@@ -112,12 +92,8 @@ export const AllSizes: Story = {
           <SelectValue placeholder="Medium" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="a" size="md">
-            Option A
-          </SelectItem>
-          <SelectItem value="b" size="md">
-            Option B
-          </SelectItem>
+          <SelectItem value="a">Option A</SelectItem>
+          <SelectItem value="b">Option B</SelectItem>
         </SelectContent>
       </Select>
     </div>

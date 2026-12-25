@@ -119,8 +119,8 @@ function NetworkMenu({
         </TooltipTrigger>
         <TooltipContent side="top">{current ? `${label}: ${current}` : label}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" size="xs" {...menu.contentProps}>
-        <DropdownMenuLabel size="xs">{label}</DropdownMenuLabel>
+      <DropdownMenuContent align="end" {...menu.contentProps}>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={network ?? undefined}
           onValueChange={(value) => {
@@ -132,7 +132,6 @@ function NetworkMenu({
             <DropdownMenuRadioItem
               key={profile}
               value={profile}
-              size="xs"
               closeOnClick
               data-testid={`device-network-${profile}`}
             >

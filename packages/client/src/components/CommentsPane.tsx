@@ -126,9 +126,9 @@ export function CommentsPane() {
                       {isOwner && (
                         <Button
                           variant="muted-destructive"
-                          size="icon-sm"
+                          size="icon-2xs"
                           reveal="hover"
-                          className="ml-auto h-6 w-6 shrink-0"
+                          className="ml-auto shrink-0"
                           onClick={() => void deleteComment(threadId, c.id)}
                           data-testid={`comment-delete-${c.id}`}
                           aria-label={t('comments.delete', 'Delete comment')}
@@ -160,13 +160,13 @@ export function CommentsPane() {
               }
             }}
             placeholder={t('comments.placeholder', 'Write a comment…')}
-            textSize="sm"
-            className="max-h-32 min-h-9 resize-none"
+            size="sm"
+            className="max-h-32 min-h-8 resize-none"
             rows={1}
             data-testid="comment-input"
           />
           <Button
-            size="icon"
+            size="icon-sm"
             disabled={!canSend}
             onClick={() => void submit()}
             data-testid="comment-send"

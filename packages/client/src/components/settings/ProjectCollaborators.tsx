@@ -288,8 +288,8 @@ export function ProjectCollaborators() {
                         onValueChange={(v) => void handleChangeRole(m, v as ProjectMemberRole)}
                       >
                         <SelectTrigger
-                          textSize="xs"
-                          className="h-6 w-24"
+                          size="xs"
+                          className="w-24"
                           data-testid={`collaborators-role-${m.userId}`}
                         >
                           <SelectValue />

@@ -139,7 +139,6 @@ function ModelEffortSubmenu({
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent
-          size="sm"
           collisionPadding={8}
           className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain"
         >
@@ -197,7 +196,6 @@ function ModelGroupSection({
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent
-          size="sm"
           collisionPadding={8}
           className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 overflow-y-auto overscroll-contain"
         >
@@ -270,7 +268,6 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
           side="top"
           align="start"
           collisionPadding={8}
-          size="sm"
           className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 overflow-y-auto overscroll-contain"
         >
           {picker.groups.map((group) => (
@@ -298,7 +295,7 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
               <ChevronDown className="icon-xs shrink-0 opacity-50" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" collisionPadding={8} size="sm">
+          <DropdownMenuContent side="top" align="start" collisionPadding={8}>
             {picker.efforts.map((e) => (
               <DropdownMenuItem
                 key={e.value}

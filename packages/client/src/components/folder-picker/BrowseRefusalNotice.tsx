@@ -54,7 +54,7 @@ export function BrowseRefusalNotice({
         <Button
           size="xs"
           variant="outline"
-          className="h-6 shrink-0"
+          className="shrink-0"
           onClick={onAllow}
           disabled={allowing}
           data-testid="folder-picker-allow-location"

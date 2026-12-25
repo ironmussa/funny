@@ -145,8 +145,7 @@ function SpecItem({
             <TooltipIconButton
               variant="ghost-destructive"
               data-testid={`test-spec-stop-${spec.file}-${spec.line}`}
-              size="icon"
-              className="size-5"
+              size="icon-3xs"
               onClick={onStop}
               tooltip={t('common.stop')}
             >
@@ -155,9 +154,8 @@ function SpecItem({
           ) : (
             <TooltipIconButton
               data-testid={`test-spec-play-${spec.file}-${spec.line}`}
-              size="icon"
+              size="icon-3xs"
               reveal="hover"
-              className="size-5"
               disabled={isRunning}
               onClick={() => onRunSpec(spec.file, spec.line)}
               tooltip={t('common.run')}
@@ -179,9 +177,8 @@ function SpecItem({
             <span className="font-mono-explorer flex-1 truncate text-xs">{project}</span>
             <TooltipIconButton
               data-testid={`test-spec-play-${spec.file}-${spec.line}-${project}`}
-              size="icon"
+              size="icon-3xs"
               reveal="hover"
-              className="size-5"
               disabled={isRunning}
               onClick={() => onRunSpec(spec.file, spec.line, project)}
               tooltip={`${t('common.run')} (${project})`}
@@ -457,8 +454,7 @@ function TreeItem({
             aria-label={`Stop ${node.name}`}
             data-testid={`test-stop-${node.path}`}
             variant="ghost-destructive"
-            size="icon"
-            className="size-5"
+            size="icon-3xs"
             onClick={(e) => {
               e.stopPropagation();
               onStop();
@@ -471,9 +467,8 @@ function TreeItem({
             aria-label={`Run ${node.name}`}
             data-testid={`test-play-${node.path}`}
             variant="ghost"
-            size="icon"
+            size="icon-3xs"
             reveal="hover"
-            className="size-5"
             disabled={isRunning}
             onClick={(e) => {
               e.stopPropagation();

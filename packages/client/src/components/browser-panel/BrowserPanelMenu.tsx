@@ -34,7 +34,7 @@ export function BrowserPanelMenu() {
           <Button
             type="button"
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             tabIndex={-1}
             aria-label="Browser options"
             data-testid="browser-panel-menu"

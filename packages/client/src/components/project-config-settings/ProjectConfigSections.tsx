@@ -101,8 +101,6 @@ export function PortGroupsSection({ state }: { state: ProjectConfigState }) {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Input
-                  size="xs"
-                  textSize="sm"
                   weight="medium"
                   className="w-32"
                   defaultValue={group.name}
@@ -115,7 +113,6 @@ export function PortGroupsSection({ state }: { state: ProjectConfigState }) {
                 />
                 <Input
                   mono
-                  size="xs"
                   className="w-20"
                   type="number"
                   defaultValue={group.basePort}
@@ -154,9 +151,9 @@ export function PortGroupsSection({ state }: { state: ProjectConfigState }) {
               ))}
               <div className="flex items-center gap-1">
                 <Input
-                  mono
                   size="xs"
-                  className="h-6 w-32"
+                  mono
+                  className="w-32"
                   placeholder={t('projectConfig.envVarPlaceholder')}
                   value={groupEnvVar}
                   onChange={(e) => setGroupEnvVar(e.target.value)}
@@ -282,7 +279,7 @@ export function PostCreateSection({ state }: { state: ProjectConfigState }) {
             )}
             <Button
               variant="muted-destructive"
-              size="icon-xs"
+              size="icon-sm"
               onClick={() => removePostCreate(i)}
               reveal="hover"
               data-testid={`post-create-remove-${i}`}

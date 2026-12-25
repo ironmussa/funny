@@ -29,7 +29,7 @@ export function PushButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={onPush}
           disabled={disabled ?? (pushInProgress || unpushedCommitCount === 0)}
           className="relative"

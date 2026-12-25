@@ -291,7 +291,7 @@ export function BrowserPreview({
             data-testid="browser-prev-action"
             tooltip="Previous action"
             disabled={!hasActions}
-            size="icon-sm"
+            size="icon-xs"
             onClick={prevAction}
           >
             <ChevronLeft className="icon-base" />
@@ -301,7 +301,7 @@ export function BrowserPreview({
               variant="ghost-destructive"
               data-testid="browser-stop"
               tooltip="Stop"
-              size="icon-sm"
+              size="icon-xs"
               onClick={onStop}
             >
               <Square className="icon-base fill-current" />
@@ -311,7 +311,7 @@ export function BrowserPreview({
               data-testid="browser-play"
               tooltip="Play"
               disabled={!isStreaming}
-              size="icon-sm"
+              size="icon-xs"
             >
               <Play className="icon-base" />
             </TooltipIconButton>
@@ -320,7 +320,7 @@ export function BrowserPreview({
             data-testid="browser-next-action"
             tooltip="Next action"
             disabled={!hasActions}
-            size="icon-sm"
+            size="icon-xs"
             onClick={nextAction}
           >
             <ChevronRight className="icon-base" />
@@ -353,7 +353,7 @@ export function BrowserPreview({
           <TooltipIconButton
             data-testid="browser-zoom-out"
             tooltip="Zoom out"
-            size="icon-sm"
+            size="icon-xs"
             disabled={zoom <= ZOOM_LEVELS[0]}
             onClick={zoomOut}
           >
@@ -375,7 +375,7 @@ export function BrowserPreview({
           <TooltipIconButton
             data-testid="browser-zoom-in"
             tooltip="Zoom in"
-            size="icon-sm"
+            size="icon-xs"
             disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
             onClick={zoomIn}
           >
@@ -384,7 +384,7 @@ export function BrowserPreview({
           <TooltipIconButton
             data-testid="browser-fullscreen"
             tooltip={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            size="icon-sm"
+            size="icon-xs"
             onClick={toggleFullscreen}
           >
             <Maximize2 className="icon-base" />

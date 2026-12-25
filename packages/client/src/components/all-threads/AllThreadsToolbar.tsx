@@ -168,7 +168,7 @@ export function AllThreadsToolbar(props: Props) {
         placeholder={searchPlaceholder}
         testIdPrefix="all-threads-search"
         variant="outline"
-        className="h-7 w-72 shrink-0"
+        className="w-72 shrink-0"
       />
 
       <div className="bg-border h-4 w-px" />

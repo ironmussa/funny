@@ -259,7 +259,6 @@ export function InstalledServerCard({
               size="xs"
               onClick={() => setShowTokenInput(!showTokenInput)}
               disabled={authenticating || settingToken}
-              className="h-6"
               data-testid={`mcp-manual-token-${server.name}`}
             >
               <KeyRound className="icon-xs mr-1" />
@@ -270,7 +269,6 @@ export function InstalledServerCard({
           {showTokenInput && (
             <div className="flex items-center gap-2">
               <Input
-                size="xs"
                 type="password"
                 value={tokenValue}
                 onChange={(e) => setTokenValue(e.target.value)}
@@ -280,7 +278,7 @@ export function InstalledServerCard({
               />
               <Button
                 variant="outline"
-                size="xs"
+                size="sm"
                 onClick={() => {
                   if (tokenValue && onSetToken) {
                     onSetToken(tokenValue);

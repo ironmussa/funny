@@ -512,6 +512,21 @@ Naming convention: `{area}-{element}-{qualifier}`. Examples: `sidebar-search`, `
 
 The Preferences and Project Settings sidebars have a filter that searches a static index of the settings UI, `components/settings/settings-index.ts` (openspec `settings-filter`), because closed pages are not mounted. When you add a setting row or a section header, add its entry there (i18n key or literal title, description, optional keywords) and render it with the indexed primitives from `components/settings/SettingRow.tsx`: `SettingRow` / `SettingsSection` take a required `settingId` (`null` for an element that is deliberately not indexed), and `SettingAnchor` marks a hand-laid-out setting. Index only static UI, never user data. `fitness:settings-index` (in `bun run lint`) fails on an indexed id that nothing renders and on a raw `settings-section-header` class.
 
+### Control heights
+
+A text field, a select, a search field, a button, a toggle group or a tab list has one of two heights, by where it is. Every control in one row has the same.
+
+| Where                                                                                             | Height | How                                                                                                                             |
+| ------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| A form, a settings page, a dialog, a card's actions, the bar at the top of a view                 | 32px   | the default (`sm`): pass no `size`; an icon button `icon-sm`                                                                    |
+| A panel's toolbar (search, filters, the browser's URL), or a control edited in place inside a row | 28px   | `size="xs"`, an icon button `icon-xs`; a `SearchBar` in a toolbar `variant="outline"`; `TabsList` and `TabsTrigger` `size="sm"` |
+
+- Smaller, for an action inside a list row or a card's title line only: `icon-2xs` (24px), `icon-3xs`, `2xs` and `3xs` (20px).
+- The text size comes with the height (14px and 12px). Do not set either by hand: `h-*` or `size-*` on one of these controls fails `fitness:client-styling`. The scale is `components/ui/control-size.ts`; examples in Storybook, "UI/Control heights".
+- A menu (`DropdownMenu`, `Select`, `ContextMenu`, `Command`) has one size, 32px rows with 14px text, whatever the size of the control that opens it.
+- A `Textarea` has 14px text in a form and `size="xs"` (12px) in a panel.
+- Outside the rule: the borderless search row that heads a palette or a menu (Ctrl+K, `CommandInput`, `variant="bare"`), a control on a phone (`touch`, `lg`, `icon`), and a terminal tab's name (`inline`).
+
 ### Checkboxes and radios
 
 White with a black mark in every theme, light or dark (`--choice`, `--choice-foreground`, `--choice-border` in `globals.css`), never filled with `--primary`: that is black in the light themes, where an unchecked box looked checked. Use `Checkbox` and `RadioGroupItem` and do not recolor them.
@@ -545,7 +560,7 @@ All UI text — including code in diffs, terminals, Monaco editors, and chat mes
 
 - **Keyboard focus**: `globals.css` draws one ring for the whole app (`:focus-visible`, the theme's `--ring`, `--focus-ring-width`). Do not write `focus-visible:ring-*` in a component: `focus-ring-outset` moves it out (filled controls, inline chips), `focus-ring-within` draws it on a compound field, `outline-hidden` drops it where focus shows another way.
 
-`fitness:client-styling` (in `bun run lint`) fails on a component's own focus style (`focus-visible:ring-*`), `text-[Npx]`, pixel `fontSize`, Tailwind arbitrary colors (`text-[#…]`), inline color literals, `defineTheme(` outside `lib/monaco-theme.ts`, and a native `title=` tooltip on an HTML element (use `WithTooltip` / `Tooltip` from `components/ui/tooltip`; `<iframe>` and `<img>` keep theirs). A deliberate exception carries `ui-rules-allow: <reason>` on the line or the line above.
+`fitness:client-styling` (in `bun run lint`) fails on a component's own focus style (`focus-visible:ring-*`), `text-[Npx]`, pixel `fontSize`, Tailwind arbitrary colors (`text-[#…]`), inline color literals, `defineTheme(` outside `lib/monaco-theme.ts`, a height class on a control (see Control heights), and a native `title=` tooltip on an HTML element (use `WithTooltip` / `Tooltip` from `components/ui/tooltip`; `<iframe>` and `<img>` keep theirs). A deliberate exception carries `ui-rules-allow: <reason>` on the line or the line above.
 
 Similarly, all components **MUST** respect the active theme (light/dark). Use CSS variables from the theme (e.g., `hsl(var(--foreground))`, `bg-card`, `text-muted-foreground`) — never hardcode color values like `#1b1b1b` or `rgb(255,255,255)`.
 

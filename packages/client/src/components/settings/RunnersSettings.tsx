@@ -104,7 +104,7 @@ function AssignProjectForm({ runnerId, onAssigned }: AssignFormProps) {
         Assign a project and provide its local path on this runner's machine.
       </p>
       <Select value={projectId} onValueChange={setProjectId}>
-        <SelectTrigger size="xs" data-testid={`runner-assign-project-select-${runnerId}`}>
+        <SelectTrigger data-testid={`runner-assign-project-select-${runnerId}`}>
           <SelectValue placeholder="Select project..." />
         </SelectTrigger>
         <SelectContent>
@@ -117,14 +117,13 @@ function AssignProjectForm({ runnerId, onAssigned }: AssignFormProps) {
       </Select>
       <Input
         mono
-        size="xs"
         value={localPath}
         onChange={(e) => setLocalPath(e.target.value)}
         placeholder="/home/user/my-project"
         data-testid={`runner-assign-localpath-${runnerId}`}
       />
       <Button
-        size="xs"
+        size="sm"
         disabled={!projectId || !localPath.trim() || saving}
         onClick={handleAssign}
         data-testid={`runner-assign-submit-${runnerId}`}
@@ -384,7 +383,6 @@ function LinkRunnerForm({ onLinked }: { onLinked: () => void }) {
           if (e.key === 'Enter') handleLookup();
         }}
         placeholder="Enter runner code, e.g. WXYZ-1234"
-        size="xs"
         caps
         className="flex-1"
         data-testid="link-runner-code"

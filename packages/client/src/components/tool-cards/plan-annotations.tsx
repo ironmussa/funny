@@ -127,7 +127,7 @@ export function SelectionPopover({
               className="h-auto min-w-0 flex-1"
             />
             <Button
-              size="xs-submit"
+              size="xs"
               onClick={handleSubmitComment}
               disabled={!comment.trim()}
               data-testid="plan-selection-comment-submit"

@@ -112,7 +112,7 @@ function AddConnectionForm({
       </div>
       <div className="flex flex-col gap-2">
         <Select value={provider} onValueChange={setProvider}>
-          <SelectTrigger size="xs" data-testid="sandbox-connection-provider">
+          <SelectTrigger data-testid="sandbox-connection-provider">
             <SelectValue placeholder="Provider" />
           </SelectTrigger>
           <SelectContent>
@@ -124,7 +124,6 @@ function AddConnectionForm({
           </SelectContent>
         </Select>
         <Input
-          size="xs"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Name, e.g. Personal Boat"
@@ -132,7 +131,6 @@ function AddConnectionForm({
         />
         <Input
           mono
-          size="xs"
           type="password"
           autoComplete="off"
           value={credential}
@@ -141,7 +139,7 @@ function AddConnectionForm({
           data-testid="sandbox-connection-credential"
         />
         <Button
-          size="xs"
+          size="sm"
           className="self-start"
           disabled={!canSubmit}
           onClick={handleAdd}
@@ -192,11 +190,12 @@ function ConnectionName({
   if (draft !== null) {
     return (
       <Input
+        size="xs"
         autoFocus
         value={draft}
         maxLength={120}
         aria-label="Connection name"
-        className="h-6 max-w-[240px]"
+        className="max-w-[240px]"
         {...editInPlace(setDraft, save)}
         data-testid={`sandbox-connection-name-${connection.id}`}
       />

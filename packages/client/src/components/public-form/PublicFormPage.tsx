@@ -330,6 +330,8 @@ function Question({ step, total, draft, busy, failure, onDraft, onBack, onNext }
       )}
       <Textarea
         ref={field}
+        // 16px: a phone zooms into a field with smaller text.
+        textSize="base"
         value={draft}
         maxLength={FORM_MAX_ANSWER_LENGTH}
         rows={6}

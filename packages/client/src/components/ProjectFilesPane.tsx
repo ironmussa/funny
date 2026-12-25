@@ -346,7 +346,7 @@ export function ProjectFilesPane() {
           <TooltipTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               onClick={handleCollapseAll}
               disabled={!basePath || files.length === 0}
               data-testid="project-files-collapse-all"
@@ -362,7 +362,7 @@ export function ProjectFilesPane() {
           <TooltipTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               onClick={handleExpandAll}
               disabled={!basePath || files.length === 0}
               data-testid="project-files-expand-all"
@@ -378,7 +378,7 @@ export function ProjectFilesPane() {
           <TooltipTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               onClick={loadFiles}
               disabled={loading || !basePath}
               data-testid="project-files-refresh"

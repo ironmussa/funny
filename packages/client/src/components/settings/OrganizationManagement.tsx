@@ -264,7 +264,7 @@ export function OrganizationManagement() {
                   {isOwner && (
                     <Button
                       variant="muted-destructive"
-                      size="icon-xs"
+                      size="icon-sm"
                       onClick={() => setDeleteConfirm(org)}
                       data-testid={`org-delete-${org.id}`}
                     >

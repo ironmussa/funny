@@ -120,32 +120,32 @@ export const ExtraSmall: Story = {
   render: () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button data-testid="dropdown-trigger-xs" variant="outline" size="xs">
+        <Button data-testid="dropdown-trigger-xs" variant="outline">
           Compact Menu
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent size="xs" className="w-44">
+      <DropdownMenuContent className="w-44">
         <DropdownMenuGroup>
-          <DropdownMenuItem size="xs">
+          <DropdownMenuItem>
             <User />
             Profile
           </DropdownMenuItem>
-          <DropdownMenuItem size="xs">
+          <DropdownMenuItem>
             <Settings />
             Settings
           </DropdownMenuItem>
-          <DropdownMenuItem size="xs">
+          <DropdownMenuItem>
             <Keyboard />
             Shortcuts
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem size="xs">
+        <DropdownMenuItem>
           <SiGithub />
           GitHub
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem size="xs">
+        <DropdownMenuItem>
           <LogOut />
           Log out
         </DropdownMenuItem>
@@ -158,9 +158,7 @@ export const Simple: Story = {
   render: () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm">
-          Actions
-        </Button>
+        <Button variant="ghost">Actions</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem>Edit</DropdownMenuItem>
@@ -177,38 +175,34 @@ export const AllSizes: Story = {
     <div className="flex items-center gap-4">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="xs">
-            Extra Small
-          </Button>
+          <Button variant="outline">Extra Small</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent size="xs">
-          <DropdownMenuItem size="xs">
+        <DropdownMenuContent>
+          <DropdownMenuItem>
             <Settings /> Settings
           </DropdownMenuItem>
-          <DropdownMenuItem size="xs">
+          <DropdownMenuItem>
             <User /> Profile
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem size="xs">
+          <DropdownMenuItem>
             <LogOut /> Log out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            Small
-          </Button>
+          <Button variant="outline">Small</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent size="sm">
-          <DropdownMenuItem size="sm">
+        <DropdownMenuContent>
+          <DropdownMenuItem>
             <Settings /> Settings
           </DropdownMenuItem>
-          <DropdownMenuItem size="sm">
+          <DropdownMenuItem>
             <User /> Profile
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem size="sm">
+          <DropdownMenuItem>
             <LogOut /> Log out
           </DropdownMenuItem>
         </DropdownMenuContent>

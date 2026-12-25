@@ -245,7 +245,8 @@ function RemoveColumnButton({ threadId, onClick }: { threadId: string; onClick: 
       tooltip={t('live.removeFromGrid', 'Remove from grid')}
       onClick={onClick}
       reveal="col-hover-fade"
-      className="size-5 shrink-0"
+      size="icon-3xs"
+      className="shrink-0"
       data-grid-remove
       data-testid={`grid-remove-${threadId}`}
     >

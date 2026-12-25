@@ -53,7 +53,7 @@ export function InboxToolbar({
         placeholder={t('automationInbox.searchPlaceholder')}
         testIdPrefix="inbox-search"
         variant="outline"
-        className="h-7 w-72 shrink-0"
+        className="w-72 shrink-0"
       />
     </div>
   );

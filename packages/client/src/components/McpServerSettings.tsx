@@ -141,7 +141,7 @@ export function McpServerSettings() {
               }}
             >
               <SelectTrigger
-                className="h-8 w-[150px]"
+                className="w-[150px]"
                 aria-label={t('mcp.agentProvider')}
                 data-testid="mcp-provider-select"
               >

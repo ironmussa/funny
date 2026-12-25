@@ -429,7 +429,7 @@ function DeviceLogcatPanel({ serial }: { serial: string }) {
       <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1">
         <span className="text-muted-foreground text-xs font-medium">Logcat</span>
         <Select value={level} onValueChange={setLevel}>
-          <SelectTrigger className="h-6 w-20" data-testid="device-logcat-level">
+          <SelectTrigger size="xs" className="w-20" data-testid="device-logcat-level">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -576,7 +576,7 @@ function DeviceToolbar({
     <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
       {onlineDevices.length > 0 ? (
         <Select value={selectedSerial ?? ''} onValueChange={onSelectSerial}>
-          <SelectTrigger className="h-7 min-w-0 flex-1" data-testid="device-select">
+          <SelectTrigger size="xs" className="min-w-0 flex-1" data-testid="device-select">
             <SelectValue placeholder={t('devicePanel.selectDevice', 'Select device')} />
           </SelectTrigger>
           <SelectContent>

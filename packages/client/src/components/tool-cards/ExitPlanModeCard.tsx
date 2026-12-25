@@ -290,7 +290,7 @@ function PlanResponseControls({
         />
         {planComments.length > 0 && (
           <Button
-            size="xs-wide"
+            size="xs"
             onClick={onSendComments}
             data-testid="plan-send-comments"
             className="shrink-0"
@@ -432,8 +432,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-5"
+                    size="icon-3xs"
                     onClick={() => setReviewOpen(true)}
                     data-testid="plan-expand-button"
                   >
@@ -444,8 +443,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
               </Tooltip>
               <Button
                 variant="ghost"
-                size="icon"
-                className="size-5"
+                size="icon-3xs"
                 onClick={handleCopy}
                 data-testid="plan-copy-button"
               >

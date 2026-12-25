@@ -420,7 +420,7 @@ function FactoryQueueSearch({
       placeholder={t('factoryView.searchPlaceholder', 'Filter by issue, project, lane or step')}
       testIdPrefix="factory-view-search"
       variant="outline"
-      className="h-7 w-72 shrink-0"
+      className="w-72 shrink-0"
     />
   );
 }

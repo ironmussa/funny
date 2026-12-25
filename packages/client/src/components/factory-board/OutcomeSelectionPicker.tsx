@@ -78,7 +78,7 @@ export function OutcomeSelectionPicker({
           ).toISOString()}
           onValueChange={(start) => onSelectionChange({ period: selection.period, start })}
         >
-          <SelectTrigger className="h-8 w-48" data-testid="factory-outcomes-period-select">
+          <SelectTrigger size="xs" className="w-48" data-testid="factory-outcomes-period-select">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -98,7 +98,7 @@ export function OutcomeSelectionPicker({
         </Select>
       )}
       <ToggleGroup
-        size="sm"
+        size="xs"
         variant="outline"
         value={[toggleValueOf(selection)]}
         onValueChange={([value]) => {

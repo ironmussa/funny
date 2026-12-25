@@ -85,7 +85,7 @@ export function BrowserUrlBar() {
     void browserSessionClient.nav(sessionId!, 'reload').catch(() => {});
   };
 
-  // Text comes from the shared control scale (`size="sm"` → text-sm), which is
+  // Text comes from the shared control scale (`size="xs"`, a toolbar field), which is
   // rem-based and so follows the Appearance font size like every other input.
   // Do not use the PROSE (chat) scale here: it is larger than the controls.
   return (
@@ -96,7 +96,7 @@ export function BrowserUrlBar() {
             <Button
               type="button"
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               tabIndex={-1}
               data-testid="browser-panel-back"
               disabled={!canNavigate}
@@ -112,7 +112,7 @@ export function BrowserUrlBar() {
             <Button
               type="button"
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               tabIndex={-1}
               data-testid="browser-panel-forward"
               disabled={!canNavigate}
@@ -128,7 +128,7 @@ export function BrowserUrlBar() {
             <Button
               type="button"
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               tabIndex={-1}
               data-testid="browser-panel-reload"
               disabled={!canNavigate}
@@ -140,6 +140,7 @@ export function BrowserUrlBar() {
           <TooltipContent side="top">Reload</TooltipContent>
         </Tooltip>
         <Input
+          size="xs"
           data-testid="browser-panel-url-input"
           type="text"
           inputMode="url"
@@ -150,7 +151,7 @@ export function BrowserUrlBar() {
           onChange={(e) => setUrl(e.target.value)}
           className="flex-1"
         />
-        <Button type="submit" data-testid="browser-panel-url-go" size="sm">
+        <Button type="submit" data-testid="browser-panel-url-go" size="xs">
           Go
         </Button>
         <BrowserPanelMenu />

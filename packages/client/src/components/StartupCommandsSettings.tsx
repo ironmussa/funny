@@ -215,7 +215,6 @@ export function StartupCommandsSettings() {
               </label>
               <Input
                 id="startup-new-label"
-                size="form"
                 placeholder={t('startup.label')}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
@@ -229,7 +228,6 @@ export function StartupCommandsSettings() {
               <Input
                 mono
                 id="startup-new-command"
-                size="form"
                 placeholder={t('startup.commandPlaceholder')}
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}

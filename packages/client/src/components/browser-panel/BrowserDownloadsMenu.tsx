@@ -51,7 +51,7 @@ export function BrowserDownloadsMenu({ sessionId }: { sessionId: string | null }
           <PopoverTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               aria-label={`Downloads (${downloads.length})`}
               className="relative"
               data-testid="browser-panel-downloads"

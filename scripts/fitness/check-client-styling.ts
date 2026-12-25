@@ -20,6 +20,10 @@
  * - A focus style of its own (`focus-visible:ring-1`, `focus:outline-hidden`, …):
  *   the app has one focus ring, drawn in `globals.css` in the theme's `--ring`. Use
  *   `focus-ring-outset`, `focus-ring-within` or `outline-hidden` (see there).
+ * - A height class (`h-8`, `size-6`, `h-[30px]`) on a control (a field, a button,
+ *   a toggle group, a tab list): its height comes from `size` / `variant`, 32px in a form and
+ *   28px in a toolbar (CLAUDE.md, "Control heights"). A `bare` input has no frame
+ *   of its own, so the control around it sets the height.
  *
  * A deliberate exception carries `ui-rules-allow: <reason>` in a comment on
  * the same line or the line above. Exits non-zero on violation;
@@ -83,20 +87,56 @@ const RULES: Rule[] = [
   },
 ];
 
+const CONTROL_TAG =
+  /<(?:Input|SelectTrigger|SearchBar|Button|TooltipIconButton|CopyButton|ToggleGroup|ToggleGroupItem|TabsList|TabsTrigger)(?=[\s/>])/g;
+const CONTROL_HEIGHT =
+  /(?<![\w:-])(?:(?:min-|max-)?h|size)-(?:\d[\d.]*|\[[^\]]+\]|full|px)(?![\w-])/;
+const UI_PRIMITIVES = 'packages/client/src/components/ui/';
+
+/** Where the opening tag that starts at `start` ends (its `>`, not an arrow's). */
+function openingTagEnd(code: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < code.length; i++) {
+    const char = code[i];
+    if (char === '{') depth++;
+    else if (char === '}') depth--;
+    else if (char === '>' && depth === 0) return i;
+  }
+  return code.length;
+}
+
+/** Height classes set by hand on a control: its `size` decides the height. */
+function* controlHeights(file: string, code: string): Generator<{ index: number; text: string }> {
+  if (file.startsWith(UI_PRIMITIVES)) return;
+  for (const { index } of code.matchAll(CONTROL_TAG)) {
+    const tag = code.slice(index, openingTagEnd(code, index));
+    if (/\bvariant="bare/.test(tag)) continue;
+    const height = CONTROL_HEIGHT.exec(tag);
+    if (height) yield { index: index + height.index, text: height[0] };
+  }
+}
+
 /** Violations for one source file (repo-relative path). */
 export function classify(file: string, source: string): string[] {
   const rawLines = source.split('\n');
   const code = stripComments(source);
   const violations: string[] = [];
+  const report = (index: number, text: string, message: string) => {
+    const line = code.slice(0, index).split('\n').length;
+    const allowed =
+      rawLines[line - 1]?.includes(ALLOW) || (line > 1 && rawLines[line - 2]?.includes(ALLOW));
+    if (!allowed) violations.push(`${file}:${line}: \`${text}\` — ${message}`);
+  };
   for (const rule of RULES) {
     if (rule.appliesTo && !rule.appliesTo(file)) continue;
-    for (const match of code.matchAll(rule.pattern)) {
-      const line = code.slice(0, match.index).split('\n').length;
-      const allowed =
-        rawLines[line - 1]?.includes(ALLOW) || (line > 1 && rawLines[line - 2]?.includes(ALLOW));
-      if (allowed) continue;
-      violations.push(`${file}:${line}: \`${match[0]}\` — ${rule.message}`);
-    }
+    for (const match of code.matchAll(rule.pattern)) report(match.index, match[0], rule.message);
+  }
+  for (const { index, text } of controlHeights(file, code)) {
+    report(
+      index,
+      text,
+      'control height set by hand; leave the default size (32px) in a form, use size="xs" / "icon-xs" (28px) in a toolbar, a panel or a row',
+    );
   }
   return violations;
 }
@@ -124,7 +164,19 @@ function runSelfTest(): void {
     file,
     '<button className="focus-ring-outset focus-visible:bg-accent outline-hidden" />',
   ]);
+  allowed.push(
+    [file, '<Input size="xs" className="w-40" onChange={(e) => set(e.target.value)} />'],
+    [file, '<Input variant="bare" className="h-11" />'],
+    [file, '<Input className="flex-1" />\n<div className="h-6" />'],
+    [file, '<Button size="icon-xs"><X className="size-3.5" /></Button>'],
+    [file, '<TabsList className="h-auto w-full" />'],
+    ['packages/client/src/components/ui/search-bar.tsx', '<Input className="h-7" />'],
+  );
   const forbidden: Array<[string, string, string]> = [
+    [file, '<Input\n  onChange={(e) => set(e.target.value)}\n  className="h-8 w-16"\n/>', 'h-8'],
+    [file, '<SelectTrigger className="w-20 h-[30px]">', 'h-[30px]'],
+    [file, '<Button size="icon" className="size-6 shrink-0">', 'size-6'],
+    [file, "<SearchBar className={cn('h-7', wide)} />", 'h-7'],
     [file, '<span className="text-[10px]" />', 'text-[10px]'],
     [file, '<span className="text-[11.5px] font-mono" />', 'text-[11.5px]'],
     [file, 'tick={{ fontSize: 11 }}', 'fontSize: 1'],

@@ -41,8 +41,8 @@ export function PRCommitSelect({
   return (
     <Select value={value} onValueChange={onValueChange} disabled={loading && commits.length === 0}>
       <SelectTrigger
-        textSize="compact"
-        className="h-6 w-auto max-w-[400px]"
+        size="xs"
+        className="w-auto max-w-[400px]"
         data-testid={`${testIdPrefix}-select`}
       >
         {loading && commits.length === 0 ? (

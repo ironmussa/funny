@@ -50,7 +50,7 @@ export function TabToolbarRefresh({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={onRefresh}
           disabled={loading}
           aria-label={t('common.refresh', 'Refresh')}
@@ -79,7 +79,7 @@ export function TabToolbarExternalLink({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           className="shrink-0"
           data-testid={testId}
           render={<a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} />}

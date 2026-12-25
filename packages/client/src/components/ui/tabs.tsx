@@ -44,7 +44,7 @@ function TabsList({
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> & {
   variant?: TabsVariant;
-  /** `sm`: a 28px track for pane headers and compact dialogs. */
+  /** 32px, the height of a form's controls; `sm`: a 28px track for pane headers and toolbars. */
   size?: 'default' | 'sm';
   /** `md`: the 6px corners of the controls around it. */
   corners?: 'default' | 'md';
@@ -52,7 +52,7 @@ function TabsList({
   return (
     <TabsPrimitive.List
       className={cn(
-        'inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
+        'inline-flex h-8 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
         size === 'sm' && 'h-7 p-0.5',
         TABS_LIST_VARIANT[variant],
         corners === 'md' && 'rounded-md',

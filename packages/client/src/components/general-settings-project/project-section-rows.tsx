@@ -80,7 +80,6 @@ export function ProjectUrlPatterns({
                 if (e.key === 'Enter') save(urlRows);
               }}
               placeholder="https://example.com"
-              textSize="xs"
               className="flex-1"
             />
             <TooltipIconButton
@@ -196,7 +195,6 @@ export function LauncherUrlSetting({
     >
       <Input
         mono
-        size="xs"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
@@ -205,7 +203,7 @@ export function LauncherUrlSetting({
           if (e.key === 'Enter') save();
         }}
         placeholder="http://localhost:4040"
-        className="h-8 w-[240px]"
+        className="w-[240px]"
         data-testid="settings-launcher-url"
       />
     </ProjectSettingRow>

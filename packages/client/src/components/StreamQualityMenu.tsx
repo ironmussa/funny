@@ -74,8 +74,8 @@ export function StreamQualityMenu({
         </TooltipTrigger>
         <TooltipContent side="top">{`${label}: ${names[chosen]}`}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" size="xs" {...menu.contentProps}>
-        <DropdownMenuLabel size="xs">{label}</DropdownMenuLabel>
+      <DropdownMenuContent align="start" {...menu.contentProps}>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={chosen}
           onValueChange={(next) => {
@@ -87,7 +87,6 @@ export function StreamQualityMenu({
             <DropdownMenuRadioItem
               key={quality}
               value={quality}
-              size="xs"
               closeOnClick
               data-testid={`${testIdPrefix}-stream-quality-${quality}`}
             >

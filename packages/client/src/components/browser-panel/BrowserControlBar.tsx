@@ -212,7 +212,7 @@ function SessionActions() {
           testIdPrefix="browser-panel"
           hints={BROWSER_QUALITY_HINTS}
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           iconClassName="icon-base"
         />
       )}
@@ -222,7 +222,7 @@ function SessionActions() {
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             aria-label={audioMuted ? 'Turn audio on' : 'Turn audio off'}
             aria-pressed={!audioMuted}
             onClick={() => void setAudioMuted(!audioMuted)}
@@ -239,7 +239,7 @@ function SessionActions() {
         <TooltipTrigger asChild>
           <Button
             variant="muted-destructive"
-            size="icon-sm"
+            size="icon-xs"
             aria-label="Stop browser"
             onClick={() => void endBrowserSession()}
             data-testid="browser-panel-stop"
@@ -300,7 +300,6 @@ function ViewportMenu({ native }: { native: boolean }) {
     <DropdownMenuRadioItem
       key={preset.name}
       value={preset}
-      size="xs"
       closeOnClick
       data-testid={presetTestId(preset)}
     >
@@ -318,7 +317,7 @@ function ViewportMenu({ native }: { native: boolean }) {
           <DropdownMenuTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               aria-label="Viewport size"
               data-testid="browser-panel-viewport-menu"
             >
@@ -332,7 +331,6 @@ function ViewportMenu({ native }: { native: boolean }) {
       </Tooltip>
       <DropdownMenuContent
         align="start"
-        size="xs"
         className="max-h-[70vh] overflow-y-auto"
         {...menu.contentProps}
       >
@@ -344,7 +342,6 @@ function ViewportMenu({ native }: { native: boolean }) {
             <>
               <DropdownMenuRadioItem
                 value={null}
-                size="xs"
                 closeOnClick
                 data-testid="browser-panel-viewport-fit-panel"
               >
@@ -354,13 +351,13 @@ function ViewportMenu({ native }: { native: boolean }) {
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuLabel size="xs">Desktop</DropdownMenuLabel>
+          <DropdownMenuLabel>Desktop</DropdownMenuLabel>
           {BROWSER_SESSION_DESKTOP_PRESETS.map(item)}
           <DropdownMenuSeparator />
-          <DropdownMenuLabel size="xs">Phones</DropdownMenuLabel>
+          <DropdownMenuLabel>Phones</DropdownMenuLabel>
           {BROWSER_SESSION_PHONE_PRESETS.map(item)}
           <DropdownMenuSeparator />
-          <DropdownMenuLabel size="xs">Tablets</DropdownMenuLabel>
+          <DropdownMenuLabel>Tablets</DropdownMenuLabel>
           {BROWSER_SESSION_TABLET_PRESETS.map(item)}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
@@ -398,9 +395,9 @@ function BrowserDialogPrompt({
       </div>
       {isPrompt && (
         <Input
+          size="xs"
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
-          className="h-7"
           data-testid="browser-panel-dialog-input"
         />
       )}

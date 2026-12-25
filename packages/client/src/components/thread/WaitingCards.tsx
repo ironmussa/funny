@@ -78,7 +78,6 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
             }
           }}
           placeholder={t('thread.waitingInputPlaceholder')}
-          size="form"
           className="flex-1"
         />
         <button

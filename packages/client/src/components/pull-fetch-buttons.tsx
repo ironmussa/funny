@@ -32,7 +32,7 @@ export function PullFetchButtons({
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             onClick={onPull}
             disabled={pullInProgress}
             className="relative"
@@ -55,7 +55,7 @@ export function PullFetchButtons({
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-sm"
+            size="icon-xs"
             onClick={onFetch}
             disabled={fetchInProgress}
             data-testid={`${testIdPrefix}-fetch-origin`}

@@ -68,7 +68,7 @@ function OutcomeBreakdownSection({
             {t('factoryView.outcomes.project', 'Project')}
           </span>
           <Select value={projectId} onValueChange={setPickedProjectId}>
-            <SelectTrigger className="h-8 w-56" data-testid="factory-outcomes-project-select">
+            <SelectTrigger size="xs" className="w-56" data-testid="factory-outcomes-project-select">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

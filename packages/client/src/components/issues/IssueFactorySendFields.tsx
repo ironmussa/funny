@@ -41,7 +41,7 @@ function BlockersField({
         testId="issues-factory-blockers"
       >
         <ToggleGroup
-          size="xs"
+          size="sm"
           segmented
           className="w-fit"
           value={[value]}
@@ -88,7 +88,6 @@ function FlowField({
     <FieldRow label={t('factory.flow', 'Flow')}>
       <Select value={flow} onValueChange={onFlow}>
         <SelectTrigger
-          size="xs"
           className="w-auto"
           aria-label={t('factory.flow', 'Flow')}
           data-testid="issues-factory-flow"
@@ -100,7 +99,6 @@ function FlowField({
             <SelectItem
               key={option.name}
               value={option.name}
-              textSize="xs"
               data-testid={`issues-factory-flow-${option.name}`}
             >
               {option.name}
@@ -127,7 +125,6 @@ function LaneField({ lane }: { lane: SendLane }) {
     <FieldRow label={t('factory.lane', 'Lane')}>
       <Select value={lane.choice} onValueChange={lane.setChoice}>
         <SelectTrigger
-          size="xs"
           className="w-auto shrink-0"
           aria-label={t('factory.lane', 'Lane')}
           data-testid="issues-factory-lane"
@@ -135,20 +132,19 @@ function LaneField({ lane }: { lane: SendLane }) {
           <span className="truncate">{laneChoiceText(t, lane.choice)}</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={KEEP_LANE} textSize="xs" data-testid="issues-factory-lane-keep">
+          <SelectItem value={KEEP_LANE} data-testid="issues-factory-lane-keep">
             {laneChoiceText(t, KEEP_LANE)}
           </SelectItem>
           {lane.activeLanes.map((active) => (
             <SelectItem
               key={active.id}
               value={active.name}
-              textSize="xs"
               data-testid={`issues-factory-lane-${active.name}`}
             >
               {active.name}
             </SelectItem>
           ))}
-          <SelectItem value={NEW_LANE} textSize="xs" data-testid="issues-factory-lane-new">
+          <SelectItem value={NEW_LANE} data-testid="issues-factory-lane-new">
             {t('factory.laneNew', 'New lane…')}
           </SelectItem>
         </SelectContent>
@@ -159,7 +155,6 @@ function LaneField({ lane }: { lane: SendLane }) {
           onChange={(event) => lane.setNewLane(event.target.value)}
           placeholder={t('factory.laneNamePlaceholder', 'lane name')}
           aria-label={t('factory.laneName', 'Lane name')}
-          size="xs"
           autoFocus
           data-testid="issues-factory-lane-name"
         />

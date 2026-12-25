@@ -348,13 +348,11 @@ function WorktreeCreateForm({
         </label>
         <Input
           mono
-          size="xs"
           id="worktree-branch-name"
           type="text"
           value={branchName}
           onChange={(e) => onBranchNameChange(e.target.value)}
           placeholder="feature/my-new-branch"
-          className="h-8"
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (e.key === 'Enter') onCreate();
@@ -370,7 +368,7 @@ function WorktreeCreateForm({
           branches={branches}
           selected={baseBranch}
           onChange={onBaseBranchChange}
-          triggerClassName="flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-xs transition-colors hover:bg-accent/50"
+          triggerClassName="flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-sm transition-colors hover:bg-accent/50"
           side="bottom"
           align="start"
           showCopy={false}

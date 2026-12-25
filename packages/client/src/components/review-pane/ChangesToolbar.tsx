@@ -110,7 +110,7 @@ function PublishOrPushButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={() => setPublishDialogOpen(true)}
           className="relative"
           data-testid="review-publish-toolbar"
@@ -148,7 +148,7 @@ function MergeButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={openMergeDialog}
           disabled={mergeInProgress || hasChanges}
           data-testid="review-merge-toolbar"
@@ -189,7 +189,7 @@ function PullRequestButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={() => setPrDialog({ title: threadBranch || '', body: '' })}
           disabled={!!isAgentRunning}
           data-testid="review-create-pr-toolbar"
@@ -258,7 +258,7 @@ function SelectionActionButton({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-sm"
+          size="icon-xs"
           onClick={onClick}
           disabled={disabled}
           data-testid={testId}
@@ -475,7 +475,7 @@ export function ChangesToolbar({
           <TooltipTrigger asChild>
             <Button
               variant="muted"
-              size="icon-sm"
+              size="icon-xs"
               onClick={onOpenCodeTour}
               data-testid="code-tour-toolbar"
             >

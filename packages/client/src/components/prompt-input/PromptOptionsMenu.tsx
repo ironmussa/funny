@@ -82,7 +82,7 @@ function DesktopOptions({ sections, onAttach, attachDisabled }: Props) {
         </TooltipTrigger>
         <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="top" align="end" size="sm" {...menu.contentProps}>
+      <DropdownMenuContent side="top" align="end" {...menu.contentProps}>
         <DropdownMenuItem
           data-testid="prompt-attach"
           size="sm"
@@ -106,7 +106,7 @@ function DesktopOptions({ sections, onAttach, attachDisabled }: Props) {
                 {chosenLabel(section)}
               </span>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent size="sm">
+            <DropdownMenuSubContent>
               <DropdownMenuRadioGroup value={section.value} onValueChange={section.onChange}>
                 {section.options.map((option) => (
                   <DropdownMenuRadioItem

@@ -48,8 +48,7 @@ export function RowAction({
       <TooltipTrigger asChild>
         <Button
           variant="muted"
-          size="icon-xs"
-          className="size-6"
+          size="icon-2xs"
           aria-label={label}
           data-testid={testId}
           onClick={onClick}

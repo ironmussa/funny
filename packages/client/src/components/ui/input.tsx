@@ -17,12 +17,6 @@ const inputVariants = cva(
         sm: FIELD_SIZE.sm,
         md: FIELD_SIZE.md,
         lg: FIELD_SIZE.lg,
-        // The `sm` height with tight side padding.
-        'sm-tight': 'h-8 px-2 text-sm',
-        // Grows with its text: the fields of the settings edit forms.
-        form: 'h-auto px-3 py-1.5 text-sm',
-        // The edit-form field at the `xs` size.
-        'form-xs': 'h-auto px-2 py-1.5 text-xs',
         // A 20px field edited in place (renaming a tab).
         inline: 'h-5 px-1 py-0 text-xs',
       },
@@ -70,21 +64,12 @@ const inputVariants = cva(
         true: 'min-h-[48px] text-[16px]',
         false: '',
       },
-      // Text size only, keeping the size's height and padding.
-      textSize: {
-        default: '',
-        '2xs': 'text-2xs',
-        compact: 'text-compact',
-        xs: 'text-xs',
-        sm: 'text-sm',
-      },
     },
     defaultVariants: {
       size: 'sm',
       mono: false,
       inset: 'none',
       variant: 'default',
-      textSize: 'default',
       weight: 'default',
       touch: false,
       caps: false,
@@ -99,7 +84,6 @@ function Input({
   mono,
   inset,
   variant,
-  textSize,
   weight,
   touch,
   caps,
@@ -110,10 +94,7 @@ function Input({
   return (
     <input
       type={type}
-      className={cn(
-        inputVariants({ size, mono, inset, variant, textSize, weight, touch, caps }),
-        className,
-      )}
+      className={cn(inputVariants({ size, mono, inset, variant, weight, touch, caps }), className)}
       ref={ref}
       {...props}
     />

@@ -64,8 +64,8 @@ export function RunnerOnboardingBanner() {
         </Button>
         <Button
           variant="muted"
-          size="icon"
-          className="size-7 shrink-0"
+          size="icon-sm"
+          className="shrink-0"
           onClick={() => setDismissed(true)}
           data-testid="runner-onboarding-dismiss"
           aria-label="Dismiss"

@@ -24,7 +24,8 @@ export function CloseBesideBoardButton() {
       // grid column's remove button: shown while the pointer is over the
       // thread (`group/thread-panel` on the thread panel).
       reveal={inPopup ? 'none' : 'thread-panel-hover-fade'}
-      className="size-5 shrink-0"
+      size="icon-3xs"
+      className="shrink-0"
       data-testid="thread-close-beside-board"
     >
       <X className="icon-xs" />

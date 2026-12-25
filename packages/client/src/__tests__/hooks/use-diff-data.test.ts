@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { FileDiffSummary } from '@funny/shared';
-import { badRequest } from '@funny/shared/errors';
+import { badRequest, conflict, internal, notFound } from '@funny/shared/errors';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, ok, okAsync } from 'neverthrow';
 import { useState } from 'react';
 
 import { useDiffData } from '@/hooks/use-diff-data';
+import * as telemetry from '@/lib/telemetry';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
 
 const { gitApiMock, fetchForThread } = (() => ({
@@ -344,6 +345,74 @@ describe('useDiffData', () => {
 
       await waitFor(() => expect(result.current.summaries).toHaveLength(1));
       expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a summary load that fails', () => {
+    const spyOnConsoleError = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spyOnMetric = () => vi.spyOn(telemetry, 'metric').mockImplementation(() => {});
+    let consoleError: ReturnType<typeof spyOnConsoleError>;
+    let metric: ReturnType<typeof spyOnMetric>;
+
+    beforeEach(() => {
+      consoleError = spyOnConsoleError();
+      metric = spyOnMetric();
+    });
+
+    afterEach(() => {
+      consoleError.mockRestore();
+      metric.mockRestore();
+    });
+
+    async function failWith(error: ReturnType<typeof badRequest>) {
+      gitApiMock.getDiffSummary.mockReturnValue(errAsync(error));
+      const { result } = renderHook(() =>
+        useDiffHarness({ initialSummaries: [], initialSelectedFile: null }),
+      );
+      // Settle inside act: React reports an update outside it through console.error.
+      await act(async () => {});
+      expect(result.current.loadError).toBe(true);
+      expect(result.current.loadErrorMessage).toBe(error.message);
+      expect(metric).toHaveBeenCalledWith(
+        'review.refresh_outcome',
+        1,
+        expect.objectContaining({
+          attributes: { outcome: 'error', threadId: 't1', error: error.message },
+        }),
+      );
+    }
+
+    const worktreeMissing = {
+      ...conflict("This thread's worktree no longer exists at /work/gone."),
+      code: 'worktree-missing',
+    };
+    const folderMissing = badRequest(
+      'The project folder "/work/app" could not be found. It may have been moved or deleted. Restore it at this location and retry, or remove this project and add it again from its new location.',
+    );
+
+    test.each([
+      ['a missing worktree', worktreeMissing],
+      ['a missing thread', notFound('Thread not found')],
+      ['a missing project folder', folderMissing],
+    ])('does not log %s as an error', async (_name, error) => {
+      await failWith(error);
+
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['another bad request', badRequest('runner offline')],
+      [
+        'a project folder that cannot be read',
+        badRequest('The project folder "/work/app" cannot be accessed. Check its permissions.'),
+      ],
+      ['something else not found', notFound('Project not found')],
+      ['another conflict', conflict('A merge is in progress')],
+      ['an internal error', internal('boom')],
+    ])('still logs %s as an error', async (_name, error) => {
+      await failWith(error);
+
+      expect(consoleError).toHaveBeenCalledWith('Failed to load diff summary:', error);
     });
   });
 

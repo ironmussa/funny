@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
 import { computeUnifiedDiff } from '@/lib/snippet-unified-diff';
+import { cn } from '@/lib/utils';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 import { DIFF_ROW_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 import { useThreadId } from '@/stores/thread-context';
@@ -19,6 +20,7 @@ import { showsCallSummary } from './call-summary';
 import { EditFileDiffUnavailable, EditFileInlineDiff, EditFilePathLink } from './EditFileCardParts';
 import { ExpandedDiffDialog } from './ExpandedDiffDialog';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import {
   computeInlineDiffSlotHeight,
   useDiffMountOnVisible,
@@ -327,7 +329,12 @@ export function EditFileCard({
       className="tool-card-frame w-full min-w-0 overflow-hidden rounded-lg text-sm"
     >
       <div className="flex w-full items-center overflow-hidden">
-        <div className="hover:bg-accent/30 relative flex min-w-0 flex-1 items-center overflow-hidden rounded-md">
+        <div
+          className={cn(
+            TOOL_CARD_HEADER,
+            'relative flex min-w-0 flex-1 items-center overflow-hidden rounded-md',
+          )}
+        >
           <button
             type="button"
             aria-expanded={expanded}
@@ -336,11 +343,7 @@ export function EditFileCard({
             className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           />
           <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
-            {!hideLabel && (
-              <span className="text-muted-foreground shrink-0 font-medium">
-                {t('tools.editFile')}
-              </span>
-            )}
+            {!hideLabel && <ToolCardTitle>{t('tools.editFile')}</ToolCardTitle>}
             <ToolCardChevron expanded={expanded} />
             {!showSummary ? null : filePath ? (
               <span className="pointer-events-auto flex min-w-0 items-center">
@@ -359,9 +362,7 @@ export function EditFileCard({
               )
             )}
             <span className="ml-auto flex shrink-0 items-center gap-2">
-              {displayTime && (
-                <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-              )}
+              {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
             </span>
           </div>
         </div>

@@ -8,9 +8,16 @@ import { WithTooltip } from '@/components/ui/tooltip';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { isAgentToolName } from '@/lib/render-items';
+import { cn } from '@/lib/utils';
 
 import { getCallHeaderCode } from './tool-cards/header-code';
 import { ToolCardChevron } from './tool-cards/ToolCardChevron';
+import {
+  TOOL_CARD_HEADER,
+  TOOL_CARD_TONE,
+  ToolCardTime,
+  ToolCardTitle,
+} from './tool-cards/ToolCardHeaderParts';
 import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
 import {
   formatInput,
@@ -178,11 +185,19 @@ export function ToolGroupFrame({
         aria-expanded={expanded}
         onClick={onToggle}
         data-testid={testId ? `${testId}-toggle` : undefined}
-        className="hover:bg-accent/30 w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
+        className={cn(
+          TOOL_CARD_HEADER,
+          'w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+        )}
       >
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground shrink-0 font-medium">{label}</span>
-          <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
+          <ToolCardTitle>{label}</ToolCardTitle>
+          <span
+            className={cn(
+              'bg-muted-foreground/15 inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium',
+              TOOL_CARD_TONE,
+            )}
+          >
             ×{count}
           </span>
           <ToolCardChevron expanded={expanded} />
@@ -199,12 +214,9 @@ export function ToolGroupFrame({
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {displayTime && (
               <WithTooltip label={timeTooltip}>
-                <span
-                  data-testid="tool-call-group-time"
-                  className="text-muted-foreground shrink-0 tabular-nums"
-                >
+                <ToolCardTime running={running} data-testid="tool-call-group-time">
                   {displayTime}
-                </span>
+                </ToolCardTime>
               </WithTooltip>
             )}
             {running && <Spinner data-testid="tool-call-group-running" size="sm" tone="muted" />}

@@ -16,6 +16,7 @@ import { showsCallSummary } from './call-summary';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import { TruncatedOutputNotice } from './truncated-output';
 import {
   toEditorUri,
@@ -200,7 +201,7 @@ export function ReadFileCard({
     >
       <div
         className={cn(
-          'relative w-full rounded-md text-left',
+          'group/tool-header relative w-full rounded-md text-left',
           hasOutput && 'transition-colors hover:bg-accent/30',
         )}
       >
@@ -213,11 +214,7 @@ export function ReadFileCard({
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md disabled:cursor-default"
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
-          {!hideLabel && (
-            <span className="text-muted-foreground shrink-0 font-medium">
-              {t('tools.readFile')}
-            </span>
-          )}
+          {!hideLabel && <ToolCardTitle>{t('tools.readFile')}</ToolCardTitle>}
           {hasOutput && <ToolCardChevron expanded={expanded} />}
           {!filePath && showPath && (
             <PathUnavailableLabel className="min-w-0 flex-1" testId="read-file-path-unavailable" />
@@ -252,9 +249,9 @@ export function ReadFileCard({
             </Tooltip>
           )}
           {displayTime && (
-            <span className="text-muted-foreground ml-auto shrink-0 tabular-nums">
+            <ToolCardTime running={running} className="ml-auto">
               {displayTime}
-            </span>
+            </ToolCardTime>
           )}
         </div>
       </div>

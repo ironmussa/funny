@@ -4,10 +4,12 @@ import { useTranslation } from 'react-i18next';
 
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { remarkPlugins, markdownProseClassName } from '@/lib/markdown-components';
+import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 // Security ME-9: rehypeSanitize is mandatory on every ReactMarkdown sink
 // (see MessageContent.tsx). Lazy-loaded alongside react-markdown.
 const LazyMarkdown = lazy(() =>
@@ -65,11 +67,12 @@ export function ThinkCard({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
-      >
-        {!hideLabel && (
-          <span className="text-muted-foreground shrink-0 font-medium">{t('tools.thinking')}</span>
+        className={cn(
+          TOOL_CARD_HEADER,
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
         )}
+      >
+        {!hideLabel && <ToolCardTitle>{t('tools.thinking')}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {showSummary && !expanded && preview && (
           <TruncatedText
@@ -80,9 +83,7 @@ export function ThinkCard({
           />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {displayTime && (
-            <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-          )}
+          {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
         </span>
       </button>
       {expanded && (

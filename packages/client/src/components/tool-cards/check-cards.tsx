@@ -17,6 +17,7 @@ import { TestProgressBlock } from '@/components/TestProgressBlock';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { useCheckRun } from '@/stores/check-runs-store';
 import { useThreadId } from '@/stores/thread-context';
 
@@ -24,6 +25,7 @@ import { readCheckResult } from './check-result';
 import { HighlightedCode } from './HighlightedCode';
 import { parseMcpResult } from './mcp-tool';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -132,9 +134,12 @@ function CheckHeader({
       aria-expanded={expanded}
       onClick={onToggle}
       data-testid="check-run-toggle"
-      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
+      className={cn(
+        TOOL_CARD_HEADER,
+        'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+      )}
     >
-      <span className="text-muted-foreground min-w-0 truncate font-medium">{label}</span>
+      <ToolCardTitle className="min-w-0 shrink truncate">{label}</ToolCardTitle>
       <ToolCardChevron expanded={expanded} />
       {problem && (
         <Badge
@@ -147,9 +152,7 @@ function CheckHeader({
         </Badge>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
+        {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
         {/* Open, the widget shows that it runs. */}
         {running && !expanded && <Spinner size="sm" tone="muted" data-testid="check-run-running" />}
       </span>

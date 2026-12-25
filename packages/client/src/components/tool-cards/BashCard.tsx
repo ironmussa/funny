@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
 import { TruncatedText } from '@/components/ui/truncated-text';
+import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
 import { CommandOutput } from './CommandOutput';
 import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -66,13 +68,12 @@ export function BashCard({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
-      >
-        {!hideLabel && (
-          <span className="text-muted-foreground shrink-0 font-medium">
-            {t('tools.runCommand')}
-          </span>
+        className={cn(
+          TOOL_CARD_HEADER,
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
         )}
+      >
+        {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {showSummary && !expanded && command && (
           <TruncatedText
@@ -82,9 +83,7 @@ export function BashCard({
           />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          {displayTime && (
-            <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-          )}
+          {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           {running && <Spinner data-testid="bash-card-running" size="sm" tone="muted" />}
         </span>
       </button>

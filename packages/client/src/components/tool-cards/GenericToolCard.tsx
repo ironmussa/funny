@@ -9,6 +9,7 @@ import { getEditorLabel, openFileInEditor, toEditorUri } from '@/components/tool
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { stripAnsi } from '@/lib/ansi-to-html';
+import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
 
 import { showsCallSummary } from './call-summary';
@@ -18,6 +19,7 @@ import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
 import { errorPreview, OutputPreviewLine } from './output-preview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -90,7 +92,7 @@ export function GenericToolCard({
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <div className="hover:bg-accent/30 relative w-full rounded-md text-left">
+      <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
         <button
           type="button"
           aria-expanded={expanded}
@@ -99,9 +101,7 @@ export function GenericToolCard({
           onClick={toggle}
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
-          {!hideLabel && (
-            <span className="text-muted-foreground shrink-0 font-medium">{label}</span>
-          )}
+          {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
           <ToolCardChevron expanded={expanded} />
           {summary && filePath && (
             <span className="pointer-events-auto min-w-0">
@@ -125,9 +125,7 @@ export function GenericToolCard({
             <TruncatedText text={summary} onClick={toggle} />
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            {displayTime && (
-              <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-            )}
+            {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           </span>
         </div>
         {!expanded && outputPreview && (

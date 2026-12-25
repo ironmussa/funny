@@ -10,6 +10,7 @@ import { extToHljsLang } from '@/hooks/use-highlight';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { isMarkdownFile } from '@/lib/markdown-file';
 import { markdownFileBasePath } from '@/lib/markdown-file-links';
+import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings-store';
 
 import { showsCallSummary } from './call-summary';
@@ -17,6 +18,7 @@ import { EditFilePathLink } from './EditFileCardParts';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import {
   getFileExtension,
   getFileName,
@@ -151,7 +153,7 @@ export function WriteFileCard({
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <div className="hover:bg-accent/30 relative w-full rounded-md text-left">
+      <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
         <button
           type="button"
           aria-expanded={expanded}
@@ -160,11 +162,7 @@ export function WriteFileCard({
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
-          {!hideLabel && (
-            <span className="text-muted-foreground shrink-0 font-medium">
-              {t('tools.writeFile')}
-            </span>
-          )}
+          {!hideLabel && <ToolCardTitle>{t('tools.writeFile')}</ToolCardTitle>}
           <ToolCardChevron expanded={expanded} />
           {filePath && showsCallSummary({ running, expanded, hideLabel }) && (
             <span className="pointer-events-auto flex min-w-0 items-center">
@@ -178,9 +176,7 @@ export function WriteFileCard({
             </span>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            {displayTime && (
-              <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-            )}
+            {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           </span>
         </div>
       </div>

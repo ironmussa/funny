@@ -15,6 +15,12 @@ import { cn } from '@/lib/utils';
 import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import {
+  TOOL_CARD_HEADER,
+  TOOL_CARD_TONE,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 import { TruncatedOutputNotice } from './truncated-output';
 
 const LazyMarkdown = lazy(() =>
@@ -202,22 +208,26 @@ function TaskCardHeader({
       data-testid="task-card-toggle"
       aria-expanded={expanded}
       onClick={onToggle}
-      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
-    >
-      {!hideLabel && (
-        <span className="text-muted-foreground shrink-0 font-medium">{t('tools.subagent')}</span>
+      className={cn(
+        TOOL_CARD_HEADER,
+        'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
       )}
+    >
+      {!hideLabel && <ToolCardTitle>{t('tools.subagent')}</ToolCardTitle>}
       <ToolCardChevron expanded={expanded} />
       {description && <TruncatedText text={description} mono={false} className="flex-1" />}
       {childCount > 0 && (
-        <span className="bg-muted-foreground/20 text-muted-foreground shrink-0 rounded-full px-1.5 text-xs leading-4 font-medium">
+        <span
+          className={cn(
+            'bg-muted-foreground/15 shrink-0 rounded-full px-1.5 text-xs leading-4 font-medium',
+            TOOL_CARD_TONE,
+          )}
+        >
           {childCount} tool calls
         </span>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
+        {displayTime && <ToolCardTime running={spinning}>{displayTime}</ToolCardTime>}
         {spinning && <Spinner size="sm" tone="muted" />}
       </span>
     </button>

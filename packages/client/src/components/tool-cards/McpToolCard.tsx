@@ -35,6 +35,7 @@ import { ToolContentArea } from './MobileContentPreview';
 import { errorPreview, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -118,6 +119,7 @@ export function McpToolCard({ mcp, parsed, output, running, hideLabel, displayTi
         hideLabel={hideLabel}
         isError={isError}
         durationMs={result?.durationMs ?? null}
+        running={running}
         displayTime={displayTime}
         action={
           childThreadId ? (
@@ -219,10 +221,12 @@ function McpInputList({ label, inputs }: { label: string; inputs: [string, JsonV
 function McpToolCardMeta({
   isError,
   durationMs,
+  running,
   displayTime,
 }: {
   isError: boolean;
   durationMs: number | null;
+  running?: boolean;
   displayTime: string | null;
 }) {
   const { t } = useTranslation();
@@ -236,11 +240,11 @@ function McpToolCardMeta({
         />
       )}
       {durationMs != null && (
-        <span className="text-muted-foreground/70 tabular-nums">
+        <ToolCardTime className="text-muted-foreground/70">
           {formatDurationMs(durationMs)}
-        </span>
+        </ToolCardTime>
       )}
-      {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
+      {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
     </span>
   );
 }
@@ -255,6 +259,7 @@ function McpToolCardHeader({
   hideLabel,
   isError,
   durationMs,
+  running,
   displayTime,
   action,
 }: {
@@ -267,12 +272,13 @@ function McpToolCardHeader({
   hideLabel?: boolean;
   isError: boolean;
   durationMs: number | null;
+  running?: boolean;
   displayTime: string | null;
   /** A control beside the title, clickable while the card is collapsed. */
   action?: ReactNode;
 }) {
   return (
-    <div className="hover:bg-accent/30 relative w-full rounded-md text-left">
+    <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
       <button
         type="button"
         aria-expanded={expanded}
@@ -282,7 +288,7 @@ function McpToolCardHeader({
         data-testid="mcp-tool-card-toggle"
       />
       <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
-        {!hideLabel && <span className="text-muted-foreground shrink-0 font-medium">{label}</span>}
+        {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {summaryText && (
           <TruncatedText
@@ -293,7 +299,12 @@ function McpToolCardHeader({
           />
         )}
         {action}
-        <McpToolCardMeta isError={isError} durationMs={durationMs} displayTime={displayTime} />
+        <McpToolCardMeta
+          isError={isError}
+          durationMs={durationMs}
+          running={running}
+          displayTime={displayTime}
+        />
       </div>
       {preview && (
         <OutputPreviewLine

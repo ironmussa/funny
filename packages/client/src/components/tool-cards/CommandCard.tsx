@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { TruncatedText } from '@/components/ui/truncated-text';
+import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
 import { CheckSummaryBody } from './check-cards';
@@ -14,6 +15,7 @@ import { CommandOutput } from './CommandOutput';
 import { jobOutput } from './job-output';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
+import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 
 const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled']);
 
@@ -175,11 +177,12 @@ function CommandCardHeader({
       aria-expanded={expanded}
       onClick={onToggle}
       data-testid="command-card-toggle"
-      className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
-    >
-      {!hideLabel && (
-        <span className="text-muted-foreground shrink-0 font-medium">{t('tools.command')}</span>
+      className={cn(
+        TOOL_CARD_HEADER,
+        'flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
       )}
+    >
+      {!hideLabel && <ToolCardTitle>{t('tools.command')}</ToolCardTitle>}
       <ToolCardChevron expanded={expanded} />
       {summary && (
         <TruncatedText
@@ -192,9 +195,7 @@ function CommandCardHeader({
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
       <span className="ml-auto flex shrink-0 items-center gap-2">
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
+        {displayTime && <ToolCardTime running={spinning}>{displayTime}</ToolCardTime>}
         {spinning && <Spinner size="sm" tone="muted" data-testid="command-card-running" />}
       </span>
     </button>

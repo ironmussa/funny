@@ -198,23 +198,23 @@ describe('tiered rate limit presets', () => {
     test('allows requests under the 200 req/min limit', async () => {
       const app = new Hono();
       app.use('*', mutationRateLimit());
-      app.get('/test', (c) => c.json({ ok: true }));
+      app.post('/test', (c) => c.json({ ok: true }));
 
-      const res = await app.request('/test');
+      const res = await app.request('/test', { method: 'POST' });
       expect(res.status).toBe(200);
     });
 
     test('rejects after 200 requests', async () => {
       const app = new Hono();
       app.use('*', mutationRateLimit());
-      app.get('/test', (c) => c.json({ ok: true }));
+      app.post('/test', (c) => c.json({ ok: true }));
 
       for (let i = 0; i < 200; i++) {
-        const res = await app.request('/test');
+        const res = await app.request('/test', { method: 'POST' });
         expect(res.status).toBe(200);
       }
 
-      const res = await app.request('/test');
+      const res = await app.request('/test', { method: 'POST' });
       expect(res.status).toBe(429);
     });
   });

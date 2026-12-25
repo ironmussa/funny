@@ -30,15 +30,22 @@ shutdownManager.register(
 /**
  * Simple in-memory sliding-window rate limiter.
  * Keyed by client IP. Tracks request timestamps and rejects with 429 when
- * the count within `windowMs` exceeds `max`.
+ * the count within `windowMs` exceeds `max`. A request `counts` refuses is
+ * neither counted nor rejected.
  */
-export function rateLimit(opts: { windowMs: number; max: number }) {
-  const { windowMs, max } = opts;
+export function rateLimit(opts: {
+  windowMs: number;
+  max: number;
+  counts?: (c: Context) => boolean;
+}) {
+  const { windowMs, max, counts } = opts;
   const hits: SlidingWindowHits = new Map();
   const pruneTimer = startSlidingWindowPrune(hits, windowMs);
   pruneTimers.push(pruneTimer);
 
   return async (c: Context, next: Next) => {
+    if (counts && !counts(c)) return next();
+
     // Use Bun's socket address when available; only fall back to proxy
     // headers if a trusted proxy is explicitly configured.
     const socketAddr = c.env?.remoteAddress;
@@ -67,8 +74,26 @@ export const defaultRateLimit = () => rateLimit({ windowMs: 60_000, max: 5000 })
 /** Strict rate limit for auth endpoints: 20 req/min (prevents brute force) */
 export const authRateLimit = () => rateLimit({ windowMs: 60_000, max: 20 });
 
-/** Strict rate limit for mutation endpoints (create/delete): 200 req/min */
-export const mutationRateLimit = () => rateLimit({ windowMs: 60_000, max: 200 });
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * A conversation on screen renewing its lease on the checkout: one small POST
+ * per open thread at each page load and every 30 s, which writes nothing to the
+ * repository.
+ */
+const LEASE_RENEWAL = /^\/api\/git\/[^/]+\/follow$/;
+
+/**
+ * Strict rate limit for mutations (create/delete): 200 req/min. Reads and lease
+ * renewals share these paths but stay under the default limit only, so a grid
+ * that reloads cannot use up the writes.
+ */
+export const mutationRateLimit = () =>
+  rateLimit({
+    windowMs: 60_000,
+    max: 200,
+    counts: (c) => !READ_METHODS.has(c.req.method) && !LEASE_RENEWAL.test(c.req.path),
+  });
 
 /** Relaxed rate limit for read-heavy endpoints (WS, browse): 10000 req/min */
 export const readRateLimit = () => rateLimit({ windowMs: 60_000, max: 10_000 });

@@ -27,6 +27,8 @@ describe('tiered rate limits on route groups', () => {
     app.get('/api/health', (c) => c.json({ ok: true }));
     app.post('/api/threads/t1/message', (c) => c.json({ sent: true }));
     app.post('/api/git/t1/commit', (c) => c.json({ committed: true }));
+    app.get('/api/git/t1/status', (c) => c.json({ state: 'clean' }));
+    app.post('/api/git/t1/follow', (c) => c.json({ followed: true }));
     app.post('/api/worktrees', (c) => c.json({ created: true }));
     app.get('/api/browse/list', (c) => c.json({ files: [] }));
   });
@@ -86,5 +88,24 @@ describe('tiered rate limits on route groups', () => {
     // Git endpoints should still work (separate bucket)
     const gitRes = await app.request('/api/git/t1/commit', { method: 'POST' });
     expect(gitRes.status).toBe(200);
+  });
+
+  test('reads and lease renewals do not use up the mutation limit', async () => {
+    for (let i = 0; i < 250; i++) {
+      const read = await app.request('/api/git/t1/status');
+      expect(read.status).toBe(200);
+      const renewal = await app.request('/api/git/t1/follow', { method: 'POST' });
+      expect(renewal.status).toBe(200);
+    }
+    const write = await app.request('/api/git/t1/commit', { method: 'POST' });
+    expect(write.status).toBe(200);
+  });
+
+  test('reads still pass once the mutation limit is used up', async () => {
+    for (let i = 0; i < 201; i++) await app.request('/api/git/t1/commit', { method: 'POST' });
+    const write = await app.request('/api/git/t1/commit', { method: 'POST' });
+    expect(write.status).toBe(429);
+    const read = await app.request('/api/git/t1/status');
+    expect(read.status).toBe(200);
   });
 });

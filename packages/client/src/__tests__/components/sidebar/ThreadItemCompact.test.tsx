@@ -1,7 +1,7 @@
 import { describe, expect, mock, test, vi } from 'bun:test';
 
 import type { GitStatusInfo, PRDetail, Thread } from '@funny/shared';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { ThreadItem, type ThreadItemProps } from '@/components/sidebar/ThreadItem';
 import { seedBackgroundActivity } from '@/data/background/testing';
@@ -103,7 +103,10 @@ describe('compact ThreadItem', () => {
     seedPR('p1', 52, { detail });
     seedBackgroundActivity({
       jobs: [buildJob({ id: 'j1', threadId: 't1', status: 'running', command: 'bun dev' })],
-      watchers: [buildWatcher({ id: 'w1', threadId: 't1', status: 'pending' })],
+      watchers: [
+        buildWatcher({ id: 'w1', threadId: 't1', key: 'ci', label: 'CI of the branch' }),
+        buildWatcher({ id: 'w2', threadId: 't1', key: 'pr', label: 'Approval of the PR' }),
+      ],
     });
     renderRow(
       { mode: 'local', branch: 'feat' },
@@ -119,10 +122,14 @@ describe('compact ThreadItem', () => {
     expect(popup).toHaveTextContent('acme/app #52');
     expect(popup).toHaveTextContent('+706-153');
     expect(popup).toHaveTextContent('bun dev');
-    expect(popup).toHaveTextContent('1 watcher');
+    expect(popup).toHaveTextContent('2 watchers');
+    expect(screen.getByTestId('thread-watcher-w1')).toHaveTextContent('CI of the branch');
+    expect(screen.getByTestId('thread-watcher-w2')).toHaveTextContent('Approval of the PR');
 
     fireEvent.click(screen.getByTestId('thread-pr-title-t1'));
     expect(useGitHubItemViewerStore.getState().target).toMatchObject({ kind: 'pr', number: 52 });
+    // What it opened is not left behind the card.
+    await waitFor(() => expect(screen.queryByTestId('thread-row-pr-t1')).toBeNull());
     act(() => {
       useGitHubItemViewerStore.getState().close();
       seedBackgroundActivity({});

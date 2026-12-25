@@ -1,4 +1,4 @@
-import type { Job } from '@funny/shared';
+import type { Job, Watcher } from '@funny/shared';
 import { AlarmClock, SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -88,31 +88,71 @@ export function jobThreadScope(threadId: string | null | undefined): string | nu
  * Opens a job's captured output in the bottom terminal panel, in the current
  * terminal scope so it surfaces at once; falls back to the thread's own scope.
  */
-function useOpenJobLog(onOpened?: () => void) {
+function useOpenJobLog(onOpened: () => void) {
   const { scopeId } = useTerminalScope();
   return (job: Job) => {
     const projectId = scopeId ?? jobThreadScope(job.threadId);
     if (!projectId) return;
     openJobLogTerminal({ job, projectId });
-    onOpened?.();
+    onOpened();
   };
 }
 
 /** The running jobs and the pending watchers in a thread row's card; nothing without any. */
-export function ThreadBackgroundList({ threadId }: { threadId: string }) {
+export function ThreadBackgroundList({
+  threadId,
+  onOpened,
+}: {
+  threadId: string;
+  /** A job's output was opened. */
+  onOpened: () => void;
+}) {
   const { jobs, watchers } = useThreadBackgroundActivity(threadId);
-  const openLog = useOpenJobLog();
+  const openLog = useOpenJobLog(onOpened);
   return (
     <>
       {jobs.length > 0 && <JobsList jobs={jobs} onOpenLog={openLog} />}
       {watchers.length > 0 && (
-        <span className="flex items-center gap-1" data-testid={`thread-row-watchers-${threadId}`}>
-          <AlarmClock className="icon-xs shrink-0" aria-hidden="true" />
-          <WatcherCountdown count={watchers.length} nextWakeAt={nextWake(watchers)} />
-        </span>
+        <WatchersList watchers={watchers} testId={`thread-row-watchers-${threadId}`} />
       )}
     </>
   );
+}
+
+/** What each pending watcher waits for, and the countdown to its next wake. */
+function WatchersList({ watchers, testId }: { watchers: Watcher[]; testId: string }) {
+  const now = useSecondTick();
+  return (
+    <div className="flex max-w-sm flex-col gap-1 text-xs" data-testid={testId}>
+      <span className="font-medium">{watchersLabel(watchers.length)}</span>
+      {watchers.map((watcher) => (
+        <div
+          key={watcher.id}
+          className="flex flex-col gap-0.5"
+          data-testid={`thread-watcher-${watcher.id}`}
+        >
+          <span className="truncate">{watcher.label}</span>
+          <span className="text-2xs opacity-70">
+            next wake {formatCountdown(watcher.nextWakeAt, now)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function watchersLabel(count: number): string {
+  return `${count} ${count === 1 ? 'watcher' : 'watchers'}`;
+}
+
+/** The time now, every second: only for what shows a countdown. */
+function useSecondTick(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 function nextWake(watchers: { nextWakeAt: number }[]): number {
@@ -121,13 +161,8 @@ function nextWake(watchers: { nextWakeAt: number }[]): number {
 
 /** `1 watcher · next wake 2m`, counting down while it is shown. */
 function WatcherCountdown({ count, nextWakeAt }: { count: number; nextWakeAt: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const noun = count === 1 ? 'watcher' : 'watchers';
-  return <>{`${count} ${noun} · next wake ${formatCountdown(nextWakeAt, now)}`}</>;
+  const now = useSecondTick();
+  return <>{`${watchersLabel(count)} · next wake ${formatCountdown(nextWakeAt, now)}`}</>;
 }
 
 /** The running background jobs' chip; a click opens the list of jobs. */

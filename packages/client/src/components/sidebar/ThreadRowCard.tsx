@@ -57,7 +57,8 @@ interface ThreadRowCardProps {
  * branch (with a button to copy it), how the branch compares with origin, its
  * uncommitted changes, when it last changed, its pull request, and what it has
  * running. The row's icons are then only indicators: hovering or clicking one
- * opens nothing of its own (`TooltipsOff`).
+ * opens nothing of its own (`TooltipsOff`). Opening the pull request or a
+ * command's output from the card closes it.
  */
 export function ThreadRowCard({
   thread,
@@ -69,21 +70,25 @@ export function ThreadRowCard({
   children,
 }: ThreadRowCardProps) {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
     <TooltipsOff value={enabled}>
       <HoverCard open={open && enabled} onOpenChange={setOpen} openDelay={300} closeDelay={100}>
-        <HoverCardTrigger asChild onClick={() => setOpen(false)}>
+        <HoverCardTrigger asChild onClick={close}>
           {children}
         </HoverCardTrigger>
         {/* Beside the list, so it does not cover the rows below. Passing over the
             rows must not freeze the desktop app's browser each time. */}
         <BranchHoverCardContent anchor={rowRef} side="right" coversBrowser={false}>
           <TooltipsOff value={false}>
-            <div className="flex flex-col gap-2">
+            {/* A line between its parts, each of which may render nothing. */}
+            <div className="[&>*+*]:border-tooltip-border flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:pt-2">
               <ThreadRowCardBody thread={thread} details={details} status={status} />
-              {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} />}
+              {gitStatus && (
+                <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={close} />
+              )}
               <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
-              <ThreadBackgroundList threadId={thread.id} />
+              <ThreadBackgroundList threadId={thread.id} onOpened={close} />
               <ThreadRowNotes thread={thread} gitStatus={gitStatus} />
             </div>
           </TooltipsOff>

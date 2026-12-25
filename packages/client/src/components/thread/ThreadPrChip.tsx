@@ -53,11 +53,15 @@ function stateLabel(t: TFunction, state: PRState, draft: boolean): string {
 }
 
 /**
- * The thread's pull request in its row's card, on two lines: the title, which
+ * The thread's pull request in its row's card: the title, which
  * opens it in funny's PR view, then its state, `owner/repo #n` and the lines it
  * changes. Nothing without one.
  */
-export function ThreadPrSummary({ thread, gitStatus }: ThreadPrProps) {
+export function ThreadPrSummary({
+  thread,
+  gitStatus,
+  onOpened,
+}: ThreadPrProps & { onOpened: () => void }) {
   if (!gitStatus.prNumber) return null;
   return (
     <PrSummary
@@ -66,6 +70,7 @@ export function ThreadPrSummary({ thread, gitStatus }: ThreadPrProps) {
       prNumber={gitStatus.prNumber}
       prState={gitStatus.prState ?? 'OPEN'}
       prUrl={gitStatus.prUrl}
+      onOpened={onOpened}
     />
   );
 }
@@ -77,9 +82,11 @@ interface PrSummaryProps {
   /** The state the thread's git status knows, until the detail answers. */
   prState: PRState;
   prUrl?: string;
+  /** The title opened the pull request in funny. */
+  onOpened: () => void;
 }
 
-function PrSummary({ threadId, projectId, prNumber, prState, prUrl }: PrSummaryProps) {
+function PrSummary({ threadId, projectId, prNumber, prState, prUrl, onOpened }: PrSummaryProps) {
   usePRPolling(projectId, prNumber, true);
   const { detail, loadingDetail } = usePRDetail(projectId, prNumber);
   const url = prUrl ?? detail?.html_url;
@@ -95,6 +102,7 @@ function PrSummary({ threadId, projectId, prNumber, prState, prUrl }: PrSummaryP
           prNumber={prNumber}
           title={detail?.title ?? `PR #${prNumber}`}
           url={url}
+          onOpened={onOpened}
         />
       )}
       <PrFacts
@@ -115,13 +123,20 @@ function PrTitle({
   prNumber,
   title,
   url,
-}: Pick<PrSummaryProps, 'threadId' | 'projectId' | 'prNumber'> & { title: string; url?: string }) {
-  if (!projectId) return <span className="truncate font-medium">{title}</span>;
+  onOpened,
+}: Pick<PrSummaryProps, 'threadId' | 'projectId' | 'prNumber' | 'onOpened'> & {
+  title: string;
+  url?: string;
+}) {
+  if (!projectId) return <span className="line-clamp-2 font-medium">{title}</span>;
   return (
     <button
       type="button"
-      className="truncate rounded-sm text-left font-medium hover:underline"
-      onClick={() => openGitHubItem({ kind: 'pr', projectId, number: prNumber, url })}
+      className="line-clamp-2 rounded-sm text-left font-medium hover:underline"
+      onClick={() => {
+        openGitHubItem({ kind: 'pr', projectId, number: prNumber, url });
+        onOpened();
+      }}
       data-testid={`thread-pr-title-${threadId}`}
     >
       {title}

@@ -126,7 +126,7 @@ export function toastLaneSyncResult(result: FactoryLaneSyncResult, lane: string,
  * one by one: say at the click that it started and what it is doing. Returns
  * the function that takes the notice down when the answer is in.
  */
-export function toastLaneFinishStarted(lane: string, t: TFunction): () => void {
+function toastLaneFinishStarted(lane: string, t: TFunction): () => void {
   const id = toast.loading(
     t('settings.projectFactoryLaneFinishStarted', 'Finishing lane {{name}}', { name: lane }),
     {
@@ -155,11 +155,7 @@ const openPullRequest = (url: string | null, t: TFunction) =>
  * factory's agent settles it (the pull request opens once it is done).
  * `laneBranch` tells a pull request opened from the lane itself from a carried one.
  */
-export function toastLaneFinishResult(
-  result: FactoryLaneFinishResult,
-  t: TFunction,
-  laneBranch?: string,
-) {
+function toastLaneFinishResult(result: FactoryLaneFinishResult, t: TFunction, laneBranch?: string) {
   const values = {
     commit: result.conflict ?? '',
     base: result.base,

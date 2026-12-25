@@ -14,7 +14,7 @@ import {
   type ThreadHeaderActionsProps,
 } from './header/ThreadHeaderActions';
 
-export const ThreadHeaderActions = memo(function ThreadHeaderActions({
+const ThreadHeaderActions = memo(function ThreadHeaderActions({
   hideTimeline = false,
   moreActionsReveal,
   ...props

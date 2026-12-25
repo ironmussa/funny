@@ -33,8 +33,9 @@ function Checkbox({
       indeterminate={indeterminate}
       className={cn(
         // Base UI renders a span, so `disabled:` never matches: it sets `data-disabled`.
-        // Every state has the primary fill (white in dark themes); only the mark differs.
-        'peer focus-ring-outset border-primary bg-primary text-primary-foreground group-has-disabled/field:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary relative flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] border transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-invalid:ring-3',
+        // A white box with a black mark in every theme: an unchecked box filled with
+        // the primary color looks checked in a light theme.
+        'peer focus-ring-outset choice-frame bg-choice text-choice-foreground group-has-disabled/field:opacity-50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 relative flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-invalid:ring-3',
         sizes.box,
         className,
       )}

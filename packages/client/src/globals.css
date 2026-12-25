@@ -196,6 +196,8 @@
   --color-stage-archived: #8b5cf6;
 
   --color-primary: hsl(var(--primary));
+  --color-choice: hsl(var(--choice));
+  --color-choice-foreground: hsl(var(--choice-foreground));
   --color-primary-foreground: hsl(var(--primary-foreground));
 
   --color-secondary: hsl(var(--secondary));
@@ -356,6 +358,19 @@
 
   &[data-expanded='true'] {
     border-color: hsl(var(--border));
+  }
+}
+
+/* The outline of a checkbox or a radio: darker than a structural border, since a
+   white box on a white surface shows by its outline alone. The name avoids
+   `border-`, so the forced border color above does not apply. */
+@utility choice-frame {
+  border-width: 1px;
+  border-style: solid;
+  border-color: hsl(var(--choice-border));
+
+  &[aria-invalid='true'] {
+    border-color: hsl(var(--destructive));
   }
 }
 
@@ -679,6 +694,10 @@ mark.md-search-match[data-active='true'] {
     /* The "Failed" chip: one red for every theme, so no theme sets it. */
     --failed: 0 72% 45%;
     --failed-foreground: 0 0% 100%;
+    /* Checkboxes and radios: a white box with a black mark in every theme. */
+    --choice: 0 0% 100%;
+    --choice-foreground: 0 0% 7%;
+    --choice-border: 0 0% 50%;
     --border: 240 5.9% 90%;
     --input: 240 6% 93%;
     --ring: 240 5.9% 10%;

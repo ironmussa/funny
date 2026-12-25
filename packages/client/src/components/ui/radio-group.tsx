@@ -20,14 +20,14 @@ function RadioGroup({
   );
 }
 
-// Same box, border and fill as the app's Checkbox (primary fill in every state;
-// only the mark differs), so a radio and a checkbox side by side match.
+// Same box, border and fill as the app's Checkbox (a white box in every state;
+// only the mark shows the choice), so a radio and a checkbox side by side match.
 function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
   return (
     <RadioPrimitive.Root
       data-slot="radio-group-item"
       className={cn(
-        'peer focus-ring-outset border-primary bg-primary text-primary-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 relative flex aspect-square size-4 shrink-0 items-center justify-center rounded-full border transition-colors after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3',
+        'peer focus-ring-outset choice-frame bg-choice text-choice-foreground aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 relative flex aspect-square size-4 shrink-0 items-center justify-center rounded-full transition-colors after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3',
         className,
       )}
       {...props}
@@ -36,7 +36,7 @@ function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
         data-slot="radio-group-indicator"
         className="flex size-4 items-center justify-center"
       >
-        <span className="bg-primary-foreground size-2 rounded-full" />
+        <span className="bg-choice-foreground size-2 rounded-full" />
       </RadioPrimitive.Indicator>
     </RadioPrimitive.Root>
   );

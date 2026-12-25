@@ -1,5 +1,5 @@
 import type { GithubAppAccount } from '@funny/shared/contracts/github-app';
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
 
 /** Where the App is created: the personal account, an organization, or one typed by hand. */
 export type AppAccountChoice = 'user' | `org:${string}` | 'other';
@@ -121,11 +120,9 @@ export function AppAccountPicker({
                   onOrg(offerTyped ? typed : '');
                   pick('other');
                 }}
+                checked={choice === 'other'}
                 data-testid="github-app-target-other"
               >
-                <Check
-                  className={cn('mr-2 h-3 w-3', choice === 'other' ? 'opacity-100' : 'opacity-0')}
-                />
                 {offerTyped ? `Use organization “${typed}”` : otherLabel}
               </CommandItem>
             </CommandGroup>
@@ -148,8 +145,7 @@ function TargetItem({
   testId: string;
 }) {
   return (
-    <CommandItem value={value} onSelect={onSelect} data-testid={testId}>
-      <Check className={cn('mr-2 h-3 w-3', selected ? 'opacity-100' : 'opacity-0')} />
+    <CommandItem value={value} onSelect={onSelect} checked={selected} data-testid={testId}>
       <span className="truncate">{value}</span>
     </CommandItem>
   );

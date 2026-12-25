@@ -273,7 +273,7 @@ function MemberPicker({
   return (
     <div className="min-w-0 px-6 pt-4">
       <Command outlined shouldFilter>
-        <CommandInput placeholder="Add a project member…" className="h-10" />
+        <CommandInput placeholder="Add a project member…" />
         <CommandList className="max-h-44">
           <CommandEmpty>No project members to add.</CommandEmpty>
           <CommandGroup>

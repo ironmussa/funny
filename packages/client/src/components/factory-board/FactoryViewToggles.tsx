@@ -4,7 +4,6 @@
  */
 import {
   BarChart3,
-  Check,
   ChevronDown,
   FlaskConical,
   KanbanSquare,
@@ -13,7 +12,6 @@ import {
   ListChecks,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
@@ -24,10 +22,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
@@ -155,7 +154,6 @@ export function FactoryActiveToggle({
   onChange: (activeOnly: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const options = [
     {
       value: false,
@@ -172,8 +170,8 @@ export function FactoryActiveToggle({
   ];
   const current = options.find((option) => option.value === activeOnly) ?? options[0];
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <button
           type="button"
           data-testid="factory-view-active-filter"
@@ -187,38 +185,28 @@ export function FactoryActiveToggle({
           {t('factoryView.runsFilter', 'Runs')}: {current.label}
           <ChevronDown className="icon-xs opacity-50" />
         </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" padding="xs" className="w-64">
-        <div role="menu">
-          {options.map((option) => {
-            const checked = option.value === activeOnly;
-            return (
-              <button
-                key={option.testId}
-                type="button"
-                role="menuitemradio"
-                aria-checked={checked}
-                data-testid={option.testId}
-                onClick={() => {
-                  onChange(option.value);
-                  setOpen(false);
-                }}
-                className={cn(
-                  'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs outline-none',
-                  'hover:bg-accent focus-visible:bg-accent',
-                )}
-              >
-                <Check className={cn('icon-xs mt-0.5 shrink-0', !checked && 'invisible')} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span>{option.label}</span>
-                  <span className="text-muted-foreground text-2xs">{option.detail}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuRadioGroup
+          value={activeOnly}
+          onValueChange={(next) => onChange(next === true)}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.testId}
+              value={option.value}
+              closeOnClick
+              data-testid={option.testId}
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span>{option.label}</span>
+                <span className="text-muted-foreground text-xs">{option.detail}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

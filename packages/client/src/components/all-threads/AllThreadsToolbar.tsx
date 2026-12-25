@@ -1,18 +1,19 @@
 import type { GitSyncState, Project, ThreadStatus } from '@funny/shared';
-import { Archive, ArrowDown, ArrowUp, Check } from 'lucide-react';
-import {
-  type Dispatch,
-  type KeyboardEvent,
-  type RefObject,
-  type SetStateAction,
-  useCallback,
-  useRef,
-} from 'react';
+import { Archive, ArrowDown, ArrowUp } from 'lucide-react';
+import { type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
 import { ProjectFilterPopover } from '@/components/all-threads/ProjectFilterPopover';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SearchBar } from '@/components/ui/search-bar';
 import { useDelayedFlag } from '@/hooks/use-delayed-flag';
 import { getStatusLabels } from '@/lib/thread-utils';
@@ -279,7 +280,7 @@ export function AllThreadsToolbar(props: Props) {
         <>
           <div className="bg-border h-4 w-px" />
 
-          <SortPopover
+          <SortMenu
             sortField={sortField}
             setSortField={setSortField}
             sortDir={sortDir}
@@ -315,7 +316,7 @@ export function AllThreadsToolbar(props: Props) {
   );
 }
 
-function SortPopover({
+function SortMenu({
   sortField,
   setSortField,
   sortDir,
@@ -327,36 +328,11 @@ function SortPopover({
   setSortDir: Dispatch<SetStateAction<SortDir>>;
 }) {
   const { t } = useTranslation();
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    const container = listRef.current;
-    if (!container) return;
-
-    const items = Array.from(
-      container.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
-    );
-    const idx = items.findIndex((item) => item === document.activeElement);
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      items[(idx + 1) % items.length]?.focus();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      items[(idx - 1 + items.length) % items.length]?.focus();
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      items[0]?.focus();
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      items[items.length - 1]?.focus();
-    }
-  }, []);
-
   return (
-    <Popover>
-      <PopoverTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <button
+          type="button"
           data-testid="all-threads-sort"
           className="border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground inline-flex items-center gap-1 rounded-md border bg-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors"
         >
@@ -364,94 +340,29 @@ function SortPopover({
           {sortField === 'updated' ? t('allThreads.sortUpdated') : t('allThreads.sortCreated')}
           {sortDir === 'desc' ? <ArrowDown className="icon-xs" /> : <ArrowUp className="icon-xs" />}
         </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        padding="xs"
-        className="w-auto min-w-[140px]"
-        onKeyDown={handleKeyDown}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          const first = listRef.current?.querySelector<HTMLElement>(
-            '[role="menuitemradio"], [role="menuitem"]',
-          );
-          first?.focus();
-        }}
-      >
-        <div ref={listRef} role="menu">
-          <SortFieldOption
-            field="updated"
-            activeField={sortField}
-            onSelect={() => setSortField('updated')}
-            label={t('allThreads.sortUpdated')}
-          />
-          <SortFieldOption
-            field="created"
-            activeField={sortField}
-            onSelect={() => setSortField('created')}
-            label={t('allThreads.sortCreated')}
-          />
-          <div className="bg-border my-1 h-px" />
-          <button
-            role="menuitem"
-            tabIndex={-1}
-            data-testid="all-threads-sort-direction"
-            onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-            className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs outline-hidden transition-colors"
-          >
-            {sortDir === 'desc' ? (
-              <>
-                <ArrowDown className="icon-xs" />
-                {t('allThreads.sortDesc')}
-              </>
-            ) : (
-              <>
-                <ArrowUp className="icon-xs" />
-                {t('allThreads.sortAsc')}
-              </>
-            )}
-          </button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function SortFieldOption({
-  field,
-  activeField,
-  onSelect,
-  label,
-}: {
-  field: SortField;
-  activeField: SortField;
-  onSelect: () => void;
-  label: string;
-}) {
-  const isActive = field === activeField;
-  return (
-    <button
-      role="menuitemradio"
-      aria-checked={isActive}
-      tabIndex={-1}
-      onClick={onSelect}
-      className={cn(
-        'flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded-sm transition-colors text-left',
-        'hover:bg-accent hover:text-accent-foreground',
-        'focus:bg-accent focus:text-accent-foreground outline-hidden',
-      )}
-    >
-      <span
-        className={cn(
-          'flex h-3.5 w-3.5 items-center justify-center rounded-full border',
-          isActive
-            ? 'bg-primary border-primary text-primary-foreground'
-            : 'border-muted-foreground/30',
-        )}
-      >
-        {isActive && <Check className="icon-2xs" />}
-      </span>
-      {label}
-    </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-40">
+        <DropdownMenuRadioGroup
+          value={sortField}
+          onValueChange={(next) => setSortField(next === 'created' ? 'created' : 'updated')}
+        >
+          <DropdownMenuRadioItem value="updated" data-testid="all-threads-sort-updated">
+            {t('allThreads.sortUpdated')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="created" data-testid="all-threads-sort-created">
+            {t('allThreads.sortCreated')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          closeOnClick={false}
+          onSelect={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
+          data-testid="all-threads-sort-direction"
+        >
+          {sortDir === 'desc' ? <ArrowDown /> : <ArrowUp />}
+          {sortDir === 'desc' ? t('allThreads.sortDesc') : t('allThreads.sortAsc')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

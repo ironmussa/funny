@@ -18,6 +18,9 @@ import { useUIStore } from '@/stores/ui-store';
 
 import { flushAsyncUpdates } from '../helpers/render';
 
+// happy-dom has no scrollIntoView; cmdk scrolls the highlighted row into view.
+Element.prototype.scrollIntoView ??= () => {};
+
 const actualLoaders = { ...(await import('@/data/automations/loaders')) };
 mock.module('@/data/automations/loaders', () => ({
   ...actualLoaders,

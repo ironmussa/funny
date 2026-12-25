@@ -1,4 +1,4 @@
-import { Check, ChevronDown, GitBranch, X } from 'lucide-react';
+import { ChevronDown, GitBranch, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -64,14 +64,10 @@ export function BranchFocusPicker({
           >
             <CommandInput
               placeholder={t('graph.focusBranchSearch', 'Search branches')}
-              textSize="xs"
-              className="h-9"
               data-testid="graph-focus-branch-search"
             />
             <CommandList>
-              <CommandEmpty textSize="xs">
-                {t('graph.noBranches', 'No branches found')}
-              </CommandEmpty>
+              <CommandEmpty>{t('graph.noBranches', 'No branches found')}</CommandEmpty>
               <CommandGroup>
                 {branches.map((branch) => (
                   <CommandItem
@@ -81,15 +77,9 @@ export function BranchFocusPicker({
                       onFocusChange({ branch, includePending });
                       setOpen(false);
                     }}
-                    textSize="xs"
+                    checked={focus?.branch === branch}
                     data-testid={`graph-focus-branch-option-${branch}`}
                   >
-                    <Check
-                      className={cn(
-                        'icon-xs shrink-0',
-                        focus?.branch === branch ? 'opacity-100' : 'opacity-0',
-                      )}
-                    />
                     <span className="flex-1 truncate font-mono">{branch}</span>
                   </CommandItem>
                 ))}

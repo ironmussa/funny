@@ -1,21 +1,25 @@
-import { ChevronDown } from 'lucide-react';
-import { useState, memo } from 'react';
-
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { PROVIDER_MODELS, PROVIDERS } from '@/lib/providers';
-import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
 
 import { PipelineCustomPrompts } from './pipeline-settings/PipelineCustomPrompts';
 import { usePipelineSettings } from './pipeline-settings/use-pipeline-settings';
 import { SettingAnchor, SettingRow } from './settings/SettingRow';
 
-/** Model selector matching the PromptInput pattern — grouped by provider */
-const ModelSelect = memo(function ModelSelect({
+/** Model selector, grouped by provider. */
+function ModelSelect({
   value,
   onChange,
   testId,
@@ -24,67 +28,30 @@ const ModelSelect = memo(function ModelSelect({
   onChange: (value: string) => void;
   testId?: string;
 }) {
-  const [open, setOpen] = useState(false);
-
-  // Find current label
-  let currentLabel = value;
-  for (const models of Object.values(PROVIDER_MODELS)) {
-    const found = models.find((m) => m.value === value);
-    if (found) {
-      currentLabel = found.fallback;
-      break;
-    }
-  }
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          data-testid={testId}
-          className="border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs"
-        >
-          <span>{currentLabel}</span>
-          <ChevronDown className="icon-xs opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        side="bottom"
-        align="end"
-        padding="xs"
-        animated={false}
-        className="w-auto min-w-40"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
-        {PROVIDERS.map((provider) => {
-          const models = PROVIDER_MODELS[provider.value] ?? [];
-          return (
-            <div key={provider.value}>
-              <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">
-                {provider.label}
-              </div>
-              {models.map((m) => (
-                <button
-                  key={m.value}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-accent-foreground',
-                    m.value === value && 'bg-accent text-accent-foreground',
-                  )}
-                  onClick={() => {
-                    onChange(m.value);
-                    setOpen(false);
-                  }}
-                  data-testid={testId ? `${testId}-${m.value}` : undefined}
-                >
-                  {m.fallback}
-                </button>
-              ))}
-            </div>
-          );
-        })}
-      </PopoverContent>
-    </Popover>
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger data-testid={testId}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        {PROVIDERS.map((provider) => (
+          <SelectGroup key={provider.value}>
+            <SelectLabel>{provider.label}</SelectLabel>
+            {(PROVIDER_MODELS[provider.value] ?? []).map((m) => (
+              <SelectItem
+                key={m.value}
+                value={m.value}
+                data-testid={testId ? `${testId}-${m.value}` : undefined}
+              >
+                {m.fallback}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
   );
-});
+}
 
 export function PipelineSettings() {
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);

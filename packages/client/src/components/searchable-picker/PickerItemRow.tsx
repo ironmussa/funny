@@ -40,22 +40,12 @@ function rowPaddingClass(hasCopy: boolean, mobile: boolean): string {
   return mobile ? 'pr-14' : 'pr-7';
 }
 
-function rowToneClass(highlighted: boolean, selected: boolean): string {
-  if (highlighted) return 'bg-accent text-foreground';
-  if (selected) return 'bg-accent/50 text-foreground';
-  return 'text-muted-foreground hover:bg-accent hover:text-foreground';
-}
-
 function PickerItemLabel({ item, search }: { item: SearchablePickerItem; search: string }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-1.5">
         {item.icon && <span className="shrink-0">{item.icon}</span>}
-        <HighlightText
-          text={item.label}
-          query={search}
-          className="truncate font-mono font-medium"
-        />
+        <HighlightText text={item.label} query={search} className="truncate font-mono" />
         {item.badge && (
           <span className="bg-muted text-muted-foreground text-3xs rounded px-1 py-0.5 leading-none">
             {item.badge}
@@ -126,14 +116,14 @@ export function PickerItemRow({
           onHighlight(i);
         }}
         className={cn(
-          'w-full h-full flex items-center gap-2 rounded py-1.5 pl-2 text-left text-xs transition-colors outline-hidden',
+          'w-full h-full flex items-center gap-2 rounded-sm py-1.5 pl-2 text-left text-sm transition-colors outline-hidden',
           rowPaddingClass(!!onCopy, mobile),
           mobile && 'text-base',
-          rowToneClass(highlighted, item.isSelected),
+          highlighted ? 'bg-accent text-accent-foreground' : 'hover:bg-accent',
         )}
       >
         <PickerItemLabel item={item} search={search} />
-        {item.isSelected && <Check className="icon-xs text-status-info shrink-0" />}
+        {item.isSelected && <Check className="icon-xs shrink-0" />}
       </button>
       {onCopy && <CopyItemButton label={item.label} mobile={mobile} onCopy={onCopy} />}
     </div>

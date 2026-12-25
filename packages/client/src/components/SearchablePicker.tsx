@@ -1,6 +1,6 @@
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { GitBranch, Check, Plus, ChevronDown, FolderGit2 } from 'lucide-react';
+import { GitBranch, Check, Plus, ChevronDown, FolderGit2, Search } from 'lucide-react';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -257,7 +257,8 @@ function SearchablePickerContent({
   );
   const content = (
     <>
-      <div className="border-border border-b px-2 py-1.5">
+      <div className="border-border flex h-9 shrink-0 items-center border-b px-3">
+        <Search className="icon-base mr-2 shrink-0 opacity-50" />
         <Input
           ref={searchInputRef}
           type="text"

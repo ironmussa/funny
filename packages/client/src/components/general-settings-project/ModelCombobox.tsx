@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
 
 interface Props {
   value: string;
@@ -57,7 +56,7 @@ export function ModelCombobox({
       </PopoverTrigger>
       <PopoverContent className="w-[200px]" padding="none" align="start">
         <Command>
-          <CommandInput placeholder={searchPlaceholder} textSize="xs" className="h-8" />
+          <CommandInput placeholder={searchPlaceholder} />
           <CommandList id={listId}>
             <CommandEmpty>No results.</CommandEmpty>
             <CommandGroup>
@@ -69,15 +68,9 @@ export function ModelCombobox({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  textSize="xs"
+                  checked={value === opt.value}
                 >
-                  <Check
-                    className={cn(
-                      'mr-2 h-3 w-3',
-                      value === opt.value ? 'opacity-100' : 'opacity-0',
-                    )}
-                  />
-                  {opt.label}
+                  <span className="truncate">{opt.label}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

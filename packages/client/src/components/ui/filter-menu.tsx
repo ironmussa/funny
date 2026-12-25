@@ -1,4 +1,4 @@
-import { ArrowUpDown, Check, Layers, ListFilter } from 'lucide-react';
+import { ArrowUpDown, Layers, ListFilter } from 'lucide-react';
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -117,9 +117,6 @@ function triggerClass(active: boolean) {
   );
 }
 
-/** Section rows and choices: the menu's own items, at the toolbar's text size. */
-const ROW_CLASS = 'text-xs';
-
 /**
  * A toolbar "Filters" button whose menu lists every filter of a list with its
  * current value; hovering or clicking one opens its choices as a submenu.
@@ -156,7 +153,7 @@ export function FilterMenu({
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52" data-testid={`${testId}-menu`}>
+      <DropdownMenuContent align="start" className="w-60" data-testid={`${testId}-menu`}>
         {sections.map((section) => (
           <Fragment key={section.testId}>
             {section.separatorBefore && <DropdownMenuSeparator />}
@@ -167,17 +164,14 @@ export function FilterMenu({
             >
               <DropdownMenuSubTrigger
                 disabled={section.disabled}
-                className={cn(
-                  ROW_CLASS,
-                  'data-disabled:pointer-events-none data-disabled:opacity-50',
-                )}
+                className="data-disabled:pointer-events-none data-disabled:opacity-50"
                 data-testid={section.testId}
               >
                 <span className="text-muted-foreground flex shrink-0">{section.icon}</span>
                 <span className="flex-1 truncate">{section.label}</span>
                 <span
                   className={cn(
-                    'max-w-24 truncate',
+                    'max-w-28 truncate',
                     isSectionActive(section) ? 'text-foreground' : 'text-muted-foreground',
                   )}
                   data-testid={`${section.testId}-value`}
@@ -224,7 +218,6 @@ function ChoiceItems({
           key={choice.value}
           value={choice.value}
           closeOnClick
-          className={ROW_CLASS}
           data-testid={choice.testId}
         >
           {choice.label}
@@ -259,35 +252,27 @@ function MultiPanel({ section }: { section: MultiFilterSection }) {
       >
         <CommandInput
           placeholder={section.searchPlaceholder}
-          textSize="xs"
-          className="h-9"
           autoFocus
           data-testid={`${section.testId}-search`}
         />
         <CommandList>
-          <CommandEmpty textSize="xs">{section.emptyText}</CommandEmpty>
+          <CommandEmpty>{section.emptyText}</CommandEmpty>
           <CommandGroup>
             <CommandItem
               value={section.anyLabel}
               onSelect={() => section.onChange([])}
-              textSize="xs"
+              checked={selected.size === 0}
               data-testid={`${section.testId}-any`}
             >
               <Layers className="icon-xs text-muted-foreground shrink-0" />
               <span className="flex-1 truncate">{section.anyLabel}</span>
-              <Check
-                className={cn(
-                  'icon-xs shrink-0',
-                  selected.size === 0 ? 'opacity-100' : 'opacity-0',
-                )}
-              />
             </CommandItem>
             {section.options.map((opt) => (
               <CommandItem
                 key={opt.value}
                 value={opt.label}
                 onSelect={() => toggle(opt.value)}
-                textSize="xs"
+                checked={selected.has(opt.value)}
                 data-testid={`${section.testId}-option-${opt.value}`}
               >
                 {opt.color !== undefined && (
@@ -304,12 +289,6 @@ function MultiPanel({ section }: { section: MultiFilterSection }) {
                   <img src={opt.avatarUrl} alt="" className="size-3.5 shrink-0 rounded-full" />
                 )}
                 <span className="flex-1 truncate">{opt.label}</span>
-                <Check
-                  className={cn(
-                    'icon-xs shrink-0',
-                    selected.has(opt.value) ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
               </CommandItem>
             ))}
           </CommandGroup>
@@ -345,7 +324,7 @@ export function SortMenu({
           </button>
         </DropdownMenuTrigger>
       </WithTooltip>
-      <DropdownMenuContent align="start" className="w-52">
+      <DropdownMenuContent align="start" className="w-60">
         <ChoiceItems choices={choices} value={value} onPick={onChange} />
       </DropdownMenuContent>
     </DropdownMenu>

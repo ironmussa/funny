@@ -92,20 +92,17 @@ describe('ui variants added for restyled call sites', () => {
 describe('CommandEmpty', () => {
   // It used to set its classes before `{...props}`, so a caller's className
   // replaced them and the empty text lost its muted color and centering.
-  test('keeps its base classes next to a caller className and textSize', () => {
+  test('keeps its base classes next to a caller className', () => {
     render(
       <Command>
         <CommandList>
-          <CommandEmpty textSize="xs" className="mt-2">
-            Nothing
-          </CommandEmpty>
+          <CommandEmpty className="mt-2">Nothing</CommandEmpty>
         </CommandList>
       </Command>,
     );
     const cls = screen.getByText('Nothing').className;
     expect(cls).toContain('text-muted-foreground');
     expect(cls).toContain('text-center');
-    expect(cls).toContain('py-3 text-xs');
     expect(cls).toContain('mt-2');
   });
 });

@@ -218,6 +218,9 @@ const dropdownMenuLabelVariants = cva('font-semibold', {
   },
 });
 
+/** Room for the check at the row's end, where Select and Command draw theirs. */
+const CHECKED_ITEM_CLASS = 'pr-8';
+
 function DropdownMenuCheckboxItem({
   className,
   size,
@@ -242,12 +245,12 @@ function DropdownMenuCheckboxItem({
             }
           : undefined
       }
-      className={cn(dropdownMenuItemVariants({ size }), 'pl-7', className)}
+      className={cn(dropdownMenuItemVariants({ size }), CHECKED_ITEM_CLASS, className)}
       {...props}
     >
-      <span className="absolute left-2 flex size-3.5 items-center justify-center">
+      <span className="absolute right-2 flex size-3.5 items-center justify-center">
         <MenuPrimitive.CheckboxItemIndicator>
-          <Check className="size-3.5" />
+          <Check className="icon-xs" />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -268,12 +271,12 @@ function DropdownMenuRadioItem({
   return (
     <MenuPrimitive.RadioItem
       ref={ref}
-      className={cn(dropdownMenuItemVariants({ size }), 'pl-7', className)}
+      className={cn(dropdownMenuItemVariants({ size }), CHECKED_ITEM_CLASS, className)}
       {...props}
     >
-      <span className="absolute left-2 flex size-3.5 items-center justify-center">
+      <span className="absolute right-2 flex size-3.5 items-center justify-center">
         <MenuPrimitive.RadioItemIndicator>
-          <Check className="size-3.5" />
+          <Check className="icon-xs" />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}

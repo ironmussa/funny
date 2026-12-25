@@ -1,6 +1,5 @@
 import {
   Bot,
-  Check,
   Hand,
   MessageSquareWarning,
   Monitor,
@@ -19,8 +18,9 @@ import { FIELD_SIZE } from '@/components/ui/control-size';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -296,25 +296,20 @@ function ViewportMenu({ native }: { native: boolean }) {
       ? Tablet
       : Monitor;
 
-  const item = (preset: BrowserViewportPreset) => {
-    const selected = preset === current;
-    return (
-      <DropdownMenuItem
-        key={preset.name}
-        size="xs"
-        onClick={() => choose(preset)}
-        aria-checked={selected}
-        role="menuitemradio"
-        data-testid={presetTestId(preset)}
-      >
-        <Check className={cn(!selected && 'invisible')} />
-        <span className="flex-1">{preset.name}</span>
-        <span className="text-muted-foreground ml-4 tabular-nums">
-          {preset.width}×{preset.height}
-        </span>
-      </DropdownMenuItem>
-    );
-  };
+  const item = (preset: BrowserViewportPreset) => (
+    <DropdownMenuRadioItem
+      key={preset.name}
+      value={preset}
+      size="xs"
+      closeOnClick
+      data-testid={presetTestId(preset)}
+    >
+      <span className="flex-1">{preset.name}</span>
+      <span className="text-muted-foreground ml-4 tabular-nums">
+        {preset.width}×{preset.height}
+      </span>
+    </DropdownMenuRadioItem>
+  );
 
   return (
     <DropdownMenu {...menu.menuProps}>
@@ -341,30 +336,33 @@ function ViewportMenu({ native }: { native: boolean }) {
         className="max-h-[70vh] overflow-y-auto"
         {...menu.contentProps}
       >
-        {native && (
-          <>
-            <DropdownMenuItem
-              size="xs"
-              onClick={() => choose(null)}
-              aria-checked={fitsPanel}
-              role="menuitemradio"
-              data-testid="browser-panel-viewport-fit-panel"
-            >
-              <Check className={cn(!fitsPanel && 'invisible')} />
-              <span className="flex-1">Fit panel</span>
-              <span className="text-muted-foreground ml-4">Panel size</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuLabel size="xs">Desktop</DropdownMenuLabel>
-        {BROWSER_SESSION_DESKTOP_PRESETS.map(item)}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel size="xs">Phones</DropdownMenuLabel>
-        {BROWSER_SESSION_PHONE_PRESETS.map(item)}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel size="xs">Tablets</DropdownMenuLabel>
-        {BROWSER_SESSION_TABLET_PRESETS.map(item)}
+        <DropdownMenuRadioGroup
+          value={fitsPanel ? null : (current ?? 'custom')}
+          onValueChange={(preset: BrowserViewportPreset | null) => choose(preset)}
+        >
+          {native && (
+            <>
+              <DropdownMenuRadioItem
+                value={null}
+                size="xs"
+                closeOnClick
+                data-testid="browser-panel-viewport-fit-panel"
+              >
+                <span className="flex-1">Fit panel</span>
+                <span className="text-muted-foreground ml-4">Panel size</span>
+              </DropdownMenuRadioItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuLabel size="xs">Desktop</DropdownMenuLabel>
+          {BROWSER_SESSION_DESKTOP_PRESETS.map(item)}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel size="xs">Phones</DropdownMenuLabel>
+          {BROWSER_SESSION_PHONE_PRESETS.map(item)}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel size="xs">Tablets</DropdownMenuLabel>
+          {BROWSER_SESSION_TABLET_PRESETS.map(item)}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -18,6 +18,9 @@ import { buildThread } from '@/data/threads/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
 import type { FactoryQueueRun, FactoryRun, FactorySettings } from '@/lib/api/factory';
 
+// happy-dom has no scrollIntoView; cmdk scrolls the highlighted row into view.
+Element.prototype.scrollIntoView ??= () => {};
+
 const mocks = ((): {
   queue: FactoryQueueRun[];
   lanes: FactoryQueueLane[];

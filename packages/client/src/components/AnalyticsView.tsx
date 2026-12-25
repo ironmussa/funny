@@ -2,25 +2,23 @@ import type { AnalyticsOverview, AnalyticsTimeline } from '@funny/shared/contrac
 import {
   BarChart3,
   Plus,
-  Check,
   Eye,
   LayoutList,
   ClipboardList,
   DollarSign,
   Archive,
-  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ProjectFilterPopover } from '@/components/all-threads/ProjectFilterPopover';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { api } from '@/lib/api';
-import { cn } from '@/lib/utils';
 
 import { MetricCard } from './analytics/MetricCard';
 import { TimeRangeSelector, type TimeRange } from './analytics/TimeRangeSelector';
@@ -45,7 +43,7 @@ export function AnalyticsView() {
   // for one project or for all: with several picked, they are for all.
   const scope = useProjectScope();
   const projectId = scope.projectId ?? '__all__';
-  const setProjectId = (id: string) => scope.setProjectId(id === '__all__' ? null : id);
+  const [projectFilterOpen, setProjectFilterOpen] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>('month');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [timeline, setTimeline] = useState<TimelineData | null>(null);
@@ -107,74 +105,15 @@ export function AnalyticsView() {
 
       {/* Filters */}
       <div className="border-border/50 flex items-center gap-2 border-b px-4 py-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              data-testid="analytics-project-filter"
-              className={cn(
-                'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
-                projectId !== '__all__'
-                  ? 'bg-accent text-accent-foreground border-accent-foreground/20'
-                  : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
-              )}
-            >
-              {projectId !== '__all__' && selectedProject
-                ? selectedProject.name
-                : t('analytics.allProjects')}
-              <ChevronDown className="icon-xs opacity-50" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" padding="none" className="w-auto min-w-[180px]">
-            <ScrollArea className="max-h-[300px]" viewportProps={{ className: 'p-1' }}>
-              <button
-                onClick={() => setProjectId('__all__')}
-                className={cn(
-                  'flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded-sm transition-colors text-left',
-                  'hover:bg-accent hover:text-accent-foreground',
-                  projectId === '__all__' && 'text-accent-foreground',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex h-3.5 w-3.5 items-center justify-center rounded-full border',
-                    projectId === '__all__'
-                      ? 'bg-primary border-primary text-primary-foreground'
-                      : 'border-muted-foreground/30',
-                  )}
-                >
-                  {projectId === '__all__' && <Check className="icon-2xs" />}
-                </span>
-                <span className="flex-1">{t('analytics.allProjects')}</span>
-              </button>
-              {projects.map((p) => {
-                const isActive = projectId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => setProjectId(p.id)}
-                    className={cn(
-                      'flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded-sm transition-colors text-left',
-                      'hover:bg-accent hover:text-accent-foreground',
-                      isActive && 'text-accent-foreground',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'flex h-3.5 w-3.5 items-center justify-center rounded-full border',
-                        isActive
-                          ? 'bg-primary border-primary text-primary-foreground'
-                          : 'border-muted-foreground/30',
-                      )}
-                    >
-                      {isActive && <Check className="icon-2xs" />}
-                    </span>
-                    <span className="flex-1 truncate">{p.name}</span>
-                  </button>
-                );
-              })}
-            </ScrollArea>
-          </PopoverContent>
-        </Popover>
+        <ProjectFilterPopover
+          open={projectFilterOpen}
+          onOpenChange={setProjectFilterOpen}
+          projects={projects}
+          projectFilter={scope.projectId}
+          filteredProjectName={selectedProject?.name}
+          onChange={scope.setProjectId}
+          testId="analytics-project-filter"
+        />
 
         <div className="bg-border h-4 w-px" />
 

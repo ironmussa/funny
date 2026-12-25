@@ -1,12 +1,18 @@
 import type { Project } from '@funny/shared';
 import { SquarePen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ProjectPickerResults } from '@/components/kanban/ProjectPickerResults';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { SearchBar } from '@/components/ui/search-bar';
+import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const COLUMN_BUTTON_CLASS =
@@ -36,8 +42,6 @@ export function AddThreadButton({
 }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
 
   if (projectId) {
     return (
@@ -57,18 +61,8 @@ export function AddThreadButton({
     );
   }
 
-  const filtered = search
-    ? projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
-    : projects;
-
   return (
-    <Popover
-      open={open}
-      onOpenChange={(v) => {
-        setOpen(v);
-        if (!v) setSearch('');
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -84,28 +78,34 @@ export function AddThreadButton({
         <TooltipContent>{t('kanban.addThread')}</TooltipContent>
       </Tooltip>
       <PopoverContent align="start" padding="none" className="w-64">
-        <div className="border-border/50 border-b px-2 py-1.5">
-          <SearchBar
-            inputRef={inputRef}
-            query={search}
-            onQueryChange={setSearch}
+        <Command>
+          <CommandInput
             placeholder={t('kanban.searchProject')}
-            totalMatches={filtered.length}
-            resultLabel={search ? `${filtered.length}/${projects.length}` : ''}
-            autoFocus
-            testIdPrefix="kanban-add-thread-search"
+            data-testid="kanban-add-thread-search-input"
           />
-        </div>
-        <ScrollArea variant="inset-y" className="max-h-56">
-          <ProjectPickerResults
-            projects={filtered}
-            onSelect={(id) => {
-              setOpen(false);
-              setSearch('');
-              onSelect(id);
-            }}
-          />
-        </ScrollArea>
+          <CommandList>
+            <CommandEmpty>{t('commandPalette.noResults')}</CommandEmpty>
+            <CommandGroup>
+              {projects.map((project) => (
+                <CommandItem
+                  key={project.id}
+                  value={`${project.name} ${project.path}`}
+                  onSelect={() => {
+                    setOpen(false);
+                    onSelect(project.id);
+                  }}
+                  data-testid={`kanban-add-thread-project-${project.id}`}
+                >
+                  <span
+                    className="size-2.5 shrink-0 rounded-full bg-[color:var(--project-dot-color)]"
+                    style={{ '--project-dot-color': project.color || colorFromName(project.name) }}
+                  />
+                  <span className="truncate">{project.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
       </PopoverContent>
     </Popover>
   );

@@ -1,18 +1,18 @@
 import { STREAM_QUALITIES, type StreamQuality } from '@funny/shared/stream-quality';
-import { Check, Gauge } from 'lucide-react';
+import { Gauge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button, type ButtonProps } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
-import { cn } from '@/lib/utils';
 import {
   type StreamSource,
   useStreamQuality,
@@ -76,23 +76,26 @@ export function StreamQualityMenu({
       </Tooltip>
       <DropdownMenuContent align="start" size="xs" {...menu.contentProps}>
         <DropdownMenuLabel size="xs">{label}</DropdownMenuLabel>
-        {STREAM_QUALITIES.map((quality) => {
-          const selected = quality === chosen;
-          return (
-            <DropdownMenuItem
+        <DropdownMenuRadioGroup
+          value={chosen}
+          onValueChange={(next) => {
+            const quality = STREAM_QUALITIES.find((q) => q === next);
+            if (quality) setQuality(source, quality);
+          }}
+        >
+          {STREAM_QUALITIES.map((quality) => (
+            <DropdownMenuRadioItem
               key={quality}
+              value={quality}
               size="xs"
-              onClick={() => setQuality(source, quality)}
-              aria-checked={selected}
-              role="menuitemradio"
+              closeOnClick
               data-testid={`${testIdPrefix}-stream-quality-${quality}`}
             >
-              <Check className={cn(!selected && 'invisible')} />
               <span className="flex-1">{names[quality]}</span>
               <span className="text-muted-foreground ml-4">{words[quality]}</span>
-            </DropdownMenuItem>
-          );
-        })}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

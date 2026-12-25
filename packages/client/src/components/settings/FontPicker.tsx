@@ -3,7 +3,7 @@ import {
   installedFontChoice,
   installedFontFamily,
 } from '@funny/client-core/stores/preferences';
-import { Check, ChevronDown, HardDrive } from 'lucide-react';
+import { ChevronDown, HardDrive } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -167,8 +167,6 @@ export function FontPicker({ slot, value, onChange, testId }: FontPickerProps) {
               value={search}
               onValueChange={setSearch}
               placeholder={t('settings.fontSearch', 'Search or type a font name')}
-              textSize="xs"
-              className="h-9"
               data-testid={`${testId}-search`}
             />
             <CommandList className="max-h-[320px]">
@@ -344,7 +342,6 @@ function InstalledFontsStatus({
       <CommandItem
         value="installed:request"
         onSelect={installed.request}
-        textSize="xs"
         data-testid={`${testId}-show-installed`}
       >
         <HardDrive className="icon-xs shrink-0" />
@@ -396,10 +393,9 @@ function FontOption({
   testId: string;
 }) {
   return (
-    <CommandItem value={value} onSelect={onSelect} textSize="xs" data-testid={testId}>
-      <Check className={cn('icon-xs shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
+    <CommandItem value={value} onSelect={onSelect} checked={selected} data-testid={testId}>
       <span
-        className={cn('flex-1 truncate text-sm', PREVIEW_CLASS)}
+        className={cn('flex-1 truncate', PREVIEW_CLASS)}
         style={{ '--font-preview': previewFamily(family) }}
       >
         {label}

@@ -1,5 +1,5 @@
 import { Command as CommandPrimitive } from 'cmdk';
-import { Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import * as React from 'react';
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -77,14 +77,11 @@ function CommandDialog({
 
 function CommandInput({
   className,
-  textSize = 'default',
   variant = 'default',
   ref,
   ...props
 }: Omit<React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>, 'size'> & {
   ref?: React.Ref<React.ComponentRef<typeof CommandPrimitive.Input>>;
-  /** `xs` for pickers inside dense popovers. */
-  textSize?: 'default' | 'xs';
   /** `field`: a framed shadcn Input instead of the borderless palette header. */
   variant?: 'default' | 'field';
 }) {
@@ -94,11 +91,7 @@ function CommandInput({
         <div className="relative">
           <Search className="icon-sm text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />
           <CommandPrimitive.Input ref={ref} asChild {...props}>
-            <Input
-              inset="icon"
-              textSize={textSize === 'xs' ? 'xs' : 'default'}
-              className={className}
-            />
+            <Input inset="icon" className={className} />
           </CommandPrimitive.Input>
         </div>
       </div>
@@ -110,8 +103,7 @@ function CommandInput({
       <CommandPrimitive.Input
         ref={ref}
         className={cn(
-          'flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
-          textSize === 'xs' && 'text-xs',
+          'flex h-9 w-full rounded-md bg-transparent py-2 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
           className,
         )}
         {...props}
@@ -136,18 +128,11 @@ function CommandList({
 }
 const CommandEmpty = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Empty>,
-  React.ComponentPropsWithoutRef<typeof CommandPrimitive.Empty> & {
-    /** `xs` for pickers inside dense popovers. */
-    textSize?: 'default' | 'xs';
-  }
->(({ className, textSize = 'default', ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof CommandPrimitive.Empty>
+>(({ className, ...props }, ref) => (
   <CommandPrimitive.Empty
     ref={ref}
-    className={cn(
-      'text-muted-foreground py-6 text-center text-sm',
-      textSize === 'xs' && 'py-3 text-xs',
-      className,
-    )}
+    className={cn('text-muted-foreground py-6 text-center text-sm', className)}
     {...props}
   />
 ));
@@ -173,24 +158,36 @@ function CommandGroup({
 }
 function CommandItem({
   className,
-  textSize = 'default',
+  checked,
+  children,
   ref,
   ...props
 }: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Item> & {
   ref?: React.Ref<React.ComponentRef<typeof CommandPrimitive.Item>>;
-  /** `xs` for pickers inside dense popovers. */
-  textSize?: 'default' | 'xs';
+  /**
+   * Whether the choice is the picked one: draws the check at the row's end, where
+   * Select and DropdownMenu draw theirs. Omit it in a list of actions.
+   */
+  checked?: boolean;
 }) {
   return (
     <CommandPrimitive.Item
       ref={ref}
+      aria-checked={checked}
       className={cn(
-        'relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',
-        textSize === 'xs' && 'text-xs',
+        'relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {checked !== undefined && (
+        <Check
+          className={cn('icon-xs ml-auto shrink-0', checked ? 'opacity-100' : 'opacity-0')}
+          aria-hidden
+        />
+      )}
+    </CommandPrimitive.Item>
   );
 }
 export {

@@ -87,14 +87,9 @@ function BulkPicker({
         <Command
           filter={(value, search) => (value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0)}
         >
-          <CommandInput
-            placeholder={searchPlaceholder}
-            textSize="xs"
-            className="h-9"
-            data-testid={`${testId}-search`}
-          />
+          <CommandInput placeholder={searchPlaceholder} data-testid={`${testId}-search`} />
           <CommandList>
-            <CommandEmpty textSize="xs">{emptyText}</CommandEmpty>
+            <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (
                 <CommandItem
@@ -104,7 +99,6 @@ function BulkPicker({
                     setOpen(false);
                     onPick(option);
                   }}
-                  textSize="xs"
                   data-testid={`${testId}-option-${option}`}
                 >
                   <span className="flex-1 truncate">{option}</span>

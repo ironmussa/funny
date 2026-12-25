@@ -1,4 +1,4 @@
-import { Check, ChevronDown, GitBranch } from 'lucide-react';
+import { ChevronDown, GitBranch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,7 +13,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { useProjectBranchNames } from '@/data/projects/hooks';
-import { cn } from '@/lib/utils';
 
 /**
  * A toolbar filter that picks one of the project's branches, or every branch,
@@ -83,22 +82,17 @@ export function BranchFilterPicker({
         >
           <CommandInput
             placeholder={t('graph.focusBranchSearch', 'Search branches')}
-            textSize="xs"
-            className="h-9"
             data-testid={`${testId}-search`}
           />
           <CommandList>
-            <CommandEmpty textSize="xs">{t('graph.noBranches', 'No branches found')}</CommandEmpty>
+            <CommandEmpty>{t('graph.noBranches', 'No branches found')}</CommandEmpty>
             <CommandGroup>
               <CommandItem
                 value={all}
                 onSelect={() => pick(null)}
-                textSize="xs"
+                checked={value === null}
                 data-testid={`${testId}-all`}
               >
-                <Check
-                  className={cn('icon-xs shrink-0', value === null ? 'opacity-100' : 'opacity-0')}
-                />
                 <span className="flex-1 truncate">{all}</span>
               </CommandItem>
               {branches.map((branch) => (
@@ -106,15 +100,9 @@ export function BranchFilterPicker({
                   key={branch}
                   value={branch}
                   onSelect={() => pick(branch)}
-                  textSize="xs"
+                  checked={value === branch}
                   data-testid={`${testId}-option-${branch}`}
                 >
-                  <Check
-                    className={cn(
-                      'icon-xs shrink-0',
-                      value === branch ? 'opacity-100' : 'opacity-0',
-                    )}
-                  />
                   <span className="flex-1 truncate font-mono">{branch}</span>
                 </CommandItem>
               ))}

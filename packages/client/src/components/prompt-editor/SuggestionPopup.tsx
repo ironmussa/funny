@@ -1,5 +1,4 @@
 import {
-  FileText,
   FolderGit2,
   FolderOpen,
   Zap,
@@ -17,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Spinner } from '@/components/ui/spinner';
+import { FileExtensionIcon } from '@/lib/file-icons';
 import { middleTruncate } from '@/lib/text-truncate';
 import { cn } from '@/lib/utils';
 
@@ -117,9 +117,9 @@ function SuggestionItemIcon({ type, item }: { type: SuggestionMenuType; item: Su
   }
   if (type === 'file') {
     return item.fileType === 'folder' ? (
-      <FolderOpen className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
+      <FolderOpen className="icon-base text-muted-foreground mt-0.5 shrink-0" />
     ) : (
-      <FileText className="icon-sm text-muted-foreground mt-0.5 shrink-0" />
+      <FileExtensionIcon filePath={item.path ?? item.id} className="icon-base mt-0.5 shrink-0" />
     );
   }
   if (item.type === 'workflow') {

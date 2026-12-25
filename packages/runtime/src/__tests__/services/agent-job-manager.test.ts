@@ -98,6 +98,11 @@ import {
 import { recordJobPid, recordTaskOutputFile } from '../../services/job-files.js';
 import { keepJobSecrets, noteRunSecrets } from '../../services/job-secrets.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
+import {
+  claimRewind,
+  isPreparingTurn,
+  releaseRewind,
+} from '../../services/thread-service/rewind-claims.js';
 
 let dir: string;
 beforeAll(() => {
@@ -309,6 +314,33 @@ describe('job completion during an open turn', () => {
     expect(startAgentMock).toHaveBeenCalledTimes(1);
     expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
     expect(hasPendingWake('thread-1')).toBe(false);
+  });
+
+  test('a command that ends during a rewind wakes the agent after it', async () => {
+    vi.useFakeTimers();
+    runningRows([endedJob('job-rewind')]);
+    let preparing = false;
+    startAgentMock.mockImplementationOnce(() => {
+      preparing = isPreparingTurn('thread-1');
+      return okAsync<void, DomainError>(undefined);
+    });
+    claimRewind('thread-1');
+    try {
+      startAgentJobs();
+      await advanceTimersByTimeAsync(20_000);
+      expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-rewind', {
+        status: 'exited',
+        exitCode: 0,
+      });
+      expect(startAgentMock).not.toHaveBeenCalled();
+    } finally {
+      releaseRewind('thread-1');
+    }
+    await advanceTimersByTimeAsync(5_000);
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    // A rewind asked for while the agent starts is refused.
+    expect(preparing).toBe(true);
+    expect(isPreparingTurn('thread-1')).toBe(false);
   });
 
   test('a process idling after its result is no open turn: the end is recorded and the agent woken', async () => {
@@ -663,6 +695,21 @@ describe('a running job reports to its agent', () => {
       'creating cluster\nrestore pod: BackOff (attempt 3)\nrestore pod: running\n',
     );
     await advanceTimersByTimeAsync(5 * MINUTE);
+    expect(wakes()).toHaveLength(1);
+  });
+
+  test('a report due during a rewind waits for it', async () => {
+    vi.useFakeTimers();
+    fakeJobs.listRunningJobs.mockResolvedValue([runningJob('rewound')]);
+    claimRewind('thread-1');
+    try {
+      startAgentJobs();
+      await advanceTimersByTimeAsync(6 * MINUTE);
+      expect(startAgentMock).not.toHaveBeenCalled();
+    } finally {
+      releaseRewind('thread-1');
+    }
+    await advanceTimersByTimeAsync(10_000);
     expect(wakes()).toHaveLength(1);
   });
 

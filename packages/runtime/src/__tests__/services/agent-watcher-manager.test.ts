@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi, mock } from 'bun:test';
 
 import { advanceTimersByTimeAsync, mocked } from '@funny/test-kit';
+import { okAsync } from 'neverthrow';
 
 // ── Mock the manager's dependencies ──────────────────────────────
 // Shared mock state lives in vi.hoisted so the (hoisted) vi.mock factories
@@ -74,6 +75,7 @@ import {
   startAgentWatchers,
   stopAgentWatchers,
 } from '../../services/agent-watcher-manager.js';
+import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 
 beforeEach(() => {
   stopAgentWatchers();
@@ -259,6 +261,32 @@ describe('watcher scanner lifecycle', () => {
 });
 
 describe('watcher firing', () => {
+  test('a watcher due during a rewind is delivered after it, not lost', async () => {
+    vi.useFakeTimers();
+    const { sendMessage } = await import('../../services/thread-service/messaging.js');
+    mocked(sendMessage).mockClear();
+    mocked(sendMessage).mockReturnValueOnce(okAsync({ ok: true }));
+    startAgentWatchers();
+    const watcher = await createOrReschedule({
+      threadId: 't1',
+      userId: 'user-1',
+      key: 'build',
+      label: 'build',
+      delayMs: 60_000,
+    });
+    claimRewind('t1');
+    try {
+      await advanceTimersByTimeAsync(61_000);
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(rows.get(watcher.id).status).toBe('pending');
+    } finally {
+      releaseRewind('t1');
+    }
+    await flushMicrotasks();
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(rows.get(watcher.id).status).toBe('fired');
+  });
+
   test('a watcher cancelled after the scan read it does not wake the agent', async () => {
     vi.useFakeTimers();
     const { sendMessage } = await import('../../services/thread-service/messaging.js');

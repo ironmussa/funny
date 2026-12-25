@@ -30,6 +30,7 @@ import { isAgentRunning } from './agent-runner-control.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { sendMessage } from './thread-service/messaging.js';
+import { withWakeHeld } from './thread-service/rewind-claims.js';
 import { wsBroker } from './ws-broker.js';
 
 // ── Tunables (see design.md open questions) ──────────────────────
@@ -156,7 +157,7 @@ async function scanOnce(): Promise<void> {
     const now = Date.now();
     const due = await getServices().watchers.listDueWatchers(now);
     for (const w of due) {
-      await fire(w, now).catch((err) => {
+      await withWakeHeld(w.threadId, () => fire(w, now)).catch((err) => {
         log.error('Watcher fire failed', {
           namespace: NS,
           watcherId: w.id,

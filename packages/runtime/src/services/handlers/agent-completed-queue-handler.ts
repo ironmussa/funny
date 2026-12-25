@@ -34,6 +34,7 @@ import {
   startTurnChain,
   threadMessagePrompt,
 } from '../thread-message-chain.js';
+import { withWakeHeld } from '../thread-service/rewind-claims.js';
 import type { EventHandler, HandlerServiceContext } from './types.js';
 
 type Ctx = HandlerServiceContext;
@@ -188,7 +189,7 @@ async function drainQueue(threadId: string, ctx: Ctx): Promise<void> {
   if (draining.has(threadId)) return;
   draining.add(threadId);
   try {
-    await drainQueueOnce(threadId, ctx);
+    await withWakeHeld(threadId, () => drainQueueOnce(threadId, ctx));
   } finally {
     draining.delete(threadId);
   }

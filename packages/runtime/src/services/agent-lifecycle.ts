@@ -53,6 +53,7 @@ import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js
 import { getServices } from './service-registry.js';
 import { runsInSandbox } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
+import { isRewinding } from './thread-service/rewind-claims.js';
 import { transitionStatus } from './thread-status-machine.js';
 import { unenforceableLimits } from './tool-policy.js';
 import { isWorktreeBeingRemoved } from './worktree-reservations.js';
@@ -361,6 +362,11 @@ export class AgentLifecycleManager {
     // about to go, so no agent starts in it.
     if (isWorktreeBeingRemoved(threadId)) {
       throw new Error("The thread's worktree is being removed");
+    }
+    // Its files and messages are being taken back (`rewind-claims`). A wake
+    // waits for the rewind before it gets here; any other start is refused.
+    if (isRewinding(threadId)) {
+      throw new Error('The thread is being rewound');
     }
     this.lastStarts.set(threadId, req);
     log.info('startAgent called', {

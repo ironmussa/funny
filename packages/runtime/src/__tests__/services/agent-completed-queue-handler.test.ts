@@ -25,6 +25,7 @@ import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import { scratchPathFor } from '../../services/thread-context.js';
 import type { AgentCompletedEvent } from '../../services/thread-event-bus.js';
 import { startTurnChain, turnChainDepth } from '../../services/thread-message-chain.js';
+import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 
 // ── Helpers ────────────────────────────────────────────────────
 
@@ -157,6 +158,19 @@ describe('agentCompletedQueueHandler', () => {
 
     expect(ctx.dequeueMessage).not.toHaveBeenCalled();
     expect(ctx.startAgent).not.toHaveBeenCalled();
+  });
+
+  test('a queued message waits for a rewind of its thread', async () => {
+    const ctx = makeCtx({ dequeueMessage: vi.fn(async () => makeQueueEntry()) });
+    claimRewind('t-1');
+    const draining = agentCompletedQueueHandler.action(makeEvent(), ctx);
+    await Bun.sleep(5);
+    const sentDuring = mocked(ctx.startAgent).mock.calls.length;
+    releaseRewind('t-1');
+    await draining;
+
+    expect(sentDuring).toBe(0);
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
   });
 
   test('leaves a scratch queue intact when its ids fail the scratch path check', async () => {

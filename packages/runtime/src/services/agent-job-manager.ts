@@ -47,6 +47,7 @@ import { secretFilesDirFor } from './agent-startup/secret-files.js';
 import { endAgentTaskJob, stopAgentTask } from './agent-task-jobs.js';
 import {
   type CheckInPolicy,
+  type CheckInReason,
   type CheckInRecord,
   type CheckInWatch,
   DEFAULT_CHECK_IN_POLICY,
@@ -64,6 +65,7 @@ import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { resolveThreadCwd } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
+import { withWakeHeld } from './thread-service/rewind-claims.js';
 import { wsBroker } from './ws-broker.js';
 
 /**
@@ -390,6 +392,10 @@ export function hasPendingWake(threadId: string): boolean {
  * start one turn, not one each.
  */
 async function deliverPendingWake(threadId: string): Promise<void> {
+  await withWakeHeld(threadId, () => wakeWithPending(threadId));
+}
+
+async function wakeWithPending(threadId: string): Promise<void> {
   if (waking.has(threadId) || isTurnOpen(threadId)) return;
   const completions = pendingWakes.get(threadId);
   if (!completions) return;
@@ -536,9 +542,28 @@ async function checkIn(job: Job): Promise<void> {
     policy.pattern ? unreported() : '',
   );
   if (!reason) return;
+  await withWakeHeld(job.threadId, () =>
+    sendReport({ job, policy, reports: record.reports + 1, watch, now, size, reason, unreported }),
+  );
+}
+
+/** Report a running job to its agent, unless a turn opened since it was due. */
+async function sendReport(due: {
+  job: Job;
+  policy: CheckInPolicy;
+  /** Reports sent, this one included. */
+  reports: number;
+  watch: CheckInWatch;
+  now: number;
+  /** Bytes of the log this report covers up to. */
+  size: number;
+  reason: CheckInReason;
+  unreported: () => string;
+}): Promise<void> {
+  const { job, policy, reports, watch, now, size, reason, unreported } = due;
+  if (isTurnOpen(job.threadId)) return;
 
   // Recorded before the wake: a wake that fails is not repeated every scan.
-  const reports = record.reports + 1;
   writeCheckInRecord(job, { policy, reports, reportedBytes: size });
   watches.set(job.id, { ...watch, heardAt: now, quietReported: true });
 

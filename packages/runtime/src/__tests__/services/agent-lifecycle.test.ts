@@ -168,6 +168,7 @@ import { AgentMessageHandler } from '../../services/agent-message-handler.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { scratchPathFor } from '../../services/thread-context.js';
+import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 import { cleanupThreadActor } from '../../services/thread-status-machine.js';
 import { reserveForRemoval } from '../../services/worktree-reservations.js';
 import { expectDefined, FakeAgentProcess, stubMethods } from '../helpers/builders-agents.js';
@@ -1124,6 +1125,20 @@ describe('AgentLifecycleManager', () => {
         expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
       } finally {
         release();
+      }
+      expect((await manager.startAgent('thread-1', 'hello', '/tmp/repo')).isOk()).toBe(true);
+    });
+
+    test('no start while the thread is being rewound', async () => {
+      seedProjectThread();
+      const manager = createManager();
+      claimRewind('thread-1');
+      try {
+        const refused = await manager.startAgent('thread-1', 'hello', '/tmp/repo');
+        expect(refused.isErr()).toBe(true);
+        expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      } finally {
+        releaseRewind('thread-1');
       }
       expect((await manager.startAgent('thread-1', 'hello', '/tmp/repo')).isOk()).toBe(true);
     });

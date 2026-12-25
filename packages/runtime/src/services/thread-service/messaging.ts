@@ -19,7 +19,12 @@ import {
 } from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
+import {
+  DEFAULT_MODEL,
+  DEFAULT_PROVIDER,
+  DEFAULT_FOLLOW_UP_MODE,
+  followUpNeverCutsTurn,
+} from '@funny/shared/models';
 import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { ok, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
@@ -679,7 +684,7 @@ function decideFollowUpDelivery(
   // efforts we queue the follow-up instead, letting the turn finish cleanly
   // rather than being cut. (Lighter efforts keep steer/interrupt; the session
   // self-recovers via isThinkingBlockError if a poison still slips through.)
-  const avoidInterrupt = turnInFlight && isHeavyThinking(effectiveProvider, params.effort);
+  const avoidInterrupt = turnInFlight && followUpNeverCutsTurn(effectiveProvider, params.effort);
   if (avoidInterrupt) logQueuedToAvoidInterrupt(params, followUpMode);
 
   // A message from another thread waits while a turn is open or the agent
@@ -733,10 +738,6 @@ function followUpModeFor(project: SendProject | null): string {
 function isTurnInFlight(threadId: string, status: string | null | undefined): boolean {
   const agentRunning = isAgentRunning(threadId);
   return agentRunning && status !== 'waiting' && !TERMINAL_THREAD_STATUSES.has(status ?? '');
-}
-
-function isHeavyThinking(provider: AgentProvider, effort: string | undefined): boolean {
-  return provider === 'claude' && (effort === 'xhigh' || effort === 'max');
 }
 
 function logQueuedToAvoidInterrupt(params: SendMessageParams, followUpMode: string): void {

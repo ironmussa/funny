@@ -1,4 +1,4 @@
-import type { ImageAttachment, ThreadMode } from '@funny/shared';
+import type { ImageAttachment, FollowUpMode, ThreadMode } from '@funny/shared';
 import { memo, useCallback } from 'react';
 
 import { openTool } from '@/components/workbench/workbench-controller';
@@ -16,7 +16,8 @@ interface PromptInputProps {
   onStop?: () => void;
   loading?: boolean;
   running?: boolean;
-  isQueueMode?: boolean;
+  /** What a message sent while the agent runs does (`useFollowUpMode`). */
+  followUpMode?: FollowUpMode;
   placeholder?: string;
   isNewThread?: boolean;
   isScratch?: boolean;
@@ -47,7 +48,7 @@ export const PromptInput = memo(function PromptInput({
   onStop,
   loading = false,
   running = false,
-  isQueueMode = false,
+  followUpMode,
   placeholder,
   isNewThread = false,
   isScratch = false,
@@ -91,7 +92,7 @@ export const PromptInput = memo(function PromptInput({
         loading={loading}
         running={running}
         queuedCount={state.queuedCount}
-        isQueueMode={isQueueMode}
+        followUpMode={followUpMode}
         queuedMessages={state.queuedMessages}
         queueLoading={state.queueLoading}
         onQueueEditSave={state.handleQueueEditSave}

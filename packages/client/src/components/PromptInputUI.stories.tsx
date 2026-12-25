@@ -102,9 +102,18 @@ export const FollowUp: Story = {
 export const Running: Story = {
   args: {
     running: true,
-    isQueueMode: true,
-    placeholder: 'Type to queue a follow-up...',
+    followUpMode: 'queue',
   },
+};
+
+/** Agent is running and a message stops it. */
+export const RunningInterrupt: Story = {
+  args: { running: true, followUpMode: 'interrupt' },
+};
+
+/** Agent is running and a message redirects it. */
+export const RunningSteer: Story = {
+  args: { running: true, followUpMode: 'steer' },
 };
 
 /** Submit button in loading state. */
@@ -138,7 +147,7 @@ export const WorktreeMode: Story = {
 export const WithQueue: Story = {
   args: {
     running: true,
-    isQueueMode: true,
+    followUpMode: 'queue',
     queuedMessages: [
       {
         id: 'q1',

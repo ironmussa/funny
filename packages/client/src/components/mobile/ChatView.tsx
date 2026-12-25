@@ -7,6 +7,7 @@ import { PromptInput } from '@/components/PromptInput';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
 import { useQueuedCount } from '@/data/queue/hooks';
@@ -42,6 +43,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
   const reviewPaneOpen = useUIStore(selectRightPaneOpen);
   const closeRightPanel = useUIStore((s) => s.closeRightPanel);
   const activeThread = useThreadSelector((th) => th);
+  const followUpMode = useFollowUpMode(activeThread);
   const stableMessages = useThreadMessages();
   const promptSelectionRef = useRef<PromptSelection | null>(null);
   const stableThreadEvents = useThreadEvents();
@@ -178,6 +180,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
               onStop={handleStop}
               loading={sending}
               running={isRunning && !isExternal}
+              followUpMode={followUpMode}
               selectionRef={promptSelectionRef}
               placeholder={t('thread.nextPrompt')}
             />

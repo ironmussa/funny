@@ -83,12 +83,6 @@ export function useThreadHandlers(refs: Refs) {
       const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
 
       return whilePending(setSendingSafely, async () => {
-        if (threadIsRunning && followUpMode === 'interrupt') {
-          toast.info(t('thread.interruptingAgent'));
-        }
-        if (threadIsRunning && followUpMode === 'steer') {
-          toast.info(t('thread.steeringAgent'));
-        }
         if (!threadIsRunning) {
           // SAFETY: these come from PromptInput's model, permission and effort selectors,
           // which only offer AgentModel, PermissionMode and EffortLevel values; the
@@ -109,6 +103,10 @@ export function useThreadHandlers(refs: Refs) {
         const payload = buildSendMessagePayload(opts);
         const result = await api.sendMessage(thread.id, prompt, payload, images);
         handleSendResult(result, thread.id, { rollbackOnQueue: !threadIsRunning }, t);
+        // Only once sent: the runner queues some messages whatever the mode.
+        if (!threadIsRunning || result.isErr() || result.value?.queued) return;
+        if (followUpMode === 'interrupt') toast.info(t('thread.interruptingAgent'));
+        if (followUpMode === 'steer') toast.info(t('thread.steeringAgent'));
       });
     },
     [refs, setSendingSafely, t],

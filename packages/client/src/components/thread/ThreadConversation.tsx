@@ -1,4 +1,3 @@
-import { DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
 import { useReducedMotion } from 'motion/react';
 import {
   useCallback,
@@ -17,11 +16,11 @@ import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { MissingWorktreeGate } from '@/components/thread/MissingWorktreeNotice';
+import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCreatedCard';
-import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useFollowOpenCheckout } from '@/hooks/use-follow-open-checkout';
@@ -155,6 +154,7 @@ export function ThreadConversation({
   );
   const uiQueuedCount = useQueuedCount(activeThread?.id);
   const runningJobs = useRunningThreadJobs(activeThread?.id);
+  const followUpMode = useFollowUpMode(activeThread);
   // Every message row takes this as a prop: a new function per render would
   // re-render them all on each streamed event.
   const activeThreadId = activeThread?.id;
@@ -195,9 +195,6 @@ export function ThreadConversation({
   const isRunning = activeThread.status === 'running' || uiQueuedCount > 0 || holdsForJob;
   // Until the server confirms a thread being created, the prompt stays in place but inert.
   const unconfirmed = isUnconfirmedThread(activeThread);
-  const currentProject = readProject(activeThread.projectId);
-  const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
-  const isQueueMode = followUpMode === 'queue' || holdsForJob;
   const gitOps = canDoGitOps(activeThread);
 
   return (
@@ -293,7 +290,7 @@ export function ThreadConversation({
                       onStop={unconfirmed ? undefined : handleStop}
                       loading={sending || unconfirmed}
                       running={isRunning && !isExternal}
-                      isQueueMode={isQueueMode}
+                      followUpMode={followUpMode}
                       setPromptRef={setPromptRef}
                       selectionRef={promptSelectionRef}
                       placeholder={t('thread.nextPrompt')}

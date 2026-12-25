@@ -104,6 +104,7 @@ mock.module('@/components/prompt-editor/PromptEditor', () => {
             }
           }}
           disabled={props.disabled}
+          placeholder={props.placeholder}
         />
       );
     }),
@@ -178,6 +179,27 @@ beforeEach(() => {
     }),
   );
   seedTemplates([]);
+});
+
+describe('PromptInputUI placeholder', () => {
+  test.each([
+    ['queue', 'thread.typeToQueue'],
+    ['interrupt', 'thread.typeToInterrupt'],
+    ['steer', 'thread.typeToSteer'],
+  ] as const)('while the agent runs in %s mode it says what sending does', (followUpMode, key) => {
+    const { editor } = renderUI({ running: true, followUpMode, placeholder: 'next' });
+    expect(editor.placeholder).toBe(key);
+  });
+
+  test('says the message is queued when the effort never lets it cut the turn', () => {
+    const { editor } = renderUI({ running: true, followUpMode: 'interrupt', effort: 'max' });
+    expect(editor.placeholder).toBe('thread.typeToQueue');
+  });
+
+  test('an idle thread keeps its own placeholder', () => {
+    const { editor } = renderUI({ followUpMode: 'interrupt', placeholder: 'next' });
+    expect(editor.placeholder).toBe('next');
+  });
 });
 
 describe('PromptInputUI submit', () => {

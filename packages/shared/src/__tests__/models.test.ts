@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test';
 
 import {
   DEFAULT_FOLLOW_UP_MODE,
+  followUpNeverCutsTurn,
   resolveModelId,
   getDefaultModel,
   getProviderModels,
@@ -18,6 +19,13 @@ import {
 
 test('exports the default follow-up mode used by database schemas', () => {
   expect(DEFAULT_FOLLOW_UP_MODE).toBe('queue');
+});
+
+test('a follow-up never cuts a Claude turn that thinks for long', () => {
+  expect(followUpNeverCutsTurn('claude', 'max')).toBe(true);
+  expect(followUpNeverCutsTurn('claude', 'xhigh')).toBe(true);
+  expect(followUpNeverCutsTurn('claude', 'high')).toBe(false);
+  expect(followUpNeverCutsTurn('codex', 'xhigh')).toBe(false);
 });
 
 // ── resolveModelId ──────────────────────────────────────────────

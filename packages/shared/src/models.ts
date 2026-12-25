@@ -35,6 +35,16 @@ export const DEFAULT_THREAD_MODE: ThreadMode = 'local';
 export const DEFAULT_FOLLOW_UP_MODE: FollowUpMode = 'queue';
 export const DEFAULT_PERMISSION_MODE: PermissionMode = 'autoEdit';
 
+/**
+ * Whether a follow-up waits for the running turn whatever the project's
+ * follow-up mode: cutting a Claude turn that thinks for long can leave a
+ * partial `thinking` block that breaks the session's resume. The runner decides
+ * the delivery with it, and the composer says what will happen.
+ */
+export function followUpNeverCutsTurn(provider: string, effort: string | undefined): boolean {
+  return provider === 'claude' && (effort === 'xhigh' || effort === 'max');
+}
+
 // ── Model registry (single source of truth) ────────────────────
 
 /**

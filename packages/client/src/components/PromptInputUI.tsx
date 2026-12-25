@@ -1,4 +1,11 @@
-import type { ContextBreakdown, ImageAttachment, QueuedMessage, Thread } from '@funny/shared';
+import type {
+  ContextBreakdown,
+  FollowUpMode,
+  ImageAttachment,
+  QueuedMessage,
+  Thread,
+} from '@funny/shared';
+import { DEFAULT_FOLLOW_UP_MODE, followUpNeverCutsTurn } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -54,7 +61,8 @@ export interface PromptInputUIProps {
 
   // ── Queue ──
   queuedCount?: number;
-  isQueueMode?: boolean;
+  /** What a message sent while the agent runs does. */
+  followUpMode?: FollowUpMode;
   queuedMessages?: QueuedMessage[];
   queueLoading?: boolean;
   onQueueEditSave?: (messageId: string, content: string) => void;
@@ -220,7 +228,7 @@ const PROP_DEFAULTS = {
   loading: false,
   running: false,
   queuedCount: 0,
-  isQueueMode: false,
+  followUpMode: DEFAULT_FOLLOW_UP_MODE,
   queuedMessages: EMPTY_QUEUED_MESSAGES,
   queueLoading: false,
   isNewThread: false,
@@ -251,12 +259,25 @@ function withDefaults(props: PromptInputUIProps): ResolvedProps {
   return Object.fromEntries(resolved) as ResolvedProps;
 }
 
+/** What the runner does with the message: some turns are never cut, whatever the mode. */
+function deliveredAs(mode: FollowUpMode, provider: string, effort: string | undefined) {
+  return followUpNeverCutsTurn(provider, effort) ? 'queue' : mode;
+}
+
+/** The composer's text while the agent runs: what sending a message will do. */
+const RUNNING_PLACEHOLDER: Record<FollowUpMode, string> = {
+  queue: 'thread.typeToQueue',
+  interrupt: 'thread.typeToInterrupt',
+  steer: 'thread.typeToSteer',
+};
+
 function resolvePlaceholder(
   t: (key: string) => string,
-  p: Pick<ResolvedProps, 'placeholder' | 'running' | 'isQueueMode'>,
+  p: Pick<ResolvedProps, 'placeholder' | 'running'>,
+  followUpMode: FollowUpMode,
 ): string {
   if (!p.running) return p.placeholder ?? t('thread.describeTaskDefault');
-  return p.isQueueMode ? t('thread.typeToQueue') : t('thread.typeToInterrupt');
+  return t(RUNNING_PLACEHOLDER[followUpMode]);
 }
 
 /** Which optional controls are visible / enabled. */
@@ -301,6 +322,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
 
   // ── Provider/model from unified string ──
   const { provider, model } = useMemo(() => splitUnifiedModel(unifiedModel), [unifiedModel]);
+  const followUpMode = deliveredAs(props.followUpMode, provider, props.effort);
   const isDeepAgent = provider === 'deepagent';
 
   const template = usePromptTemplate({
@@ -457,7 +479,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
         <div ref={editorContainerRef} className="px-3 pt-2">
           <PromptEditor
             ref={editorRef}
-            placeholder={resolvePlaceholder(t, props)}
+            placeholder={resolvePlaceholder(t, props, followUpMode)}
             disabled={loading}
             onSubmit={handleSubmit}
             onCycleMode={selectors.handleCycleMode}
@@ -517,7 +539,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           loading={loading}
           running={running}
           editorEmpty={editorEmpty && images.length === 0 && attachedTextFiles.length === 0}
-          isQueueMode={props.isQueueMode}
+          isQueueMode={followUpMode === 'queue'}
           onStop={props.onStop}
           onSend={handleSubmit}
           contextRing={

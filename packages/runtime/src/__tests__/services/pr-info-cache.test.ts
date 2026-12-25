@@ -15,6 +15,7 @@ import {
   resetPRInfoCacheForTests,
   getCachedPR,
   getLastKnownPR,
+  getListedPR,
   getPRInfoCached,
   invalidatePRInfo,
   prInfoCacheSize,
@@ -129,6 +130,40 @@ describe('pr-info-cache', () => {
       vi.advanceTimersByTime(5 * 60_000);
       expect(getCachedPR('/repo', 'done')).toEqual(merged);
       expect(core.lookupPRForBranch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Regression: the lists asked GitHub about every idle branch each 5 minutes.
+  test('a list asks less and less often about a branch that still has no PR', async () => {
+    vi.useFakeTimers();
+    try {
+      const minutes = (n: number) => vi.advanceTimersByTime(n * 60_000);
+      core.lookupPRForBranch.mockImplementation(() => okAsync(null));
+      const listed = () => getListedPR('/repo', 'idle');
+
+      await getPRInfoCached('/repo', 'idle');
+      minutes(5);
+      expect(listed()).toBeUndefined();
+      await schedulePRLookup({ projectPath: '/repo', branch: 'idle' });
+      minutes(9);
+      expect(listed()).toBeNull();
+      expect(getCachedPR('/repo', 'idle')).toBeUndefined(); // the open thread still asks
+      minutes(1);
+      expect(listed()).toBeUndefined();
+      for (let i = 0; i < 3; i++) {
+        await schedulePRLookup({ projectPath: '/repo', branch: 'idle' });
+        minutes(19);
+        expect(listed()).toBeNull();
+        minutes(1);
+        expect(listed()).toBeUndefined(); // never longer than 20 minutes
+      }
+
+      core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
+      await schedulePRLookup({ projectPath: '/repo', branch: 'idle' });
+      minutes(5);
+      expect(listed()).toBeUndefined(); // an open PR is asked about as before
     } finally {
       vi.useRealTimers();
     }

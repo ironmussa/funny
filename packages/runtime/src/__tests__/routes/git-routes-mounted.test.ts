@@ -166,6 +166,7 @@ mock.module('../../routes/git/helpers.js', () => {
   return {
     ...actual,
     getCachedPR: mocks.getCachedPR,
+    getListedPR: mocks.getCachedPR,
     getLastKnownPR: mocks.getLastKnownPR,
     scheduleBackgroundFetch: vi.fn(),
     schedulePRLookup: mocks.schedulePRLookup,
@@ -1819,6 +1820,26 @@ describe('gitRoutes (mounted)', () => {
       all: true,
       excludeRefs: [],
     });
+  });
+
+  // Regression: answers are kept per path, so each worktree asked GitHub again.
+  test("a thread's graph asks for PRs in the project's checkout, not in its worktree", async () => {
+    mocks.getThread.mockResolvedValue({
+      id: 't1',
+      isScratch: false,
+      userId: 'user-1',
+      projectId: 'p1',
+      worktreePath: '/wt/thread',
+      baseBranch: 'main',
+    });
+    mocks.listBranchRefs.mockReturnValueOnce(okAsync([{ ref: 'refs/heads/feat/x', tip: 'x1' }]));
+
+    await makeApp().request('/api/git/t1/graph-log?hideMerged=true');
+    expect(getCachedPR).toHaveBeenCalledWith('/tmp/repo', 'feat/x');
+    expect(getCachedPR).not.toHaveBeenCalledWith('/wt/thread', expect.anything());
+    expect(schedulePRLookup).toHaveBeenCalledWith(
+      expect.objectContaining({ projectPath: '/tmp/repo', branch: 'feat/x' }),
+    );
   });
 
   test('GET /api/git/:threadId/reflog-events uses thread cwd', async () => {

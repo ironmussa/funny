@@ -34,6 +34,7 @@ export { gitStatusCache };
 export {
   getCachedPR,
   getLastKnownPR,
+  getListedPR,
   schedulePRLookup,
   schedulePRLookups,
 } from '../../services/pr-info-cache.js';

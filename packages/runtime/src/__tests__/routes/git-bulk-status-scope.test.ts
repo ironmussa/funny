@@ -42,6 +42,7 @@ mock.module('../../routes/git/helpers.js', () => {
   return {
     ...actual,
     getCachedPR: vi.fn(() => null),
+    getListedPR: vi.fn(() => null),
     scheduleBackgroundFetch: vi.fn(() => false),
     schedulePRLookup: vi.fn(),
   };

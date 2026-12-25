@@ -42,6 +42,7 @@ import {
   countUnpushedCommits,
   emitPRUpdateForThread,
   getCachedPR,
+  getListedPR,
   notifyStatusChanged,
   scheduleBackgroundFetch,
   schedulePRLookup,
@@ -370,7 +371,7 @@ function cachedPRs(projectPath: string, branches: Iterable<string>) {
   const prByBranch = new Map<string, BranchPRInfo>();
   const branchesNeedingPRLookup: string[] = [];
   for (const branch of branches) {
-    const cachedPR = getCachedPR(projectPath, branch);
+    const cachedPR = getListedPR(projectPath, branch);
     if (cachedPR === undefined) branchesNeedingPRLookup.push(branch);
     else if (cachedPR) prByBranch.set(branch, cachedPR);
   }

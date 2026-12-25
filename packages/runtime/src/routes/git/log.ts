@@ -56,8 +56,8 @@ import {
   withThreadCheckout,
 } from './checkout-route.js';
 import {
-  getCachedPR,
   getLastKnownPR,
+  getListedPR,
   requireGitWorkingTree,
   requireProjectCwd,
   schedulePRLookups,
@@ -287,6 +287,12 @@ function graphPRChangeNotifier(audience: GraphPRAudience): () => void {
   };
 }
 
+/** The checkout and credentials a graph asks for its pull requests with. */
+interface GraphPRSource {
+  path: string;
+  ghEnv: Record<string, string> | undefined;
+}
+
 /**
  * The PR to show for each branch right now. A fresh cache entry is used as is;
  * an expired one is shown while a background lookup revalidates it, and a
@@ -294,27 +300,26 @@ function graphPRChangeNotifier(audience: GraphPRAudience): () => void {
  * what was served, the client is told to reload the graph.
  */
 function servedPRsForBranches(
-  cwd: string,
+  prs: GraphPRSource,
   branches: Set<string>,
-  ghEnv: Record<string, string> | undefined,
   audience: GraphPRAudience,
 ): Map<string, BranchPRInfo | null> {
   const served = new Map<string, BranchPRInfo | null>();
   const stale: string[] = [];
   for (const branch of branches) {
-    const fresh = getCachedPR(cwd, branch);
+    const fresh = getListedPR(prs.path, branch);
     if (fresh !== undefined) {
       served.set(branch, fresh);
       continue;
     }
-    served.set(branch, getLastKnownPR(cwd, branch) ?? null);
+    served.set(branch, getLastKnownPR(prs.path, branch) ?? null);
     stale.push(branch);
   }
   const notify = graphPRChangeNotifier(audience);
   schedulePRLookups({
-    projectPath: cwd,
+    projectPath: prs.path,
     branches: stale,
-    ghEnv,
+    ghEnv: prs.ghEnv,
     onUpdate: (branch, next) => {
       if (!samePR(served.get(branch) ?? null, next)) notify();
     },
@@ -339,10 +344,9 @@ function withPullRequests(
 /** Annotate branch refs with their PR from the PR cache, never waiting on GitHub. */
 async function enrichGraphRefsWithPullRequests(
   c: Context<HonoEnv>,
-  cwd: string,
   entries: GitGraphLogEntry[],
   attrs: TelemetryAttributes,
-  ghEnv: Record<string, string> | undefined,
+  prs: GraphPRSource,
   audience: GraphPRAudience,
 ): Promise<GitGraphLogEntry[]> {
   const branches = graphBranches(entries);
@@ -355,7 +359,7 @@ async function enrichGraphRefsWithPullRequests(
 
   try {
     const prByBranch = new Map<string, GraphRefPullRequest>();
-    for (const [branch, pr] of servedPRsForBranches(cwd, branches, ghEnv, audience)) {
+    for (const [branch, pr] of servedPRsForBranches(prs, branches, audience)) {
       if (pr) prByBranch.set(branch, toGraphRefPullRequest(pr));
     }
     span.end('ok');
@@ -497,7 +501,7 @@ function waitAtMost(promise: Promise<void>, ms: number): Promise<void> {
 async function mergedBranchRefs(
   c: Context<HonoEnv>,
   cwd: string,
-  ghEnv: Record<string, string> | undefined,
+  prs: GraphPRSource,
   audience: GraphPRAudience,
 ): Promise<string[]> {
   const query = parseQuery(c, graphLogFilterSchema);
@@ -509,17 +513,17 @@ async function mergedBranchRefs(
   for (const { ref } of refs.value) {
     const branch = branchOfFullRef(ref);
     if (branch === null || served.has(branch)) continue;
-    served.set(branch, getLastKnownPR(cwd, branch));
-    if (getCachedPR(cwd, branch) === undefined) stale.push(branch);
+    served.set(branch, getLastKnownPR(prs.path, branch));
+    if (getListedPR(prs.path, branch) === undefined) stale.push(branch);
   }
   // Until the answer is sent, a lookup that lands is read back below instead
   // of asking the client to reload.
   let answered = false;
   const notify = graphPRChangeNotifier(audience);
   const lookups = schedulePRLookups({
-    projectPath: cwd,
+    projectPath: prs.path,
     branches: stale,
-    ghEnv,
+    ghEnv: prs.ghEnv,
     onUpdate: (branch, next) => {
       if (answered && isMergedPR(next) !== isMergedPR(served.get(branch))) notify();
     },
@@ -528,7 +532,7 @@ async function mergedBranchRefs(
   // unmerged and then disappear on the reload; wait a little for its answer.
   if (stale.some((branch) => served.get(branch) === undefined)) {
     await waitAtMost(lookups, COLD_PR_WAIT_MS);
-    for (const branch of served.keys()) served.set(branch, getLastKnownPR(cwd, branch));
+    for (const branch of served.keys()) served.set(branch, getLastKnownPR(prs.path, branch));
   }
   answered = true;
   return refsToHide(
@@ -561,12 +565,27 @@ async function answerLog(
   return respondWithLog(c, result, unpushedSet, unpulledSet, limit);
 }
 
+/**
+ * Where the graph of `cwd` asks for its pull requests: in the project's own
+ * checkout, never in a thread's worktree. The answers are kept per path, so
+ * each thread opened asked GitHub about every branch of the repository again.
+ */
+async function graphPRSource(
+  c: Context<HonoEnv>,
+  cwd: string,
+  ghEnv: Record<string, string> | undefined,
+  { projectId, userId }: GraphPRAudience,
+): Promise<GraphPRSource> {
+  const root = await requireProjectCwd(projectId, userId, c.get('organizationId'));
+  return { path: root.isOk() ? root.value : cwd, ghEnv };
+}
+
 /** Which commits the graph walks for this request: its focus, or the branch scope. */
 async function graphWalkOf(
   c: Context<HonoEnv>,
   cwd: string,
   focus: GraphFocus | null,
-  ghEnv: Record<string, string> | undefined,
+  prs: GraphPRSource,
   audience: GraphPRAudience,
 ) {
   // A focus that hides a base ends its line on the commit it starts from.
@@ -575,7 +594,7 @@ async function graphWalkOf(
   const all = c.req.query('all') !== 'false';
   const refsQuery = parseQuery(c, graphRefsQuerySchema);
   const refs = refsQuery.isOk() ? graphRefSelectionOf(refsQuery.value) : undefined;
-  return { all, refs, excludeRefs: await mergedBranchRefs(c, cwd, ghEnv, audience) };
+  return { all, refs, excludeRefs: await mergedBranchRefs(c, cwd, prs, audience) };
 }
 
 /**
@@ -586,12 +605,12 @@ async function answerGraphAuthors(
   c: Context<HonoEnv>,
   cwd: string,
   ids: LogIds,
-  ghEnv: Record<string, string> | undefined,
+  prs: GraphPRSource,
   audience: GraphPRAudience,
 ): Promise<Response> {
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
-  const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
+  const walk = await graphWalkOf(c, cwd, focus.value, prs, audience);
   const result = await traced(c, 'git.graph_authors', ids, () => getGraphAuthors(cwd, walk));
   return resultToResponse(
     c,
@@ -616,7 +635,7 @@ async function answerGraphLog(
   c: Context<HonoEnv>,
   cwd: string,
   ids: LogIds,
-  ghEnv: Record<string, string> | undefined,
+  prs: GraphPRSource,
   audience: GraphPRAudience,
 ): Promise<Response> {
   const { limit, skip } = parseLogPaging(c);
@@ -624,7 +643,7 @@ async function answerGraphLog(
   const followed = skip === 0 ? await followRepository(c, audience) : undefined;
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
-  const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
+  const walk = await graphWalkOf(c, cwd, focus.value, prs, audience);
   const [result, unpushedSet, unpulledSet, remotes] = await Promise.all([
     traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
     fetchUnpushedSpanned(c, cwd, ids),
@@ -637,14 +656,7 @@ async function answerGraphLog(
   const walked = result.value.filter((entry) => !entry.boundary);
   const payload = buildLogPayload(walked, unpushedSet, unpulledSet, limit);
   if (!payload.hasMore) payload.entries.push(...result.value.filter((entry) => entry.boundary));
-  const entries = await enrichGraphRefsWithPullRequests(
-    c,
-    cwd,
-    payload.entries,
-    ids,
-    ghEnv,
-    audience,
-  );
+  const entries = await enrichGraphRefsWithPullRequests(c, payload.entries, ids, prs, audience);
   const focusInfo = focus.value
     ? { tip: focus.value.tip, ref: focus.value.ref, baseRef: focus.value.baseRef }
     : null;
@@ -697,7 +709,13 @@ logRoutes.get('/project/:projectId/graph-log', (c) =>
     const workTreeResult = await requireGitWorkingTree(cwd);
     if (workTreeResult.isErr()) return resultToResponse(c, workTreeResult);
     const ghEnv = githubEnvOf(await resolveIdentity(userId, projectId));
-    return answerGraphLog(c, cwd, { projectId }, ghEnv, { userId, projectId, threadId: '' });
+    return answerGraphLog(
+      c,
+      cwd,
+      { projectId },
+      { path: cwd, ghEnv },
+      { userId, projectId, threadId: '' },
+    );
   }),
 );
 
@@ -707,7 +725,13 @@ logRoutes.get('/project/:projectId/graph-authors', (c) =>
     const workTreeResult = await requireGitWorkingTree(cwd);
     if (workTreeResult.isErr()) return resultToResponse(c, workTreeResult);
     const ghEnv = githubEnvOf(await resolveIdentity(userId, projectId));
-    return answerGraphAuthors(c, cwd, { projectId }, ghEnv, { userId, projectId, threadId: '' });
+    return answerGraphAuthors(
+      c,
+      cwd,
+      { projectId },
+      { path: cwd, ghEnv },
+      { userId, projectId, threadId: '' },
+    );
   }),
 );
 
@@ -726,7 +750,8 @@ logRoutes.get('/:threadId/graph-log', (c) =>
   withReadableThread(c, async ({ threadId, userId, cwd }, thread) => {
     const ghEnv = githubEnvOf(await resolveThreadIdentity(userId, threadId));
     const audience = { userId, projectId: thread.projectId, threadId };
-    return answerGraphLog(c, cwd, { threadId }, ghEnv, audience);
+    const prs = await graphPRSource(c, cwd, ghEnv, audience);
+    return answerGraphLog(c, cwd, { threadId }, prs, audience);
   }),
 );
 
@@ -736,7 +761,8 @@ logRoutes.get('/:threadId/graph-authors', (c) =>
   withReadableThread(c, async ({ threadId, userId, cwd }, thread) => {
     const ghEnv = githubEnvOf(await resolveThreadIdentity(userId, threadId));
     const audience = { userId, projectId: thread.projectId, threadId };
-    return answerGraphAuthors(c, cwd, { threadId }, ghEnv, audience);
+    const prs = await graphPRSource(c, cwd, ghEnv, audience);
+    return answerGraphAuthors(c, cwd, { threadId }, prs, audience);
   }),
 );
 

@@ -24,6 +24,10 @@ const PR_INFO_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 // How long an expired answer may still be shown while a fresh lookup runs, so a
 // PR badge does not blink out when its entry expires.
 const PR_INFO_STALE_MAX_MS = 30 * 60_000;
+// A list (the threads of a project, the branches of a graph) shows many
+// branches nobody works on. Each time such a branch still has no PR, a list
+// waits twice as long before it asks again, up to this.
+const LISTED_NO_PR_MAX_MS = 20 * 60_000;
 // Default branches are merge targets, never PR head branches; looking them up
 // wastes hundreds of `gh pr list --head master` calls per day.
 const DEFAULT_BRANCHES = new Set(['main', 'master']);
@@ -51,7 +55,14 @@ const PR_FAILURE_BACKOFF_MS = 30_000;
 // PRs of a large repository takes 2-5 s.
 const BULK_LOOKUP_MIN_BRANCHES = 61;
 
-const prInfoCache = new Map<string, { data: BranchPRInfo | null; ts: number }>();
+interface CachedPR {
+  data: BranchPRInfo | null;
+  ts: number;
+  /** How many lookups in a row said "no PR" before this one. */
+  noPRRepeats: number;
+}
+
+const prInfoCache = new Map<string, CachedPR>();
 const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
 // Lookups detached by invalidatePRInfo: one that started before an
 // invalidation must not write its (possibly stale) answer back afterwards.
@@ -162,9 +173,30 @@ function prCacheKey(projectPath: string, branch: string): string {
 
 /** Read cached PR info. Returns `undefined` on miss, `null` for known-no-PR, otherwise the cached value. */
 export function getCachedPR(projectPath: string, branch: string): BranchPRInfo | null | undefined {
+  return answerWithin(projectPath, branch, (cached) => freshFor(cached.data));
+}
+
+/**
+ * {@link getCachedPR} for a list of branches: a repeated "no PR" stays fresh
+ * longer. The thread or branch the user works on asks with `getCachedPR`, and
+ * its answer is shared with the lists.
+ */
+export function getListedPR(projectPath: string, branch: string): BranchPRInfo | null | undefined {
+  return answerWithin(projectPath, branch, (cached) =>
+    cached.data
+      ? freshFor(cached.data)
+      : Math.min(PR_INFO_CACHE_TTL_MS * 2 ** cached.noPRRepeats, LISTED_NO_PR_MAX_MS),
+  );
+}
+
+function answerWithin(
+  projectPath: string,
+  branch: string,
+  freshMs: (cached: CachedPR) => number,
+): BranchPRInfo | null | undefined {
   if (isDefaultBranch(branch)) return null;
   const cached = cachedEntry(projectPath, branch);
-  if (!cached || Date.now() - cached.ts >= freshFor(cached.data)) return undefined;
+  if (!cached || Date.now() - cached.ts >= freshMs(cached)) return undefined;
   return cached.data;
 }
 
@@ -178,7 +210,7 @@ function isMerged(data: BranchPRInfo | null): boolean {
 }
 
 /** Whether an answer is too old to be shown at all (a merged one never is). */
-function tooOldToShow(entry: { data: BranchPRInfo | null; ts: number }, now: number): boolean {
+function tooOldToShow(entry: CachedPR, now: number): boolean {
   return !isMerged(entry.data) && now - entry.ts >= PR_INFO_STALE_MAX_MS;
 }
 
@@ -217,7 +249,13 @@ function cachedEntry(projectPath: string, branch: string) {
 /** Cache an answer, dropping answers too old to be shown at all. */
 function storePR(key: string, data: BranchPRInfo | null): void {
   dropExpired();
-  prInfoCache.set(key, { data, ts: Date.now() });
+  setAnswer(key, data);
+}
+
+function setAnswer(key: string, data: BranchPRInfo | null): void {
+  const previous = prInfoCache.get(key);
+  const noPRRepeats = !data && previous && !previous.data ? previous.noPRRepeats + 1 : 0;
+  prInfoCache.set(key, { data, ts: Date.now(), noPRRepeats });
 }
 
 function dropExpired(): void {
@@ -373,14 +411,13 @@ export function schedulePRLookups(opts: {
     (listing) => {
       if (invalidations !== startedAt) return;
       dropExpired();
-      const now = Date.now();
       for (const branch of misses) {
         const pr = listing.prFor(branch);
         // Past the listing's limit a branch may still have an older PR: leave it unknown.
         if (!pr && !listing.complete) continue;
         const key = prCacheKey(projectPath, branch);
         failedAt.delete(key);
-        prInfoCache.set(key, { data: pr, ts: now });
+        setAnswer(key, pr);
         onUpdate?.(branch, pr);
       }
     },

@@ -31,6 +31,8 @@ const region = (over: Partial<Extract<Annotation, { kind: 'region' }>> = {}): An
 const draw = (over: Partial<Extract<Annotation, { kind: 'draw' }>> = {}): Annotation => ({
   id: 'd1',
   kind: 'draw',
+  strokes: [],
+  aspect: 16 / 9,
   color: '#ef4444',
   dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
   note: '',
@@ -63,7 +65,16 @@ describe('annotationsToMarkdown', () => {
     ]);
     expect(md).toContain('## Annotation 1 — draw (blue)');
     expect(md).toContain('circled the bad icon');
-    expect(md).toContain('(see attached image)');
+    expect(md).toContain('(see attached image 1:');
+  });
+
+  it('each drawing names its own attached image', () => {
+    const md = annotationsToMarkdown('http://x.test', [
+      draw({ note: 'first', dataUrl: PNG_DATA_URL }),
+      pin({ note: 'between' }),
+      draw({ note: 'second', dataUrl: PNG_DATA_URL }),
+    ]);
+    expect(md).toMatch(/first\n\n\(see attached image 1:[\s\S]*second\n\n\(see attached image 2:/);
   });
 
   it('mixed annotations are numbered 1..N in order', () => {
@@ -96,7 +107,7 @@ describe('annotationsToMarkdown', () => {
     const md = annotationsToMarkdown('http://x.test', [
       draw({ dataUrl: '', color: '#22c55e', note: 'no strokes yet' }),
     ]);
-    expect(md).not.toContain('(see attached image)');
+    expect(md).not.toContain('(see attached image');
     expect(md).toContain('## Annotation 1 — draw (green)');
   });
 

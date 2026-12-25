@@ -39,6 +39,8 @@ function summarize(a: Annotation): string {
 export function annotationsToMarkdown(url: string, annotations: Annotation[]): string {
   const displayUrl = truncate(url, MD_URL_MAX);
   const lines: string[] = [`# Annotated URL: ${displayUrl}`];
+  // Images are attached in the drawings' order (`extractImageAttachments`).
+  let image = 0;
 
   annotations.forEach((a, i) => {
     lines.push('', `## Annotation ${i + 1} — ${summarize(a)}`);
@@ -66,7 +68,8 @@ export function annotationsToMarkdown(url: string, annotations: Annotation[]): s
     }
 
     if (a.kind === 'draw' && a.dataUrl.length > 0) {
-      lines.push('', '(see attached image)');
+      image += 1;
+      lines.push('', `(see attached image ${image}: the page with this drawing on it)`);
     }
   });
 

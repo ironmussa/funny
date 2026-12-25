@@ -51,6 +51,23 @@ export interface AnnotationRegionDom {
   elements: AnnotationDomInfo[];
 }
 
+/** A point as fractions of the overlay (0 to 1). */
+export interface DrawPoint {
+  x: number;
+  y: number;
+}
+
+export interface DrawStroke {
+  color: string;
+  points: DrawPoint[];
+}
+
+/** The page a drawing was made on, and the part of the overlay it filled (fractions). */
+export interface DrawPage {
+  src: string;
+  box: { x: number; y: number; w: number; h: number };
+}
+
 export type Annotation =
   | { id: string; kind: 'pin'; x: number; y: number; note: string; dom?: AnnotationDomInfo }
   | {
@@ -63,7 +80,19 @@ export type Annotation =
       note: string;
       dom?: AnnotationRegionDom;
     }
-  | { id: string; kind: 'draw'; dataUrl: string; color: string; note: string };
+  | {
+      id: string;
+      kind: 'draw';
+      strokes: DrawStroke[];
+      /** Width / height of the overlay it was drawn on. */
+      aspect: number;
+      page?: DrawPage;
+      /** The picture sent to the agent; empty until Send renders it. */
+      dataUrl: string;
+      /** The first stroke's color. */
+      color: string;
+      note: string;
+    };
 
 /**
  * Distributive Omit — `Omit<Annotation, 'id'>` collapses the union to its
@@ -114,7 +143,6 @@ interface BrowserPanelState {
   tool: Tool;
   drawColor: string;
   annotations: Annotation[];
-  drawCanvasRef: HTMLCanvasElement | null;
   /**
    * Whether annotation overlays (pin markers, region rectangles, draw canvas)
    * are visible. Data is preserved when off — only the visual layer hides.
@@ -190,8 +218,8 @@ interface BrowserPanelState {
   /** Attach (or replace) DOM region metadata on a region annotation. */
   updateRegionDom: (id: string, dom: AnnotationRegionDom | null) => void;
   removeAnnotation: (id: string) => void;
-  setDrawCanvasRef: (canvas: HTMLCanvasElement | null) => void;
-  clearDraw: () => void;
+  addDrawStroke: (id: string, stroke: DrawStroke) => void;
+  updateDrawPage: (id: string, page: DrawPage) => void;
   clearAllAnnotations: () => void;
   toggleOverlaysVisibility: () => void;
   setBrowserPanelWidth: (w: number) => void;
@@ -367,7 +395,6 @@ type FreshFields = Pick<
   | 'tool'
   | 'drawColor'
   | 'annotations'
-  | 'drawCanvasRef'
   | 'overlaysVisible'
   | 'sessionId'
   | 'sessionThreadId'
@@ -395,7 +422,6 @@ const FRESH: FreshFields = {
   tool: 'browse',
   drawColor: DRAW_COLORS[0],
   annotations: [],
-  drawCanvasRef: null,
   overlaysVisible: true,
   sessionId: null,
   sessionThreadId: null,
@@ -635,25 +661,21 @@ function panelActions(set: SetPanelState, get: GetPanelState) {
         annotations: state.annotations.filter((a) => a.id !== id),
       })),
 
-    setDrawCanvasRef: (canvas) => set({ drawCanvasRef: canvas }),
-
-    clearDraw: () => {
-      const canvas = get().drawCanvasRef;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        ctx?.clearRect(0, 0, canvas.width, canvas.height);
-      }
+    addDrawStroke: (id, stroke) =>
       set((state) => ({
-        annotations: state.annotations.filter((a) => a.kind !== 'draw'),
-      }));
-    },
+        annotations: state.annotations.map((a) =>
+          a.id === id && a.kind === 'draw' ? { ...a, strokes: [...a.strokes, stroke] } : a,
+        ),
+      })),
+
+    updateDrawPage: (id, page) =>
+      set((state) => ({
+        annotations: state.annotations.map((a) =>
+          a.id === id && a.kind === 'draw' ? { ...a, page } : a,
+        ),
+      })),
 
     clearAllAnnotations: () => {
-      const canvas = get().drawCanvasRef;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        ctx?.clearRect(0, 0, canvas.width, canvas.height);
-      }
       log.info('clear all annotations');
       set({ annotations: [] });
     },

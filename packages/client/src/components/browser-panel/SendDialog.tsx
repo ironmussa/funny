@@ -29,9 +29,10 @@ import {
   extractImageAttachments,
 } from '@/lib/browser-panel-markdown';
 import { createClientLogger } from '@/lib/client-logger';
+import { renderDrawing } from '@/lib/draw-annotation-image';
 import { metric, startSpan } from '@/lib/telemetry';
 import { whilePending } from '@/lib/while-pending';
-import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useBrowserPanelStore, type Annotation } from '@/stores/browser-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 
 const log = createClientLogger('browser-panel');
@@ -45,6 +46,20 @@ const MODEL_OPTIONS = [
   { value: 'opus', label: 'Opus' },
   { value: 'haiku', label: 'Haiku' },
 ] as const;
+
+/** Images one message takes (the runner's limit on a new thread). */
+const MAX_DRAWINGS = 10;
+
+/** A drawing with the picture it is sent as; one that fails to render goes with its note alone. */
+async function withPicture(annotation: Annotation): Promise<Annotation> {
+  if (annotation.kind !== 'draw') return annotation;
+  try {
+    return { ...annotation, dataUrl: await renderDrawing(annotation) };
+  } catch (err) {
+    log.warn('drawing render failed', { error: err instanceof Error ? err.message : String(err) });
+    return annotation;
+  }
+}
 
 export function BrowserPanelFooter() {
   const loadedUrl = useBrowserPanelStore((s) => s.loadedUrl);
@@ -103,27 +118,19 @@ function SendDialog({
     const url = useBrowserPanelStore.getState().loadedUrl;
     if (!url || sending || noProject) return;
 
-    // Snapshot the current annotations and lazily serialize the draw canvas
-    // into the draw annotation (if any) so the image attachment is fresh.
-    const canvas = useBrowserPanelStore.getState().drawCanvasRef;
-    let annotations = useBrowserPanelStore.getState().annotations;
-    if (canvas) {
-      try {
-        const dataUrl = canvas.toDataURL('image/png');
-        annotations = annotations.map((a) => (a.kind === 'draw' ? { ...a, dataUrl } : a));
-      } catch (err) {
-        log.warn('canvas toDataURL failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+    const { annotations: marks } = useBrowserPanelStore.getState();
+    if (marks.filter((a) => a.kind === 'draw').length > MAX_DRAWINGS) {
+      toast.error(`A thread takes up to ${MAX_DRAWINGS} drawings. Remove some and send again.`);
+      return;
     }
 
-    const prompt = annotationsToMarkdown(url, annotations);
-    const title = annotationsToTitle(url);
-    const images = extractImageAttachments(annotations);
-    const annotationCount = annotations.length;
-
     return whilePending(setSending, async () => {
+      const annotations = await Promise.all(marks.map(withPicture));
+      const prompt = annotationsToMarkdown(url, annotations);
+      const title = annotationsToTitle(url);
+      const images = extractImageAttachments(annotations);
+      const annotationCount = annotations.length;
+
       const span = startSpan('browser_panel.create_thread', {
         attributes: { annotation_count: annotationCount },
       });

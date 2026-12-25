@@ -262,7 +262,14 @@ describe('browser panel thread sessions', () => {
     await store().attachThreadSession('t1');
     store().setSessionStatus('ready');
     store().setSessionController('thread:t1', 'user');
-    store().addAnnotation({ kind: 'draw', dataUrl: 'draft', color: '#ff0000', note: 'Keep this' });
+    store().addAnnotation({
+      kind: 'draw',
+      strokes: [],
+      aspect: 1,
+      dataUrl: 'draft',
+      color: '#ff0000',
+      note: 'Keep this',
+    });
     store().setTool('draw');
     store().toggleInspectActive();
     const drafts = store().annotations;

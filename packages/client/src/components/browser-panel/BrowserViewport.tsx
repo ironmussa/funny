@@ -160,6 +160,7 @@ function ActiveBrowserViewport() {
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const inputHandlers = useBrowserInputHandlers(
     canvasRef,
     viewport,
@@ -184,7 +185,7 @@ function ActiveBrowserViewport() {
           '--browser-viewport-ratio': viewport.width / viewport.height,
         }}
       >
-        <div className="absolute inset-0">
+        <div ref={pageRef} className="absolute inset-0">
           <BrowserViewportSurface canvasRef={canvasRef} nativeTarget={nativeTarget} />
         </div>
 
@@ -211,6 +212,7 @@ function ActiveBrowserViewport() {
           <BrowserAnnotations
             overlayRef={overlayRef}
             canvasRef={canvasRef}
+            pageRef={pageRef}
             showAnnotations={showAnnotations}
             tool={tool}
             zoom={zoom}
@@ -253,12 +255,14 @@ function DisconnectedBrowser() {
 function BrowserAnnotations({
   overlayRef,
   canvasRef,
+  pageRef,
   showAnnotations,
   tool,
   zoom,
 }: {
   overlayRef: React.RefObject<HTMLDivElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  pageRef: React.RefObject<HTMLDivElement | null>;
   showAnnotations: boolean;
   tool: string;
   zoom: number;
@@ -282,7 +286,7 @@ function BrowserAnnotations({
         isActive={showAnnotations && tool === 'region'}
         zoom={zoom}
       />
-      <DrawTool overlayRef={overlayRef} isActive={showAnnotations && tool === 'draw'} />
+      <DrawTool pageRef={pageRef} isActive={showAnnotations && tool === 'draw'} />
       {showAnnotations && <TestIdOverlay />}
       {showAnnotations && <InspectOverlay overlayRef={overlayRef} canvasRef={canvasRef} />}
     </div>

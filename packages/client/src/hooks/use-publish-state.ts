@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
 import { fetchProjectStatus } from '@/data/git-status/actions';
+import { invalidateProjectRemoteUrl } from '@/data/projects/remote';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { gitApi } from '@/lib/api/git';
 
@@ -74,6 +75,7 @@ export function usePublishState({
       setPublishDialogOpen(false);
       if (remoteCheckProjectId) {
         fetchProjectStatus(remoteCheckProjectId, true);
+        void invalidateProjectRemoteUrl(remoteCheckProjectId);
       }
       toast.success('Repository ready');
     },

@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useState } from 'reac
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { useCommitAvatars } from '@/data/commit-avatars/hooks';
+import { useProjectRemoteUrl } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
@@ -59,24 +60,7 @@ export function useRebaseEvents({
 
 /** The GitHub browse base URL of the project's remote, so commit hashes can deep-link. */
 export function useGithubBrowseBaseUrl(projectId: string | null | undefined): string | null {
-  const [githubBrowseBaseUrl, setGithubBrowseBaseUrl] = useState<string | null>(null);
-  // Losing the project drops the URL at once; a project switch keeps the old
-  // one until the new remote answers.
-  const [prevProjectId, setPrevProjectId] = useState(projectId);
-  if (prevProjectId !== projectId) {
-    setPrevProjectId(projectId);
-    if (!projectId) setGithubBrowseBaseUrl(null);
-  }
-  useEffect(() => {
-    if (!projectId) return;
-    const controller = new AbortController();
-    api.projectGetRemoteUrl(projectId, controller.signal).then((r) => {
-      if (controller.signal.aborted || !r.isOk()) return;
-      setGithubBrowseBaseUrl(resolveGithubBrowseBaseUrl(r.value.remoteUrl));
-    });
-    return () => controller.abort();
-  }, [projectId]);
-  return githubBrowseBaseUrl;
+  return resolveGithubBrowseBaseUrl(useProjectRemoteUrl(projectId));
 }
 
 /**

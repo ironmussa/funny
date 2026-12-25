@@ -107,17 +107,25 @@ export function useProjectWorktreeBranches(
   return projectId && data ? data : NO_WORKTREE_BRANCHES;
 }
 
+/** The project's origin remote; `undefined` while it loads, `null` without one. */
+export function useProjectRemoteUrl(
+  projectId: string | null | undefined,
+): string | null | undefined {
+  const { data } = useDataQuery({
+    ...projectRemoteUrlQuery(projectId ?? ''),
+    enabled: !!projectId,
+  });
+  return projectId ? data : undefined;
+}
+
 /**
  * The project's repository on GitHub (`https://github.com/owner/repo`), from
  * its origin remote; `undefined` while it loads, without a remote, or for a
  * remote that is not on GitHub.
  */
 export function useProjectGitHubRepoUrl(projectId: string | null | undefined): string | undefined {
-  const { data } = useDataQuery({
-    ...projectRemoteUrlQuery(projectId ?? ''),
-    enabled: !!projectId,
-  });
-  const browseUrl = data ? remoteUrlToBrowseUrl(data) : null;
+  const remoteUrl = useProjectRemoteUrl(projectId);
+  const browseUrl = remoteUrl ? remoteUrlToBrowseUrl(remoteUrl) : null;
   return browseUrl && /^https:\/\/(www\.)?github\.com\//i.test(browseUrl) ? browseUrl : undefined;
 }
 

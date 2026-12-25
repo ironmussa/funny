@@ -13,6 +13,8 @@ import { useTranslation } from 'react-i18next';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 
+import { EventCard, EventCardHeader } from './EventCard';
+
 export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
   event,
 }: {
@@ -24,11 +26,8 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
   if (!data) return null;
 
   return (
-    <div
-      className="border-border bg-secondary space-y-1 rounded-lg border px-3 py-2 text-xs"
-      data-testid={`sandbox-recovered-card-${event.id}`}
-    >
-      <div className="flex items-center gap-2">
+    <EventCard className="space-y-1" data-testid={`sandbox-recovered-card-${event.id}`}>
+      <EventCardHeader>
         {data.found ? (
           <History className="text-muted-foreground icon-sm shrink-0" />
         ) : (
@@ -44,7 +43,7 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
             {timeAgo(event.createdAt, t, now)}
           </span>
         )}
-      </div>
+      </EventCardHeader>
       <p className="text-muted-foreground">
         {data.found
           ? t('thread.sandboxRecovered.from', {
@@ -57,6 +56,6 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
               'The previous sandbox was lost and GitHub has no copy of its work. This one starts from the repository.',
             )}
       </p>
-    </div>
+    </EventCard>
   );
 });

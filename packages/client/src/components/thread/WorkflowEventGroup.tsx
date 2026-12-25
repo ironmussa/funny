@@ -22,6 +22,7 @@ import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useCommitProgressStore } from '@/stores/commit-progress-store';
 
+import { EVENT_CARD_TOGGLE, EventCard } from './EventCard';
 import { WorkflowEventCard } from './WorkflowEventCard';
 
 /** Labels for workflow actions */
@@ -212,28 +213,20 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
   const badgeCount = innerEvents.length + uncoveredSteps.length;
 
   return (
-    <div
-      data-testid="workflow-event-group"
-      className="border-border max-w-full overflow-hidden rounded-lg border text-sm"
-    >
+    <EventCard data-testid="workflow-event-group" padding="none">
       {/* Header row — clickable to expand/collapse */}
       <button
         type="button"
         data-testid="workflow-event-group-toggle"
         onClick={() => setExpanded(!expanded)}
-        className={cn(
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm hover:bg-accent/30',
-          expanded && 'bg-accent/20',
-        )}
+        className={cn(EVENT_CARD_TOGGLE, expanded && 'bg-accent/20')}
       >
         {status.running ? (
           <Spinner size="sm" tone="muted" />
         ) : (
           <StatusIcon className="icon-sm text-muted-foreground shrink-0" />
         )}
-        <span className="text-muted-foreground shrink-0 font-medium">
-          {status.action || 'Workflow'}
-        </span>
+        <span className="text-foreground shrink-0 font-medium">{status.action || 'Workflow'}</span>
         <span
           className={cn(
             'font-medium',
@@ -293,6 +286,6 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
           )}
         </div>
       )}
-    </div>
+    </EventCard>
   );
 });

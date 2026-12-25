@@ -18,6 +18,8 @@ import { useThreadById } from '@/lib/thread-selectors';
 import { isFactoryThread } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 
+import { EventCard, EventCardHeader } from './EventCard';
+
 export function FactoryRunProofCard({ threadId }: { threadId?: string }) {
   const thread = useThreadById(threadId);
   if (!threadId || !thread?.projectId || !isFactoryThread(thread)) return null;
@@ -64,14 +66,12 @@ export function RegressionProofDetails({
   }[proof.verdict];
 
   return (
-    <div
-      className={cn(
-        'space-y-2 rounded-lg border px-3 py-2 text-xs',
-        proof.verdict === 'fail' ? 'border-destructive/40 bg-destructive/5' : 'bg-card',
-      )}
+    <EventCard
+      tone={proof.verdict === 'fail' ? 'error' : 'default'}
+      className="space-y-2"
       data-testid="factory-run-proof-card"
     >
-      <div className="flex items-center gap-2">
+      <EventCardHeader>
         <style.Icon className={cn('icon-sm shrink-0', style.tone)} />
         <span className="font-medium">{t('factory.proof.title', 'Regression proof')}</span>
         <Badge size="xs" variant={style.badge} data-testid="factory-run-proof-verdict">
@@ -82,7 +82,7 @@ export function RegressionProofDetails({
             {proof.headSha.slice(0, 7)}
           </span>
         </WithTooltip>
-      </div>
+      </EventCardHeader>
 
       {proof.verdict === 'pass' && (
         <p className="text-muted-foreground" data-testid="factory-run-proof-summary">
@@ -104,7 +104,7 @@ export function RegressionProofDetails({
       <ProofFiles files={proof.files ?? []} />
       <ProofEvidence proof={proof} />
       {laterRun && <LaterRunNote run={laterRun} />}
-    </div>
+    </EventCard>
   );
 }
 

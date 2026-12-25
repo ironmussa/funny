@@ -26,6 +26,8 @@ import { isGitTimelineEventType, type GitTimelineEventType } from '@/lib/git-tim
 import { parseThreadEventData } from '@/lib/thread-event-data';
 import { timeAgo } from '@/lib/thread-utils';
 
+import { EVENT_CARD_TOGGLE, EventCard } from './EventCard';
+
 const eventConfig: Record<GitTimelineEventType, { icon: typeof GitCommit; label: string }> = {
   'git:commit': { icon: GitCommit, label: 'Committed' },
   'git:push': { icon: Upload, label: 'Pushed' },
@@ -57,15 +59,15 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
   const output = isString(metadata.output) ? metadata.output.trim() : '';
 
   return (
-    <div className="border-border max-w-full overflow-hidden rounded-lg border text-sm">
+    <EventCard padding="none">
       <button
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="hover:bg-accent/30 flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm"
+        className={EVENT_CARD_TOGGLE}
       >
         <KindIcon className="icon-sm text-muted-foreground shrink-0" />
-        <span className="text-muted-foreground shrink-0 font-medium">{config.label}</span>
+        <span className="text-foreground shrink-0 font-medium">{config.label}</span>
         <ToolCardChevron expanded={expanded} />
         {metadata.message && (
           <span className="text-muted-foreground min-w-0 truncate font-mono">
@@ -103,6 +105,6 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
           </pre>
         </div>
       )}
-    </div>
+    </EventCard>
   );
 });

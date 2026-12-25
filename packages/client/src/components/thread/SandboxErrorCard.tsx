@@ -17,6 +17,8 @@ import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
 
+import { EventCard, EventCardHeader } from './EventCard';
+
 interface SandboxErrorData {
   kind?: string;
   phase?: 'setup' | 'start' | 'wake' | 'github' | 'backup';
@@ -84,11 +86,8 @@ export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { even
   const data = parseData(event.data);
 
   return (
-    <div
-      className="border-border bg-secondary space-y-1 rounded-lg border px-3 py-2 text-xs"
-      data-testid={`sandbox-error-card-${event.id}`}
-    >
-      <div className="flex items-center gap-2">
+    <EventCard className="space-y-1" data-testid={`sandbox-error-card-${event.id}`}>
+      <EventCardHeader>
         <X className="text-status-error icon-sm shrink-0" />
         <span className="text-foreground font-medium">
           {TITLES[data.phase ?? 'setup'] ?? TITLES.setup}
@@ -98,12 +97,12 @@ export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { even
             {timeAgo(event.createdAt, t, now)}
           </span>
         )}
-      </div>
+      </EventCardHeader>
       {data.message && <p className="text-foreground whitespace-pre-wrap">{data.message}</p>}
       {data.hint && <p className="text-muted-foreground whitespace-pre-wrap">{data.hint}</p>}
       {data.phase === 'github' && CONNECTABLE.has(data.kind ?? '') && (
         <ConnectForThread threadId={event.threadId} />
       )}
-    </div>
+    </EventCard>
   );
 });

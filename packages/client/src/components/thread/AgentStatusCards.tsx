@@ -5,6 +5,7 @@ import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { CopyThreadButton } from './CopyThreadButton';
+import { EVENT_CARD_FRAME, EventCard } from './EventCard';
 import { formatDuration } from './format-duration';
 
 /** Live runs report their duration; reloaded threads derive it from the turn bounds. */
@@ -85,20 +86,17 @@ const RESULT_LABEL_AT = {
 const RESULT_STYLE = {
   completed: {
     Icon: Check,
-    card: '',
     icon: 'text-muted-foreground',
     text: 'text-muted-foreground',
   },
   stopped: {
     Icon: Hand,
-    card: 'border-border bg-secondary',
     icon: 'text-status-interrupted',
     text: 'text-foreground',
   },
   // An error reads red on its icon, matching the failed thread's dot in the sidebar.
   failed: {
     Icon: AlertTriangle,
-    card: 'border-border bg-secondary',
     icon: 'text-status-error',
     text: 'text-foreground',
   },
@@ -142,12 +140,12 @@ export function AgentResultCard({
       className={cn(
         'text-xs flex flex-col gap-2',
         // A finished run is plain text; failed and stopped runs keep the card to stand out.
-        isSuccess ? 'px-1 py-1' : cn('rounded-lg border px-3 py-1.5', style.card),
+        isSuccess ? 'px-1 py-1' : EVENT_CARD_FRAME,
         revealOnHover &&
           'opacity-0 transition-opacity duration-150 focus-within:opacity-100 data-[hovered]:opacity-100 [@media(hover:none)]:opacity-100',
       )}
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={cn('flex flex-wrap items-center gap-3', !isSuccess && 'min-h-7')}>
         <Icon
           className={cn(
             'icon-base shrink-0',
@@ -203,7 +201,7 @@ export function AgentInterruptedCard({
   const { t } = useTranslation();
 
   return (
-    <div className="border-border bg-secondary flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs">
+    <EventCard className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <AlertTriangle className="icon-base text-status-interrupted shrink-0" />
       <div className="min-w-48 flex-1">
         <span className="text-foreground font-medium">{t('thread.taskInterrupted')}</span>
@@ -221,7 +219,7 @@ export function AgentInterruptedCard({
           </button>
         )}
       </div>
-    </div>
+    </EventCard>
   );
 }
 
@@ -232,7 +230,7 @@ export function AgentStoppedCard({
   const { t } = useTranslation();
 
   return (
-    <div className="border-border bg-secondary flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs">
+    <EventCard className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Hand className="icon-base text-status-interrupted shrink-0" />
       <div className="min-w-48 flex-1">
         <span className="text-foreground font-medium">{t('thread.taskStopped')}</span>
@@ -250,6 +248,6 @@ export function AgentStoppedCard({
           </button>
         )}
       </div>
-    </div>
+    </EventCard>
   );
 }

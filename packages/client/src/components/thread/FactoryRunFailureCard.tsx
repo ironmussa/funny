@@ -25,6 +25,8 @@ import {
 import { useThreadById } from '@/lib/thread-selectors';
 import { isFactoryThread } from '@/lib/thread-variant';
 
+import { EventCard, EventCardHeader } from './EventCard';
+
 export function FactoryRunFailureCard({
   threadId,
   agentRunning,
@@ -116,27 +118,21 @@ export function FactoryRunFailure({
   const notPushed = isFactoryRunNotPushed(run);
   if (isFactoryRunNoChange(run) || isFactoryRunUnsavedWork(run) || notPushed) {
     return (
-      <div
-        className="bg-card space-y-2 rounded-lg border px-3 py-2 text-xs"
-        data-testid="factory-run-no-change-card"
-      >
-        <div className="flex items-center gap-2">
+      <EventCard className="space-y-2" data-testid="factory-run-no-change-card">
+        <EventCardHeader>
           <MessageSquareText className="text-muted-foreground icon-sm shrink-0" />
           <span className="font-medium">{noChangeTitle(t, run)}</span>
           <span className="text-muted-foreground ml-auto">{factoryRunBanner(t, run)}</span>
-        </div>
+        </EventCardHeader>
         <p className="text-foreground">{noChangeBody(t, run)}</p>
         {controls}
-      </div>
+      </EventCard>
     );
   }
 
   return (
-    <div
-      className="border-destructive/40 bg-destructive/5 space-y-2 rounded-lg border px-3 py-2 text-xs"
-      data-testid="factory-run-failure-card"
-    >
-      <div className="flex items-center gap-2">
+    <EventCard tone="error" className="space-y-2" data-testid="factory-run-failure-card">
+      <EventCardHeader>
         <X className="text-destructive icon-sm shrink-0" />
         <span className="text-destructive font-medium">
           {heldReason ??
@@ -147,7 +143,7 @@ export function FactoryRunFailure({
               : t('factory.failure.title', 'The factory pipeline stopped on an error'))}
         </span>
         <span className="text-muted-foreground ml-auto">{factoryRunBanner(t, run)}</span>
-      </div>
+      </EventCardHeader>
       {detail && (
         <p
           className="text-foreground break-words whitespace-pre-wrap"
@@ -157,6 +153,6 @@ export function FactoryRunFailure({
         </p>
       )}
       {controls}
-    </div>
+    </EventCard>
   );
 }

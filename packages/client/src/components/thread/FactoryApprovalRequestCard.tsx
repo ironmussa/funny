@@ -28,16 +28,10 @@ import { useFactoryApprovalRequests, useFactoryRuns } from '@/data/factory/hooks
 import type { FactoryRun } from '@/lib/api/factory';
 import { isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
 import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
+
+import { EventCard, EventCardHeader } from './EventCard';
 
 type Outcome = 'pending' | 'approved' | 'declined' | 'expired';
-
-const FRAME: Record<Outcome, string> = {
-  pending: 'border-status-warning/40 bg-status-warning/5',
-  approved: 'bg-card',
-  declined: 'bg-card',
-  expired: 'bg-card',
-};
 
 function OutcomeIcon({ outcome }: { outcome: Outcome }) {
   if (outcome === 'pending') {
@@ -137,12 +131,13 @@ function CardFrame({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      className={cn('space-y-2 rounded-lg border px-3 py-2.5 text-xs', FRAME[outcome])}
+    <EventCard
+      tone={outcome === 'pending' ? 'warning' : 'default'}
+      className="space-y-2"
       data-testid={`factory-approval-card-${id}`}
       data-outcome={outcome}
     >
-      <div className="flex items-center gap-2">
+      <EventCardHeader>
         <OutcomeIcon outcome={outcome} />
         <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
         {outcome === 'pending' && title && (
@@ -150,9 +145,9 @@ function CardFrame({
             {t('factory.approvalRequest.highRisk', 'High risk')}
           </LabelBadge>
         )}
-      </div>
+      </EventCardHeader>
       {children}
-    </div>
+    </EventCard>
   );
 }
 

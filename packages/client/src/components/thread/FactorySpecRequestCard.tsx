@@ -20,7 +20,8 @@ import { approveFactorySpec, declineFactoryApprovalRequest } from '@/data/factor
 import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
+
+import { EventCard, EventCardHeader } from './EventCard';
 
 type Outcome = 'pending' | 'approved' | 'declined' | 'expired';
 
@@ -92,18 +93,16 @@ export function FactorySpecRequestCard({
       .orTee((error) => toastError(error, 'factory'));
 
   return (
-    <div
-      className={cn(
-        'space-y-2 rounded-lg border px-3 py-2.5 text-xs',
-        outcome === 'pending' ? 'border-status-warning/40 bg-status-warning/5' : 'bg-card',
-      )}
+    <EventCard
+      tone={outcome === 'pending' ? 'warning' : 'default'}
+      className="space-y-2"
       data-testid={`factory-spec-request-card-${request.id}`}
       data-outcome={outcome}
     >
-      <div className="flex items-center gap-2">
+      <EventCardHeader>
         <OutcomeIcon outcome={outcome} />
         <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
-      </div>
+      </EventCardHeader>
       {outcome === 'pending' && draft && (
         <>
           <SpecBody spec={draft} />
@@ -158,7 +157,7 @@ export function FactorySpecRequestCard({
         </p>
       )}
       {outcome === 'approved' && <RunNow request={request} run={run} />}
-    </div>
+    </EventCard>
   );
 }
 

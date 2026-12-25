@@ -1,8 +1,10 @@
 import type { ThreadWithMessages } from '@funny/shared';
+import { AlertTriangle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
+import { EventCard, EventCardHeader } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { useThreadViewById } from '@/stores/thread-context';
@@ -43,12 +45,18 @@ function RecoveryPrompt({ provider, projectId }: { provider: string; projectId: 
   const [open, setOpen] = useState(true);
   return (
     <>
-      <div className="border-border space-y-2 rounded-lg border p-3 text-sm" role="status">
-        <p>{t('thread.providerAuthExpired')}</p>
-        <Button variant="outline" onClick={() => setOpen(true)}>
+      <EventCard
+        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
+        role="status"
+      >
+        <EventCardHeader className="min-w-48 flex-1">
+          <AlertTriangle className="icon-sm text-status-warning shrink-0" />
+          <p className="text-foreground font-medium">{t('thread.providerAuthExpired')}</p>
+        </EventCardHeader>
+        <Button variant="outline" size="xs" onClick={() => setOpen(true)}>
           {t('thread.reconnectProvider')}
         </Button>
-      </div>
+      </EventCard>
       {open && (
         <ProviderSetupDialog
           provider={provider}

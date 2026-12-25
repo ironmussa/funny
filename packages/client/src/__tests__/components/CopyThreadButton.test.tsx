@@ -170,7 +170,7 @@ describe('completed thread actions', () => {
       <AgentResultCard status="failed" cost={0} duration={0} error="Boom" />,
     );
     const failedCard = screen.getByTestId('agent-result-card');
-    expect(failedCard).toHaveClass('border-border', 'bg-secondary');
+    expect(failedCard).toHaveClass('rounded-lg', 'border-border', 'bg-muted/30');
     expect(failedCard.querySelector('svg')).toHaveClass('text-status-error');
     expect(screen.getByText('thread.taskFailed')).toHaveClass('text-foreground');
     expect(screen.getByText('Boom')).toHaveClass('text-foreground/80');
@@ -178,7 +178,7 @@ describe('completed thread actions', () => {
 
     render(<AgentResultCard status="stopped" cost={0} duration={0} error="Halted" />);
     const stoppedCard = screen.getByTestId('agent-result-card');
-    expect(stoppedCard).toHaveClass('border-border', 'bg-secondary');
+    expect(stoppedCard).toHaveClass('rounded-lg', 'border-border', 'bg-muted/30');
     expect(stoppedCard.querySelector('svg')).toHaveClass('text-status-interrupted');
     expect(screen.getByText('thread.taskStopped')).toHaveClass('text-foreground');
     expect(screen.getByText('Halted')).toHaveClass('text-foreground/80');

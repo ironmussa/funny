@@ -3,8 +3,8 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { EventCard } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useThreadRecap, type ThreadRecapView } from '@/data/thread-recap/hooks';
 import { buildPath } from '@/lib/url';
@@ -49,7 +49,7 @@ function ThreadRecapCardView({ view, openKey }: { view: ThreadRecapView; openKey
           <Skeleton className="h-3 w-2/3" />
         </div>
       ) : (
-        <p className="text-sm whitespace-pre-wrap" data-testid="thread-recap-text">
+        <p className="text-foreground whitespace-pre-wrap" data-testid="thread-recap-text">
           {view.recap}
         </p>
       )}
@@ -70,13 +70,11 @@ function RecapShell({
   return (
     <div className="px-3 pt-2 pb-2 sm:px-4">
       <div className="mx-auto w-full max-w-3xl min-w-0">
-        <Card flat data-testid={testId}>
-          <div className="flex items-start gap-3 px-3 py-2.5">
+        <EventCard data-testid={testId}>
+          <div className="flex items-start gap-2">
             <Sparkles className="icon-sm text-muted-foreground mt-0.5 shrink-0" aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="text-muted-foreground mb-1 text-xs font-medium">
-                {t('thread.recap.title')}
-              </p>
+              <p className="text-foreground mb-1 font-medium">{t('thread.recap.title')}</p>
               {children}
             </div>
             <Button
@@ -90,7 +88,7 @@ function RecapShell({
               <X className="icon-xs" />
             </Button>
           </div>
-        </Card>
+        </EventCard>
       </div>
     </div>
   );
@@ -112,7 +110,7 @@ function UtilityModelHint({ recapKey, openKey }: { recapKey: string; openKey: st
   if (hintOpenKey !== null && hintOpenKey !== openKey) return null;
   return (
     <RecapShell onDismiss={() => dismissRecap(recapKey)} testId="thread-recap-hint">
-      <p className="text-muted-foreground text-sm">{t('thread.recap.unavailableHint')}</p>
+      <p className="text-muted-foreground">{t('thread.recap.unavailableHint')}</p>
       <Button
         variant="link"
         size="inline"

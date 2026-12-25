@@ -19,6 +19,8 @@ import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { CODE_FONT_SIZE_PX, CODE_LINE_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 
+import { EventCard } from './EventCard';
+
 export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   const { t } = useTranslation();
   const [input, setInput] = useState('');
@@ -36,7 +38,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   };
 
   return (
-    <div className="border-border bg-secondary space-y-2.5 rounded-lg border p-3">
+    <EventCard padding="roomy" className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <Clock className="icon-sm text-status-warning shrink-0" />
         {t('thread.waitingForResponse')}
@@ -94,7 +96,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
           {t('thread.send')}
         </button>
       </div>
-    </div>
+    </EventCard>
   );
 }
 
@@ -107,10 +109,7 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
   const { t } = useTranslation();
 
   return (
-    <div
-      data-testid="provider-error-card"
-      className="border-border bg-secondary space-y-2.5 rounded-lg border p-3"
-    >
+    <EventCard data-testid="provider-error-card" padding="roomy" className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-error shrink-0" />
         {t('thread.providerErrorWaiting', 'The provider returned an error. Retry when ready.')}
@@ -126,7 +125,7 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
           {t('common.retry')}
         </button>
       </div>
-    </div>
+    </EventCard>
   );
 }
 
@@ -140,10 +139,7 @@ export function CodexSdkApprovalUnavailableCard() {
   const { t } = useTranslation();
 
   return (
-    <div
-      data-testid="codex-sdk-approval-unavailable"
-      className="border-border bg-secondary space-y-2 rounded-lg border p-3"
-    >
+    <EventCard data-testid="codex-sdk-approval-unavailable" padding="roomy" className="space-y-2">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-warning shrink-0" />
         {t(
@@ -157,7 +153,7 @@ export function CodexSdkApprovalUnavailableCard() {
           'Start a new run with a suitable permission mode.',
         )}
       </p>
-    </div>
+    </EventCard>
   );
 }
 
@@ -169,10 +165,7 @@ export function PermissionContinuationLostCard() {
   const { t } = useTranslation();
 
   return (
-    <div
-      data-testid="permission-continuation-lost"
-      className="border-border bg-secondary space-y-2 rounded-lg border p-3"
-    >
+    <EventCard data-testid="permission-continuation-lost" padding="roomy" className="space-y-2">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-warning shrink-0" />
         {t('thread.permissionContinuationLostTitle', 'The approval request could not be resumed.')}
@@ -183,7 +176,7 @@ export function PermissionContinuationLostCard() {
           'The runner disconnected while this approval was pending. Start a new run to continue.',
         )}
       </p>
-    </div>
+    </EventCard>
   );
 }
 
@@ -269,7 +262,7 @@ export function PermissionApprovalCard({
   };
 
   return (
-    <div className="border-border bg-secondary space-y-2.5 rounded-lg border p-3">
+    <EventCard padding="roomy" className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <ShieldQuestion className="icon-sm text-status-warning shrink-0" />
         {t('thread.permissionRequired')}
@@ -356,6 +349,6 @@ export function PermissionApprovalCard({
           </button>
         )}
       </div>
-    </div>
+    </EventCard>
   );
 }

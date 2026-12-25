@@ -16,6 +16,7 @@ import { isMediaFile } from '@/lib/media-preview';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import { useCurrentProjectPath } from '../tool-cards/utils';
+import { EventCard, EventCardHeader } from './EventCard';
 
 /** Rows shown at first, and added by each "Show more" click. */
 const CHANGED_FILES_PAGE_SIZE = 20;
@@ -167,12 +168,9 @@ export function ChangedFilesSummary({
   const hiddenCount = effectiveFiles.length - visibleFiles.length;
 
   return (
-    <div
-      data-testid="changed-files-summary"
-      className="border-border bg-muted/30 flex flex-col gap-1.5 rounded-lg border px-3 py-2 text-xs"
-    >
+    <EventCard data-testid="changed-files-summary" className="flex flex-col gap-1.5">
       {/* Header: "N files changed +A -D" + Undo */}
-      <div className="flex items-center gap-2">
+      <EventCardHeader>
         <button
           type="button"
           aria-expanded={expanded}
@@ -200,7 +198,7 @@ export function ChangedFilesSummary({
           <Spinner icon={RotateCcw} size="xs" spinning={reverting} />
           {t('thread.changedFilesUndo', 'Undo')}
         </Button>
-      </div>
+      </EventCardHeader>
 
       {/* Per-file rows — click a name to open the thread's diff popup */}
       {expanded && (
@@ -263,6 +261,6 @@ export function ChangedFilesSummary({
         diffCache={diffCache}
         onRequestFullDiff={requestFullDiff}
       />
-    </div>
+    </EventCard>
   );
 }

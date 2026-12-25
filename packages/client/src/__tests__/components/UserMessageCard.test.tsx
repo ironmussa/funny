@@ -97,7 +97,8 @@ describe('UserMessageCard', () => {
 
     const message = screen.getByTestId('msg-1');
     expect(message).toBeInTheDocument();
-    expect(message).toHaveClass('bg-foreground', 'rounded-lg', 'shadow-md');
+    expect(message).toHaveClass('bg-foreground', 'rounded-lg');
+    expect(message).not.toHaveClass('shadow-md');
     expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
   });
 

@@ -491,9 +491,9 @@ export function UserMessageCard({
         data-testid={props['data-testid']}
         className={cn(
           'relative text-sm',
-          'w-full rounded-lg py-2 px-3 bg-foreground text-background',
+          // `user-message-surface`: a theme may give the card its own colors.
+          'user-message-surface w-full rounded-lg py-2 px-3 bg-foreground text-background',
           onClick && 'cursor-pointer',
-          'shadow-md',
         )}
         {...interactiveCardProps}
       >

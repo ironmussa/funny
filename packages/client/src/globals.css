@@ -204,9 +204,9 @@
   --color-chip: var(--chip, color-mix(in oklab, hsl(var(--secondary)), hsl(var(--foreground)) 9%));
 
   --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-failed: hsl(var(--failed));
   --color-failed-foreground: hsl(var(--failed-foreground));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
 
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
@@ -344,8 +344,8 @@
 
 /* A collapsible tool card's outline. Always 1px so opening a card does not
    shift its content; a theme hides the collapsed outline by color
-   (--tool-card-border-color, Minimal) and an open card always shows it. The
-   name avoids `border-`, so the forced border color above does not apply. */
+   (--tool-card-border-color, Minimal and Monochrome) and an open card always
+   shows it. The name avoids `border-`, so the forced border color above does not apply. */
 @utility tool-card-frame {
   border-width: 1px;
   border-style: solid;
@@ -403,7 +403,8 @@
 
 @utility focus-ring-within {
   &:has(:is(input, textarea, [contenteditable='true']):focus-visible) {
-    outline: var(--focus-ring-width) solid hsl(var(--ring));
+    /* A theme may soften a field's ring without touching the buttons in it. */
+    outline: var(--focus-ring-width) solid hsl(var(--field-ring, var(--ring)));
     outline-offset: var(--focus-ring-offset);
   }
 }
@@ -661,9 +662,6 @@ mark.md-search-match[data-active='true'] {
     --card: 0 0% 100%;
     --card-foreground: 240 10% 3.9%;
     --popover: 0 0% 100%;
-    /* The "Failed" chip: one red for every theme, so no theme sets it. */
-    --failed: 0 72% 45%;
-    --failed-foreground: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
     --primary: 240 5.9% 10%;
     --primary-foreground: 0 0% 98%;
@@ -675,6 +673,9 @@ mark.md-search-match[data-active='true'] {
     --accent-foreground: 240 5.9% 10%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
+    /* The "Failed" chip: one red for every theme, so no theme sets it. */
+    --failed: 0 72% 45%;
+    --failed-foreground: 0 0% 100%;
     --border: 240 5.9% 90%;
     --input: 240 6% 93%;
     --ring: 240 5.9% 10%;
@@ -1043,7 +1044,7 @@ mark.md-search-match[data-active='true'] {
 
   /* ── Monochrome (Black & White) ───────────────────────────── */
   .theme-monochrome {
-    --chip: color-mix(in oklab, hsl(var(--secondary)), hsl(var(--background)) 30%);
+    --chip: hsl(0 0% 88%);
     --background: 0 0% 100%;
     --foreground: 0 0% 0%;
     --card: 0 0% 100%;
@@ -1052,10 +1053,10 @@ mark.md-search-match[data-active='true'] {
     --popover-foreground: 0 0% 0%;
     --primary: 0 0% 0%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 94%;
+    --secondary: 0 0% 90%;
     --secondary-foreground: 0 0% 0%;
-    --muted: 0 0% 94%;
-    --muted-foreground: 0 0% 40%;
+    --muted: 0 0% 90%;
+    --muted-foreground: 0 0% 32%;
     --accent: 0 0% 94%;
     --accent-foreground: 0 0% 0%;
     --destructive: 0 0% 0%;
@@ -1081,8 +1082,11 @@ mark.md-search-match[data-active='true'] {
     --status-neutral: 0 0% 60%;
     --status-violet: 0 0% 40%;
 
-    --diff-added: 142 40% 45%;
-    --diff-removed: 0 45% 55%;
+    --diff-added: 142 70% 25%;
+    --diff-removed: 0 65% 42%;
+
+    /* A closed tool card has no border; an open one shows it. */
+    --tool-card-border-color: transparent;
 
     /* Terminal ANSI — Monochrome Light (colorful terminal for readability) */
     --terminal-black: #000000;
@@ -1102,6 +1106,28 @@ mark.md-search-match[data-active='true'] {
     --terminal-bright-cyan: #0598bc;
     --terminal-bright-white: #a5a5a5;
     --terminal-selection: #cccccc;
+  }
+
+  /* The git state icons' default tones (400) are for dark surfaces. */
+  .theme-monochrome,
+  .theme-sunrise {
+    --git-icon-unpushed: hsl(217 80% 42%);
+    --git-icon-pushed: hsl(142 72% 26%);
+    --git-icon-merged: hsl(263 60% 45%);
+  }
+
+  /* The user's message is a light gray card. The card inverts the theme (its
+     surface is the foreground), so what it holds follows these two. */
+  .theme-monochrome .user-message-surface {
+    --foreground: 0 0% 94%;
+    --background: 0 0% 0%;
+  }
+
+  /* The prompt box is white; its border sets it apart. While the prompt has
+     focus the border is a mid gray, not the theme's black ring. */
+  .theme-monochrome [data-prompt-box] {
+    --input: 0 0% 100%;
+    --field-ring: 0 0% 65%;
   }
 
   /* ── Monochrome Dark (Black & White) ─────────────────────── */
@@ -1902,30 +1928,69 @@ mark.md-search-match[data-active='true'] {
   }
 }
 
+/* Code on a light surface. The global highlight.js theme (GitHub Dark) is for
+   dark ones: the light themes, and Minimal's tooltips, which are light, take
+   GitHub's light colors. */
+@layer base {
+  :is(.theme-sunrise, .theme-monochrome) .hljs {
+    color: hsl(var(--foreground));
+  }
+}
+
 @layer utilities {
-  /* Code inside a tooltip. The global highlight.js theme is for dark surfaces;
-     these themes have a light tooltip, so its tokens take GitHub's light colors. */
-  :is(.theme-minimal, .theme-sunrise, .theme-monochrome) .tooltip-code {
-    :is(.hljs-keyword, .hljs-type, .hljs-template-variable) {
-      color: #cf222e;
+  :is(.theme-sunrise, .theme-monochrome, .theme-minimal .tooltip-code) {
+    :is(
+      .hljs-doctag,
+      .hljs-keyword,
+      .hljs-type,
+      .hljs-template-tag,
+      .hljs-template-variable,
+      .hljs-variable.language_
+    ) {
+      color: #a40e26;
     }
     .hljs-title {
       color: #6639ba;
     }
-    :is(.hljs-attr, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable) {
+    :is(
+      .hljs-attr,
+      .hljs-attribute,
+      .hljs-literal,
+      .hljs-meta,
+      .hljs-number,
+      .hljs-operator,
+      .hljs-variable:not(.language_),
+      .hljs-selector-attr,
+      .hljs-selector-class,
+      .hljs-selector-id
+    ) {
       color: #0550ae;
     }
     :is(.hljs-string, .hljs-regexp) {
       color: #116329;
     }
-    :is(.hljs-built_in, .hljs-symbol) {
+    :is(.hljs-built_in, .hljs-symbol, .hljs-bullet) {
       color: #953800;
     }
-    .hljs-comment {
+    :is(.hljs-comment, .hljs-code, .hljs-formula) {
       color: #57606a;
     }
-    .hljs-subst {
+    :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+      color: #116329;
+    }
+    .hljs-section {
+      color: #0550ae;
+    }
+    :is(.hljs-subst, .hljs-emphasis, .hljs-strong) {
       color: inherit;
+    }
+    .hljs-addition {
+      color: #116329;
+      background-color: #dafbe1;
+    }
+    .hljs-deletion {
+      color: #82071e;
+      background-color: #ffebe9;
     }
   }
 }
@@ -2263,6 +2328,7 @@ mark.md-search-match[data-active='true'] {
 }
 
 .dockview-theme-funny .dv-tabs-and-actions-container .dv-tabs-container > .dv-tab {
+  box-sizing: border-box;
   height: 28px;
   padding: 0 3px 0 7px;
   border: 1px solid hsl(var(--border));
@@ -2328,7 +2394,6 @@ mark.md-search-match[data-active='true'] {
 
 /* Left border on the right sidebar (workbench) so it stays visually separated
    from the center even when its panel background matches the center. */
-  box-sizing: border-box;
 .dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
   box-sizing: border-box;
   border-left: 1px solid hsl(var(--border));

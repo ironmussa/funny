@@ -1,13 +1,13 @@
 import type { Job, Watcher } from '@funny/shared';
-import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import type { EntityStore } from '../entities';
 import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { jobLastLineQuery } from './job-log';
 import { getJobsData, getWatchersData } from './store';
+import { threadIndex } from './thread-index';
 
 /**
  * React reads of jobs and watchers, keyed by id (the shape the activity panel
@@ -33,12 +33,9 @@ function useById<T extends { id: string }>(data: EntityStore<T>): Record<string,
 function useByIdForThread<T extends { id: string; threadId: string }>(
   data: EntityStore<T>,
   threadId: string,
-): Record<string, T> {
-  const { data: rows } = useLiveQuery({
-    queryKey: liveQueryKey('background:useByIdForThread', data.collection, threadId),
-    query: (q) => q.from({ row: data.collection }).where(({ row }) => eq(row.threadId, threadId)),
-  });
-  return useMemo(() => toById(rows, data), [rows, data]);
+): Readonly<Record<string, T>> {
+  const index = threadIndex(data);
+  return useSyncExternalStore(index.subscribe, () => index.get(threadId));
 }
 
 export function useJobsById(): Record<string, Job> {

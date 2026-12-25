@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Defines the window's frame (a global sidebar with the project, the views and the user), which views are single pages and which are workspaces of docks, which tool docks each workspace accepts and where they go, how a thread opens from a board, and what the tool rail shows in each kind of view.
+Defines the window's frame (an app toolbar with the views and the user), which views are single pages and which are workspaces of docks, which tool docks each workspace accepts and where they go, how a thread opens from a board, and what the tool rail shows in each kind of view.
 
 ## Requirements
 
 ### Requirement: Every view is single or composed
 
-Each view SHALL be exactly one of two kinds. A **single view** fills the window beside the global sidebar with its own content and shows no tool and no workbench. A **composed view** shows a navigator on the left, a main dock in the center and a workbench of the tools it accepts. The single views SHALL be: workflows, analytics, the all-threads list, an external Claude session, and the add-project, clone, login, invitation and setup screens. The composed views SHALL be: threads, grid, inbox, kanban and factory. Settings and Preferences SHALL NOT be views: they open in a dialog over the current view, which does not change.
+Each view SHALL be exactly one of two kinds. A **single view** fills the window under the app toolbar with its own content and shows no tool and no workbench. A **composed view** shows a navigator on the left, a main dock in the center and a workbench of the tools it accepts. The single views SHALL be: workflows, analytics, the all-threads list, an external Claude session, and the add-project, clone, login, invitation and setup screens. The composed views SHALL be: threads, grid, inbox, kanban and factory. Settings and Preferences SHALL NOT be views: they open in a dialog over the current view, which does not change.
 
 #### Scenario: Analytics is a single view
 
@@ -18,7 +18,7 @@ Each view SHALL be exactly one of two kinds. A **single view** fills the window 
 #### Scenario: Settings is a single view
 
 - **WHEN** the user opens settings from a thread
-- **THEN** settings fills the space next to the global sidebar, and no tool, no workbench and no workbench toggle is shown
+- **THEN** settings fills the space under the app toolbar, and no tool, no workbench and no workbench toggle is shown
 
 ### Requirement: The composed views and their layout
 
@@ -78,58 +78,47 @@ Every tool SHALL be declared once in a catalog with its id, icon, title, group, 
 - **WHEN** a developer adds a tool to the catalog and to a view's accepted list
 - **THEN** the launcher, the shortcut and the URL offer it in that view with no other change
 
-### Requirement: A global sidebar holds the project, the views and the user
+### Requirement: An app toolbar holds the views and the user
 
-The window SHALL have a global sidebar at its left edge, before the active view's navigator, in every view except the login, invitation and setup screens. It SHALL hold, from top to bottom:
+The window SHALL have an app toolbar, one row across its top, over the active view, in every view except the login, invitation and setup screens. Nothing SHALL hide it. Each button SHALL show its name in a tooltip. It SHALL hold:
 
-- **Header:** the project selector (with the organization, and an "all projects" choice). Its menu SHALL also give the selected project's settings and adding a project.
-- **Content:** the composed views (threads, grid, kanban, factory, inbox, with the inbox's unread count) and the single views opened from it (analytics, workflows).
-- **Footer:** the user's avatar with its menu (settings, keyboard shortcuts, logout).
+- **Left:** the organization (when the user has any), the views: threads, kanban, factory and, with exactly one project picked, workflows; then add project and new thread, which starts a thread the way the shown view does (a new grid column, the board's backlog) and from any other view opens the grid to start it.
+- **Right:** the project filter, the thread search, the automation inbox with its count while it has pending items or is open, the activity panel with its counts, a **More** menu with the other views (analytics, artifacts, code tours, and the inbox otherwise), and the user's avatar with its menu (preferences, project settings, keyboard shortcuts, logout).
 
-The project chosen there SHALL be one for the whole window: every view shows that project (or all projects), and scratch threads stay listed in the threads view whatever the project. The thread list, the workbench and no other place SHALL carry the project selector, the user menu or the preferences button.
+A view's header SHALL NOT repeat the project filter. No other place SHALL carry the user menu or the preferences button.
 
-#### Scenario: Switch view from the global sidebar
+#### Scenario: Switch view from the app toolbar
 
-- **WHEN** the threads view is open and the user clicks factory in the global sidebar
-- **THEN** the factory view opens with its saved state, and the global sidebar marks factory as active
-
-#### Scenario: Project from the global sidebar
-
-- **WHEN** the user picks a project in the global sidebar and then switches to the kanban view
-- **THEN** the kanban board shows that project's threads
+- **WHEN** the threads view is open and the user clicks factory in the app toolbar
+- **THEN** the factory view opens with its saved state, and the app toolbar marks factory as active
 
 #### Scenario: Project settings
 
-- **WHEN** the user opens the project selector's menu and chooses the project's settings
-- **THEN** the project settings single view opens for the selected project
+- **WHEN** the user opens their menu, chooses Project settings and picks a project
+- **THEN** that project's settings open in a dialog, and the project filter does not change
 
 #### Scenario: User menu
 
-- **WHEN** the user clicks their avatar in the global sidebar's footer
-- **THEN** a menu offers settings, keyboard shortcuts and logout, and the thread list shows no user menu
+- **WHEN** the user clicks their avatar in the app toolbar
+- **THEN** a menu offers preferences, project settings, keyboard shortcuts and logout, and the thread list shows no user menu
 
-### Requirement: The global sidebar collapses to icons
+### Requirement: Ctrl+B hides the left pane
 
-The global sidebar SHALL never hide completely: it SHALL collapse to a column of icons (the project's avatar, the views, preferences and the user) and expand back, from its own button and with Ctrl+B (Cmd+B on macOS). A collapsed item SHALL show its name in a tooltip. The collapsed or expanded state SHALL survive a reload.
+Ctrl+B (Cmd+B on macOS) SHALL show and hide the active view's left pane, like the button at its top left corner, and the choice SHALL survive a reload. In a view with no left pane it SHALL change nothing. Inside a terminal the key belongs to the shell.
 
 #### Scenario: Ctrl+B
 
-- **WHEN** the global sidebar is expanded and the user presses Ctrl+B
-- **THEN** it collapses to icons, the views stay clickable, and Ctrl+B expands it again
-
-#### Scenario: Reload keeps it collapsed
-
-- **WHEN** the user collapses the global sidebar and reloads
-- **THEN** it is still collapsed
+- **WHEN** the thread list is shown and the user presses Ctrl+B
+- **THEN** the thread list hides, the views stay in the app toolbar, and Ctrl+B shows the list again
 
 ### Requirement: A view's navigator belongs to the view
 
-The column between the global sidebar and the main dock SHALL be the active view's navigator, and only the views that declare one SHALL show it (threads and grid: the thread list; the inbox: the board, once a thread is open from it). A thread opened from the kanban board or the factory queue SHALL show in a popup over the board, which keeps its size and filters; the popup SHALL cover the board only, leaving the workbench and the terminal usable, and SHALL close with its close button, a click on the board behind it, or Escape outside a text field. The navigator SHALL NOT be opened or closed from the workbench or from the view switcher, and switching views SHALL NOT toggle it; its width SHALL be kept per view.
+The column left of the main dock SHALL be the active view's navigator, and only the views that declare one SHALL show it (threads and grid: the thread list; the inbox: the board, once a thread is open from it). A thread opened from the kanban board or the factory queue SHALL show in a popup over the board, which keeps its size and filters; the popup SHALL cover the board only, leaving the workbench and the terminal usable, and SHALL close with its close button, a click on the board behind it, or Escape outside a text field. The navigator SHALL NOT be opened or closed from the workbench or from the view switcher, and switching views SHALL NOT toggle it; its width SHALL be kept per view.
 
 #### Scenario: Board view with no thread
 
 - **WHEN** the factory view is open with no thread
-- **THEN** there is no navigator column: the queue fills the space next to the global sidebar
+- **THEN** there is no navigator column: the queue fills the space under the app toolbar
 
 #### Scenario: Opening a card
 
@@ -143,7 +132,7 @@ The column between the global sidebar and the main dock SHALL be the active view
 
 ### Requirement: Each composed view remembers its own state
 
-Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the global sidebar) enters that composed view with its saved state.
+Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the app toolbar) enters that composed view with its saved state.
 
 #### Scenario: Leave the factory and come back
 

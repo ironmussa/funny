@@ -3,16 +3,12 @@ import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
-import { scoreFilePath } from '@funny/shared/lib/file-search';
+import { rankFilePaths } from '@funny/shared/lib/file-search';
 import { err, errAsync, ok, ResultAsync } from 'neverthrow';
 
 import { walkDirectoryTree } from '../utils/git-files.js';
 import { NoSearchEngineError, ProcessContentSearch, type ContentSearch } from './content-search.js';
-import type {
-  ProjectSearchProvider,
-  ProjectSearchHealth,
-  ProjectFileMatch,
-} from './project-search-provider.js';
+import type { ProjectSearchProvider, ProjectSearchHealth } from './project-search-provider.js';
 
 const executeFile = promisify(execFile);
 
@@ -76,21 +72,7 @@ class LocalProjectSearchProvider implements ProjectSearchProvider {
 
   searchFiles(query: string, limit: number) {
     return this.listFiles().map((files) => {
-      const needle = query.trim();
-      const caseSensitive = needle !== needle.toLowerCase();
-      const matches: ProjectFileMatch[] = [];
-      for (const path of files) {
-        const score = scoreFilePath(
-          caseSensitive ? path : path.toLowerCase(),
-          caseSensitive ? needle : needle.toLowerCase(),
-          caseSensitive,
-        );
-        if (score) matches.push({ path, ...score });
-      }
-      matches.sort(
-        (a, b) =>
-          b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path),
-      );
+      const matches = rankFilePaths(files, query);
       const cap = Number.isFinite(limit) ? Math.max(1, Math.min(1_000, Math.floor(limit))) : 100;
       return {
         matches: matches.slice(0, cap),

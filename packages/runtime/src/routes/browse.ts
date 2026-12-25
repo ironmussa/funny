@@ -11,6 +11,7 @@ import { join, parse as parsePath, resolve, normalize } from 'path';
 
 import { getRemoteUrl, extractRepoName, initRepo } from '@funny/core/git';
 import { createFileFilter } from '@funny/shared/file-filter';
+import { rankFilePaths } from '@funny/shared/lib/file-search';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
@@ -366,35 +367,10 @@ app.post('/open-in-editor', async (c) => {
   }
 });
 
-/** Simple fuzzy match: all characters of the query appear in order within the text */
-function fuzzyMatch(text: string, query: string): boolean {
-  let qi = 0;
-  for (let ti = 0; ti < text.length && qi < query.length; ti++) {
-    if (text[ti] === query[qi]) qi++;
-  }
-  return qi === query.length;
-}
-
-/** Extract the file name from a path */
-function getFileName(filePath: string): string {
-  const idx = filePath.lastIndexOf('/');
-  return idx === -1 ? filePath : filePath.slice(idx + 1);
-}
-
 const FILE_SEARCH_LIMIT = 100;
 const FILE_BROWSE_MAX_LIMIT = 20000;
 
 export type BrowseItem = { path: string; type: 'file' | 'folder' };
-
-/** Score a candidate name/path against a lowercased query, or -1 for no match. */
-function scoreCandidate(name: string, fullPath: string, lowerQuery: string): number {
-  if (name.startsWith(lowerQuery)) return 0; // name starts with query — best match
-  if (name.includes(lowerQuery)) return 1; // exact substring in name
-  if (fuzzyMatch(name, lowerQuery)) return 2; // fuzzy match in name
-  if (fullPath.includes(lowerQuery)) return 3; // match somewhere in the path
-  if (fuzzyMatch(fullPath, lowerQuery)) return 4; // fuzzy match in full path
-  return -1;
-}
 
 /** The best matches of a file search, and whether more matched than were kept. */
 interface FileSearchResult {
@@ -403,56 +379,32 @@ interface FileSearchResult {
 }
 
 /**
- * Scored search over a flat file list. Folders are derived from the file paths
- * and matched too, so a query like `@somedir` surfaces the directory itself as
- * a selectable item — not only the files inside it. Folders are biased slightly
- * ahead of equally-scored files so the directory the user typed isn't buried
- * under its own children.
+ * The `@` picker's search over a flat file list, ranked like Ctrl+P
+ * (`rankFilePaths`). Folders are derived from the file paths and matched too, so
+ * a query like `@somedir` surfaces the directory itself as a selectable item,
+ * not only the files inside it.
  */
 export function searchFilesAndFolders(
   allFiles: string[],
   query: string,
   limit = FILE_SEARCH_LIMIT,
 ): FileSearchResult {
-  const lowerQuery = query.toLowerCase();
-  const scored: Array<{ item: BrowseItem; score: number }> = [];
-
-  // Derive every ancestor directory from the file list (resolveGitFiles only
-  // returns files), so folders become selectable.
-  const dirSet = new Set<string>();
+  const folders = new Set<string>();
   for (const filePath of allFiles) {
     let slash = filePath.indexOf('/');
     while (slash !== -1) {
-      dirSet.add(filePath.slice(0, slash));
+      folders.add(filePath.slice(0, slash));
       slash = filePath.indexOf('/', slash + 1);
     }
   }
 
-  for (const dirEntry of dirSet) {
-    const score = scoreCandidate(
-      getFileName(dirEntry).toLowerCase(),
-      dirEntry.toLowerCase(),
-      lowerQuery,
-    );
-    if (score >= 0) {
-      scored.push({ item: { path: dirEntry, type: 'folder' }, score: score - 0.5 });
-    }
-  }
-
-  for (const filePath of allFiles) {
-    const score = scoreCandidate(
-      getFileName(filePath).toLowerCase(),
-      filePath.toLowerCase(),
-      lowerQuery,
-    );
-    if (score >= 0) {
-      scored.push({ item: { path: filePath, type: 'file' }, score });
-    }
-  }
-
-  scored.sort((a, b) => a.score - b.score);
-  const truncated = scored.length > limit;
-  return { files: scored.slice(0, limit).map((s) => s.item), truncated };
+  const ranked = rankFilePaths([...folders, ...allFiles], query);
+  return {
+    files: ranked
+      .slice(0, limit)
+      .map(({ path }) => ({ path, type: folders.has(path) ? 'folder' : 'file' })),
+    truncated: ranked.length > limit,
+  };
 }
 
 /**

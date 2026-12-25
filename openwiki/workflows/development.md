@@ -100,7 +100,9 @@ sandbox runners get both from their build.
 File search uses Git's tracked and untracked, nonignored paths and Funny's shared
 smart-case fuzzy path ranking. Scratch directories use a directory walk that
 excludes heavy dependency/build directories. File lists refresh every two seconds
-and after Git operations.
+and after Git operations. The `@` picker of the prompt uses the same ranking
+(`rankFilePaths`, `packages/shared/src/lib/file-search.ts`) over its own list, which
+also has the folders and the files Git ignores (`.env`), without the heavy ones.
 
 Results default to 1,000 rows and are capped at 10,000 rows or 8 MiB of engine
 output, with truncation metadata. An include glob wins over `.gitignore` in ripgrep,

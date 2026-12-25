@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
+import { rankFilePaths } from '@funny/shared/lib/file-search';
+
 import { filterFilePaths, searchFilesAndFolders } from '../../routes/browse.js';
 
 const FILES = [
@@ -49,6 +51,15 @@ describe('searchFilesAndFolders', () => {
   it('still returns files when the query only matches a filename', () => {
     const { files } = searchFilesAndFolders(FILES, 'readme');
     expect(files).toEqual([{ path: 'README.md', type: 'file' }]);
+  });
+
+  it('ranks files in the same order as Ctrl+P', () => {
+    const all = ['src/my-button-test.ts', 'src/components/Button.tsx', 'src/bu/t/ton.ts'];
+    const { files } = searchFilesAndFolders(all, 'button');
+    expect(files.filter((f) => f.type === 'file').map((f) => f.path)).toEqual(
+      rankFilePaths(all, 'button').map((match) => match.path),
+    );
+    expect(files[0].path).toBe('src/components/Button.tsx');
   });
 
   it('reports truncation past the limit', () => {

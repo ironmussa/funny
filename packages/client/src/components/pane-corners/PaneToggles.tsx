@@ -79,7 +79,7 @@ function CornerToggle({
 
 /**
  * The buttons that show or hide the left pane (the view's navigator, e.g. the
- * thread list) and the right workbench (openspec
+ * thread list, Ctrl+B) and the right workbench (openspec
  * `unified-tool-workbench`, Ctrl+Alt+B), at the top left and top right corners of the views' area. They
  * are drawn once, over the headers, so a button stays where it was when its
  * pane hides. The header under one makes room for it (`corner-clearance.ts`).
@@ -106,6 +106,7 @@ export function PaneToggles() {
               ? t('sidebar.showNavigator', 'Show sidebar')
               : t('sidebar.hideNavigator', 'Hide sidebar')
           }
+          shortcut="Ctrl+B"
           shown={!navigatorHidden}
           opaque={navigatorHidden && headersScroll}
           onClick={toggleNavigator}

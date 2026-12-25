@@ -95,13 +95,13 @@
 ## 2. Sidebar — `sidebar.spec.ts`
 
 - [x] 2.1 Sidebar renders with navigation icons — `sidebar-search`, `sidebar-kanban`, `app-sidebar-view-grid`, `app-sidebar-more` visibles
-- [x] 2.2 Sidebar collapse/expand — Ctrl+B colapsa a iconos; Ctrl+B re-expande
+- [x] 2.2 Lista de hilos — Ctrl+B la oculta y la vuelve a mostrar; las vistas siguen en la barra superior
 - [ ] 2.3 Sidebar width persistence — Redimensionar guarda ancho en localStorage (`sidebar_width`)
 - [x] 2.4 Navigate to /list — Click `sidebar-search` navega a `/list`
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
 - [x] 2.6 Navigate to /threads — Click `app-sidebar-view-grid` navega a `/threads`
 - [x] 2.7 Navigate to /analytics — Click `app-sidebar-more` → `app-sidebar-view-analytics` navega a `/analytics`
-- [x] 2.8 Add project navigates to /new — Click `sidebar-new-project` (cabecera de la lista de hilos) navega a `/new`
+- [x] 2.8 Add project navigates to /new — Click `sidebar-new-project` (barra superior) navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
 - [x] 2.10 Project context menu - rename — `project-menu-rename` + `rename-project-input` + confirm/cancel
 - [x] 2.11 Project context menu - delete — `project-menu-delete` + confirm/cancel

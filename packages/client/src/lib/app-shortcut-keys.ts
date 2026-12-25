@@ -56,10 +56,14 @@ export const isTerminalToggleKey = (e: KeyboardEvent) =>
  *  key, since Option+B types a glyph on macOS. */
 export const isWorkbenchToggleKey = (e: KeyboardEvent) =>
   e.altKey && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyB';
+/** Ctrl+B (Cmd+B on macOS) shows or hides the left pane. */
+export const isNavigatorToggleKey = (e: KeyboardEvent) =>
+  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b';
 
 /**
  * Whether a key pressed inside a terminal belongs to the app rather than the
- * shell. Every global shortcut qualifies except `?`, which is ordinary typing.
+ * shell. Every global shortcut qualifies except `?`, which is ordinary typing,
+ * and Ctrl+B, which is tmux's prefix.
  * The app wins over the shell's meaning of the same key (Ctrl+K, Ctrl+P,
  * Alt+F, …), as in VS Code's integrated terminal.
  */

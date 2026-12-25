@@ -569,7 +569,7 @@ export function App() {
   // --- Dockview panels ---
 
   const leftPanel = <LeftSidebar />;
-  // The user hid the left pane with its corner button (`PaneToggles`).
+  // The user hid the left pane with its corner button (`PaneToggles`) or Ctrl+B.
   const navigatorHidden = useNavigatorStore((s) => s.hidden);
 
   // A single view takes the whole window, with no tools around it; a composed
@@ -621,6 +621,8 @@ export function App() {
       // `clip`, not `hidden`: a hidden box still scrolls on focus or scrollIntoView,
       // which shifted the whole shell up (see `app-shell-scroll-lock` in globals.css).
       className="h-[calc(100dvh-var(--titlebar-height))] min-h-0 flex-col overflow-clip"
+      // Ctrl+B hides the left pane instead (`useGlobalShortcuts`): no sidebar here folds.
+      keyboardShortcut={false}
     >
       {/* The app toolbar: organization, views, activity and user (openspec `composed-views`). */}
       <ErrorBoundary area="app-toolbar">

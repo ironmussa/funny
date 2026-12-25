@@ -15,9 +15,8 @@ import { SidebarThreadsSection } from './sidebar/SidebarThreadsSection';
 import { SidebarTopBar } from './sidebar/SidebarTopBar';
 
 /**
- * The thread list: the navigator of the threads and grid views. Nothing
- * collapses it; Ctrl+B collapses the global sidebar instead (openspec
- * `composed-views`).
+ * The thread list: the navigator of the threads and grid views. Ctrl+B and
+ * its corner button (`PaneToggles`) hide it (openspec `composed-views`).
  */
 export function ThreadSidebar({ singleProjectId }: { singleProjectId?: string | null } = {}) {
   return <AppSidebarBody singleProjectId={singleProjectId} />;

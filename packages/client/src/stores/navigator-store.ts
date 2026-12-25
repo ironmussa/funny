@@ -17,7 +17,7 @@ interface NavigatorState {
   toggle: () => void;
 }
 
-/** Whether the left pane is hidden by the user, toggled with the button at the top left corner (`PaneToggles`). */
+/** Whether the left pane is hidden by the user, toggled with the button at the top left corner (`PaneToggles`) or Ctrl+B. */
 export const useNavigatorStore = create<NavigatorState>((set, get) => ({
   hidden: readHidden(),
   setHidden: (hidden) => {

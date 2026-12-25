@@ -12,6 +12,7 @@ import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import {
   isCommandPaletteKey,
   isFileSearchKey,
+  isNavigatorToggleKey,
   isNewScratchThreadKey,
   isNewThreadKey,
   isPanelToggleKey,
@@ -27,7 +28,8 @@ import { createClientLogger } from '@/lib/client-logger';
 import { focusedThreadId } from '@/lib/thread-focus';
 import { TOOLS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { type ViewDef, viewAcceptsTool } from '@/lib/views/registry';
+import { type ActiveView, hasLeftPane, type ViewDef, viewAcceptsTool } from '@/lib/views/registry';
+import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   SCRATCH_TERMINAL_SCOPE_ID,
@@ -54,7 +56,7 @@ interface ShortcutContext {
   toggleCommandPalette: () => void;
   toggleFileSearch: () => void;
   scheduleFocus: (callback: () => void) => void;
-  getActiveView: () => ViewDef;
+  getActiveView: () => ActiveView;
 }
 
 interface Shortcut {
@@ -217,7 +219,7 @@ const PANEL_TOGGLES = new Map<string, (ui: UIState, view: ViewDef) => void>([
 function togglePanel(e: KeyboardEvent, ctx: ShortcutContext): void {
   const ui = useUIStore.getState();
   consume(e);
-  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui, ctx.getActiveView());
+  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui, ctx.getActiveView().def);
 }
 
 function openThreadSearch(e: KeyboardEvent): void {
@@ -377,6 +379,17 @@ const SHORTCUTS: readonly Shortcut[] = [
     run: toggleTerminal,
   },
   {
+    // Ctrl+B shows or hides the left pane, in the views that have one.
+    name: 'navigator-toggle',
+    matches: isNavigatorToggleKey,
+    run: (e, ctx) => {
+      consume(e);
+      if (!hasLeftPane(ctx.getActiveView())) return;
+      log.info('shortcut.toggle_navigator');
+      useNavigatorStore.getState().toggle();
+    },
+  },
+  {
     // Ctrl+Alt+B shows or hides the right workbench (openspec `unified-tool-workbench`).
     name: 'workbench-toggle',
     matches: isWorkbenchToggleKey,
@@ -395,10 +408,10 @@ export function useGlobalShortcuts(
 ) {
   const navigate = useNavigate();
   const activeView = useActiveView();
-  const activeViewRef = useRef(activeView.def);
+  const activeViewRef = useRef(activeView);
   useEffect(() => {
-    activeViewRef.current = activeView.def;
-  }, [activeView.def]);
+    activeViewRef.current = activeView;
+  }, [activeView]);
 
   useEffect(() => {
     const focusTimeouts = new Set<ReturnType<typeof setTimeout>>();

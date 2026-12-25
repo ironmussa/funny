@@ -19,21 +19,20 @@ import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opene
 import { buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { setThreadRoute } from '@/lib/thread-focus';
+import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
-function wrapper({ children }: { children: ReactNode }) {
-  return <MemoryRouter>{children}</MemoryRouter>;
-}
-
-function renderShortcuts() {
+function renderShortcuts(route = '/') {
   const toggleCommandPalette = vi.fn();
   const toggleFileSearch = vi.fn();
   const toggleTextSearch = vi.fn();
   renderHook(() => useGlobalShortcuts(toggleCommandPalette, toggleFileSearch, toggleTextSearch), {
-    wrapper,
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+    ),
   });
   return { toggleCommandPalette, toggleFileSearch, toggleTextSearch };
 }
@@ -243,6 +242,24 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
 
     press({ key: 'l', ctrlKey: true, shiftKey: true });
     expect(useUIStore.getState().threadSearchOpen).toBe(false);
+  });
+
+  test('Ctrl+B hides and shows the left pane, and Ctrl+Alt+B leaves it alone', () => {
+    useNavigatorStore.getState().setHidden(false);
+    renderShortcuts();
+    expect(press({ key: 'b', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(useNavigatorStore.getState().hidden).toBe(true);
+    press({ key: 'b', code: 'KeyB', ctrlKey: true, altKey: true });
+    expect(useNavigatorStore.getState().hidden).toBe(true);
+    press({ key: 'b', ctrlKey: true });
+    expect(useNavigatorStore.getState().hidden).toBe(false);
+  });
+
+  test('Ctrl+B changes nothing in a view with no left pane', () => {
+    useNavigatorStore.getState().setHidden(false);
+    renderShortcuts('/kanban');
+    press({ key: 'b', ctrlKey: true });
+    expect(useNavigatorStore.getState().hidden).toBe(false);
   });
 
   test('Ctrl+Shift+F toggles text search', () => {

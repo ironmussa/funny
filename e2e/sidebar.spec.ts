@@ -11,18 +11,19 @@ test.describe('2. Sidebar', () => {
     await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
   });
 
-  test('2.2 Global sidebar collapses to icons and expands again', async ({ authedPage: page }) => {
+  test('2.2 Ctrl+B hides and shows the thread list, not the views', async ({
+    authedPage: page,
+  }) => {
     await waitForSidebar(page);
-    const sidebar = page.locator('[data-state]:has([data-testid="app-sidebar"])').first();
 
-    // Collapsing keeps the views reachable as icons (openspec `composed-views`).
+    // The views stay reachable in the app toolbar (openspec `composed-views`).
     await page.keyboard.press('Control+b');
-    await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+    await expect(page.getByTestId('sidebar-list-menu')).toBeHidden();
     await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
     await expect(page.getByTestId('sidebar-activity')).toBeVisible();
 
     await page.keyboard.press('Control+b');
-    await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+    await expect(page.getByTestId('sidebar-list-menu')).toBeVisible();
   });
 
   test('2.4 Navigate to /list via search icon', async ({ authedPage: page }) => {
@@ -31,7 +32,7 @@ test.describe('2. Sidebar', () => {
     await expect(page).toHaveURL(/\/list/);
   });
 
-  test('2.5 Kanban opens from the global sidebar', async ({ authedPage: page }) => {
+  test('2.5 Kanban opens from the app toolbar', async ({ authedPage: page }) => {
     await waitForSidebar(page);
     await page.getByTestId('app-sidebar-view-kanban').click();
     await expect(page.getByTestId('kanban-sidebar')).toBeVisible();

@@ -251,7 +251,7 @@ function seedProjectThread(
 async function startWithStatus(
   status: string,
   overrides: Partial<RuntimeThreadRecord> = {},
-  provider: 'claude' | 'deepagent' | 'gemini' | 'codex' = 'claude',
+  provider: 'claude' | 'gemini' | 'codex' = 'claude',
   projectOverrides: Partial<Project> = {},
 ) {
   const threadId = overrides.id ?? `thread-${status}-${provider}`;

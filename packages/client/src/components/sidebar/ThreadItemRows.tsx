@@ -26,7 +26,6 @@ import { HighlightText } from '@/components/ui/highlight-text';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
-import { useAgentTemplate } from '@/data/templates/hooks';
 import {
   isFactoryThread,
   isScratch,
@@ -87,38 +86,6 @@ function RuntimeBadge({ thread }: { thread: Thread }) {
   return null;
 }
 
-function AgentTemplateBadge({ thread }: { thread: Thread }) {
-  const agentTemplate = useAgentTemplate(thread.agentTemplateId);
-  if (!agentTemplate) return null;
-  const color = agentTemplate.color;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn(
-            'chip-text h-chip flex shrink-0 items-center gap-0.5 rounded px-1 leading-none font-medium',
-            color
-              ? 'bg-[color:var(--thread-template-tint)] text-[color:var(--thread-template-color)]'
-              : 'bg-muted text-muted-foreground',
-          )}
-          style={
-            color
-              ? { '--thread-template-tint': `${color}22`, '--thread-template-color': color }
-              : undefined
-          }
-          data-testid={`thread-template-badge-${thread.id}`}
-        >
-          {color && (
-            <span className="inline-block size-1.5 rounded-full bg-[color:var(--thread-template-color)]" />
-          )}
-          {agentTemplate.name}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{agentTemplate.description || agentTemplate.name}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function ThreadItemTitleRow({
   thread,
   search,
@@ -165,8 +132,6 @@ export function ThreadItemTitleRow({
       <FactoryThreadIcon thread={thread} />
       {/* Remote runtime badge */}
       <RuntimeBadge thread={thread} />
-      {/* Agent template badge */}
-      <AgentTemplateBadge thread={thread} />
       {compact && (
         <span data-row-indicators className="flex shrink-0 items-center gap-1.5 empty:hidden">
           {indicators}

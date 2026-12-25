@@ -2,7 +2,7 @@
  * User profile service for the central server.
  * Manages git identity and encrypted provider API keys.
  *
- * All provider keys (GitHub, MiniMax, AssemblyAI, etc.) are stored in a
+ * All provider keys (GitHub, OpenAI, AssemblyAI, etc.) are stored in a
  * single JSON column `provider_keys` as Record<string, encrypted_string>.
  * Each value is individually encrypted with AES-256-GCM.
  */
@@ -152,7 +152,6 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     providerKeys,
     hasGithubToken: !!providerKeys.github,
     hasAssemblyaiKey: !!providerKeys.assemblyai,
-    hasMinimaxApiKey: !!providerKeys.minimax,
     setupCompleted: !!r.setupCompleted,
     defaultEditor: r.defaultEditor ?? null,
     useInternalEditor: r.useInternalEditor != null ? !!r.useInternalEditor : null,
@@ -181,7 +180,6 @@ export async function upsertProfile(
     providerKey?: { id: string; value: string | null };
     githubToken?: string | null;
     assemblyaiApiKey?: string | null;
-    minimaxApiKey?: string | null;
     setupCompleted?: boolean;
     defaultEditor?: string;
     useInternalEditor?: boolean;
@@ -206,9 +204,6 @@ export async function upsertProfile(
   }
   if (updates.assemblyaiApiKey !== undefined) {
     await setProviderKey(userId, 'assemblyai', updates.assemblyaiApiKey);
-  }
-  if (updates.minimaxApiKey !== undefined) {
-    await setProviderKey(userId, 'minimax', updates.minimaxApiKey);
   }
 
   const now = new Date().toISOString();

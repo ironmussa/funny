@@ -20,13 +20,10 @@ import type {
   ThreadStatus,
   ThreadWithMessages,
 } from '@funny/shared';
-import { parseStoredJson } from '@funny/shared/json-validation';
 import type { ThreadListRow } from '@funny/shared/repositories';
 import { storedToolPolicyId, type ToolPolicyId } from '@funny/shared/tool-policy';
-import { z } from 'zod';
 
 import type { threads } from '../db/schema.js';
-import { log } from './logger.js';
 import { type MessageResponseOptions, toMessage, toOptionalMessage } from './message-response.js';
 
 type ThreadRow = typeof threads.$inferSelect;
@@ -36,24 +33,6 @@ type ThreadRow = typeof threads.$inferSelect;
  * plus the comment count and the last assistant snippet.
  */
 type ListedThreadRow = ThreadListRow & { commentCount?: number; lastAssistantMessage?: string };
-
-const templateVariablesSchema = z.record(z.string(), z.string());
-
-function templateVariables(row: ThreadListRow): Record<string, string> | undefined {
-  if (!row.templateVariables) return undefined;
-  const parsed = parseStoredJson(
-    templateVariablesSchema,
-    row.templateVariables,
-    'templateVariables',
-  );
-  if (parsed.ok) return parsed.value;
-  log.warn('Dropping unreadable thread template variables', {
-    namespace: 'threads',
-    threadId: row.id,
-    error: parsed.error,
-  });
-  return undefined;
-}
 
 /** The policy a client shows: absent for the Default one, which is every thread's unless chosen. */
 function shownToolPolicy(raw: string | null): ToolPolicyId | undefined {
@@ -100,11 +79,9 @@ export function toThread(row: ListedThreadRow): Thread {
     completedAt: row.completedAt ?? undefined,
     createdBy: row.createdBy ?? undefined,
     lastAssistantMessage: row.lastAssistantMessage,
-    agentTemplateId: row.agentTemplateId ?? undefined,
     agentProfileId: row.agentProfileId,
     agentProfileName: row.agentProfileName,
     agentProfileProvider: row.agentProfileProvider,
-    templateVariables: templateVariables(row),
     fileCheckpointingEnabled: row.fileCheckpointingEnabled === 1,
     acceptsThreadMessages: row.acceptsThreadMessages === 1,
   };

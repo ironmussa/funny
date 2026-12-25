@@ -250,14 +250,6 @@
       "gemini25pro": "Gemini 2.5 Pro",
       "gemini25flash": "Gemini 2.5 Flash",
       "gemini20flash": "Gemini 2.0 Flash",
-      "minimaxM27": "MiniMax M2.7",
-      "minimaxM27Highspeed": "MiniMax M2.7 Highspeed",
-      "deepagentGpt4o": "GPT-4o",
-      "deepagentSonnet": "Sonnet 4.5",
-      "deepagentGemini25flash": "Gemini 2.5 Flash",
-      "deepagentGemini25pro": "Gemini 2.5 Pro",
-      "deepagentGemini3flash": "Gemini 3 Flash",
-      "deepagentGemini3pro": "Gemini 3 Pro",
       "opencodeDefault": "opencode (configured default)",
       "antigravityDefault": "Antigravity (configured default)"
     },
@@ -1058,7 +1050,6 @@
     "organizations": "Organizations",
     "runners": "Runners",
     "sandboxes": "Sandboxes",
-    "agentTemplates": "Agent Templates",
     "toolPermissions": "Tool Permissions",
     "toolPermissionsDesc": "Choose how each tool behaves: Allow (auto-approved), Ask (requires approval), or Deny (blocked).",
     "toolPermissionsScope": "Changes apply to threads created from now on. A thread keeps the permissions it was created with.",
@@ -1878,24 +1869,12 @@
     "providerManaged": "Managed by provider"
   },
   "prompt": {
-    "sharedTemplate": {
-      "notice": "Another user wrote this template. The thread keeps it as it is now.",
-      "show": "See what it contains",
-      "systemPrompt": "Instructions",
-      "mcpServers": "MCP servers",
-      "skillPaths": "Skill folders"
-    },
     "mobileSelectors": {
       "options": "Options",
       "profile": "Profile",
       "mode": "Mode",
       "model": "Model",
       "effort": "Thinking effort",
-      "template": "Template",
-      "noTemplate": "No template",
-      "myTemplates": "My templates",
-      "shared": "Shared",
-      "builtIn": "Built-in",
       "back": "Back",
       "close": "Close",
       "connectRunner": "Connect a runner",
@@ -2337,8 +2316,6 @@
       "INTERNAL": "Failed to create the project. The server may be experiencing issues."
     },
     "threadUpdateFailed": "Couldn't update the thread. Your change was undone.",
-    "templateUpdateFailed": "Couldn't update the agent template. Your change was undone.",
-    "templateCreateFailed": "Couldn't create the agent template.",
     "backgroundCancelFailed": "Couldn't cancel it. It is still running.",
     "backgroundReleaseFailed": "Could not stop waiting for the command",
     "automationRepositoryFailed": "The repository could not be checked.",

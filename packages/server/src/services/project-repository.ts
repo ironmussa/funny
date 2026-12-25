@@ -16,7 +16,7 @@ import {
 import type { Project, ProjectUpdateFields } from '@funny/shared';
 import { badRequest, notFound, conflict, internal, type DomainError } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
+import { DEFAULT_FOLLOW_UP_MODE, isRetiredProvider } from '@funny/shared/models';
 import { eq, and, asc, inArray, notInArray, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { ok, err, type Result } from 'neverthrow';
@@ -78,7 +78,6 @@ const OPTIONAL_FIELDS = [
   'defaultMode',
   'defaultPermissionMode',
   'defaultBranch',
-  'defaultAgentTemplateId',
   'systemPrompt',
   'launcherUrl',
 ] as const;
@@ -93,8 +92,25 @@ type ProjectDraft = {
     | (K extends keyof Project ? Project[K] : never);
 };
 
+const AGENT_DEFAULTS: ReadonlySet<string> = new Set([
+  'defaultProvider',
+  'defaultModel',
+  'defaultEffort',
+]);
+
+/**
+ * The optional settings to read of a row. A default on a provider funny no
+ * longer has is left out: new threads take funny's default.
+ */
+function storedFields(row: ProjectRow) {
+  if (!row.defaultProvider || !isRetiredProvider(row.defaultProvider)) return OPTIONAL_FIELDS;
+  return OPTIONAL_FIELDS.filter((field) => !AGENT_DEFAULTS.has(field));
+}
+
 function toProject(row: ProjectRow): Project {
   const project: ProjectDraft = { ...row };
+  // The column stays for older data; agent templates are gone.
+  delete project.defaultAgentTemplateId;
   for (const field of [
     ...OPTIONAL_FIELDS,
     ...ON_FLAGS,
@@ -104,7 +120,7 @@ function toProject(row: ProjectRow): Project {
   ] as const) {
     delete project[field];
   }
-  for (const field of OPTIONAL_FIELDS) if (row[field] != null) project[field] = row[field];
+  for (const field of storedFields(row)) if (row[field] != null) project[field] = row[field];
   for (const flag of ON_FLAGS) if (row[flag]) project[flag] = true;
   // On by default: only an explicit off is carried.
   const redirectChecks = row.redirectChecks;

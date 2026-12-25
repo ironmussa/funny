@@ -39,7 +39,6 @@ mock.module('@/stores/thread-context', () => ({
   getThreadById: unmockedExport,
 }));
 mock.module('@/hooks/use-ws', () => ({ useWS: vi.fn() }));
-mock.module('@/data/templates/loaders', () => ({ loadTemplates: vi.fn() }));
 mock.module('@/hooks/use-refresh-on-focus', () => ({ useRefreshOnFocus: vi.fn() }));
 mock.module('@/hooks/use-document-title', () => ({ useDocumentTitle: vi.fn() }));
 mock.module('@/hooks/use-global-shortcuts', () => ({ useGlobalShortcuts: vi.fn() }));

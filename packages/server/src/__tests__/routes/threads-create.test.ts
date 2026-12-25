@@ -146,7 +146,6 @@ describe('Thread creation — characterization', () => {
         userId: 'user-1',
         title: 'Stored title',
         pinned: 1,
-        templateVariables: JSON.stringify({ ticket: 'ABC-1' }),
       });
 
       const res = await t.requestAs('user-1').post('/api/threads', {
@@ -161,7 +160,6 @@ describe('Thread creation — characterization', () => {
         title: 'Stored title',
         pinned: true,
         archived: false,
-        templateVariables: { ticket: 'ABC-1' },
       });
       expect(body).not.toHaveProperty('branch');
     });

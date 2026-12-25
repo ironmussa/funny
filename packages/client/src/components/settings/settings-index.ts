@@ -520,14 +520,6 @@ const ENTRIES = [
     keywords: ['issue factory', 'instabox', 'railway', 'isolation', 'fábrica'],
   },
   {
-    id: 'project-general.default-template',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'Default Agent Template',
-    description: 'Auto-select this template when creating new Deep Agent threads in this project.',
-  },
-  {
     id: 'project-general.permissions',
     scope: 'project',
     page: 'general',
@@ -823,7 +815,6 @@ export const SETTINGS_PAGE_KEYWORDS: Record<
     users: ['accounts', 'password', 'usuarios'],
     runners: ['runner', 'machine', 'máquina'],
     sandboxes: ['sandbox', 'boat', 'instabox', 'railway'],
-    'agent-templates': ['deep agent', 'template', 'plantillas'],
     extensions: ['plugins', 'extensiones'],
     system: ['gitoxide', 'native', 'build'],
   },

@@ -7,7 +7,7 @@
  * - `claude` (and legacy `claude-sdk`): one Claude Agent SDK `query()` (plan
  *   mode, no tools, one turn).
  * - Other agent providers (`codex`, `gemini`, `pi`, `cursor`, `opencode`,
- *   `antigravity`, `deepagent`): a single-turn `defaultProcessFactory` run in
+ *   `antigravity`): a single-turn `defaultProcessFactory` run in
  *   plan mode with no tools.
  * - LLM API (`anthropic`, `openai`, `ollama`, `openai-compatible`): `completeOnce`
  *   with the user's own provider key, read the way LLM API threads read it.

@@ -16,14 +16,12 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
-import { useAgentTemplate } from '@/data/templates/hooks';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { scopedViewPath } from '@/lib/project-scope';
 import { useThreadById } from '@/lib/thread-selectors';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
-import { cn } from '@/lib/utils';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadId, useThreadProjectId, useThreadSelector } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
@@ -78,9 +76,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
   const activeThreadProjectId = useThreadProjectId();
   const activeThreadTitle = useThreadSelector((t) => t?.title);
   const activeThreadParentId = useThreadSelector((t) => t?.parentThreadId);
-  const activeThreadTemplateId = useThreadSelector((t) => t?.agentTemplateId);
   const activeThreadToolPolicy = useThreadSelector((t) => t?.toolPolicy);
-  const activeTemplate = useAgentTemplate(activeThreadTemplateId);
   const renameThread = useThreadStore((s) => s.renameThread);
   const closeRightPanel = useUIStore((s) => s.closeRightPanel);
   const kanbanContext = useUIStore((s) => s.kanbanContext);
@@ -246,35 +242,6 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
             <BreadcrumbItem className="shrink-0">
               <ThreadToolPolicyBadge policy={activeThreadToolPolicy} />
             </BreadcrumbItem>
-          )}
-          {activeTemplate && (
-            <>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem className="shrink-0">
-                <span
-                  className={cn(
-                    'text-2xs flex items-center gap-1 rounded px-1.5 py-0.5 font-medium',
-                    activeTemplate.color
-                      ? 'bg-[color:var(--template-badge-bg)] text-[color:var(--template-badge-color)]'
-                      : 'bg-muted text-muted-foreground',
-                  )}
-                  style={
-                    activeTemplate.color
-                      ? {
-                          '--template-badge-bg': `${activeTemplate.color}22`,
-                          '--template-badge-color': activeTemplate.color,
-                        }
-                      : undefined
-                  }
-                  data-testid="project-header-template-badge"
-                >
-                  {activeTemplate.color && (
-                    <span className="inline-block size-2 rounded-full bg-[color:var(--template-badge-color)]" />
-                  )}
-                  {activeTemplate.name}
-                </span>
-              </BreadcrumbItem>
-            </>
           )}
         </BreadcrumbList>
       </Breadcrumb>

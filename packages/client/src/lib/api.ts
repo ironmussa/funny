@@ -1,6 +1,5 @@
 import { validateContainerUrl, type PullStrategy } from './api/_core';
 import { agentExecutionProfilesApi } from './api/agent-execution-profiles';
-import { agentTemplatesApi } from './api/agent-templates';
 import { analyticsApi } from './api/analytics';
 import { artifactsApi } from './api/artifacts';
 import { automationsApi } from './api/automations';
@@ -44,7 +43,6 @@ export const api = {
   ...agentExecutionProfilesApi, // Agent execution profiles
   ...projectRunnersApi, // Project ↔ runner binding (project-runner-binding)
   ...infraApi, // Sandbox provider connections + thread sandboxes (thread-sandboxes)
-  ...agentTemplatesApi, // Agent Templates (per-user, Deep Agent only)
   ...browseApi, // Browse (filesystem)
   ...githubApi, // GitHub (status, OAuth, repos, issues, PRs, comments)
   ...githubAppApi, // The deployment's GitHub App for sandbox threads (admin)

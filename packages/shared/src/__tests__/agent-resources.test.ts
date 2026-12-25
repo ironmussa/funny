@@ -34,10 +34,6 @@ describe('provider resource descriptors', () => {
     }
   });
 
-  it('DeepAgent skills are template-bound', () => {
-    expect(PROVIDER_RESOURCE_DESCRIPTORS.deepagent.skills).toEqual(['deepagent-template']);
-  });
-
   it('unknown providers fall back to the permissive default (no Claude leakage)', () => {
     const d = getProviderResourceDescriptor('some-future-provider');
     expect(d).toBe(DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR);

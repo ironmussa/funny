@@ -117,8 +117,6 @@ describe('buildThreadPayload', () => {
           baseBranch: 'develop',
           fileReferences: [{ path: 'src/a.ts', type: 'file' }],
           symbolReferences: [{ path: 'src/a.ts', name: 'foo', kind: 'function', line: 10 }],
-          agentTemplateId: 'tpl-1',
-          templateVariables: { name: 'world' },
         },
       }),
     );
@@ -134,8 +132,6 @@ describe('buildThreadPayload', () => {
       effort: 'high',
       baseBranch: 'develop',
       designId: 'd-99',
-      agentTemplateId: 'tpl-1',
-      templateVariables: { name: 'world' },
     });
   });
 

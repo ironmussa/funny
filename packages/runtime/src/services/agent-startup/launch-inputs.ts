@@ -21,12 +21,11 @@ import {
 } from '../tool-policy.js';
 import { buildAgentEnv } from './agent-env.js';
 import { resolveActiveAgentProfile, type ActiveAgentProfile } from './agent-profile.js';
-import { resolveAgentTooling } from './agent-tooling.js';
+import { resolveAgentTooling, type AgentTooling } from './agent-tooling.js';
 import { loadFactoryGitConfig, receivesFactoryGit } from './factory-git.js';
 import type { AgentMcpServers } from './load-mcp-servers.js';
 import { loadProjectSecrets } from './project-secrets.js';
 import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
-import type { AgentTemplateResolution } from './resolve-agent-template.js';
 import { takeSecretFiles, type SecretFileEntry } from './secret-files.js';
 import { readSparseExcludedPaths } from './sparse-checkout.js';
 
@@ -45,7 +44,7 @@ export interface LaunchToolingRequest {
 
 export interface LaunchTooling {
   profile: ActiveAgentProfile;
-  tooling: AgentTemplateResolution;
+  tooling: AgentTooling;
   /** The thread's policy and the lists this start runs with (openspec `agent-tool-policy`). */
   tools: StartTools;
 }

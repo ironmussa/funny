@@ -46,7 +46,7 @@ type AcpPromptUsage = import('@agentclientprotocol/sdk/unstable').Usage & {
 /**
  * Terminate a child process AND its entire descendant tree.
  *
- * ACP agents (and DeepAgent) spawn MCP servers as their own children, so
+ * ACP agents spawn MCP servers as their own children, so
  * signaling only the immediate child (`child.kill()`) leaves those
  * grandchildren orphaned and resident — the dominant memory leak this guards
  * against. To reap the whole tree we rely on the child being spawned in its own

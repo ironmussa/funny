@@ -9,12 +9,16 @@ import {
   withWatchMcpServer,
 } from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
-import { resolveAgentTemplate, type AgentTemplateResolution } from './resolve-agent-template.js';
+
+/** What a start's agent is offered: its MCP servers and the tools it is denied. */
+export interface AgentTooling {
+  disallowedTools?: string[];
+  mcpServers?: AgentMcpServers;
+}
 
 /**
- * Resolve the MCP servers, tool restrictions and template wiring for a spawn:
- * project MCP servers (when none were explicitly provided), the Deep Agent
- * template, then funny's own servers (`funny`, `funny_browser`, `funny_desktop`), which every
+ * Resolve the MCP servers and tool restrictions for a spawn: project MCP
+ * servers (when none were explicitly provided), then funny's own servers (`funny`, `funny_browser`, `funny_desktop`), which every
  * agent reaches the same way.
  */
 export async function resolveAgentTooling(input: {
@@ -30,7 +34,7 @@ export async function resolveAgentTooling(input: {
   claudeConfigDir?: string;
   /** Thread working directory (browser `upload` sandbox; project MCP servers are only injected when it is not the project directory). */
   cwd?: string;
-}): Promise<AgentTemplateResolution> {
+}): Promise<AgentTooling> {
   const { threadId, thread, projectPath, provider } = input;
   // The thread's tool policy decides which servers it is offered (openspec
   // agent-tool-policy): an orchestrator gets `funny` alone.
@@ -43,21 +47,8 @@ export async function resolveAgentTooling(input: {
     });
   }
 
-  const template = await resolveAgentTemplate({
-    threadId,
-    thread,
-    provider,
-    disallowedTools: input.disallowedTools,
-    mcpServers,
-  });
   const start = { disallowedTools: input.disallowedTools, permissionMode: input.permissionMode };
-  const withWatch = await withWatchMcpServer(
-    threadId,
-    thread?.userId,
-    otherServers ? template.mcpServers : undefined,
-    thread,
-    start,
-  );
+  const withWatch = await withWatchMcpServer(threadId, thread?.userId, mcpServers, thread, start);
   const withBrowser = offersBrowser(thread)
     ? await withBrowserMcpServer(
         threadId,
@@ -69,7 +60,7 @@ export async function resolveAgentTooling(input: {
     : withWatch;
   const withDesktop = await withDesktopMcpServer(threadId, thread, withBrowser, start);
   return {
-    ...template,
+    disallowedTools: input.disallowedTools,
     mcpServers: await withDeviceMcpServer(threadId, thread, withDesktop, input.cwd),
   };
 }

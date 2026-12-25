@@ -171,7 +171,7 @@ describe('resolveProviderAvailability (model-picker-availability §1)', () => {
     ({ id, spawn: { command, args: [], binEnvVars: [], ...extra } }) satisfies ProviderSpawnRef;
 
   // The mocked SDK resolves Codex alongside the other available backends.
-  const ALWAYS = ['claude', 'codex', 'pi', 'deepagent', 'llm-api'];
+  const ALWAYS = ['claude', 'codex', 'pi', 'llm-api'];
 
   test('only providers whose resolved command is on PATH are available', async () => {
     const refs = [ref('gemini', 'gemini')];
@@ -181,15 +181,6 @@ describe('resolveProviderAvailability (model-picker-availability §1)', () => {
     });
     expect(out).toEqual(expect.arrayContaining(ALWAYS));
     expect(out).not.toContain('gemini');
-  });
-
-  test('a standalone executable does not offer deepagent, which it does not ship', async () => {
-    const out = await resolveProviderAvailability([], {
-      commandExists: () => false,
-      env: {},
-      standalone: true,
-    });
-    expect(out).toEqual(expect.arrayContaining(['claude', 'codex', 'pi', 'llm-api']));
     expect(out).not.toContain('deepagent');
   });
 

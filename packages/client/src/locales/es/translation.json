@@ -249,14 +249,6 @@
       "gemini25pro": "Gemini 2.5 Pro",
       "gemini25flash": "Gemini 2.5 Flash",
       "gemini20flash": "Gemini 2.0 Flash",
-      "minimaxM27": "MiniMax M2.7",
-      "minimaxM27Highspeed": "MiniMax M2.7 Highspeed",
-      "deepagentGpt4o": "GPT-4o",
-      "deepagentSonnet": "Sonnet 4.5",
-      "deepagentGemini25flash": "Gemini 2.5 Flash",
-      "deepagentGemini25pro": "Gemini 2.5 Pro",
-      "deepagentGemini3flash": "Gemini 3 Flash",
-      "deepagentGemini3pro": "Gemini 3 Pro",
       "opencodeDefault": "opencode (predeterminado configurado)",
       "antigravityDefault": "Antigravity (predeterminado configurado)"
     },
@@ -1057,7 +1049,6 @@
     "organizations": "Organizaciones",
     "runners": "Runners",
     "sandboxes": "Sandboxes",
-    "agentTemplates": "Plantillas de agente",
     "toolPermissions": "Permisos de Herramientas",
     "toolPermissionsDesc": "Elige cómo se comporta cada herramienta: Permitir (auto-aprobada), Preguntar (requiere aprobación) o Denegar (bloqueada).",
     "toolPermissionsScope": "Los cambios aplican a los hilos creados a partir de ahora. Un hilo conserva los permisos con los que fue creado.",
@@ -1874,24 +1865,12 @@
     "providerManaged": "Administrado por el proveedor"
   },
   "prompt": {
-    "sharedTemplate": {
-      "notice": "Otra persona escribió esta plantilla. El hilo la conserva tal como está ahora.",
-      "show": "Ver su contenido",
-      "systemPrompt": "Instrucciones",
-      "mcpServers": "Servidores MCP",
-      "skillPaths": "Carpetas de skills"
-    },
     "mobileSelectors": {
       "options": "Opciones",
       "profile": "Perfil",
       "mode": "Modo",
       "model": "Modelo",
       "effort": "Esfuerzo de razonamiento",
-      "template": "Plantilla",
-      "noTemplate": "Sin plantilla",
-      "myTemplates": "Mis plantillas",
-      "shared": "Compartidas",
-      "builtIn": "Integradas",
       "back": "Volver",
       "close": "Cerrar",
       "connectRunner": "Conecta un runner",
@@ -2331,8 +2310,6 @@
       "INTERNAL": "Error al crear el proyecto. El servidor puede estar experimentando problemas."
     },
     "threadUpdateFailed": "No se pudo actualizar el hilo. Se deshizo tu cambio.",
-    "templateUpdateFailed": "No se pudo actualizar la plantilla de agente. Se deshizo tu cambio.",
-    "templateCreateFailed": "No se pudo crear la plantilla de agente.",
     "backgroundCancelFailed": "No se pudo cancelar. Sigue en ejecución.",
     "backgroundReleaseFailed": "No se pudo dejar de esperar el comando",
     "automationRepositoryFailed": "No se pudo revisar el repositorio.",

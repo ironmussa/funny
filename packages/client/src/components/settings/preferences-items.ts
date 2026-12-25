@@ -37,8 +37,7 @@ export type GeneralPage =
   | 'system'
   | 'extensions'
   | 'providers'
-  | 'agent-profiles'
-  | 'agent-templates';
+  | 'agent-profiles';
 
 export const PREFERENCES_NAV_ITEMS: Array<{
   id: GeneralPage;
@@ -61,7 +60,6 @@ export const PREFERENCES_NAV_ITEMS: Array<{
   { id: 'runners', label: 'settings.runners', icon: Server },
   { id: 'sandboxes', label: 'settings.sandboxes', icon: Boxes },
   { id: 'worktrees', label: 'settings.worktrees', icon: GitBranch },
-  { id: 'agent-templates', label: 'settings.agentTemplates', icon: Bot },
   { id: 'extensions', label: 'Extensions', icon: Puzzle },
   { id: 'system', label: 'settings.system', icon: Cpu },
 ];

@@ -260,17 +260,6 @@ export type {
 } from './types/git.js';
 
 export type {
-  SystemPromptMode,
-  DeepAgentTool,
-  TemplateVariable,
-  AgentTemplate,
-  CreateAgentTemplateRequest,
-  UpdateAgentTemplateRequest,
-  AgentTemplateExportFile,
-} from './types/agent-templates.js';
-export { DEEPAGENT_TOOLS, BUILTIN_AGENT_TEMPLATES } from './types/agent-templates.js';
-
-export type {
   AgentExecutionProfileProvider,
   ClaudeExecutionProfileConfig,
   AgentExecutionProfileConfig,
@@ -475,7 +464,6 @@ export interface ProjectUpdateFields {
   urls?: string[] | null;
   systemPrompt?: string | null;
   launcherUrl?: string | null;
-  defaultAgentTemplateId?: string | null;
   closed?: boolean;
 }
 
@@ -502,7 +490,6 @@ export interface Project {
   urls?: string[];
   systemPrompt?: string;
   launcherUrl?: string;
-  defaultAgentTemplateId?: string;
   userId: string;
   sortOrder: number;
   /** When true, the project is hidden from the sidebar's main list and shown under "Closed projects". */
@@ -547,8 +534,8 @@ export interface Design {
 // The Thread interface lives in ./types/thread.js (re-exported above).
 
 // Model type unions are derived from MODEL_REGISTRY — see ./models.ts
-import type { ClaudeModel, CodexModel, GeminiModel, DeepAgentModel, AgentModel } from './models.js';
-export type { ClaudeModel, CodexModel, GeminiModel, DeepAgentModel, AgentModel };
+import type { ClaudeModel, CodexModel, GeminiModel, AgentModel } from './models.js';
+export type { ClaudeModel, CodexModel, GeminiModel, AgentModel };
 
 // ─── Agent Definitions ──────────────────────────────────
 
@@ -718,8 +705,6 @@ export interface CreateThreadRequest {
   worktreePath?: string;
   parentThreadId?: string;
   designId?: string;
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
 }
 
 export interface SendMessageRequest {

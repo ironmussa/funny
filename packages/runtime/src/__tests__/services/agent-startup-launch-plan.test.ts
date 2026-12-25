@@ -235,24 +235,21 @@ describe('planSession', () => {
     expect(resumed.sessionId).toBe('s-1');
   });
 
-  test('the system prefix: template (only with one), project, assets, resume', () => {
-    const withTemplate = planSession(
+  test('the system prefix: project, assets, resume', () => {
+    const planned = planSession(
       inputs({
-        thread: thread({ agentTemplateId: 'tpl-1' }),
-        tooling: { systemPrompt: 'Be a reviewer.' },
         session: { prompt: 'p', projectSystemPrompt: 'Use tabs.', resumePrefix: 'RESUMED' },
         assetsDir: '/tmp/assets',
       }),
     );
-    const prefix = withTemplate.systemPrefix ?? '';
-    const order = ['[AGENT TEMPLATE]', '[PROJECT INSTRUCTIONS]', '/tmp/assets', 'RESUMED'].map(
-      (part) => prefix.indexOf(part),
+    const prefix = planned.systemPrefix ?? '';
+    const order = ['[PROJECT INSTRUCTIONS]', '/tmp/assets', 'RESUMED'].map((part) =>
+      prefix.indexOf(part),
     );
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
 
-    const noTemplate = planSession(inputs({ tooling: { systemPrompt: 'Be a reviewer.' } }));
-    expect(noTemplate.systemPrefix).toBeUndefined();
+    expect(planSession(inputs({})).systemPrefix).toBeUndefined();
   });
 
   // openspec agent-tool-policy: the block is instruction, the hook is enforcement.
@@ -395,9 +392,6 @@ describe('planLaunch', () => {
         tooling: {
           disallowedTools: ['Bash'],
           mcpServers: { funny: { type: 'http', url: 'http://mcp' } } as never,
-          builtinSkillsDisabled: ['x'],
-          customSkillPaths: ['/skills'],
-          agentName: 'reviewer',
         },
         baseEnv: { A: '1' },
         readOnly: READ_ONLY,
@@ -425,9 +419,6 @@ describe('planLaunch', () => {
       readOnlyRoots: ['/data/role-inputs/t1'],
       readOnlyHiddenPaths: ['/data'],
       steer: true,
-      builtinSkillsDisabled: ['x'],
-      customSkillPaths: ['/skills'],
-      agentName: 'reviewer',
     });
     expect(plan.permissions).toEqual({
       ruleLookup: { userId: 'user-1', projectPath: '/wt' },
@@ -592,7 +583,7 @@ describe('planLaunch — a thread its factory stage limits', () => {
     const tools = { policy: 'default' as const, allowedTools: [], disallowedTools: [] };
     const held = limited('{"network":{"allow":["github.com"]}}');
     const refusal = (provider: 'claude' | 'codex') =>
-      unenforceableLimits({ provider, permissionMode: 'autoEdit' }, tools, held);
+      unenforceableLimits({ provider }, tools, held);
     expect(refusal('claude')).toBeNull();
     expect(refusal('codex')).toContain('cannot enforce a host allow-list');
   });

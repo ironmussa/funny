@@ -31,7 +31,6 @@ const PROVIDERS: Array<{ id: string; label: string }> = [
   { id: 'opencode', label: 'opencode' },
   { id: 'antigravity', label: 'Antigravity' },
   { id: 'pi', label: 'Pi' },
-  { id: 'deepagent', label: 'DeepAgent' },
 ];
 
 const KIND_META: Record<AgentResourceKind, { label: string; icon: typeof Sparkles }> = {
@@ -41,7 +40,6 @@ const KIND_META: Record<AgentResourceKind, { label: string; icon: typeof Sparkle
   plugin: { label: 'Plugins', icon: Sparkles },
   connector: { label: 'Connectors', icon: Server },
   'builtin-tool': { label: 'Built-in Tools', icon: Sparkles },
-  template: { label: 'Templates', icon: Sparkles },
 };
 
 const KIND_ORDER: AgentResourceKind[] = [
@@ -51,7 +49,6 @@ const KIND_ORDER: AgentResourceKind[] = [
   'plugin',
   'connector',
   'builtin-tool',
-  'template',
 ];
 
 function ResourceRow({ resource, dimmed }: { resource: AgentResource; dimmed?: boolean }) {

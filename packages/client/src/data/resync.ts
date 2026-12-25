@@ -14,7 +14,6 @@ const log = createClientLogger('data-resync');
  */
 const SESSION_SOURCES = new Set([
   'projects',
-  'agent-templates',
   'jobs',
   'watchers',
   'activities',

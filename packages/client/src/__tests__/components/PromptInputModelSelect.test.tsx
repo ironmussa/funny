@@ -103,9 +103,6 @@ describe('ModelSelect', () => {
             models: [{ value: 'claude:opus', label: 'Opus 4.7' }],
           },
         ]}
-        showTemplates={false}
-        templates={[]}
-        onTemplateChange={vi.fn()}
         mode="autoEdit"
         onModeChange={vi.fn()}
         modes={[{ value: 'autoEdit', label: 'Auto Edit' }]}

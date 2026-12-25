@@ -76,7 +76,7 @@ const codexThread: RecapMessage[] = [
   { id: 'x2', role: 'assistant', content: 'Removed the TODO in src/a.ts.', timestamp: after(6) },
 ];
 
-/** An LLM API thread: deepagents-style snake_case tools, a question pending. */
+/** An LLM API thread: snake_case tools, a question pending. */
 const llmApiThread: RecapMessage[] = [
   {
     id: 'l1',

@@ -1,6 +1,5 @@
-import type { AgentTemplate } from '@funny/shared';
 import type { EffortConfig } from '@funny/shared/effort-levels';
-import { Bot, Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { memo, useMemo, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,10 +18,7 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -38,7 +34,7 @@ import {
 import type { ProviderModelsProblem } from '@/lib/providers';
 import { cn } from '@/lib/utils';
 
-import { MobileModeSelect, MobileModelSelect, MobileTemplateSelect } from './MobilePromptSelectors';
+import { MobileModeSelect, MobileModelSelect } from './MobilePromptSelectors';
 
 // ── Selectors ────────────────────────────────────────────────────
 
@@ -330,90 +326,6 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
   );
 });
 
-const DesktopTemplateSelect = memo(function DesktopTemplateSelect({
-  value,
-  onChange,
-  templates,
-}: {
-  value: string | undefined;
-  onChange: (v: string | undefined) => void;
-  templates: AgentTemplate[];
-}) {
-  const userTemplates = templates.filter((t) => !t.id.startsWith('__builtin__') && !t.shared);
-  const sharedTemplates = templates.filter((t) => !t.id.startsWith('__builtin__') && t.shared);
-  const builtinTemplates = templates.filter((t) => t.id.startsWith('__builtin__'));
-
-  const renderItem = (tpl: AgentTemplate) => (
-    <SelectItem key={tpl.id} value={tpl.id} size="sm">
-      <span className="flex items-center gap-1.5">
-        {tpl.color && (
-          <span
-            className="inline-block size-2 shrink-0 rounded-full bg-[color:var(--agent-template-color)]"
-            style={{ '--agent-template-color': tpl.color }}
-          />
-        )}
-        <span className="truncate">{tpl.name}</span>
-        {tpl.model && (
-          <span className="bg-muted text-muted-foreground text-3xs shrink-0 rounded px-1 py-0.5">
-            {tpl.model}
-          </span>
-        )}
-      </span>
-      {tpl.description && (
-        <span className="text-muted-foreground text-2xs block truncate pl-3.5">
-          {tpl.description}
-        </span>
-      )}
-    </SelectItem>
-  );
-
-  return (
-    <Select
-      value={value ?? '__none__'}
-      onValueChange={(v) => onChange(v === '__none__' ? undefined : v)}
-    >
-      <SelectTrigger
-        data-testid="prompt-template-select"
-        tabIndex={-1}
-        size="xs"
-        variant="ghost"
-        className="w-auto shrink-0 whitespace-nowrap"
-      >
-        <span className="flex items-center gap-1">
-          <Bot className="icon-xs shrink-0" />
-          <SelectValue placeholder="Template" />
-        </span>
-      </SelectTrigger>
-      <SelectContent side="top" align="start">
-        <SelectItem value="__none__" size="sm">
-          No template
-        </SelectItem>
-        {userTemplates.length > 0 && (
-          <SelectGroup>
-            <SelectSeparator />
-            <SelectLabel size="2xs">My Templates</SelectLabel>
-            {userTemplates.map(renderItem)}
-          </SelectGroup>
-        )}
-        {sharedTemplates.length > 0 && (
-          <SelectGroup>
-            <SelectSeparator />
-            <SelectLabel size="2xs">Shared</SelectLabel>
-            {sharedTemplates.map(renderItem)}
-          </SelectGroup>
-        )}
-        {builtinTemplates.length > 0 && (
-          <SelectGroup>
-            <SelectSeparator />
-            <SelectLabel size="2xs">Built-in</SelectLabel>
-            {builtinTemplates.map(renderItem)}
-          </SelectGroup>
-        )}
-      </SelectContent>
-    </Select>
-  );
-});
-
 export const ModeSelect = memo(function ModeSelect(
   props: ComponentProps<typeof DesktopModeSelect>,
 ) {
@@ -435,10 +347,4 @@ export const ModelSelect = memo(function ModelSelect({
   );
   const Layout = isMobile ? MobileModelSelect : DesktopModelSelect;
   return <Layout picker={picker} projectId={projectId} />;
-});
-export const TemplateSelect = memo(function TemplateSelect(
-  props: ComponentProps<typeof DesktopTemplateSelect>,
-) {
-  const isMobile = useIsMobile();
-  return isMobile ? <MobileTemplateSelect {...props} /> : <DesktopTemplateSelect {...props} />;
 });

@@ -42,5 +42,3 @@ grouped weekly PR.
   binding in `packages/client/vendor/satteri-wasm32-wasi`, because Bun skips
   `wasm32` packages. Refresh that copy to the same version, as
   `THIRD_PARTY.md` describes.
-- **`deepagents-acp`** pins `@agentclientprotocol/sdk` 1.x and keeps its own
-  nested copy. Check that it still resolves after an ACP SDK bump.

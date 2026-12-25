@@ -4,7 +4,7 @@
  * empty check → Codex command → provider setup → thread mode → checkout
  * preflight → upload guard → optimistic clear + onSubmit (restored on `false`).
  */
-import type { ImageAttachment, TemplateVariable, Thread } from '@funny/shared';
+import type { ImageAttachment, Thread } from '@funny/shared';
 import { parseCodexCommand } from '@funny/shared/codex-commands';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { TFunction } from 'i18next';
@@ -78,10 +78,6 @@ export interface PromptSubmitParams {
   setAttachedTextFiles: (files: AttachedTextFile[]) => void;
   setEditorEmpty: (empty: boolean) => void;
   setNeedsProviderSetup: (open: boolean) => void;
-  isDeepAgent: boolean;
-  selectedTemplateId: string | undefined;
-  templateVars: readonly TemplateVariable[];
-  templateVarValues: Record<string, string>;
 }
 
 type StepOutcome = 'stop' | 'continue';

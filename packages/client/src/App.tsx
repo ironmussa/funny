@@ -38,7 +38,6 @@ import { renderToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
 import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
-import { loadTemplates } from '@/data/templates/loaders';
 import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
@@ -545,7 +544,6 @@ export function App() {
 
   // Load the remaining app data on mount (auth already initialized by AuthGate).
   useEffect(() => {
-    void loadTemplates();
     loadScratchThreads();
     loadSharedThreads();
     // Load installed visualizer extensions (best-effort; failures are logged

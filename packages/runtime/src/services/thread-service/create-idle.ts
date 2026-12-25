@@ -52,8 +52,6 @@ export interface CreateIdleThreadParams {
   stagedUploads?: string[];
   stage?: 'backlog' | 'planning';
   designId?: string;
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
 }
 
 /**
@@ -164,10 +162,6 @@ function buildIdleThreadRecord(
     worktreePath,
     initialPrompt: prompt,
     designId: params.designId,
-    agentTemplateId: params.agentTemplateId,
-    templateVariables: params.templateVariables
-      ? JSON.stringify(params.templateVariables)
-      : undefined,
     fileCheckpointingEnabled: 1,
     toolPolicy: JSON.stringify(toolPolicy),
     cost: 0,

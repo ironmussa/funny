@@ -54,7 +54,6 @@ function seedProfile(overrides: Partial<UserProfile> = {}) {
     providerKeys: {},
     hasGithubToken: false,
     hasAssemblyaiKey: false,
-    hasMinimaxApiKey: false,
     setupCompleted: true,
     defaultEditor: null,
     useInternalEditor: null,

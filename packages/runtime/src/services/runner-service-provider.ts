@@ -220,10 +220,6 @@ function runnerProfile(): RuntimeServiceProvider['profile'] {
       const { remoteGetProviderKey } = await import('./remote-project-identity-client.js');
       return remoteGetProviderKey(userId, 'assemblyai');
     },
-    async getMinimaxApiKey(userId) {
-      const { remoteGetProviderKey } = await import('./remote-project-identity-client.js');
-      return remoteGetProviderKey(userId, 'minimax');
-    },
     async getGitIdentity(userId) {
       const { remoteGetProfile } = await import('./remote-project-identity-client.js');
       const profile = await remoteGetProfile(userId);

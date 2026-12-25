@@ -10,6 +10,7 @@
  */
 
 import type { AgentProvider, PermissionApprovalCapability } from '@funny/shared';
+import { retiredProviderProblem } from '@funny/shared/models';
 import {
   ACP_MANIFESTS,
   GATEABLE_ACP_PROVIDER_IDS,
@@ -19,7 +20,6 @@ import {
 import { AntigravityACPProcess } from './antigravity-acp.js';
 import { CodexProcess } from './codex-process.js';
 import { CursorACPProcess } from './cursor-acp.js';
-import { DeepAgentProcess } from './deepagent-process.js';
 import { GeminiACPProcess } from './gemini-acp.js';
 import type { IAgentProcessFactory, IAgentProcess, AgentProcessOptions } from './interfaces.js';
 import { LLMApiProcess } from './llm/llm-api-process.js';
@@ -38,7 +38,6 @@ function isAcpCliProvider(id: string): id is GateableAcpProvider {
 const ALWAYS_ON_PROVIDERS: ReadonlyArray<readonly [string, ProcessConstructor]> = [
   ['claude', SDKClaudeProcess],
   ['codex', CodexProcess],
-  ['deepagent', DeepAgentProcess],
   ['llm-api', LLMApiProcess],
   ['pi', PiSDKProcess],
 ];
@@ -142,6 +141,9 @@ export function disableBuiltinProvider(id: string): boolean {
 
 export const defaultProcessFactory: IAgentProcessFactory = {
   create(opts: AgentProcessOptions): IAgentProcess {
+    // An unregistered id falls back to Claude; a provider funny removed must not.
+    const retired = opts.provider ? retiredProviderProblem(opts.provider) : null;
+    if (retired) throw new Error(retired);
     const Ctor = providerRegistry.get(opts.provider ?? 'claude') ?? SDKClaudeProcess;
     return new Ctor(opts);
   },

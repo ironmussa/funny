@@ -1,8 +1,7 @@
-import type { AgentTemplate } from '@funny/shared';
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ModelSelect, TemplateSelect, type ModelSelectGroup } from '@/components/PromptSelectors';
+import { ModelSelect, type ModelSelectGroup } from '@/components/PromptSelectors';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { parseUnifiedModel } from '@/lib/providers';
 
@@ -14,17 +13,13 @@ import { usePromptComposing } from './use-prompt-engaged';
 
 export interface PromptToolbarProps {
   isNewThread: boolean;
-  // Model / mode / template selectors
+  // Model / mode selectors
   unifiedModel: string;
   effort?: string;
   onUnifiedModelChange: (v: string) => void;
   onEffortChange: (v: string) => void;
   modelGroups: ModelSelectGroup[];
   projectId?: string;
-  showTemplates: boolean;
-  templates: AgentTemplate[];
-  selectedTemplateId?: string;
-  onTemplateChange: (v: string | undefined) => void;
   mode: string;
   onModeChange: (v: string) => void;
   modes: { value: string; label: string }[];
@@ -88,13 +83,6 @@ export function PromptToolbar(props: PromptToolbarProps) {
               onEffortChange={props.onEffortChange}
               groups={props.modelGroups}
               projectId={props.projectId}
-            />
-          )}
-          {props.showTemplates && (
-            <TemplateSelect
-              value={props.selectedTemplateId}
-              onChange={props.onTemplateChange}
-              templates={props.templates}
             />
           )}
           {props.showBacklog && (

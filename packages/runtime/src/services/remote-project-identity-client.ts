@@ -93,9 +93,6 @@ class RemoteProjectIdentityClient {
   } | null> {
     return this.request('data:get_project_secrets', { threadId });
   }
-  getMinimaxApiKey(userId: string): Promise<string | null> {
-    return this.getProviderKey(userId, 'minimax');
-  }
   async updateProfile(userId: string, data: UpdateProfileRequest): Promise<any> {
     return (await this.request('data:update_profile', { userId, payload: data }))?.profile ?? null;
   }

@@ -168,12 +168,6 @@ export interface StartAgentOptions {
    * 'steer'. Claude SDK only.
    */
   steerable?: boolean;
-  /** Built-in skill names to disable (Deep Agent only) */
-  builtinSkillsDisabled?: string[];
-  /** Additional skill directory paths (Deep Agent only) */
-  customSkillPaths?: string[];
-  /** Custom agent name (Deep Agent only) */
-  agentName?: string;
   /**
    * Lookup callback for persisted "always allow / always deny" permission
    * rules. Forwarded to the agent process so the preToolUseHook can
@@ -392,9 +386,6 @@ export class AgentOrchestrator extends EventEmitter {
       fastMode,
       redirectChecks,
       steerable,
-      builtinSkillsDisabled,
-      customSkillPaths,
-      agentName,
       permissionRuleLookup,
       bypassExecutor,
       steer,
@@ -547,9 +538,6 @@ export class AgentOrchestrator extends EventEmitter {
       fastMode,
       redirectChecks,
       steerable,
-      builtinSkillsDisabled,
-      customSkillPaths,
-      agentName,
       permissionRuleLookup,
       bypassExecutor,
     };

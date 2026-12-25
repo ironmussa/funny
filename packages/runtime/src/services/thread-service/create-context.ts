@@ -81,8 +81,6 @@ export interface CreateAndStartThreadParams {
   worktreePath?: string;
   parentThreadId?: string;
   designId?: string;
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
   /** True for lightweight projectless threads (no git, no worktree). */
   isScratch?: boolean;
 }
@@ -240,10 +238,6 @@ export function baseProjectThreadRow(ctx: ProjectThreadContext) {
     stageEnvironment: params.stageEnvironment ? JSON.stringify(params.stageEnvironment) : null,
     parentThreadId: params.parentThreadId,
     designId: params.designId,
-    agentTemplateId: params.agentTemplateId,
-    templateVariables: params.templateVariables
-      ? JSON.stringify(params.templateVariables)
-      : undefined,
     cost: 0,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

@@ -20,8 +20,8 @@ import { z } from 'zod';
 
 /** Build a zod enum from the keys of a MODEL_REGISTRY sub-map. */
 function registryEnum<P extends keyof typeof MODEL_REGISTRY>(provider: P) {
-  // SAFETY: the providers this is called with (claude, codex, gemini,
-  // deepagent) each list at least one model in MODEL_REGISTRY, so the key
+  // SAFETY: the providers this is called with (claude, codex,
+  // gemini) each list at least one model in MODEL_REGISTRY, so the key
   // list is non-empty, as z.enum's tuple type expects.
   const keys = Object.keys(MODEL_REGISTRY[provider]) as [string, ...string[]];
   return z.enum(keys);
@@ -51,7 +51,6 @@ const cursorModelSchema = z.string().min(1);
 const opencodeModelSchema = z.string().min(1);
 // Antigravity (`agy`) discovers its catalog at runtime too (`session/new`, read by acp-discover.ts).
 const antigravityModelSchema = z.string().min(1);
-const deepagentModelSchema = registryEnum('deepagent');
 const agentModelSchema = z.union([
   claudeModelSchema,
   codexModelSchema,
@@ -60,7 +59,6 @@ const agentModelSchema = z.union([
   cursorModelSchema,
   opencodeModelSchema,
   antigravityModelSchema,
-  deepagentModelSchema,
 ]);
 
 /**
@@ -365,8 +363,6 @@ export const createThreadSchema = z
     worktreePath: z.string().optional(),
     parentThreadId: z.string().optional(),
     designId: z.string().optional(),
-    agentTemplateId: z.string().optional(),
-    templateVariables: z.record(z.string(), z.string()).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.prompt.length === 0 && !hasPromptAttachments(data)) {

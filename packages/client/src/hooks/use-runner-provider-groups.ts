@@ -6,7 +6,7 @@ import type { AdvertisedProvider } from '@/lib/api/system';
 
 import type { ModelGroup } from './use-acp-prompt-models';
 
-/** Built-in ACP providers that lean-core can gate off (claude/deepagent/llm-api stay). */
+/** Built-in ACP providers that lean-core can gate off (claude/llm-api stay). */
 const BUILTIN_ACP = new Set<string>(GATEABLE_ACP_PROVIDER_IDS);
 
 /** The runner-advertised provider state the picker reconciles against. */

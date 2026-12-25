@@ -20,8 +20,6 @@ describe('split shared entry points keep their exports', () => {
     expect(Object.keys(types).sort()).toEqual([
       'AUTO_CONTINUE_MESSAGE_AUTHOR',
       'AUTO_RESUME_MESSAGE_AUTHOR',
-      'BUILTIN_AGENT_TEMPLATES',
-      'DEEPAGENT_TOOLS',
       'DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR',
       'DESKTOP_HOLD_MS',
       'FILE_MUTATING_TOOLS',

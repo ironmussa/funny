@@ -183,9 +183,6 @@ export class RemoteThreadDataClient {
     return Array.isArray(response?.results) ? response.results : [];
   }
 
-  async getAgentTemplate(templateId: string): Promise<any> {
-    return (await this.request('data:get_agent_template', { templateId }))?.template ?? null;
-  }
   async getToolCall(toolCallId: string): Promise<any> {
     return (await this.request('data:get_tool_call', { toolCallId }))?.toolCall ?? null;
   }
@@ -276,8 +273,6 @@ export const remoteGetThreadMessages =
   remoteThreadDataClient.getThreadMessages.bind(remoteThreadDataClient);
 export const remoteSearchThreads =
   remoteThreadDataClient.searchThreads.bind(remoteThreadDataClient);
-export const remoteGetAgentTemplate =
-  remoteThreadDataClient.getAgentTemplate.bind(remoteThreadDataClient);
 export const remoteGetToolCall = remoteThreadDataClient.getToolCall.bind(remoteThreadDataClient);
 export const remoteFindToolCall = remoteThreadDataClient.findToolCall.bind(remoteThreadDataClient);
 export const remoteFindLastUnansweredInteractiveToolCall =

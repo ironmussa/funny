@@ -32,7 +32,6 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     providerKeys: {},
     hasGithubToken: false,
     hasAssemblyaiKey: false,
-    hasMinimaxApiKey: false,
     setupCompleted: true,
     defaultEditor: null,
     useInternalEditor: null,

@@ -28,8 +28,6 @@ type SlideUpSubmitOpts = {
     line: number;
     endLine?: number;
   }[];
-  agentTemplateId?: string;
-  templateVariables?: Record<string, string>;
 };
 
 interface SlideUpPromptProps {

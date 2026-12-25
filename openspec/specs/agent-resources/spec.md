@@ -8,7 +8,7 @@ TBD - created by archiving change agent-resources. Update Purpose after archive.
 
 ### Requirement: Agent Resources inventory groups resources by provider
 
-The system SHALL expose an Agent Resources inventory that groups skills, slash commands, MCP servers, plugins, connectors, built-in tools, and template resources by their owning or compatible provider.
+The system SHALL expose an Agent Resources inventory that groups skills, slash commands, MCP servers, plugins, connectors, and built-in tools by their owning or compatible provider.
 
 #### Scenario: Claude resources appear under Claude
 
@@ -18,7 +18,7 @@ The system SHALL expose an Agent Resources inventory that groups skills, slash c
 
 #### Scenario: Non-Claude resources appear under their provider
 
-- **WHEN** DeepAgent, Codex, Gemini, Cursor, opencode, pi, or another provider has provider-specific resources
+- **WHEN** Codex, Gemini, Cursor, opencode, pi, or another provider has provider-specific resources
 - **THEN** Agent Resources lists those resources under that provider group
 - **AND** the resources are not merged into the Claude provider group
 

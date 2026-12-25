@@ -12,7 +12,7 @@ import { errAsync, okAsync } from 'neverthrow';
 import type { PromptInputUIProps } from '@/components/PromptInputUI';
 import { toast } from '@/components/ui/toast';
 
-import { buildAgentTemplate, expectInstance } from '../helpers/builders-components';
+import { expectInstance } from '../helpers/builders-components';
 import { renderWithProviders } from '../helpers/render';
 
 const executeCodexCommand = vi.fn();
@@ -61,7 +61,6 @@ mock.module('@/components/ProviderSetupDialog', () => ({
 mock.module('@/components/PromptSelectors', () => ({
   ModelSelect: () => null,
   ModeSelect: () => null,
-  TemplateSelect: () => null,
 }));
 
 mock.module('@/components/prompt-editor/PromptEditor', () => {
@@ -122,7 +121,6 @@ mock.module('@/components/prompt-editor/serialize', () => ({
 }));
 
 const { PromptInputUI } = await import('@/components/PromptInputUI');
-const { seedTemplates } = await import('@/data/templates/testing');
 const { buildThread } = await import('@/data/threads/testing');
 const { systemApi } = await import('@/lib/api/system');
 const { threadsApi } = await import('@/lib/api/threads');
@@ -178,7 +176,6 @@ beforeEach(() => {
       login: null,
     }),
   );
-  seedTemplates([]);
 });
 
 describe('PromptInputUI placeholder', () => {
@@ -244,8 +241,6 @@ describe('PromptInputUI submit', () => {
       runtime: 'remote',
       baseBranch: 'main',
       sendToBacklog: true,
-      agentTemplateId: undefined,
-      templateVariables: undefined,
       fileReferences: [{ path: 'src/a.ts', type: 'file' }],
       symbolReferences: [{ path: 'src/a.ts', name: 'foo', kind: 'function', line: 1 }],
     });
@@ -361,35 +356,6 @@ describe('PromptInputUI submit', () => {
     await waitFor(() => expect(editor.value).toBe('retry me'));
     expect(screen.getByRole('img', { name: 'Attachment 1' })).toBeInTheDocument();
     expect(screen.getByTestId('prompt-attached-file-0')).toBeInTheDocument();
-  });
-
-  test('deep agent new thread sends template id and resolved variables', async () => {
-    seedTemplates([
-      buildAgentTemplate({
-        id: 'tpl1',
-        name: 'Tpl',
-        variables: [
-          { name: 'a', defaultValue: 'da' },
-          { name: 'b', defaultValue: 'db' },
-          { name: 'c' },
-        ],
-      }),
-    ]);
-    const { onSubmit, editor } = renderUI({
-      isNewThread: true,
-      unifiedModel: 'deepagent:m1',
-      defaultTemplateId: 'tpl1',
-    });
-    fireEvent.change(screen.getByTestId('prompt-template-var-b'), { target: { value: 'typed' } });
-    type(editor, 'go');
-    submit(editor);
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit.mock.calls[0][1]).toMatchObject({
-      provider: 'deepagent',
-      model: 'm1',
-      agentTemplateId: 'tpl1',
-      templateVariables: { a: 'da', b: 'typed', c: '' },
-    });
   });
 
   test('does nothing while loading', async () => {

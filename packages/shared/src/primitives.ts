@@ -1,7 +1,7 @@
 /**
  * Primitive shared types — small unions and enums consumed across the
  * package. Lives outside `types.ts` so that sub-modules (`thread-machine`,
- * `models`, `types/automations`, `types/pipelines`, `types/agent-templates`)
+ * `models`, `types/automations`, `types/pipelines`)
  * can depend on these primitives without forming an import cycle through
  * the `types.ts` barrel.
  *
@@ -49,7 +49,6 @@ export type KnownProvider =
   | 'cursor'
   | 'opencode'
   | 'antigravity'
-  | 'deepagent'
   | 'llm-api'
   | 'external';
 

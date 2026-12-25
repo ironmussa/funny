@@ -1,4 +1,3 @@
-import type { AgentTemplate } from '@funny/shared';
 import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,88 +46,6 @@ export function MobileModeSelect({
             {mode.label}
           </PromptSelectionOption>
         ))}
-      </div>
-    </PromptSelectionDrawer>
-  );
-}
-
-export function MobileTemplateSelect({
-  value,
-  onChange,
-  templates,
-}: {
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  templates: AgentTemplate[];
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const groups = [
-    {
-      label: t('prompt.mobileSelectors.myTemplates', 'My templates'),
-      items: templates.filter((tpl) => !tpl.id.startsWith('__builtin__') && !tpl.shared),
-    },
-    {
-      label: t('prompt.mobileSelectors.shared', 'Shared'),
-      items: templates.filter((tpl) => !tpl.id.startsWith('__builtin__') && tpl.shared),
-    },
-    {
-      label: t('prompt.mobileSelectors.builtIn', 'Built-in'),
-      items: templates.filter((tpl) => tpl.id.startsWith('__builtin__')),
-    },
-  ];
-  const select = (next: string | undefined) => {
-    onChange(next);
-    setOpen(false);
-  };
-  return (
-    <PromptSelectionDrawer
-      title={t('prompt.mobileSelectors.template', 'Template')}
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <PromptSelectionTrigger data-testid="prompt-template-select">
-          {templates.find((tpl) => tpl.id === value)?.name ??
-            t('prompt.mobileSelectors.noTemplate', 'No template')}
-        </PromptSelectionTrigger>
-      }
-    >
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-2">
-        <PromptSelectionOption selected={!value} onClick={() => select(undefined)}>
-          {t('prompt.mobileSelectors.noTemplate', 'No template')}
-        </PromptSelectionOption>
-        {groups
-          .flatMap((group) => (group.items.length > 0 ? [group] : []))
-          .map((group) => (
-            <section key={group.label} aria-label={group.label}>
-              <h3 className="text-muted-foreground px-4 py-2 text-sm font-semibold">
-                {group.label}
-              </h3>
-              {group.items.map((tpl) => (
-                <PromptSelectionOption
-                  key={tpl.id}
-                  selected={tpl.id === value}
-                  onClick={() => select(tpl.id)}
-                >
-                  <span className="flex items-center gap-2">
-                    {tpl.color && (
-                      <span
-                        className="size-2 shrink-0 rounded-full bg-[color:var(--agent-template-color)]"
-                        style={{ '--agent-template-color': tpl.color }}
-                      />
-                    )}
-                    {tpl.name}
-                  </span>
-                  {tpl.model && (
-                    <span className="text-muted-foreground block text-sm">{tpl.model}</span>
-                  )}
-                  {tpl.description && (
-                    <span className="text-muted-foreground block text-sm">{tpl.description}</span>
-                  )}
-                </PromptSelectionOption>
-              ))}
-            </section>
-          ))}
       </div>
     </PromptSelectionDrawer>
   );

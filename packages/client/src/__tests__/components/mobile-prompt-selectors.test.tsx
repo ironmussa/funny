@@ -2,12 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { ModelSelect, ModeSelect, TemplateSelect } from '@/components/PromptSelectors';
+import { ModelSelect, ModeSelect } from '@/components/PromptSelectors';
 import { BranchPicker, SearchablePicker } from '@/components/SearchablePicker';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { TooltipProvider } from '@/components/ui/tooltip';
-
-import { buildAgentTemplate } from '../helpers/builders-components';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
@@ -95,15 +93,10 @@ async function openModel() {
 }
 
 describe('mobile prompt selectors', () => {
-  test('desktop mode and template selectors retain their combobox presentation', async () => {
+  test('desktop mode selector retains its combobox presentation', async () => {
     resize(768);
-    render(
-      <>
-        <ModeSelect value="ask" modes={modes} onChange={vi.fn()} />
-        <TemplateSelect value={undefined} templates={[]} onChange={vi.fn()} />
-      </>,
-    );
-    expect(screen.getAllByRole('combobox')).toHaveLength(2);
+    render(<ModeSelect value="ask" modes={modes} onChange={vi.fn()} />);
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
     fireEvent.keyDown(screen.getByTestId('prompt-mode-select'), { key: 'ArrowDown' });
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
     expect(screen.queryByTestId('prompt-selection-drawer')).not.toBeInTheDocument();
@@ -301,27 +294,6 @@ describe('mobile prompt selectors', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Model' })).not.toBeInTheDocument(),
     );
-  });
-
-  test('template grouping, selection and clearing preserve existing values', async () => {
-    const templates = [
-      buildAgentTemplate({ id: 'mine', name: 'Personal' }),
-      buildAgentTemplate({ id: 'team', name: 'Team', shared: true }),
-      buildAgentTemplate({ id: '__builtin__review', name: 'Review' }),
-    ];
-    const onChange = vi.fn();
-    render(<TemplateSelect value="mine" templates={templates} onChange={onChange} />);
-    fireEvent.click(screen.getByTestId('prompt-template-select'));
-    const drawer = await screen.findByRole('dialog', { name: 'Template' });
-    for (const label of ['My templates', 'Shared', 'Built-in'])
-      expect(within(drawer).getByRole('region', { name: label })).toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Team' }));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('team');
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    fireEvent.click(screen.getByTestId('prompt-template-select'));
-    fireEvent.click(await screen.findByRole('button', { name: 'No template' }));
-    expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
   test('branch drawer does not autofocus search and preserves filtering, copy and 48px virtual rows', async () => {

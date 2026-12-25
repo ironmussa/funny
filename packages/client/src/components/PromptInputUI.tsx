@@ -30,8 +30,6 @@ import {
 import { PromptFooterBar, type RuntimeMode } from './prompt-input/PromptFooterBar';
 import { PromptToolbar } from './prompt-input/PromptToolbar';
 import { QueueIndicator } from './prompt-input/QueueIndicator';
-import { SharedTemplateNotice } from './prompt-input/SharedTemplateNotice';
-import { TemplateVariableInputs } from './prompt-input/TemplateVariableInputs';
 import { useMessageHistory } from './prompt-input/use-message-history';
 import {
   usePromptAttachments,
@@ -45,7 +43,6 @@ import {
   useSelectorHandlers,
 } from './prompt-input/use-prompt-editor-bindings';
 import { usePromptSubmit, type PromptOnSubmit } from './prompt-input/use-prompt-submit';
-import { usePromptTemplate } from './prompt-input/use-prompt-template';
 import { useQueueEditing } from './prompt-input/use-queue-editing';
 import type { ModelSelectGroup } from './PromptSelectors';
 export { ModelSelect, type ModelSelectGroup } from './PromptSelectors';
@@ -171,9 +168,6 @@ export interface PromptInputUIProps {
   effort?: string;
   onEffortChange?: (v: string) => void;
 
-  // ── Default template (from project settings) ──
-  defaultTemplateId?: string;
-
   // ── Context window usage (% of total context used) ──
   contextPct?: number;
   contextUsedTokens?: number;
@@ -283,14 +277,9 @@ function resolvePlaceholder(
 /** Which optional controls are visible / enabled. */
 function newThreadVisibility(
   p: Pick<ResolvedProps, 'isNewThread' | 'isScratch' | 'showBacklog' | 'loading' | 'running'>,
-  isDeepAgent: boolean,
-  templateCount: number,
 ) {
-  const deepAgentNew = p.isNewThread && isDeepAgent;
   return {
     contextBar: p.isNewThread && !p.isScratch,
-    templateVars: deepAgentNew,
-    templates: deepAgentNew && templateCount > 0,
     backlog: p.isNewThread && p.showBacklog,
     fileInputDisabled: p.loading || p.running,
   };
@@ -323,14 +312,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
   // ── Provider/model from unified string ──
   const { provider, model } = useMemo(() => splitUnifiedModel(unifiedModel), [unifiedModel]);
   const followUpMode = deliveredAs(props.followUpMode, provider, props.effort);
-  const isDeepAgent = provider === 'deepagent';
-
-  const template = usePromptTemplate({
-    defaultTemplateId: props.defaultTemplateId,
-    isDeepAgent,
-    isNewThread,
-  });
-  const visible = newThreadVisibility(props, isDeepAgent, template.templates.length);
+  const visible = newThreadVisibility(props);
 
   const executeCodexCommand = useCodexCommands({
     threadId: props.threadId,
@@ -372,10 +354,6 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
     setAttachedTextFiles: attachments.setAttachedTextFiles,
     setEditorEmpty: setEditorEmpty,
     setNeedsProviderSetup,
-    isDeepAgent,
-    selectedTemplateId: template.selectedTemplateId,
-    templateVars: template.templateVars,
-    templateVarValues: template.templateVarValues,
   });
 
   const handleHistoryNavigate = useMessageHistory({
@@ -497,13 +475,6 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
             containerRef={promptBoxRef}
           />
         </div>
-        <SharedTemplateNotice show={visible.templates} template={template.selectedTemplate} />
-        <TemplateVariableInputs
-          show={visible.templateVars}
-          variables={template.templateVars}
-          values={template.templateVarValues}
-          onChange={template.setTemplateVar}
-        />
         <input
           ref={fileInputRef}
           data-testid="prompt-file-input"
@@ -521,10 +492,6 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           onEffortChange={selectors.handleEffortChange}
           modelGroups={props.modelGroups}
           projectId={props.projectId}
-          showTemplates={visible.templates}
-          templates={template.templates}
-          selectedTemplateId={template.selectedTemplateId}
-          onTemplateChange={template.handleTemplateChange}
           mode={mode}
           onModeChange={onModeChange}
           modes={modes}

@@ -7,12 +7,12 @@
 import { z } from 'zod';
 
 import { browserSessionManager } from '../browser-session-manager.js';
+import type { Args } from './browser-tool-args.js';
 import {
   requireSession,
   run,
   text,
   ToolFailure,
-  type Args,
   type BrowserToolContext,
   type ToolResult,
 } from './browser-tools.js';

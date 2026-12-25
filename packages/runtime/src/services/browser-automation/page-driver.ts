@@ -10,17 +10,59 @@
  * D6) and their messages above this seam.
  */
 
+import { mkdir, readFile, rm } from 'fs/promises';
+import { join } from 'path';
+
 import type { EvaluatedValue } from '@funny/core/chrome';
 import { z } from 'zod';
 
-import { agentBrowserOptions } from '../browser-engine/agent-browser-engine.js';
-import { boxDataSchema, snapshotDataSchema } from '../browser-engine/agent-browser-schemas.js';
+import { agentBrowserOptions, baselineDir } from '../browser-engine/agent-browser-engine.js';
+import {
+  annotatedScreenshotSchema,
+  boxDataSchema,
+  snapshotDataSchema,
+} from '../browser-engine/agent-browser-schemas.js';
 import { runAgentBrowser } from '../browser-engine/agent-browser.js';
 import { chromeOf, type BrowserSession } from '../browser-session/session-record.js';
 
 export interface Point {
   x: number;
   y: number;
+}
+
+export const CLICK_MODIFIERS = ['alt', 'control', 'meta', 'shift'] as const;
+
+export type ClickModifier = (typeof CLICK_MODIFIERS)[number];
+
+/** The key each modifier holds down for a click at coordinates. */
+const MODIFIER_KEYS: Record<ClickModifier, string> = {
+  alt: 'Alt',
+  control: 'Control',
+  meta: 'Meta',
+  shift: 'Shift',
+};
+
+export interface ClickOptions {
+  count: 1 | 2;
+  button: 'left' | 'right';
+  modifiers: ClickModifier[];
+}
+
+/** Which part of the page a snapshot shows. */
+export interface SnapshotScope {
+  /** Only the elements with a ref (controls and headings). */
+  interactive?: boolean;
+  /** Drop empty structural elements. */
+  compact?: boolean;
+  /** Only the elements under this CSS selector. */
+  selector?: string;
+}
+
+/** A viewport JPEG (base64) with each element's ref number drawn on it. */
+export interface AnnotatedScreenshot {
+  data: string;
+  /** The refs of the labelled elements, `eN` (also those outside the viewport). */
+  refs: string[];
 }
 
 /** The page operations the browser tools use. Refs are funny's `eN`. */
@@ -32,13 +74,14 @@ export interface PageDriver {
   goto(url: string, timeoutMs: number): Promise<void>;
   history(action: 'back' | 'forward' | 'reload', timeoutMs: number): Promise<void>;
   /** The accessibility snapshot with `[ref=eN]` markers. */
-  snapshot(timeoutMs: number): Promise<string>;
+  snapshot(scope: SnapshotScope, timeoutMs: number): Promise<string>;
   /** A JPEG of the viewport, base64. */
   screenshot(timeoutMs: number): Promise<string>;
+  annotatedScreenshot(timeoutMs: number): Promise<AnnotatedScreenshot>;
   /** Scroll the element into view and give its centre (null when it has no box). */
   centerOf(ref: string, timeoutMs: number): Promise<Point | null>;
-  click(ref: string, clickCount: 1 | 2, timeoutMs: number): Promise<void>;
-  clickAt(point: Point, clickCount: 1 | 2): Promise<void>;
+  click(ref: string, options: ClickOptions, timeoutMs: number): Promise<void>;
+  clickAt(point: Point, options: ClickOptions): Promise<void>;
   hover(ref: string, timeoutMs: number): Promise<void>;
   moveTo(point: Point, steps?: number): Promise<void>;
   typeInto(ref: string, text: string, timeoutMs: number): Promise<void>;
@@ -60,6 +103,8 @@ export interface PageDriver {
   waitForText(text: string, state: 'visible' | 'hidden', timeoutMs: number): Promise<void>;
   waitForUrl(substring: string, timeoutMs: number): Promise<void>;
   waitForRef(ref: string, timeoutMs: number): Promise<void>;
+  /** Wait until the page has loaded and no request was in flight for a moment. */
+  waitForNetworkIdle(timeoutMs: number): Promise<void>;
   colorScheme(scheme: 'light' | 'dark'): Promise<void>;
 }
 
@@ -71,6 +116,8 @@ export function pageDriverFor(s: BrowserSession): PageDriver {
 // ── agent-browser ──────────────────────────────────────────────────────────
 
 const WAIT_POLL_MS = 250;
+/** How long the network must be quiet to count as idle. */
+const NETWORK_IDLE_MS = 500;
 
 const evalDataSchema = z.object({
   /** The page's value as JSON (`undefined` and unserializable numbers come as `unserializable`). */
@@ -129,13 +176,36 @@ class AgentBrowserDriver implements PageDriver {
     await this.run([action], timeoutMs);
   }
 
-  async snapshot(timeoutMs: number) {
-    const { snapshot } = await this.cmd(['snapshot'], snapshotDataSchema, timeoutMs);
+  async snapshot(scope: SnapshotScope, timeoutMs: number) {
+    const args = ['snapshot'];
+    if (scope.interactive) args.push('--interactive');
+    if (scope.compact) args.push('--compact');
+    if (scope.selector) args.push('--selector', scope.selector);
+    const { snapshot } = await this.cmd(args, snapshotDataSchema, timeoutMs);
     return snapshot;
   }
 
   async screenshot() {
     return chromeOf(this.s).screenshot('jpeg', 70);
+  }
+
+  async annotatedScreenshot(timeoutMs: number) {
+    // The daemon only writes screenshots to files; this one is read back and removed.
+    const dir = baselineDir(this.s.backend.session);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, `annotated-${crypto.randomUUID()}.jpg`);
+    const format = ['--screenshot-format', 'jpeg', '--screenshot-quality', '70'];
+    try {
+      const { annotations } = await this.cmd(
+        ['screenshot', '--annotate', ...format, file],
+        annotatedScreenshotSchema,
+        timeoutMs,
+      );
+      const image = await readFile(file);
+      return { data: image.toString('base64'), refs: annotations.map((a) => a.ref) };
+    } finally {
+      await rm(file, { force: true });
+    }
   }
 
   async centerOf(ref: string, timeoutMs: number) {
@@ -144,15 +214,25 @@ class AgentBrowserDriver implements PageDriver {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   }
 
-  async click(ref: string, clickCount: 1 | 2, timeoutMs: number) {
-    await this.run([clickCount === 2 ? 'dblclick' : 'click', `@${ref}`], timeoutMs);
+  async click(ref: string, { count, button, modifiers }: ClickOptions, timeoutMs: number) {
+    const args = [count === 2 ? 'dblclick' : 'click', `@${ref}`];
+    if (button !== 'left') args.push('--button', button);
+    if (modifiers.length > 0) args.push('--modifiers', modifiers.join(','));
+    await this.run(args, timeoutMs);
   }
 
-  async clickAt(point: Point, clickCount: 1 | 2) {
+  async clickAt(point: Point, { count, button, modifiers }: ClickOptions) {
     await this.moveTo(point);
-    for (let i = 0; i < clickCount; i++) {
-      await this.mouseDown();
-      await this.mouseUp();
+    const keys = modifiers.map((m) => MODIFIER_KEYS[m]);
+    try {
+      for (const key of keys) await this.run(['keydown', key]);
+      for (let i = 0; i < count; i++) {
+        await this.run(['mouse', 'down', button]);
+        await this.run(['mouse', 'up', button]);
+      }
+    } finally {
+      // Every key is let go, also after a failure: one left down would change the next click.
+      for (const key of keys) await this.run(['keyup', key]).catch(() => {});
     }
   }
 
@@ -272,6 +352,24 @@ class AgentBrowserDriver implements PageDriver {
       async () => (await this.cmd(['is', 'visible', `@${ref}`], visible)).visible,
       timeoutMs,
       `Ref ${ref} to be visible`,
+    );
+  }
+
+  /**
+   * From the panel's CDP client, which follows the tab since it attached.
+   * agent-browser's `wait --load networkidle` counts only requests that start
+   * after the command (0.45.1), so it calls a page still loading data idle.
+   * Requests older than the client's attach (after a reconnect or a tab
+   * switch) are not seen: CDP does not replay them.
+   */
+  async waitForNetworkIdle(timeoutMs: number) {
+    const quiet = () => chromeOf(this.s).networkQuietMs() >= NETWORK_IDLE_MS;
+    await this.until(
+      // Read again after the evaluation: a request may have started meanwhile.
+      async () =>
+        quiet() && (await this.evaluate(`document.readyState === 'complete'`)) === true && quiet(),
+      timeoutMs,
+      'The network to go idle',
     );
   }
 

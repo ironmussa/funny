@@ -39,6 +39,15 @@ export class RefGenerations {
     return this.generation;
   }
 
+  /**
+   * Accept also the refs labelled on the screenshot returned with the latest
+   * snapshot: it covers the whole page when the snapshot shows only a part.
+   * Nothing when that snapshot was invalidated meanwhile.
+   */
+  addLabelled(refs: string[]): void {
+    for (const ref of refs) this.refs?.add(ref);
+  }
+
   /** Drop the current snapshot's refs (navigation or control change). */
   invalidate(reason: Exclude<RefInvalidationReason, 'snapshot'>): void {
     if (!this.refs) return;

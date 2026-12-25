@@ -4,6 +4,8 @@ import { sleep as effectSleep } from '@funny/shared/async';
 import CDP from 'chrome-remote-interface';
 import { okAsync, ResultAsync } from 'neverthrow';
 
+import { NetworkActivity } from './network-activity.js';
+
 /**
  * A page value returned by value (`Runtime.evaluate` with `returnByValue`):
  * CDP sends it as JSON, and `undefined` for `undefined` and unserializable numbers.
@@ -71,6 +73,7 @@ export class ChromeSession extends EventEmitter {
   private screencastChange: Promise<unknown> = Promise.resolve();
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
   private windowInsets: WindowInsets | null = null;
+  private readonly networkActivity = new NetworkActivity();
 
   constructor(options: ChromeSessionOptions = {}) {
     super();
@@ -91,6 +94,11 @@ export class ChromeSession extends EventEmitter {
   /** The browser UI around the page, once measured (for the session's next client). */
   get measuredWindowInsets(): WindowInsets | null {
     return this.windowInsets;
+  }
+
+  /** How long the page has had no request in flight, in ms (0 while one is). */
+  networkQuietMs(): number {
+    return this.networkActivity.quietMs();
   }
 
   async connect(): Promise<void> {
@@ -161,7 +169,9 @@ export class ChromeSession extends EventEmitter {
     // A new document in the main frame (what Playwright's `framenavigated` on
     // the main frame reported): hosts without Playwright follow navigation here.
     Page.frameNavigated(({ frame }) => {
-      if (!frame.parentId) this.emit('mainFrameNavigated', frame.url);
+      if (frame.parentId) return;
+      this.networkActivity.documentChanged(frame.loaderId);
+      this.emit('mainFrameNavigated', frame.url);
     });
     Page.javascriptDialogOpening(({ type, message, defaultPrompt }) =>
       this.emit('dialog', { type, message, defaultPrompt: defaultPrompt ?? '' }),
@@ -436,7 +446,8 @@ export class ChromeSession extends EventEmitter {
     // Network requests — register event handlers FIRST so live events are never missed
     await Network.enable().catch(() => {});
 
-    Network.requestWillBeSent(({ requestId, request, timestamp, type }) => {
+    Network.requestWillBeSent(({ requestId, loaderId, request, timestamp, type }) => {
+      this.networkActivity.started(requestId, loaderId, type);
       this.emit('network', {
         entry: {
           id: requestId,
@@ -470,6 +481,7 @@ export class ChromeSession extends EventEmitter {
 
     try {
       Network.loadingFinished(({ requestId, timestamp, encodedDataLength }: any) => {
+        this.networkActivity.ended(requestId);
         this.emit('network', {
           entry: {
             id: requestId,
@@ -507,6 +519,7 @@ export class ChromeSession extends EventEmitter {
     }
 
     Network.loadingFailed(({ requestId, timestamp, errorText, type }) => {
+      this.networkActivity.ended(requestId);
       this.emit('network', {
         entry: {
           id: requestId,

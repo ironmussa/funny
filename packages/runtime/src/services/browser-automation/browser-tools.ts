@@ -20,7 +20,6 @@ import {
 
 import type { BrowserSessionAgentAction, BrowserSessionPointerKind } from '@funny/shared';
 import { ResultAsync } from 'neverthrow';
-import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
@@ -34,7 +33,25 @@ import {
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
-import { pageDriverFor, type PageDriver, type Point } from './page-driver.js';
+import type {
+  actArgs,
+  appearanceArgs,
+  dialogArgs,
+  evaluateArgs,
+  navigateArgs,
+  openArgs,
+  resizeArgs,
+  snapshotArgs,
+  waitForArgs,
+  Args,
+} from './browser-tool-args.js';
+import {
+  pageDriverFor,
+  type ClickOptions,
+  type PageDriver,
+  type Point,
+  type SnapshotScope,
+} from './page-driver.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
 
@@ -98,6 +115,10 @@ function toToolError(cause: unknown): BrowserToolError {
   const message = cause instanceof Error ? cause.message : String(cause);
   if (cause instanceof Error && cause.name === 'TimeoutError') {
     return { code: 'action-timeout', message: firstLine(message) };
+  }
+  // The page driver's own waits and the CLI's timeouts carry the code in the message.
+  if (message.startsWith('action-timeout: ')) {
+    return { code: 'action-timeout', message: firstLine(message.slice('action-timeout: '.length)) };
   }
   if (message.startsWith('too-many-sessions')) {
     return { code: 'too-many-sessions', message };
@@ -312,91 +333,6 @@ export function normalizeUrl(input: string): string {
   return parsed.toString();
 }
 
-// ── Schemas (shared with the MCP server) ───────────────────────────────────
-
-export const openArgs = {
-  url: z.string().optional().describe('Page to load. Omit to just open/reuse the browser.'),
-  profile: z
-    .enum(['persistent', 'ephemeral'])
-    .optional()
-    .describe(
-      'persistent (default) keeps logins across sessions; ephemeral starts clean and forgets everything on close. Only applies when a new session is created.',
-    ),
-};
-
-export const navigateArgs = {
-  url: z.string().optional().describe('URL to load.'),
-  action: z
-    .enum(['back', 'forward', 'reload'])
-    .optional()
-    .describe('History action instead of a URL.'),
-};
-
-export const snapshotArgs = {
-  screenshot: z.boolean().optional().describe('Also return a screenshot of the viewport.'),
-};
-
-const pointArgs = z.object({ x: z.number(), y: z.number() });
-
-export const actArgs = {
-  action: z.enum([
-    'click',
-    'double_click',
-    'hover',
-    'type',
-    'fill',
-    'select',
-    'press',
-    'scroll',
-    'drag',
-    'upload',
-  ]),
-  ref: z.string().optional().describe('Element ref from the latest browser_snapshot, e.g. "e12".'),
-  x: z.number().optional().describe('Viewport x coordinate (CSS px), used when no ref is given.'),
-  y: z.number().optional().describe('Viewport y coordinate (CSS px), used when no ref is given.'),
-  text: z.string().optional().describe('Text for type / fill.'),
-  key: z.string().optional().describe('Key for press, e.g. "Enter", "Control+A".'),
-  values: z.array(z.string()).optional().describe('Option values or labels for select.'),
-  deltaX: z.number().optional().describe('Horizontal scroll amount in px.'),
-  deltaY: z.number().optional().describe('Vertical scroll amount in px (positive scrolls down).'),
-  paths: z
-    .array(z.string())
-    .optional()
-    .describe(
-      'Files for upload, relative to the thread working directory (files outside it are refused).',
-    ),
-  to: z
-    .union([z.object({ ref: z.string() }), pointArgs])
-    .optional()
-    .describe('Drop target for drag: a ref or viewport coordinates.'),
-};
-
-export const evaluateArgs = {
-  expression: z
-    .string()
-    .describe('JavaScript expression evaluated in the page. Promises are awaited.'),
-};
-
-export const waitForArgs = {
-  text: z.string().optional().describe('Wait until this text is visible.'),
-  textGone: z.string().optional().describe('Wait until this text is no longer visible.'),
-  url: z.string().optional().describe('Wait until the URL contains this string.'),
-  ref: z.string().optional().describe('Wait until this ref (latest snapshot) is visible.'),
-  control: z
-    .boolean()
-    .optional()
-    .describe('Wait until the user hands the browser back to you (after user-has-control).'),
-  timeMs: z.number().optional().describe('Fixed delay instead of a condition.'),
-  timeoutMs: z.number().optional().describe('Maximum wait (default 10000, max 60000).'),
-};
-
-export const resizeArgs = {
-  width: z.number().int().min(200).max(3840),
-  height: z.number().int().min(200).max(2160),
-};
-
-export type Args<T extends Record<string, z.ZodTypeAny>> = z.infer<z.ZodObject<T>>;
-
 // ── Tools ──────────────────────────────────────────────────────────────────
 
 /** What `browser_open` adds when a session with another profile was reused. */
@@ -468,6 +404,18 @@ export function browserNavigate(
   });
 }
 
+function snapshotScope({
+  interactive,
+  compact,
+  selector,
+}: Args<typeof snapshotArgs>): SnapshotScope {
+  // No CSS selector starts with a dash; the CLI would read it as a flag.
+  if (selector?.trim().startsWith('-')) {
+    throw new ToolFailure('invalid-arguments', `Not a CSS selector: ${selector}`);
+  }
+  return { interactive, compact, selector };
+}
+
 export function browserSnapshot(
   ctx: BrowserToolContext,
   args: Args<typeof snapshotArgs>,
@@ -478,17 +426,26 @@ export function browserSnapshot(
     requireNoDialog(s);
     return browserSessionManager.runExclusive(s, async () => {
       const driver = pageDriverFor(s);
-      const raw = await driver.snapshot(ACTION_TIMEOUT_MS);
+      const raw = await driver.snapshot(snapshotScope(args), ACTION_TIMEOUT_MS);
       s.refs.recordSnapshot(raw);
       const snapshot =
         raw.length > MAX_SNAPSHOT_CHARS
-          ? `${raw.slice(0, MAX_SNAPSHOT_CHARS)}\n[truncated — scroll, or use browser_evaluate to inspect a specific part]`
+          ? `${raw.slice(0, MAX_SNAPSHOT_CHARS)}\n[truncated — narrow it with interactive: true or a selector]`
           : raw;
       const content: BrowserToolContent[] = [
         await pageSummary(s),
         text(`Snapshot (use the [ref=…] ids with browser_act):\n${snapshot}`),
       ];
-      if (args.screenshot) {
+      if (args.annotate) {
+        browserSessionManager.emitAgentAction(s, { kind: 'screenshot' });
+        const { data, refs } = await driver.annotatedScreenshot(ACTION_TIMEOUT_MS);
+        s.refs.addLabelled(refs);
+        content.push(text('On the screenshot, label N is ref eN.'), {
+          type: 'image',
+          data,
+          mimeType: 'image/jpeg',
+        });
+      } else if (args.screenshot) {
         browserSessionManager.emitAgentAction(s, { kind: 'screenshot' });
         const shot = await driver.screenshot(ACTION_TIMEOUT_MS);
         content.push({ type: 'image', data: shot, mimeType: 'image/jpeg' });
@@ -555,11 +512,23 @@ async function showPointer(
   if (action) browserSessionManager.emitAgentAction(ctx.s, { ...action, ...point });
 }
 
-async function clickAction(ctx: ActionContext, clickCount: 1 | 2): Promise<string> {
-  await showPointer(ctx, 'click', { kind: clickCount === 2 ? 'double_click' : 'click' });
-  if (ctx.target) await ctx.driver.click(ctx.target, clickCount, timeout);
-  else await ctx.driver.clickAt(requirePoint(ctx.args, ctx.args.action), clickCount);
-  return `${clickCount === 2 ? 'Double-clicked' : 'Clicked'} ${ctx.label}.`;
+async function clickAction(
+  ctx: ActionContext,
+  verb: string,
+  click: Omit<ClickOptions, 'modifiers'>,
+): Promise<string> {
+  const modifiers = [...new Set(ctx.args.modifiers)];
+  const held = modifiers.join('+');
+  const detail = [click.button === 'right' ? 'right' : '', held].filter(Boolean).join(' ');
+  const shown: BrowserSessionAgentAction = {
+    kind: click.count === 2 ? 'double_click' : 'click',
+  };
+  if (detail) shown.detail = detail;
+  await showPointer(ctx, 'click', shown);
+  const options: ClickOptions = { ...click, modifiers };
+  if (ctx.target) await ctx.driver.click(ctx.target, options, timeout);
+  else await ctx.driver.clickAt(requirePoint(ctx.args, ctx.args.action), options);
+  return `${verb} ${ctx.label}${held ? ` holding ${held}` : ''}.`;
 }
 
 async function hoverAction(ctx: ActionContext): Promise<string> {
@@ -683,8 +652,9 @@ async function uploadAction(ctx: ActionContext): Promise<string> {
 }
 
 const ACTIONS: Record<ActArgs['action'], (ctx: ActionContext) => Promise<string>> = {
-  click: (ctx) => clickAction(ctx, 1),
-  double_click: (ctx) => clickAction(ctx, 2),
+  click: (ctx) => clickAction(ctx, 'Clicked', { count: 1, button: 'left' }),
+  double_click: (ctx) => clickAction(ctx, 'Double-clicked', { count: 2, button: 'left' }),
+  right_click: (ctx) => clickAction(ctx, 'Right-clicked', { count: 1, button: 'right' }),
   hover: hoverAction,
   type: typeAction,
   fill: fillAction,
@@ -792,9 +762,10 @@ async function waitForPage(
   if (args.text) return driver.waitForText(args.text, 'visible', timeoutMs);
   if (args.textGone) return driver.waitForText(args.textGone, 'hidden', timeoutMs);
   if (args.ref) return driver.waitForRef(checkedRef(s, args.ref), timeoutMs);
+  if (args.networkIdle) return driver.waitForNetworkIdle(timeoutMs);
   throw new ToolFailure(
     'invalid-arguments',
-    'Pass one of text, textGone, url, ref, control or timeMs.',
+    'Pass one of text, textGone, url, ref, networkIdle, control or timeMs.',
   );
 }
 
@@ -859,15 +830,6 @@ export function browserClose(ctx: BrowserToolContext): ToolResult {
 }
 
 // ── Dialogs, appearance, recording ────────────────────────────────────────
-
-export const dialogArgs = {
-  accept: z.boolean().describe('true accepts (OK), false dismisses (Cancel).'),
-  promptText: z.string().optional().describe('Answer for a prompt() dialog.'),
-};
-
-export const appearanceArgs = {
-  colorScheme: z.enum(['light', 'dark']).describe('Preferred colour scheme to emulate.'),
-};
 
 export function browserDialog(ctx: BrowserToolContext, args: Args<typeof dialogArgs>): ToolResult {
   return run('browser_dialog', ctx, async () => {

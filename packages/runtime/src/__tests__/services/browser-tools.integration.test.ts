@@ -8,7 +8,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test, vi, mock } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { createServer, type Server } from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -46,6 +46,7 @@ import {
   browserSetAppearance,
   type BrowserToolContent,
 } from '../../services/browser-automation/browser-tools.js';
+import { baselineDir } from '../../services/browser-engine/agent-browser-engine.js';
 import { resolveAgentBrowserBinary } from '../../services/browser-engine/agent-browser.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
 import { downloadsDirFor } from '../../services/browser-session/downloads.js';
@@ -86,6 +87,20 @@ const PAGES: Record<string, string> = {
     <script>fetch('/ok'); fetch('/ok'); fetch('/ok'); fetch('/bad');</script>`,
   '/upload': `<title>Upload</title><label>File <input type="file" id="f"></label>`,
   // Animated so the screencast keeps sending frames.
+  // Two parts, an icon without a name, and what each kind of click reports.
+  '/tools': `<title>Tools</title><main><h1>Report</h1><p>Total is 42</p>
+      <button onclick="document.title = 'icon'"><svg width="16" height="16"></svg></button></main>
+    <footer><button id="t" style="position:absolute;left:300px;top:300px;width:100px;height:40px">Row</button></footer>
+    <script>
+      const held = (e) => (e.ctrlKey ? ' ctrl' : '') + (e.shiftKey ? ' shift' : '');
+      const t = document.getElementById('t');
+      t.onclick = (e) => { document.title = 'click' + held(e) };
+      t.ondblclick = (e) => { document.title = 'double' + held(e) };
+      t.oncontextmenu = (e) => { document.title = 'menu' + held(e) };
+    </script>`,
+  // Its data comes after it loaded, from a request already in flight when the agent waits.
+  '/late-data': `<title>Loading</title><script>fetch('/slow-data').then((r) => r.text()).then((x) => { document.title = x })</script>`,
+  '/polling': `<title>Polling</title><script>setInterval(() => fetch('/ok'), 100)</script>`,
   '/keys': `<title>Keys</title><input id="k" value="hello world">
     <style>@keyframes pulse { to { opacity: 0.9 } } body { animation: pulse 0.1s infinite alternate }</style>`,
 };
@@ -133,6 +148,10 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
       if (path === '/ok' || path === '/bad') {
         res.writeHead(path === '/ok' ? 200 : 500, { 'content-type': 'text/plain' });
         res.end(path === '/ok' ? 'ok' : 'nope');
+        return;
+      }
+      if (path === '/slow-data') {
+        setTimeout(() => res.end('Data ready'), 1_500);
         return;
       }
       if (path === '/slow') {
@@ -185,6 +204,97 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
     // The old ref belonged to the login page snapshot.
     const stale = await browserAct(ctx, { action: 'click', ref: submit });
     expect(stale.isErr() && stale.error.code).toBe('stale-ref');
+  }, 60_000);
+
+  test('a snapshot can show only the controls, or one part of the page', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/tools` }));
+    expect(allText(unwrap(await browserSnapshot(ctx, {})))).toContain('Total is 42');
+
+    const controls = allText(unwrap(await browserSnapshot(ctx, { interactive: true })));
+    expect(controls).toContain('button "Row"');
+    expect(controls).not.toContain('Total is 42');
+
+    const compact = allText(unwrap(await browserSnapshot(ctx, { compact: true })));
+    expect(compact).toContain('Total is 42');
+
+    const all = allText(unwrap(await browserSnapshot(ctx, {})));
+    const row = refOf(all, /button "Row" \[ref=(e\d+)\]/);
+    const part = allText(unwrap(await browserSnapshot(ctx, { selector: 'main' })));
+    expect(part).toContain('Total is 42');
+    expect(part).not.toContain('button "Row"');
+    // A ref outside the part shown is not in the latest snapshot.
+    const outside = await browserAct(ctx, { action: 'click', ref: row });
+    expect(outside.isErr() && outside.error.code).toBe('stale-ref');
+
+    const none = await browserSnapshot(ctx, { selector: '#nothing' });
+    expect(none.isErr() && none.error.message).toContain('#nothing');
+    const flag = await browserSnapshot(ctx, { selector: '--delta' });
+    expect(flag.isErr() && flag.error.code).toBe('invalid-arguments');
+  }, 60_000);
+
+  test('an annotated snapshot returns a labelled image whose refs can be used', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/tools` }));
+    const row = refOf(
+      allText(unwrap(await browserSnapshot(ctx, {}))),
+      /button "Row" \[ref=(e\d+)\]/,
+    );
+    const plain = unwrap(await browserSnapshot(ctx, { screenshot: true, selector: 'main' }));
+    const labelled = unwrap(await browserSnapshot(ctx, { annotate: true, selector: 'main' }));
+    const imageOf = (content: BrowserToolContent[]) => content.find((c) => c.type === 'image');
+    const image = imageOf(labelled);
+    expect(image).toMatchObject({ mimeType: 'image/jpeg' });
+    expect(image).not.toEqual(imageOf(plain));
+    expect(allText(labelled)).toContain('label N is ref eN');
+    // The labels cover the whole page, so a ref outside the part shown works too.
+    const clicked = allText(unwrap(await browserAct(ctx, { action: 'click', ref: row })));
+    expect(clicked).toContain('Title: click');
+    // The image is read back and removed from disk.
+    const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId)!;
+    expect(readdirSync(baselineDir(s.backend.session))).toEqual([]);
+  }, 60_000);
+
+  test('an annotated snapshot of a page with nothing to label still returns the image', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/ok` }));
+    const content = unwrap(await browserSnapshot(ctx, { annotate: true }));
+    expect(content.some((c) => c.type === 'image')).toBe(true);
+  }, 60_000);
+
+  test('right click and modifiers reach the page, by ref and by coordinates', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/tools` }));
+    const snap = allText(unwrap(await browserSnapshot(ctx, { interactive: true })));
+    const ref = refOf(snap, /button "Row" \[ref=(e\d+)\]/);
+    const at = { x: 350, y: 320 };
+    const act = async (args: Parameters<typeof browserAct>[1]) =>
+      allText(unwrap(await browserAct(ctx, args)));
+
+    expect(await act({ action: 'right_click', ref })).toMatch(/Title: menu\nRight-clicked/);
+    expect(await act({ action: 'right_click', ...at, modifiers: ['shift'] })).toContain(
+      'Title: menu shift\n',
+    );
+    expect(await act({ action: 'click', ref, modifiers: ['control', 'shift'] })).toContain(
+      'Title: click ctrl shift\n',
+    );
+    expect(await act({ action: 'double_click', ref, modifiers: ['shift'] })).toContain(
+      'Title: double shift\n',
+    );
+    expect(await act({ action: 'click', ...at, modifiers: ['control'] })).toContain(
+      'Title: click ctrl\n',
+    );
+    // The key was let go.
+    expect(await act({ action: 'click', ...at })).toContain('Title: click\n');
+  }, 60_000);
+
+  // agent-browser's own network-idle wait misses a request already in flight.
+  test('networkIdle waits for a request that was already in flight', async () => {
+    unwrap(await browserNavigate(ctx, { url: `${base}/late-data` }));
+    const waited = allText(unwrap(await browserWaitFor(ctx, { networkIdle: true })));
+    expect(waited).toContain('Title: Data ready');
+
+    unwrap(await browserNavigate(ctx, { url: `${base}/polling` }));
+    const never = await browserWaitFor(ctx, { networkIdle: true, timeoutMs: 1_500 });
+    expect(never.isErr() && never.error.code).toBe('action-timeout');
+    expect(never.isErr() && never.error.message).toMatch(/^The network to go idle/);
+    unwrap(await browserNavigate(ctx, { url: `${base}/done` }));
   }, 60_000);
 
   test('evaluate returns values and reports page exceptions', async () => {

@@ -413,7 +413,10 @@ function PlaceIcon({
           data-testid={`thread-place-${threadId}`}
           className={cn(
             'flex shrink-0 items-center leading-none',
-            color ? 'text-[color:var(--project-color)]' : 'text-muted-foreground',
+            // Solid in its color, as the project's icon in the list's headers.
+            color
+              ? 'text-[color:var(--project-color)] [&>svg]:fill-current'
+              : 'text-muted-foreground',
           )}
           style={color ? { '--project-color': color } : undefined}
         >

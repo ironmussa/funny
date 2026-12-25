@@ -101,6 +101,7 @@ describe('compact ThreadItem', () => {
     const icon = screen.getByTestId('thread-place-t1');
     expect(icon).toHaveTextContent('funny');
     expect(icon.style.getPropertyValue('--project-color')).toBe('#ff0000');
+    expect(icon).toHaveClass('[&>svg]:fill-current');
   });
 
   test('the row’s tooltip has the project, the branch and the changes', async () => {

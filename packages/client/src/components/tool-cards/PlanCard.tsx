@@ -3,6 +3,7 @@ import { Check, Copy, FileCode2 } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { EventCard, EventCardBar } from '@/components/thread/EventCard';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { remarkPlugins } from '@/lib/markdown-components';
 
@@ -42,10 +43,10 @@ export function PlanCard({
   if (!plan) return null;
 
   return (
-    <div className="border-border max-w-full overflow-hidden rounded-lg border text-xs">
+    <EventCard padding="none">
       {/* Header */}
       {!hideLabel && (
-        <div className="flex items-center justify-between px-3 py-1.5 text-sm">
+        <EventCardBar className="justify-between">
           <div className="flex items-center gap-2">
             <FileCode2 className="icon-sm text-muted-foreground shrink-0" />
             <span className="text-foreground font-medium">{t('tools.plan')}</span>
@@ -66,12 +67,12 @@ export function PlanCard({
               <Copy className="icon-xs text-muted-foreground" />
             )}
           </TooltipIconButton>
-        </div>
+        </EventCardBar>
       )}
 
       {/* Plan content */}
       <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-        <div className="px-4 py-3">
+        <div className="px-3 py-2">
           <div className="prose max-w-none">
             <Suspense
               fallback={
@@ -85,6 +86,6 @@ export function PlanCard({
           </div>
         </div>
       </ToolContentArea>
-    </div>
+    </EventCard>
   );
 }

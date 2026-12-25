@@ -8,6 +8,7 @@ import { FolderGit2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { GitProgressStep } from '@/components/GitProgressModal';
+import { EVENT_CARD_DIVIDER, EventCard, EventCardBar } from '@/components/thread/EventCard';
 import { cn } from '@/lib/utils';
 
 import { StepIcon } from './SetupSteps';
@@ -28,32 +29,28 @@ export function WorktreeCardFrame({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        'max-w-full overflow-hidden rounded-lg border text-sm',
-        failed ? 'border-destructive/50' : 'border-border',
-      )}
+    <EventCard
+      tone={failed ? 'error' : 'default'}
+      padding="none"
       data-testid={testId}
       data-state={failed ? 'failed' : undefined}
     >
-      <div className="flex items-center gap-2 px-3 py-1.5">
+      <EventCardBar>
         <FolderGit2 className="icon-sm text-muted-foreground shrink-0" />
         <span
           className={cn(
-            'min-w-0 flex-1 truncate text-xs font-medium',
-            failed && 'text-destructive',
+            'min-w-0 flex-1 truncate font-medium',
+            failed ? 'text-destructive' : 'text-foreground',
           )}
         >
           {title}
         </span>
         {displayTime && (
-          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-            {displayTime}
-          </span>
+          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
-      </div>
-      <ol className="border-border/40 space-y-2 border-t px-3 py-2">{children}</ol>
-    </div>
+      </EventCardBar>
+      <ol className={cn(EVENT_CARD_DIVIDER, 'space-y-2 px-3 py-2')}>{children}</ol>
+    </EventCard>
   );
 }
 

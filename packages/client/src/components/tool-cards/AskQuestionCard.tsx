@@ -16,6 +16,12 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
+import {
+  EVENT_CARD_DIVIDER,
+  EventCard,
+  EventCardBadge,
+  EventCardBar,
+} from '@/components/thread/EventCard';
 import { reduceQuestionTab } from '@/components/tool-cards/question-tab-state';
 import { useEditorDictation } from '@/hooks/use-editor-dictation';
 import { useSlashSkills } from '@/hooks/use-slash-skills';
@@ -389,9 +395,9 @@ export const AskQuestionCard = memo(function AskQuestionCard({
   if (!hasQuestions) return null;
 
   return (
-    <div className="border-border max-w-full overflow-hidden rounded-lg border text-sm">
+    <EventCard padding="none">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
+      <EventCardBar>
         {!hideLabel && <MessageCircleQuestion className="icon-sm text-muted-foreground shrink-0" />}
         {!hideLabel && <span className="text-foreground font-medium">{t('tools.question')}</span>}
         <span className="text-muted-foreground">
@@ -400,14 +406,14 @@ export const AskQuestionCard = memo(function AskQuestionCard({
         </span>
         {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
         {submitted && (
-          <span className="bg-status-success/10 text-status-success/80 ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-medium">
-            {t('tools.answered')}
+          <span className="ml-auto flex shrink-0">
+            <EventCardBadge>{t('tools.answered')}</EventCardBadge>
           </span>
         )}
-      </div>
+      </EventCardBar>
 
       {/* Tabs */}
-      <div className="border-border/40 border-t">
+      <div className={EVENT_CARD_DIVIDER}>
         {!rawAnswerFallback && questions.length > 1 && (
           <QuestionTabs
             questions={questions}
@@ -520,6 +526,6 @@ export const AskQuestionCard = memo(function AskQuestionCard({
           </AnimatePresence>
         </div>
       </div>
-    </div>
+    </EventCard>
   );
 });

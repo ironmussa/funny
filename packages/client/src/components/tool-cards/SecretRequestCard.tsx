@@ -16,6 +16,12 @@ import { Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  EventCard,
+  EventCardBadge,
+  EventCardBar,
+  EventCardBody,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -37,13 +43,10 @@ function StateBadge({ state }: { state: CardState }) {
   if (state === 'pending' || state === 'waiting') return null;
   const done = state === 'saved' || state === 'delivered' || state === 'removed';
   return (
-    <span
-      className={cn(
-        'ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-medium',
-        done ? 'bg-status-success/10 text-status-success/80' : 'bg-muted text-muted-foreground',
-      )}
-    >
-      {done ? t('tools.answered', 'Answered') : t(`secretRequest.badge.${state}`, state)}
+    <span className="ml-auto flex shrink-0">
+      <EventCardBadge done={done}>
+        {done ? t('tools.answered', 'Answered') : t(`secretRequest.badge.${state}`, state)}
+      </EventCardBadge>
     </span>
   );
 }
@@ -64,12 +67,8 @@ function Frame({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      className="border-border max-w-full overflow-hidden rounded-lg border text-sm"
-      data-testid={`secret-request-card-${id}`}
-      data-state={state}
-    >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm">
+    <EventCard padding="none" data-testid={`secret-request-card-${id}`} data-state={state}>
+      <EventCardBar>
         {state === 'waiting' ? (
           <Spinner size="sm" tone="muted" />
         ) : (
@@ -88,9 +87,9 @@ function Frame({
           <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
         <StateBadge state={state} />
-      </div>
-      {children && <div className="border-border/40 space-y-2 border-t px-3 py-2">{children}</div>}
-    </div>
+      </EventCardBar>
+      {children && <EventCardBody className="space-y-2">{children}</EventCardBody>}
+    </EventCard>
   );
 }
 

@@ -16,6 +16,12 @@ import type {
   PromptSlashResource,
 } from '@/components/prompt-editor/PromptEditor';
 import { PromptEditor } from '@/components/prompt-editor/PromptEditor';
+import {
+  EventCard,
+  EventCardBadge,
+  EventCardBar,
+  EventCardBody,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useEditorDictation } from '@/hooks/use-editor-dictation';
@@ -95,7 +101,7 @@ function PlanDecisionButton({
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="border-border/40 text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-3 border-b px-4 py-2.5 text-left text-sm transition-colors"
+      className="border-border/40 text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 border-b px-3 py-2 text-left text-xs transition-colors"
     >
       {icon}
       <span>{label}</span>
@@ -256,19 +262,19 @@ function PlanResponseControls({
   return (
     <div className="border-border/40 border-t">
       <PlanDecisionButton
-        icon={<Check className="text-muted-foreground/60 size-4 shrink-0" />}
+        icon={<Check className="text-muted-foreground icon-sm shrink-0" />}
         label={labels.approve}
         testId="plan-accept"
         onClick={onAccept}
       />
       <PlanDecisionButton
-        icon={<X className="text-muted-foreground/60 size-4 shrink-0" />}
+        icon={<X className="text-muted-foreground icon-sm shrink-0" />}
         label={labels.reject}
         testId="plan-reject"
         onClick={onReject}
       />
-      <div className="flex items-center gap-3 px-4 py-2.5">
-        <Pencil className="text-muted-foreground/60 size-4 shrink-0" />
+      <div className="flex items-center gap-2 px-3 py-2">
+        <Pencil className="text-muted-foreground icon-sm shrink-0" />
         <PlanCustomResponseEditor
           labels={labels}
           editorRef={editorRef}
@@ -410,20 +416,16 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
   const responseLabels = createPlanResponseLabels(t, planComments.length);
 
   return (
-    <div className="border-border max-w-full overflow-hidden rounded-lg border text-sm">
-      <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-        <FileCode2 className="icon-xs text-muted-foreground shrink-0" />
+    <EventCard padding="none">
+      <EventCardBar>
+        <FileCode2 className="icon-sm text-muted-foreground shrink-0" />
         <span className="text-foreground font-medium">{t('tools.plan')}</span>
         {!submitted && (
           <span className="text-muted-foreground">{t('thread.planWaitingForResponse')}</span>
         )}
         {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
         <span className="ml-auto flex items-center gap-1.5">
-          {submitted && (
-            <span className="bg-status-success/10 text-status-success/80 shrink-0 rounded px-1.5 py-0.5 text-xs font-medium">
-              {t('tools.answered')}
-            </span>
-          )}
+          {submitted && <EventCardBadge>{t('tools.answered')}</EventCardBadge>}
           {plan && (
             <>
               <Tooltip>
@@ -456,11 +458,11 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
             </>
           )}
         </span>
-      </div>
+      </EventCardBar>
 
       {plan && (
         <AnnotatableContent
-          className="border-border/40 max-h-[500px] overflow-y-auto border-t px-4 py-3 pr-14"
+          className="border-border/40 max-h-[500px] overflow-y-auto border-t px-3 py-2 pr-14"
           planComments={planComments}
           onAddComment={handleAddComment}
           onAddEmoji={handleAddEmoji}
@@ -481,9 +483,9 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
       )}
 
       {alreadyAnswered && (
-        <div className="border-border/40 border-t px-3 py-2">
-          <p className="text-primary text-xs font-medium">→ {output}</p>
-        </div>
+        <EventCardBody>
+          <p className="text-primary font-medium">→ {output}</p>
+        </EventCardBody>
       )}
 
       {onRespond && !submitted && (
@@ -524,6 +526,6 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
           onRespond={!submitted ? handleDialogRespond : undefined}
         />
       )}
-    </div>
+    </EventCard>
   );
 });

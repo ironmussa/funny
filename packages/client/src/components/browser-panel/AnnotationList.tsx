@@ -1,7 +1,6 @@
 import { MapPin, Pencil, SquareDashed, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useBrowserPanelStore, type Annotation } from '@/stores/browser-panel-store';
 
@@ -36,15 +35,6 @@ function truncate(s: string, max: number): string {
 export function AnnotationList() {
   const annotations = useBrowserPanelStore((s) => s.annotations);
   const removeAnnotation = useBrowserPanelStore((s) => s.removeAnnotation);
-
-  if (annotations.length === 0) {
-    return (
-      <EmptyState
-        testId="browser-panel-annotation-list-empty"
-        title="No annotations yet. Pick a tool and start marking up the page."
-      />
-    );
-  }
 
   return (
     <ScrollArea className="h-full">

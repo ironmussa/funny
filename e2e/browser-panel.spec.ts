@@ -123,7 +123,7 @@ test.describe('Browser annotator panel', () => {
 
     // Clear and confirm the draw annotation is removed from the list.
     await page.getByTestId('browser-panel-draw-clear').click();
-    await expect(page.getByTestId('browser-panel-annotation-list-empty')).toBeVisible();
+    await expect(page.getByTestId('browser-panel-annotation-list')).toHaveCount(0);
 
     // Draw again so we have something to send.
     await page.mouse.move(box.x + 50, box.y + 50);

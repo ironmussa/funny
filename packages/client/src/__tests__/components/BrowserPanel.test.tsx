@@ -34,6 +34,7 @@ describe('browser annotation mode', () => {
   afterEach(cleanup);
 
   test('shows tools immediately on takeover and hides them when handing back', () => {
+    useBrowserPanelStore.getState().addAnnotation({ kind: 'pin', x: 1, y: 1, note: '' });
     render(<BrowserPanel />);
     expect(screen.queryByText('Annotation tools')).toBeNull();
     expect(screen.queryByText('Annotation list')).toBeNull();
@@ -52,6 +53,26 @@ describe('browser annotation mode', () => {
 
     act(() => useBrowserPanelStore.getState().setSessionController('thread:t1', 'user'));
     expect(screen.getByText('Annotation tools')).toBeTruthy();
+  });
+
+  test('shows the list and Send only once there is an annotation', () => {
+    useBrowserPanelStore.setState({ controller: 'user', tool: 'browse' });
+    render(<BrowserPanel />);
+    expect(screen.queryByText('Annotation list')).toBeNull();
+    expect(screen.queryByText('Send annotations')).toBeNull();
+    expect(screen.queryByTestId('browser-panel-annotation-room')).toBeNull();
+
+    // Picking a tool keeps the room free, so the page does not move under the first mark.
+    act(() => useBrowserPanelStore.setState({ tool: 'draw' }));
+    expect(screen.getByTestId('browser-panel-annotation-room')).toBeTruthy();
+    expect(screen.queryByText('Send annotations')).toBeNull();
+
+    act(() => {
+      useBrowserPanelStore.getState().addAnnotation({ kind: 'pin', x: 1, y: 1, note: '' });
+    });
+    expect(screen.queryByTestId('browser-panel-annotation-room')).toBeNull();
+    expect(screen.getByText('Annotation list')).toBeTruthy();
+    expect(screen.getByText('Send annotations')).toBeTruthy();
   });
 
   test('waits for the session to be ready before showing tools', () => {

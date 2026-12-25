@@ -44,108 +44,67 @@ function isEditorContentEmpty(content: JSONContent): boolean {
   return false;
 }
 
-export const useDraftStore = create<DraftState>((set, get) => ({
-  drafts: {},
+type DraftKey = keyof ThreadDraft;
+const PROMPT_KEYS: DraftKey[] = ['prompt', 'editorContent', 'images', 'selectedFiles'];
+const COMMIT_KEYS: DraftKey[] = ['commitTitle', 'commitBody'];
 
-  setEditorDraft: (threadId, editorContent, images) => {
-    const isEmpty = isEditorContentEmpty(editorContent) && images.length === 0;
-    if (isEmpty) {
-      // Clear editor fields if nothing to save
-      const { drafts } = get();
-      const existing = drafts[threadId];
-      if (!existing) return;
-      const { prompt: _p, editorContent: _e, images: _i, selectedFiles: _s, ...rest } = existing;
-      if (Object.keys(rest).length === 0) {
-        const { [threadId]: _, ...remaining } = drafts;
-        set({ drafts: remaining });
-      } else {
-        set({ drafts: { ...drafts, [threadId]: rest } });
-      }
-      return;
-    }
-    set((state) => ({
-      drafts: {
-        ...state.drafts,
-        [threadId]: {
-          ...state.drafts[threadId],
-          editorContent,
-          images,
-          prompt: undefined,
-          selectedFiles: undefined,
-        },
-      },
-    }));
-  },
-
-  setPromptDraft: (threadId, prompt, images, selectedFiles) => {
-    // Only store if there's something worth saving
-    if (!prompt && images.length === 0 && selectedFiles.length === 0) {
-      // Clear prompt fields if nothing to save
-      const { drafts } = get();
-      const existing = drafts[threadId];
-      if (!existing) return;
-      const { prompt: _p, images: _i, selectedFiles: _s, ...rest } = existing;
-      if (Object.keys(rest).length === 0) {
-        const { [threadId]: _, ...remaining } = drafts;
-        set({ drafts: remaining });
-      } else {
-        set({ drafts: { ...drafts, [threadId]: rest } });
-      }
-      return;
-    }
-    set((state) => ({
-      drafts: {
-        ...state.drafts,
-        [threadId]: { ...state.drafts[threadId], prompt, images, selectedFiles },
-      },
-    }));
-  },
-
-  setCommitDraft: (threadId, title, body) => {
-    if (!title && !body) {
-      const { drafts } = get();
-      const existing = drafts[threadId];
-      if (!existing) return;
-      const { commitTitle: _t, commitBody: _b, ...rest } = existing;
-      if (Object.keys(rest).length === 0) {
-        const { [threadId]: _, ...remaining } = drafts;
-        set({ drafts: remaining });
-      } else {
-        set({ drafts: { ...drafts, [threadId]: rest } });
-      }
-      return;
-    }
-    set((state) => ({
-      drafts: {
-        ...state.drafts,
-        [threadId]: { ...state.drafts[threadId], commitTitle: title, commitBody: body },
-      },
-    }));
-  },
-
-  clearPromptDraft: (threadId) => {
+export const useDraftStore = create<DraftState>((set, get) => {
+  function clearFields(threadId: string, keys: DraftKey[]): void {
     const { drafts } = get();
     const existing = drafts[threadId];
     if (!existing) return;
-    const { prompt: _p, editorContent: _e, images: _i, selectedFiles: _s, ...rest } = existing;
+    const rest = { ...existing };
+    for (const k of keys) delete rest[k];
     if (Object.keys(rest).length === 0) {
       const { [threadId]: _, ...remaining } = drafts;
       set({ drafts: remaining });
     } else {
       set({ drafts: { ...drafts, [threadId]: rest } });
     }
-  },
+  }
 
-  clearCommitDraft: (threadId) => {
-    const { drafts } = get();
-    const existing = drafts[threadId];
-    if (!existing) return;
-    const { commitTitle: _t, commitBody: _b, ...rest } = existing;
-    if (Object.keys(rest).length === 0) {
-      const { [threadId]: _, ...remaining } = drafts;
-      set({ drafts: remaining });
-    } else {
-      set({ drafts: { ...drafts, [threadId]: rest } });
-    }
-  },
-}));
+  function mergeDraft(threadId: string, fields: Partial<ThreadDraft>): void {
+    set((state) => ({
+      drafts: {
+        ...state.drafts,
+        [threadId]: { ...state.drafts[threadId], ...fields },
+      },
+    }));
+  }
+
+  return {
+    drafts: {},
+
+    setEditorDraft: (threadId, editorContent, images) => {
+      if (isEditorContentEmpty(editorContent) && images.length === 0) {
+        clearFields(threadId, PROMPT_KEYS);
+        return;
+      }
+      mergeDraft(threadId, {
+        editorContent,
+        images,
+        prompt: undefined,
+        selectedFiles: undefined,
+      });
+    },
+
+    setPromptDraft: (threadId, prompt, images, selectedFiles) => {
+      if (!prompt && images.length === 0 && selectedFiles.length === 0) {
+        clearFields(threadId, ['prompt', 'images', 'selectedFiles']);
+        return;
+      }
+      mergeDraft(threadId, { prompt, images, selectedFiles });
+    },
+
+    setCommitDraft: (threadId, title, body) => {
+      if (!title && !body) {
+        clearFields(threadId, COMMIT_KEYS);
+        return;
+      }
+      mergeDraft(threadId, { commitTitle: title, commitBody: body });
+    },
+
+    clearPromptDraft: (threadId) => clearFields(threadId, PROMPT_KEYS),
+    clearCommitDraft: (threadId) => clearFields(threadId, COMMIT_KEYS),
+  };
+});

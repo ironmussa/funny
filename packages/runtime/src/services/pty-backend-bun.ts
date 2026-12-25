@@ -13,36 +13,10 @@ import type { Subprocess } from 'bun';
 
 import { log } from '../lib/logger.js';
 import type { PtyBackend, PtyBackendCallbacks } from './pty-backend.js';
-import { detectShells } from './shell-detector.js';
+import { resolveShell } from './pty-shell.js';
 
 interface PtySession {
   proc: Subprocess;
-}
-
-/** The shell executable a session starts, and its arguments. */
-interface ShellCommand {
-  exe: string;
-  args: string[];
-}
-
-function resolveShell(shellId?: string): ShellCommand {
-  if (!shellId || shellId === 'default') {
-    return { exe: process.env.SHELL || 'bash', args: [] };
-  }
-
-  // Look up the shell by its detected ID. Unknown ids are refused here
-  // (defense-in-depth; pty-manager already validates) — fall back to the
-  // system default rather than executing an attacker-supplied binary.
-  const detected = detectShells().find((s) => s.id === shellId);
-  if (detected) {
-    return { exe: detected.path, args: [] };
-  }
-
-  log.warn('Unknown shell id in bun backend — falling back to default', {
-    namespace: 'pty-bun',
-    requested: shellId,
-  });
-  return { exe: process.env.SHELL || 'bash', args: [] };
 }
 
 export class BunPtyBackend implements PtyBackend {
@@ -72,7 +46,7 @@ export class BunPtyBackend implements PtyBackend {
     if (this.sessions.has(id)) return;
     if (!this.callbacks) return;
 
-    const { exe, args } = resolveShell(shell);
+    const { exe, args } = resolveShell(shell, 'bun');
 
     try {
       const callbacks = this.callbacks;

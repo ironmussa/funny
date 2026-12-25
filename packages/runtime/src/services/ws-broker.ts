@@ -174,30 +174,7 @@ class WSBroker {
       return;
     }
 
-    const payload = JSON.stringify(event);
-    if (!this.checkPayloadSize(payload, event)) return;
-    const dead: ServerWebSocket<unknown>[] = [];
-    let sent = 0;
-
-    for (const [ws, info] of this.clients) {
-      if (info.userId !== userId) continue;
-      try {
-        ws.send(payload);
-        sent++;
-      } catch {
-        dead.push(ws);
-      }
-    }
-
-    for (const ws of dead) {
-      this.clients.delete(ws);
-    }
-
-    metric('ws.events', 1, {
-      unit: '1',
-      type: 'sum',
-      attributes: { event: event.type, sent: String(sent) },
-    });
+    const sent = this.broadcastTo(event, (info) => info.userId === userId);
 
     if (sent === 0 && event.type === 'agent:result') {
       log.debug('agent:result sent to 0 clients', {
@@ -211,59 +188,14 @@ class WSBroker {
 
   /** Emit to all clients in a specific organization */
   emitToOrg(orgId: string, event: WSEvent): void {
-    const payload = JSON.stringify(event);
-    if (!this.checkPayloadSize(payload, event)) return;
-    const dead: ServerWebSocket<unknown>[] = [];
-    let sent = 0;
-
-    for (const [ws, info] of this.clients) {
-      if (info.organizationId !== orgId) continue;
-      try {
-        ws.send(payload);
-        sent++;
-      } catch {
-        dead.push(ws);
-      }
-    }
-
-    for (const ws of dead) {
-      this.clients.delete(ws);
-    }
-
-    metric('ws.events', 1, {
-      unit: '1',
-      type: 'sum',
-      attributes: { event: event.type, sent: String(sent) },
-    });
+    this.broadcastTo(event, (info) => info.organizationId === orgId);
   }
 
   /** Emit to all connected clients (broadcast) */
   emit(event: WSEvent): void {
     this.notifyListeners(event);
 
-    const payload = JSON.stringify(event);
-    if (!this.checkPayloadSize(payload, event)) return;
-    const dead: ServerWebSocket<unknown>[] = [];
-    let sent = 0;
-
-    for (const [ws] of this.clients) {
-      try {
-        ws.send(payload);
-        sent++;
-      } catch {
-        dead.push(ws);
-      }
-    }
-
-    for (const ws of dead) {
-      this.clients.delete(ws);
-    }
-
-    metric('ws.events', 1, {
-      unit: '1',
-      type: 'sum',
-      attributes: { event: event.type, sent: String(sent) },
-    });
+    const sent = this.broadcastTo(event);
 
     if (sent === 0 && event.type === 'agent:result') {
       log.debug('agent:result sent to 0 clients (broadcast)', {
@@ -272,6 +204,35 @@ class WSBroker {
         total: this.clients.size,
       });
     }
+  }
+
+  private broadcastTo(event: WSEvent, filter?: (info: ClientInfo) => boolean): number {
+    const payload = JSON.stringify(event);
+    if (!this.checkPayloadSize(payload, event)) return 0;
+    const dead: ServerWebSocket<unknown>[] = [];
+    let sent = 0;
+
+    for (const [ws, info] of this.clients) {
+      if (filter && !filter(info)) continue;
+      try {
+        ws.send(payload);
+        sent++;
+      } catch {
+        dead.push(ws);
+      }
+    }
+
+    for (const ws of dead) {
+      this.clients.delete(ws);
+    }
+
+    metric('ws.events', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { event: event.type, sent: String(sent) },
+    });
+
+    return sent;
   }
 
   get clientCount(): number {

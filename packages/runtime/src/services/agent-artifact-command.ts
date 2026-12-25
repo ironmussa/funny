@@ -18,8 +18,6 @@
  * thread's owner.
  */
 
-import { randomBytes } from 'crypto';
-import { chmod, mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 
 import { FORM_MAX_SOURCE_LENGTH } from '@funny/shared/contracts/artifacts';
@@ -29,6 +27,11 @@ import { z } from 'zod';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import {
+  type CommandGrant,
+  CommandGrantMap,
+  createEnsureCommand,
+} from './agent-command-helpers.js';
 import { mountAgentHttpRoute } from './agent-mcp-http.js';
 import { OLD_SERVER_REFUSAL } from './agent-startup/secret-requests-support.js';
 import { sendRemoteData } from './remote-data-channel.js';
@@ -144,55 +147,14 @@ if (command === 'form') {
 const binDir = join(DATA_DIR, 'bin');
 const scriptPath = join(binDir, 'funny-artifact.mjs');
 const isWindows = process.platform === 'win32';
-// Windows runs no `#!/bin/sh` script: the command is a `.cmd` file there.
 const commandPath = join(binDir, isWindows ? 'funny-artifact.cmd' : 'funny-artifact');
-let commandReady: Promise<void> | null = null;
 
-const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+const ensureCommand = createEnsureCommand(binDir, scriptPath, commandPath, SCRIPT);
 
-/**
- * The command's wrapper, which runs the script with this runner's Bun.
- * BUN_BE_BUN: a runner built as one executable still runs the script.
- */
-function commandWrapper(): string {
-  if (isWindows) {
-    // `setlocal` keeps BUN_BE_BUN out of the calling shell.
-    return `@echo off\r\nsetlocal\r\nset BUN_BE_BUN=1\r\n"${process.execPath}" "${scriptPath}" %*\r\n`;
-  }
-  return `#!/bin/sh\nBUN_BE_BUN=1 exec ${shellQuote(process.execPath)} ${shellQuote(scriptPath)} "$@"\n`;
-}
+const grantMap = new CommandGrantMap((threadId) => revokeArtifactCommand(threadId));
 
-function ensureCommand(): Promise<void> {
-  commandReady ??= (async () => {
-    await mkdir(binDir, { recursive: true });
-    await writeFile(scriptPath, SCRIPT, { mode: 0o644 });
-    await writeFile(commandPath, commandWrapper(), { mode: 0o755 });
-    if (!isWindows) await chmod(commandPath, 0o755);
-  })().catch((error) => {
-    commandReady = null;
-    throw error;
-  });
-  return commandReady;
-}
-
-interface ArtifactGrant {
-  threadId: string;
-  userId: string;
-}
-
-/** token → thread; threadId → its token (one per thread, stable across starts). */
-const grants = new Map<string, ArtifactGrant>();
-const tokenByThread = new Map<string, string>();
-
-function tokenFor(grant: ArtifactGrant): string {
-  let token = tokenByThread.get(grant.threadId);
-  if (!token || grants.get(token)?.userId !== grant.userId) {
-    revokeArtifactCommand(grant.threadId);
-    token = randomBytes(32).toString('base64url');
-    tokenByThread.set(grant.threadId, token);
-  }
-  grants.set(token, grant);
-  return token;
+function tokenFor(grant: { threadId: string; userId: string }): string {
+  return grantMap.tokenFor(grant);
 }
 
 const formBody = z.object({
@@ -320,7 +282,7 @@ async function ask<Answer>(
 
 async function createForm(
   request: RemoteDataRequest,
-  grant: ArtifactGrant,
+  grant: CommandGrant,
   input: z.infer<typeof formBody> | null,
 ): Promise<Response> {
   if (!input) return json(400, { error: 'The questionnaire file is empty or too large.' });
@@ -353,7 +315,7 @@ async function createForm(
 
 async function readAnswers(
   request: RemoteDataRequest,
-  grant: ArtifactGrant,
+  grant: CommandGrant,
   input: z.infer<typeof answersBody> | null,
 ): Promise<Response> {
   if (!input) return json(400, { error: 'An artifact id is required.' });
@@ -370,7 +332,7 @@ async function readAnswers(
 
 type RouteAction = (
   request: RemoteDataRequest,
-  grant: ArtifactGrant,
+  grant: CommandGrant,
   req: Request,
 ) => Promise<Response>;
 
@@ -387,7 +349,7 @@ const isAction = (action: string): action is keyof typeof ACTIONS => Object.hasO
 function createArtifactCommandRoute(request: RemoteDataRequest = sendRemoteData) {
   return async (req: Request, url: URL): Promise<Response> => {
     const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
-    const grant = token ? grants.get(token) : undefined;
+    const grant = grantMap.resolve(token);
     if (!grant) {
       metric('agent_artifact_command.unauthorized', 1, { unit: '1', type: 'sum' });
       return json(401, { error: 'funny-artifact is not available in this thread.' });
@@ -406,7 +368,7 @@ function createArtifactCommandRoute(request: RemoteDataRequest = sendRemoteData)
  * Only for a thread `canUseArtifactCommand` allows.
  */
 export async function grantArtifactCommand(
-  grant: ArtifactGrant,
+  grant: CommandGrant,
   request: RemoteDataRequest = sendRemoteData,
 ): Promise<Record<string, string>> {
   await ensureCommand();
@@ -420,8 +382,5 @@ export async function grantArtifactCommand(
 
 /** Revoke the thread's token (thread deleted). */
 export function revokeArtifactCommand(threadId: string): void {
-  const token = tokenByThread.get(threadId);
-  if (!token) return;
-  grants.delete(token);
-  tokenByThread.delete(threadId);
+  grantMap.revoke(threadId);
 }

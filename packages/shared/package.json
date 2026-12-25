@@ -100,7 +100,11 @@
     "./job-kinds": "./src/job-kinds.ts",
     "./worktree-state": "./src/worktree-state.ts",
     "./device-touch": "./src/device-touch.ts",
-    "./emulator-controls": "./src/emulator-controls.ts"
+    "./emulator-controls": "./src/emulator-controls.ts",
+    "./lib/value-guards": "./src/lib/value-guards.ts",
+    "./lib/telemetry-helpers": "./src/lib/telemetry-helpers.ts",
+    "./lib/log-format": "./src/lib/log-format.ts",
+    "./validation/query-helpers": "./src/validation/query-helpers.ts"
   },
   "scripts": {
     "test": "bun test"

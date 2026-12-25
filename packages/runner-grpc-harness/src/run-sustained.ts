@@ -1,16 +1,19 @@
 import { resolve } from 'node:path';
 
 import * as grpc from '@grpc/grpc-js';
-import { loadSync } from '@grpc/proto-loader';
 
 import { startEnvoyIngress, type EnvoyIngress } from './envoy-ingress';
+import {
+  type ProtoMessage,
+  certificatePath,
+  loadRunnerService,
+  privateKeyPath,
+  repositoryRoot,
+  runnerToken,
+  shutdownGrpcServer,
+} from './grpc-helpers';
 
-const runnerToken = 'runner-grpc-harness-token';
 const packageRoot = resolve(import.meta.dir, '..');
-const repositoryRoot = resolve(packageRoot, '..', '..');
-const certificatePath = resolve(packageRoot, 'fixtures', 'server-cert.pem');
-const privateKeyPath = resolve(packageRoot, 'fixtures', 'server-key.pem');
-const protocolPath = resolve(repositoryRoot, 'protocol', 'runner', 'v2', 'control.proto');
 const maxFrameBytes = 65_536;
 const floodFrameCount = 128;
 const useIngress = process.argv.includes('--ingress');
@@ -23,15 +26,6 @@ if (soakMinutes !== 0 && (!Number.isFinite(soakMinutes) || soakMinutes < 15 || s
 const clientDurationSeconds = Math.round(soakMinutes * 60);
 const maximumRssMiB = Number(process.env.RUNNER_GRPC_MAX_RSS_MIB ?? 512);
 const maximumRssGrowthMiB = Number(process.env.RUNNER_GRPC_MAX_RSS_GROWTH_MIB ?? 128);
-
-/**
- * A message as proto-loader encodes it with the options below: 64-bit integers
- * and enums as strings, bytes as a Buffer.
- */
-type ProtoField = string | number | boolean | Uint8Array | ProtoField[] | ProtoMessage | undefined;
-interface ProtoMessage {
-  [field: string]: ProtoField;
-}
 
 /**
  * The request fields the harness services read, from the runner.v2 protos
@@ -75,26 +69,6 @@ function trackCall(call: Call): void {
   call.once('cancelled', release);
   call.once('close', release);
   call.once('error', release);
-}
-
-function loadRunnerService(): grpc.ServiceDefinition {
-  const definition = loadSync(protocolPath, {
-    defaults: false,
-    enums: String,
-    keepCase: false,
-    longs: String,
-    oneofs: true,
-    includeDirs: [resolve(repositoryRoot, 'protocol')],
-  });
-  const root = grpc.loadPackageDefinition(definition);
-  // SAFETY: protocolPath's protos declare `package runner.v2` with `service
-  // RunnerTransportService`, so the loaded root nests namespaces runner → v2 and holds the
-  // service's client constructor there.
-  const runner = root.runner as grpc.GrpcObject;
-  // SAFETY: as above, `v2` is the namespace object of package runner.v2.
-  const v2 = runner.v2 as grpc.GrpcObject;
-  // SAFETY: RunnerTransportService is the service declared in package runner.v2.
-  return (v2.RunnerTransportService as grpc.ServiceClientConstructor).service;
 }
 
 function authenticate(call: Call): boolean {
@@ -236,15 +210,6 @@ async function bindGrpcServer(server: grpc.Server): Promise<number> {
     server.bindAsync('127.0.0.1:0', credentials, (error, port) => {
       if (error) reject(error);
       else resolvePort(port);
-    });
-  });
-}
-
-async function shutdownGrpcServer(server: grpc.Server): Promise<void> {
-  await new Promise<void>((resolveShutdown, reject) => {
-    server.tryShutdown((error) => {
-      if (error) reject(error);
-      else resolveShutdown();
     });
   });
 }

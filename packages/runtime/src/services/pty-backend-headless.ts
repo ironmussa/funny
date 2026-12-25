@@ -23,7 +23,6 @@ import type { Subprocess } from 'bun';
 import { log } from '../lib/logger.js';
 import { metric, recordHistogram, startSpan } from '../lib/telemetry.js';
 import type { PtyBackend, PtyBackendCallbacks } from './pty-backend.js';
-import { detectShells } from './shell-detector.js';
 
 /** The serialization cache of one session. */
 export interface SerializationCache {
@@ -90,31 +89,7 @@ function accountWrite(byteLen: number): void {
   }
 }
 
-/** The shell executable a session starts, and its arguments. */
-interface ShellCommand {
-  exe: string;
-  args: string[];
-}
-
-function resolveShell(shellId?: string): ShellCommand {
-  if (!shellId || shellId === 'default') {
-    return { exe: process.env.SHELL || 'bash', args: [] };
-  }
-
-  // Defense-in-depth: pty-manager already rejects unknown ids. If one still
-  // reaches here (e.g. a stale DB row from reattach), fall back to default
-  // rather than spawning an arbitrary binary.
-  const detected = detectShells().find((s) => s.id === shellId);
-  if (detected) {
-    return { exe: detected.path, args: [] };
-  }
-
-  log.warn('Unknown shell id in headless backend — falling back to default', {
-    namespace: 'pty-headless',
-    requested: shellId,
-  });
-  return { exe: process.env.SHELL || 'bash', args: [] };
-}
+import { resolveShell } from './pty-shell.js';
 
 export class HeadlessPtyBackend implements PtyBackend {
   readonly name = 'headless-xterm';
@@ -143,7 +118,7 @@ export class HeadlessPtyBackend implements PtyBackend {
     if (this.sessions.has(id)) return;
     if (!this.callbacks) return;
 
-    const { exe, args } = resolveShell(shell);
+    const { exe, args } = resolveShell(shell, 'headless');
     const effectiveCols = cols || 80;
     const effectiveRows = rows || 24;
 
@@ -389,7 +364,7 @@ export class HeadlessPtyBackend implements PtyBackend {
     if (this.sessions.has(id)) return;
     if (!this.callbacks) return;
 
-    const { exe, args } = resolveShell(shell);
+    const { exe, args } = resolveShell(shell, 'headless');
     const effectiveCols = cols || 80;
     const effectiveRows = rows || 24;
 

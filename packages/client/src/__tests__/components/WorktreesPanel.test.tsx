@@ -175,7 +175,7 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('worktree-row-feature/test')).not.toHaveAttribute('data-active');
   });
 
-  test("the filter marks the match in a worktree thread's title and project chip", async () => {
+  test("the filter marks the match in a worktree thread's title", async () => {
     seedProjectThreads({
       p2: [
         buildThread({
@@ -195,13 +195,6 @@ describe('Worktrees sidebar', () => {
     fireEvent.change(input, { target: { value: 'COMMENT' } });
     const titleMarks = within(item).getAllByText('comment');
     expect(titleMarks.some((el) => el.tagName === 'MARK')).toBe(true);
-
-    // The row's chip names the project (the branch is in its tooltip).
-    fireEvent.change(input, { target: { value: 'second' } });
-    const powerline = within(screen.getByTestId('thread-item-t-wt')).getByTestId(
-      'thread-powerline-t-wt',
-    );
-    expect(powerline.querySelector('mark')).toHaveTextContent('Second');
   });
 
   test("draws a worktree's thread with the sidebar's own row", async () => {
@@ -229,10 +222,9 @@ describe('Worktrees sidebar', () => {
     const chip = screen.getByTestId('worktree-branch-feature/test');
     expect(header).toContainElement(chip);
     expect(chip.querySelector('.lucide-folder-git-2')).not.toBeNull();
-    // So the project chip shows the plain folder, not the worktree icon again.
-    const powerline = within(item).getByTestId('thread-powerline-t-wt');
-    expect(powerline.querySelector('.lucide-folder-git-2')).toBeNull();
-    expect(powerline.querySelector('.lucide-folder')).not.toBeNull();
+    // The panel is one project's: the row repeats neither the project nor the branch.
+    expect(within(item).queryByTestId('thread-powerline-t-wt')).toBeNull();
+    expect(within(item).queryByText('Second')).toBeNull();
     expect(header.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The worktree's actions are in the thread's own ⋮ (which swaps with its time), not a second menu.
     expect(screen.queryByTestId('worktree-menu-feature/test')).not.toBeInTheDocument();

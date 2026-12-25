@@ -45,11 +45,6 @@ export interface ThreadPowerlineProps {
   /** A list filter's query: the matching part of each segment is marked. */
   query?: string;
   /**
-   * Show a worktree thread's branch (default true). Off where the worktree is
-   * named beside the row (the worktrees list): the project alone then.
-   */
-  worktreeIcon?: boolean;
-  /**
    * Name the branch of a thread that works in the project's own checkout too.
    * By default only a thread with its own checkout (worktree, sandbox) names
    * it; the prompt's footer and the sidebar's rows ask for it.
@@ -79,7 +74,6 @@ export function ThreadPowerline({
   prBadgeTestId,
   className,
   query,
-  worktreeIcon,
   sharedBranch,
   ...props
 }: ThreadPowerlineProps) {
@@ -102,11 +96,9 @@ export function ThreadPowerline({
         isWorktree,
         worktreeBranchLabel,
         worktreePathShort,
-        worktreeIcon,
         t,
       }),
     [
-      worktreeIcon,
       projectName,
       inSandbox,
       projectColor,
@@ -235,8 +227,6 @@ function threadSegments(p: {
   isWorktree: boolean;
   worktreeBranchLabel?: string;
   worktreePathShort: string;
-  /** Off where the lister names the worktree itself: its segment is not repeated. */
-  worktreeIcon?: boolean;
   t: Translate;
 }): PowerlineSegmentData[] {
   const segs: PowerlineSegmentData[] = [];
@@ -262,7 +252,7 @@ function threadSegments(p: {
       }),
     );
   }
-  if (p.isWorktree && p.worktreeBranchLabel && p.worktreeIcon !== false) {
+  if (p.isWorktree && p.worktreeBranchLabel) {
     segs.push(
       worktreeSegment({
         branch: p.worktreeBranchLabel,

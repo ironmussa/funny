@@ -459,8 +459,8 @@ interface ThreadItemMetaRowProps {
   /** Show the agent's last message when nothing else fills the snippet slot. */
   showLastMessage?: boolean;
   search?: string;
-  /** Show a worktree thread's branch (default); off where the worktree is named apart. */
-  worktreeIcon?: boolean;
+  /** Show the project and branch chips (default); off where the lister names both. */
+  powerline?: boolean;
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -480,12 +480,19 @@ function resolveMetaRow(
   /** The thread shows a live browser or desktop icon, or a background job / watcher. */
   liveSurface: boolean,
 ) {
-  const { thread, subtitle, contentSnippet, search, showLastMessage = false } = props;
+  const {
+    thread,
+    subtitle,
+    contentSnippet,
+    search,
+    showLastMessage = false,
+    powerline = true,
+  } = props;
   const highlight = !!(contentSnippet && search);
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = hasPowerlineContent(thread, subtitle);
+  const showPowerline = powerline && hasPowerlineContent(thread, subtitle);
   return {
     snippetText,
     snippetKind,
@@ -557,7 +564,6 @@ function MetaRow(props: ThreadItemMetaRowProps) {
               gitStatus={gitStatus}
               showDiffStats={false}
               showPRBadge={false}
-              worktreeIcon={props.worktreeIcon}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}
             />

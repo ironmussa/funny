@@ -144,12 +144,9 @@ function worktreeMatchesSearch(
   return fields.some((field) => !!field && includesSearchText(field, needle, caseSensitive));
 }
 
-/** What a thread row shows of its project: its path, and its name and color in the powerline. */
-type WorktreeProject = Pick<Project, 'path' | 'name' | 'color'>;
-
 /**
  * One thread working in a worktree, drawn as the left sidebar draws it
- * (`ThreadItem`: status, title, PR and git-state chips, branch powerline,
+ * (`ThreadItem`: status, title, PR and git-state chips,
  * snippet, and the time that swaps with its ⋮ on hover), so the two lists read
  * the same. The thread's ⋮ also holds the worktree's actions (`menuItems`), and
  * the row drags into a grid column like a sidebar row.
@@ -161,7 +158,7 @@ function WorktreeThreadItem({
   menuItems,
 }: {
   thread: Thread;
-  project: WorktreeProject;
+  project: Pick<Project, 'path'>;
   query: string;
   /** The worktree's actions; absent when the list is read-only (no menu then). */
   menuItems?: ReactNode;
@@ -184,16 +181,14 @@ function WorktreeThreadItem({
         projectPath={project.path}
         isSelected={isSelected}
         onSelect={onSelect}
-        subtitle={project.name}
-        projectColor={project.color}
         timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}
         href={buildThreadPath(thread)}
         search={query.trim() || undefined}
         hideActions={!menuItems}
         extraMenuItems={menuItems}
-        // The worktree is named above the row: its project chip shows the plain folder.
-        worktreeIcon={false}
+        // The list is one project's and the branch heads the row: neither is repeated.
+        powerline={false}
       />
     </div>
   );
@@ -212,13 +207,13 @@ function WorktreeRowName({
 }: {
   worktree: WorktreeInfo;
   threads: Thread[];
-  project: WorktreeProject;
+  project: Pick<Project, 'path'>;
   query: string;
   menuItems?: ReactNode;
 }) {
   const { t } = useTranslation();
   return threads.length > 0 ? (
-    // The worktree's branch heads its threads' sidebar rows: the rows' chips name only the project.
+    // The worktree's branch heads its threads' sidebar rows, which do not repeat it.
     <div className="flex min-w-0 flex-1 flex-col" data-testid="worktree-threads">
       <div
         className="flex min-w-0 items-center gap-1.5 px-2 pt-1"
@@ -263,7 +258,7 @@ function WorktreeCard({
   threads: Thread[];
   /** The list's filter: the matching part of the branch and thread rows is marked. */
   query: string;
-  project: WorktreeProject;
+  project: Pick<Project, 'path'>;
   onRemove: () => void;
   removing: boolean;
   active: boolean;

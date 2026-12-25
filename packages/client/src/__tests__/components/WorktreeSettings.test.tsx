@@ -111,7 +111,7 @@ describe('WorktreeSettings refresh', () => {
     expect(screen.getByTestId('worktree-menu-master').closest('.group\\/swap')).toBeNull();
   });
 
-  test('a thread row shows its project and when it ended, as the sidebar does', async () => {
+  test('a thread row shows when it ended, and does not repeat the project', async () => {
     seedProjects([{ id: 'p1', path: '/repo', name: 'funny', color: '#3b82f6' } as never]);
     const hour = 60 * 60 * 1000;
     seedProjectThreads({
@@ -131,8 +131,7 @@ describe('WorktreeSettings refresh', () => {
     renderSettings();
 
     const row = await screen.findByTestId('thread-item-wt-thread');
-    const powerline = screen.getByTestId('thread-powerline-wt-thread');
-    expect(powerline).toHaveTextContent('funny');
+    expect(screen.queryByTestId('thread-powerline-wt-thread')).not.toBeInTheDocument();
     // The date is when the thread ended (hours ago), not when it was created
     // (days ago). The exact hour is not asserted: the shared minute tick may lag.
     expect(row.parentElement).toHaveTextContent(/time\.hours:/);

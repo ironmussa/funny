@@ -80,10 +80,10 @@ export interface ThreadItemProps {
    */
   extraMenuItems?: ReactNode;
   /**
-   * Show a worktree thread's branch (default). Off where the lister names the
-   * worktree itself (the worktrees list): the project alone then.
+   * Show the project and branch chips (default). Off where the lister names both
+   * itself (the worktrees list, of one project, headed by each branch).
    */
-  worktreeIcon?: boolean;
+  powerline?: boolean;
   /**
    * Always one line (the sidebar's list): the title and its icons, with the
    * project, the branch and the changes in the row's tooltip.
@@ -118,7 +118,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'metadataBadge',
   'hideActions',
   'extraMenuItems',
-  'worktreeIcon',
+  'powerline',
   'compact',
   'projectPath',
   'gitStatus',
@@ -652,7 +652,7 @@ export const ThreadItem = memo(function ThreadItem({
   titleBadge,
   metadataBadge,
   hideActions = false,
-  worktreeIcon,
+  powerline,
   compact,
   onRename,
   gitStatus,
@@ -735,7 +735,7 @@ export const ThreadItem = memo(function ThreadItem({
             contentSnippet={contentSnippet}
             showLastMessage={showLastMessage}
             search={search}
-            worktreeIcon={worktreeIcon}
+            powerline={powerline}
           />
         </div>
       </ThreadRowTooltip>

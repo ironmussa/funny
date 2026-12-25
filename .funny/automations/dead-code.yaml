@@ -1,0 +1,26 @@
+# Unused files, exports, types, class members and dependencies, as fallow sees them.
+# How these files work: docs/guides/repo-automations.md
+id: dead-code
+name: Dead code
+schedule: '0 3 * * 1' # Mondays at 03:00
+prompt: |
+  Each finding is something fallow says nothing uses, as `kind:path:name`.
+
+  Check each one before you believe it. It IS used, so dismiss it with the use you found, when it is:
+  - an entry point: a build script, a benchmark, a type test, or a file that a package.json, a workflow, a manifest or HTML loads;
+  - loaded by a path built at run time, or served as a static file;
+  - a class member that an interface or another package calls;
+  - a part of a shadcn component in a `components/ui/` folder.
+  When one kind of false positive repeats, say in one issue which entry of `.fallowrc.json` would end it.
+
+  Propose one issue per area that one pull request can fix. In each, list what to delete, how you checked that
+  nothing uses it, and the tests that cover the code around it. Leave out a finding you are not sure of.
+check:
+  # Without the line number: code that only moves is not a new finding.
+  command: ./node_modules/.bin/fallow dead-code --quiet --format compact | sed -E 's/:[0-9]+:/:/'
+  findings_exit_codes: [0, 1]
+  timeout_minutes: 10
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

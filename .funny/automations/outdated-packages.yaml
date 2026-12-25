@@ -1,0 +1,22 @@
+# Versions left behind. Vulnerabilities are not its work: Dependabot and security.yml see those.
+# How these files work: docs/guides/repo-automations.md
+id: outdated-packages
+name: Outdated packages
+schedule: '0 4 1 * *' # The first of the month at 04:00
+prompt: |
+  The finding lists the packages of the workspace that have a newer version. `breaking` names those
+  whose update may break something: a new major, or a new minor below 1.0. `otherUpdates` counts the rest.
+
+  Propose ONE issue to update them all in one pull request, as docs/guides/dependency-updates.md says; read it first.
+  In the issue:
+  - link that guide, and repeat its known constraints;
+  - for each one in `breaking`, say where the repository uses the package. You have no network: do not guess what changed in it;
+  - name the packages that must move together.
+  For the rest, give only their number.
+check:
+  command: bun scripts/outdated-packages.ts
+  timeout_minutes: 5
+issues:
+  mode: separate
+  label: maintenance
+  max_open: 1

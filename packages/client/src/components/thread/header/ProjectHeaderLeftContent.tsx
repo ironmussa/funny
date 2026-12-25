@@ -1,4 +1,4 @@
-import { ArrowLeft, FolderIcon } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -259,7 +259,6 @@ function ThreadProjectBreadcrumb() {
         <>
           {/* The project name is always shown whole: the thread title gives way instead. */}
           <BreadcrumbItem className="shrink-0" data-testid="header-project-name">
-            <FolderIcon aria-hidden="true" className="icon-sm text-muted-foreground shrink-0" />
             <span className="whitespace-nowrap">{projectName}</span>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="shrink-0">/</BreadcrumbSeparator>

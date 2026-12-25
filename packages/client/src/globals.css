@@ -1347,7 +1347,7 @@ mark.md-search-match[data-active='true'] {
 
   /* Status glyphs (`StatusGlyph` in ThreadStatusPin.tsx): a status with a dot
      renders both the icon and the dot. In every theme the dot takes the icon's
-     place inside `.status-glyph-dots` (sidebar thread rows, grid column headers,
+     place inside `.status-glyph-dots` (sidebar thread rows,
      thread pickers, the factory list and board cards) for running (a blinking
      gray dot), completed, failed and interrupted / runner offline. */
   .status-glyph-dot {

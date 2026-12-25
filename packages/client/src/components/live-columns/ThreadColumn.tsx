@@ -1,7 +1,6 @@
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { X, GripVertical } from 'lucide-react';
 import {
-  type ComponentProps,
   memo,
   type PointerEvent,
   type Ref,
@@ -18,7 +17,6 @@ import { OffscreenRowSkippingContext } from '@/components/thread/offscreen-row-s
 import { ProjectHeader } from '@/components/thread/ProjectHeader';
 import { ThreadConversation } from '@/components/thread/ThreadConversation';
 import { ThreadSearchBar } from '@/components/thread/ThreadSearchBar';
-import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { LoadingState } from '@/components/ui/loading-state';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { useThreadSearchState } from '@/hooks/use-thread-search';
@@ -205,12 +203,12 @@ function ColumnNotFound() {
  * selects the cell before its menu opens, so the dialog that opens is this cell's.
  */
 function ColumnHeader({
-  thread,
+  threadId,
   isSelected,
   cellIndex,
   onRemove,
 }: {
-  thread: ComponentProps<typeof ThreadStatusPin>['thread'] & { id: string };
+  threadId: string;
   isSelected: boolean;
   cellIndex: number;
   onRemove?: (cellIndex: number) => void;
@@ -223,16 +221,8 @@ function ColumnHeader({
       hideTimeline
       shareDialog={isSelected}
       moreActionsReveal="col-hover-fade"
-      leading={
-        <>
-          <GripVertical className="icon-xs text-muted-foreground shrink-0" />
-          {/* `status-glyph-dots`: like a sidebar thread row, statuses show as dots here. */}
-          <span className="status-glyph-dots inline-flex shrink-0">
-            <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
-          </span>
-        </>
-      }
-      trailing={onRemove && <RemoveColumnButton threadId={thread.id} onClick={removeThisColumn} />}
+      leading={<GripVertical className="icon-xs text-muted-foreground shrink-0" />}
+      trailing={onRemove && <RemoveColumnButton threadId={threadId} onClick={removeThisColumn} />}
     />
   );
 }
@@ -332,7 +322,7 @@ function MountedThreadColumn({
       >
         <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
           <ColumnHeader
-            thread={thread}
+            threadId={threadId}
             isSelected={isSelected}
             cellIndex={cellIndex}
             onRemove={onRemove}

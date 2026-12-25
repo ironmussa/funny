@@ -39,13 +39,28 @@ Clicking a grid cell that holds a thread SHALL make that thread the selected thr
 - **AND** thread B's cell SHALL show the selected border and thread A's SHALL not
 - **AND** the grid view SHALL remain open (no route change)
 
-### Requirement: Removing or reshuffling the selected cell clears the selection
+### Requirement: Closing the selected thread selects the next one
 
-When the selected thread is removed from the grid, or a column collapse / reshuffle leaves it no longer placed in any cell, the selection SHALL be cleared.
+When the selected thread leaves the grid (its remove control, moved to Done, or deleted), the system SHALL select another thread shown in the grid and put the cursor in its prompt: one of the same column (below first), else the nearest column to the right, else the nearest to the left. Columns hidden by the project scope SHALL NOT be chosen. When no other thread is shown, the selection SHALL be cleared. Removing a thread that is not selected SHALL leave the selection unchanged.
 
-#### Scenario: Removing the selected thread clears selection
+#### Scenario: Removing the selected thread selects the next column
 
-- **WHEN** the user removes the currently selected thread from the grid
+- **WHEN** the user removes the selected thread and there is a thread in the column to its right
+- **THEN** that thread SHALL become the selected thread
+
+#### Scenario: Removing the last column selects the previous one
+
+- **WHEN** the user removes the selected thread from the last column
+- **THEN** the thread of the nearest column to its left SHALL become the selected thread
+
+#### Scenario: Removing another thread keeps the selection
+
+- **WHEN** the user removes a thread that is not the selected one
+- **THEN** the selection SHALL not change
+
+#### Scenario: Removing the only thread clears the selection
+
+- **WHEN** the user removes the selected thread and no other thread is shown
 - **THEN** the selection SHALL be cleared
 - **AND** the header action bar SHALL reflect having no selected thread
 

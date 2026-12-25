@@ -3,6 +3,7 @@ import { X, GripVertical } from 'lucide-react';
 import {
   type ComponentProps,
   memo,
+  type PointerEvent,
   type Ref,
   type RefObject,
   useCallback,
@@ -114,14 +115,19 @@ function useColumnSearchShortcut(
 /**
  * Grid selection: the global right pane (and the share dialog) act on the
  * selected thread. Any pointer-down inside the column selects it (capture
- * phase, so inner handlers can't swallow it).
+ * phase, so inner handlers can't swallow it), except on its remove button:
+ * closing a column that is not the selected one leaves the selection alone.
  */
 function useColumnSelection(threadId: string) {
   const isSelected = useUIStore((s) => s.gridSelectedThreadId === threadId);
   const setGridSelectedThreadId = useUIStore((s) => s.setGridSelectedThreadId);
-  const selectThisColumn = useCallback(() => {
-    setGridSelectedThreadId(threadId);
-  }, [setGridSelectedThreadId, threadId]);
+  const selectThisColumn = useCallback(
+    (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-grid-remove]')) return;
+      setGridSelectedThreadId(threadId);
+    },
+    [setGridSelectedThreadId, threadId],
+  );
   return { isSelected, selectThisColumn };
 }
 
@@ -240,6 +246,7 @@ function RemoveColumnButton({ threadId, onClick }: { threadId: string; onClick: 
       onClick={onClick}
       reveal="col-hover-fade"
       className="size-5 shrink-0"
+      data-grid-remove
       data-testid={`grid-remove-${threadId}`}
     >
       <X className="icon-xs" />

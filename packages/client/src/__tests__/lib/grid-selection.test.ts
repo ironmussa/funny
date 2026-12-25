@@ -1,6 +1,10 @@
 import { describe, test, expect } from 'bun:test';
 
-import { firstPlacedThreadId, resolveGridSelection } from '@/lib/grid-selection';
+import {
+  firstPlacedThreadId,
+  resolveGridSelection,
+  threadAfterClosing,
+} from '@/lib/grid-selection';
 
 describe('firstPlacedThreadId', () => {
   test('returns null for an empty grid', () => {
@@ -20,6 +24,32 @@ describe('firstPlacedThreadId', () => {
   test('ignores cells outside the current rows/cols', () => {
     // Index 5 exists in storage but the grid is only 2x2 (indices 0..3).
     expect(firstPlacedThreadId({ '5': 'stale' }, 2, 2)).toBeNull();
+  });
+});
+
+describe('threadAfterClosing', () => {
+  const row = { cells: { '0': 'a', '1': 'b', '2': 'c' }, cols: 3, rows: 1, visibleCols: [0, 1, 2] };
+
+  test('the column to the right, else the nearest to the left', () => {
+    expect(threadAfterClosing({ ...row, cellIndex: 0 })).toBe('b');
+    expect(threadAfterClosing({ ...row, cellIndex: 1 })).toBe('c');
+    expect(threadAfterClosing({ ...row, cellIndex: 2 })).toBe('b');
+  });
+
+  test('skips columns the project scope hides, and empty ones', () => {
+    expect(threadAfterClosing({ ...row, cellIndex: 0, visibleCols: [0, 2] })).toBe('c');
+    expect(threadAfterClosing({ ...row, cells: { '0': 'a', '2': 'c' }, cellIndex: 0 })).toBe('c');
+  });
+
+  test('a thread of the same column goes first', () => {
+    const cells = { '0': 'a', '1': 'b', '2': 'c', '3': 'd' };
+    const grid = { cells, cols: 2, rows: 2, visibleCols: [0, 1] };
+    expect(threadAfterClosing({ ...grid, cellIndex: 0 })).toBe('c');
+    expect(threadAfterClosing({ ...grid, cellIndex: 2 })).toBe('a');
+  });
+
+  test('null when no other thread is shown', () => {
+    expect(threadAfterClosing({ ...row, cells: { '0': 'a' }, cellIndex: 0 })).toBeNull();
   });
 });
 
@@ -62,7 +92,7 @@ describe('resolveGridSelection', () => {
     ).toBe('a');
   });
 
-  test('strict-clears when the selected thread is removed mid-session', () => {
+  test('clears a selection that is no longer placed mid-session', () => {
     // inited=true, others remain placed → clear to null (no auto-jump).
     expect(
       resolveGridSelection({

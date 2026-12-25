@@ -151,6 +151,22 @@ describe('LiveColumnsView', () => {
     expect(mountCounts.get('t3')).toBe(1);
   });
 
+  test('closing the focused thread focuses the next one, closing another keeps the focus', () => {
+    localStorage.setItem(GRID_COLS_KEY, '3');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1', '1': 't2', '2': 't3' }));
+    useUIStore.setState({ gridSelectedThreadId: 't2' });
+    renderWithProviders(<LiveColumnsView />);
+    const selected = () => useUIStore.getState().gridSelectedThreadId;
+
+    fireEvent.click(screen.getByTestId('mock-remove-t1'));
+    expect(selected()).toBe('t2');
+    fireEvent.click(screen.getByTestId('mock-remove-t2'));
+    expect(selected()).toBe('t3');
+    fireEvent.click(screen.getByTestId('mock-remove-t3'));
+    expect(selected()).toBeNull();
+  });
+
   test('a column is alone only while it is the only thread in the grid (no open flash)', () => {
     localStorage.setItem(GRID_COLS_KEY, '2');
     localStorage.setItem(GRID_ROWS_KEY, '1');

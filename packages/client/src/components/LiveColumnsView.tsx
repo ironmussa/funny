@@ -17,6 +17,7 @@ import {
   withInsertedColumn,
   withoutColumn,
 } from '@/components/live-columns/grid-layout';
+import { useGridColumnFocus } from '@/components/live-columns/grid-thread-opener';
 import { GridCellDropTarget } from '@/components/live-columns/GridCellDropTarget';
 import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumnInsertDropTarget';
 import { GridToolbar } from '@/components/live-columns/GridToolbar';
@@ -47,7 +48,11 @@ import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createClientLogger } from '@/lib/client-logger';
-import { firstPlacedThreadId, resolveGridSelection } from '@/lib/grid-selection';
+import {
+  firstPlacedThreadId,
+  resolveGridSelection,
+  threadAfterClosing,
+} from '@/lib/grid-selection';
 import { GRID_CELLS_KEY, getGridCells, type GridCellAssignments } from '@/lib/grid-storage';
 import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
@@ -99,6 +104,17 @@ function closeEmptyColumn(
   remove: () => void,
 ): (() => void) | undefined {
   return cols > 1 && isColumnEmpty(cells, col, cols, rows) ? remove : undefined;
+}
+
+/** When the focused thread is about to leave the grid, moves the focus and the cursor to the next one. */
+function passFocusOnClose(closing: Parameters<typeof threadAfterClosing>[0]): void {
+  const { gridSelectedThreadId, setGridSelectedThreadId } = useUIStore.getState();
+  const closed = closing.cells[String(closing.cellIndex)];
+  if (!closed || closed !== gridSelectedThreadId) return;
+  const next = threadAfterClosing(closing);
+  setGridSelectedThreadId(next);
+  if (next) useGridColumnFocus.getState().requestFocus(next);
+  log.info({ closed, next }, 'grid.focus_after_close');
 }
 
 /** The column count the grid was left with (2 by default). */
@@ -193,8 +209,7 @@ export function LiveColumnsView() {
 
   // Keep the selection valid and auto-select the first occupied cell at
   // load time (and when threads first appear in a previously-empty grid).
-  // Removing the selected cell strict-clears (no auto-jump) — handled here by
-  // only auto-selecting on initial resolution / empty→non-empty transitions.
+  // Closing the selected thread moves the selection itself (passFocusOnClose).
   useEffect(() => {
     const current = useUIStore.getState().gridSelectedThreadId;
     const next = resolveGridSelection({
@@ -257,8 +272,23 @@ export function LiveColumnsView() {
     setGridSelectedThreadId,
   });
 
+  // The project scope picked in the sidebar narrows the grid as it narrows the thread list.
+  const visibleColumns = useGridColumnsInScope(
+    columnIds,
+    gridCells,
+    pendingProjectByCell,
+    gridRows,
+  );
+
   const handleRemoveFromGrid = useCallback(
     (cellIndex: number) => {
+      passFocusOnClose({
+        cells: gridCells,
+        cellIndex,
+        cols: gridCols,
+        rows: gridRows,
+        visibleCols: visibleColumns.map(({ c }) => c),
+      });
       const updated = { ...gridCells };
       delete updated[String(cellIndex)];
 
@@ -280,7 +310,7 @@ export function LiveColumnsView() {
       setPendingProjectByCell((prevPending) => withoutColumn(prevPending, col, gridCols));
       localStorage.setItem(GRID_COLS_KEY, String(newCols));
     },
-    [gridCells, gridCols, gridRows, removeColumnAt],
+    [gridCells, gridCols, gridRows, visibleColumns, removeColumnAt],
   );
   useGridThreadRemoverRegistration(gridCells, handleRemoveFromGrid);
 
@@ -345,13 +375,6 @@ export function LiveColumnsView() {
     onRemoveColumn: removeColumnAt,
   });
 
-  // The project scope picked in the sidebar narrows the grid as it narrows the thread list.
-  const visibleColumns = useGridColumnsInScope(
-    columnIds,
-    gridCells,
-    pendingProjectByCell,
-    gridRows,
-  );
   // A scope that hides every column opens its first thread in a new column.
   useGridScopeFirstThread(visibleColumns.length, threadSearch.onSelect);
 

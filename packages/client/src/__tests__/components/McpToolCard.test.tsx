@@ -50,16 +50,16 @@ describe('mcp-tool helpers', () => {
   test('titles are friendly: known actions, humanized ids, server prefix dropped', () => {
     const t = (key: string) => key;
     expect(mcpToolTitle({ server: 'funny', tool: 'funny_run_command' }, t)).toBe(
-      'funny · tools.mcp.commandLaunched',
+      'Funny · tools.mcp.commandLaunched',
     );
-    expect(mcpToolTitle({ server: 'linear', tool: 'get_issue' }, t)).toBe('Linear · Get issue');
+    expect(mcpToolTitle({ server: 'linear', tool: 'get_issue' }, t)).toBe('Linear · Get Issue');
     expect(mcpToolTitle({ server: 'codegraph', tool: 'codegraph_search' }, t)).toBe(
       'CodeGraph · Search',
     );
     expect(mcpToolTitle({ server: 'convex', tool: 'runOneoffQuery' }, t)).toBe(
-      'Convex · Run oneoff query',
+      'Convex · Run Oneoff Query',
     );
-    expect(mcpToolTitle({ server: 'my-server', tool: 'do_it' }, t)).toBe('My Server · Do it');
+    expect(mcpToolTitle({ server: 'my-server', tool: 'do_it' }, t)).toBe('My Server · Do It');
   });
 
   test('browser dialog, appearance and recording tools have titles and summaries', () => {

@@ -307,7 +307,7 @@ export function CheckRunCard({
       data-testid="check-run-card"
     >
       <CheckHeader
-        label={t('checks.run', { kind })}
+        label={t('checks.run', { kind: kind.charAt(0).toUpperCase() + kind.slice(1) })}
         problem={problem}
         displayTime={displayTime}
         running={running}

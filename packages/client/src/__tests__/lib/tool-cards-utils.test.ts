@@ -27,23 +27,23 @@ const t = (key: string) => key;
 
 describe('friendly labels for agent and MCP tools', () => {
   test('MCP tool names become "Server · Action" titles, also for groups', () => {
-    expect(getToolLabel('mcp__linear__save_issue', t)).toBe('Linear · Save issue');
+    expect(getToolLabel('mcp__linear__save_issue', t)).toBe('Linear · Save Issue');
     expect(getToolLabel('mcp__funny__funny_run_command', t)).toBe(
-      'funny · tools.mcp.commandLaunched',
+      'Funny · tools.mcp.commandLaunched',
     );
     // The tool's name in threads from before it was renamed.
-    expect(getToolLabel('mcp__funny__funny_spawn', t)).toBe('funny · tools.mcp.commandLaunched');
+    expect(getToolLabel('mcp__funny__funny_spawn', t)).toBe('Funny · tools.mcp.commandLaunched');
     expect(getToolLabel('mcp__chrome-devtools__take_snapshot', t)).toBe(
-      'Chrome DevTools · Take snapshot',
+      'Chrome DevTools · Take Snapshot',
     );
   });
 
   test('the chrome-devtools calls from the thread get readable titles', () => {
     expect(getToolLabel('mcp__chrome-devtools__list_pages', t)).toBe(
-      'Chrome DevTools · List pages',
+      'Chrome DevTools · List Pages',
     );
     expect(getToolLabel('mcp__chrome-devtools__navigate_page', t)).toBe(
-      'Chrome DevTools · Navigate page',
+      'Chrome DevTools · Navigate Page',
     );
   });
 

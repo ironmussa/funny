@@ -37,7 +37,7 @@ const SERVER_NAMES = new Map<string, string>(
     convex: 'Convex',
     supabase: 'Supabase',
     github: 'GitHub',
-    funny: 'funny',
+    funny: 'Funny',
     funny_browser: 'Browser',
     funny_desktop: 'Desktop',
     funny_device: 'Device',
@@ -48,7 +48,7 @@ const SERVER_NAMES = new Map<string, string>(
 
 /**
  * Friendly actions of well-known tools, as i18n keys under `tools.mcp`.
- * Tools not listed get their id humanized (`get_issue` → "Get issue").
+ * Tools not listed get their id humanized (`get_issue` → "Get Issue").
  */
 const KNOWN_ACTIONS = new Map<string, string>(
   Object.entries({
@@ -235,7 +235,24 @@ export function spawnsInOtherProject(parsed: JsonObject): boolean {
   return str(parsed, 'project') !== null;
 }
 
-/** "Get issue" from `get_issue`, `getIssue` or `codegraph_search` (server prefix dropped). */
+/** Words a title leaves in lowercase, as the labels in the locale files do. */
+const SMALL_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'by',
+  'for',
+  'from',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+]);
+
+/** "Get Issue" from `get_issue`, `getIssue` or `codegraph_search` (server prefix dropped). */
 function humanizeAction(server: string, tool: string): string {
   let id = tool;
   for (const sep of ['_', '-', '.']) {
@@ -251,8 +268,9 @@ function humanizeAction(server: string, tool: string): string {
     .filter(Boolean)
     .map((w) => w.toLowerCase());
   if (words.length === 0) return tool;
-  const sentence = words.join(' ');
-  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  return words
+    .map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
 }
 
 function humanizeServer(server: string): string {
@@ -265,7 +283,7 @@ function humanizeServer(server: string): string {
     .join(' ');
 }
 
-/** The card title: "Linear · Get issue", "funny · Background job". */
+/** The card title: "Linear · Get Issue", "Funny · Search Threads". */
 export function mcpToolTitle(mcp: McpToolName, t: (key: string) => string): string {
   const known = KNOWN_ACTIONS.get(`${mcp.server}/${mcp.tool}`);
   const action = known ? t(`tools.mcp.${known}`) : humanizeAction(mcp.server, mcp.tool);

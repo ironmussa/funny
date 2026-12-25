@@ -1,0 +1,96 @@
+# Design
+
+## Context
+
+Variants, their templates and their storage exist (`sandbox-variants`). What does not fit a desktop yet:
+
+- `canUseDesktop` answers false for every sandbox, and `withDesktopMcpServer` also asks for the owner's `desktopToolsEnabled`.
+- Desktop events carry `threadId: ''` and are addressed to a user. `events-handler.ts` drops them when a sandbox sends them (`mayComeFromSandbox`).
+- The Desktop panel calls `/api/desktop/*` with no thread context, so it always reaches the user's own runner.
+- The installer, the env file, the start and stop commands and the checkout's parent directory are Linux shell (`runner-install-script.ts`, `checkoutProject`).
+- A sandbox checks the project out at the same path as on the owner's machine (`/home/…`).
+
+Measured on 2026-12-25 in a local Ubuntu 24.04 container with Xvfb and openbox, using agent-desktop 1.4.0 and funny's capture helper unchanged:
+
+- A GTK editor could be read and typed into. The capture helper produced H.264 at 1280x800.
+- An Electron 45 app was missing from the accessibility tree, even with `--force-renderer-accessibility`. It was listed when it was started again after `IsEnabled` and `ScreenReaderEnabled` of `org.a11y.Status` were set on the session bus.
+- A button in it could be pressed without focus. Its text field refused `set-value`; `type --headed` (synthetic keys) worked.
+- About 400 MB of memory in use with the apps open.
+
+Not tested: a real sandbox, the panel, and anything on Windows.
+
+## Goals / Non-Goals
+
+**Goals:** one rule for "the desktop of this thread" that serves both variants; `desktop` works on any provider whose machine is a Linux with apt; Windows adds an installer and commands, not a second desktop feature.
+
+**Non-Goals:** isolating several threads on one machine. A sandbox already holds one thread.
+
+## Decisions
+
+### D1. Two variants, and predicates over what a variant has
+
+`SANDBOX_VARIANTS` becomes `base | android | desktop | windows`. Next to it, one table says what each has: `{ os: 'linux' | 'windows', desktop: boolean, android: boolean }`. Code asks the table, never `variant === 'windows'`. A `desktop` flag combined with `base` was rejected: templates and sizes are per variant already.
+
+### D2. `desktop` is built by our installer
+
+With `FUNNY_SANDBOX_VARIANT=desktop` the install script adds the display packages (Xvfb, openbox, dbus-x11, at-spi2-core, GStreamer with its X11 and x264 plugins, python3-gi, GTK, fonts) and a session script. The script starts Xvfb and the session bus, switches the accessibility status on, starts openbox, and writes `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` where the runner reads them. It runs before the runner in both start paths (the systemd unit and the supervised loop), so every program the agent opens finds accessibility already on.
+
+Unlike the optional tools of `base`, a failure here fails the install: a `desktop` sandbox without a desktop is the wrong machine.
+
+InstaBox's own desktop (Xfce over VNC, display `:1`) was rejected as the base: it would tie the variant to one provider. Xvnc instead of Xvfb was rejected because the panel already has its own video.
+
+InstaBox, Railway and the fake provider declare `desktop`. Boat declares it only after a real run there.
+
+### D3. The desktop belongs to the thread in a sandbox
+
+- `canUseDesktop(thread)`: in a sandbox, true when the variant has a desktop and the thread is not read-only, whoever started it. This is the rule `canUseDevice` has for Android.
+- `withDesktopMcpServer` skips the owner's Preferences there: `desktopToolsEnabled` and `desktopHeadedEnabled` protect the user's own computer. Headed is on. `offersDesktop` (the tool policy) still applies, so an orchestrator gets nothing.
+- The per-user hold (`desktop-busy`) needs no change: there is one thread per machine.
+
+### D4. The panel follows the thread
+
+Desktop events gain the sandbox's thread id in `threadId`; the user's own desktop keeps `''`. The desktop panel store keeps its state per source, and shows the source of the focused thread. `/api/desktop/stream` calls from a thread's view go through the thread context (`requestInThread`), which already routes a sandbox thread to its own runner and never falls back to the local one.
+
+The stream route's Preferences check applies only outside a sandbox. Choosing a window through the desktop portal is not offered on X11 in a sandbox: the whole screen is shown.
+
+### D5. The server decides which sandbox may send desktop events
+
+`mayComeFromSandbox` becomes a rule over the sandbox's stored variant: `desktop-session:*` is accepted from a sandbox whose variant has a desktop, when the event names that sandbox's own thread. The variant comes from `thread_sandboxes`, never from the runner. All else stays refused, with an empty `threadId` too: accepting one would let a sandbox draw on the panel of the user's own desktop. Events go to the thread's owner only; sharees do not see the desktop in this change.
+
+### D6. Commands per operating system
+
+`runner-install-script.ts` keeps the Linux commands and a sibling module holds the Windows ones, behind one interface: install, start with an env file, stop, prepare the project's parent directory. `commandsFor(variant)` picks it from D1's table. InstaBox runs `exec` on Windows in Git Bash as an administrator, so the commands stay strings and the provider contract does not change.
+
+On Windows the runner starts as a scheduled task in the logged-on desktop session, not as a service: a Windows service runs in a session without a desktop, where UI Automation finds no windows. The env file is readable by administrators and the runner's user only.
+
+### D7. Windows is behind a trial
+
+The documentation does not answer these, and each can stop the variant. A trial on one machine answers them before any Windows code beyond a script:
+
+1. The runner starts there with Bun, connects and keeps its connection.
+2. A process started through `exec` or a scheduled task reaches the interactive desktop, and `agent-desktop` lists its windows.
+3. The checkout path. The server stores one POSIX path per thread. Bun resolves `/home/x` on the current drive (`C:\home\x`) while Git Bash maps `/home` to its own folder. The runner, git and the agent's Bash must agree on one directory.
+4. Claude Code runs there and its Bash tool works.
+5. A snapshot starts a second machine with the runner and the desktop working, and the time it takes.
+
+Points 1, 2 and 4 must pass. If 3 fails, the design needs a path per sandbox and comes back for a decision. If 5 fails, the variant installs on the fly and the settings say it starts slowly.
+
+### D8. What Windows leaves out
+
+- **Read-only threads** (the factory's triage, review and sentinel) rely on bubblewrap. The runner refuses the start with a reason the thread shows, and does not fall back to a weaker mode.
+- **Because of that, the factory cannot use a `windows` project sandbox.** The settings refuse the pair, instead of letting every run fail at triage.
+- **Live video:** `desktopStreamBackend` stays Linux only. The panel shows the capture that follows each action.
+- **native-git:** a Windows build is not part of the template unless the trial shows it builds in time; without it the runner uses the git command line, as today when the build fails.
+
+## Risks / Trade-offs
+
+- [The packages make `desktop` templates larger and slower to build] → the variant's template is built only for a project that uses it; `base` does not change.
+- [Installing on the fly may pass InstaBox's 10 minute limit for one command] → the display packages are a separate command from the runner install.
+- [An agent with a screen and a browser can be led by what it reads there] → it is the machine that thread already controls. It holds no GitHub PAT and only the secrets allowed in sandboxes. The tool texts keep marking screen content as untrusted.
+- [Chromium does not list its page for assistive tools unless told before it starts] → D2 sets it for the whole session; a test opens an Electron app.
+- [Windows Server is not Windows 11: some apps and the Store are missing] → the picker names the version.
+- [A Windows machine costs more and InstaBox pauses it when idle] → the existing idle stop applies; the trial records what a pause does to the runner's connection.
+
+## Migration Plan
+
+Archive `sandbox-variants`, then ship `desktop` (server first, then the runner), then the Windows trial. Rolling back needs no data change: `sandboxVariantOf` reads an unknown stored variant as `base`. A project set to a new variant then gets a `base` machine.

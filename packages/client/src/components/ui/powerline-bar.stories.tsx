@@ -48,6 +48,11 @@ export const LongLabels: Story = {
   },
 };
 
+/** Whole labels (a tooltip, a branch's card): the branch goes to its own line before it wraps. */
+export const LongWholeLabels: Story = {
+  args: { ...LongLabels.args, className: 'max-w-72', fullLabels: true },
+};
+
 export const ManySegments: Story = {
   args: {
     segments: [

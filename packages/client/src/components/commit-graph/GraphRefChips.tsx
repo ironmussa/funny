@@ -19,10 +19,10 @@ import {
   BRANCH_CHIP_HEIGHT_PX,
   BRANCH_CHIP_OUTLINE_CLASS,
 } from '@/components/BranchBadge';
-import { BranchDetailCard } from '@/components/BranchDetailCard';
+import { BranchDetailCard, BranchHoverCardContent } from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { githubBranchUrl } from '@/lib/github-url';
 import { branchColor } from '@/lib/graph-colors';
@@ -554,14 +554,13 @@ function GraphRefChip({
             <BranchChipStatus gitRef={gitRef} summary={summary} />
           </button>
         </HoverCardTrigger>
-        <HoverCardContent
+        <BranchHoverCardContent
           side="bottom"
           align="start"
-          className="w-fit max-w-96"
           onClick={(event) => event.stopPropagation()}
         >
           <BranchRefDetail gitRef={gitRef} summary={summary} inWorktree={inWorktree} {...detail} />
-        </HoverCardContent>
+        </BranchHoverCardContent>
       </HoverCard>
     </div>
   );

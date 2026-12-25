@@ -7,14 +7,25 @@
  * same; each caller supplies its own rows and actions.
  */
 import { Folder, GitBranch, type LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { CopyButton } from '@/components/ui/copy-button';
+import { HoverCardContent } from '@/components/ui/hover-card';
 import { PowerlineBar, type PowerlineSegmentData } from '@/components/ui/powerline-bar';
 import { colorFromName } from '@/components/ui/project-chip';
 import { useProjectById } from '@/data/projects/hooks';
+
+/**
+ * The surface every branch card opens in. It grows with the branch's name, so a
+ * long one stays on one line, up to a cap that never passes the window.
+ */
+export function BranchHoverCardContent(
+  props: Omit<ComponentProps<typeof HoverCardContent>, 'className'>,
+) {
+  return <HoverCardContent {...props} className="w-fit max-w-[min(32rem,calc(100vw-2rem))]" />;
+}
 
 export function BranchDetailCard({
   branch,
@@ -57,7 +68,8 @@ export function BranchDetailCard({
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       {status && <div data-testid={`${testId}-status`}>{status}</div>}
-      <div className="flex min-w-0 items-center gap-1">
+      {/* At the end: when the branch takes a line of its own, its buttons sit beside it. */}
+      <div className="flex min-w-0 items-end gap-1">
         <PowerlineBar
           segments={segments}
           tooltips={false}

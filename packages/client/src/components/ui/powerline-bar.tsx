@@ -48,7 +48,10 @@ export interface PowerlineBarProps {
   query?: string;
   /** Show a hover tooltip on each segment (default true). */
   tooltips?: boolean;
-  /** Never cut a label: a long one wraps (inside a tooltip, which is there to be read). */
+  /**
+   * Never cut a label (inside a tooltip, which is there to be read): a segment that does not fit
+   * beside the others goes to a line of its own, and wraps only when it is longer than that line.
+   */
   fullLabels?: boolean;
   /** Additional class names for the outer container */
   className?: string;
@@ -215,7 +218,11 @@ export function PowerlineBar({
   return (
     <TooltipProvider delayDuration={300}>
       <div
-        className={cn('inline-flex min-w-0 items-center gap-1', className)}
+        className={cn(
+          'inline-flex min-w-0 items-center gap-1',
+          fullLabels && 'flex-wrap',
+          className,
+        )}
         data-testid={props['data-testid']}
       >
         {segments.map((segment, i) => {

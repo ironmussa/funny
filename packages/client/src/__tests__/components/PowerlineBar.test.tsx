@@ -95,6 +95,19 @@ describe('PowerlineBar size', () => {
 });
 
 describe('PowerlineBar whole labels', () => {
+  // Regression: a long branch wrapped beside the project, leaving the project and its icon
+  // floating between the branch's two lines.
+  test('a branch that does not fit goes to its own line; cut labels stay on one', () => {
+    const segments = [
+      { key: 'project', label: 'funny', keepLabel: true },
+      { key: 'branch', label: 'funny/a-very-long-branch-name' },
+    ];
+    const { rerender } = render(<PowerlineBar fullLabels segments={segments} data-testid="bar" />);
+    expect(screen.getByTestId('bar')).toHaveClass('flex-wrap');
+    rerender(<PowerlineBar segments={segments} data-testid="bar" />);
+    expect(screen.getByTestId('bar')).not.toHaveClass('flex-wrap');
+  });
+
   // Regression: whole labels wrap at any character, so a long branch broke "aries" into "arie/s".
   test('the project keeps its width beside a long branch', () => {
     render(

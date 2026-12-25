@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { AutomationSettings } from '@/components/AutomationSettings';
+import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -23,6 +24,7 @@ import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
+import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
 
 import { projectIdOf } from './automation-inbox/inbox-filter-logic';
@@ -30,9 +32,6 @@ import { InboxRunList } from './automation-inbox/InboxRunList';
 import { InboxToolbar } from './automation-inbox/InboxToolbar';
 import { useInboxFilters } from './automation-inbox/use-inbox-filters';
 import { useInboxSelection } from './automation-inbox/use-inbox-selection';
-
-import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
-import { cn } from '@/lib/utils';
 
 const ALL_PROJECTS = '__all__';
 

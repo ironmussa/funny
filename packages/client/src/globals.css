@@ -1304,9 +1304,7 @@ mark.md-search-match[data-active='true'] {
   .theme-minimal .dockview-theme-funny .dv-groupview:has(.dv-funny-right-tab) {
     --dv-group-view-background-color: hsl(var(--right-panel-background));
     --dv-tabs-and-actions-container-background-color: hsl(var(--right-panel-background));
-    --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--right-panel-background));
     --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
-    --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--right-panel-background));
     --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
   }
 
@@ -2240,12 +2238,13 @@ mark.md-search-match[data-active='true'] {
 
   /* Panel content + tab bar surfaces. Panels keep the thread's background
      (`RIGHT_PANEL_SURFACE` in App.tsx); the tab bar takes the
-     sidebar's gray, and its tabs are chips on the panel's background. */
+     sidebar's gray, and its tabs are chips on the panel's background,
+     the active one with the selected thread's fill (`bg-sidebar-selected`). */
   --dv-group-view-background-color: hsl(var(--background));
   --dv-tabs-and-actions-container-background-color: hsl(var(--sidebar-background));
-  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-selected, var(--accent)));
   --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--background));
-  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-selected, var(--accent)));
   --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--background));
 
   /* Tab labels */
@@ -2285,8 +2284,8 @@ mark.md-search-match[data-active='true'] {
 
 /* Tab strip — chip tabs (like Antigravity): each tab is an outlined chip
    with room between them, on the background of the column below the strip. The
-   active one has a stronger outline, the others are filled on hover. The strip
-   keeps a single bottom rule. */
+   active one has the selected thread's fill and a stronger outline, the others
+   are filled on hover. The strip keeps a single bottom rule. */
 .dockview-theme-funny .dv-groupview.dv-active-group > .dv-tabs-and-actions-container,
 .dockview-theme-funny .dv-groupview.dv-inactive-group > .dv-tabs-and-actions-container {
   box-sizing: border-box;

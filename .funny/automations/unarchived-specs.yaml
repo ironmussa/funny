@@ -3,6 +3,7 @@
 id: unarchived-specs
 name: Unarchived specs
 schedule: '0 5 * * 1' # Mondays at 05:00
+model: opus-5.6
 prompt: |
   Each finding is a change of `openspec/changes/` whose tasks are all done and that is not in `openspec/changes/archive/`.
 
@@ -11,7 +12,8 @@ prompt: |
 
   Propose ONE issue to archive the ready ones in one pull request with the openspec-archive-change skill. In the issue:
   - list the changes, oldest first when two change the same spec, since the last one archived wins;
-  - for each one that is not ready, say what differs, with the file. Do not dismiss it.
+  - for each one that is not ready, say what differs, with the file. Do not dismiss it;
+  - for each one you are not sure of, list it apart, under "Not confirmed", with what you could not check.
 check:
   command: bun scripts/unarchived-specs.ts
   timeout_minutes: 2

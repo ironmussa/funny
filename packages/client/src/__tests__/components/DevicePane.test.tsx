@@ -11,7 +11,7 @@ import type { DeviceScreenFrame, DeviceStatusDTO, DeviceStreamAnswer } from '@/l
 
 import { renderWithProviders } from '../helpers/render';
 
-const mockStatus = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
+const connectedEmulator = (): ResultAsync<DeviceStatusDTO, DomainError> =>
   okAsync({
     available: true,
     adbPath: '/sdk/platform-tools/adb',
@@ -25,8 +25,22 @@ const mockStatus = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
       },
     ],
     avds: ['Pixel_8_API_35'],
-  }),
-);
+  });
+const mockStatus = vi.fn(connectedEmulator);
+/** An SDK with one AVD, and nothing running or plugged in. */
+const NO_DEVICE: DeviceStatusDTO = {
+  available: true,
+  adbPath: '/sdk/platform-tools/adb',
+  emulatorPath: '/sdk/emulator/emulator',
+  devices: [],
+  avds: ['Pixel_8_API_35'],
+};
+/**
+ * Every status check of the test finds no device. An answer for the first check only
+ * would let a later one, 15 s of real time after, find the default's emulator.
+ */
+const stayWithoutDevice = (extra: Partial<DeviceStatusDTO> = {}) =>
+  mockStatus.mockImplementation(() => okAsync({ ...NO_DEVICE, ...extra }));
 // A frame takes a moment, as a real capture does, so the stream loop yields.
 const captureFrame = (): ResultAsync<DeviceScreenFrame, DomainError> =>
   ResultAsync.fromSafePromise(
@@ -145,7 +159,9 @@ function installVideoDecoder(): () => void {
 
 afterEach(() => {
   cleanup();
-  mockStatus.mockClear();
+  // Reset, not clear: also drops a one-time answer the test did not use.
+  mockStatus.mockReset();
+  mockStatus.mockImplementation(connectedEmulator);
   mockStart.mockClear();
   mockStop.mockClear();
   mockInput.mockClear();
@@ -428,14 +444,7 @@ describe('DevicePane', () => {
   });
 
   describe('looking for devices', () => {
-    const noDevice = (): ResultAsync<DeviceStatusDTO, DomainError> =>
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-      });
+    const noDevice = (): ResultAsync<DeviceStatusDTO, DomainError> => okAsync(NO_DEVICE);
     /** The status checks scheduled now, by their period. */
     const intervals = new Map<number, { tick: () => void; ms: number }>();
     const real = { set: globalThis.setInterval, clear: globalThis.clearInterval };
@@ -478,6 +487,20 @@ describe('DevicePane', () => {
       await waitFor(() => expect(checks().map(({ ms }) => ms)).toEqual([3_000]));
     });
 
+    test('the AVD list and its open menu outlast a later check that finds no device', async () => {
+      stayWithoutDevice({ coldBootAvds: ['Pixel_8_API_35'] });
+      renderWithProviders(<DevicePane />);
+      await screen.findByTestId('device-start-avd-Pixel_8_API_35');
+      await openMenu('device-avd-menu-Pixel_8_API_35');
+      expect(checks().map(({ ms }) => ms)).toEqual([15_000]);
+
+      await act(async () => checks()[0].tick());
+      expect(screen.getByTestId('device-start-avd-Pixel_8_API_35')).toBeInTheDocument();
+      expect(screen.getByTestId('device-avd-wipe-Pixel_8_API_35')).toBeInTheDocument();
+      expect(screen.getByTestId('device-avd-always-cold-Pixel_8_API_35')).toBeInTheDocument();
+      expect(mockStatus).toHaveBeenCalledTimes(2);
+    });
+
     test('a panel behind another tab asks for nothing until it is shown', async () => {
       const pane = (shown: boolean) => (
         <DockPanelVisibleContext.Provider value={shown}>
@@ -499,15 +522,7 @@ describe('DevicePane', () => {
   });
 
   test('lists available AVDs with Start buttons when no device is online', async () => {
-    mockStatus.mockReturnValueOnce(
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-      }),
-    );
+    stayWithoutDevice();
 
     renderWithProviders(<DevicePane />);
 
@@ -519,15 +534,7 @@ describe('DevicePane', () => {
   });
 
   test('the menu beside Start keeps how emulators start and offers cold boot and wipe', async () => {
-    mockStatus.mockReturnValueOnce(
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-      }),
-    );
+    stayWithoutDevice();
     renderWithProviders(<DevicePane />);
     await screen.findByTestId('device-start-avd-Pixel_8_API_35');
 
@@ -550,15 +557,7 @@ describe('DevicePane', () => {
   });
 
   test('cold boot starts at once; wipe data asks first', async () => {
-    mockStatus.mockReturnValueOnce(
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-      }),
-    );
+    stayWithoutDevice();
     renderWithProviders(<DevicePane />);
     await screen.findByTestId('device-start-avd-Pixel_8_API_35');
 
@@ -573,16 +572,7 @@ describe('DevicePane', () => {
   });
 
   test('an AVD that always starts cold offers no "save state" and says how to change it', async () => {
-    mockStatus.mockReturnValueOnce(
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-        coldBootAvds: ['Pixel_8_API_35'],
-      }),
-    );
+    stayWithoutDevice({ coldBootAvds: ['Pixel_8_API_35'] });
     useEmulatorStartStore.setState({ saveState: true });
     renderWithProviders(<DevicePane />);
     await screen.findByTestId('device-start-avd-Pixel_8_API_35');
@@ -599,15 +589,7 @@ describe('DevicePane', () => {
   });
 
   test('wiping an AVD’s data needs a confirmation', async () => {
-    mockStatus.mockReturnValueOnce(
-      okAsync({
-        available: true,
-        adbPath: '/sdk/platform-tools/adb',
-        emulatorPath: '/sdk/emulator/emulator',
-        devices: [],
-        avds: ['Pixel_8_API_35'],
-      }),
-    );
+    stayWithoutDevice();
     renderWithProviders(<DevicePane />);
     await screen.findByTestId('device-start-avd-Pixel_8_API_35');
 

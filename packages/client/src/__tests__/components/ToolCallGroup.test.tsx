@@ -12,6 +12,19 @@ const LIVE_PENDING: ReadonlySet<string> = new Set(['live']);
 const NONE_PENDING: ReadonlySet<string> = new Set();
 
 describe('ToolCallGroup', () => {
+  test.each([
+    ['Agent', { description: 'Read the docs' }, false],
+    ['Bash', { command: 'bun test' }, true],
+  ] as const)('a collapsed %s group sets only code in monospace', (name, input, mono) => {
+    renderWithProviders(
+      <PendingToolCallsContext.Provider value={LIVE_PENDING}>
+        <ToolCallGroup name={name} calls={[{ id: 'live', name, input }]} renderCall={() => null} />
+      </PendingToolCallsContext.Provider>,
+    );
+    const summary = screen.getByTestId('tool-call-group-last-summary');
+    expect(summary.classList.contains('font-mono')).toBe(mono);
+  });
+
   test.each<[string, Record<string, string>[], string]>([
     ['Bash', [{ command: 'echo first' }, { command: 'bun test' }], 'bun test'],
     ['Grep', [{ pattern: 'foo' }, { pattern: 'bar' }], 'bar'],

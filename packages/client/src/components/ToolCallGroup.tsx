@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { TruncatedText } from '@/components/ui/truncated-text';
+import { isAgentToolName } from '@/lib/render-items';
 
 import { getCallHeaderCode } from './tool-cards/header-code';
 import { ToolCardChevron } from './tool-cards/ToolCardChevron';
@@ -114,6 +115,8 @@ export const ToolCallGroup = memo(function ToolCallGroup({
       count={calls.length}
       summary={lastSummary}
       summaryCode={lastCode}
+      // A subagent's summary is its description: prose, not a command or a path.
+      summaryMono={!isAgentToolName(name)}
       summaryFullText={lastPath}
       displayTime={displayTime}
       timeTooltip={expanded ? t('tools.groupTotalTime') : undefined}

@@ -240,7 +240,8 @@ interface AgentRelations {
   childrenByParent: Map<string, any[]>;
 }
 
-function isAgentToolName(name: string): boolean {
+/** A call that starts a subagent. */
+export function isAgentToolName(name: string): boolean {
   return name === 'Task' || name === 'Agent';
 }
 

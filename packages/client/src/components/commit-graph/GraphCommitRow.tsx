@@ -390,7 +390,7 @@ export function GraphCommitRow({
             it sits behind the node disc and the chip. */}
         <RefLeaderLine
           graphRow={graphRow}
-          firstRef={foldedRefs[0]}
+          refs={foldedRefs}
           threadBranch={threadBranch}
           graphScrollLeft={graphScrollLeft}
           graphViewportWidth={graphViewportWidth}

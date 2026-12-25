@@ -1,9 +1,8 @@
-import { GitCompareArrows } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { BranchDiffStatsDTO, BranchUncommittedStatsDTO } from '@/lib/api/git';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { cn } from '@/lib/utils';
 
 /** The last folder of a path, either separator. */
@@ -59,46 +58,6 @@ export function BranchUncommittedDiffStats({
           deleted: stats.linesDeleted,
           where,
           defaultValue: `Uncommitted: {{count}} files, +{{added}} −{{deleted}} in {{where}}`,
-        })}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * What a branch changes against the default branch, like its pull request. Its
- * icon tells it apart from the uncommitted stats, which can sit beside it.
- */
-export function BranchTotalDiffStats({
-  stats,
-  defaultBranch,
-}: {
-  stats: BranchDiffStatsDTO;
-  defaultBranch: string | null;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className="inline-flex shrink-0 items-center"
-          data-testid={`graph-branch-diff-stats-${stats.tip}`}
-        >
-          <DiffStats
-            linesAdded={stats.linesAdded}
-            linesDeleted={stats.linesDeleted}
-            dirtyFileCount={stats.filesChanged}
-            icon={GitCompareArrows}
-          />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">
-        {t('graph.branchDiffStats', {
-          count: stats.filesChanged,
-          added: stats.linesAdded,
-          deleted: stats.linesDeleted,
-          base: defaultBranch ?? t('graph.defaultBranch', 'the default branch'),
-          defaultValue: `Against {{base}}: {{count}} files, +{{added}} −{{deleted}}`,
         })}
       </TooltipContent>
     </Tooltip>

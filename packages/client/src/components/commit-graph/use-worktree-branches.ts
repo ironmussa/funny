@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
-import { useBranchDiffStats } from '@/components/commit-graph/use-branch-diff-stats';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
@@ -96,8 +95,7 @@ function useProjectCheckouts({
 
 /**
  * The graph's branches (each against origin) and where they are checked out:
- * what each changes against the default branch, the uncommitted lines of each
- * checkout, the branches in a linked worktree
+ * the uncommitted lines of each checkout, the branches in a linked worktree
  * (their chip's icon), and what the ⋮ menu needs to clean them up.
  */
 export function useBranchCheckouts({
@@ -118,14 +116,6 @@ export function useBranchCheckouts({
     [branchSummaries],
   );
   const branchUncommittedStats = useBranchUncommittedStats({ ...args, summaries: branchSummaries });
-  const branchDiffStats = useBranchDiffStats({
-    visible: args.visible,
-    hasGitContext: args.hasGitContext,
-    effectiveThreadId: args.effectiveThreadId,
-    projectModeId: args.projectModeId,
-    repositoryKey: args.repositoryKey,
-    summaries: branchSummaries,
-  });
   const { checkouts, reload: reloadCheckouts } = useProjectCheckouts({
     visible: args.visible,
     threadId: args.effectiveThreadId,
@@ -153,5 +143,5 @@ export function useBranchCheckouts({
     }),
     [branchSummaryByName, checkouts.branches, branchCleanupContext, onAfterBranchCleanup],
   );
-  return { branchSummaries, branchDiffStats, branchUncommittedStats, checkoutRowProps };
+  return { branchSummaries, branchUncommittedStats, checkoutRowProps };
 }

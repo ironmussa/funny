@@ -189,7 +189,7 @@ export function isStashRef(name: string): boolean {
 }
 
 /** Whether a chip is a branch's: not a tag, a detached HEAD or the stash. */
-export function isBranchRef(ref: FoldedRef): boolean {
+function isBranchRef(ref: FoldedRef): boolean {
   return ref.kind !== 'tag' && ref.name !== 'HEAD' && !isStashRef(ref.name);
 }
 

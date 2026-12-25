@@ -10,7 +10,6 @@ import {
   getDefaultBranch,
   getGraphLog,
   getGraphAuthors,
-  getBranchDiffStats,
   getBranchUncommittedStats,
   listBranchRefs,
   resolveGraphFocus,
@@ -774,28 +773,6 @@ onBothCheckouts(logRoutes, 'GET', '/branch-uncommitted-stats', async (c, { cwd, 
       getBranchUncommittedStats(cwd, branches, {
         onChanged: notifyUncommittedStatsChanged(userId, ids),
       }),
-  );
-  if (result.isErr()) return resultToResponse(c, result);
-  return c.json({ stats: result.value });
-});
-
-/** `tips=<sha>,<sha>`: full commit hashes, at most 100. */
-const branchDiffStatsQuerySchema = z.object({
-  tips: z
-    .string()
-    .regex(/^[0-9a-f]{40,64}(,[0-9a-f]{40,64}){0,99}$/, 'tips must be 1 to 100 commit hashes'),
-});
-
-// GET /api/git/(project/:projectId | :threadId)/branch-diff-stats?tips=<sha>,<sha>
-// — what each of these branch tips changes against the default branch, like
-// its pull request, for the graph's branch chips. Not on the server's steer
-// allow-list, matching branch-uncommitted-stats.
-onBothCheckouts(logRoutes, 'GET', '/branch-diff-stats', async (c, { cwd, ids }) => {
-  const query = parseQuery(c, branchDiffStatsQuerySchema);
-  if (query.isErr()) return resultToResponse(c, query);
-  const tips = query.value.tips.split(',');
-  const result = await traced(c, 'git.branch_diff_stats', { ...ids, tips: tips.length }, () =>
-    getBranchDiffStats(cwd, tips),
   );
   if (result.isErr()) return resultToResponse(c, result);
   return c.json({ stats: result.value });

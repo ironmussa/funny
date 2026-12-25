@@ -101,7 +101,6 @@ function list(virtualItems: VirtualItem[], onSelectHash: (hash: string | null) =
       avatarByEmail={emptyMap}
       unpushed={emptySet}
       unpulled={emptySet}
-      branchDiffStats={new Map()}
     />
   );
 }

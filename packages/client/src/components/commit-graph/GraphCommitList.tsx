@@ -13,11 +13,7 @@ import {
 } from '@/components/commit-graph/RebaseCopyLinksOverlay';
 import { sameStatsForBranches } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import type { GraphView } from '@/components/commit-graph/use-graph-view';
-import type {
-  BranchDiffStatsDTO,
-  BranchUncommittedStatsDTO,
-  GitRebaseReflogEventDTO,
-} from '@/lib/api/git';
+import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { syncRunCounts } from '@/lib/git-sync-runs';
 
 const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
@@ -120,7 +116,6 @@ export function GraphCommitList({
   avatarByEmail,
   unpushed,
   unpulled,
-  branchDiffStats,
   branchUncommittedStats,
 }: {
   /** The virtualizer's total height, read in its hook (see useGraphVirtualizer). */
@@ -135,8 +130,6 @@ export function GraphCommitList({
   avatarByEmail: Map<string, string>;
   unpushed: Set<string>;
   unpulled: Set<string>;
-  /** What each branch changes against the default branch, by its tip. */
-  branchDiffStats: ReadonlyMap<string, BranchDiffStatsDTO>;
   /** Uncommitted lines of each checked-out branch, beside its chip. */
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
 }) {
@@ -193,7 +186,6 @@ export function GraphCommitList({
             wipSegment={wipSegmentAt(view.wipRail, virtualRow.index)}
             transform={virtualRow.start}
             rowHeight={rowHeightFor(entry)}
-            branchDiffStats={branchDiffStats.get(entry.hash)}
             branchUncommittedStats={branchUncommittedStats}
           />
         );

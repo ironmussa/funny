@@ -37,7 +37,8 @@ const ISSUES_WITH_LINKS_QUERY = `
           createdAt
           updatedAt
           comments { totalCount }
-          author { login avatarUrl }
+          subIssuesSummary { total completed }
+          author { __typename login avatarUrl }
           labels(first: 10) { nodes { name color } }
           closedByPullRequestsReferences(first: 5, includeClosedPrs: true) {
             nodes { number url title state merged headRefName }
@@ -71,6 +72,7 @@ interface IssueNode {
   createdAt: string;
   updatedAt: string;
   comments: { totalCount: number };
+  subIssuesSummary: { total: number; completed: number };
   author: { login: string; avatarUrl: string } | null;
   labels: { nodes: Array<{ name: string; color: string }> } | null;
   closedByPullRequestsReferences: { nodes: PRNode[] } | null;
@@ -142,6 +144,7 @@ export function mapIssuesWithLinks(data: IssuesWithLinksData): IssuesWithLinks {
       user: node.author ? { login: node.author.login, avatar_url: node.author.avatarUrl } : null,
       labels: node.labels?.nodes ?? [],
       comments: node.comments.totalCount,
+      sub_issues_summary: node.subIssuesSummary,
     });
     for (const pr of node.closedByPullRequestsReferences?.nodes ?? []) addPR(pr, [node.number]);
   }

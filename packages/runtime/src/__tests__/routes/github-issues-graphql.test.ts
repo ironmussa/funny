@@ -37,6 +37,7 @@ function issueNode(number: number, closedBy: PR[] = []) {
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
     comments: { totalCount: 3 },
+    subIssuesSummary: { total: 2, completed: 1 },
     author: { login: 'octo', avatarUrl: 'https://avatars/octo' },
     labels: { nodes: [{ name: 'bug', color: 'd73a4a' }] },
     closedByPullRequestsReferences: { nodes: closedBy },
@@ -90,6 +91,7 @@ describe('mapIssuesWithLinks', () => {
         user: { login: 'octo', avatar_url: 'https://avatars/octo' },
         labels: [{ name: 'bug', color: 'd73a4a' }],
         comments: 3,
+        sub_issues_summary: { total: 2, completed: 1 },
       },
     ]);
   });

@@ -35,6 +35,7 @@ import {
   TabToolbarRefresh,
   tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
+import { SubIssuesBadge } from '@/components/SubIssuesBadge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -801,6 +802,7 @@ function IssueRow({
               })
             )}
           </span>
+          <SubIssuesBadge issue={issue} />
           {issue.labels.length > 0 && (
             <span
               className="flex flex-wrap items-center gap-1"

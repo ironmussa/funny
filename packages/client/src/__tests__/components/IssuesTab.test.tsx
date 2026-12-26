@@ -532,11 +532,22 @@ describe('IssuesTab filters', () => {
 
     fireEvent.click(chip);
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: ['ENV · PROD'] }));
-    // The filter bar's Labels multi-select now holds it too.
-    expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute('aria-pressed', 'true');
+    // The row is gone while the filtered list loads, then comes back with its chip pressed.
+    await waitFor(() =>
+      expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
 
     fireEvent.click(screen.getByTestId('issue-label-5-ENV · PROD'));
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: [] }));
+    await waitFor(() =>
+      expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    );
   });
 });
 

@@ -24,6 +24,8 @@ const mocks = (() => ({
   gitServiceStage: vi.fn(),
   getDiff: vi.fn(),
   getDiffSummary: vi.fn(),
+  getSingleFileDiff: vi.fn(),
+  resolveBranchWorktreePath: vi.fn(),
   getStatusSummary: vi.fn(),
   commit: vi.fn(),
   gitRead: vi.fn(),
@@ -101,6 +103,8 @@ mock.module('@funny/core/git', () => {
     invalidateStatusCache: vi.fn(),
     getDiff: mocks.getDiff,
     getDiffSummary: mocks.getDiffSummary,
+    getSingleFileDiff: mocks.getSingleFileDiff,
+    resolveBranchWorktreePath: mocks.resolveBranchWorktreePath,
     getStatusSummary: mocks.getStatusSummary,
     commit: mocks.commit,
     gitRead: mocks.gitRead,
@@ -254,6 +258,8 @@ describe('gitRoutes (mounted)', () => {
     mocks.gitServiceStage.mockReturnValue(okAsync(undefined));
     mocks.getDiff.mockReturnValue(okAsync({ files: [], summary: { additions: 0, deletions: 0 } }));
     mocks.getDiffSummary.mockReturnValue(okAsync({ files: [], truncated: false }));
+    mocks.getSingleFileDiff.mockReturnValue(okAsync('diff --git a/a.ts'));
+    mocks.resolveBranchWorktreePath.mockReturnValue(okAsync('/wt/branch'));
     mocks.getStatusSummary.mockReturnValue(
       okAsync({
         branch: 'main',
@@ -569,6 +575,97 @@ describe('gitRoutes (mounted)', () => {
         'Git working tree unavailable: fatal: this operation must be run in a work tree. This path may be a bare repository or not a checked-out worktree.',
     });
     expect(mocks.getDiffSummary).not.toHaveBeenCalled();
+  });
+
+  describe('typed query parameters', () => {
+    beforeEach(() => {
+      mocks.getThread.mockResolvedValue({
+        id: 't1',
+        isScratch: false,
+        userId: 'user-1',
+        projectId: 'p1',
+        worktreePath: '/wt/thread',
+        baseBranch: 'develop',
+      });
+      mocks.getGraphAuthors.mockReturnValue(okAsync([]));
+    });
+
+    describe.each(['project/p1', 't1'])('%s/diff/summary?maxFiles=', (target) => {
+      const request = (value: string) =>
+        makeApp().request(`/api/git/${target}/diff/summary?maxFiles=${value}`);
+
+      test.each(['abc', '-1', '1.5', '3abc'])('%s answers 400', async (value) => {
+        const res = await request(value);
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toContain('maxFiles');
+        expect(mocks.getDiffSummary).not.toHaveBeenCalled();
+      });
+
+      test.each([
+        ['3', 3],
+        ['0', 0],
+        ['', undefined],
+      ])('"%s" reaches the summary as %p', async (value, maxFiles) => {
+        const res = await request(value);
+        expect(res.status).toBe(200);
+        expect(mocks.getDiffSummary).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ maxFiles }),
+        );
+      });
+    });
+
+    test.each([
+      ['', true],
+      ['all=true', true],
+      ['all=false', false],
+      ['all=maybe', true],
+      ['all=false&refs=nope', false],
+      [`all=false&remotes=${'x'.repeat(1001)}`, false],
+    ])('the graph routes read "%s" as all=%p', async (query, all) => {
+      for (const target of ['project/p1', 't1']) {
+        for (const [route, reader] of [
+          ['graph-log', mocks.getGraphLog],
+          ['graph-authors', mocks.getGraphAuthors],
+        ] as const) {
+          reader.mockClear();
+          const res = await makeApp().request(`/api/git/${target}/${route}?${query}`);
+          expect(res.status).toBe(200);
+          expect(reader).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ all }));
+        }
+      }
+    });
+
+    test.each([
+      ['', 'develop'],
+      ['all=true', undefined],
+      ['all=false', 'develop'],
+      ['all=maybe', 'develop'],
+    ])('the thread log with "%s" is limited by %p', async (query, baseBranch) => {
+      const res = await makeApp().request(`/api/git/t1/log?${query}`);
+      expect(res.status).toBe(200);
+      expect(mocks.getLog).toHaveBeenCalledWith('/wt/thread', 51, baseBranch, 0);
+    });
+
+    test.each([
+      ['', false],
+      ['&staged=true', true],
+      ['&staged=false', false],
+      ['&staged=maybe', false],
+    ])('the single-file diffs read "%s" as staged=%p', async (query, staged) => {
+      for (const target of ['project/p1', 't1']) {
+        for (const route of [
+          'diff/file?path=a.ts',
+          'diff/submodule/file?submodule=sub&path=a.ts',
+          'branch-uncommitted/file?branch=feat&path=a.ts',
+        ]) {
+          mocks.getSingleFileDiff.mockClear();
+          const res = await makeApp().request(`/api/git/${target}/${route}${query}`);
+          expect(res.status).toBe(200);
+          expect(mocks.getSingleFileDiff).toHaveBeenCalledWith(expect.any(String), 'a.ts', staged);
+        }
+      }
+    });
   });
 
   test('GET /api/git/project/:projectId/status returns sync summary', async () => {

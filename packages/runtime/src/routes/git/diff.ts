@@ -19,6 +19,7 @@ import {
 import { badRequest, notFound, type DomainError } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
+import { z } from 'zod';
 
 import type { TelemetryAttributes } from '../../lib/telemetry.js';
 import { requestSpan } from '../../middleware/tracing.js';
@@ -26,6 +27,7 @@ import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
+import { parseQuery, queryBoolean } from '../../validation/request.js';
 import { onBothCheckouts, traced } from './checkout-route.js';
 import {
   requireGitWorkingTree,
@@ -34,6 +36,18 @@ import {
 } from './helpers.js';
 
 export const diffRoutes = new Hono<HonoEnv>();
+
+const stagedQuerySchema = z.object({ staged: queryBoolean });
+
+const notAFileLimit = { error: 'maxFiles must be a non-negative integer' };
+
+/** `maxFiles=` limits the listed files; `0`, an empty value or none lists them all. */
+const diffSummaryQuerySchema = z.object({
+  maxFiles: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number(notAFileLimit).int(notAFileLimit).min(0, notAFileLimit).optional(),
+  ),
+});
 
 /** Hint the client that a diff summary it was served stale has changed. */
 function emitDiffChanged(userId: string, projectId: string, threadId: string): void {
@@ -123,7 +137,10 @@ async function respondFileDiff(
   const safePath = requireContainedDiffPath(cwd, rawPath);
   if (safePath.isErr()) return resultToResponse(c, safePath);
   const filePath = safePath.value;
-  const staged = c.req.query('staged') === 'true';
+  // Missing or unknown means the unstaged diff, never an error.
+  const staged = parseQuery(c, stagedQuerySchema)
+    .map((query) => query.staged)
+    .unwrapOr(false);
   const fullContext = c.req.query('context') === 'full';
   const span = requestSpan(c, spanName, { ...spanAttrs, path: filePath, fullContext });
   const result = fullContext
@@ -163,6 +180,9 @@ async function respondDiffSummary(
   spanAttrs: TelemetryAttributes,
   onChanged: () => void,
 ) {
+  const query = parseQuery(c, diffSummaryQuerySchema);
+  if (query.isErr()) return resultToResponse(c, query);
+  const { maxFiles } = query.value;
   const notWorkTree = await rejectNonWorkTree(c, cwd);
   if (notWorkTree) return notWorkTree;
   const excludeRaw = c.req.query('exclude');
@@ -172,8 +192,6 @@ async function respondDiffSummary(
         .map((s) => s.trim())
         .filter(Boolean)
     : undefined;
-  const maxFilesRaw = c.req.query('maxFiles');
-  const maxFiles = maxFilesRaw ? parseInt(maxFilesRaw, 10) : undefined;
   return respondSummary(c, 'git.diff_summary', spanAttrs, () =>
     // May serve the last summary while a newer one is computed; `onChanged`
     // tells the client to refetch when the newer one differs.

@@ -70,6 +70,14 @@ function refusalOf(result: ProofResultBody, finding: string, refusal: string | n
   return { why: finding, fixable: result.failureKind === 'test' };
 }
 
+/** What the gate decided for a verdict. A proof on the head alone shows less: its reason is its kind. */
+const proofDecision = (result: ProofResultBody, headSha: string, allowsMerge: boolean) => ({
+  gate: 'regression_proof' as const,
+  headSha: headSha || null,
+  outcome: allowsMerge ? ('pass' as const) : ('fail' as const),
+  reason: !allowsMerge || result.kind === 'behavior' ? result.verdict : result.kind,
+});
+
 /** A plan, with the kind of change the run was taken as when it was made. */
 type ClaimedPlan = ProofPlan & { claimed: FactoryChangeKind };
 
@@ -107,7 +115,8 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
   }
 
   /** Whether the agent had a turn since `failed`. */
-  const triedSince = (failed: FailedProof) => state.agentTurns.count > failed.turn;
+  const triedSince = (failed: FailedProof | null) =>
+    failed !== null && state.agentTurns.count > failed.turn;
 
   /**
    * Whether a proof now would only repeat `failed`: the agent had its turn, the
@@ -269,7 +278,7 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     testRequired: boolean,
     { refusal, claimed }: ClaimedPlan,
   ): Promise<ActionResult> {
-    const agentTried = state.failedProof !== null && triedSince(state.failedProof);
+    const agentTried = triedSince(state.failedProof);
     state.failedProof = null;
     const proved = proofRecordOf(result, refusal);
     const checkPublished = await publishCheck(proved, testRequired);
@@ -277,7 +286,6 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     const proofRecord: RegressionProofRecord = { ...proved, checkPublished, allowsMerge };
     if (agentTried && !allowsMerge) proofRecord.agentTried = true;
     await run.write({ regressionProof: proofRecord });
-    const meta = { ...proofRecord };
     // What the merge gate holds: only a proof that names its commit.
     if (proofRecord.headSha) {
       state.lastProof = {
@@ -288,31 +296,35 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
       };
     }
 
+    await run.gates.decided(proofDecision(result, proofRecord.headSha, allowsMerge));
     if (allowsMerge) {
       const event =
         result.verdict === 'pass' ? 'regression_proof_pass' : 'regression_proof_skipped';
       await count(state.metrics, { event });
-      await run.gates.decided({
-        gate: 'regression_proof',
-        headSha: proofRecord.headSha || null,
-        outcome: 'pass',
-        // A proof on the head alone shows less: the record says which one it was.
-        reason: result.kind === 'behavior' ? result.verdict : result.kind,
-      });
-      return { ok: true, output: result.verdict, metadata: meta };
+      return { ok: true, output: result.verdict, metadata: { ...proofRecord } };
     }
-    await count(state.metrics, { event: 'regression_proof_fail' });
-    await run.gates.decided({
-      gate: 'regression_proof',
-      headSha: proofRecord.headSha || null,
-      outcome: 'fail',
-      reason: result.verdict,
+    return proofRefused(result, proofRecord, {
+      ...refusalOf(result, proved.finding ?? 'failed', refusal),
+      testRequired,
+      claimed,
     });
-    const { why, fixable } = refusalOf(result, proved.finding ?? 'failed', refusal);
-    if (!fixable) return { ...proofUnavailable(why), metadata: meta };
-    const turn = state.agentTurns.count;
-    state.failedProof = { record: proofRecord, why, testRequired, claimed, turn };
-    return { ...proofFailed(why), metadata: meta };
+  }
+
+  /** Record a verdict that does not let the run merge; one the agent can fix is kept for its next turn. */
+  async function proofRefused(
+    result: ProofResultBody,
+    record: RegressionProofRecord,
+    {
+      why,
+      fixable,
+      ...asked
+    }: ProofRefusal & { testRequired: boolean; claimed: FactoryChangeKind },
+  ): Promise<ActionResult> {
+    await count(state.metrics, { event: 'regression_proof_fail' });
+    const metadata = { ...record };
+    if (!fixable) return { ...proofUnavailable(why), metadata };
+    state.failedProof = { record, why, ...asked, turn: state.agentTurns.count };
+    return { ...proofFailed(why), metadata };
   }
 
   /** Whether `last` lets `sha` merge, for the kind of change it is now: a member may have corrected it. */

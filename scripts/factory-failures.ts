@@ -96,8 +96,11 @@ function proofErrorOf(text: string): string | undefined {
 
 /** What a step's error says, in words known here. */
 function errorOf(text: string): string {
-  const proof = proofErrorOf(text);
-  if (proof) return proof;
+  return proofErrorOf(text) ?? otherErrorOf(text);
+}
+
+/** What the error of a step that is not the proof's own says. */
+function otherErrorOf(text: string): string {
   const github = /GitHub answered (\d{3}) to ([A-Z]+) \/repos\/[^/\s]+\/[^/\s]+\/([^\s?]+)/.exec(
     text,
   );

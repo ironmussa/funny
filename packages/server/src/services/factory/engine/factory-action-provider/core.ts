@@ -16,6 +16,7 @@ import {
 } from '@funny/shared/contracts/factory';
 import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { IntegrateConfig } from '@funny/workflows';
+import type { ActionResult } from '@funny/workflows/compiler';
 
 import { metric } from '../../../../lib/telemetry.js';
 import type { WaitCiOptions } from '../../github/index.js';
@@ -84,8 +85,8 @@ export interface ActionCore {
   state: ProviderState;
   /** Add to the run's counters and store them with the run. */
   count(next: FactoryRunMetrics | null, attributes: Record<string, string>): Promise<void>;
-  /** An agent step finished a turn of its own, with this last message. */
-  noteAgentTurn(lastMessage: string | undefined): void;
+  /** An agent step ended with `result`: counted when it was a completed turn, not a replayed one. */
+  noteAgentTurn(result: ActionResult, replayed: boolean | undefined): void;
   /** Aborts when the run is stopped. */
   signal: AbortSignal;
   flow: FlowSettings;
@@ -125,8 +126,9 @@ export function createActionCore(
     threadIds: [...stored.threadIds],
     state,
     count,
-    noteAgentTurn: (lastMessage) => {
-      state.agentTurns = { count: state.agentTurns.count + 1, lastMessage };
+    noteAgentTurn: (result, replayed) => {
+      if (!result.ok || replayed) return;
+      state.agentTurns = { count: state.agentTurns.count + 1, lastMessage: result.output };
     },
     signal: input.signal,
     flow: input.flow,

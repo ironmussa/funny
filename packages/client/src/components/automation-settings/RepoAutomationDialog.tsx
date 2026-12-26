@@ -18,7 +18,6 @@ import {
 } from '@/components/ui/dialog';
 import { turnOnRepoAutomation } from '@/data/automations/actions';
 
-
 import { scheduleLabel } from './schedule-label';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

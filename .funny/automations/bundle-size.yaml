@@ -1,0 +1,32 @@
+# What the browser downloads before funny shows anything. The check builds the client and writes nothing.
+# How these files work: docs/guides/repo-automations.md
+id: bundle-size
+name: Bundle size
+schedule: '30 5 * * 5' # Fridays at 05:30
+model: opus-5.6
+prompt: |
+  The check built the client of this branch. "The startup" is the code a signed-in page downloads before it shows anything.
+  There are three kinds of finding:
+  - `startup-size`: the startup is larger than its budget, both in KB with gzip. The budget is in `scripts/bundle-size.ts`;
+  - `startup-package:<package>`: a dependency that is a large part of the startup. `kb` is before minifying;
+  - `duplicate-package:<package>`: several versions of one dependency in the bundle. `extraKb` is what the smaller ones add.
+
+  For a package of the startup, follow the imports from `packages/client/src/main.tsx` and `App.tsx` to it, and say whether
+  the first screen needs it or only a view, a dialog or an editor that opens later. Say which import would have to be lazy.
+  For a duplicate, read `bun.lock` and say which dependencies ask for each version. You have no network: do not guess
+  whether a newer version of them agrees.
+  For the size, look in the recent commits for what added imports to the startup.
+  Dismiss one only when you can show that the first screen needs it, with the import that says so, or that the two versions
+  cannot be one. When you are in doubt, propose it.
+
+  Propose one issue for the duplicates, and one per group of packages that would leave the startup with one change.
+  Write facts first: the figures as given, and the chain of imports, file by file.
+  Put the change under "Hypothesis, not confirmed", with what you did not check. Whoever takes the issue decides it.
+  Raising the budget is not a fix. Whoever has to raise it says why in the pull request.
+check:
+  command: bun scripts/bundle-size.ts
+  timeout_minutes: 10
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

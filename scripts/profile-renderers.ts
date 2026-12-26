@@ -29,7 +29,7 @@ import {
 import { sampleProcessTree, type ProcessTreeSample } from './renderer-benchmark/process-sampler';
 import { workloadCommands } from './renderer-benchmark/workload-plan';
 
-type RendererKind = 'web-virtual' | 'web-frozen' | 'gpuix';
+type RendererKind = 'web-frozen' | 'gpuix';
 
 interface TimedEvent {
   event: BenchmarkEvent;
@@ -51,7 +51,6 @@ interface ProfileOptions {
   smoke: boolean;
   warmupCount: number;
   measuredCount: number;
-  includeFrozen: boolean;
   timeoutMs: number;
 }
 
@@ -74,7 +73,6 @@ function optionsFromArguments(): ProfileOptions {
     smoke,
     warmupCount: Number(optionValue('warmups') ?? (smoke ? 0 : 1)),
     measuredCount: Number(optionValue('measured') ?? (smoke ? 1 : 4)),
-    includeFrozen: !process.argv.includes('--no-frozen'),
     timeoutMs: Number(optionValue('timeout-ms') ?? (smoke ? 60_000 : 300_000)),
   };
 }
@@ -118,7 +116,6 @@ function commandForRenderer(renderer: RendererKind): string[] {
   return [
     'bun',
     'scripts/renderer-benchmark/browser-adapter.ts',
-    `--viewer=${renderer === 'web-frozen' ? 'frozen' : 'virtual'}`,
     `--build-dir=${browserBuildDirectory}`,
   ];
 }
@@ -524,10 +521,10 @@ async function buildResult(
 }
 
 function pairedOrder(measuredCount: number): RendererKind[] {
-  const counts = { 'web-virtual': 0, gpuix: 0 };
+  const counts: Record<RendererKind, number> = { 'web-frozen': 0, gpuix: 0 };
   const order: RendererKind[] = [];
-  const pattern: Array<'web-virtual' | 'gpuix'> = ['web-virtual', 'gpuix', 'gpuix', 'web-virtual'];
-  while (counts['web-virtual'] < measuredCount || counts.gpuix < measuredCount) {
+  const pattern: RendererKind[] = ['web-frozen', 'gpuix', 'gpuix', 'web-frozen'];
+  while (counts['web-frozen'] < measuredCount || counts.gpuix < measuredCount) {
     for (const renderer of pattern) {
       if (counts[renderer] >= measuredCount) continue;
       order.push(renderer);
@@ -559,16 +556,12 @@ async function main(): Promise<void> {
   }
   await buildAdapters();
   const measured = new Map<RendererKind, SessionResult[]>([
-    ['web-virtual', []],
     ['web-frozen', []],
     ['gpuix', []],
   ]);
   for (let index = 0; index < options.warmupCount; index++) {
-    await runSession('web-virtual', `warmup-web-${index}`, false, options.timeoutMs);
+    await runSession('web-frozen', `warmup-web-${index}`, false, options.timeoutMs);
     await runSession('gpuix', `warmup-gpuix-${index}`, false, options.timeoutMs);
-    if (options.includeFrozen) {
-      await runSession('web-frozen', `warmup-frozen-${index}`, false, options.timeoutMs);
-    }
   }
   for (const [index, renderer] of pairedOrder(options.measuredCount).entries()) {
     const session = await runSession(
@@ -579,31 +572,11 @@ async function main(): Promise<void> {
     );
     measured.get(renderer)?.push(session);
   }
-  if (options.includeFrozen) {
-    for (let index = 0; index < options.measuredCount; index++) {
-      measured
-        .get('web-frozen')
-        ?.push(
-          await runSession(
-            'web-frozen',
-            `measured-web-frozen-${index}`,
-            !options.smoke,
-            options.timeoutMs,
-          ),
-        );
-    }
-  }
 
   const timestamp = new Date().toISOString().replaceAll(':', '-');
   const outputDirectory = resolve(resultsRoot, timestamp);
   await mkdir(outputDirectory, { recursive: true });
-  const renderers: RendererKind[] = [
-    'web-virtual',
-    'gpuix',
-    ...(options.includeFrozen ? ['web-frozen' as const] : []),
-  ];
-  for (const renderer of renderers) {
-    const sessions = measured.get(renderer) ?? [];
+  for (const [renderer, sessions] of measured) {
     const result = await buildResult(renderer, sessions, options);
     await Bun.write(
       resolve(outputDirectory, `${renderer}.json`),

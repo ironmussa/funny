@@ -190,8 +190,6 @@ export function getItemKey(item: RenderItem): string {
   return '';
 }
 
-export type UserMessageRenderItem = Extract<RenderItem, { type: 'message' }>;
-
 /** Build an id -> grouped-item-index map for imperative scroll/search targets. */
 export function buildRenderItemIdIndexMap(items: RenderItem[]): Map<string, number> {
   const map = new Map<string, number>();
@@ -233,20 +231,6 @@ export function isUserCardMessage(
   msg: { role?: string | null; author?: string | null } | null | undefined,
 ): boolean {
   return Boolean(msg && msg.role === 'user' && !isRunnerPromptAuthor(msg.author));
-}
-
-/** Find the nearest user-message section owner before a grouped-item index. */
-export function findNearestPrecedingUserMessageItem(
-  items: RenderItem[],
-  startIndex: number,
-): UserMessageRenderItem | null {
-  for (let i = Math.min(startIndex - 1, items.length - 1); i >= 0; i--) {
-    const item = items[i];
-    if (item.type === 'message' && isUserCardMessage(item.msg)) {
-      return item;
-    }
-  }
-  return null;
 }
 
 type FlatItem = { type: 'message'; msg: any } | { type: 'toolcall'; tc: any };

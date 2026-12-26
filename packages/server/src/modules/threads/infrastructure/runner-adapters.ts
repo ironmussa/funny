@@ -22,6 +22,7 @@ import {
 } from '../../../services/runner-access/index.js';
 import { runnerErrorMessage } from '../../../services/runner-forwarding.js';
 import type { RunnerPresencePort, RunnerRequestPort } from '../../../services/runner-ports.js';
+import { syncRunnerPolicyVersion } from '../../../services/runner-scope.js';
 import type {
   ActorContext,
   CreationIntent,
@@ -90,11 +91,14 @@ async function resolveWith(
   target: RunnerTarget,
   presence: RunnerPresencePort | undefined,
 ): Promise<RunnerResolution> {
+  // Read before the selection and certification reads, so a scope change made
+  // during them already leaves the route out of date (as in the resolver).
+  const policyVersion = await syncRunnerPolicyVersion();
   const result = await access.withRunnerFor(actorFor(actor), target, presence, async (_a, runner) =>
     resolvedRunnerId(runner.value),
   );
   return result.isOk()
-    ? { ok: true, runnerId: result.value }
+    ? { ok: true, runnerId: result.value, policyVersion }
     : { ok: false, reason: result.error.reason };
 }
 

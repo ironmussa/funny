@@ -1,42 +1,7 @@
-import { afterEach, describe, expect, test, vi } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
-import {
-  createRowEstimateCache,
-  getRowBottomFromRenderedOffset,
-  type FontConfig,
-} from '@/components/thread/MemoizedMessageList.measurement';
-import type { VirtualRow } from '@/components/thread/MemoizedMessageList.virtualRows';
-
-describe('getRowBottomFromRenderedOffset', () => {
-  afterEach(() => {
-    document.body.innerHTML = '';
-    vi.restoreAllMocks();
-  });
-
-  function mountRow(offset?: string) {
-    const row = document.createElement('div');
-    if (offset !== undefined) row.dataset.rowOffset = offset;
-    document.body.appendChild(row);
-    return row;
-  }
-
-  test('adds the measured height to the offset the row was rendered at', () => {
-    expect(getRowBottomFromRenderedOffset(mountRow('120'), 40)).toBe(160);
-  });
-
-  test('reads no layout, so measuring a row cannot force a reflow', () => {
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
-    getRowBottomFromRenderedOffset(mountRow('0'), 40);
-    expect(rectSpy).not.toHaveBeenCalled();
-  });
-
-  test('returns undefined for a detached row or a row without an offset', () => {
-    const detached = document.createElement('div');
-    detached.dataset.rowOffset = '10';
-    expect(getRowBottomFromRenderedOffset(detached, 40)).toBeUndefined();
-    expect(getRowBottomFromRenderedOffset(mountRow(), 40)).toBeUndefined();
-  });
-});
+import type { VirtualRow } from '@/components/thread/message-list-rows';
+import { createRowEstimateCache, type FontConfig } from '@/components/thread/message-row-estimates';
 
 describe('createRowEstimateCache', () => {
   const fonts: FontConfig = {
@@ -76,6 +41,14 @@ describe('createRowEstimateCache', () => {
     expect(estimate(1, WIDE)).toBeGreaterThan(estimate(0, WIDE));
   });
 
+  test('a collapsed user card counts its clamped lines, its padding and its hover footer', () => {
+    const content = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n');
+
+    expect(createRowEstimateCache().estimate(messageRow({ content }), 0, fonts, 'layout')).toBe(
+      146,
+    );
+  });
+
   test('keeps a row estimate from one render to the next', () => {
     const cache = createRowEstimateCache();
     const first = cache.estimate(userRow(), NARROW, fonts, 'layout');
@@ -97,13 +70,5 @@ describe('createRowEstimateCache', () => {
     const first = cache.estimate(userRow(), NARROW, fonts, 'layout');
 
     expect(cache.estimate(userRow('look at these, please'), WIDE, fonts, 'layout')).not.toBe(first);
-  });
-
-  test('estimates again after clear', () => {
-    const cache = createRowEstimateCache();
-    const first = cache.estimate(userRow(), NARROW, fonts, 'layout');
-    cache.clear();
-
-    expect(cache.estimate(userRow(), WIDE, fonts, 'layout')).not.toBe(first);
   });
 });

@@ -6,9 +6,8 @@ interface Props {
 }
 
 /**
- * Tooltip-wrapped avatar showing the author's initials. Extracted so
- * MemoizedMessageList doesn't need to import Avatar / AvatarFallback
- * directly.
+ * Tooltip-wrapped avatar showing the author's initials. Extracted so the
+ * message rows don't need to import Avatar / AvatarFallback directly.
  */
 export function AuthorAvatar({ author }: Props) {
   return (

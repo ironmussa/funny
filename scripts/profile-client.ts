@@ -2,10 +2,8 @@ import { relative, resolve } from 'node:path';
 
 import { chromium, type CDPSession } from 'playwright';
 
-type Viewer = 'virtual' | 'frozen';
-
 interface ThreadProfileSnapshot {
-  viewer: Viewer;
+  viewer: 'frozen';
   markdownRenderer: 'satteri';
   messageCount: number;
   initialRowCount: number;
@@ -23,18 +21,6 @@ declare global {
 
 const clientDir = resolve(import.meta.dir, '../packages/client');
 const outputDir = `/tmp/funny-client-profile-${process.pid}`;
-
-function optionValue(flag: string): string | null {
-  const prefix = `${flag}=`;
-  const option = process.argv.find((arg) => arg.startsWith(prefix));
-  return option ? option.slice(prefix.length) : null;
-}
-
-function viewerFromOptions(): Viewer {
-  const viewer = optionValue('--viewer') ?? 'virtual';
-  if (viewer === 'virtual' || viewer === 'frozen') return viewer;
-  throw new Error(`Unknown viewer ${viewer}; use --viewer=virtual or --viewer=frozen`);
-}
 
 function contentType(pathname: string): string {
   if (pathname.endsWith('.html')) return 'text/html; charset=utf-8';
@@ -103,7 +89,6 @@ async function captureSnapshot(cdp: CDPSession) {
   };
 }
 
-const viewer = viewerFromOptions();
 let server: ReturnType<typeof Bun.serve> | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 
@@ -117,7 +102,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
 
   await cdp.send('Performance.enable');
-  await page.goto(`http://127.0.0.1:${server.port}/benchmark/thread-viewer.html?viewer=${viewer}`, {
+  await page.goto(`http://127.0.0.1:${server.port}/benchmark/thread-viewer.html`, {
     waitUntil: 'networkidle',
   });
   try {

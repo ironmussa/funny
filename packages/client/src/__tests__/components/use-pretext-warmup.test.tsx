@@ -30,7 +30,7 @@ mock.module('@/hooks/use-pretext', () => ({
 }));
 
 // Imported after the mock, which bun does not hoist.
-const { usePretextWarmup } = await import('@/components/thread/MemoizedMessageList.hooks');
+const { usePretextWarmup } = await import('@/components/thread/message-list-hooks');
 
 const FONTS = { proseFont: '14px sans-serif', proseLineHeight: 20, codeLineHeight: 18 };
 
@@ -40,7 +40,7 @@ function message(id: string, content: string): RenderItem {
 
 function renderWarmup(items: RenderItem[], enabled = true) {
   return renderHook(
-    (props: { items: RenderItem[] }) => usePretextWarmup(props.items, FONTS, undefined, enabled),
+    (props: { items: RenderItem[] }) => usePretextWarmup(props.items, FONTS, enabled),
     { initialProps: { items } },
   );
 }

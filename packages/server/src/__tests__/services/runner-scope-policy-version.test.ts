@@ -7,10 +7,13 @@
  */
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { sql } from 'drizzle-orm';
+import { getTableName, sql } from 'drizzle-orm';
+import type { SelectedFields } from 'drizzle-orm/sqlite-core';
 
+import { RunnerGrpcSessionRegistry } from '../../services/grpc/session-registry.js';
+import { resolveRunner, uncacheThread } from '../../services/runner-resolver.js';
 import * as instanceA from '../../services/runner-scope.js';
-import { createTestDb, seedProject, seedRunner } from '../helpers/test-db.js';
+import { createTestDb, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
 type RunnerScope = typeof import('../../services/runner-scope.js');
 
@@ -187,5 +190,205 @@ describe('runner policy version memo (issue #217)', () => {
     // The next read inside the window goes to the DB again.
     testDb.db.run(sql`INSERT INTO runner_policy_version (id, version) VALUES (1, 500)`);
     expect(await instanceB.syncRunnerPolicyVersion()).toBe(500);
+  });
+});
+
+describe('a scope change whose version bump fails (issue #679)', () => {
+  /** Only the bump fails: the version row stays readable. */
+  function failVersionBumps() {
+    testDb.db.run(
+      sql`CREATE TRIGGER fail_bump BEFORE UPDATE ON runner_policy_version
+          BEGIN SELECT RAISE(ABORT, 'bump refused'); END`,
+    );
+  }
+
+  function allowVersionBumps() {
+    testDb.db.run(sql`DROP TRIGGER fail_bump`);
+  }
+
+  /** Hold the next read of `tableName` after it took its rows from the DB, until `release()`. */
+  function holdNextRead(tableName: string) {
+    const rowsRead = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const select = testDb.db.select.bind(testDb.db);
+    let held = false;
+    const holdingSelect = (fields: SelectedFields) => {
+      const builder = select(fields);
+      const from = builder.from.bind(builder);
+      Object.defineProperty(builder, 'from', {
+        value: (table: Parameters<typeof from>[0]) => {
+          const query = from(table);
+          if (held || !('getSQL' in table) || getTableName(table as never) !== tableName) {
+            return query;
+          }
+          held = true;
+          const execute = query.execute.bind(query);
+          Object.defineProperty(query, 'execute', {
+            value: async () => {
+              const rows = await execute();
+              rowsRead.resolve();
+              await released.promise;
+              return rows;
+            },
+          });
+          return query;
+        },
+      });
+      return builder;
+    };
+    Object.defineProperty(testDb.db, 'select', { value: holdingSelect, configurable: true });
+    return { rowsRead: rowsRead.promise, release: () => released.resolve() };
+  }
+
+  /** Start `read`, let `change` happen once it has the old rows of `tableName`, then finish it. */
+  async function readAcross<T>(
+    tableName: string,
+    read: () => Promise<T>,
+    change: () => Promise<unknown>,
+  ): Promise<T> {
+    const hold = holdNextRead(tableName);
+    const inFlight = read();
+    await hold.rowsRead;
+    await change();
+    hold.release();
+    return inFlight;
+  }
+
+  test('a policy read in flight does not bring a revoked grant back', async () => {
+    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    failVersionBumps();
+
+    const before = await readAcross(
+      'project_runner_grants',
+      () => instanceA.canRunnerAccessProject('r-other', 'p1'),
+      () => instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+    );
+
+    // The held read did see the old grant, and stored it after the change.
+    expect(before).toBe(true);
+    expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
+  });
+
+  test('the same holds inside the version memo window', async () => {
+    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    instanceA.setRunnerPolicyVersionSyncWindowMs(60_000);
+    failVersionBumps();
+
+    await readAcross(
+      'project_runner_grants',
+      () => instanceA.canRunnerAccessProject('r-other', 'p1'),
+      () => instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+    );
+
+    expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
+  });
+
+  test('a runner read in flight does not bring its old role back', async () => {
+    failVersionBumps();
+    await readAcross(
+      'runners',
+      () => instanceA.canRunnerServeProjectless('r-general'),
+      () => instanceA.setRunnerRole('r-general', 'dedicated'),
+    );
+    expect(await instanceA.canRunnerServeProjectless('r-general')).toBe(false);
+  });
+
+  test('a runner read in flight does not bring a deleted runner back', async () => {
+    failVersionBumps();
+    await readAcross(
+      'runners',
+      () => instanceA.runnerIsRegistered('r-general'),
+      async () => {
+        testDb.db.run(sql`DELETE FROM runners WHERE id = 'r-general'`);
+        await instanceA.runnersDeleted(['r-general']);
+      },
+    );
+    expect(await instanceA.runnerIsRegistered('r-general')).toBe(false);
+  });
+
+  test('a runner read in flight does not bring a suspended runner back', async () => {
+    testDb.db.run(
+      sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+          VALUES ('alice', 'Alice', 'alice@example.test', 1, 0, 0)`,
+    );
+    failVersionBumps();
+    await readAcross(
+      'runners',
+      () => instanceA.runnerIsRegistered('r-general'),
+      async () => {
+        testDb.db.run(sql`UPDATE "user" SET banned = 1 WHERE id = 'alice'`);
+        await instanceA.runnersSuspended(['r-general']);
+      },
+    );
+    expect(await instanceA.runnerIsRegistered('r-general')).toBe(false);
+  });
+
+  test('a sandbox lookup in flight does not hide the runner bound meanwhile', async () => {
+    failVersionBumps();
+    await readAcross(
+      'runners',
+      () => instanceA.sandboxRunnerIdForThread('t-sandbox'),
+      () => instanceA.bindSandboxRunner('r-general', 't-sandbox'),
+    );
+    expect(await instanceA.sandboxRunnerIdForThread('t-sandbox')).toBe('r-general');
+  });
+
+  test('a sandbox lookup in flight does not bring a deleted sandbox runner back', async () => {
+    await instanceA.bindSandboxRunner('r-general', 't-sandbox');
+    failVersionBumps();
+    await readAcross(
+      'runners',
+      () => instanceA.sandboxRunnerIdForThread('t-sandbox'),
+      async () => {
+        testDb.db.run(sql`DELETE FROM runners WHERE id = 'r-general'`);
+        await instanceA.runnersDeleted(['r-general']);
+      },
+    );
+    expect(await instanceA.sandboxRunnerIdForThread('t-sandbox')).toBeNull();
+  });
+
+  test('a thread route resolved across the change is not served from its cache', async () => {
+    const presence = new RunnerGrpcSessionRegistry({ heartbeatTimeoutMs: 10_000 });
+    presence.activate('r-other', { invalidate: () => {} }, 'alice');
+    seedThread(testDb.db, { id: 't-route', projectId: 'p1', userId: 'alice' });
+    uncacheThread('t-route');
+    const resolve = () => resolveRunner('/api/threads/t-route/message', {}, 'alice', presence);
+    try {
+      expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+      failVersionBumps();
+
+      const before = await readAcross('project_runner_grants', resolve, () =>
+        instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+      );
+
+      expect(before).toEqual({ runnerId: 'r-other' });
+      // The project's own runner is offline: no route, never the revoked runner.
+      expect(await resolve()).toBeNull();
+    } finally {
+      uncacheThread('t-route');
+      presence.closeAll();
+    }
+  });
+
+  test('reads that start after the change are cached again', async () => {
+    failVersionBumps();
+    await instanceA.setRunnerRole('r-other', 'general');
+    expect(await instanceA.canRunnerServeProjectless('r-other')).toBe(true);
+    // Written past runner-scope: seen only if the cache is not used.
+    testDb.db.run(sql`UPDATE runners SET role = 'dedicated' WHERE id = 'r-other'`);
+    expect(await instanceA.canRunnerServeProjectless('r-other')).toBe(true);
+  });
+
+  test('a later bump by another instance still drops the caches', async () => {
+    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    failVersionBumps();
+    await instanceA.setRunnerRole('r-general', 'dedicated');
+    expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(true);
+    allowVersionBumps();
+
+    // One failed bump here, then one successful bump there: the DB version
+    // lands on the number a local `knownVersion + 1` would have taken.
+    expect((await instanceB.revokeProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
+    expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 });

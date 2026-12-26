@@ -46,7 +46,15 @@ export type RunnerUnavailableReason =
   | 'thread-sandbox-unavailable';
 
 export type RunnerResolution =
-  | { readonly ok: true; readonly runnerId: RunnerId }
+  | {
+      readonly ok: true;
+      readonly runnerId: RunnerId;
+      /**
+       * Runner policy version read before the runner was selected and certified.
+       * The route may be cached for that version only.
+       */
+      readonly policyVersion: number;
+    }
   | { readonly ok: false; readonly reason: RunnerUnavailableReason };
 
 export interface RunnerResolutionPort {
@@ -98,7 +106,11 @@ export interface ThreadRegistryPort {
 }
 
 export interface ThreadRoutingCachePort {
-  remember(threadId: ThreadId, userId: UserId, runnerId: RunnerId): void;
+  /**
+   * Cache the thread's route. `policyVersion` is the one its runner was resolved
+   * under (`RunnerResolution`): a route from an older policy is never served.
+   */
+  remember(threadId: ThreadId, userId: UserId, runnerId: RunnerId, policyVersion: number): void;
 }
 
 /** Why the actor may not start work in a project (null: they may). */

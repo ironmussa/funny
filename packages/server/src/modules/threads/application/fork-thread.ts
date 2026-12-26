@@ -56,7 +56,7 @@ export function makeForkThread(ports: ForkThreadPorts): ForkThread {
     const source = namedSource.value;
     const resolution = await ports.runners.resolve(actor, source.projectId);
     if (!resolution.ok) return err({ kind: 'no-runner', reason: resolution.reason });
-    const { runnerId } = resolution;
+    const { runnerId, policyVersion } = resolution;
 
     try {
       const response = await ports.remote.fork(
@@ -92,7 +92,7 @@ export function makeForkThread(ports: ForkThreadPorts): ForkThread {
           isScratch: false,
         };
         await ports.registry.register(entry);
-        ports.routingCache.remember(id, actor.userId, runnerId);
+        ports.routingCache.remember(id, actor.userId, runnerId, policyVersion);
       }
 
       return ok({

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
 
-import { buildVirtualRows } from '@/components/thread/MemoizedMessageList.virtualRows';
+import { buildVirtualRows } from '@/components/thread/message-list-rows';
 import type { RenderItem } from '@/lib/render-items';
 
 const message = (id: string, role: string, content: string, timestamp: string): RenderItem => ({

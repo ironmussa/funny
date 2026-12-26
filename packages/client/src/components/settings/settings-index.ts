@@ -404,15 +404,6 @@ const ENTRIES = [
     keywords: ['reasoning', 'thinking', 'esfuerzo'],
   },
   {
-    id: 'project-general.thread-mode',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'settings.projectDefaultMode',
-    titleDefault: 'Default Thread Mode',
-    keywords: ['worktree', 'local'],
-  },
-  {
     id: 'project-general.permission-mode',
     scope: 'project',
     page: 'general',
@@ -422,6 +413,15 @@ const ENTRIES = [
     description: 'settings.projectDefaultPermissionDesc',
     descriptionDefault: 'Permission mode for new threads',
     keywords: ['plan', 'ask', 'auto edit', 'permisos'],
+  },
+  {
+    id: 'project-general.thread-mode',
+    scope: 'project',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.projectDefaultMode',
+    titleDefault: 'Default Thread Mode',
+    keywords: ['worktree', 'local'],
   },
   {
     id: 'project-general.default-branch',

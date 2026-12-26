@@ -66,6 +66,8 @@ export interface AutomationIssuesDeps {
   mayWork: (userId: string, projectId: string) => Promise<boolean>;
   ownerName: (userId: string) => Promise<string>;
   record: (write: IssueWriteRecord) => Promise<void>;
+  /** Send the owner's thread a follow-up, which runs its agent again. */
+  askAgent: (userId: string, threadId: string, content: string) => Promise<Result<void, string>>;
   now?: () => Date;
 }
 
@@ -310,6 +312,8 @@ async function openOne(
 export interface RunIssuesOutcome {
   status: 'completed' | 'failed';
   summary: string;
+  /** What is wrong with the agent's answer, when that is why nothing was opened. */
+  invalidAnswer?: string;
 }
 
 const numbersOf = (findings: readonly GivenFinding[]): number[] =>
@@ -378,7 +382,7 @@ export async function openRunIssues(
   const answer = parseIssueAnswer(reply, new Set(keyOf.keys()));
   if (answer.isErr()) {
     const summary = `No issue was opened: the agent's answer is not valid (${answer.error}).`;
-    return { status: 'failed', summary };
+    return { status: 'failed', summary, invalidAnswer: answer.error };
   }
   const { issues: proposed, dismissed } = answer.value;
   for (const { finding, reason } of dismissed) {

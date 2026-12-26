@@ -18,6 +18,7 @@ import { ToolCallCard } from '../ToolCallCard';
 import { ToolCallGroup } from '../ToolCallGroup';
 import { AgentResultCard } from './AgentStatusCards';
 import { AuthorAvatar } from './AuthorAvatar';
+import { AutomationFailedCard } from './AutomationFailedCard';
 import { AutoResumeMarker } from './AutoResumeMarker';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
@@ -150,6 +151,7 @@ function CodeTourThreadEventCard({ event }: { event: ThreadEventRenderItem['even
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
+  if (event.type === 'automation:failed') return <AutomationFailedCard event={event} />;
   if (event.type === 'sandbox:recovered') return <SandboxRecoveredCard event={event} />;
   if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
   if (event.type === 'code_tour:updated') return <CodeTourThreadEventCard event={event} />;

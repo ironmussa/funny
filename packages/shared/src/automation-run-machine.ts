@@ -4,7 +4,7 @@ import { statusWriteGuards } from './status-transitions.js';
 
 /** The events the machine accepts. */
 interface AutomationRunMachineTypes {
-  events: { type: 'AGENT_STARTED' | 'OPEN_ISSUES' | 'COMPLETE' | 'FAIL' };
+  events: { type: 'AGENT_STARTED' | 'OPEN_ISSUES' | 'ASK_AGAIN' | 'COMPLETE' | 'FAIL' };
 }
 
 export type AutomationRunState = 'checking' | 'running' | 'opening' | 'completed' | 'failed';
@@ -19,6 +19,7 @@ export type AutomationRunState = 'checking' | 'running' | 'opening' | 'completed
  *   running ──COMPLETE──▶ completed
  *   running ──FAIL──▶ failed
  *   running ──OPEN_ISSUES──▶ opening      (the agent answered: one server opens its issues)
+ *   opening ──ASK_AGAIN──▶ running      (its answer was not valid: the agent is asked once more)
  *   opening ──COMPLETE──▶ completed
  *   opening ──FAIL──▶ failed
  *
@@ -34,7 +35,7 @@ const automationRunMachine = setup({
   states: {
     checking: { on: { AGENT_STARTED: 'running', COMPLETE: 'completed', FAIL: 'failed' } },
     running: { on: { OPEN_ISSUES: 'opening', COMPLETE: 'completed', FAIL: 'failed' } },
-    opening: { on: { COMPLETE: 'completed', FAIL: 'failed' } },
+    opening: { on: { ASK_AGAIN: 'running', COMPLETE: 'completed', FAIL: 'failed' } },
     completed: { type: 'final' },
     failed: { type: 'final' },
   },

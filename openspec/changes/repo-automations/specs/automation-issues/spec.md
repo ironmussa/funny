@@ -6,7 +6,17 @@ Turns the findings of an automation into issues of the project's repository, wit
 
 ### Requirement: Findings become issues when the automation asks for it
 
-An automation with a check MAY open issues, grouped or separate. The agent SHALL only propose them; the system SHALL open them as the automation's owner, within that owner's access to the repository, and record each one in the owner's activities. A proposal that is not valid SHALL fail the run and open nothing.
+An automation with a check MAY open issues, grouped or separate. The agent SHALL only propose them; the system SHALL open them as the automation's owner, within that owner's access to the repository, and record each one in the owner's activities. A proposal that is not valid SHALL open nothing: the system SHALL ask the agent for it once more on the same thread, and a second one that is not valid SHALL fail the run. The run's thread SHALL say why it failed.
+
+#### Scenario: Answer that cannot be read
+
+- **WHEN** the agent's last message is not valid JSON
+- **THEN** the agent is asked once to give it again, and a valid second answer opens its issues
+
+#### Scenario: Second answer that cannot be read
+
+- **WHEN** the agent's second answer is not valid either
+- **THEN** the run fails, no issue is opened, and its thread shows the reason
 
 #### Scenario: Several findings, one fix
 

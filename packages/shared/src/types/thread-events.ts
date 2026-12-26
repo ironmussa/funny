@@ -37,6 +37,8 @@ export type ThreadEventType =
   | 'sandbox:error'
   // A new sandbox took the place of a lost one, with the copy of its work (or none).
   | 'sandbox:recovered'
+  // Why the automation run of this thread failed, when the thread itself did not.
+  | 'automation:failed'
   // The worktree a new worktree thread was given, as its creation ended.
   | 'worktree:created'
   // A code tour created or updated for this thread.

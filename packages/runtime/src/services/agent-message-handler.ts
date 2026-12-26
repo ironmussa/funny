@@ -51,6 +51,7 @@ import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { recordAgentTaskEnded, recordAgentTaskStarted } from './agent-task-jobs.js';
 import { shownPermission } from './permission-card.js';
+import { mayBeDenial, readsLikeDenial } from './permission-denial.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -765,13 +766,11 @@ export class AgentMessageHandler {
             this.state.pendingUserInput.delete(threadId);
           }
 
-          // Detect permission denial pattern (includes SDK native messages and hook denial messages).
-          // Plain command failures like ssh(1) "Permission denied" are not approval prompts.
-          const permissionDeniedMatch = decodedOutput.match(
-            /(?:requested permissions? to (?:use|edit)|is a sensitive file|hasn't been granted|hasn't granted|not in the allowed tools list|hook error:.*(?:approval|permission)|denied this tool|Blocked by hook)/i,
-          );
+          const permissionDenied =
+            readsLikeDenial(decodedOutput) &&
+            mayBeDenial(await this.threadManager.getThread(threadId), block.is_error);
 
-          if (permissionDeniedMatch && tc?.name) {
+          if (permissionDenied && tc?.name) {
             log.warn('Permission denied detected', { namespace: 'agent', threadId, tool: tc.name });
             // Rare path: the input is only kept in the DB.
             const input =
@@ -796,7 +795,7 @@ export class AgentMessageHandler {
 
           // Emit git:changed event for file-modifying tools
           const FILE_MODIFYING_TOOLS = new Set(['Write', 'Edit', 'Bash', 'NotebookEdit']);
-          if (tc?.name && FILE_MODIFYING_TOOLS.has(tc.name) && !permissionDeniedMatch) {
+          if (tc?.name && FILE_MODIFYING_TOOLS.has(tc.name) && !permissionDenied) {
             const thread = await this.threadManager.getThread(threadId);
             if (thread) {
               const project = await this.getProject(thread.projectId);

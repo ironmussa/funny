@@ -36,10 +36,15 @@ import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import { type CheckedAgentStart, startCheckedRun } from './automation-check-run.js';
 import { storedCheck } from './automation-checks-stored.js';
-import { liveIssueDeps } from './automation-issues-live.js';
+import { liveIssueDeps, setIssueRunnerPorts } from './automation-issues-live.js';
 import type { AutomationIssuesDeps } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
-import { completeRunIfThreadEnded, endRun, resumeOpeningRuns } from './automation-runs.js';
+import {
+  completeRunIfThreadEnded,
+  endOverdueAnswers,
+  endRun,
+  resumeOpeningRuns,
+} from './automation-runs.js';
 import { relayToUser } from './browser-events.js';
 import { READ_ONLY_SHELL_RULE } from './factory/role-runner/index.js';
 import { awaitsApproval, skillConfig, type StoredSkill } from './repo-automations/definition.js';
@@ -128,6 +133,7 @@ const now = () => (deps?.now ?? (() => new Date()))();
 export async function startAutomationScheduler(d: AutomationSchedulerDeps): Promise<void> {
   stopAutomationScheduler();
   deps = d;
+  setIssueRunnerPorts(d.ports);
   await failStaleRuns();
   sweep = (d.startSweep ?? startIntervalSweep)(sweepStaleRuns);
   const enabled = (await automationRepo.listAutomations()).filter((a) => a.enabled);
@@ -635,6 +641,7 @@ function sweepStaleRuns(): Promise<void> {
   return logFailure(
     failStaleRuns()
       .then(() => resumeOpeningRuns(deps?.issues))
+      .then(() => endOverdueAnswers(deps?.issues))
       .then(pruneOccurrenceClaims),
     'Stale automation run sweep failed',
   );

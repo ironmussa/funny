@@ -7,7 +7,7 @@ import {
   AUTOMATION_RUN_WRITTEN_FROM,
   type AutomationRunState,
 } from '@funny/shared/automation-run-machine';
-import { eq, and, desc, inArray, isNull, lt } from 'drizzle-orm';
+import { eq, and, desc, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -173,7 +173,25 @@ export async function lostOpeningRuns(now: string) {
   );
 }
 
-/** Take such a run over from the `lost` deadline to `next`. False when another process did. */
+/** The threads of the runs asked for their answer again whose deadline passed by `now` (ISO). */
+export async function overdueAnswers(now: string): Promise<string[]> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ threadId: string | null }>(
+    db
+      .select({ threadId: runs.threadId })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.status, 'running'),
+          isNotNull(runs.refusedReplyId),
+          lt(runs.checkDeadlineAt, now),
+        ),
+      ),
+  );
+  return rows.flatMap(({ threadId }) => threadId ?? []);
+}
+
+/** Take a run of `lostOpeningRuns` over from the `lost` deadline to `next`. False when another process did. */
 export async function takeOverOpening(id: string, lost: string, next: string): Promise<boolean> {
   const { automationRuns: runs } = schema;
   const rows = await dbAll<{ id: string }>(

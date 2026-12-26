@@ -3793,6 +3793,13 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'change_kind', 'TEXT');
     },
   },
+  {
+    // An automation's agent whose answer is not valid is asked for it once more.
+    name: '202612260443_automation_refused_reply',
+    async up() {
+      await ctx().addColumn('automation_runs', 'refused_reply_id', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

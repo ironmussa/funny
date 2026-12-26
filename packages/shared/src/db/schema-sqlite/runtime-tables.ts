@@ -357,8 +357,12 @@ export const automationRuns = sqliteTable('automation_runs', {
   summary: text('summary'),
   startedAt: text('started_at').notNull(),
   completedAt: text('completed_at'),
-  // A run still `checking` or `opening` past this has lost its server.
+  // A run still `checking` or `opening` past this has lost its server; one asked
+  // for its answer again, and still `running`, may have lost the request.
   checkDeadlineAt: text('check_deadline_at'),
+  // The agent's reply that was not valid ('' when it had none): it is asked
+  // again only while this is null, so once.
+  refusedReplyId: text('refused_reply_id'),
   // The version of its repository definition that it follows.
   definitionVersion: text('definition_version'),
   definitionCommit: text('definition_commit'),

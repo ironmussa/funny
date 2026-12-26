@@ -193,6 +193,7 @@
     "openDesign": "Open design"
   },
   "thread": {
+    "automationFailed": "The automation run failed",
     "boardPopup": "Thread",
     "closeBesideBoard": "Close thread",
     "browserOpenTooltip": "Browser open — click to show it",

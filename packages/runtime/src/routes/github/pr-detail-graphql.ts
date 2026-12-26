@@ -29,11 +29,11 @@ const PR_DETAIL_QUERY = `
         changedFiles
         createdAt
         updatedAt
-        author { login avatarUrl }
+        author { __typename login avatarUrl }
         headRefName
         headRefOid
         baseRefName
-        reviews(last: 100) { nodes { state author { login } } }
+        reviews(last: 100) { nodes { state author { __typename login } } }
         commits(last: 1) {
           totalCount
           nodes {

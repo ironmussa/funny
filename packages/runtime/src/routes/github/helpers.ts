@@ -5,6 +5,7 @@ import type { JsonValue } from '@funny/shared/json-validation';
 import type { Context } from 'hono';
 
 import { parseGithubOwnerRepo } from '../../lib/github-remote.js';
+import { isPlainObject, isString } from '../../lib/value-guards.js';
 import { getServices } from '../../services/service-registry.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { requireProject } from '../../utils/route-helpers.js';
@@ -93,11 +94,28 @@ export async function githubGraphQL<T = any>(
   if (!res.ok) throw new Error(`GitHub GraphQL error: ${res.status}`);
   // SAFETY: a GraphQL response carries `data` and/or `errors`; the caller's
   // query decides the shape of `data`, which is not validated here.
-  const body = (await res.json()) as { data?: T; errors?: Array<{ message: string }> };
+  const body = (await res.json()) as { data?: JsonValue; errors?: Array<{ message: string }> };
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
   // SAFETY: without errors GitHub returns `data` for the query; a response
   // missing it is passed on as undefined, as the callers already handled.
-  return body.data as T;
+  return (body.data && withBotLogins(body.data)) as T;
+}
+
+/**
+ * GraphQL names a GitHub App `funny`, where REST names it `funny[bot]`. Gives
+ * every bot in an answer its REST login, so a login means one account wherever
+ * it came from (`funny` alone is another user's profile, or none). A query
+ * says which actors are bots by asking `__typename` beside `login`.
+ */
+export function withBotLogins(value: JsonValue): JsonValue {
+  if (Array.isArray(value)) return value.map(withBotLogins);
+  if (!isPlainObject(value)) return value;
+  const node = Object.fromEntries(
+    Object.entries(value).map(([key, child]): [string, JsonValue] => [key, withBotLogins(child)]),
+  );
+  const { login, __typename: type } = node;
+  if (type !== 'Bot' || !isString(login) || login.endsWith('[bot]')) return node;
+  return { ...node, login: `${login}[bot]` };
 }
 
 /**

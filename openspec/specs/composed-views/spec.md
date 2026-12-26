@@ -132,12 +132,17 @@ The column left of the main dock SHALL be the active view's navigator, and only 
 
 ### Requirement: Each composed view remembers its own state
 
-Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the app toolbar) enters that composed view with its saved state.
+Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in, except the project filter: it is one for every view, so a view SHALL come back with the projects picked now, and SHALL NOT come back to a thread of a project they leave out. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the app toolbar) enters that composed view with its saved state.
 
 #### Scenario: Leave the factory and come back
 
 - **WHEN** the user has a run's thread open over the queue with Actions and a terminal open, switches to the threads view, and then back to the factory
 - **THEN** the factory shows the same run's thread over the queue, with Actions and the terminal open
+
+#### Scenario: The project filter is the same in every view
+
+- **WHEN** the user leaves the threads with one project picked, picks another in the inbox and goes back to the threads
+- **THEN** the threads are filtered by the project picked in the inbox
 
 #### Scenario: Each view keeps its own docks
 

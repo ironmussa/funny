@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { parseRoute } from '@/hooks/route-parser';
 import { useActiveView } from '@/hooks/use-active-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { VIEW_SWITCH_STATE, switcherDestination } from '@/hooks/use-view-workspaces';
 import { LEFT_VIEW_ROUTES, withLeftView } from '@/lib/left-view';
-import { scopedViewPath } from '@/lib/project-scope';
+import { pickLeavesOutPage, scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { viewDef, withoutTestsView } from '@/lib/views/registry';
@@ -29,16 +30,19 @@ export type SwitchableView =
 /**
  * Where the thread list lands from a view with no thread in its URL (a board
  * filling the window, the grid, a single view): the thread that was open
- * before, so the center is not left empty.
+ * before, so the center is not left empty. Not one of a project the pick
+ * leaves out: opening it would move the project scope to that project.
  */
 function pathBehindThreadlessView(): string {
   const last = useThreadHistoryStore.getState().past.at(-1);
   if (!last) return '/';
-  return variant.getThreadRoute({
+  const path = variant.getThreadRoute({
     id: last.threadId,
     projectId: last.projectId,
     isScratch: last.isScratch,
   });
+  const { projectIds } = useSidebarProjectStore.getState();
+  return pickLeavesOutPage(parseRoute(path), projectIds) ? '/' : path;
 }
 
 /**

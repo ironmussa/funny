@@ -36,9 +36,8 @@ function createStreamHandle(
 }
 
 /**
- * The part of a message stream shared by the virtual and frozen viewers: the
- * imperative handle, the permission-prompt handlers, and the props of the
- * message list. Each stream only adds its scroll hook and its list component.
+ * What the message stream does besides its scroll: its imperative handle, the
+ * permission-prompt handlers, and the props of the message list.
  */
 export function useMessageStreamList(props: MessageStreamProps, scroll: StreamScrollRefs) {
   const {

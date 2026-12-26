@@ -11,12 +11,7 @@
  */
 import type { FactoryRun } from '@funny/shared/contracts/factory';
 
-import {
-  compareFactoryQueueOrder,
-  type FactoryBoardColumnId,
-  factoryRunActivityAt,
-  placeFactoryRuns,
-} from './board-columns';
+import { type FactoryBoardColumnId, factoryRunActivityAt, placeFactoryRuns } from './board-columns';
 import { stageOfStep } from './step-stage';
 import { timeInCurrentStep } from './step-timings';
 
@@ -203,31 +198,12 @@ export function factoryPhaseCardShowsStage(
   return place.attention !== 'moving' || stagesOfPhase(place.phase).length > 1;
 }
 
-const STAGE_RANK = new Map(FACTORY_RUN_STAGES.map((stage, index) => [stage, index]));
-
-/**
- * A cell's order, what asks for attention on top:
- *
- * - Needs you and Waiting: the longest there first (the oldest wait is the most urgent, or forgotten).
- * - Moving in Queue: the order the factory takes them in.
- * - Moving in Build, Verify, Land: the furthest stage first (about to leave the
- *   phase), then the longest in its step (getting stuck).
- * - Done: the latest first (what you want to check).
- */
-function comparePhaseCell<R extends FactoryRun>(
-  attention: FactoryRunAttention,
-  phase: FactoryRunPhase,
-  placement: ReadonlyMap<string, FactoryRunPlacement>,
-): (a: R, b: R) => number {
-  const since = factoryRunStateSince;
-  if (attention !== 'moving') return (a, b) => since(a) - since(b);
-  if (phase === 'queue') return compareFactoryQueueOrder;
-  if (phase === 'done') return (a, b) => factoryRunActivityAt(b) - factoryRunActivityAt(a);
-  const rank = (run: R) => STAGE_RANK.get(placement.get(run.id)!.stage) ?? 0;
-  return (a, b) => rank(b) - rank(a) || since(a) - since(b);
+/** Every column's order: the latest first, by the time the card shows (`factoryRunStateSince`). */
+export function compareFactoryRunsLatestFirst(a: FactoryRun, b: FactoryRun): number {
+  return factoryRunStateSince(b) - factoryRunStateSince(a);
 }
 
-/** The phases board's cells: attention rows by phase columns, each in its own order (`comparePhaseCell`). */
+/** The phases board's cells: attention rows by phase columns, each the latest first. */
 export function layoutFactoryPhases<R extends FactoryRun>(
   runs: readonly R[],
 ): FactoryPhasesLayout<R> {
@@ -246,7 +222,7 @@ export function layoutFactoryPhases<R extends FactoryRun>(
   }
   for (const attention of FACTORY_RUN_ATTENTIONS) {
     for (const phase of FACTORY_RUN_PHASES) {
-      grid[attention][phase].sort(comparePhaseCell<R>(attention, phase, placement));
+      grid[attention][phase].sort(compareFactoryRunsLatestFirst);
     }
   }
   return { grid, placement };
@@ -256,9 +232,9 @@ export function layoutFactoryPhases<R extends FactoryRun>(
 export type FactoryStoppedRuns<R> = Record<Exclude<FactoryRunAttention, 'moving'>, R[]>;
 
 export interface FactoryPhaseColumns<R> {
-  /** The Stopped column's two groups, each the longest there first. */
+  /** The Stopped column's two groups, each the latest first. */
   stopped: FactoryStoppedRuns<R>;
-  /** The phase columns: the moving runs only, each in its cell's order. */
+  /** The phase columns: the moving runs only, each the latest first. */
   phases: Record<FactoryRunPhase, R[]>;
   placement: Map<string, FactoryRunPlacement>;
 }
@@ -274,7 +250,7 @@ export function layoutFactoryPhaseColumns<R extends FactoryRun>(
   const { grid, placement } = layoutFactoryPhases(runs);
   const stoppedOf = (attention: 'needs_you' | 'waiting') =>
     FACTORY_RUN_PHASES.flatMap((phase) => grid[attention][phase]).sort(
-      (a, b) => factoryRunStateSince(a) - factoryRunStateSince(b),
+      compareFactoryRunsLatestFirst,
     );
   return {
     stopped: { needs_you: stoppedOf('needs_you'), waiting: stoppedOf('waiting') },

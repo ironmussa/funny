@@ -178,7 +178,7 @@ export function factoryRunActivityAt(
  * The queue's order: `queued` (admitted) runs first, they are about to start;
  * then the order the factory takes them in.
  */
-export function compareFactoryQueueOrder(
+function compareFactoryQueueOrder(
   a: Pick<FactoryRun, 'state' | 'queueOrder'>,
   b: Pick<FactoryRun, 'state' | 'queueOrder'>,
 ): number {

@@ -3090,6 +3090,10 @@
     }
   },
   "factoryRunDetail": {
+    "unlinkedBlockers": {
+      "title": "Blockers not linked",
+      "text": "These issues are named in the text of the issue, under \"Blocked by\", but are not linked to it as blockers: {{issues}}. The factory does not wait for them."
+    },
     "triageTab": "Triage",
     "proofTab": "Proof",
     "reviewsTab": "Reviews",

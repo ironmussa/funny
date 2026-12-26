@@ -15,6 +15,7 @@ const raw = (number: number, over: Record<string, unknown> = {}) => ({
   createdAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-02T00:00:00Z',
   labels: { nodes: [{ name: 'bug' }] },
+  body: `Text ${number}`,
   ...over,
 });
 
@@ -46,7 +47,7 @@ describe('issueStates', () => {
       7: raw(7),
       8: raw(8, { state: 'CLOSED', labels: { nodes: [] } }),
       // A pull request has its number among the issues'; a merged one is closed.
-      9: raw(9, { kind: 'PullRequest', state: 'MERGED', labels: null }),
+      9: raw(9, { kind: 'PullRequest', state: 'MERGED', labels: null, body: undefined }),
     };
     const { gh, requests } = github((n) => answers[n]);
 
@@ -62,6 +63,7 @@ describe('issueStates', () => {
       createdAt: '2026-12-01T00:00:00Z',
       updatedAt: '2026-12-02T00:00:00Z',
       labels: ['bug'],
+      body: 'Text 7',
     });
     expect(issues.get(8)).toMatchObject({ state: 'closed', pullRequest: false, labels: [] });
     expect(issues.get(9)).toMatchObject({ state: 'closed', pullRequest: true, labels: [] });

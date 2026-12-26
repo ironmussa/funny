@@ -51,6 +51,8 @@ export interface RepoIssue {
   updatedAt?: string;
   /** The issue's label names. */
   labels?: string[];
+  /** The issue's text (`getIssues` only; empty for a pull request). */
+  body?: string;
 }
 
 export interface FactoryRepoReadCache {

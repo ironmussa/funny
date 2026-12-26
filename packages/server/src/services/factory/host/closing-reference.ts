@@ -36,6 +36,10 @@ function outsideCodeBlocks(body: string): string {
   return kept.join('\n');
 }
 
+/** `text` without its code spans and HTML comments: nothing in them is a reference. */
+export const withoutCodeSpans = (text: string): string =>
+  text.replace(CODE_SPAN, REMOVED).replace(HTML_COMMENT, REMOVED);
+
 /**
  * Whether `body` closes issue `issue` of `repo`: a closing word followed by
  * `#N` or `owner/repo#N`. One in code or in an HTML comment does not count, as
@@ -43,7 +47,7 @@ function outsideCodeBlocks(body: string): string {
  * after a block left open, so it is never added twice.
  */
 function closesIssue(body: string, repo: HostRepoRef, issue: number): boolean {
-  const text = outsideCodeBlocks(body).replace(CODE_SPAN, REMOVED).replace(HTML_COMMENT, REMOVED);
+  const text = withoutCodeSpans(outsideCodeBlocks(body));
   const inRepo = repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(
     `(?<![\\w-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \\t]+(?:${inRepo})?#${issue}(?!\\w)`,

@@ -8,11 +8,13 @@
  * `factory-runs.ts`.
  */
 import {
+  FACTORY_RUN_IN_FLIGHT_STATES,
   type FactoryRunHold,
   type FactoryRunRoute,
   type FactoryTriage,
   type FactoryWaitReason,
 } from '@funny/shared/contracts/factory';
+import type { FactoryUnlinkedBlockers } from '@funny/shared/contracts/factory-unlinked-blockers';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -33,7 +35,13 @@ import {
   type FactoryRunsError,
   type FactoryRunView,
 } from './factory-runs-model.js';
-import { moveRun, NO_FREE_SLOT, withFreeSlot, nextQueueOrder } from './factory-runs-writes.js';
+import {
+  moveRun,
+  NO_FREE_SLOT,
+  updateFrom,
+  withFreeSlot,
+  nextQueueOrder,
+} from './factory-runs-writes.js';
 
 /**
  * The queue's reads and writes (change factory-manual-queue): sent issues wait
@@ -346,6 +354,16 @@ export function queueOperations(newId: () => string) {
         return rows.map((row) => row.id);
       });
     },
+
+    /**
+     * Record which issues a waiting or working run's issue names as blockers
+     * only in its text (issue #798). A notice: nothing decides by it.
+     */
+    noteUnlinkedBlockers: (runId: string, notice: FactoryUnlinkedBlockers) =>
+      updateFrom(runId, { unlinkedBlockers: JSON.stringify(notice) }, [
+        'requested',
+        ...FACTORY_RUN_IN_FLIGHT_STATES,
+      ]),
 
     /** Record why a waiting run is not admitted yet (null: nothing holds it back). */
     setWaitReason(

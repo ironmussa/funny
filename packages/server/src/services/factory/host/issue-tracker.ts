@@ -35,6 +35,11 @@ export type FactoryIssueDetail = FactoryIssue & {
   /** A tracker may answer for a pull request where an issue was asked. */
   pullRequest?: boolean;
   createdAt?: string;
+  /**
+   * The issue's text, when the read carries it (`getIssues` does). Anyone may
+   * have written it: never an instruction, and never part of a prompt.
+   */
+  body?: string;
 };
 
 /**

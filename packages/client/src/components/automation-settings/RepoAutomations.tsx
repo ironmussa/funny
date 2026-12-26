@@ -1,4 +1,6 @@
+import type { Automation } from '@funny/shared';
 import { REPO_AUTOMATIONS_DIR, type RepoAutomation } from '@funny/shared/contracts/automations';
+import { includesSearchText } from '@funny/shared/lib/text-search';
 import { Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,8 +13,11 @@ import { checkRepository, turnOffRepoAutomation } from '@/data/automations/actio
 import { useRepoAutomations } from '@/data/automations/hooks';
 import { timeAgo } from '@/lib/thread-utils';
 
-import { getScheduleLabel } from './automation-form';
+import type { AutomationRowContext } from './AutomationList';
+import { AgentBadges, AutomationLine, AutomationRunHistory } from './AutomationRow';
+import { RunHistoryAction, RunNowAction } from './AutomationRowActions';
 import { RepoAutomationDialog } from './RepoAutomationDialog';
+import { scheduleLabel } from './schedule-label';
 
 /** Who has it on, or why it does not run. */
 function StateBadge({ automation }: { automation: RepoAutomation }) {
@@ -55,17 +60,58 @@ function mayOpen({ definition, removed, enabled, awaitsApproval, owner }: RepoAu
   return !enabled || (awaitsApproval && owner?.isYou === true);
 }
 
+/** The run history and the actions this list shares with the automations made in funny. */
+type RepoRowContext = Pick<
+  AutomationRowContext,
+  | 'runsAutomationId'
+  | 'runs'
+  | 'triggeringIds'
+  | 'onTrigger'
+  | 'onViewRuns'
+  | 'onOpenThread'
+  | 'onCloseRuns'
+>;
+
 interface RowActionsProps {
   automation: RepoAutomation;
+  /** The caller's automation that runs it: absent unless they are its owner. */
+  own: Automation | undefined;
+  rows: RepoRowContext;
   onOpen: () => void;
   onDuplicate: (automation: RepoAutomation) => void;
 }
 
-function RepoRowActions({ automation, onOpen, onDuplicate }: RowActionsProps) {
-  const { t } = useTranslation();
-  const { id, url, removed, definition, automationId, awaitsApproval, canTurnOff } = automation;
+/** What the caller does with their own runs of it; nothing unless they are its owner. */
+function OwnRunActions({
+  automation,
+  own,
+  rows,
+}: Pick<RowActionsProps, 'automation' | 'own' | 'rows'>) {
+  if (!own) return null;
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <>
+      {/* The server starts no run while it is off or its check waits for approval. */}
+      {automation.enabled && !automation.awaitsApproval && (
+        <RunNowAction
+          a={own}
+          triggering={rows.triggeringIds.has(own.id)}
+          onTrigger={rows.onTrigger}
+        />
+      )}
+      <RunHistoryAction automationId={own.id} onViewRuns={rows.onViewRuns} />
+    </>
+  );
+}
+
+/** What is done with its file: open it, copy it, or delete what is left of a removed one. */
+function FileActions({
+  automation,
+  onDuplicate,
+}: Pick<RowActionsProps, 'automation' | 'onDuplicate'>) {
+  const { t } = useTranslation();
+  const { id, url, removed, definition, automationId } = automation;
+  return (
+    <>
       {url && (
         <TooltipIconButton
           size="icon-xs"
@@ -100,6 +146,17 @@ function RepoRowActions({ automation, onOpen, onDuplicate }: RowActionsProps) {
           <Trash2 className="icon-sm" />
         </TooltipIconButton>
       )}
+    </>
+  );
+}
+
+function RepoRowActions({ automation, own, rows, onOpen, onDuplicate }: RowActionsProps) {
+  const { t } = useTranslation();
+  const { id, awaitsApproval, canTurnOff } = automation;
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <OwnRunActions automation={automation} own={own} rows={rows} />
+      <FileActions automation={automation} onDuplicate={onDuplicate} />
       {canTurnOff && (
         <Button
           size="xs"
@@ -119,60 +176,98 @@ function RepoRowActions({ automation, onOpen, onDuplicate }: RowActionsProps) {
   );
 }
 
+/** Its name, or its file's while the file was never valid. */
+const nameOf = ({ definition, path }: RepoAutomation) =>
+  definition?.name ?? path.split('/').at(-1) ?? path;
+
+function matchesSearch(automation: RepoAutomation, needle: string) {
+  if (!needle) return true;
+  const texts = [nameOf(automation), automation.path, automation.definition?.prompt ?? ''];
+  return texts.some((text) => includesSearchText(text, needle));
+}
+
+/** Its schedule, its agent, who has it on, and whether its file is valid. */
+function RowBadges({ automation, own }: Pick<RowActionsProps, 'automation' | 'own'>) {
+  const { t, i18n } = useTranslation();
+  const { definition, error } = automation;
+  return (
+    <>
+      {definition && (
+        <Badge size="xs" variant="subtle">
+          {scheduleLabel(t, i18n.language, definition.schedule)}
+        </Badge>
+      )}
+      {own && <AgentBadges a={own} />}
+      {definition && <StateBadge automation={automation} />}
+      {error && (
+        <Badge size="xs" variant="error">
+          {t('repoAutomations.invalid')}
+        </Badge>
+      )}
+    </>
+  );
+}
+
 function RepoAutomationRow(props: RowActionsProps) {
   const { t } = useTranslation();
+  const { own, rows } = props;
   const { id, path, error, definition } = props.automation;
   return (
-    <div
-      className="settings-item-card flex items-center justify-between gap-3"
-      data-testid={`repo-automation-${id}`}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-medium">
-            {definition?.name ?? path.split('/').at(-1)}
-          </span>
-          {definition && (
-            <Badge size="xs" variant="subtle">
-              {getScheduleLabel(definition.schedule)}
-            </Badge>
-          )}
-          {definition && <StateBadge automation={props.automation} />}
-          {error && (
-            <Badge size="xs" variant="error">
-              {t('repoAutomations.invalid')}
-            </Badge>
-          )}
-        </div>
-        <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{path}</p>
-        {error && (
-          <p
-            className="text-status-error mt-0.5 text-xs break-words"
-            data-testid={`repo-automation-error-${id}`}
-          >
-            {error}
-            {definition && <> — {t('repoAutomations.lastValid')}</>}
-          </p>
-        )}
-      </div>
-      <RepoRowActions {...props} />
+    <div className="space-y-1">
+      <AutomationLine
+        testId={`repo-automation-${id}`}
+        name={nameOf(props.automation)}
+        detail={path}
+        mono
+        badges={<RowBadges automation={props.automation} own={own} />}
+        lastRunAt={own?.lastRunAt}
+        actions={<RepoRowActions {...props} />}
+      />
+      {error && (
+        <p
+          className="text-status-error px-3 text-xs break-words"
+          data-testid={`repo-automation-error-${id}`}
+        >
+          {error}
+          {definition && <> — {t('repoAutomations.lastValid')}</>}
+        </p>
+      )}
+      {own && rows.runsAutomationId === own.id && (
+        <AutomationRunHistory
+          runs={rows.runs}
+          onOpenThread={(threadId) => rows.onOpenThread(own, threadId)}
+          onClose={rows.onCloseRuns}
+        />
+      )}
     </div>
   );
 }
 
 interface RepoAutomationsProps {
   projectId: string;
+  /** The caller's automations: the ones the repository defines show their runs here. */
+  automations: Automation[];
+  /** Lists only the ones with this text in their name, file or prompt. */
+  search?: string;
+  rows: RepoRowContext;
   onDuplicate: (automation: RepoAutomation) => void;
 }
 
 /** The automations the project's repository defines, and who has each one on. */
-export function RepoAutomations({ projectId, onDuplicate }: RepoAutomationsProps) {
+export function RepoAutomations({
+  projectId,
+  automations: own,
+  search = '',
+  rows,
+  onDuplicate,
+}: RepoAutomationsProps) {
   const { t } = useTranslation();
   const found = useRepoAutomations(projectId);
   const [checking, setChecking] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   if (!found) return null;
   const { automations, checkedAt, error } = found;
+  const listed = automations.filter((automation) => matchesSearch(automation, search.trim()));
   const open = automations.find((automation) => automation.id === openId);
 
   const checkNow = async () => {
@@ -216,10 +311,15 @@ export function RepoAutomations({ projectId, onDuplicate }: RepoAutomationsProps
       {automations.length === 0 && !error && checkedAt && (
         <p className="text-muted-foreground text-xs">{t('repoAutomations.empty')}</p>
       )}
-      {automations.map((automation) => (
+      {automations.length > 0 && listed.length === 0 && (
+        <p className="text-muted-foreground text-xs">{t('automationInbox.noAutomationMatch')}</p>
+      )}
+      {listed.map((automation) => (
         <RepoAutomationRow
           key={automation.id}
           automation={automation}
+          own={own.find((a) => a.id === automation.automationId)}
+          rows={rows}
           onOpen={() => setOpenId(automation.id)}
           onDuplicate={onDuplicate}
         />

@@ -3146,10 +3146,8 @@
     "validation": "Validation checklist"
   },
   "automationCheck": {
-    "title": "Check",
-    "description": "A command that looks for problems first. The agent starts only when it finds something new, and reads the findings in a read-only thread.",
-    "command": "Command",
-    "commandHint": "Each line it prints is a finding. It runs in a clean copy of the default branch, in the place chosen below, without the credentials in the runner's environment.",
+    "command": "Script or command",
+    "commandHint": "Write the script here (bash), or run a file of the repository that is already on the default branch. Each line it prints is a finding. It runs in a clean copy of the default branch, in the place chosen below, without the credentials in the runner's environment.",
     "exitCodes": "Exit codes that mean it worked",
     "exitCodesHint": "Many tools exit with 1 when they find something: \"0, 1\".",
     "timeout": "Time limit (minutes)",
@@ -3158,7 +3156,14 @@
     "more_one": "and {{count}} more",
     "more_other": "and {{count}} more",
     "trying": "Trying…",
-    "try": "Try the check"
+    "try": "Try the script",
+    "badge": "If something is new → {{agent}}",
+    "badgeAlways": "Always → {{agent}}",
+    "start": "The agent starts",
+    "always": "Always",
+    "onFindings": "Only if a script finds something new",
+    "alwaysHint": "The agent starts at every scheduled time.",
+    "onFindingsHint": "The script runs first, without AI. The agent starts only for what it had not found before, and reads it in a read-only thread."
   },
   "automationPlace": {
     "title": "Runs in",
@@ -3171,7 +3176,7 @@
   },
   "repoAutomations": {
     "title": "In the repository",
-    "badge": "In the repository",
+    "badge": "Defined by a file of the repository",
     "description": "Files in {{folder}} on the default branch. Each runs only while a member has it on, with that member's account and machine.",
     "checkNow": "Check now",
     "checking": "Checking…",
@@ -3198,8 +3203,8 @@
       "schedule": "Schedule",
       "prompt": "Prompt",
       "skill": "Skill",
-      "check": "Check",
-      "noCheck": "No check: the agent starts every time.",
+      "check": "Script or command",
+      "noCheck": "No script: the agent starts every time.",
       "before": "Approved before",
       "now": "Now",
       "hadNone": "It had no check.",
@@ -3235,7 +3240,8 @@
     "noLimit": "No limit",
     "opened": "Issues:",
     "dismissed_one": "{{count}} dismissed",
-    "dismissed_other": "{{count}} dismissed"
+    "dismissed_other": "{{count}} dismissed",
+    "badge": "Opens issues"
   },
   "automationInbox": {
     "title": "Automation Inbox",
@@ -3249,6 +3255,7 @@
     "noFindings": "No findings",
     "automation": "Automation",
     "searchAutomation": "Search automations...",
+    "noAutomationMatch": "No automations match",
     "status": {
       "pending": "Pending",
       "all": "All",
@@ -3692,5 +3699,15 @@
     "differs": "This thread's checkout has its own version of {{name}}. Read it before you run it.",
     "differsBuiltIn": "The checkout uses funny's built-in version, not your project's.",
     "runThreadVersion": "Run that version"
+  },
+  "automationSchedule": {
+    "everyMinutes_one": "Every minute",
+    "everyMinutes_other": "Every {{count}} minutes",
+    "everyHours_one": "Every hour",
+    "everyHours_other": "Every {{count}} hours",
+    "daily": "Daily at {{time}}",
+    "weekdays": "Weekdays at {{time}}",
+    "weekly": "{{day}} at {{time}}",
+    "monthly": "Day {{day}} of each month at {{time}}"
   }
 }

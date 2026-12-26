@@ -3109,10 +3109,8 @@
     "validation": "Lista de validação"
   },
   "automationCheck": {
-    "title": "Verificação",
-    "description": "Um comando que procura problemas primeiro. O agente só começa quando encontra algo novo, e lê os achados em um thread somente leitura.",
-    "command": "Comando",
-    "commandHint": "Cada linha impressa é um achado. Ele roda em uma cópia limpa do branch padrão, no lugar escolhido abaixo, sem as credenciais do ambiente do runner.",
+    "command": "Script ou comando",
+    "commandHint": "Escreva o script aqui (bash), ou execute um arquivo do repositório que já esteja no branch padrão. Cada linha impressa é um achado. Ele roda em uma cópia limpa do branch padrão, no lugar escolhido abaixo, sem as credenciais do ambiente do runner.",
     "exitCodes": "Códigos de saída que indicam que funcionou",
     "exitCodesHint": "Muitas ferramentas saem com 1 quando encontram algo: \"0, 1\".",
     "timeout": "Tempo limite (minutos)",
@@ -3121,7 +3119,14 @@
     "more_one": "e mais {{count}}",
     "more_other": "e mais {{count}}",
     "trying": "Testando…",
-    "try": "Testar a verificação"
+    "try": "Testar o script",
+    "badge": "Se houver algo novo → {{agent}}",
+    "badgeAlways": "Sempre → {{agent}}",
+    "start": "O agente começa",
+    "always": "Sempre",
+    "onFindings": "Só se um script encontrar algo novo",
+    "alwaysHint": "O agente começa em cada horário agendado.",
+    "onFindingsHint": "O script roda primeiro, sem IA. O agente só começa para o que não tinha encontrado antes, e o lê em um thread somente leitura."
   },
   "automationPlace": {
     "title": "Executa em",
@@ -3134,7 +3139,7 @@
   },
   "repoAutomations": {
     "title": "No repositório",
-    "badge": "No repositório",
+    "badge": "Definida por um arquivo do repositório",
     "description": "Arquivos de {{folder}} no branch padrão. Cada uma é executada apenas enquanto um membro a mantém ativada, com a conta e a máquina desse membro.",
     "checkNow": "Verificar agora",
     "checking": "Verificando…",
@@ -3161,8 +3166,8 @@
       "schedule": "Horário",
       "prompt": "Prompt",
       "skill": "Skill",
-      "check": "Verificação",
-      "noCheck": "Sem verificação: o agente inicia sempre.",
+      "check": "Script ou comando",
+      "noCheck": "Sem script: o agente começa sempre.",
       "before": "Aprovada antes",
       "now": "Agora",
       "hadNone": "Não tinha verificação.",
@@ -3198,7 +3203,8 @@
     "noLimit": "Sem limite",
     "opened": "Issues:",
     "dismissed_one": "{{count}} descartado",
-    "dismissed_other": "{{count}} descartados"
+    "dismissed_other": "{{count}} descartados",
+    "badge": "Abre issues"
   },
   "automationInbox": {
     "title": "Caixa de automações",
@@ -3212,6 +3218,7 @@
     "noFindings": "Sem achados",
     "automation": "Automação",
     "searchAutomation": "Buscar automações...",
+    "noAutomationMatch": "Nenhuma automação corresponde",
     "status": {
       "pending": "Pendente",
       "all": "Todas",
@@ -3655,5 +3662,15 @@
     "differs": "O checkout desta thread tem sua própria versão de {{name}}. Leia-a antes de executá-la.",
     "differsBuiltIn": "O checkout usa a versão integrada do funny, não a do seu projeto.",
     "runThreadVersion": "Executar essa versão"
+  },
+  "automationSchedule": {
+    "everyMinutes_one": "A cada minuto",
+    "everyMinutes_other": "A cada {{count}} minutos",
+    "everyHours_one": "A cada hora",
+    "everyHours_other": "A cada {{count}} horas",
+    "daily": "Todos os dias, {{time}}",
+    "weekdays": "De segunda a sexta, {{time}}",
+    "weekly": "Toda semana, {{day}}, {{time}}",
+    "monthly": "Dia {{day}} de cada mês, {{time}}"
   }
 }

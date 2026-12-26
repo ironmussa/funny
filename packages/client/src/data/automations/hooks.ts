@@ -53,6 +53,27 @@ export function useRepoAutomations(projectId: string): RepoAutomations | undefin
   return useDataQuery(repoAutomationsQuery(projectId)).data;
 }
 
+/**
+ * The caller's automations that the repository's list of `projectId` does not
+ * show, so a screen with both lists shows each one once. While that list is
+ * being read its automations are left out; if it cannot be read they stay.
+ * Without a project there is no such list, and all of them are kept.
+ */
+export function useAutomationsOutsideRepository(
+  automations: Automation[],
+  projectId: string | null,
+): Automation[] {
+  const { data, isFetching } = useDataQuery({
+    ...repoAutomationsQuery(projectId ?? ''),
+    enabled: projectId !== null,
+  });
+  return useMemo(() => {
+    if (projectId === null) return automations;
+    const listed = new Set(data?.automations.map((defined) => defined.automationId));
+    return automations.filter((a) => a.source !== 'repo' || !(isFetching || listed.has(a.id)));
+  }, [automations, projectId, data, isFetching]);
+}
+
 /** One automation's runs, newest first. */
 export function useAutomationRuns(automationId: string | null | undefined): AutomationRun[] {
   const data = getRunsData(useDataLayer());

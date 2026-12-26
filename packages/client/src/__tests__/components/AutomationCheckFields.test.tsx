@@ -152,7 +152,7 @@ test('the run history opens a thread only where there is one, and tells why ther
       onCloseRuns={noop}
     />,
   );
-  expect(screen.getByTestId('automation-check-badge-a1')).toBeInTheDocument();
+  expect(screen.getByTestId('automation-check-badge-a1')).toHaveTextContent('If something is new');
   expect(screen.getAllByText('View')).toHaveLength(1);
   expect(screen.getByTestId('automation-run-summary-r2')).toHaveTextContent('No new findings');
 });

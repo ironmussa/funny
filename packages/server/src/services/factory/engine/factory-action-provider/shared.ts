@@ -79,7 +79,10 @@ export const MERGE_HOLD_REASONS = {
   mergeRounds: FACTORY_RUN_REASON_TEXT['merge-rounds-spent'],
   /** A stacked run whose blocker has not landed, or whose pull request could not be retargeted. */
   stacked: FACTORY_RUN_REASON_TEXT.stacked,
-  /** The merge queue found it may not merge the commit its batch tested, or could not test it. */
+  /**
+   * The merge queue found it may not merge the commit its batch tested, or could not test it:
+   * the event and the gate record. The run stores the queue's own sentence (`heldFailureReason`).
+   */
   queue: FACTORY_RUN_REASON_TEXT['merge-queue'],
   /** GitHub refused the merge each time because a branch had just moved. */
   baseMoving: FACTORY_RUN_REASON_TEXT['base-moving'],

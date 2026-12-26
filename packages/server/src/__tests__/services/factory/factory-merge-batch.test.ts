@@ -5,23 +5,30 @@
  * it is required (read per batch), and branches that must be up to date
  * (read from the rules, or learned from a refused merge).
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
 import type { BranchRules } from '@funny/core/github-app';
 import type { Batch, MemberOutcome } from '@funny/pipelines';
+import { EMPTY_FACTORY_RUN_METRICS } from '@funny/shared/contracts/factory';
+import { decodeFactoryRunReason } from '@funny/shared/contracts/factory-run-vocabulary';
+import type { MergeOpts } from '@funny/workflows/compiler';
+import { ok, okAsync } from 'neverthrow';
 
+import * as telemetry from '../../../lib/telemetry.js';
 import { mergeAsBatch } from '../../../services/factory/engine/factory-merge-batch.js';
 import {
   createFactoryQueuePort,
   type FactoryQueuePort,
   type FactoryQueuePortDeps,
 } from '../../../services/factory/engine/factory-queue-port.js';
+import { testProvider } from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import type {
   MemberVerdict,
   QueueMember,
 } from '../../../services/factory/landing/factory-merge-queue.js';
 import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import type { FactoryRunView } from '../../../services/factory/runs/index.js';
+import type { WatchedFactory } from '../../../services/factory/settings/index.js';
 import { nothingHolds } from '../../helpers/factory-landing-fake.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 import { createTestDb } from '../../helpers/test-db.js';
@@ -100,6 +107,8 @@ const at = '2026-11-30T00:00:00.000Z';
 function readyRun(runId: string, over: Partial<FactoryRunView> = {}): FactoryRunView {
   const sha = `h${runId.slice(1)}`;
   return {
+    id: runId,
+    issueNumber: 7,
     factoryId: 'f1',
     // A batch member is in its merge step.
     state: 'merging',
@@ -107,6 +116,7 @@ function readyRun(runId: string, over: Partial<FactoryRunView> = {}): FactoryRun
     risk: { headSha: sha, level: 'low', reasons: [] },
     mergeApproval: null,
     regressionProof: { headSha: sha, verdict: 'pass', ranAt: at, allowsMerge: true },
+    metrics: EMPTY_FACTORY_RUN_METRICS,
     ...over,
   } as FactoryRunView;
 }
@@ -476,5 +486,142 @@ describe('a batch member and the merge gate', () => {
     expect(allowed.kinds).toEqual({ r1: 'merged', r2: 'merged', r3: 'merged' });
     const old = await leadWith({ r2: { regressionProof: skip } });
     expect(old.kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
+});
+
+/**
+ * What the leader's own run says when its batch holds it (#773): the `merge`
+ * step of r1, leading r2, over the real queue port and a fake host.
+ */
+describe('a leader its batch holds', () => {
+  const BLOCKED =
+    'The merge queue could not test the batch: a check could not run on the queue branch.';
+
+  /** Run r1's `merge` with r2 in its batch, whose runs differ from ready by `runs`. */
+  async function mergeLeading(options: {
+    runs?: Record<string, Partial<FactoryRunView>>;
+    /** Every check of the queue branch is blocked: nobody can say whether the batch is good. */
+    blockedCi?: boolean;
+  }) {
+    const testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    const host = createFakeHost();
+    host.heads.set(1, 'h1');
+    host.heads.set(2, 'h2');
+    const integrationFor: FactoryQueuePortDeps['integrationFor'] = (owner) => {
+      const landing = host.as(owner.userId);
+      if (!options.blockedCi) return landing;
+      return { ...landing, checks: () => okAsync({ kind: 'blocked' as const, checks: [] }) };
+    };
+    const repo = `o/leader-${crypto.randomUUID()}`;
+    const prUrl = (n: number) => `https://github.com/${repo}/pull/${n}`;
+    /** What each run was stored as when it was parked. */
+    const parked = new Map<string, string | null | undefined>();
+    const park = (runId: string, input: { state?: string; failureReason?: string | null }) => {
+      if (input.state === 'waiting_human') parked.set(runId, input.failureReason);
+    };
+    const signal = new AbortController().signal;
+    const queue = createFactoryQueuePort({
+      batches: createFactoryBatchesRepository(),
+      run: async (runId) =>
+        readyRun(runId, { prUrl: prUrl(Number(runId.slice(1))), ...options.runs?.[runId] }),
+      factory: async () => ({ id: 'f1', userId: 'alice', projectId: 'p1' }) as WatchedFactory,
+      record: async (runId, input) => park(runId, input),
+      integrationFor,
+      ...nothingHolds,
+      signal,
+      pollMs: 1,
+    });
+    const gateRecords: unknown[] = [];
+    const provider = testProvider({
+      scope: {
+        ...{ runId: 'r1', userId: 'alice', projectId: 'p1', repo, mode: 'local' },
+        ...{ issueNumber: 7, issueTitle: 'Fix it', branch: 'factory/issue-7-r1' },
+        issueUrl: `https://github.com/${repo}/issues/7`,
+      },
+      threadIds: ['t-impl'],
+      prUrl: prUrl(1),
+      launchStartedAt: null,
+      findLaunched: async () => null,
+      launch: async () => ok({ thread: { id: 't' }, threadId: 't', runnerId: 'r' }),
+      waitThread: async () => ({ status: 'completed' as const, output: 'done' }),
+      queue,
+      github: {
+        branchAhead: () => okAsync(true),
+        commentOnIssue: () => okAsync(undefined),
+        findPullRequest: () => okAsync(null),
+        pullRequests: {
+          prState: () => okAsync('open' as const),
+          changedFiles: () => okAsync({ files: [], truncated: false }),
+          publishReview: () => okAsync({ status: true }),
+          baseDistance: () => okAsync({ behindBy: 0, aheadBy: 1 }),
+          updateBranch: () => okAsync({ kind: 'updating' as const }),
+          commitParents: () => okAsync([]),
+          baseChanges: () => okAsync({ commits: [], files: [] }),
+          queue: null,
+          integrationFor,
+          pullHead: () => okAsync({ sha: 'h1', baseRef: 'main', autoMerge: false }),
+          publishProofCheck: () => okAsync(undefined),
+          ciState: () => okAsync({ kind: 'green' as const }),
+          merge: () =>
+            okAsync({ kind: 'merged' as const, method: 'squash' as const, branchDeleted: false }),
+        },
+      },
+      record: async (input) => park('r1', input),
+      gateDecided: async (decision) => {
+        if (decision.gate === 'merge') gateRecords.push(decision);
+      },
+      signal,
+    });
+    const metric = spyOn(telemetry, 'metric');
+    try {
+      const result = await provider.merge({
+        requireReview: false,
+        requireRegressionProof: false,
+        execution: { batch: gateBatch(1).batch } as MergeOpts['execution'],
+      });
+      const holds = metric.mock.calls
+        .filter(([name]) => name === 'factory.integration_event')
+        .map(([, , options]) => String(options?.attributes?.event))
+        .filter((event) => event.startsWith('merge_held'));
+      return { result, parked, gateRecords, holds };
+    } finally {
+      metric.mockRestore();
+    }
+  }
+
+  test('without a hold reason, its run says why, as a member of the same batch does', async () => {
+    const { result, parked, gateRecords, holds } = await mergeLeading({ blockedCi: true });
+    expect(result.ok).toBe(false);
+    expect(parked.get('r2')).toBe(BLOCKED);
+    expect(parked.get('r1')).toBe(BLOCKED);
+    // The board shows the stored sentence as written.
+    expect(decodeFactoryRunReason(parked.get('r1') ?? null)).toEqual({
+      kind: 'message',
+      text: BLOCKED,
+    });
+    // The sentence is for the member: what is counted and compared stays the fixed kind.
+    expect(holds).toEqual(['merge_held_merge_queue']);
+    expect(gateRecords).toEqual([
+      { gate: 'merge', headSha: 'h1', outcome: 'hold', reason: 'merge queue' },
+    ]);
+  });
+
+  test('with a hold reason, its run, the event and the gate record all keep it', async () => {
+    const { parked, gateRecords, holds } = await mergeLeading({
+      runs: { r1: { risk: { headSha: 'h1', level: 'high', reasons: ['a migration'] } } },
+    });
+    expect(parked.get('r1')).toBe('high risk');
+    expect(holds).toEqual(['merge_held_high_risk']);
+    expect(gateRecords).toEqual([
+      { gate: 'merge', headSha: 'h1', outcome: 'hold', reason: 'high risk' },
+    ]);
   });
 });

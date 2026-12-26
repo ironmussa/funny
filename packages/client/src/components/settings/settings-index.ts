@@ -566,6 +566,14 @@ const ENTRIES = [
     title: 'mcp.installedServers',
   },
   {
+    id: 'mcp-server.other-sign-ins',
+    scope: 'project',
+    page: 'mcp-server',
+    kind: 'section',
+    title: 'mcp.otherSignIns',
+    description: 'mcp.otherSignInsDescription',
+  },
+  {
     id: 'mcp-server.recommended',
     scope: 'project',
     page: 'mcp-server',

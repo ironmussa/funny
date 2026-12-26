@@ -184,6 +184,30 @@ Openspec `agent-secret-requests` (change `agent-secret-access`). Two additions t
 - **Listing what the thread has.** `funny_list_secrets` (same file) answers, by name only, the project secrets the thread receives (read with `loadProjectSecrets`, values dropped) and the thread's live secret files with their path and expiry (`listSecretFiles`). The `funny` server instructions send the agent there before `funny_request_secret`, and that tool's description steers a credential that will be used again (a cloud or deploy token) to `secret` delivery: a `file` lives 24 hours in its own thread's directory, and threads it starts cannot read it.
 - **Limits.** 10 pending requests per thread, 20 an hour per user, 30 minutes to answer. Asking again for a name that is still pending (same delivery) returns that request with a fresh expiry instead of a new one, and counts toward no limit; asking for it with the other delivery cancels the pending one (no follow-up), so one card per name is open. Read-only threads have no `funny` MCP server, so no tool. Scratch threads may use only `file` delivery.
 
+## MCP servers the owner signed in to
+
+openspec `mcp-sign-in-for-every-agent`. A member signs in to a project's remote MCP server once (**Settings > project > MCP servers**), and every agent of theirs in that project can use it, on any of their runners, whatever the provider.
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant R as Relay (runner, loopback)
+  participant S as funny server
+  participant M as MCP server
+  A->>R: /mcp-remote/<connectionId> + the thread's token
+  R->>S: data:get_mcp_token
+  S-->>R: token, or a lease to renew it
+  R->>M: the request + Authorization
+  M-->>A: the answer, streamed through the relay
+```
+
+- **Stored on the server** (`server/services/mcp-connections/`, table `mcp_connections`: one row per member, project and server name, credentials encrypted with the keyring). `service.ts` decides who may use a sign-in: the runner of the thread's owner, for the thread's project, while the owner holds `steer`; never a sandbox runner, never for a read-only thread. The settings read it through the `mcpConnections` tRPC group, which returns no token.
+- **The relay** (`runtime/services/mcp-relay/`) is a route on the loopback listener of `agent-mcp-http.ts`. The agent has only the relay's address and its thread's token; the relay adds the access token, sends the request only to the address the member signed in to, follows no redirect, and passes only the MCP headers. It never answers `401`, which would make an agent start a sign-in of its own. It keeps no token, so a sign-out counts at the next request.
+- **Renewal.** The server chooses which runner renews (a lease, since a refresh token often works once) and that runner calls the token endpoint: the central server sends no request to an address a user chose. A token is renewed with less than five minutes left, or after the MCP server refused it. When the renewal is refused the sign-in ends, and the settings ask for a new one.
+- **At a start** (`agent-startup/signed-in-servers.ts`, `load-mcp-servers.ts`) each active sign-in is added under the server's own name, so saved rules for `mcp__<name>__*` keep working. A server the member turned off stays off. When the configuration gives the name another address, the sign-in is not used: a branch can change `.mcp.json`. When the server cannot answer, the agent starts without them.
+- **The sign-in flow** is `runtime/services/mcp-oauth.ts`. It writes no header, and takes the `Authorization` header an older sign-in left off the Claude configuration.
+- A steer sharee's message and a prompt injection reach these servers through the owner's agent; the share dialog says so.
+
 ## Form artifacts and the `funny-artifact` command
 
 An **artifact** is something a member makes in funny and hands to someone else (openspec `form-artifacts`). The first type is `form`: a questionnaire in the `to-questionnaire` Markdown layout, parsed without a model (`@funny/shared/contracts/questionnaire-markdown`), that a person without an account answers one question per screen at `/f/<token>`.

@@ -26,7 +26,7 @@ import type {
   ThreadWithMessages,
 } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
-import type { Result, ResultAsync } from 'neverthrow';
+import type { Result } from 'neverthrow';
 
 import type { pipelineRuns, pipelines, threads } from '../db/schema.js';
 
@@ -443,35 +443,6 @@ export interface IMessageQueueService {
   listQueue(threadId: string): Promise<any[]>;
   queueCount(threadId: string): Promise<number>;
   clearQueue(threadId: string): Promise<void>;
-}
-
-// ── MCP OAuth service ───────────────────────────────────────────
-
-export interface IMcpOauthService {
-  startOAuthFlow(
-    serverName: string,
-    serverUrl: string,
-    projectPath: string,
-    callbackBaseUrl: string,
-  ): ResultAsync<{ authUrl: string; state: string }, DomainError>;
-  handleOAuthCallback(
-    code: string,
-    state: string,
-  ): Promise<{ serverName: string; success: boolean; error?: string }>;
-  /** Upsert an OAuth token in the database (delete existing + insert). */
-  upsertToken(data: {
-    serverName: string;
-    projectPath: string;
-    serverUrl: string;
-    accessToken: string;
-    refreshToken?: string | null;
-    tokenType: string;
-    expiresAt?: string | null;
-    scope?: string | null;
-    tokenEndpoint: string;
-    clientId: string;
-    clientSecret?: string | null;
-  }): Promise<void>;
 }
 
 // ── Stage history ───────────────────────────────────────────────

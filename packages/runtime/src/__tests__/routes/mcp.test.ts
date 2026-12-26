@@ -184,7 +184,7 @@ describe('MCP routes', () => {
       'https://mcp.linear.test/mcp',
       '/repo',
       'https://app.example.test',
-      { claudeConfigDir: '/tmp/claude-work', state: BOUND_STATE },
+      { projectId: 'project-1', claudeConfigDir: '/tmp/claude-work', state: BOUND_STATE },
     );
   });
 
@@ -196,7 +196,12 @@ describe('MCP routes', () => {
     const res = await app.request('/mcp/oauth/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ serverName: 'linear', projectPath: '/repo', provider: 'claude' }),
+      body: JSON.stringify({
+        serverName: 'linear',
+        projectPath: '/repo',
+        projectId: 'project-1',
+        provider: 'claude',
+      }),
     });
     expect(res.status).toBe(400);
     expect(mockStartOAuthFlow).not.toHaveBeenCalled();

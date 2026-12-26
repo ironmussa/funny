@@ -17,6 +17,9 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/agent-startup/load-mcp-servers.js', () => ({
   loadProjectMcpServers: (...args: unknown[]) => mocks.loadProjectMcpServers(...args),
 }));
+mock.module('../../services/agent-startup/signed-in-servers.js', () => ({
+  loadSignedInServers: async () => undefined,
+}));
 mock.module('../../services/remote-thread-data-client.js', () => ({}));
 // The grant answers the flags it was given, so a test reads which tool groups are listed.
 mock.module('../../services/agent-mcp-http.js', () => ({

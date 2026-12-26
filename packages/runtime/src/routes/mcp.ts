@@ -52,6 +52,11 @@ const mcpOAuthStartSchema = z.object({
   provider: agentProviderSchema.default('claude'),
 });
 
+/** A sign-in is stored for its project (openspec mcp-sign-in-for-every-agent). */
+const mcpSignInSchema = mcpOAuthStartSchema.extend({
+  projectId: z.string().min(1, 'projectId is required'),
+});
+
 const mcpOAuthTokenSchema = mcpOAuthStartSchema.extend({
   token: z.string().min(1, 'token is required'),
 });
@@ -188,7 +193,7 @@ function publicCallbackBaseUrl(c: Context<HonoEnv>, serverName: string): string 
 
 // Start OAuth flow for an MCP server
 app.post('/oauth/start', async (c) => {
-  const parsed = await parseJsonBody(c, mcpOAuthStartSchema);
+  const parsed = await parseJsonBody(c, mcpSignInSchema);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { serverName, projectPath, projectId, provider } = parsed.value;
 
@@ -227,6 +232,7 @@ app.post('/oauth/start', async (c) => {
 
   const oauthResult = await startOAuthFlow(serverName, server.url, projectPath, callbackBaseUrl, {
     ...profileOptions,
+    projectId,
     state: boundState,
   });
   if (oauthResult.isErr()) return resultToResponse(c, oauthResult);

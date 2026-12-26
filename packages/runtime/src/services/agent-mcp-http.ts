@@ -172,15 +172,16 @@ export function takeAgentMcpResult(threadId: string, toolName: string): string |
 
 /**
  * A plain HTTP route on the same loopback listener, for an agent command that
- * is not an MCP tool (`funny-artifact`). The route authenticates its own
- * requests: the MCP token does not open it.
+ * is not an MCP tool (`funny-artifact`) or for an MCP server on another machine
+ * (`mcp-relay/`). The route authenticates its own requests: the listener does not.
  */
 export type AgentHttpRoute = (req: Request, url: URL) => Promise<Response>;
 const routes = new Map<string, AgentHttpRoute>();
 
 let listener: ReturnType<typeof Bun.serve> | null = null;
 
-function contextFor(req: Request): AgentToolContext | null {
+/** The thread a request's token was granted to; null without a valid one. */
+export function agentContextFor(req: Request): AgentToolContext | null {
   const header = req.headers.get('authorization') ?? '';
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   return match ? (grants.get(match[1]) ?? null) : null;
@@ -194,7 +195,7 @@ async function handle(req: Request): Promise<Response> {
   const name = /^\/mcp\/([\w-]+)$/.exec(url.pathname)?.[1];
   const spec = name ? servers.get(name) : undefined;
   if (!spec) return new Response('Not found', { status: 404 });
-  const ctx = contextFor(req);
+  const ctx = agentContextFor(req);
   if (!ctx) {
     metric('agent_mcp_http.unauthorized', 1, {
       unit: '1',
@@ -264,7 +265,7 @@ function tokenFor(ctx: AgentToolContext): string {
 }
 
 /** An HTTP MCP server entry in the internal (Claude-shaped) format. */
-interface HttpMcpServerEntry {
+export interface HttpMcpServerEntry {
   type: 'http';
   url: string;
   headers: Record<string, string>;
@@ -286,6 +287,18 @@ export function grantAgentMcpHttp(
     url: `http://127.0.0.1:${port}/mcp/${spec.name}`,
     headers: { Authorization: `Bearer ${tokenFor(ctx)}` },
     alwaysLoad: spec.alwaysLoad ? (true as const) : undefined,
+  };
+}
+
+/**
+ * The entry of an MCP server a mounted route serves at `path`, opened by the
+ * thread's token (the route asks {@link agentContextFor}).
+ */
+export function grantAgentHttpRoute(path: string, ctx: AgentToolContext): HttpMcpServerEntry {
+  return {
+    type: 'http',
+    url: `http://127.0.0.1:${ensureListener().port}${path}`,
+    headers: { Authorization: `Bearer ${tokenFor(ctx)}` },
   };
 }
 

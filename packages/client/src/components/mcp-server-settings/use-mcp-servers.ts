@@ -3,6 +3,8 @@ import type { TFunction } from 'i18next';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useMcpConnections } from '@/data/mcp-connections/hooks';
+import { refreshMcpConnections } from '@/data/mcp-connections/queries';
 import { useProjects } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
 import type { McpOAuthStart } from '@/lib/api/mcp';
@@ -419,13 +421,17 @@ export function useMcpServerSettings() {
     setServers,
   });
 
+  const connections = useMcpConnections(projectId);
   const recommendedLoadedRef = useRef(false);
   const oauth = useMcpOAuth({
     t,
     projectPath,
     projectId,
     selectedProvider,
-    loadServers,
+    loadServers: () => {
+      if (projectId) refreshMcpConnections(projectId);
+      return loadServers();
+    },
     setError,
     setAuthenticatingName,
   });
@@ -450,6 +456,8 @@ export function useMcpServerSettings() {
 
   return {
     projectPath,
+    projectId,
+    connections,
     servers,
     recommended,
     loading,

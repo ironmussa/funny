@@ -410,8 +410,8 @@ function SteerSecretsWarning({ level }: { level: ShareLevel }) {
   if (level !== 'steer' || !applies) return null;
   return (
     <p className="text-status-warning mt-1.5 text-xs" data-testid="share-steer-secrets-warning">
-      The agent of this thread starts with the project&apos;s secrets, your personal ones included.
-      An editor can reach them through the agent.
+      The agent of this thread starts with the project&apos;s secrets, your personal ones included,
+      and can use the MCP servers you signed in to. An editor can reach them through the agent.
     </p>
   );
 }

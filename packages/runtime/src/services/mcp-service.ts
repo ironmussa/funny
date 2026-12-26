@@ -132,6 +132,38 @@ function ensureProjectSettings(config: ClaudeConfig, projectPath: string): Claud
   return config.projects[key]!;
 }
 
+/**
+ * Take the `Authorization` header off a server the member signed in to: funny
+ * adds a fresh one to each request now, and an older sign-in wrote its token
+ * here. Only the member's own file is changed, only for that address, and the
+ * other headers stay.
+ */
+export async function removeStoredAuthorization(opts: {
+  name: string;
+  url: string;
+  projectPath: string;
+  claudeConfigDir?: string;
+}): Promise<boolean> {
+  const config = await readClaudeConfig(opts);
+  const settings = getProjectSettings(config, opts.projectPath);
+  let removed = false;
+  for (const servers of [config.mcpServers, settings.mcpServers]) {
+    const entry = servers?.[opts.name];
+    if (!entry?.headers || entry.url !== opts.url) continue;
+    const kept = Object.entries(entry.headers).filter(
+      ([header]) => header.toLowerCase() !== 'authorization',
+    );
+    if (kept.length === Object.keys(entry.headers).length) continue;
+    if (kept.length > 0) entry.headers = Object.fromEntries(kept);
+    else delete entry.headers;
+    removed = true;
+  }
+  if (!removed) return false;
+  await writeClaudeConfig(config, opts);
+  invalidateMcpListCache(opts.projectPath);
+  return true;
+}
+
 /** Read .mcp.json from the project root */
 async function readMcpJson(projectPath: string): Promise<
   Record<
@@ -789,7 +821,10 @@ export function addMcpServer(opts: {
     }
   }
 
-  // Variadic flags after positional args to avoid greedy consumption
+  log.info('Adding MCP server', { namespace: 'mcp-service', binary, args: [...cliArgs] });
+
+  // Variadic flags after positional args to avoid greedy consumption. Not
+  // logged: they carry credentials.
   if (opts.env) {
     for (const [key, value] of Object.entries(opts.env)) {
       cliArgs.push('--env', `${key}=${value}`);
@@ -801,8 +836,6 @@ export function addMcpServer(opts: {
       cliArgs.push('--header', `${key}: ${value}`);
     }
   }
-
-  log.info('Adding MCP server', { namespace: 'mcp-service', binary, args: cliArgs });
 
   return ResultAsync.fromPromise(
     execute(binary, cliArgs, {

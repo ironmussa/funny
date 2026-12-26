@@ -20,6 +20,7 @@ import { factoryRouter } from './routers/factory.js';
 import { githubAppRouter } from './routers/github-app.js';
 import { githubConnectionRouter } from './routers/github-connection.js';
 import { analyticsRouter, pushRouter } from './routers/insights.js';
+import { mcpConnectionsRouter } from './routers/mcp-connections.js';
 import { personalTokensRouter } from './routers/personal-tokens.js';
 import { pipelinesRouter } from './routers/pipelines.js';
 import { profileRouter } from './routers/profile.js';
@@ -59,6 +60,7 @@ export const appRouter = router({
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
+  mcpConnections: mcpConnectionsRouter,
   artifacts: artifactsRouter,
   codeTours: codeToursRouter,
   storageCleanup: storageCleanupRouter,
@@ -88,6 +90,7 @@ export type {
   GithubAppPort,
   GithubConnectionPort,
   JobsPort,
+  McpConnectionsPort,
   PersonalTokensPort,
   SandboxesPort,
   UiStatePort,

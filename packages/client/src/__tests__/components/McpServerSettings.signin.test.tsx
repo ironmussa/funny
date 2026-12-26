@@ -1,29 +1,41 @@
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 const startMcpOAuth = (() => vi.fn())();
+const signOut = vi.fn();
+const NOTES = { name: 'notes', type: 'http', url: 'https://mcp.test/', status: 'needs_auth' };
+let servers: Array<Record<string, unknown>> = [NOTES];
+let connections: McpConnectionSummary[] = [];
 
 mock.module('@/lib/api', () => ({
   api: {
-    listMcpServers: () =>
-      okAsync({
-        servers: [{ name: 'notes', type: 'http', url: 'https://mcp.test/', status: 'needs_auth' }],
-      }),
+    listMcpServers: () => okAsync({ servers }),
     getRecommendedMcpServers: () => okAsync({ servers: [] }),
     startMcpOAuth,
   },
 }));
 
+mock.module('@/lib/api/mcp-connections', () => ({
+  mcpConnectionsApi: { list: () => okAsync(connections), signOut },
+}));
+
 import { McpServerSettings } from '@/components/McpServerSettings';
+import { createDataLayer } from '@/data/data-layer';
 import { buildProject, withProjects } from '@/data/projects/testing';
+import { replaceDataLayer } from '@/data/runtime';
+import type { McpConnectionSummary } from '@/lib/api/mcp-connections';
 import { useProjectStore } from '@/stores/project-store';
 
 const open = vi.spyOn(window, 'open');
 
 describe('signing in to an MCP server', () => {
   beforeEach(() => {
+    replaceDataLayer(createDataLayer({ userId: 'user-1', orgId: null }));
+    servers = [NOTES];
+    connections = [];
+    signOut.mockReset();
     open.mockReset();
     open.mockReturnValue(null);
     useProjectStore.setState(
@@ -77,5 +89,65 @@ describe('signing in to an MCP server', () => {
     await authenticate();
     expect(await screen.findByText(/Authentication failed/)).toBeInTheDocument();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  const signedIn = (changes: Partial<McpConnectionSummary> = {}): McpConnectionSummary => ({
+    id: 'mc1',
+    serverName: 'notes',
+    serverUrl: 'https://mcp.test',
+    state: 'active',
+    ...changes,
+  });
+
+  test('a signed-in server says so and asks for nothing, whatever its CLI found', async () => {
+    connections = [signedIn()];
+    servers = [{ ...NOTES, status: 'error' }];
+    render(<McpServerSettings />);
+    expect(await screen.findByTestId('mcp-sign-in-notes')).toHaveTextContent('Signed in');
+    expect(screen.queryByTestId('mcp-oauth-notes')).toBeNull();
+    expect(screen.queryByTestId('mcp-status-error-notes')).toBeNull();
+    expect(screen.queryByTestId('mcp-other-sign-ins')).toBeNull();
+  });
+
+  test('a sign-in that cannot be renewed says until when', async () => {
+    connections = [signedIn({ endsAt: '2027-03-04T12:00:00.000Z' })];
+    render(<McpServerSettings />);
+    expect(await screen.findByTestId('mcp-sign-in-notes')).toHaveTextContent(/until .*2027/);
+  });
+
+  test('one that ended is asked for again, also when the CLI reports the server as fine', async () => {
+    connections = [signedIn({ state: 'ended' })];
+    servers = [{ ...NOTES, status: 'ok' }];
+    render(<McpServerSettings />);
+    expect(await screen.findByTestId('mcp-oauth-notes')).toHaveTextContent('Sign in again');
+  });
+
+  test('an expired token in the configuration shows as failed, and can be replaced', async () => {
+    servers = [{ ...NOTES, status: 'error' }];
+    render(<McpServerSettings />);
+    expect(await screen.findByTestId('mcp-oauth-notes')).toHaveTextContent('Sign in');
+  });
+
+  test('a changed address needs its own sign-in; the old one is listed apart', async () => {
+    connections = [signedIn({ serverUrl: 'https://old.test/' })];
+    render(<McpServerSettings />);
+    expect(await screen.findByTestId('mcp-oauth-notes')).toBeInTheDocument();
+    expect(await screen.findByTestId('mcp-other-sign-ins')).toHaveTextContent('https://old.test/');
+  });
+
+  test('signing out removes it, and a failure is shown', async () => {
+    connections = [signedIn()];
+    signOut.mockReturnValueOnce(errAsync({ type: 'INTERNAL', message: 'Could not sign out' }));
+    render(<McpServerSettings />);
+    fireEvent.click(await screen.findByTestId('mcp-sign-out-notes'));
+    expect(await screen.findByText('Could not sign out')).toBeInTheDocument();
+
+    signOut.mockImplementation(() => {
+      connections = [];
+      return okAsync({ ok: true });
+    });
+    fireEvent.click(screen.getByTestId('mcp-sign-out-notes'));
+    expect(await screen.findByTestId('mcp-oauth-notes')).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledWith('p1', 'mc1');
   });
 });

@@ -14,7 +14,6 @@ import type {
   IAgentExecutionProfileService,
   IAnalyticsService,
   IJobRepository,
-  IMcpOauthService,
   IMessageQueueService,
   IPipelineRepository,
   IProfileService,
@@ -223,10 +222,6 @@ function messageQueueFake(): IMessageQueueService {
   };
 }
 
-function mcpOauthFake(): IMcpOauthService {
-  return { startOAuthFlow: vi.fn(), handleOAuthCallback: vi.fn(), upsertToken: vi.fn() };
-}
-
 function stageHistoryFake(): IStageHistoryRepository {
   return { recordStageChange: vi.fn(async () => {}) };
 }
@@ -279,7 +274,6 @@ export function createServiceProviderFake(
     startupCommands: { ...startupCommandsFake(), ...overrides.startupCommands },
     threadEvents: { ...threadEventsFake(), ...overrides.threadEvents },
     messageQueue: { ...messageQueueFake(), ...overrides.messageQueue },
-    mcpOauth: { ...mcpOauthFake(), ...overrides.mcpOauth },
     stageHistory: { ...stageHistoryFake(), ...overrides.stageHistory },
     watchers: { ...watchersFake(), ...overrides.watchers },
     jobs: { ...jobsFake(), ...overrides.jobs },

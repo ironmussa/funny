@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router-dom';
 
 import '@/i18n/config';
+import { seedMcpConnections } from '@/data/mcp-connections/testing';
 import { withProjects } from '@/data/projects/testing';
 import { useProjectStore } from '@/stores/project-store';
 
@@ -61,6 +62,29 @@ export const NoProject: Story = {
   render: () => {
     seedStores({ selectedProjectId: null });
     useProjectStore.setState(withProjects({ projects: [], selectedProjectId: null }));
+    return (
+      <Wrapper>
+        <McpServerSettings />
+      </Wrapper>
+    );
+  },
+};
+
+/** Sign-ins that no server of the chosen agent stands for: one renews, one lasts a while, one ended. */
+export const SignedInServers: Story = {
+  render: () => {
+    seedStores({ selectedProjectId: 'proj-1' });
+    const signIn = (serverName: string) => ({
+      id: serverName,
+      serverName,
+      serverUrl: `https://mcp.${serverName}.example.com/mcp`,
+      state: 'active' as const,
+    });
+    seedMcpConnections('proj-1', [
+      signIn('linear'),
+      { ...signIn('notion'), endsAt: '2026-12-26T18:00:00.000Z' },
+      { ...signIn('sentry'), state: 'ended' },
+    ]);
     return (
       <Wrapper>
         <McpServerSettings />

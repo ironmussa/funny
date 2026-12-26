@@ -250,6 +250,43 @@ message SetThreadStage { string thread_id = 1; string target = 2; string stage =
 // thread's project. The server takes the owner and the project from the
 // thread's row and answers an allowlist: credentials only as configured or not.
 message GetSettings { string thread_id = 1; }
+// mcp-sign-in-for-every-agent: the thread owner's active sign-ins to the MCP
+// servers of the thread's project. The answer names them and carries no token.
+message ListMcpConnections { string thread_id = 1; }
+// The access token of one of them, or the right to renew it. `refused_token_hash`
+// is the SHA-256 (hex) of a token the MCP server answered 401 to; `renewed` says
+// that token came from a renewal just before, so asking for another is useless.
+message GetMcpToken {
+  string thread_id = 1;
+  string connection_id = 2;
+  optional string refused_token_hash = 3;
+  bool renewed = 4;
+}
+// The result of a renewal its `lease_id` was given for: `outcome` is `renewed`
+// (with the new tokens), `refused` or `unreachable`.
+message SettleMcpRenewal {
+  string thread_id = 1;
+  string connection_id = 2;
+  string lease_id = 3;
+  string outcome = 4;
+  optional string access_token = 5;
+  optional string refresh_token = 6;
+  optional string expires_at = 7;
+}
+// A sign-in the runner's user completed, for the user of the authenticated runner.
+message SaveMcpConnection {
+  string project_id = 1;
+  string server_name = 2;
+  string server_url = 3;
+  string resource = 4;
+  string token_endpoint = 5;
+  string client_id = 6;
+  optional string client_secret = 7;
+  optional string scope = 8;
+  string access_token = 9;
+  optional string refresh_token = 10;
+  optional string expires_at = 11;
+}
 // agent-secret-access: an agent asks its thread's owner for a secret through a
 // private card in the thread. The value never travels in this request; the
 // owner answers in the browser. `delivery` is `secret` or `file`.
@@ -409,6 +446,10 @@ message OperationsRequest {
     GetCodeTour get_code_tour = 122;
     SetGeneratedTitle set_generated_title = 123;
     GetSettings get_settings = 124;
+    ListMcpConnections list_mcp_connections = 125;
+    GetMcpToken get_mcp_token = 126;
+    SettleMcpRenewal settle_mcp_renewal = 127;
+    SaveMcpConnection save_mcp_connection = 128;
   }
   reserved 118, 119, 120;
 }

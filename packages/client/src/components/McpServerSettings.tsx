@@ -8,6 +8,7 @@ import {
   InstalledServerCard,
   RecommendedServerCard,
 } from '@/components/mcp-server-settings/McpServerCards';
+import { OtherSignIns, signInTo } from '@/components/mcp-server-settings/McpSignIns';
 import { useMcpServerSettings } from '@/components/mcp-server-settings/use-mcp-servers';
 import { SettingsSection } from '@/components/settings/SettingRow';
 import {
@@ -74,6 +75,8 @@ export function McpServerSettings() {
   const { t } = useTranslation();
   const {
     projectPath,
+    projectId,
+    connections,
     servers,
     recommended,
     loading,
@@ -103,7 +106,7 @@ export function McpServerSettings() {
   const signIn = oauth.pendingSignIn?.confirm;
   const installedNames = new Set(servers.map((s) => s.name));
 
-  if (!projectPath) {
+  if (!projectPath || !projectId) {
     return (
       <div className="text-muted-foreground flex items-center gap-2 text-sm">
         <AlertCircle className="icon-base" />
@@ -185,6 +188,9 @@ export function McpServerSettings() {
               <InstalledServerCard
                 key={server.name}
                 server={server}
+                projectId={projectId}
+                connection={signInTo(server, connections)}
+                onError={setError}
                 onRemove={() => handleRemove(server.name)}
                 removing={removingName === server.name}
                 onToggle={(disabled) => handleToggle(server.name, disabled)}
@@ -198,6 +204,17 @@ export function McpServerSettings() {
           </div>
         )}
       </div>
+
+      {!loading && (
+        <OtherSignIns
+          projectId={projectId}
+          connections={connections.filter(
+            (connection) => !servers.some((server) => signInTo(server, [connection])),
+          )}
+          agent={selectedProvider}
+          onError={setError}
+        />
+      )}
 
       {/* Recommended servers */}
       {recommended.length > 0 && (

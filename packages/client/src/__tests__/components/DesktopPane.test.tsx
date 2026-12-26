@@ -20,7 +20,7 @@ const setPaused = vi.fn();
 const setSource = vi.fn();
 const pickWindow = vi.fn();
 type Source = 'screen' | 'window';
-type Sandbox = 'loading' | 'available' | 'none' | 'unreachable' | null;
+type Sandbox = 'loading' | 'available' | 'captures' | 'none' | 'unreachable' | null;
 function control(allowed: boolean, paused: boolean, source: Source = 'screen') {
   return { allowed, paused, setPaused, source, setSource, pickWindow, sandbox: null as Sandbox };
 }
@@ -368,6 +368,19 @@ describe('DesktopPane', () => {
       stream = { ...control(false, true), sandbox };
       await renderPane();
       expect(screen.getByTestId(`desktop-pane-sandbox-${sandbox}`)).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-pane-live-toggle')).toBeNull();
+    });
+
+    test('without live video it says so, and shows the last capture', async () => {
+      stream = { ...control(false, true), sandbox: 'captures' };
+      const empty = await renderPane();
+      expect(screen.getByTestId('desktop-pane-empty').textContent).toContain('Live video is not');
+      empty.unmount();
+      useDesktopPanelStore
+        .getState()
+        .applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 1 });
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-captures')).toBeInTheDocument();
       expect(screen.queryByTestId('desktop-pane-live-toggle')).toBeNull();
     });
 

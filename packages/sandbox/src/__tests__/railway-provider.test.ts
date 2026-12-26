@@ -7,7 +7,7 @@ import {
   railwaySandboxName,
   railwayTemplateName,
 } from '../providers/railway/railway-provider.js';
-import { runnerStartCommand } from '../runner-install-script.js';
+import { linuxStartCommand } from '../runner-install-script.js';
 import { expectOk, runSandboxProviderContract } from '../testing/provider-contract.js';
 import { createRailwayApiFake, ENVIRONMENT_ID, VALID_TOKEN } from './railway-api-fake.js';
 
@@ -188,7 +188,7 @@ describe('railway commands', () => {
     expect(write.body.command).toBe(`umask 077 && cat > '/root/it'\\''s.env'`);
 
     // The start command reads $HOME first; the fake prints `ok`, which is refused.
-    const start = await runnerStartCommand(provider, handle, 'RUNNER_PROVISION_TOKEN=secret');
+    const start = await linuxStartCommand(provider, handle, 'RUNNER_PROVISION_TOKEN=secret');
     expect(start.isErr()).toBe(true);
     expect(sandbox.sessions.map((s) => s.body.command).join('\n')).not.toContain('secret');
   });

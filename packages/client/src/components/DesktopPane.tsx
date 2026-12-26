@@ -122,6 +122,14 @@ function DesktopView({ sandboxThreadId }: { sandboxThreadId: string | null }) {
           </p>
         ) : null}
         <DesktopScreen control={live} frame={frame} />
+        {live.sandbox === 'captures' ? (
+          <p className="text-muted-foreground pt-2 text-xs" data-testid="desktop-pane-captures">
+            {t(
+              'desktopPanel.capturesOnly',
+              'The screen after the agent’s last action. Live video is not available on Windows.',
+            )}
+          </p>
+        ) : null}
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ol className="flex flex-col gap-1 p-2" data-testid="desktop-pane-actions">
@@ -157,10 +165,17 @@ function EmptyDesktop({
       icon={Monitor}
       fill
       title={t('desktopPanel.emptyTitle', 'No desktop activity')}
-      description={t(
-        'desktopPanel.emptyDescription',
-        'When this thread’s agent operates your desktop apps, you see each action and the screen here.',
-      )}
+      description={
+        sandbox === 'captures'
+          ? t(
+              'desktopPanel.emptyDescriptionCaptures',
+              'When this thread’s agent uses the sandbox’s desktop, you see each action and the screen after it here. Live video is not available on Windows.',
+            )
+          : t(
+              'desktopPanel.emptyDescription',
+              'When this thread’s agent operates your desktop apps, you see each action and the screen here.',
+            )
+      }
       testId="desktop-pane-empty"
     />
   );

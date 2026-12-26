@@ -95,6 +95,32 @@ describe('sandbox variant of a project', () => {
     expect(expectOk(await settings.get('alice', 'p1'))).toBeNull();
   });
 
+  test('windows and the factory in the sandbox refuse each other, storing nothing', async () => {
+    const connections = createInfraConnectionService(
+      expectOk(
+        createSandboxProviderRegistry([
+          fakeSandboxProviderEntry({ variants: [{ id: 'base' }, { id: 'windows' }] }),
+        ]),
+      ),
+    );
+    const settings = createProjectSandboxSettingsService(connections);
+    const connectionId = await connect(connections);
+    const save = (input: { variant?: 'base' | 'windows'; factorySandbox?: boolean }) =>
+      settings.save('alice', 'p1', { mode: 'sandbox', connectionId, ...input });
+
+    expectOk(await save({ variant: 'windows' }));
+    const factory = await save({ factorySandbox: true });
+    expect(factory.isErr() && factory.error).toMatchObject({
+      kind: 'invalid-variant',
+      message: expect.stringContaining('Windows sandbox'),
+    });
+    expect(expectOk(await settings.get('alice', 'p1'))?.factorySandbox).toBe(false);
+
+    expectOk(await save({ variant: 'base', factorySandbox: true }));
+    expect((await save({ variant: 'windows' })).isErr()).toBe(true);
+    expect(expectOk(await settings.get('alice', 'p1'))?.variant).toBe('base');
+  });
+
   test('another connection, or none, starts again at base', async () => {
     const { connections, settings } = withAndroid();
     const first = await connect(connections);

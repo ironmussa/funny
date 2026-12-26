@@ -30,6 +30,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { listPermissionRules } from './permission-rules-client.js';
+import { readOnlySandboxProblem } from './sandbox-runner.js';
 import { getServices } from './service-registry.js';
 import { isReadOnlyThread, stageNetworkOf, toolPolicyOf } from './thread-context.js';
 
@@ -185,17 +186,17 @@ export function unenforceableLimits(
   thread:
     | (Parameters<typeof isReadOnlyThread>[0] & Parameters<typeof stageNetworkOf>[0])
     | undefined,
+  env: NodeJS.ProcessEnv = process.env,
 ): string | null {
+  const readOnly = thread ? isReadOnlyThread(thread) : false;
+  const sandboxProblem = readOnly ? readOnlySandboxProblem(env) : null;
+  if (sandboxProblem) return sandboxProblem;
   const network = stageNetworkOf(thread);
   const support = network ? canEnforceNetworkPolicy(provider, network) : null;
   if (support && !support.ok) return `${support.reason}.`;
   return (
     retiredProviderProblem(provider) ??
     toolPolicyProviderProblem(tools.policy, provider) ??
-    deniedToolsProviderProblem(
-      provider,
-      tools.disallowedTools,
-      thread ? isReadOnlyThread(thread) : false,
-    )
+    deniedToolsProviderProblem(provider, tools.disallowedTools, readOnly)
   );
 }

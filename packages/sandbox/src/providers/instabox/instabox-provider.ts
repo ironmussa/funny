@@ -5,8 +5,9 @@
  * `X-API-Key: ibk_…`). Each sandbox is a Firecracker microVM ("machine") with
  * systemd, sudo, git and Bun on the default `agent-browser` template, so the
  * provider-neutral runner install script runs as is; the `android` variant is
- * InstaBox's `android` template, with the same tools, and `desktop` is the
- * default one plus funny's own display. Lifecycle calls are
+ * InstaBox's `android` template, with the same tools, `desktop` is the default
+ * one plus funny's own display, and `windows` is its Windows Server 2025, whose
+ * commands run in Git Bash. Lifecycle calls are
  * asynchronous operations: the adapter fires them and the lifecycle polls
  * `status`, like every other provider. Uses `fetch` directly (injectable for
  * tests) to keep the server free of a provider-specific dependency.
@@ -81,7 +82,13 @@ const instaboxCapabilities: SandboxCapabilities = {
     { id: 'xlarge', vcpu: 16, memoryGb: 32 },
   ],
   // Android takes 1 to 2 GB itself: InstaBox asks for the default size or larger.
-  variants: [{ id: 'base' }, { id: 'desktop' }, { id: 'android', minMemoryGb: 8 }],
+  // Windows is on the plans that include it; another one refuses the machine.
+  variants: [
+    { id: 'base' },
+    { id: 'desktop' },
+    { id: 'android', minMemoryGb: 8 },
+    { id: 'windows', minMemoryGb: 8 },
+  ],
   env: { maxVars: 128, maxBytes: 32 * 1024 },
   // `stop` is a clean systemd shutdown, so units get their stop hooks.
   preStopHook: 'native',
@@ -130,9 +137,14 @@ export function instaboxTemplateName(
   return `${TEMPLATE_PREFIX}${kind}${version}`.slice(0, 63);
 }
 
+const INSTABOX_TEMPLATES: ReadonlyMap<SandboxVariant, string> = new Map([
+  ['android', 'android'],
+  ['windows', 'windows'],
+]);
+
 /** InstaBox's own template of a variant; undefined: its default (`agent-browser`). */
 function instaboxTemplateId(variant: SandboxVariant | undefined): string | undefined {
-  return variant === 'android' ? 'android' : undefined;
+  return variant ? INSTABOX_TEMPLATES.get(variant) : undefined;
 }
 
 /** `ms` as whole seconds within InstaBox's deadline bounds. */

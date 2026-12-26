@@ -18,7 +18,8 @@ import type {
 import { pollUntil } from '../../poll.js';
 import { scriptCommand } from '../../runner-install-script.js';
 
-export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+/** `timeout: false` turns off Bun's own limit of 5 minutes on a request. */
+export type Fetch = (input: string, init?: RequestInit & { timeout?: false }) => Promise<Response>;
 
 export interface JsonApiOptions {
   /** Provider name for timeout and fallback messages, e.g. `Boat`. */
@@ -64,7 +65,9 @@ export function createJsonApi(options: JsonApiOptions): JsonApi {
         ...opts.headers,
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : opts.rawBody,
+      // The only limit: an install in one `exec` may take longer than Bun's own 5 minutes.
       signal: AbortSignal.timeout(timeoutMs),
+      timeout: false,
       // The credential header is for the provider's own address.
       redirect: 'error',
     });

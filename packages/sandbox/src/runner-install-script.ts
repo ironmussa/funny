@@ -1,5 +1,5 @@
 /**
- * Provider-neutral installer for the funny runner inside a sandbox
+ * Provider-neutral installer for the funny runner inside a Linux sandbox
  * (change thread-sandboxes). Used both to build a provider template and to
  * install on the fly when no template is ready yet.
  *
@@ -274,10 +274,14 @@ export function variantInstallScript(variant: SandboxVariant): string | undefine
   return sandboxVariantHas(variant, 'desktop') ? DESKTOP_INSTALL_SCRIPT : undefined;
 }
 
-/** Install `build` on the fly in a sandbox started from the provider's base image. */
-export function runnerInstallCommand(build: RunnerBuild): string {
-  return scriptCommand(RUNNER_INSTALL_SCRIPT, runnerInstallEnv(build));
+/** Install `build` on the fly with a system's `installScript`, in a sandbox started from the provider's image. */
+export function runnerInstallCommand(build: RunnerBuild, installScript: string): string {
+  return scriptCommand(installScript, runnerInstallEnv(build));
 }
+
+/** Make `parent` (a checked absolute path), the sandbox user's own. */
+export const linuxProjectParentCommand = (parent: string) =>
+  `sudo mkdir -p '${parent}' && sudo chown "$(id -un)" '${parent}'`;
 
 /**
  * The per-sandbox runner env file. Values are restricted to URL/token
@@ -340,7 +344,7 @@ export function startRunnerCommand(env: Record<string, string>): Result<string, 
  * provider may keep its commands (Boat does): it lands in the sandbox user's
  * home and the command only moves it into place. Otherwise the command carries it.
  */
-export function runnerStartCommand(
+export function linuxStartCommand(
   provider: SandboxProvider,
   handle: SandboxHandle,
   envFile: string,

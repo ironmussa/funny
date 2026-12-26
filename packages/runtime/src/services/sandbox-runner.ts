@@ -5,6 +5,7 @@
  */
 
 import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
+import { SANDBOX_VARIANT_ENV, sandboxVariantRunsReadOnly } from '@funny/shared/sandbox-variant';
 
 export function isSandboxRunner(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -26,4 +27,13 @@ export function profileForThisRunner(
   if (!isSandboxRunner(env) || !('CLAUDE_CONFIG_DIR' in resolved.env)) return resolved;
   const { CLAUDE_CONFIG_DIR: _machinePath, ...portable } = resolved.env;
   return { ...resolved, env: portable };
+}
+
+/** Why this sandbox cannot run a read-only thread's agent, or null when it can. */
+export function readOnlySandboxProblem(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  return sandboxVariantRunsReadOnly(env[SANDBOX_VARIANT_ENV])
+    ? null
+    : 'A read-only thread cannot run in a Windows sandbox: only Linux can hold its agent to reading.';
 }

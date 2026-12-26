@@ -47,7 +47,7 @@ export function useDesktopAvailability(): DesktopAvailabilityRead {
 }
 
 /** The desktop of a thread's sandbox: `none` for a machine without one, `unreachable` while it does not answer. */
-export type SandboxDesktop = 'loading' | 'available' | 'none' | 'unreachable';
+export type SandboxDesktop = 'loading' | 'available' | 'captures' | 'none' | 'unreachable';
 
 /** Whether this sandbox thread has a desktop to show; asks nothing without a thread. */
 export function useSandboxDesktop(threadId: string | null): SandboxDesktop {
@@ -57,7 +57,8 @@ export function useSandboxDesktop(threadId: string | null): SandboxDesktop {
   });
   if (isError) return 'unreachable';
   if (!data) return 'loading';
-  return data.available ? 'available' : 'none';
+  if (!data.available) return 'none';
+  return data.liveView === false ? 'captures' : 'available';
 }
 
 /** What `useSandboxConnections` returns. */

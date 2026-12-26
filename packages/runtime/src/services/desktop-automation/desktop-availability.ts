@@ -16,6 +16,7 @@ import { okAsync, type ResultAsync } from 'neverthrow';
 
 import { resolveDesktopBinary, runDesktop } from './desktop-cli.js';
 import { statusDataSchema } from './desktop-schemas.js';
+import { desktopStreamBackend } from './desktop-stream.js';
 
 /** `agent-desktop status` should answer in well under a second. */
 const STATUS_TIMEOUT_MS = 5_000;
@@ -44,7 +45,11 @@ export function checkDesktopAvailability(): ResultAsync<DesktopAvailability, nev
     fields: Pick<DesktopAvailability, 'available' | 'reason'>,
     version?: string,
   ): DesktopAvailability => {
-    const result: DesktopAvailability = { platform: process.platform, ...fields };
+    const result: DesktopAvailability = {
+      platform: process.platform,
+      liveView: desktopStreamBackend() !== null,
+      ...fields,
+    };
     const session = process.env.XDG_SESSION_TYPE;
     if (session) result.session = session;
     if (version) result.version = version;

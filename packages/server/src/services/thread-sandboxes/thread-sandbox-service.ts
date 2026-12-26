@@ -35,11 +35,11 @@ import {
   type TemplateRef,
   pollUntil,
   type RunnerBuild,
+  type RunnerCommands,
+  runnerCommandsFor,
   runnerInstallCommand,
   scriptCommand,
-  variantInstallScript,
   runnerEnvFile,
-  runnerStartCommand,
   variantSupport,
   type RunnerTemplateManager,
 } from '@funny/sandbox';
@@ -296,6 +296,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
     input: ProvisionInput,
     provider: SandboxProvider,
     handle: SandboxHandle,
+    commands: RunnerCommands,
   ) =>
     Effect.gen(function* () {
       const checkout = input.checkout;
@@ -315,12 +316,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
       }
       const parent = checkout.path.replace(/\/[^/]+\/?$/, '') || '/';
       yield* ops.transition(input.threadId, 'BOOTSTRAP');
-      yield* exec(
-        provider,
-        handle,
-        `sudo mkdir -p '${parent}' && sudo chown "$(id -un)" '${parent}'`,
-        'project directory setup',
-      );
+      yield* exec(provider, handle, commands.projectParent(parent), 'project directory setup');
       yield* fromResult(() =>
         requestCheckout({
           userId: input.userId,
@@ -399,6 +395,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             });
           }
 
+          const commands = runnerCommandsFor(sandboxVariantOf(row.variant));
           step('Creating the machine');
           const handle = yield* acquireMachine(input, row, provider, template);
           yield* ops.update(input.threadId, { sandboxId: handle.sandboxId });
@@ -408,16 +405,14 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           if (!template) {
             step('Installing the runner');
             yield* ops.transition(input.threadId, 'INSTALL');
-            const variantScript = variantInstallScript(sandboxVariantOf(row.variant));
-            if (variantScript) {
-              const install = scriptCommand(variantScript, {});
+            if (commands.variantScript) {
+              const install = scriptCommand(commands.variantScript, {});
               yield* exec(provider, handle, install, `${row.variant} setup`);
             }
-            yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
+            const install = runnerInstallCommand(deps.build, commands.installScript);
+            yield* exec(provider, handle, install, 'runner install');
           }
-          const start = yield* providerCall(() =>
-            runnerStartCommand(provider, handle, envFile.value),
-          );
+          const start = yield* providerCall(() => commands.start(provider, handle, envFile.value));
           yield* exec(provider, handle, start, 'runner start');
           if (provider.keepAwake) yield* providerCall(() => provider.keepAwake!(handle));
           // The connect timeout starts here, once the runner is started.
@@ -430,7 +425,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           );
 
           step('Checking out the project');
-          yield* checkoutProject(input, provider, handle);
+          yield* checkoutProject(input, provider, handle, commands);
           yield* ops.transition(input.threadId, 'READY', { runnerId, error: null });
           return runnerId;
         }),

@@ -67,6 +67,7 @@ function SandboxVariantRow({ projectId, settings, capabilities }: VariantRowProp
     base: t('settings.projectSandboxVariantBase', 'Standard'),
     desktop: t('settings.projectSandboxVariantDesktop', 'Desktop'),
     android: t('settings.projectSandboxVariantAndroid', 'Android'),
+    windows: t('settings.projectSandboxVariantWindows', 'Windows Server 2025'),
   };
 
   const onVariantChange = (value: string) => {
@@ -89,7 +90,7 @@ function SandboxVariantRow({ projectId, settings, capabilities }: VariantRowProp
       title={t('settings.projectSandboxVariant', 'Sandbox type')}
       description={t(
         'settings.projectSandboxVariantDesc',
-        'Desktop adds a virtual screen where the agent can open programs and use them. Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
+        'Desktop adds a virtual screen where the agent can open programs and use them. Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play). Windows runs Windows Server 2025 with its desktop; the issue factory cannot use it',
       )}
     >
       <Select value={settings.variant} onValueChange={onVariantChange}>

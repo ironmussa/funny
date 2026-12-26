@@ -130,7 +130,9 @@ function setup(
   const activities: Setup['activities'] = [];
   // The runner "connects" once the start command ran in the sandbox.
   const started = () =>
-    provider.commands.some((c) => c.command.includes('funny-runner-control restart'));
+    provider.commands.some((c) =>
+      /funny-runner-control restart|-File '.*control\.ps1'/.test(c.command),
+    );
   const service = ungated({
     connections: {
       providerFor: (userId, id) =>
@@ -367,6 +369,16 @@ describe('thread sandbox provisioning', () => {
     expect(at('Xvfb "$DISPLAY"')).toBeGreaterThanOrEqual(0);
     expect(at('Xvfb "$DISPLAY"')).toBeLessThan(at('FUNNY_REPO_URL='));
     expect(at('FUNNY_SANDBOX_VARIANT=desktop')).toBeGreaterThan(at('FUNNY_REPO_URL='));
+  });
+
+  test('a windows sandbox is prepared with the Windows commands only', async () => {
+    const { provider, service } = setup({ variants: [{ id: 'base' }, { id: 'windows' }] });
+    const checkout = { path: '/home/me/app', repoUrl: 'https://github.com/o/r.git' };
+    expectOk(await service.provision({ ...input, variant: 'windows', checkout }));
+    const commands = provider.commands.map((c) => c.command);
+    expect(commands.some((c) => c.includes('sudo '))).toBe(false);
+    expect(commands.some((c) => c.includes('FUNNY_SANDBOX_VARIANT=windows'))).toBe(true);
+    expect(commands.at(-1)).toContain("mkdir -p 'C:/home/me'");
   });
 
   test('a variant the provider lacks is refused before anything is created', async () => {

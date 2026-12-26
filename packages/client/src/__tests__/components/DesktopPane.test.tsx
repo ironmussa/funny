@@ -20,11 +20,13 @@ const setPaused = vi.fn();
 const setSource = vi.fn();
 const pickWindow = vi.fn();
 type Source = 'screen' | 'window';
+type Sandbox = 'loading' | 'available' | 'captures' | 'none' | 'unreachable' | null;
 function control(allowed: boolean, paused: boolean, source: Source = 'screen') {
-  return { allowed, paused, setPaused, source, setSource, pickWindow };
+  return { allowed, paused, setPaused, source, setSource, pickWindow, sandbox: null as Sandbox };
 }
 let stream = control(false, false);
-mock.module('@/hooks/use-desktop-stream', () => ({ useDesktopStream: () => stream }));
+const useDesktopStream = vi.fn((_sandboxThreadId: string | null) => stream);
+mock.module('@/hooks/use-desktop-stream', () => ({ useDesktopStream }));
 
 const capture = vi.fn();
 const copy = vi.fn();
@@ -34,6 +36,7 @@ mock.module('@/lib/desktop-frame-capture', () => ({
 }));
 
 import { DesktopPane } from '@/components/DesktopPane';
+import { seedThreadIndex } from '@/data/threads/testing';
 import { onComposerFile } from '@/lib/composer-attachments';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
@@ -332,6 +335,63 @@ describe('DesktopPane', () => {
       await renderPane(null);
       expect(screen.getByTestId('desktop-pane-attach-frame')).toBeDisabled();
       expect(screen.getByTestId('desktop-pane-copy-frame')).not.toBeDisabled();
+    });
+  });
+
+  describe('of a sandbox thread', () => {
+    beforeEach(() => {
+      const thread = (id: string, runtime: string) => ({ id, projectId: 'p1', runtime }) as never;
+      seedThreadIndex({
+        threadsById: { t1: thread('t1', 'sandbox'), t2: thread('t2', 'local') },
+        threadIdsByProject: { p1: ['t1', 't2'] },
+      });
+    });
+
+    test('asks for the desktop of that sandbox, and of the user’s own for a local thread', async () => {
+      const first = await renderPane('t1');
+      expect(useDesktopStream).toHaveBeenLastCalledWith('t1');
+      first.unmount();
+      await renderPane('t2');
+      expect(useDesktopStream).toHaveBeenLastCalledWith(null);
+    });
+
+    test('offers no window to choose and never calls it the user’s screen', async () => {
+      stream = { ...control(true, true), sandbox: 'available' };
+      await renderPane();
+      const off = screen.getByTestId('desktop-pane-off');
+      expect(off.textContent).toContain('the sandbox’s screen');
+      expect(off.textContent).not.toContain('your screen');
+      expect(screen.queryByTestId('desktop-pane-live-source')).toBeNull();
+    });
+
+    test.each(['none', 'unreachable'] as const)('says when it is %s', async (sandbox) => {
+      stream = { ...control(false, true), sandbox };
+      await renderPane();
+      expect(screen.getByTestId(`desktop-pane-sandbox-${sandbox}`)).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-pane-live-toggle')).toBeNull();
+    });
+
+    test('without live video it says so, and shows the last capture', async () => {
+      stream = { ...control(false, true), sandbox: 'captures' };
+      const empty = await renderPane();
+      expect(screen.getByTestId('desktop-pane-empty').textContent).toContain('Live video is not');
+      empty.unmount();
+      useDesktopPanelStore
+        .getState()
+        .applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 1 });
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-captures')).toBeInTheDocument();
+      expect(screen.queryByTestId('desktop-pane-live-toggle')).toBeNull();
+    });
+
+    test('asleep after some activity, the list stays and says the desktop is not available', async () => {
+      stream = { ...control(false, true), sandbox: 'unreachable' };
+      useDesktopPanelStore
+        .getState()
+        .applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 1 });
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-sandbox-off')).toBeInTheDocument();
+      expect(screen.getByTestId('desktop-action-1')).toBeInTheDocument();
     });
   });
 });

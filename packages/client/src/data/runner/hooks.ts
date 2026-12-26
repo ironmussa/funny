@@ -13,6 +13,7 @@ import {
   projectSandboxQuery,
   runnerProvidersQuery,
   sandboxConnectionsQuery,
+  sandboxDesktopQuery,
   sandboxesQuery,
   sandboxProvidersQuery,
   UNKNOWN_RUNNER_PROVIDERS,
@@ -43,6 +44,21 @@ interface DesktopAvailabilityRead {
 export function useDesktopAvailability(): DesktopAvailabilityRead {
   const { data, isFetching, isError } = useDataQuery(desktopAvailabilityQuery);
   return { availability: data, loading: isFetching, failed: isError };
+}
+
+/** The desktop of a thread's sandbox: `none` for a machine without one, `unreachable` while it does not answer. */
+export type SandboxDesktop = 'loading' | 'available' | 'captures' | 'none' | 'unreachable';
+
+/** Whether this sandbox thread has a desktop to show; asks nothing without a thread. */
+export function useSandboxDesktop(threadId: string | null): SandboxDesktop {
+  const { data, isError } = useDataQuery({
+    ...sandboxDesktopQuery(threadId ?? ''),
+    enabled: threadId !== null,
+  });
+  if (isError) return 'unreachable';
+  if (!data) return 'loading';
+  if (!data.available) return 'none';
+  return data.liveView === false ? 'captures' : 'available';
 }
 
 /** What `useSandboxConnections` returns. */

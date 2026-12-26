@@ -92,6 +92,11 @@ export interface DesktopToolContext {
    */
   desktopHeaded?: boolean;
   /**
+   * True for the desktop of the thread's own sandbox: there is no user in front
+   * of it to warn, to ask, or to pick a window.
+   */
+  desktopSandbox?: boolean;
+  /**
    * False for a start without a shell (`deniesShell`): `desktop_launch`, which
    * starts programs, is not listed.
    */
@@ -190,10 +195,11 @@ function emitAction(
 ): number {
   const s = stateOf(ctx.threadId);
   s.seq += 1;
+  const origin = ctx.desktopSandbox ? { sandbox: true as const } : {};
   wsBroker.emitToUser(ctx.userId, {
     type: 'desktop-session:action',
     threadId: '',
-    data: { ...data, threadId: ctx.threadId, seq: s.seq, at: Date.now() },
+    data: { ...data, ...origin, threadId: ctx.threadId, seq: s.seq, at: Date.now() },
   });
   return s.seq;
 }
@@ -608,16 +614,17 @@ function headedProblem(
 /** A headless action the platform refused: say whether headed may be tried. */
 function withHeadedHint(ctx: DesktopToolContext, error: DesktopToolError): DesktopToolError {
   if (error.code !== 'policy-denied') return error;
-  const hint =
-    ctx.desktopHeaded === true
+  const hint = ctx.desktopSandbox
+    ? ' Retry this action with headed: true.'
+    : ctx.desktopHeaded === true
       ? ' The user allows headed actions: retry this action with headed: true, telling them you are taking their mouse.'
       : ' Headed actions are off: ask the user to do this step, or to allow them in Preferences › General.';
   return { ...error, message: `${error.message}${hint}` };
 }
 
 /** The activity label of a call that moves the user's mouse says so. */
-const headedLabel = (label: string, headed: boolean | undefined) =>
-  headed ? `${label} (using your mouse)` : label;
+const headedLabel = (ctx: DesktopToolContext, label: string, headed: boolean | undefined) =>
+  headed && !ctx.desktopSandbox ? `${label} (using your mouse)` : label;
 
 /** Send a key combo to an app: the one given, else the app of the thread's latest snapshot. */
 function pressKeys(
@@ -630,7 +637,7 @@ function pressKeys(
   const refused = headedProblem(ctx, headed);
   if (refused) return errAsync(refused);
   const cli = ['press', keys, ...(app ? ['--app', app] : [])];
-  const label = headedLabel(`pressed ${keys}`, headed);
+  const label = headedLabel(ctx, `pressed ${keys}`, headed);
   return run('act', ctx, { label, app, changesScreen: true }, (desktop) =>
     desktop(cli, anyDataSchema, { headed })
       .mapErr((e) => (headed ? e : withHeadedHint(ctx, e)))
@@ -700,7 +707,7 @@ export function desktopAct(
   const cli: string[] = [REF_ACTIONS[action], ref];
   if (args.value !== undefined && VALUE_ACTIONS.has(action)) cli.push(args.value);
   const verb = action.replace('_', ' ');
-  const label = headedLabel(refActionLabel(action, verb, target, args.value), headed);
+  const label = headedLabel(ctx, refActionLabel(action, verb, target, args.value), headed);
   return run('act', ctx, { label, app: s.app, changesScreen: true }, (desktop) =>
     desktop(cli, actionDataSchema, { headed })
       .mapErr((e) => (headed ? e : withHeadedHint(ctx, e)))
@@ -724,6 +731,7 @@ export function desktopAct(
  */
 function noEffectHint(ctx: DesktopToolContext, headed: boolean | undefined): string {
   if (headed) return '';
+  if (ctx.desktopSandbox) return ' If it had no effect, retry it with headed: true.';
   return ctx.desktopHeaded === true
     ? ' If it had no effect, the user allows headed actions: retry it with headed: true, telling them you are taking their mouse.'
     : ' If it had no effect, headed actions are off: ask the user to do this step, or to allow them in Preferences › General.';
@@ -811,7 +819,7 @@ export type ScreenshotArgs = { app?: string; windowId?: string; pick?: boolean }
 
 /**
  * How a capture is taken: agent-desktop's own `screenshot` (the whole screen,
- * one window by id, or on Windows one app by name), or the window picker of
+ * one window by id, or where nobody can pick it one app by name), or the window picker of
  * the live stream's helper (an app on Linux / macOS).
  */
 export type ScreenshotPlan =
@@ -823,6 +831,7 @@ export function screenshotPlan(
   args: ScreenshotArgs,
   platform: NodeJS.Platform = process.platform,
   sessionType: string | undefined = process.env.XDG_SESSION_TYPE,
+  sandbox = false,
 ): ScreenshotPlan {
   if (args.windowId) {
     // A Wayland compositor hands no window to another app: only the picker does.
@@ -850,8 +859,9 @@ export function screenshotPlan(
   // Windows: agent-desktop's own `screenshot --app` copies the window's surface
   // (even behind other windows, without raising it or moving the pointer), as a
   // PNG. No streaming helper or window picker. It picks the process by name
-  // only, so an app with several instances needs windowId.
-  if (platform === 'win32') {
+  // only, so an app with several instances needs windowId. The same in a sandbox
+  // (X11), where nobody could answer the picker.
+  if (platform === 'win32' || sandbox) {
     return {
       kind: 'cli',
       target: ['--app', args.app],
@@ -938,7 +948,7 @@ export function desktopScreenshot(ctx: DesktopToolContext, args: ScreenshotArgs 
   if (!ctx.assetsDir) {
     return errAsync({ code: 'desktop-unavailable', message: 'No assets directory for captures.' });
   }
-  const plan = screenshotPlan(args);
+  const plan = screenshotPlan(args, undefined, undefined, ctx.desktopSandbox);
   if (plan.kind === 'refused') return errAsync(plan.error);
   if (plan.kind === 'picker') return pickerShot(ctx, ctx.assetsDir, plan.app, plan.pick);
   return cliShot(ctx, ctx.assetsDir, plan);

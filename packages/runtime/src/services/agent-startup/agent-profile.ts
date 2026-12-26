@@ -121,11 +121,33 @@ async function desktopPreferences(userId: string) {
 }
 
 /**
- * Add the `funny_desktop` server (operate the user's desktop apps through
- * agent-desktop) for a thread `canUseDesktop` allows, when the thread owner
- * turned it on in Preferences (`desktopToolsEnabled`, off by default: the
- * desktop is the user's own computer) and this runner can offer it
- * (agent-desktop installed, a graphical session).
+ * What the desktop tools may do on this runner, or null for no tools. The
+ * owner's Preferences decide on their own computer (`desktopToolsEnabled` is off
+ * by default). A sandbox's desktop is the thread's own machine: everything is on.
+ */
+async function desktopGrant(userId: string) {
+  const { isDesktopSandbox } = await import('../desktop-automation/sandbox-desktop.js');
+  if (isDesktopSandbox()) {
+    return {
+      desktopFrames: true,
+      desktopCursor: true,
+      desktopHeaded: true,
+      desktopSandbox: true,
+    };
+  }
+  const profile = await desktopPreferences(userId);
+  if (!profile?.desktopToolsEnabled) return null;
+  return {
+    desktopFrames: profile.desktopFramesEnabled !== false,
+    desktopCursor: profile.desktopCursorEnabled !== false,
+    desktopHeaded: profile.desktopHeadedEnabled === true,
+  };
+}
+
+/**
+ * Add the `funny_desktop` server (operate desktop apps through agent-desktop)
+ * for a thread `canUseDesktop` allows, when `desktopGrant` does too and this
+ * runner can offer it (agent-desktop installed, a graphical session).
  */
 export async function withDesktopMcpServer(
   threadId: string,
@@ -141,8 +163,8 @@ export async function withDesktopMcpServer(
   if (!canUseDesktop(thread) || !offersDesktop(thread)) return mcpServers;
   const { canOfferDesktopTools } = await import('../desktop-automation/desktop-availability.js');
   if (!canOfferDesktopTools()) return mcpServers;
-  const profile = await desktopPreferences(userId);
-  if (!profile?.desktopToolsEnabled) return mcpServers;
+  const grant = await desktopGrant(userId);
+  if (!grant) return mcpServers;
   const { DESKTOP_MCP_SERVER } = await import('../desktop-automation/desktop-mcp-server.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
   return {
@@ -151,9 +173,7 @@ export async function withDesktopMcpServer(
       threadId,
       userId,
       assetsDir: usableAssetsDir(userId),
-      desktopFrames: profile.desktopFramesEnabled !== false,
-      desktopCursor: profile.desktopCursorEnabled !== false,
-      desktopHeaded: profile.desktopHeadedEnabled === true,
+      ...grant,
       desktopLaunch: !deniesShell(start.disallowedTools, start.permissionMode),
     }),
   };

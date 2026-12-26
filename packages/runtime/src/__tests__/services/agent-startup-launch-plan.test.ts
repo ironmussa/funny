@@ -579,6 +579,22 @@ describe('planLaunch — a thread its factory stage limits', () => {
     expect(canSpawnThreads(limited('{"secrets":[]}'), 'autoEdit')).toBe(false);
   });
 
+  test('a Windows sandbox refuses a read-only thread, and only that', () => {
+    const tools = { policy: 'default' as const, allowedTools: [], disallowedTools: [] };
+    const refusal = (readOnly: boolean, variant: string) =>
+      unenforceableLimits(
+        { provider: 'claude' },
+        tools,
+        { readOnly },
+        {
+          FUNNY_SANDBOX_VARIANT: variant,
+        },
+      );
+    expect(refusal(true, 'windows')).toContain('Linux');
+    expect(refusal(false, 'windows')).toBeNull();
+    expect(refusal(true, 'desktop')).toBeNull();
+  });
+
   test('a provider that cannot hold it to its hosts refuses the start', () => {
     const tools = { policy: 'default' as const, allowedTools: [], disallowedTools: [] };
     const held = limited('{"network":{"allow":["github.com"]}}');

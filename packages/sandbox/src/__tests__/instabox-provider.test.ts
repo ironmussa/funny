@@ -292,6 +292,58 @@ describe('instabox adapter specifics', () => {
     expect(fromSnapshot?.templateId).toBeUndefined();
   });
 
+  test('a windows machine comes from the windows template; a plan without it says so', async () => {
+    const request = {
+      ownerKey: 't1',
+      sizeId: 'default',
+      variant: 'windows' as const,
+      env: {},
+      idempotencyKey: 'w1',
+    };
+    const provider = providerWith('ibk_test_key');
+    expectOk(await provider.create(request));
+    const created = provider.api.requests.filter((r) => r.method === 'POST');
+    expect(created.map((r) => r.body)).toMatchObject([{ templateId: 'windows' }]);
+
+    let calls = 0;
+    const refused = createInstaboxProvider(
+      'ibk_test_key',
+      {},
+      {
+        fetch: async () => {
+          calls += 1;
+          const error = { code: 'template_not_allowed', message: 'Windows needs the Pro plan' };
+          return Response.json({ error }, { status: 403 });
+        },
+      },
+    );
+    const result = await refused.create(request);
+    expect(result.isErr() && result.error).toEqual({
+      kind: 'unsupported',
+      message: 'Windows needs the Pro plan',
+    });
+    // No machine of another variant instead.
+    expect(calls).toBe(1);
+  });
+
+  test("a request has the adapter's limit alone, not Bun's 5 minutes", async () => {
+    // Regression: installing on Windows in one exec was cut at 300 s.
+    const seen: unknown[] = [];
+    const provider = createInstaboxProvider(
+      'ibk_test_key',
+      {},
+      {
+        fetch: async (_url, init) => {
+          seen.push(init?.timeout);
+          return Response.json({ exitCode: 0 });
+        },
+      },
+    );
+    const handle = { providerId: 'instabox', sandboxId: 'm1' };
+    expectOk(await provider.exec(handle, 'true', { timeoutMs: 600_000 }));
+    expect(seen).toEqual([false]);
+  });
+
   test('the android runner template is built on android and kept beside the base one', async () => {
     const provider = providerWith('ibk_test_key');
     const build = { serverVersion: 'v2', installScript: '', scriptEnv: {} };
@@ -306,6 +358,17 @@ describe('instabox adapter specifics', () => {
     expect(expectOk(await provider.resolveTemplate('v2', 'android')).ref).toBe(android.ref);
     const stale = expectOk(await provider.listStaleTemplates!('v2')).map((t) => t.ref);
     expect(stale).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
+  });
+
+  test('a desktop machine is the default image, with a template of its own name', async () => {
+    const provider = providerWith('ibk_test_key');
+    const build = { serverVersion: 'v2', installScript: '', scriptEnv: {} };
+    const desktop = expectOk(await provider.buildTemplate!({ ...build, variant: 'desktop' }));
+    expect(provider.api.snapshots.get(desktop.ref)?.name).toBe('funny-runner-desktop-v2');
+    const machine = provider.api.requests.find(
+      (r) => r.method === 'POST' && r.path === '/v1/machines',
+    );
+    expect(machine?.body?.templateId).toBeUndefined();
   });
 
   test('android runs on the default size or larger only', () => {

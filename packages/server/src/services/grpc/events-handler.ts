@@ -4,6 +4,7 @@ import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { isRunnerThreadEventType, isRunnerUserEventType } from '@funny/shared/runner-protocol';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { EventDurability } from '@funny/shared/runner-v2/events';
+import { sandboxVariantHas } from '@funny/shared/sandbox-variant';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
@@ -12,6 +13,7 @@ import { log } from '../../lib/logger.js';
 import { forgetBrowserFrames, relayToThreadStream, relayToUser } from '../browser-events.js';
 import { canRunnerActOnThread } from '../data-scope.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
+import { sandboxVariantOfThread } from '../thread-sandboxes/thread-sandbox-store.js';
 import {
   SqlEventReceiptStore,
   type EventReceiptStore,
@@ -68,6 +70,12 @@ export interface EventGapNotice {
   reason: string;
 }
 
+/** A sandbox runner: its one thread, and whether the stored variant has a desktop. */
+export interface RunnerSandbox {
+  threadId: string;
+  desktop: boolean;
+}
+
 export interface EventsHandlerOptions {
   receipts?: EventReceiptStore;
   applyEvent?: (context: RunnerGrpcCallContext, event: AcceptedAgentEvent) => Promise<void>;
@@ -75,8 +83,8 @@ export interface EventsHandlerOptions {
   publishEvent?: (context: RunnerGrpcCallContext, event: AcceptedAgentEvent) => void;
   /** May this runner emit events for `threadId`? (owner + project scope) */
   authorizeThread?: (context: RunnerGrpcCallContext, threadId: string) => Promise<boolean>;
-  /** Is this runner a thread's sandbox? */
-  isSandboxRunner?: (context: RunnerGrpcCallContext) => Promise<boolean>;
+  /** The sandbox this runner is, or null for any other runner. */
+  sandboxOf?: (context: RunnerGrpcCallContext) => Promise<RunnerSandbox | null>;
   publishUserEvent?: (userId: string, event: RunnerUserEvent) => void;
   /** Frames handled at once on one stream before it is paused (default 256). */
   maxInFlight?: number;
@@ -173,8 +181,30 @@ async function defaultApplyEvent(
     .onConflictDoNothing({ target: threadEvents.id });
 }
 
-async function defaultIsSandboxRunner(context: RunnerGrpcCallContext): Promise<boolean> {
-  return (await sandboxThreadOfRunner(context.principal.runnerId)) !== null;
+async function defaultSandboxOf(context: RunnerGrpcCallContext): Promise<RunnerSandbox | null> {
+  const threadId = await sandboxThreadOfRunner(context.principal.runnerId);
+  if (threadId === null) return null;
+  // The stored variant, never what the runner says of itself.
+  const variant = await sandboxVariantOfThread(threadId);
+  if (variant.isErr()) throw new Error(variant.error);
+  return { threadId, desktop: sandboxVariantHas(variant.value, 'desktop') };
+}
+
+/**
+ * One stream's reads of which sandbox its runner is, shared for a while: a live
+ * desktop sends many frames a second. A failed read is not kept, and drops the event.
+ */
+function sandboxReader(read: () => Promise<RunnerSandbox | null>) {
+  let last: { at: number; value: Promise<RunnerSandbox | null> } | undefined;
+  return (): Promise<RunnerSandbox | null> => {
+    if (last && Date.now() - last.at < USER_EVENT_THREAD_AUTH_TTL_MS) return last.value;
+    const value = read();
+    last = { at: Date.now(), value };
+    value.catch(() => {
+      last = undefined;
+    });
+    return value;
+  };
 }
 
 const threadIdField = z.string().min(1).optional().catch(undefined);
@@ -199,10 +229,24 @@ function threadsNamedBy(data: JsonObject): string[] {
   return [...new Set(ids.filter((id): id is string => Boolean(id)))];
 }
 
-/** A sandbox drives its own thread's browser only: no desktop, device or clone of its owner's. */
-function mayComeFromSandbox(type: string, threadIds: readonly string[]): boolean {
+/** What any sandbox may send: its own thread's browser and an activity's progress. */
+function mayComeFromAnySandbox(type: string, threadIds: readonly string[]): boolean {
   if (type.startsWith('browser-session:')) return threadIds.length > 0;
   return type === 'activity:progress';
+}
+
+/**
+ * A sandbox with a desktop also shows that desktop, named by its own thread: an
+ * event that names none would draw on the panel of its owner's own desktop. No
+ * device or clone of its owner's ever comes from a sandbox.
+ */
+function maySendDesktop(
+  type: string,
+  threadIds: readonly string[],
+  sandbox: RunnerSandbox,
+): boolean {
+  if (!type.startsWith('desktop-session:') || !sandbox.desktop) return false;
+  return threadIds.length === 1 && threadIds[0] === sandbox.threadId;
 }
 
 class ThreadResynchronizationDenied extends Error {}
@@ -233,7 +277,7 @@ export function createEventsHandler(
   const publishEvent = options.publishEvent ?? defaultPublishEvent;
   const authorizeThread = options.authorizeThread ?? defaultAuthorizeThread;
   const publishUserEvent = options.publishUserEvent ?? relayToUser;
-  const isSandboxRunner = options.isSandboxRunner ?? defaultIsSandboxRunner;
+  const sandboxOf = options.sandboxOf ?? defaultSandboxOf;
   const maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT);
 
   return (call: RunnerGrpcCall, context: RunnerGrpcCallContext) => {
@@ -250,6 +294,7 @@ export function createEventsHandler(
       threadAuthorizations.set(threadId, { at: Date.now(), allowed });
       return allowed;
     };
+    const ownSandbox = sandboxReader(() => sandboxOf(context));
     const allThreadsAllowed = async (threadIds: readonly string[]): Promise<boolean> =>
       (await Promise.all(threadIds.map(userEventThreadAllowed))).every(Boolean);
     // Relay to the runner owner only; nothing is persisted, sequenced or
@@ -263,7 +308,10 @@ export function createEventsHandler(
       const data = decodeStruct(userEvent.data);
       const threadIds = threadsNamedBy(data);
       if (!(await allThreadsAllowed(threadIds))) return;
-      if (!mayComeFromSandbox(type, threadIds) && (await isSandboxRunner(context))) return;
+      if (!mayComeFromAnySandbox(type, threadIds)) {
+        const machine = await ownSandbox();
+        if (machine && !maySendDesktop(type, threadIds, machine)) return;
+      }
       publishUserEvent(userId, { type, threadId: '', data });
     };
     const close = () => {

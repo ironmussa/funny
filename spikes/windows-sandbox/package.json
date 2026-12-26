@@ -1,0 +1,11 @@
+{
+  "name": "funny-spike-windows-sandbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "trial": "bun run.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  }
+}

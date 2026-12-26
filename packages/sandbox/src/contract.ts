@@ -193,6 +193,8 @@ export interface TemplateBuildRequest {
   serverVersion: string;
   /** Absent: `base`. */
   variant?: SandboxVariant;
+  /** What the variant's machine needs, run before `installScript` as a command of its own. */
+  variantScript?: string;
   installScript: string;
   scriptEnv: Record<string, string>;
   signal?: AbortSignal;

@@ -11,7 +11,7 @@ import {
   runnerInstallCommand,
   SANDBOX_ENV_FILE,
   runnerEnvFile,
-  runnerStartCommand,
+  linuxStartCommand,
   startRunnerCommand,
 } from '../runner-install-script.js';
 import { createRunnerTemplateManager } from '../template-manager.js';
@@ -134,7 +134,7 @@ describe('runner install script', () => {
     expect(RUNNER_INSTALL_SCRIPT).toContain('git fetch -q --depth 1 origin "$FUNNY_COMMIT"');
     expect(RUNNER_INSTALL_SCRIPT).toContain(`ConditionPathExists=$ENV_FILE`);
     expect(RUNNER_INSTALL_SCRIPT).toContain(INSTALLED_COMMIT_FILE);
-    const command = runnerInstallCommand(build);
+    const command = runnerInstallCommand(build, RUNNER_INSTALL_SCRIPT);
     expect(command).toContain(`FUNNY_COMMIT='${SHA}'`);
     expect(command).toContain("FUNNY_REPO_URL='https://github.com/ironmussa/funny.git'");
     // Compiling native-git takes minutes: only template builds do it.
@@ -175,7 +175,7 @@ describe('starting the runner with its env file', () => {
       await provider.create({ ownerKey: 't', sizeId: 'default', env: {}, idempotencyKey: 'k' }),
     );
     const command = expectOk(
-      await runnerStartCommand(provider, handle, expectOk(runnerEnvFile(env))),
+      await linuxStartCommand(provider, handle, expectOk(runnerEnvFile(env))),
     );
     expect(command).toBe(expectOk(startRunnerCommand(env)));
   });
@@ -196,7 +196,7 @@ describe('starting the runner with its env file', () => {
       await provider.create({ ownerKey: 't', sizeId: 'default', env: {}, idempotencyKey: 'k' }),
     );
     const command = expectOk(
-      await runnerStartCommand(provider, handle, expectOk(runnerEnvFile(env))),
+      await linuxStartCommand(provider, handle, expectOk(runnerEnvFile(env))),
     );
     expect(command).not.toContain('rprov_Ab-9_x');
     const [[staged, content]] = [...files];
@@ -265,6 +265,17 @@ describe('runner template manager', () => {
     expect(expectOk(await manager.current(provider, 'android'))?.ref).toBe(android.ref);
     expect((await provider.resolveTemplate('old-version')).isErr()).toBe(true);
     expect((await provider.resolveTemplate('old-version', 'android')).isErr()).toBe(true);
+  });
+
+  test('only a desktop template installs a display, before the runner', async () => {
+    const provider = freshProvider();
+    const manager = createRunnerTemplateManager(build);
+    expectOk(await manager.ensure('conn-1', provider, 'base'));
+    expectOk(await manager.ensure('conn-1', provider, 'desktop'));
+    const [base, desktop] = provider.templateBuilds;
+    expect(base.variantScript).toBeUndefined();
+    expect(desktop.variantScript).toContain('Xvfb');
+    expect(desktop.installScript).toBe(base.installScript);
   });
 
   test('refuses a variant the provider does not declare, building nothing', async () => {

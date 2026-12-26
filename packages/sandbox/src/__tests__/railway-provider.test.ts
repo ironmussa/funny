@@ -7,7 +7,7 @@ import {
   railwaySandboxName,
   railwayTemplateName,
 } from '../providers/railway/railway-provider.js';
-import { runnerStartCommand } from '../runner-install-script.js';
+import { linuxStartCommand } from '../runner-install-script.js';
 import { expectOk, runSandboxProviderContract } from '../testing/provider-contract.js';
 import { createRailwayApiFake, ENVIRONMENT_ID, VALID_TOKEN } from './railway-api-fake.js';
 
@@ -188,7 +188,7 @@ describe('railway commands', () => {
     expect(write.body.command).toBe(`umask 077 && cat > '/root/it'\\''s.env'`);
 
     // The start command reads $HOME first; the fake prints `ok`, which is refused.
-    const start = await runnerStartCommand(provider, handle, 'RUNNER_PROVISION_TOKEN=secret');
+    const start = await linuxStartCommand(provider, handle, 'RUNNER_PROVISION_TOKEN=secret');
     expect(start.isErr()).toBe(true);
     expect(sandbox.sessions.map((s) => s.body.command).join('\n')).not.toContain('secret');
   });
@@ -211,6 +211,24 @@ describe('railway templates', () => {
     expect(machine.input.destroyAfterIdleMinutes).toBeGreaterThan(0);
     expect(machine.sessions[0].body.command).toContain('echo install');
     expect(expectOk(await provider.resolveTemplate('abc123')).ref).toBe('funny-runner-abc123');
+  });
+
+  test('the desktop template has its own name and is not stale beside the base one', async () => {
+    const provider = providerWith();
+    const variantScript = 'echo display';
+    expectOk(await provider.buildTemplate!(build));
+    const desktop = expectOk(
+      await provider.buildTemplate!({ ...build, variant: 'desktop', variantScript }),
+    );
+    expect(desktop.ref).toBe('funny-runner-desktop-abc123');
+    // The display first, as a command of its own.
+    const machine = [...provider.api.sandboxes.values()].at(-1)!;
+    const commands = machine.sessions.map((session) => session.body.command);
+    expect(commands[0]).toContain('echo display');
+    expect(commands[1]).toContain('echo install');
+    expect(expectOk(await provider.resolveTemplate('abc123', 'desktop')).ref).toBe(desktop.ref);
+    const stale = expectOk(await provider.listStaleTemplates!('abc123')).map((t) => t.ref);
+    expect(stale).toEqual(['funny-runner-0.0.0-test']);
   });
 
   test('a checkpoint whose request was cut is awaited, not failed', async () => {

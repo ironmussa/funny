@@ -43,59 +43,93 @@ import {
 } from '@/lib/desktop-frame-capture';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-frames';
+import { runsInSandbox } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import {
   type DesktopPanelNote,
   type DesktopStreamVideoSize,
-  useDesktopPanelStore,
   useDesktopStreamNotes,
   useDesktopStreamView,
   useDesktopThreadView,
 } from '@/stores/desktop-panel-store';
-import { useThreadId } from '@/stores/thread-context';
+import { useThreadId, useThreadViewSelect } from '@/stores/thread-context';
 
 /**
- * The Desktop panel: what the open thread's agent does on the user's desktop
- * through `funny_desktop`. On top, the latest capture taken after an action, or
- * the live stream of the user's screen when the user starts it (both desktop
- * preferences on); the agent's actions below, newest first.
+ * The Desktop panel of the open thread: the user's own desktop, or for a
+ * sandbox thread the desktop of its sandbox. One panel per desktop, so nothing
+ * of one (a running live view, its picture) passes to the other.
  */
 export function DesktopPane() {
+  const threadId = useThreadId();
+  // Known from the thread's row too: its conversation may not be loaded yet.
+  const inSandbox = useThreadViewSelect(threadId, runsInSandbox);
+  const sandboxThreadId = inSandbox && threadId ? threadId : null;
+  return <DesktopView key={sandboxThreadId ?? 'own'} sandboxThreadId={sandboxThreadId} />;
+}
+
+/** Why a sandbox thread has no desktop to show. */
+function SandboxDesktopNotice({ sandbox }: { sandbox: 'none' | 'unreachable' }) {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      icon={Monitor}
+      fill
+      title={
+        sandbox === 'none'
+          ? t('desktopPanel.sandboxNoneTitle', 'This sandbox has no desktop')
+          : t('desktopPanel.sandboxOffTitle', 'The sandbox’s desktop is not available')
+      }
+      description={
+        sandbox === 'none'
+          ? t(
+              'desktopPanel.sandboxNoneDescription',
+              'Choose the Desktop sandbox type in the project’s settings. New threads get a virtual screen where the agent can open programs.',
+            )
+          : t(
+              'desktopPanel.sandboxOffDescription',
+              'Its machine is not running. It starts again with your next message to this thread.',
+            )
+      }
+      testId={`desktop-pane-sandbox-${sandbox}`}
+    />
+  );
+}
+
+/**
+ * What the open thread's agent does on a desktop
+ * through `funny_desktop`. On top, the latest capture taken after an action, or
+ * the live stream of the user's screen when the user starts it (both desktop
+ * preferences on, or in a sandbox); the agent's actions below, newest first.
+ */
+function DesktopView({ sandboxThreadId }: { sandboxThreadId: string | null }) {
   const { t } = useTranslation();
   const threadId = useThreadId();
   const { actions, frame, notes } = useDesktopThreadView(threadId);
   const streamNotes = useDesktopStreamNotes();
-  const live = useDesktopStream();
+  const live = useDesktopStream(sandboxThreadId);
   const entries = activityEntries(actions, notes, streamNotes);
-  // Off with no capture: no screen and no frame tools, only what the view is and how to start it.
-  const off = live.allowed && live.paused && !frame?.path;
 
-  if (off && entries.length === 0) return <LiveOffNotice control={live} frame={frame} fill />;
-  if (!actions.length && !frame && !live.allowed) {
-    return (
-      <EmptyState
-        icon={Monitor}
-        fill
-        title={t('desktopPanel.emptyTitle', 'No desktop activity')}
-        description={t(
-          'desktopPanel.emptyDescription',
-          'When this thread’s agent operates your desktop apps, you see each action and the screen here.',
-        )}
-        testId="desktop-pane-empty"
-      />
-    );
+  if (entries.length === 0 && !(live.allowed && !live.paused)) {
+    return <EmptyDesktop control={live} frame={frame} />;
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="desktop-pane">
       <div className="border-border border-b p-2">
-        {off ? (
-          <LiveOffNotice control={live} frame={frame} />
-        ) : live.allowed ? (
-          <LiveScreen control={live} lastFrame={frame} />
-        ) : (
-          <LastCapture frame={frame} />
-        )}
+        {live.sandbox === 'unreachable' ? (
+          <p className="text-muted-foreground pb-2 text-xs" data-testid="desktop-pane-sandbox-off">
+            {t('desktopPanel.sandboxOffTitle', 'The sandbox’s desktop is not available')}
+          </p>
+        ) : null}
+        <DesktopScreen control={live} frame={frame} />
+        {live.sandbox === 'captures' ? (
+          <p className="text-muted-foreground pt-2 text-xs" data-testid="desktop-pane-captures">
+            {t(
+              'desktopPanel.capturesOnly',
+              'The screen after the agent’s last action. Live video is not available on Windows.',
+            )}
+          </p>
+        ) : null}
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ol className="flex flex-col gap-1 p-2" data-testid="desktop-pane-actions">
@@ -110,6 +144,55 @@ export function DesktopPane() {
       </ScrollArea>
     </div>
   );
+}
+
+/** The panel with no activity and no live view running: how to start it, or why there is none. */
+function EmptyDesktop({
+  control,
+  frame,
+}: {
+  control: DesktopStreamControl;
+  frame: WSDesktopFrameData | undefined;
+}) {
+  const { t } = useTranslation();
+  const { allowed, sandbox } = control;
+  if (allowed) return <LiveOffNotice control={control} frame={frame} fill />;
+  if (sandbox === 'none' || sandbox === 'unreachable') {
+    return <SandboxDesktopNotice sandbox={sandbox} />;
+  }
+  return (
+    <EmptyState
+      icon={Monitor}
+      fill
+      title={t('desktopPanel.emptyTitle', 'No desktop activity')}
+      description={
+        sandbox === 'captures'
+          ? t(
+              'desktopPanel.emptyDescriptionCaptures',
+              'When this thread’s agent uses the sandbox’s desktop, you see each action and the screen after it here. Live video is not available on Windows.',
+            )
+          : t(
+              'desktopPanel.emptyDescription',
+              'When this thread’s agent operates your desktop apps, you see each action and the screen here.',
+            )
+      }
+      testId="desktop-pane-empty"
+    />
+  );
+}
+
+/** What shows above the activity: the live view when it is offered, else the last capture. */
+function DesktopScreen({
+  control,
+  frame,
+}: {
+  control: DesktopStreamControl;
+  frame: WSDesktopFrameData | undefined;
+}) {
+  if (!control.allowed) return <LastCapture frame={frame} />;
+  // Off with no capture: no screen and no frame tools, only what the view is and how to start it.
+  if (control.paused && !frame?.path) return <LiveOffNotice control={control} frame={frame} />;
+  return <LiveScreen control={control} lastFrame={frame} />;
 }
 
 /** The capture taken after the agent's last action, or why there is none. */
@@ -155,10 +238,15 @@ function LiveOffNotice({
       title={t('desktopPanel.offTitle', 'Live view is off')}
       description={
         frame?.unavailable ??
-        t(
-          'desktopPanel.offDescription',
-          'Start it to see your screen here. The screen also shows after the agent’s next action.',
-        )
+        (control.sandbox
+          ? t(
+              'desktopPanel.offDescriptionSandbox',
+              'Start it to see the sandbox’s screen here. The screen also shows after the agent’s next action.',
+            )
+          : t(
+              'desktopPanel.offDescription',
+              'Start it to see your screen here. The screen also shows after the agent’s next action.',
+            ))
       }
       action={<StreamControls control={control} size="sm" />}
       testId="desktop-pane-off"
@@ -278,6 +366,7 @@ function liveStatusMessage(
   state: DesktopStreamState,
   reason: string | undefined,
   source: DesktopStreamSource,
+  sandbox: boolean,
 ): string {
   if (state === 'consent' && source === 'window') {
     return t(
@@ -294,6 +383,7 @@ function liveStatusMessage(
   if (state === 'unavailable' || state === 'stopped') {
     return reason ?? t('desktopPanel.streamStopped', 'The live view stopped.');
   }
+  if (sandbox) return t('desktopPanel.streamStartingSandbox', 'Starting the live view…');
   return t('desktopPanel.streamStarting', 'Starting the live view of your screen…');
 }
 
@@ -327,7 +417,7 @@ function LiveScreen({
         {paused ? (
           <StoppedScreen frame={lastFrame} onStart={() => control.setPaused(false)} />
         ) : (
-          <StreamedScreen live={live} frameRef={frameRef} />
+          <StreamedScreen control={control} live={live} frameRef={frameRef} />
         )}
       </div>
     </div>
@@ -379,16 +469,20 @@ function StoppedScreen({
 
 /** The running live view: the video, the JPEG frame, or why it shows no screen yet. */
 function StreamedScreen({
+  control,
   live,
   frameRef,
 }: {
+  control: DesktopStreamControl;
   live: boolean;
   frameRef: MutableRefObject<LiveFrameElement | null>;
 }) {
   const { t } = useTranslation();
   const { state, reason, frame, video } = useDesktopStreamView();
-  const source = useDesktopPanelStore((panel) => panel.streamSource);
-  if (live && video) return <LiveVideo size={video} frameRef={frameRef} />;
+  const alt = control.sandbox
+    ? t('desktopPanel.streamAltSandbox', 'Live view of the sandbox’s screen')
+    : t('desktopPanel.streamAlt', 'Live view of your screen');
+  if (live && video) return <LiveVideo size={video} label={alt} frameRef={frameRef} />;
   if (live && frame) {
     return (
       <img
@@ -398,7 +492,7 @@ function StreamedScreen({
         src={frame.src}
         width={frame.width || undefined}
         height={frame.height || undefined}
-        alt={t('desktopPanel.streamAlt', 'Live view of your screen')}
+        alt={alt}
         className="border-border h-auto w-full rounded-md border object-contain"
         data-testid="desktop-pane-live-frame"
       />
@@ -406,7 +500,7 @@ function StreamedScreen({
   }
   return (
     <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
-      {liveStatusMessage(t, state, reason, source)}
+      {liveStatusMessage(t, state, reason, control.source, !!control.sandbox)}
     </p>
   );
 }
@@ -463,6 +557,54 @@ const QUALITY_BUTTON = {
   sm: { size: 'icon-sm', iconClassName: 'icon-base' },
 } as const;
 
+/** What the start / stop button does. */
+function streamToggleTitle(t: TFunction, paused: boolean, sandbox: boolean): string {
+  if (sandbox) {
+    return paused
+      ? t('desktopPanel.streamResumeSandbox', 'Show the sandbox’s screen live')
+      : t('desktopPanel.streamPauseSandbox', 'Stop the live view');
+  }
+  return paused
+    ? t('desktopPanel.streamResume', 'Show my screen live')
+    : t('desktopPanel.streamPause', 'Stop the live view (your screen stops being sent)');
+}
+
+/** The whole screen or one window, on the user's own desktop. */
+function StreamSourceSelect({
+  control: { source, app, setSource },
+  size,
+}: {
+  control: DesktopStreamControl;
+  size: 'xs' | 'sm';
+}) {
+  const { t } = useTranslation();
+  return (
+    <Select
+      value={source}
+      onValueChange={(value) => setSource(value === 'window' ? 'window' : 'screen')}
+    >
+      <SelectTrigger
+        size={size}
+        className="w-auto"
+        aria-label={t('desktopPanel.streamSource', 'What the live view shows')}
+        data-testid="desktop-pane-live-source"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="screen" data-testid="desktop-pane-live-source-screen">
+          {t('desktopPanel.sourceScreen', 'Whole screen')}
+        </SelectItem>
+        <SelectItem value="window" data-testid="desktop-pane-live-source-window">
+          {app
+            ? t('desktopPanel.sourceAgentWindow', '{{app}} window', { app })
+            : t('desktopPanel.sourceWindow', 'One window')}
+        </SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
+
 /**
  * Start / stop the live view, what it shows (the whole screen or one window),
  * its picture quality, and, while one window streams, picking another one.
@@ -476,46 +618,20 @@ function StreamControls({
   size?: 'xs' | 'sm';
 }) {
   const { t } = useTranslation();
-  const { paused, setPaused, source, app, setSource, pickWindow } = control;
+  const { paused, setPaused, source, pickWindow, sandbox } = control;
   return (
     <div className={cn('flex items-center', size === 'sm' ? 'gap-2' : 'gap-1')}>
       <Button
         variant={paused ? 'default' : 'muted-destructive'}
         size={size}
         onClick={() => setPaused(!paused)}
-        title={
-          paused
-            ? t('desktopPanel.streamResume', 'Show my screen live')
-            : t('desktopPanel.streamPause', 'Stop the live view (your screen stops being sent)')
-        }
+        title={streamToggleTitle(t, paused, !!sandbox)}
         data-testid="desktop-pane-live-toggle"
       >
         {paused ? <Play /> : <Square />}
         {paused ? t('desktopPanel.streamStart', 'Start') : t('desktopPanel.streamStop', 'Stop')}
       </Button>
-      <Select
-        value={source}
-        onValueChange={(value) => setSource(value === 'window' ? 'window' : 'screen')}
-      >
-        <SelectTrigger
-          size={size}
-          className="w-auto"
-          aria-label={t('desktopPanel.streamSource', 'What the live view shows')}
-          data-testid="desktop-pane-live-source"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="screen" data-testid="desktop-pane-live-source-screen">
-            {t('desktopPanel.sourceScreen', 'Whole screen')}
-          </SelectItem>
-          <SelectItem value="window" data-testid="desktop-pane-live-source-window">
-            {app
-              ? t('desktopPanel.sourceAgentWindow', '{{app}} window', { app })
-              : t('desktopPanel.sourceWindow', 'One window')}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+      {sandbox ? null : <StreamSourceSelect control={control} size={size} />}
       <StreamQualityMenu
         source="desktop"
         testIdPrefix="desktop-pane"
@@ -624,12 +740,13 @@ function LiveToolbar({
  */
 function LiveVideo({
   size,
+  label,
   frameRef,
 }: {
   size: DesktopStreamVideoSize;
+  label: string;
   frameRef: MutableRefObject<LiveFrameElement | null>;
 }) {
-  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -647,7 +764,7 @@ function LiveVideo({
     <canvas
       ref={canvasRef}
       role="img"
-      aria-label={t('desktopPanel.streamAlt', 'Live view of your screen')}
+      aria-label={label}
       className="border-border h-auto w-full rounded-md border"
       width={size.width}
       height={size.height}

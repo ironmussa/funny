@@ -17,7 +17,11 @@ import { create } from 'zustand';
  * desktop-threads-loader.ts), then kept current by the action events; a
  * deleted thread loses its mark.
  *
- * Also the live stream of the user's screen (one per user, not per thread):
+ * Also the live stream of the desktop the panel shows (`shownDesktop`): the
+ * user's own screen (one per user, not per thread), or the screen of a sandbox
+ * thread (openspec sandbox-desktop-variants). Showing another desktop drops
+ * the picture and notes of the one before, and an event of a desktop that is
+ * not shown is not applied (`isDesktopShown`). The stream is
  * its state and, for a video stream, the decoded size (the decoder draws on
  * the panel's canvas, stream-video.ts), or for a JPEG stream its
  * latest frame, as an object URL this store owns (it revokes the previous
@@ -38,6 +42,9 @@ export interface DesktopPanelNote {
   /** The live view's source when it started, why it stopped, or why a capture is unavailable. */
   detail?: string;
 }
+
+/** The user's own computer, as the desktop the panel shows; a sandbox's is its thread id. */
+const OWN_DESKTOP = '';
 
 export interface DesktopThreadView {
   actions: WSDesktopActionData[];
@@ -66,6 +73,10 @@ interface DesktopPanelState {
   usedBy: Record<string, true>;
   /** Replace every mark with the runner's list (on connect). */
   replaceUsedBy: (threadIds: readonly string[]) => void;
+  /** Whose screen `stream` is: a sandbox thread's id, or empty for the user's own. */
+  shownDesktop: string;
+  /** Show the desktop of this sandbox thread, or with null the user's own. */
+  showDesktop: (sandboxThreadId: string | null) => void;
   stream: {
     state: DesktopStreamState;
     reason?: string;
@@ -76,7 +87,7 @@ interface DesktopPanelState {
   };
   /** The live view starting and stopping (one stream per user, so shown in every thread's list). */
   streamNotes: DesktopPanelNote[];
-  /** What the live view shows: the whole screen or one window. Kept while the page lives. */
+  /** What the live view of the user's own desktop shows: the whole screen or one window. Kept while the page lives. */
   streamSource: DesktopStreamSource;
   /**
    * The app whose window the live view follows: the app of the agent's latest
@@ -118,6 +129,10 @@ function streamNote(
   return null;
 }
 
+/** What the live view shows: a sandbox's is always its whole screen. */
+const shownSource = (state: Pick<DesktopPanelState, 'shownDesktop' | 'streamSource'>) =>
+  state.shownDesktop === OWN_DESKTOP ? state.streamSource : 'screen';
+
 function revoke(frame: DesktopStreamFrame | null | undefined): void {
   if (frame && typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(frame.src);
 }
@@ -127,6 +142,15 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
   usedBy: {},
   replaceUsedBy: (threadIds) =>
     set({ usedBy: Object.fromEntries(threadIds.map((id) => [id, true as const])) }),
+  shownDesktop: OWN_DESKTOP,
+  showDesktop: (sandboxThreadId) =>
+    set((current) => {
+      const shownDesktop = sandboxThreadId ?? OWN_DESKTOP;
+      if (current.shownDesktop === shownDesktop) return current;
+      revoke(current.stream.frame);
+      const stream = { state: 'stopped' as const, frame: null, video: null };
+      return { shownDesktop, stream, streamNotes: [] };
+    }),
   stream: { state: 'stopped', frame: null, video: null },
   streamNotes: [],
   streamSource: 'screen',
@@ -144,7 +168,7 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       const off = state === 'stopped' || state === 'unavailable';
       const frame = off ? null : current.stream.frame;
       const video = off ? null : current.stream.video;
-      const note = streamNote(current.stream.state, state, current.streamSource, reason);
+      const note = streamNote(current.stream.state, state, shownSource(current), reason);
       const stream = { state, reason, frame, video };
       return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
@@ -156,7 +180,7 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       }
       revoke(frame);
       const stream = { state: 'live' as const, frame: null, video: size };
-      const note = streamNote(state, 'live', current.streamSource, undefined);
+      const note = streamNote(state, 'live', shownSource(current), undefined);
       return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
   applyStreamFrame: (frame) =>
@@ -168,7 +192,7 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       }
       revoke(previous);
       const stream = { state: 'live' as const, frame, video: null };
-      const note = streamNote(current.stream.state, 'live', current.streamSource, undefined);
+      const note = streamNote(current.stream.state, 'live', shownSource(current), undefined);
       return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
   applyAction: (data) =>
@@ -181,9 +205,12 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
         ? state.usedBy
         : { ...state.usedBy, [data.threadId]: true as const };
       // The live view follows the window of the app the agent works on, never
-      // the whole screen when the agent acts on one app.
+      // the whole screen when the agent acts on one app. A sandbox's app is not
+      // on the user's desktop.
       const follow =
-        data.ok && data.app ? { streamSource: 'window' as const, streamApp: data.app } : {};
+        data.ok && data.app && !data.sandbox
+          ? { streamSource: 'window' as const, streamApp: data.app }
+          : {};
       return { byThread, usedBy, ...follow };
     }),
   applyFrame: (data) =>
@@ -213,6 +240,11 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
     }),
 }));
 
+/** Whether the panel shows the desktop an event names: a sandbox thread's, or with none the user's own. */
+export function isDesktopShown(sandboxThreadId: string | null | undefined): boolean {
+  return useDesktopPanelStore.getState().shownDesktop === (sandboxThreadId ?? OWN_DESKTOP);
+}
+
 /** Whether this thread's agent used the user's desktop (the sidebar's desktop mark). */
 export function useThreadUsesDesktop(threadId: string): boolean {
   return useDesktopPanelStore((s) => !!s.usedBy[threadId]);
@@ -228,7 +260,7 @@ export function useDesktopStreamNotes(): DesktopPanelNote[] {
   return useDesktopPanelStore((s) => s.streamNotes ?? NO_NOTES);
 }
 
-/** The live stream of the user's screen. */
+/** The live stream of the desktop the panel shows. */
 export function useDesktopStreamView(): DesktopPanelState['stream'] {
   return useDesktopPanelStore((s) => s.stream);
 }

@@ -19,7 +19,7 @@ interface SandboxMocks {
     projectId: string;
     connectionId: string;
     sizeId: string;
-    variant: 'base' | 'android';
+    variant: 'base' | 'android' | 'desktop';
     mode: 'local' | 'worktree' | 'sandbox';
     factorySandbox: boolean;
   };
@@ -54,6 +54,14 @@ mock.module('@/data/runner/hooks', () => ({
     {
       id: 'railway',
       displayName: 'Railway',
+      capabilities: {
+        variants: [{ id: 'base' }, { id: 'desktop' }],
+        sizes: [{ id: 'default', vcpu: 4, memoryGb: 8, default: true }],
+      },
+    },
+    {
+      id: 'boat',
+      displayName: 'Boat',
       capabilities: {
         variants: [{ id: 'base' }],
         sizes: [{ id: 'default', vcpu: 4, memoryGb: 8, default: true }],
@@ -229,8 +237,22 @@ describe('ProjectSandboxSetting', () => {
     expect(screen.queryByTestId('settings-project-sandbox-size-small')).toBeNull();
   });
 
-  test('a provider with one kind of machine shows no choice', async () => {
+  test('Desktop is a choice of a provider that has it, and keeps the size', async () => {
     mocks.connections = [{ id: 'c1', provider: 'railway', label: 'rail' }];
+    mocks.settings = configured({ sizeId: 'default' });
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    await pick('settings-project-sandbox-variant', 'Desktop');
+    expect(mocks.save).toHaveBeenCalledWith('p1', {
+      mode: 'sandbox',
+      connectionId: 'c1',
+      variant: 'desktop',
+      sizeId: 'default',
+    });
+  });
+
+  test('a provider with one kind of machine shows no choice', async () => {
+    mocks.connections = [{ id: 'c1', provider: 'boat', label: 'boat' }];
     mocks.settings = configured({ sizeId: 'default' });
     render(<ProjectSandboxSetting projectId="p1" />);
     await flushAsyncUpdates();

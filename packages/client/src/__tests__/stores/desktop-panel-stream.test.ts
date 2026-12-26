@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'bun:test';
 
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { isDesktopShown, useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 const revoked: string[] = [];
 
@@ -8,6 +8,7 @@ beforeEach(() => {
   revoked.length = 0;
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation((src: string) => void revoked.push(src));
   useDesktopPanelStore.setState({
+    shownDesktop: '',
     stream: { state: 'stopped', frame: null, video: null },
     streamNotes: [],
     streamSource: 'screen',
@@ -110,5 +111,39 @@ describe('desktop panel: live stream', () => {
       ['capture-unavailable', 20, 'consent refused'],
     ]);
     expect(useDesktopPanelStore.getState().byThread.t2).toBeUndefined();
+  });
+
+  test('showing another desktop drops the picture and notes of the one before', () => {
+    const store = useDesktopPanelStore.getState();
+    store.applyStreamFrame(frame(1));
+    store.showDesktop('t1');
+    const state = useDesktopPanelStore.getState();
+    expect(state.stream).toEqual({ state: 'stopped', frame: null, video: null });
+    expect(state.streamNotes).toEqual([]);
+    expect(revoked).toEqual(['blob:1']);
+    expect([isDesktopShown('t1'), isDesktopShown('t2'), isDesktopShown(undefined)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // The same desktop again keeps its live view.
+    store.applyStreamFrame(frame(2));
+    store.showDesktop('t1');
+    expect(useDesktopPanelStore.getState().stream.frame?.src).toBe('blob:2');
+  });
+
+  test('an app of a sandbox does not move the live view of the user’s own desktop', () => {
+    const action = {
+      threadId: 't1',
+      tool: 'act',
+      label: 'click',
+      app: 'electron',
+      ok: true,
+      at: 1,
+    };
+    useDesktopPanelStore.getState().applyAction({ ...action, seq: 1, sandbox: true });
+    expect(useDesktopPanelStore.getState().streamSource).toBe('screen');
+    useDesktopPanelStore.getState().applyAction({ ...action, seq: 2 });
+    expect(useDesktopPanelStore.getState().streamSource).toBe('window');
   });
 });

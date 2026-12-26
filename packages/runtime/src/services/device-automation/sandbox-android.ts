@@ -10,7 +10,7 @@
  * after the machine, so the first tool call may have to wait for it.
  */
 
-import { SANDBOX_VARIANT_ENV } from '@funny/shared/sandbox-variant';
+import { SANDBOX_VARIANT_ENV, sandboxVariantHas } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { DeviceToolError, listConnectedDevices, runAdb } from './device-adb.js';
@@ -28,7 +28,7 @@ interface AndroidAdb {
 
 /** True on the runner of an `android` sandbox: the server names the variant in its env file. */
 export function isAndroidSandbox(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[SANDBOX_VARIANT_ENV] === 'android';
+  return sandboxVariantHas(env[SANDBOX_VARIANT_ENV], 'android');
 }
 
 /** The machine's own Android when adb has it online. */

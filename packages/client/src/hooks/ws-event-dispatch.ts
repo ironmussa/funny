@@ -33,7 +33,7 @@ import { notifyActivityFailed } from '@/stores/activity-notifications';
 import { clearAgentActivity, useAgentActivityStore } from '@/stores/agent-activity-store';
 import { clearAgentStartup, useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { isDesktopShown, useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { noteDeviceToolCall } from '@/stores/device-usage-store';
 import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useProjectStore } from '@/stores/project-store';
@@ -669,6 +669,7 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'desktop-session:frame': (_threadId, data) => useDesktopPanelStore.getState().applyFrame(data),
   'desktop-session:stream': (_threadId, data) => pushDesktopStreamFrame(data),
   'desktop-session:stream-state': (_threadId, data) => {
+    if (!isDesktopShown(data.threadId)) return;
     useDesktopPanelStore.getState().applyStreamState(data.state, data.reason);
     if (data.state === 'stopped' || data.state === 'unavailable') desktopStreamVideo.reset();
   },

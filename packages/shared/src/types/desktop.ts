@@ -20,6 +20,8 @@ export interface DesktopAvailability {
   session?: string;
   /** agent-desktop's version, when it answered. */
   version?: string;
+  /** Whether the Desktop panel can show this screen live (Linux only); absent from an older runner. */
+  liveView?: boolean;
 }
 
 /**

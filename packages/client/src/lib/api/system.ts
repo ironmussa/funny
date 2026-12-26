@@ -9,7 +9,7 @@ import type {
 } from '@funny/shared';
 import type { AdvertisedProvider } from '@funny/shared/runner-protocol';
 
-import { request, requestInThread } from './_core';
+import { request, requestForThread, requestInThread } from './_core';
 
 export type { AdvertisedProvider };
 
@@ -120,8 +120,12 @@ export interface ProviderSetupStatus {
 }
 
 export const systemApi = {
-  /** Whether the user's runner can give agents the desktop tools (Preferences switch). */
-  desktopAvailability: () => request<DesktopAvailability>('/desktop/availability'),
+  /**
+   * Whether the user's runner can give agents the desktop tools (Preferences
+   * switch), or, with a sandbox thread, whether that sandbox has a desktop.
+   */
+  desktopAvailability: (sandboxThreadId?: string) =>
+    requestForThread<DesktopAvailability>(sandboxThreadId, '/desktop/availability'),
 
   /** The user's threads whose agent used the desktop (the sidebar's desktop marks). */
   desktopThreads: () => request<{ threadIds: string[] }>('/desktop/threads'),
@@ -129,7 +133,9 @@ export const systemApi = {
   /**
    * Start (and renew) or stop the live stream of the user's screen, or of one
    * window (`source: 'window'`; `pick` asks the user for the window again),
-   * for the Desktop panel.
+   * for the Desktop panel. With `threadId`, a sandbox thread: that sandbox's
+   * screen. It is named here, not taken from the open thread: the stop that
+   * follows a change of thread is about the one that was left.
    */
   desktopStream: (
     action: 'start' | 'stop',
@@ -139,12 +145,17 @@ export const systemApi = {
       source?: DesktopStreamSource;
       pick?: boolean;
       app?: string;
+      threadId?: string;
     } = {},
   ) =>
-    request<{ state: DesktopStreamState; reason?: string }>('/desktop/stream', {
-      method: 'POST',
-      body: JSON.stringify(action === 'start' ? { action, ...options } : { action }),
-    }),
+    requestForThread<{ state: DesktopStreamState; reason?: string }>(
+      options.threadId,
+      '/desktop/stream',
+      {
+        method: 'POST',
+        body: JSON.stringify(action === 'start' ? { action, ...options } : { action }),
+      },
+    ),
 
   providerSetupStatus: (provider: string, projectId?: string | null) =>
     request<ProviderSetupStatus>(

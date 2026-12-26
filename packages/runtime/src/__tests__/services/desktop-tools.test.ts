@@ -38,6 +38,8 @@ mock.module('../../services/service-registry.js', () => ({
 }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }));
 
+import { SANDBOX_VARIANT_ENV } from '@funny/shared/sandbox-variant';
+
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
 import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile.js';
 import { binaryPlistString } from '../../services/desktop-automation/binary-plist.js';
@@ -199,6 +201,13 @@ describe('desktop_screenshot of one window', () => {
       kind: 'cli',
       target: [],
       oneWindow: false,
+    });
+  });
+
+  test('in a sandbox an app is captured by name: nobody could answer the picker', () => {
+    expect(screenshotPlan({ app: 'electron' }, 'linux', 'x11', true)).toMatchObject({
+      kind: 'cli',
+      target: ['--app', 'electron'],
     });
   });
 
@@ -507,6 +516,22 @@ esac
     },
   );
 
+  test.skipIf(cannotRunScriptFixture)(
+    'in a sandbox the hints name no user: it is not their mouse',
+    async () => {
+      const sandbox = { ...ctx, desktopHeaded: true, desktopSandbox: true };
+      await desktopSnapshot(sandbox, { app: 'calc' });
+      const done = await desktopAct(sandbox, { action: 'click', ref: '@snapA:e1' });
+      const refused = await desktopAct(sandbox, { action: 'fill', ref: '@snapA:e2', value: '3' });
+      const said = JSON.stringify(done._unsafeUnwrap()) + refused._unsafeUnwrapErr().message;
+      expect(said).toContain('retry it with headed: true');
+      expect(said).toContain('Retry this action with headed: true');
+      expect(said).not.toContain('the user');
+      await desktopAct(sandbox, { action: 'click', ref: '@snapA:e1', headed: true });
+      expect(emitToUser.mock.calls.at(-1)?.[1].data.label).toBe('click button "7"');
+    },
+  );
+
   test('never forwards --headed or --force', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     await desktopAct(ctx, { action: 'press', keys: 'ctrl+q', app: '--force' });
@@ -589,6 +614,45 @@ describe('who gets funny_desktop', () => {
   });
 
   const thread = { id: 't1', userId: 'u1', source: 'web' } as never;
+
+  test('in a sandbox with a desktop, every thread but a read-only one has it', () => {
+    for (const source of ['web', 'automation', 'factory']) {
+      expect(canUseDesktop({ runtime: 'sandbox', source }, true)).toBe(true);
+      expect(canUseDesktop({ runtime: 'sandbox', source }, false)).toBe(false);
+    }
+    expect(canUseDesktop({ runtime: 'sandbox', readOnly: 1 }, true)).toBe(false);
+    // The variant opens the sandbox's own desktop only, never the user's.
+    expect(canUseDesktop({ source: 'factory' }, true)).toBe(false);
+  });
+
+  describe('in a sandbox', () => {
+    const sandboxThread = (more: { readOnly?: number; toolPolicy?: string } = {}) =>
+      ({ id: 't1', userId: 'u1', runtime: 'sandbox', source: 'factory', ...more }) as never;
+
+    test('its desktop is on without asking the owner’s Preferences', async () => {
+      process.env[SANDBOX_VARIANT_ENV] = 'desktop';
+      getProfile.mockResolvedValue({ desktopToolsEnabled: false });
+      const servers = await withDesktopMcpServer('t1', sandboxThread(), {});
+      expect(Object.keys(servers ?? {})).toEqual(['funny_desktop']);
+      expect(getProfile).not.toHaveBeenCalled();
+    });
+
+    test('a read-only or orchestrator thread gets none', async () => {
+      process.env[SANDBOX_VARIANT_ENV] = 'desktop';
+      const orchestrator = {
+        toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+      };
+      expect(await withDesktopMcpServer('t1', sandboxThread({ readOnly: 1 }), {})).toEqual({});
+      expect(await withDesktopMcpServer('t1', sandboxThread(orchestrator), {})).toEqual({});
+    });
+
+    test('another variant gets none, whatever the owner’s Preferences say', async () => {
+      for (const variant of ['base', 'android']) {
+        process.env[SANDBOX_VARIANT_ENV] = variant;
+        expect(await withDesktopMcpServer('t1', sandboxThread(), {})).toEqual({});
+      }
+    });
+  });
 
   test('canUseDesktop refuses read-only, sandbox, automation and factory threads', () => {
     expect(canUseDesktop({ source: 'web' })).toBe(true);

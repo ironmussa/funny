@@ -1,5 +1,5 @@
 /**
- * Provider-neutral installer for the funny runner inside a sandbox
+ * Provider-neutral installer for the funny runner inside a Linux sandbox
  * (change thread-sandboxes). Used both to build a provider template and to
  * install on the fly when no template is ready yet.
  *
@@ -11,9 +11,15 @@
 
 import { randomUUID } from 'crypto';
 
+import { sandboxVariantHas, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { err, errAsync, ok, okAsync, type Result, type ResultAsync } from 'neverthrow';
 
 import type { SandboxError, SandboxHandle, SandboxProvider } from './contract.js';
+import {
+  DESKTOP_ENV_FILE,
+  DESKTOP_INSTALL_SCRIPT,
+  DESKTOP_SESSION,
+} from './desktop-install-script.js';
 import type { RunnerBuild } from './runner-build.js';
 
 const SANDBOX_INSTALL_DIR = '/opt/funny';
@@ -155,6 +161,7 @@ sudo tee ${RUNNER_LOOP} >/dev/null <<LOOP
 #!/bin/sh
 echo \\$\\$ > ${RUNNER_CGROUP}/cgroup.procs
 if [ -f /etc/environment ]; then set -a; . /etc/environment; set +a; fi
+if [ -f ${DESKTOP_ENV_FILE} ]; then set -a; . ${DESKTOP_ENV_FILE}; set +a; fi
 while IFS= read -r line; do [ -z "\\$line" ] || export "\\$line"; done < $ENV_FILE
 export HOME=$RUN_HOME FUNNY_DATA_DIR=$RUN_HOME/.funny-runner \${CLAUDE_ENV_LINE#Environment=} \${SANDBOX_ENV_LINE#Environment=}
 cd $INSTALL_DIR/packages/runtime
@@ -170,6 +177,8 @@ sudo tee ${RUNNER_CONTROL} >/dev/null <<'CONTROL'
 #!/bin/sh
 # start | stop | restart the funny runner, with systemd or without it.
 set -eu
+# A desktop sandbox: no runner, so no agent, without its display.
+if [ "$1" != stop ] && [ -x ${DESKTOP_SESSION} ]; then ${DESKTOP_SESSION} up; fi
 if [ -d /run/systemd/system ]; then exec systemctl "$1" ${RUNNER_SERVICE}; fi
 alive() { grep -qs 'populated 1' ${RUNNER_CGROUP}/cgroup.events; }
 wait_until() { n=0; until "$@"; do n=$((n + 1)); [ "$n" -le 100 ] || return 1; sleep 0.2; done; }
@@ -257,10 +266,22 @@ export function scriptCommand(script: string, env: Record<string, string>): stri
   ].join('\n');
 }
 
-/** Install `build` on the fly in a sandbox started from the provider's base image. */
-export function runnerInstallCommand(build: RunnerBuild): string {
-  return scriptCommand(RUNNER_INSTALL_SCRIPT, runnerInstallEnv(build));
+/**
+ * What the machine of a variant needs besides the runner, installed before it;
+ * undefined for one that the provider's image already covers.
+ */
+export function variantInstallScript(variant: SandboxVariant): string | undefined {
+  return sandboxVariantHas(variant, 'desktop') ? DESKTOP_INSTALL_SCRIPT : undefined;
 }
+
+/** Install `build` on the fly with a system's `installScript`, in a sandbox started from the provider's image. */
+export function runnerInstallCommand(build: RunnerBuild, installScript: string): string {
+  return scriptCommand(installScript, runnerInstallEnv(build));
+}
+
+/** Make `parent` (a checked absolute path), the sandbox user's own. */
+export const linuxProjectParentCommand = (parent: string) =>
+  `sudo mkdir -p '${parent}' && sudo chown "$(id -un)" '${parent}'`;
 
 /**
  * The per-sandbox runner env file. Values are restricted to URL/token
@@ -323,7 +344,7 @@ export function startRunnerCommand(env: Record<string, string>): Result<string, 
  * provider may keep its commands (Boat does): it lands in the sandbox user's
  * home and the command only moves it into place. Otherwise the command carries it.
  */
-export function runnerStartCommand(
+export function linuxStartCommand(
   provider: SandboxProvider,
   handle: SandboxHandle,
   envFile: string,

@@ -15,6 +15,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 
 import {
+  capturePython,
   DesktopStreamManager,
   desktopStreamBackend,
   type DesktopStreamEvent,
@@ -134,6 +135,28 @@ describe('desktop stream', () => {
       'starting',
       'consent',
       'live',
+    ]);
+  });
+
+  test('a sandbox’s stream names its thread in every event, the user’s own names none', async () => {
+    manager.start('u1', { threadId: 't1' });
+    manager.start('u2');
+    for (const helper of helpers) helper.frame(new Uint8Array([0xff, 0xd8, 1]), 960, 600);
+    await waitFor(
+      () => expect(manager.isLive('u1') && manager.isLive('u2')).toBe(true),
+      eventually,
+    );
+    manager.stop('u1', 'done');
+    const threadsOf = (user: string) => [
+      ...new Set(events.filter((e) => e.userId === user).map((e) => e.data.threadId)),
+    ];
+    expect(threadsOf('u1')).toEqual(['t1']);
+    expect(threadsOf('u2')).toEqual([undefined]);
+    expect(events.filter((e) => e.userId === 'u1').map((e) => e.type)).toEqual([
+      'state',
+      'state',
+      'stream',
+      'state',
     ]);
   });
 
@@ -289,5 +312,19 @@ describe('desktop stream', () => {
     manager.start('u1');
     helpers[0]!.frame(new Uint8Array([1]), 10, 10, 9);
     await waitFor(() => expect(manager.stateOf('u1')).toBe('stopped'), eventually);
+  });
+});
+
+describe('the Python of the capture helper', () => {
+  test('is the system one, whatever `PATH` puts first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'capture-python-'));
+    const system = join(dir, 'python3');
+    try {
+      expect(capturePython(system)).toBe('python3');
+      writeFileSync(system, '');
+      expect(capturePython(system)).toBe(system);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

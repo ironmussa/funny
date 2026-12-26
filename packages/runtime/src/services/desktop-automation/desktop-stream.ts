@@ -77,6 +77,11 @@ export interface DesktopStreamStartOptions {
    * live view never falls back to the whole screen.
    */
   app?: string;
+  /**
+   * The sandbox thread whose desktop this is: its events name it, so the panel
+   * tells it from the user's own desktop. Absent on the user's computer.
+   */
+  threadId?: string;
 }
 
 export type DesktopStreamBackend = 'portal' | 'x11';
@@ -120,9 +125,23 @@ export type DesktopStreamHelperStatus = z.infer<typeof helperStatusSchema>;
 /** Where the helper and the portal's restore tokens live (owner-only). */
 export const DESKTOP_CAPTURE_DIR = join(DATA_DIR, 'desktop-stream');
 
-/** Start the capture helper: python3 with stdin kept open (it stops when stdin closes). */
+/**
+ * The Python that runs the capture helper: the system's own when there is one.
+ * Its packages (`python3-gi`, GStreamer) are installed for that one only, and a
+ * version manager (mise, pyenv) may put another `python3` first in `PATH`, as
+ * Railway's sandbox image does.
+ */
+export function capturePython(systemPython = '/usr/bin/python3'): string {
+  return existsSync(systemPython) ? systemPython : 'python3';
+}
+
+/** Start the capture helper with stdin kept open (it stops when stdin closes). */
 export function spawnCaptureHelper(args: string[]): HelperProcess {
-  return Bun.spawn(['python3', '-I', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+  return Bun.spawn([capturePython(), '-I', ...args], {
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
 }
 
 /**
@@ -224,6 +243,7 @@ interface Stream {
   source: DesktopStreamSource;
   /** The app whose window a `window` stream follows; absent for a window the user picked. */
   app?: string;
+  threadId?: string;
   renewedAt: number;
   proc: HelperProcess | null;
   watchdog: ReturnType<typeof setInterval> | null;
@@ -358,6 +378,7 @@ export class DesktopStreamManager {
    */
   start(userId: string, options: DesktopStreamStartOptions = {}): DesktopStreamStartResult {
     const { video, quality, source, pick, app } = wantedStream(options);
+    const { threadId } = options;
     const profile = DESKTOP_STREAM_PROFILES[quality];
     const existing = this.streams.get(userId);
     if (existing && existing.state !== 'stopped') {
@@ -371,13 +392,13 @@ export class DesktopStreamManager {
     const backend = this.backend();
     if (!backend) {
       const reason = 'This runner has no graphical session to stream.';
-      this.emitState(userId, 'unavailable', reason);
+      this.emitState({ userId, threadId }, 'unavailable', reason);
       return { state: 'unavailable', reason };
     }
     const helper = ensureCaptureHelper(this.dataDir);
     if (!helper) {
       const reason = 'The runner could not write the capture helper.';
-      this.emitState(userId, 'unavailable', reason);
+      this.emitState({ userId, threadId }, 'unavailable', reason);
       return { state: 'unavailable', reason };
     }
 
@@ -392,12 +413,13 @@ export class DesktopStreamManager {
       quality,
       source,
       app,
+      threadId,
       renewedAt: Date.now(),
       proc: null,
       watchdog: null,
     };
     this.streams.set(userId, stream);
-    this.emitState(userId, 'starting');
+    this.emitState(stream, 'starting');
 
     let proc: HelperProcess;
     try {
@@ -485,7 +507,7 @@ export class DesktopStreamManager {
     if (this.streams.get(stream.userId) !== stream) return;
     this.streams.delete(stream.userId);
     stream.state = 'stopped';
-    this.emitState(stream.userId, 'stopped', reason);
+    this.emitState(stream, 'stopped', reason);
     log.info('Desktop stream stopped', {
       namespace: NS,
       userId: stream.userId,
@@ -494,16 +516,21 @@ export class DesktopStreamManager {
     });
   }
 
-  private emitState(userId: string, state: DesktopStreamState, reason?: string): void {
+  private emitState(
+    { userId, threadId }: Pick<Stream, 'userId' | 'threadId'>,
+    state: DesktopStreamState,
+    reason?: string,
+  ): void {
     const data: WSDesktopStreamStateData = { state, at: Date.now() };
     if (reason) data.reason = reason;
+    if (threadId) data.threadId = threadId;
     this.emit(userId, { type: 'state', data });
   }
 
   private setState(stream: Stream, state: DesktopStreamState): void {
     if (stream.state === state || this.streams.get(stream.userId) !== stream) return;
     stream.state = state;
-    this.emitState(stream.userId, state);
+    this.emitState(stream, state);
   }
 
   private async readFrames(stream: Stream, stdout: ReadableStream<Uint8Array>): Promise<void> {
@@ -532,6 +559,7 @@ export class DesktopStreamManager {
       data: Buffer.from(payload).toString('base64'),
     };
     if (kind !== KIND_JPEG) data.key = kind === KIND_H264_KEY;
+    if (stream.threadId) data.threadId = stream.threadId;
     this.emit(stream.userId, { type: 'stream', data });
   }
 

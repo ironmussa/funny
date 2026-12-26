@@ -21,7 +21,8 @@ import {
 } from './contract.js';
 import { resolveObservability, type SandboxObservability } from './observability.js';
 import type { RunnerBuild } from './runner-build.js';
-import { RUNNER_INSTALL_SCRIPT, runnerInstallEnv } from './runner-install-script.js';
+import { runnerCommandsFor } from './runner-commands.js';
+import { runnerInstallEnv } from './runner-install-script.js';
 
 export interface RunnerTemplateManager {
   /** The ready template of this build, or null when none is ready yet. Never builds. */
@@ -100,6 +101,7 @@ export function createRunnerTemplateManager(
         message: `${provider.id} cannot build runner templates`,
       });
     }
+    const commands = runnerCommandsFor(variant);
     const startedAt = Date.now();
     log.info('Building runner template', {
       namespace: 'thread-sandboxes',
@@ -111,7 +113,8 @@ export function createRunnerTemplateManager(
       .buildTemplate({
         serverVersion: build.version,
         variant,
-        installScript: RUNNER_INSTALL_SCRIPT,
+        variantScript: commands.variantScript,
+        installScript: commands.installScript,
         scriptEnv: runnerInstallEnv(build, { buildNative: true }),
       })
       .andTee(() =>

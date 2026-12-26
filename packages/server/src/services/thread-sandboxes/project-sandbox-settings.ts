@@ -18,7 +18,11 @@
 
 import { resolveSandboxSize, variantSupport } from '@funny/sandbox';
 import { errorMessage } from '@funny/shared/errors';
-import { sandboxVariantOf, type SandboxVariant } from '@funny/shared/sandbox-variant';
+import {
+  sandboxVariantOf,
+  sandboxVariantRunsReadOnly,
+  type SandboxVariant,
+} from '@funny/shared/sandbox-variant';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -239,6 +243,13 @@ export function createProjectSandboxSettingsService(
             // The stored size and variant belong to the stored connection's provider.
             existing?.connectionId === connectionId ? existing : null,
           );
+          if (factorySandbox && !sandboxVariantRunsReadOnly(variant)) {
+            return errAsync<ProjectSandboxView, ProjectSandboxError>({
+              kind: 'invalid-variant',
+              message:
+                'The issue factory cannot run in a Windows sandbox: its triage and reviews need Linux. Choose another sandbox type or turn off Factory in sandbox.',
+            });
+          }
           if (input.mode === 'sandbox' || factorySandbox || choosesMachine) {
             // The connection must be the caller's and the size must exist.
             if (!connectionId) {

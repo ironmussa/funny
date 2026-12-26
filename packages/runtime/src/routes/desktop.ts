@@ -15,7 +15,9 @@
  * POST /api/desktop/stream `{ action: 'start' | 'stop', quality?, source?, pick? }`: the
  * Desktop panel starts (and every ~15 s renews) or stops the live stream of
  * the caller's screen, or of one window they pick (desktop-stream.ts). Only when the caller turned on both "Let agents
- * use my desktop" and "Show my screen in the desktop panel".
+ * use my desktop" and "Show my screen in the desktop panel". In a sandbox with a
+ * desktop (openspec sandbox-desktop-variants) those preferences do not apply: the
+ * stream is the sandbox's whole screen, and `threadId` names the thread it is of.
  */
 import { STREAM_QUALITIES } from '@funny/shared/stream-quality';
 import { Hono } from 'hono';
@@ -25,6 +27,7 @@ import { log } from '../lib/logger.js';
 import { checkDesktopAvailability } from '../services/desktop-automation/desktop-availability.js';
 import { desktopStream } from '../services/desktop-automation/desktop-stream.js';
 import { desktopThreadsOf } from '../services/desktop-automation/desktop-tools.js';
+import { isDesktopSandbox } from '../services/desktop-automation/sandbox-desktop.js';
 import { getServices } from '../services/service-registry.js';
 import type { HonoEnv } from '../types/hono-env.js';
 
@@ -62,6 +65,8 @@ const streamBody = z.object({
   pick: z.boolean().optional(),
   /** With `source: 'window'`: follow the window of the app the agent works on. */
   app: z.string().trim().min(1).max(200).optional(),
+  /** In a sandbox: its thread. The server drops the events of any other. */
+  threadId: z.string().min(1).max(200).optional(),
 });
 
 desktopRoutes.post('/stream', async (c) => {
@@ -73,10 +78,13 @@ desktopRoutes.post('/stream', async (c) => {
     desktopStream.stop(userId, 'Paused from the Desktop panel.');
     return c.json({ state: 'stopped' });
   }
+  const { video, quality, source, pick, app, threadId } = parsed.data;
+  if (isDesktopSandbox()) {
+    return c.json(desktopStream.start(userId, { video, quality, threadId }));
+  }
   const profile = await getServices().profile.getProfile(userId);
   if (!profile?.desktopToolsEnabled || profile.desktopFramesEnabled === false) {
     return c.json({ state: 'unavailable', reason: 'disabled-in-preferences' });
   }
-  const { video, quality, source, pick, app } = parsed.data;
   return c.json(desktopStream.start(userId, { video, quality, source, pick, app }));
 });

@@ -12,6 +12,7 @@ import { parseReferencedFiles } from '@funny/shared/attachments';
 import { log } from '../../lib/logger.js';
 import type { FileRef } from '../../utils/file-mentions.js';
 import type { RuntimeThreadUpdate } from '../server-interfaces.js';
+import type { ThreadContextError } from '../thread-context.js';
 import { wsBroker } from '../ws-broker.js';
 import { adoptStagedUploads, releaseStagedUploads } from './staged-uploads.js';
 
@@ -21,6 +22,8 @@ export class ThreadServiceError extends Error {
   constructor(
     message: string,
     public statusCode: number = 500,
+    /** Why the thread has no folder to run in, when that is the failure. */
+    public kind?: ThreadContextError['kind'],
   ) {
     super(message);
   }

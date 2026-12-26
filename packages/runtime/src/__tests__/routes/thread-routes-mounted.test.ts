@@ -4,6 +4,7 @@ import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
 import { Hono } from 'hono';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { log } from '../../lib/logger.js';
 import { ThreadServiceError } from '../../services/thread-service/helpers.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 
@@ -646,6 +647,66 @@ describe('threadRoutes (mounted)', () => {
       });
       expect(res.status).toBe(code);
       if (code === 409) expect((await res.json()).code).toBe('worktree-missing');
+    });
+
+    describe('log level of a failed message', () => {
+      const settingUp = { ...goneThread, worktreePath: null, status: 'setting_up' };
+      const sendTo = (thread: typeof baseThread | typeof settingUp) => {
+        mocks.getThread.mockResolvedValue(thread);
+        return makeApp().request('/api/threads/t1/message', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ content: 'follow up' }),
+        });
+      };
+
+      test('a removed worktree is refused with a warning, not an error', async () => {
+        const res = await sendTo({ ...goneThread, worktreePath: null, status: 'completed' });
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe('worktree-missing');
+        expect(mocks.sendMessage).not.toHaveBeenCalled();
+        expect(log.warn).toHaveBeenCalledTimes(1);
+        expect(log.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ namespace: 'agent', threadId: 't1' }),
+        );
+        expect(log.error).not.toHaveBeenCalled();
+      });
+
+      test('sendMessage finding no worktree is a warning, with the same answer', async () => {
+        const message = 'Worktree thread t1 has no worktreePath';
+        mocks.sendMessage.mockResolvedValue(
+          errAsync(new ThreadServiceError(message, 400, 'worktree-missing')),
+        );
+        const res = await sendTo(settingUp);
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe(message);
+        expect(log.warn).toHaveBeenCalledTimes(1);
+        expect(log.warn).toHaveBeenCalledWith('Failed to send message', {
+          namespace: 'agent',
+          threadId: 't1',
+          error: message,
+        });
+        expect(log.error).not.toHaveBeenCalled();
+      });
+
+      test.each([
+        ['a plain Error', new Error('boom'), 500],
+        ['a 500 of the service', new ThreadServiceError('boom', 500), 500],
+        ['a missing project', new ThreadServiceError('boom', 400, 'project-required'), 400],
+        // The kind decides, never the text.
+        ['the same text without a kind', new ThreadServiceError('has no worktreePath', 400), 400],
+      ])('%s is still logged as an error', async (_name, error, status) => {
+        mocks.sendMessage.mockResolvedValue(errAsync(error));
+        const res = await sendTo(baseThread);
+        expect(res.status).toBe(status);
+        expect(log.error).toHaveBeenCalledWith('Failed to send message', {
+          namespace: 'agent',
+          threadId: 't1',
+          error: error.message,
+        });
+        expect(log.warn).not.toHaveBeenCalled();
+      });
     });
 
     test('GET /:id/worktree-state answers the state', async () => {

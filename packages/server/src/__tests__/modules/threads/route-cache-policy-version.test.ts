@@ -159,6 +159,25 @@ describe.each([
     expect(await routeOfNewThread()).toBeUndefined();
   });
 
+  test('a grant revoked in flight no longer serves the thread when the version bump fails', async () => {
+    seedAliceRunner('r-pinned', 'dedicated', false);
+    seedAliceRunner('r-granted', 'dedicated');
+    await setProjectDedicatedRunner('p1', 'alice', 'r-pinned');
+    await grantProjectRunner('p1', 'alice', 'r-granted');
+    testDb.db.run(
+      sql`CREATE TRIGGER fail_bump BEFORE UPDATE ON runner_policy_version
+          BEGIN SELECT RAISE(ABORT, 'bump refused'); END`,
+    );
+
+    const made = await makeThread(async () => {
+      await revokeProjectRunner('p1', 'alice', 'r-granted');
+    });
+
+    expect(made).toBe(true);
+    expect(asked).toEqual(['r-granted']);
+    expect(await routeOfNewThread()).toBeUndefined();
+  });
+
   test('with the policy unchanged the route is served from the cache', async () => {
     seedAliceRunner('r-general', 'general');
     expect(await makeThread(async () => {})).toBe(true);

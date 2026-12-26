@@ -38,7 +38,7 @@ function fakes(opts: FakeOptions = {}) {
   }> = [];
   const remoteCalls: Array<{ runnerId: string; intent: CreationIntent; payload: unknown }> = [];
   const registrations: ThreadRegistration[] = [];
-  const cached: Array<[string, string, string]> = [];
+  const cached: Array<[string, string, string, number]> = [];
 
   const accessChecks: Array<[string, string]> = [];
   const ports: CreateThreadPorts = {
@@ -55,7 +55,7 @@ function fakes(opts: FakeOptions = {}) {
         if (opts.resolveError) throw opts.resolveError;
         const id = opts.runnerId === undefined ? 'runner-1' : opts.runnerId;
         return id
-          ? { ok: true, runnerId: resolvedRunnerId(id) }
+          ? { ok: true, runnerId: resolvedRunnerId(id), policyVersion: 7 }
           : { ok: false, reason: 'general-runner-offline' };
       },
     },
@@ -75,10 +75,10 @@ function fakes(opts: FakeOptions = {}) {
       },
     },
     routingCache: {
-      remember(threadId, userId, runnerId) {
+      remember(threadId, userId, runnerId, policyVersion) {
         effects.push('cache');
         if (opts.cacheError) throw opts.cacheError;
-        cached.push([threadId, userId, runnerId]);
+        cached.push([threadId, userId, runnerId, policyVersion]);
       },
     },
   };
@@ -99,7 +99,7 @@ describe('createThread use case', () => {
     expect(f.effects).toEqual(['resolve', 'remote', 'register', 'cache']);
     expect(f.resolveCalls[0].intent).toBe(intent);
     expect(f.remoteCalls[0].intent).toBe(intent);
-    expect(f.cached).toEqual([['t1', 'user-1', 'runner-1']]);
+    expect(f.cached).toEqual([['t1', 'user-1', 'runner-1', 7]]);
   });
 
   test('normalization failure performs no I/O', async () => {

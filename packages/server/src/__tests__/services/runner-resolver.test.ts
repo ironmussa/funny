@@ -11,6 +11,7 @@ import {
   uncacheThread,
   evictRunnerFromCache,
 } from '../../services/runner-resolver.js';
+import { setRunnerRole, syncRunnerPolicyVersion } from '../../services/runner-scope.js';
 import {
   createTestDb,
   seedProject,
@@ -149,14 +150,26 @@ describe('resolveRunner — user isolation', () => {
 describe('resolveRunner — cache', () => {
   test('uses cached thread mapping when runner is still reachable', async () => {
     presence.activate('r-a', { invalidate: () => {} }, 'user-a');
-    cacheThreadRunner('t-shared', 'user-a', 'r-a');
+    cacheThreadRunner('t-shared', 'user-a', 'r-a', await syncRunnerPolicyVersion());
 
     const resolved = await resolveRunner('/api/threads/t-shared/messages', {}, 'user-a');
     expect(resolved).toEqual({ runnerId: 'r-a' });
   });
 
+  test('does not serve a route cached with an older policy version', async () => {
+    wireRunner('r-a', 'user-a');
+    wireRunner('r-b', 'user-a');
+    const certifiedAt = await syncRunnerPolicyVersion();
+    await setRunnerRole('r-a', 'dedicated');
+
+    cacheThreadRunner('t-shared', 'user-a', 'r-a', certifiedAt);
+
+    const resolved = await resolveRunner('/api/threads/t-shared/messages', {}, 'user-a');
+    expect(resolved).toEqual({ runnerId: 'r-b' });
+  });
+
   test('does not use another user’s cached thread mapping', async () => {
-    cacheThreadRunner('t-shared', 'user-a', 'r-a');
+    cacheThreadRunner('t-shared', 'user-a', 'r-a', await syncRunnerPolicyVersion());
     wireRunner('r-b', 'user-b');
 
     const resolved = await resolveRunner('/api/threads/t-shared/messages', {}, 'user-b');
@@ -167,7 +180,7 @@ describe('resolveRunner — cache', () => {
 
   test('evicts stale cache when runner disconnects', async () => {
     wireRunner('r-a', 'user-a');
-    cacheThreadRunner('t-shared', 'user-a', 'r-a');
+    cacheThreadRunner('t-shared', 'user-a', 'r-a', await syncRunnerPolicyVersion());
     presence.deactivate('r-a', presence.activeEpoch('r-a')!);
 
     wireRunner('r-b', 'user-b');
@@ -177,9 +190,9 @@ describe('resolveRunner — cache', () => {
   });
 
   test('uncacheThread and evictRunnerFromCache clear entries', async () => {
-    cacheThreadRunner('t1', 'user-a', 'r-a');
-    cacheThreadRunner('t2', 'user-a', 'r-a');
-    cacheThreadRunner('t3', 'user-b', 'r-b');
+    cacheThreadRunner('t1', 'user-a', 'r-a', await syncRunnerPolicyVersion());
+    cacheThreadRunner('t2', 'user-a', 'r-a', await syncRunnerPolicyVersion());
+    cacheThreadRunner('t3', 'user-b', 'r-b', await syncRunnerPolicyVersion());
 
     uncacheThread('t1');
     evictRunnerFromCache('r-a');

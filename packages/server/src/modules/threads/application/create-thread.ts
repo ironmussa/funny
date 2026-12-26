@@ -82,7 +82,7 @@ export function makeCreateThread(ports: CreateThreadPorts): CreateThread {
         reason: resolution.reason,
       });
     }
-    const { runnerId } = resolution;
+    const { runnerId, policyVersion } = resolution;
 
     try {
       const response = await ports.remote.create(runnerId, actor, intent, payload);
@@ -113,7 +113,7 @@ export function makeCreateThread(ports: CreateThreadPorts): CreateThread {
           isScratch: target.kind === 'scratch',
         };
         await ports.registry.register(entry);
-        ports.routingCache.remember(id, actor.userId, runnerId);
+        ports.routingCache.remember(id, actor.userId, runnerId, policyVersion);
       }
 
       return ok({

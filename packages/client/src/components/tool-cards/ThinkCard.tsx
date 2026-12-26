@@ -2,14 +2,18 @@ import type { JsonObject } from '@funny/shared/json';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { remarkPlugins, markdownProseClassName } from '@/lib/markdown-components';
 import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 // Security ME-9: rehypeSanitize is mandatory on every ReactMarkdown sink
 // (see MessageContent.tsx). Lazy-loaded alongside react-markdown.
 const LazyMarkdown = lazy(() =>
@@ -75,7 +79,7 @@ export function ThinkCard({
         {!hideLabel && <ToolCardTitle>{t('tools.thinking')}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {showSummary && !expanded && preview && (
-          <TruncatedText
+          <ToolCardSummary
             text={preview}
             mono={false}
             data-testid="think-card-preview"

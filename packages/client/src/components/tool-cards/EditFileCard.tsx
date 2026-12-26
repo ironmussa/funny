@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
@@ -20,7 +19,12 @@ import { showsCallSummary } from './call-summary';
 import { EditFileDiffUnavailable, EditFileInlineDiff, EditFilePathLink } from './EditFileCardParts';
 import { ExpandedDiffDialog } from './ExpandedDiffDialog';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 import {
   computeInlineDiffSlotHeight,
   useDiffMountOnVisible,
@@ -358,7 +362,10 @@ export function EditFileCard({
               </span>
             ) : (
               fallbackDescription && (
-                <TruncatedText text={fallbackDescription} onClick={() => setExpanded(!expanded)} />
+                <ToolCardSummary
+                  text={fallbackDescription}
+                  onClick={() => setExpanded(!expanded)}
+                />
               )
             )}
             <span className="ml-auto flex shrink-0 items-center gap-2">

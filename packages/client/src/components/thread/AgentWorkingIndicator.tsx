@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
 import { D4CAnimation } from '../D4CAnimation';
+import { TOOL_CARD_TONE } from '../tool-cards/ToolCardHeaderParts';
 import { formatDuration } from './format-duration';
 
 /** Start of the run in ms: the turn's user message, else when the indicator mounted. */
@@ -46,7 +47,7 @@ function WorkingText({ label, startedAt }: { label?: ReactNode; startedAt?: stri
 
 /**
  * The "agent is busy" line under the latest user message: animation, label and
- * live time since the turn started, in the text size and weight of the tool cards' titles.
+ * live time since the turn started, in the text size, weight and gray of the tool cards' titles.
  * Shared by the thread preparation view ("Preparing…") and the live stream
  * ("Agent is working for 12s") so both look and sit the same.
  */
@@ -70,7 +71,8 @@ export function AgentWorkingIndicator({
       role="status"
       data-testid={testId}
       className={cn(
-        'text-muted-foreground flex items-center gap-2.5 py-1 text-sm font-medium',
+        'flex items-center gap-2.5 py-1 text-sm font-medium',
+        TOOL_CARD_TONE,
         className,
       )}
     >

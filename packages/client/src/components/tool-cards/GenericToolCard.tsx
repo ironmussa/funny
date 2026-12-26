@@ -7,7 +7,6 @@ import { MessageContent } from '@/components/thread/MessageContent';
 import { TodoList } from '@/components/tool-cards/TodoList';
 import { getEditorLabel, openFileInEditor, toEditorUri } from '@/components/tool-cards/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
@@ -19,7 +18,13 @@ import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
 import { errorPreview, OutputPreviewLine } from './output-preview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  TOOL_CARD_TONE,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -113,16 +118,16 @@ export function GenericToolCard({
             </span>
           )}
           {summary && !filePath && name === 'WebFetch' && (
-            <TruncatedText
+            <ToolCardSummary
               text={summary}
-              tone="link"
+              link
               render={<a href={summary} target="_blank" rel="noopener noreferrer" />}
               onClick={(e) => e.stopPropagation()}
               data-testid="tool-webfetch-url"
             />
           )}
           {summary && !filePath && name !== 'WebFetch' && (
-            <TruncatedText text={summary} onClick={toggle} />
+            <ToolCardSummary text={summary} onClick={toggle} />
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
@@ -231,7 +236,10 @@ function FileLink({
           <a
             href={editorUri}
             onClick={(e) => e.stopPropagation()}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-sm hover:underline"
+            className={cn(
+              TOOL_CARD_TONE,
+              'hover:text-primary min-w-0 truncate font-mono text-sm hover:underline',
+            )}
           >
             {displayPath}
           </a>
@@ -242,7 +250,10 @@ function FileLink({
               e.stopPropagation();
               openFileInEditor(filePath, defaultEditor);
             }}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate text-left font-mono text-sm hover:underline"
+            className={cn(
+              TOOL_CARD_TONE,
+              'hover:text-primary min-w-0 truncate text-left font-mono text-sm hover:underline',
+            )}
           >
             {displayPath}
           </button>

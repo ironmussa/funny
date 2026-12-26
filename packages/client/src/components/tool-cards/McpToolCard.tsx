@@ -8,7 +8,6 @@ import { MediaPreview } from '@/components/MediaPreview';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { cn } from '@/lib/utils';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -35,7 +34,12 @@ import { ToolContentArea } from './MobileContentPreview';
 import { errorPreview, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -239,11 +243,7 @@ function McpToolCardMeta({
           data-testid="mcp-tool-card-error"
         />
       )}
-      {durationMs != null && (
-        <ToolCardTime className="text-muted-foreground/70">
-          {formatDurationMs(durationMs)}
-        </ToolCardTime>
-      )}
+      {durationMs != null && <ToolCardTime>{formatDurationMs(durationMs)}</ToolCardTime>}
       {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
     </span>
   );
@@ -291,7 +291,7 @@ function McpToolCardHeader({
         {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {summaryText && (
-          <TruncatedText
+          <ToolCardSummary
             text={summaryText}
             mono={false}
             tooltipCode={summaryCode}

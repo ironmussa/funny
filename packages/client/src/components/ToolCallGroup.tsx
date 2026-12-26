@@ -6,7 +6,6 @@ import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-cont
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { isAgentToolName } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +14,7 @@ import { ToolCardChevron } from './tool-cards/ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
   TOOL_CARD_TONE,
+  ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
 } from './tool-cards/ToolCardHeaderParts';
@@ -202,7 +202,7 @@ export function ToolGroupFrame({
           </span>
           <ToolCardChevron expanded={expanded} />
           {running && !expanded && summary && (
-            <TruncatedText
+            <ToolCardSummary
               text={summary}
               mono={summaryMono}
               tooltipCode={summaryCode}

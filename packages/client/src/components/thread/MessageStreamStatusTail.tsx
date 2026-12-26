@@ -18,6 +18,7 @@ import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-s
 import { useTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
+import { TOOL_CARD_TONE } from '../tool-cards/ToolCardHeaderParts';
 import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
@@ -122,7 +123,7 @@ function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t
 
 function RunningExternally({ t }: { t: TFunction }) {
   return (
-    <StatusBlock className="text-muted-foreground flex items-center gap-2.5 py-1 text-sm">
+    <StatusBlock className={cn('flex items-center gap-2.5 py-1 text-sm', TOOL_CARD_TONE)}>
       <div className="flex items-center gap-1">
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />

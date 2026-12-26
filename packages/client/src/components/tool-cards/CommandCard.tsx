@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
@@ -15,7 +14,12 @@ import { CommandOutput } from './CommandOutput';
 import { jobOutput } from './job-output';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 
 const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled']);
 
@@ -185,7 +189,7 @@ function CommandCardHeader({
       {!hideLabel && <ToolCardTitle>{t('tools.command')}</ToolCardTitle>}
       <ToolCardChevron expanded={expanded} />
       {summary && (
-        <TruncatedText
+        <ToolCardSummary
           text={summary}
           // A description is prose; only the command itself is code.
           mono={command === summary}

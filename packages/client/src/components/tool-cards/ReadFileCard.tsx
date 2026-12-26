@@ -16,7 +16,7 @@ import { showsCallSummary } from './call-summary';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import { TOOL_CARD_TONE, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
 import { TruncatedOutputNotice } from './truncated-output';
 import {
   toEditorUri,
@@ -226,7 +226,10 @@ export function ReadFileCard({
                   <a
                     href={editorUri}
                     onClick={(e) => e.stopPropagation()}
-                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-sm hover:underline"
+                    className={cn(
+                      TOOL_CARD_TONE,
+                      'hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-sm hover:underline',
+                    )}
                     data-testid="read-file-open-link"
                   >
                     {displayPath}
@@ -238,7 +241,10 @@ export function ReadFileCard({
                       e.stopPropagation();
                       openFileInEditor(filePath, defaultEditor);
                     }}
-                    className="text-muted-foreground hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-sm hover:underline"
+                    className={cn(
+                      TOOL_CARD_TONE,
+                      'hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-sm hover:underline',
+                    )}
                     data-testid="read-file-open-link"
                   >
                     {displayPath}

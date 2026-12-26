@@ -3,7 +3,6 @@ import { Suspense, lazy, useState, useMemo, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import {
   remarkPlugins,
   baseMarkdownComponents,
@@ -18,6 +17,7 @@ import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
   TOOL_CARD_TONE,
+  ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
 } from './ToolCardHeaderParts';
@@ -215,7 +215,7 @@ function TaskCardHeader({
     >
       {!hideLabel && <ToolCardTitle>{t('tools.subagent')}</ToolCardTitle>}
       <ToolCardChevron expanded={expanded} />
-      {description && <TruncatedText text={description} mono={false} className="flex-1" />}
+      {description && <ToolCardSummary text={description} mono={false} className="flex-1" />}
       {childCount > 0 && (
         <span
           className={cn(

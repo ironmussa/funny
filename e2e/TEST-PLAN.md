@@ -64,7 +64,7 @@
 
 ### Automation Inbox
 
-`inbox-manage-automations`, `inbox-tab-{status}`, `inbox-search`
+`inbox-manage-automations`, `inbox-search-open`, `inbox-search-input`, `inbox-search`, `inbox-status-{status}`, `inbox-clear-filters`, `inbox-sort`, `inbox-sort-{sort}`
 
 ### General Settings Dialog
 
@@ -313,9 +313,9 @@
 ## 14. Automation Inbox — `automation-inbox.spec.ts`
 
 - [x] 14.1 Inbox renders — Lista resultados de automaciones
-- [x] 14.2 Manage automations — `inbox-manage-automations` muestra la lista en la misma vista (`inbox-manage-back` vuelve)
-- [x] 14.3 Tab filter — `inbox-tab-{status}` filtra por pending/reviewed/dismissed
-- [x] 14.4 Search — `inbox-search` busca en resultados
+- [x] 14.2 Manage automations — `inbox-manage-automations` abre la lista en un popup (`automations-dialog`)
+- [x] 14.3 Status filter — `inbox-status-{status}` (en el popup de búsqueda, `inbox-search`) filtra por pending/reviewed/dismissed
+- [x] 14.4 Search — `inbox-search-open` abre el popup con el campo y los filtros, que filtran la misma lista
 - [x] 14.5 Project filter — el filtro de proyectos de la barra superior (`sidebar-project-filter`) filtra la bandeja
 
 ## 15. WebSocket y Real-Time — `websocket.spec.ts`

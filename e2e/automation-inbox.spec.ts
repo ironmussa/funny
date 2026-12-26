@@ -5,8 +5,8 @@ test.describe('14. Automation Inbox', () => {
     await page.goto('/inbox');
     await page.waitForLoadState('networkidle');
 
-    // Search should be visible
-    await expect(page.getByTestId('inbox-search')).toBeVisible();
+    await expect(page.getByTestId('inbox-search-open')).toBeVisible();
+    await expect(page.getByTestId('inbox-sort')).toBeVisible();
   });
 
   test('14.2 Manage automations link', async ({ authedPage: page }) => {
@@ -16,39 +16,37 @@ test.describe('14. Automation Inbox', () => {
     const manageBtn = page.getByTestId('inbox-manage-automations');
     if (await manageBtn.isVisible()) {
       await manageBtn.click();
-      // The list opens in place: the inbox URL stays, and Back returns to it.
-      await expect(page).toHaveURL(/\/inbox/);
-      await expect(page.getByTestId('inbox-manage-back')).toBeVisible();
-      await page.getByTestId('inbox-manage-back').click();
+      // They open in a popup over the inbox.
+      await expect(page.getByTestId('automations-dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('automations-dialog')).toBeHidden();
       await expect(manageBtn).toBeVisible();
     }
   });
 
-  test('14.3 Tab filter by status', async ({ authedPage: page }) => {
+  test('14.3 Status filter of the search', async ({ authedPage: page }) => {
     await page.goto('/inbox');
     await page.waitForLoadState('networkidle');
+    await page.getByTestId('inbox-search-open').click();
 
-    // Click each tab
-    const statuses = ['pending', 'reviewed', 'dismissed'];
-    for (const status of statuses) {
-      const tab = page.getByTestId(`inbox-tab-${status}`);
-      if (await tab.isVisible()) {
-        await tab.click();
-        await page.waitForTimeout(300);
-      }
+    await expect(page.getByTestId('inbox-search')).toBeVisible();
+
+    for (const status of ['pending', 'reviewed', 'dismissed']) {
+      await page.getByTestId(`inbox-status-${status}`).click();
+      await expect(page.getByTestId(`inbox-status-${status}`)).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
     }
   });
 
-  test('14.4 Search automation results', async ({ authedPage: page }) => {
+  test('14.4 Search filters the list in place', async ({ authedPage: page }) => {
     await page.goto('/inbox');
     await page.waitForLoadState('networkidle');
+    await page.getByTestId('inbox-search-open').click();
 
-    const search = page.getByTestId('inbox-search');
-    await search.fill('test automation');
-    await page.waitForTimeout(500);
-
-    // Clear search
-    await search.fill('');
+    await page.getByTestId('inbox-search-input').fill('no automation has this name');
+    await expect(page.getByTestId('inbox-empty')).toBeVisible();
   });
 
   test('14.1b Navigate to inbox via sidebar', async ({ authedPage: page }) => {

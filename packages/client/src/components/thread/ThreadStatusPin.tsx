@@ -141,6 +141,19 @@ export function ThreadRowStatusGlyph({
   );
 }
 
+/** The same dot for a row that is not a thread's (an automation run of the inbox). */
+export function RowStatusDot({ status }: { status: 'running' | 'failed' | 'unread' }) {
+  return (
+    <span aria-hidden="true" className="flex items-center justify-center" data-state={status}>
+      {status === 'unread' ? (
+        <UnreadDot size="sm" />
+      ) : (
+        <StatusGlyph cfg={statusConfig[status]} size="sm" />
+      )}
+    </span>
+  );
+}
+
 /** Something new in a thread the user has not opened since. */
 function UnreadDot({ size }: { size: GlyphSize }) {
   return <span className={cn('bg-thread-dot-info block rounded-full', DOT_CLASS[size])} />;

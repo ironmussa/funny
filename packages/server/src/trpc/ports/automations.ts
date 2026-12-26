@@ -161,6 +161,7 @@ function toInboxThread(row: ThreadRow): InboxThread {
     projectId: row.projectId ?? '',
     title: row.title,
     isScratch: row.isScratch === 1,
+    completedAt: row.completedAt ?? undefined,
   };
 }
 

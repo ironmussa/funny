@@ -1854,7 +1854,15 @@
     "projectReopened": "Projeto \"{{name}}\" reaberto",
     "threadMoved": "\"{{title}}\" movido de {{from}} para {{to}}",
     "convertToWorktreeStarted": "Convertendo para worktree...",
-    "automationTriggered": "Automação \"{{name}}\" iniciada"
+    "automationTriggered": "Automação \"{{name}}\" iniciada",
+    "automationRunsTriaged": {
+      "reviewed_one": "Execução marcada como revisada",
+      "reviewed_other": "{{count}} execuções marcadas como revisadas",
+      "dismissed_one": "Execução descartada",
+      "dismissed_other": "{{count}} execuções descartadas",
+      "pending_one": "Execução devolvida para pendente",
+      "pending_other": "{{count}} execuções devolvidas para pendente"
+    }
   },
   "confirm": {
     "notGitRepo": "\"{{path}}\" não é um repositório git.\n\nDeseja inicializá-lo com git init?",
@@ -3210,9 +3218,14 @@
     "title": "Caixa de automações",
     "pendingCount_one": "{{count}} pendente",
     "pendingCount_other": "{{count}} pendentes",
-    "subtitle": "{{projects}} projetos · {{runs}} execuções",
     "manage": "Gerenciar automações",
-    "searchPlaceholder": "Buscar por automação ou título da conversa...",
+    "search": "Buscar execuções de automações",
+    "sort": {
+      "newest": "Mais recentes primeiro",
+      "oldest": "Mais antigas primeiro",
+      "automation": "Automação"
+    },
+    "review": "Revisão",
     "findings": "Achados",
     "hasFindings": "Com achados",
     "noFindings": "Sem achados",

@@ -1874,7 +1874,15 @@
     "worktreeDeleteFailed": "Failed to delete worktree: {{message}}",
     "threadMoved": "\"{{title}}\" moved from {{from}} to {{to}}",
     "convertToWorktreeStarted": "Converting to worktree...",
-    "automationTriggered": "Automation \"{{name}}\" started"
+    "automationTriggered": "Automation \"{{name}}\" started",
+    "automationRunsTriaged": {
+      "reviewed_one": "Run marked as reviewed",
+      "reviewed_other": "{{count}} runs marked as reviewed",
+      "dismissed_one": "Run dismissed",
+      "dismissed_other": "{{count}} runs dismissed",
+      "pending_one": "Run moved to pending",
+      "pending_other": "{{count}} runs moved to pending"
+    }
   },
   "confirm": {
     "notGitRepo": "\"{{path}}\" is not a git repository.\n\nDo you want to initialize it with git init?",
@@ -3247,9 +3255,14 @@
     "title": "Automation Inbox",
     "pendingCount_one": "{{count}} pending",
     "pendingCount_other": "{{count}} pending",
-    "subtitle": "{{projects}} projects · {{runs}} runs",
     "manage": "Manage Automations",
-    "searchPlaceholder": "Search by automation name or thread title...",
+    "search": "Search automation runs",
+    "sort": {
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "automation": "Automation"
+    },
+    "review": "Review",
     "findings": "Findings",
     "hasFindings": "Has findings",
     "noFindings": "No findings",

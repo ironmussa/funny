@@ -3,17 +3,14 @@ import { useMemo, useState } from 'react';
 
 import {
   countBy,
-  DEFAULT_STATUS,
   findingsOf,
   hasActiveInboxFilters,
+  listedStatus,
   matchesInboxCriteria,
-  projectIdOf,
   toggledSet,
   type FilterCounts,
   type InboxStatus,
 } from './inbox-filter-logic';
-
-export type { InboxStatus } from './inbox-filter-logic';
 
 const TRIAGE_STATUSES: RunTriageStatus[] = ['pending', 'reviewed', 'dismissed'];
 export const INBOX_STATUSES: InboxStatus[] = [...TRIAGE_STATUSES, 'all'];
@@ -29,22 +26,22 @@ function useChipFilter() {
   return { selected, toggle, reset };
 }
 
-/** What each chip would list. Counts follow the project, not the other filters. */
-function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
+/** What each chip would list. Counts follow the scope, not the other filters. */
+function useInboxCounts(items: InboxItem[]) {
   const statusCounts = useMemo<FilterCounts>(
     () => ({
-      ...countBy(inProject, (i) => i.run.triageStatus),
-      all: inProject.length,
+      ...countBy(items, (i) => i.run.triageStatus),
+      all: items.length,
     }),
-    [inProject],
+    [items],
   );
-  const findingsCounts = useMemo(() => countBy(inProject, findingsOf), [inProject]);
-  const runStateCounts = useMemo(() => countBy(inProject, (i) => i.run.status), [inProject]);
-  const automationCounts = useMemo(() => countBy(inProject, (i) => i.automation.id), [inProject]);
+  const findingsCounts = useMemo(() => countBy(items, findingsOf), [items]);
+  const runStateCounts = useMemo(() => countBy(items, (i) => i.run.status), [items]);
+  const automationCounts = useMemo(() => countBy(items, (i) => i.automation.id), [items]);
   const automations = useMemo(() => {
-    const byId = new Map(inbox.map((i) => [i.automation.id, i.automation.name]));
+    const byId = new Map(items.map((i) => [i.automation.id, i.automation.name]));
     return [...byId].map(([value, label]) => ({ value, label }));
-  }, [inbox]);
+  }, [items]);
   return {
     statusCounts,
     findingsCounts,
@@ -55,19 +52,16 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
 }
 
 /**
- * The inbox's filters, laid out like the thread search's: a text search,
- * one status (as GitHub's Open / Closed), and multi-select run state /
- * findings / automation chips (an empty set means "any"). Status starts on
- * "pending", the runs still to review.
+ * The inbox's search: a text, one status, and multi-select run state / findings /
+ * automation chips (an empty set means "any"). With none of them, `filtered` is
+ * the inbox itself, the runs pending review; with any, it looks through every run.
  *
- * `projectIds` is the project scope (`useProjectScope`), picked in the app
- * toolbar: it narrows the list, but it is not one of the inbox's filters, so
- * resetting them leaves it alone.
+ * `items` are the runs of the project scope, picked in the app toolbar: it is
+ * not one of these filters, so resetting them leaves it alone.
  */
-export function useInboxFilters(inbox: InboxItem[], projectIds: readonly string[]) {
+export function useInboxFilters(items: InboxItem[]) {
   const [search, setSearch] = useState('');
-  const [caseSensitive, setCaseSensitive] = useState(false);
-  const [status, setStatus] = useState<InboxStatus>(DEFAULT_STATUS);
+  const [status, setStatus] = useState<InboxStatus | null>(null);
   const findings = useChipFilter();
   const runState = useChipFilter();
   const automation = useChipFilter();
@@ -75,29 +69,37 @@ export function useInboxFilters(inbox: InboxItem[], projectIds: readonly string[
   const runStateFilter = runState.selected;
   const automationFilter = automation.selected;
 
-  // Counts follow the project, so a chip shows what choosing it would list.
-  const inProject = useMemo(
-    () =>
-      projectIds.length > 0 ? inbox.filter((i) => projectIds.includes(projectIdOf(i))) : inbox,
-    [inbox, projectIds],
-  );
+  const needle = search.trim();
+  const hasActiveFilters = hasActiveInboxFilters(status, [
+    findingsFilter,
+    runStateFilter,
+    automationFilter,
+  ]);
+  const narrowed = needle !== '' || hasActiveFilters;
 
   const filtered = useMemo(() => {
     const criteria = {
-      status,
+      status: listedStatus(status, narrowed),
       findings: findingsFilter,
       runStates: runStateFilter,
       automations: automationFilter,
-      needle: search.trim(),
-      caseSensitive,
+      needle,
     };
-    return inProject.filter((item) => matchesInboxCriteria(item, criteria));
-  }, [inProject, status, findingsFilter, runStateFilter, automationFilter, search, caseSensitive]);
+    return items.filter((item) => matchesInboxCriteria(item, criteria));
+  }, [items, status, narrowed, findingsFilter, runStateFilter, automationFilter, needle]);
 
-  const counts = useInboxCounts(inbox, inProject);
+  const counts = useInboxCounts(items);
 
-  const resetFilters = () => {
-    setStatus(DEFAULT_STATUS);
+  /** Picks one status in place of the last; the picked one again takes it off. */
+  const toggleStatus = (value: string) => {
+    const next = INBOX_STATUSES.find((s) => s === value) ?? null;
+    setStatus((prev) => (prev === next ? null : next));
+  };
+
+  /** Clears the text and every filter. */
+  const reset = () => {
+    setSearch('');
+    setStatus(null);
     findings.reset();
     runState.reset();
     automation.reset();
@@ -106,10 +108,10 @@ export function useInboxFilters(inbox: InboxItem[], projectIds: readonly string[
   return {
     search,
     setSearch,
-    caseSensitive,
-    setCaseSensitive,
+    /** The trimmed search text. */
+    needle,
     status,
-    setStatus,
+    toggleStatus,
     findingsFilter,
     toggleFindings: findings.toggle,
     runStateFilter,
@@ -118,12 +120,9 @@ export function useInboxFilters(inbox: InboxItem[], projectIds: readonly string[
     toggleAutomation: automation.toggle,
     filtered,
     ...counts,
-    hasActiveFilters: hasActiveInboxFilters(status, [
-      findingsFilter,
-      runStateFilter,
-      automationFilter,
-    ]),
-    resetFilters,
+    /** A text or a filter narrows the list. */
+    narrowed,
+    reset,
   };
 }
 

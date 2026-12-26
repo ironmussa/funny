@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, mock } from 'bun:test';
 
 import type { Automation, InboxItem } from '@funny/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -13,7 +13,9 @@ import { gitApi } from '@/lib/api/git';
 import { projectsApi } from '@/lib/api/projects';
 import { threadsApi } from '@/lib/api/threads';
 import { setActiveOrgSlug } from '@/lib/url-state';
+import { useInboxSortStore } from '@/stores/inbox-sort-store';
 import { useProjectStore } from '@/stores/project-store';
+import { useThreadReadStore } from '@/stores/thread-read-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { flushAsyncUpdates } from '../helpers/render';
@@ -127,7 +129,7 @@ describe('AutomationInboxView — Manage Automations', () => {
     useProjectStore.setState({ selectedProjectId: 'proj-1' });
   });
 
-  test('shows the automation list in place instead of navigating to settings', async () => {
+  test('shows the automations in a popup, with no navigation', async () => {
     render(
       <MemoryRouter initialEntries={['/inbox']}>
         <Routes>
@@ -148,7 +150,8 @@ describe('AutomationInboxView — Manage Automations', () => {
     fireEvent.click(screen.getByTestId('inbox-manage-automations'));
     await flushAsyncUpdates();
 
-    expect(screen.getByTestId('location').textContent).toBe('/inbox/automations');
+    expect(screen.getByTestId('location').textContent).toBe('/inbox');
+    expect(screen.getByTestId('automations-dialog')).toBeInTheDocument();
     // Opens on "All projects": every project's automations, grouped by project.
     expect(screen.getByText('Daily Issue Triage')).toBeInTheDocument();
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();
@@ -156,19 +159,29 @@ describe('AutomationInboxView — Manage Automations', () => {
     expect(screen.getByTestId('automations-group-proj-2')).toBeInTheDocument();
     expect(screen.queryByTestId('automations-group-proj-3')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('inbox-manage-back'));
-    expect(screen.getByTestId('location').textContent).toBe('/inbox');
-    expect(screen.getByTestId('inbox-manage-automations')).toBeInTheDocument();
+    // The search narrows them by name or prompt.
+    fireEvent.change(screen.getByTestId('automations-search-input'), {
+      target: { value: 'weekly' },
+    });
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
+    expect(screen.getByText('Weekly Report')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByTestId('automations-dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('automations-dialog')).toBeNull());
   });
 
-  test('opens the automation list straight from its URL, scoped to the project in its path', async () => {
+  test('opens the popup straight from its URL, on the project in its path, and closing it goes to the inbox', async () => {
     renderAt('/projects/proj-2/inbox/automations');
     await flushAsyncUpdates();
 
-    expect(screen.getByTestId('inbox-manage-project')).toHaveTextContent('aries');
+    expect(screen.getByTestId('automations-project')).toHaveTextContent('aries');
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
+
+    fireEvent.keyDown(screen.getByTestId('automations-dialog'), { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).not.toContain('/automations'),
+    );
   });
 
   test('an unknown ?project= shows every project', async () => {
@@ -236,16 +249,67 @@ describe('AutomationInboxView — run list', () => {
     expect(screen.queryByTestId('inbox-row-run-4')).toBeNull();
   });
 
-  test('shows the arrival time and no summary', () => {
+  test('a row reads like a thread row: its age alone, with the exact time in its tooltip', async () => {
     renderAt('/inbox');
 
     expect(screen.queryByText('Summary of run-1')).toBeNull();
-    const time = screen.getByTestId('inbox-row-time-run-1');
-    const expected = new Date('2026-11-26T10:05:00.000Z').toLocaleString('en', {
+    const exact = new Date('2026-11-26T10:05:00.000Z').toLocaleString('en', {
       hour: '2-digit',
       minute: '2-digit',
     });
-    expect(time.textContent).toContain(expected);
+    expect(screen.getByTestId('inbox-row-rest-run-1').textContent).not.toContain(exact);
+
+    const row = screen.getByTestId('inbox-row-open-run-1');
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseMove(row);
+    expect(await screen.findByText((text) => text.includes(exact))).toBeInTheDocument();
+  });
+
+  test('a dot takes the place of the time, as in a thread row: failed, running or unread', () => {
+    const withStatus = (id: string, status: 'failed' | 'running' | 'completed'): InboxItem => {
+      const item = inboxItem(id, 'pending');
+      return {
+        ...item,
+        run: { ...item.run, status },
+        // The run ends after its thread: reading the thread is reading the run.
+        thread: { ...item.thread!, completedAt: '2026-11-26T10:04:59.000Z' },
+      };
+    };
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        withStatus('run-failed', 'failed'),
+        withStatus('run-running', 'running'),
+        withStatus('run-new', 'completed'),
+        withStatus('run-read', 'completed'),
+      ],
+    });
+    const { readAt } = useThreadReadStore.getState();
+    useThreadReadStore.setState({
+      readAt: {
+        'thread-run-failed': '2026-11-27T00:00:00.000Z',
+        'thread-run-new': '2026-11-25T00:00:00.000Z',
+        'thread-run-read': '2026-11-26T10:04:59.000Z',
+      },
+    });
+    try {
+      // The list, without opening the latest run (which would mark it read).
+      renderAt('/projects/proj-1/threads/thread-run-read?left=inbox');
+      const rest = (id: string) => screen.getByTestId(`inbox-row-rest-${id}`);
+      const dot = (id: string) =>
+        rest(id).querySelector<HTMLElement>('[data-state]')?.dataset.state;
+
+      expect(dot('run-failed')).toBe('failed');
+      expect(dot('run-running')).toBe('running');
+      expect(dot('run-new')).toBe('unread');
+      expect(dot('run-read')).toBeUndefined();
+      expect(screen.getByTestId('inbox-row-open-run-failed')).toHaveAccessibleDescription(
+        /^Failed · /,
+      );
+      expect(rest('run-read').textContent).not.toContain('·');
+    } finally {
+      useThreadReadStore.setState({ readAt });
+    }
   });
 
   test('a run that failed before its agent shows why, and opens nothing', () => {
@@ -307,10 +371,53 @@ describe('AutomationInboxView — run list', () => {
 
   test('a run opened from the inbox as a left view keeps the inbox beside the thread', () => {
     renderAt('/inbox', 'inbox');
-    fireEvent.click(screen.getByTestId('inbox-row-open-run-1'));
+    fireEvent.click(screen.getByTestId('inbox-row-open-run-2'));
     expect(screen.getByTestId('location').textContent).toBe(
-      '/projects/proj-1/threads/thread-run-1?left=inbox',
+      '/projects/proj-1/threads/thread-run-2?left=inbox',
     );
+  });
+
+  describe('opens the most recent run', () => {
+    const at = (item: InboxItem, completedAt: string): InboxItem => ({
+      ...item,
+      run: { ...item.run, completedAt },
+    });
+    const location = () => screen.getByTestId('location').textContent;
+
+    test('of the listed ones, skipping a run with no thread', async () => {
+      const noThread = at(inboxItem('run-new', 'pending'), '2026-11-29T10:00:00.000Z');
+      seedAutomations({
+        automations: [automation],
+        inbox: [
+          at(inboxItem('run-old', 'pending'), '2026-11-26T10:00:00.000Z'),
+          { ...noThread, thread: undefined },
+          at(inboxItem('run-reviewed', 'reviewed'), '2026-11-28T10:00:00.000Z'),
+          at(inboxItem('run-latest', 'pending'), '2026-11-27T10:00:00.000Z'),
+        ],
+      });
+      renderAt('/inbox', 'inbox');
+      await flushAsyncUpdates();
+      expect(location()).toBe('/projects/proj-1/threads/thread-run-latest?left=inbox');
+    });
+
+    test('but leaves the thread that is already open', async () => {
+      renderAt('/projects/proj-1/threads/thread-run-3?left=inbox', 'inbox');
+      await flushAsyncUpdates();
+      expect(location()).toBe('/projects/proj-1/threads/thread-run-3?left=inbox');
+    });
+
+    test('and not over the list of automations', async () => {
+      renderAt('/inbox/automations', 'inbox');
+      await flushAsyncUpdates();
+      expect(location()).toBe('/inbox/automations');
+    });
+
+    test('and nothing when no run is listed', async () => {
+      seedAutomations({ automations: [automation], inbox: [inboxItem('run-9', 'reviewed')] });
+      renderAt('/inbox', 'inbox');
+      await flushAsyncUpdates();
+      expect(location()).toBe('/inbox');
+    });
   });
 
   test('highlights the run whose thread is open beside the inbox', () => {
@@ -318,40 +425,90 @@ describe('AutomationInboxView — run list', () => {
     expect(screen.getByTestId('inbox-row-run-1')).toHaveAttribute('aria-current', 'true');
   });
 
-  test('lays the toolbar out as GitHub: select all, the status, the filters, then the search', () => {
+  test('the header has no title, count or filter, only the search, the sort and the automations', () => {
     renderAt('/inbox');
 
-    const ids = [
-      'inbox-select-all',
-      'inbox-status-trigger',
-      'inbox-findings-filter',
-      'inbox-search-bar',
-    ];
-    const order = ids.map((id) => screen.getByTestId(id));
-    for (let i = 1; i < order.length; i++) {
-      expect(
-        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+    const header = screen.getByTestId('inbox-header');
+    expect(header.textContent).toBe('');
+    for (const id of ['inbox-search-open', 'inbox-sort', 'inbox-manage-automations']) {
+      expect(header).toContainElement(screen.getByTestId(id));
     }
-    // One status at a time, pending by default.
-    expect(screen.getByTestId('inbox-status-trigger')).toHaveTextContent('Pending');
+    expect(screen.queryByTestId('inbox-search')).toBeNull();
 
-    // No run count.
-    expect(screen.queryByText('3 runs')).toBeNull();
-
-    // Once runs are selected, the bulk actions take the filters' place.
+    // Select all is on the line below, where the bulk actions show once runs are selected.
+    const line = screen.getByTestId('inbox-selection-line');
+    expect(line).toContainElement(screen.getByTestId('inbox-select-all'));
+    expect(screen.queryByTestId('inbox-bulk-review')).toBeNull();
     fireEvent.click(screen.getByTestId('inbox-row-check-run-1'));
-    expect(screen.queryByTestId('inbox-status-trigger')).toBeNull();
-    expect(screen.getByTestId('inbox-bulk-review')).toBeInTheDocument();
+    expect(line).toContainElement(screen.getByTestId('inbox-bulk-review'));
+    expect(screen.getByTestId('inbox-search-open')).toBeInTheDocument();
   });
 
-  test('with no run in the status, the status selector stays to change it', () => {
-    seedAutomations({ automations: [automation], inbox: [inboxItem('run-9', 'reviewed')] });
-    renderAt('/inbox');
+  test('sorts the runs, and still opens the most recent one', async () => {
+    const at = (id: string, day: string): InboxItem => {
+      const item = inboxItem(id, 'pending');
+      return { ...item, run: { ...item.run, completedAt: `2026-11-${day}T10:00:00.000Z` } };
+    };
+    seedAutomations({
+      automations: [automation],
+      inbox: [at('run-old', '26'), at('run-new', '27')],
+    });
+    const order = () =>
+      screen.getAllByTestId(/^inbox-row-run-(old|new)$/).map((row) => row.dataset.testid);
 
-    expect(screen.getByTestId('inbox-empty')).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-status-trigger')).toBeInTheDocument();
-    expect(screen.queryByTestId('inbox-select-all')).toBeNull();
+    act(() => useInboxSortStore.getState().setSort('newest'));
+    renderAt('/inbox', 'inbox');
+    expect(order()).toEqual(['inbox-row-run-new', 'inbox-row-run-old']);
+    act(() => useInboxSortStore.getState().setSort('oldest'));
+    expect(order()).toEqual(['inbox-row-run-old', 'inbox-row-run-new']);
+    await flushAsyncUpdates();
+    expect(screen.getByTestId('location').textContent).toBe(
+      '/projects/proj-1/threads/thread-run-new?left=inbox',
+    );
+    act(() => useInboxSortStore.getState().setSort('newest'));
+  });
+
+  describe('search', () => {
+    const rows = () =>
+      screen.queryAllByTestId(/^inbox-row-run-\d$/).map((row) => row.dataset.testid?.slice(-1));
+    const openSearch = async () => {
+      fireEvent.click(screen.getByTestId('inbox-search-open'));
+      await flushAsyncUpdates();
+    };
+
+    test('its popup holds the field, which filters the list through the runs of any status', async () => {
+      renderAt('/inbox');
+      expect(screen.queryByTestId('inbox-search-input')).toBeNull();
+      await openSearch();
+      expect(screen.getByTestId('inbox-search')).toContainElement(
+        screen.getByTestId('inbox-search-input'),
+      );
+      // Nothing typed yet: still the runs pending review.
+      expect(rows().toSorted()).toEqual(['1', '2', '3']);
+
+      // Run 4 was dismissed, so only a search finds it.
+      fireEvent.change(screen.getByTestId('inbox-search-input'), {
+        target: { value: 'thread run-4' },
+      });
+      expect(rows()).toEqual(['4']);
+    });
+
+    test('closing the popup keeps the search, marked on its button, until it is cleared', async () => {
+      renderAt('/inbox');
+      const button = screen.getByTestId('inbox-search-open');
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      await openSearch();
+      fireEvent.click(screen.getByTestId('inbox-status-dismissed'));
+      fireEvent.keyDown(screen.getByTestId('inbox-search'), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('inbox-search')).toBeNull());
+      expect(rows()).toEqual(['4']);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+
+      await openSearch();
+      fireEvent.click(screen.getByTestId('inbox-clear-filters'));
+      expect(rows().toSorted()).toEqual(['1', '2', '3']);
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   test('select all takes every listed run, shift-click a range', () => {
@@ -396,14 +553,12 @@ describe('AutomationInboxView — run list', () => {
     expect(screen.getByTestId('inbox-row-run-p2')).toBeInTheDocument();
     expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();
 
-    // The inbox has no project filter of its own, and a scope is not a filter to clear.
-    expect(screen.queryByTestId('inbox-project-filter')).toBeNull();
+    // Its search looks in the same projects, and clearing its filters keeps the scope.
+    fireEvent.click(screen.getByTestId('inbox-search-open'));
     expect(screen.queryByTestId('inbox-clear-filters')).toBeNull();
-
-    // Clearing the inbox's filters keeps the scope.
-    fireEvent.click(screen.getByTestId('inbox-findings-filter'));
     await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('inbox-findings-filter-option-with'));
+    fireEvent.click(screen.getByTestId('inbox-findings-with'));
+    expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();
     fireEvent.click(screen.getByTestId('inbox-clear-filters'));
     expect(screen.queryByTestId('inbox-clear-filters')).toBeNull();
     expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();

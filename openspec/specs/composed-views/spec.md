@@ -41,7 +41,21 @@ The inbox, kanban and factory are **board views**: while no thread is open from 
 
 ### Requirement: Board views open threads the same way
 
-Opening an item of a board view (an inbox entry, a kanban card, a factory run) SHALL open its thread in the center and move the board view to the left column, through the URL, so back returns to the board view filling the window and a reload shows the same. The three board views SHALL accept the same tools, except Factory lanes, which only the factory accepts.
+Opening an item of a board view (an inbox entry, a kanban card, a factory run) SHALL open its thread in the center and move the board view to the left column, through the URL, so back returns to the board view filling the window and a reload shows the same. The kanban and the factory SHALL accept the same tools, except Factory lanes, which only the factory accepts. The inbox SHALL show no workbench: a run opened from it takes the rest of the window, and its ⋮ menu SHALL NOT offer the tools that would open there.
+
+The inbox SHALL always show a run beside it: entered with no thread in the URL, it SHALL open the most recent run it lists that has a thread, in place of the `/inbox` history entry, and fill the window only when it lists none. A thread already open SHALL stay when a newer run arrives or the order changes, and SHALL have no close button.
+
+The inbox SHALL list the runs pending review. Its header SHALL be like the thread list's: no title, count or filter, room for the button that hides it, and at the right the search, the sort (newest, oldest, automation; remembered on the device) and the list of automations. The line below the header SHALL hold the select-all checkbox and, while runs are selected, the bulk actions. The search SHALL be a popup of its header button, holding the text field and the filters (review status, run state, findings, automation); nothing of it SHALL show under the header. The inbox's own list SHALL show what it finds among the runs of every status in the project scope. Closing the popup SHALL keep the search, with its button highlighted while it narrows the list, and the popup SHALL offer to clear it. The automations SHALL open in a popup over the inbox like the thread search's, with their own search and project, each automation on one line; `/inbox/automations` SHALL open the inbox with that popup.
+
+#### Scenario: Search for a run already reviewed
+
+- **WHEN** the user opens the inbox's search and types the name of an automation whose runs were reviewed
+- **THEN** the inbox's list shows them in place of the pending ones, and clearing the search shows the pending ones again
+
+#### Scenario: Enter the inbox
+
+- **WHEN** the user opens the inbox from the app toolbar and it lists several runs
+- **THEN** the most recent one is open beside the list, and the browser's back button returns to the view the user came from
 
 #### Scenario: Open a run
 

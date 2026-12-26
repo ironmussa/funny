@@ -11,6 +11,7 @@ import {
   deleteAutomation,
   saveToRepository,
   triageRun,
+  triageRuns,
   triggerAutomation,
   turnOffRepoAutomation,
   turnOnRepoAutomation,
@@ -156,6 +157,31 @@ describe('inbox', () => {
     expect(getInboxData().read('r1')?.run.triageStatus).toBe('reviewed');
     await pending;
     expect(getInboxData().read('r1')?.run.triageStatus).toBe('pending');
+  });
+
+  test('triage toasts once the server accepts it, and only an error when it refuses', async () => {
+    seedAutomations({ inbox: [item(run('r1'))] });
+    api.triageRun.mockReturnValueOnce(errAsync(failure));
+    await triageRun('r1', 'dismissed');
+    expect(effects.emit).not.toHaveBeenCalledWith(expect.objectContaining({ level: 'success' }));
+
+    api.triageRun.mockReturnValueOnce(okAsync({ ok: true }));
+    await triageRun('r1', 'dismissed');
+    expect(effects.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ level: 'success', message: 'Run dismissed' }),
+    );
+  });
+
+  test('a bulk triage shows one toast that counts the runs it changed', async () => {
+    seedAutomations({ inbox: [item(run('r1')), item(run('r2')), item(run('r3'))] });
+    api.triageRun.mockImplementation((id: string) =>
+      id === 'r3' ? errAsync(failure) : okAsync({ ok: true }),
+    );
+    await triageRuns(['r1', 'r2', 'r3'], 'reviewed');
+    const successes = effects.emit.mock.calls.filter(([effect]) => effect.level === 'success');
+    expect(successes).toEqual([
+      [{ type: 'toast', level: 'success', message: '2 runs marked as reviewed' }],
+    ]);
   });
 
   test('a completed run joins the inbox from cached rows without a reload', () => {

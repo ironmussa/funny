@@ -1870,7 +1870,15 @@
     "worktreeDeleteFailed": "Error al eliminar worktree: {{message}}",
     "threadMoved": "\"{{title}}\" movido de {{from}} a {{to}}",
     "convertToWorktreeStarted": "Convirtiendo a worktree...",
-    "automationTriggered": "Automatización \"{{name}}\" iniciada"
+    "automationTriggered": "Automatización \"{{name}}\" iniciada",
+    "automationRunsTriaged": {
+      "reviewed_one": "Ejecución marcada como revisada",
+      "reviewed_other": "{{count}} ejecuciones marcadas como revisadas",
+      "dismissed_one": "Ejecución descartada",
+      "dismissed_other": "{{count}} ejecuciones descartadas",
+      "pending_one": "Ejecución devuelta a pendiente",
+      "pending_other": "{{count}} ejecuciones devueltas a pendiente"
+    }
   },
   "confirm": {
     "notGitRepo": "\"{{path}}\" no es un repositorio git.\n\n¿Quieres inicializarlo con git init?",
@@ -3241,9 +3249,14 @@
     "title": "Bandeja de automatizaciones",
     "pendingCount_one": "{{count}} pendiente",
     "pendingCount_other": "{{count}} pendientes",
-    "subtitle": "{{projects}} proyectos · {{runs}} ejecuciones",
     "manage": "Gestionar automatizaciones",
-    "searchPlaceholder": "Buscar por automatización o título del hilo...",
+    "search": "Buscar ejecuciones de automatizaciones",
+    "sort": {
+      "newest": "Más recientes primero",
+      "oldest": "Más antiguas primero",
+      "automation": "Automatización"
+    },
+    "review": "Revisión",
     "findings": "Hallazgos",
     "hasFindings": "Con hallazgos",
     "noFindings": "Sin hallazgos",

@@ -73,8 +73,11 @@ export interface AutomationRun {
 // Request bodies are the contract's input schemas, so they match what the server accepts.
 export type { CreateAutomationRequest, UpdateAutomationRequest } from '../contracts/automations.js';
 
-/** The thread fields an inbox item carries: enough to list it and open it. */
-export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch'>;
+/**
+ * The thread fields an inbox item carries: enough to list it and open it, and
+ * when it ended, which says whether the user has read it (the run ends after it).
+ */
+export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch' | 'completedAt'>;
 
 export interface InboxItem {
   run: AutomationRun;

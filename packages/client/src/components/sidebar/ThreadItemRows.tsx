@@ -39,6 +39,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
+import { ROW_TITLE, TITLE_LINE_HEIGHT } from './row-parts';
 import { hasPowerlineContent, showsGitState } from './thread-row-meta';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
@@ -108,8 +109,7 @@ export function ThreadItemTitleRow({
       projectId={thread.projectId || undefined}
       search={search}
       density="compact"
-      // The font and color of the messages' text (`.prose`), whatever the row's tone.
-      className="text-foreground font-[family-name:var(--font-reading,var(--font-sans))] text-sm leading-tight"
+      className={ROW_TITLE}
       badgeTestId={`thread-item-attachments-${thread.id}`}
     />
   );
@@ -118,7 +118,7 @@ export function ThreadItemTitleRow({
       className={cn(
         'flex min-w-0 items-center gap-1.5',
         // One line high whatever the icons: a row does not grow when one appears.
-        compact && 'h-[1.09375rem]',
+        compact && TITLE_LINE_HEIGHT,
         // The hover actions reach past the time, over the end of this line: the
         // title gives up that width, so the icons stay visible and clickable.
         compact &&

@@ -413,7 +413,6 @@
     "prTitle": "PR title:",
     "prFailed": "PR creation failed: {{message}}",
     "prCreated": "PR created",
-    "binaryOrNoDiff": "(binary file or no diff available)",
     "selectFile": "Select a file to view diff",
     "commitFirst": "Commit your changes first",
     "stageFirst": "Stage files before committing",

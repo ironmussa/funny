@@ -4,6 +4,7 @@ import type { ActionRun } from '@funny/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
+import { FactoryStepperList } from '@/components/factory-board/FactoryStepperList';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildFactoryRun } from '@/data/factory/testing';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -47,6 +48,32 @@ describe('the phases board cards', () => {
     renderBoard([run('r1', { state: 'failed', completedAt: at(3) })]);
     expect(screen.getByTestId('factory-phases-project-r1')).toHaveTextContent('acme/app');
     expect(screen.getByTestId('factory-board-dot-r1')).toHaveClass('size-1.5');
+  });
+
+  test('a run waiting for the one it is stacked on says so, and nothing on its row pulses', () => {
+    const stacked = run('stacked', {
+      state: 'waiting_ci',
+      currentStep: 'ci',
+      completedAt: null,
+      activeWait: { kind: 'blocker', issue: 772 },
+    });
+    renderBoard([stacked]);
+    expect(screen.getByTestId('factory-phases-attention-stacked')).toHaveTextContent(
+      'Waiting for #772 to merge',
+    );
+    renderWithProviders(
+      <TooltipProvider>
+        <FactoryStepperList
+          runs={[stacked]}
+          projectNameById={new Map([['p1', 'acme/app']])}
+          now={Date.UTC(2026, 11, 10)}
+          onSelect={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    const row = screen.getByTestId('factory-stepper-row-stacked');
+    expect(row).toHaveTextContent('Waiting for #772 to merge');
+    expect(row.querySelector('.animate-pulse')).toBeNull();
   });
 
   test('Stopped mixes needs-you and on-hold runs, the latest first', () => {

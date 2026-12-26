@@ -4,7 +4,7 @@
  * its project's icon, its issue, the stage when the column does not say it, the pull request and
  * how long it has been where it is (the menu on hover). Then the issue's title,
  * up to two lines, the link to the run's last thread (its live status). A
- * stopped run (the Stopped column) adds a line with Needs you or On hold and
+ * stopped run (the Stopped column) adds a line with Needs you or what it waits for, and
  * where and why it stopped, with an icon whose tooltip tells the whole reason;
  * the action that moves the run on (approve, retry, release) goes last.
  * The rest of the card opens the run's panel; the run's other threads are in
@@ -67,6 +67,7 @@ const ATTENTION_TONE = {
 } as const satisfies Record<Exclude<FactoryRunAttention, 'moving'>, LabelBadgeTone>;
 
 function PhaseAttentionChip({ run, place }: { run: FactoryQueueRun; place: FactoryRunPlacement }) {
+  const { t } = useTranslation();
   const titles = useFactoryPhaseTitles();
   if (place.attention === 'moving') return null;
   return (
@@ -75,7 +76,10 @@ function PhaseAttentionChip({ run, place }: { run: FactoryQueueRun; place: Facto
       className="shrink-0"
       data-testid={`factory-phases-attention-${run.id}`}
     >
-      {titles.attention[place.attention]}
+      {/* A run that waits says for what: on hold, or the run it is stacked on. */}
+      {place.attention === 'waiting'
+        ? factoryRunStateChip(t, run).label
+        : titles.attention[place.attention]}
     </LabelBadge>
   );
 }
@@ -100,7 +104,7 @@ function PhaseStageChip({ run, place }: { run: FactoryQueueRun; place: FactoryRu
   const why = isFactoryRunAwaitingMergeApproval(run)
     ? t('factory.risk.high', 'High risk')
     : factoryRunStateLabel(t, run.state);
-  // A run that needs you says why; one on hold says only where (its label says it is on hold).
+  // A run that needs you says why; one that waits says only where (its label says for what).
   const text = place.attention === 'needs_you' ? `${stage} · ${why}` : stage;
   return (
     <LabelBadge tone="neutral" className="shrink-0" data-testid={`factory-phases-step-${run.id}`}>

@@ -123,9 +123,13 @@ function splitCi(
   return run.state === 'waiting_ci' || step === 'ci' ? 'ci' : 'pr';
 }
 
-function attentionOf(column: FactoryBoardColumnId): FactoryRunAttention {
+function attentionOf(
+  column: FactoryBoardColumnId,
+  run: Pick<FactoryRun, 'activeWait'>,
+): FactoryRunAttention {
   if (column === 'needs_person') return 'needs_you';
-  if (column === 'on_hold') return 'waiting';
+  // Nothing of it runs until the run it is stacked on merged.
+  if (column === 'on_hold' || run.activeWait?.kind === 'blocker') return 'waiting';
   return 'moving';
 }
 
@@ -138,7 +142,7 @@ export function placeFactoryRunPhases<R extends FactoryRun>(
   for (const run of runs) {
     const column = columns.get(run.id)!;
     const stage = splitCi(STAGE_OF_COLUMN[column] ?? blockedStage(run), run);
-    placed.set(run.id, placementOf(column, stage));
+    placed.set(run.id, placementOf(column, stage, attentionOf(column, run)));
   }
   return placed;
 }
@@ -152,15 +156,16 @@ const PLACEMENTS = new Map<string, FactoryRunPlacement>();
 function placementOf(
   column: FactoryRunPlacement['column'],
   stage: FactoryRunStage,
+  attention: FactoryRunAttention,
 ): FactoryRunPlacement {
-  const key = `${column}:${stage}`;
+  const key = `${column}:${stage}:${attention}`;
   let placement = PLACEMENTS.get(key);
   if (!placement) {
     placement = Object.freeze({
       column,
       stage,
       phase: PHASE_OF_STAGE[stage],
-      attention: attentionOf(column),
+      attention,
     });
     PLACEMENTS.set(key, placement);
   }
@@ -286,7 +291,7 @@ export function sortFactoryRunsByAttention<R extends FactoryRun>(
 export interface FactoryStageCount {
   stage: FactoryRunStage;
   total: number;
-  /** Of those, the ones that wait (on hold, on other issues): they move on without a person. */
+  /** Of those, the ones that wait (on hold, on the run they are stacked on): they move on without a person. */
   waiting: number;
   needsYou: number;
 }

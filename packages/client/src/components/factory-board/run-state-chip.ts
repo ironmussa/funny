@@ -127,6 +127,18 @@ function githubWaitChip(t: TFunction, wait: FactoryGithubWait): FactoryRunStateC
  */
 function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunStateChip {
   switch (wait.kind) {
+    case 'blocker':
+      return {
+        label: t('factory.state.waitingForBlocker', 'Waiting for #{{issue}} to merge', {
+          issue: wait.issue,
+        }),
+        tone: 'neutral',
+        detail: t(
+          'factory.state.waitingForBlockerDetail',
+          'Its checks passed. It builds on the pull request of #{{issue}} and goes on by itself once that one merges.',
+          { issue: wait.issue },
+        ),
+      };
     case 'merge-lane':
       return {
         label:

@@ -2451,6 +2451,8 @@
       "awaitingMerge": "Em entrega",
       "mergeLane": "Aguardando a faixa de merge",
       "mergeLaneBehind": "Aguardando a faixa de merge (atrás de #{{issue}})",
+      "waitingForBlocker": "Aguardando o merge de #{{issue}}",
+      "waitingForBlockerDetail": "Os checks passaram. Ele parte do pull request de #{{issue}} e continua sozinho quando esse for mesclado.",
       "mergeLaneDetail": "A revisão passou. O repositório faz merge de um pull request por vez; este entra quando a faixa estiver livre.",
       "needsApproval": "Precisa de aprovação",
       "needsApprovalDetail": "A revisão passou, mas a mudança é de alto risco: o merge acontece quando um membro aprovar.",
@@ -3671,12 +3673,12 @@
     "attention": {
       "needsYou": "Precisa de você",
       "moving": "Em andamento",
-      "waiting": "Em pausa"
+      "waiting": "Em espera"
     },
     "attentionDetail": {
       "needsYou": "Uma pessoa precisa agir",
       "moving": "O factory está trabalhando nisso",
-      "waiting": "Posto em pausa por uma pessoa: não pede nada até ser retomado"
+      "waiting": "Em pausa, ou aguardando o merge do run em que se apoia: não pede nada a você"
     },
     "showMore": "Mostrar mais {{count}}",
     "funnel": {

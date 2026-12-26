@@ -2482,6 +2482,8 @@
       "awaitingMerge": "En entrega",
       "mergeLane": "Esperando el carril de merge",
       "mergeLaneBehind": "Esperando el carril de merge (detrás de #{{issue}})",
+      "waitingForBlocker": "Esperando a que se fusione #{{issue}}",
+      "waitingForBlockerDetail": "Sus checks pasaron. Se apoya en el pull request de #{{issue}} y sigue solo cuando ese se fusione.",
       "mergeLaneDetail": "La revisión pasó. El repositorio fusiona un pull request a la vez; este se fusiona cuando el carril quede libre.",
       "needsApproval": "Necesita aprobación",
       "needsApprovalDetail": "La revisión pasó, pero el cambio es de alto riesgo: se fusiona cuando un miembro lo apruebe.",
@@ -3702,12 +3704,12 @@
     "attention": {
       "needsYou": "Te necesita",
       "moving": "En marcha",
-      "waiting": "En pausa"
+      "waiting": "En espera"
     },
     "attentionDetail": {
       "needsYou": "Una persona tiene que actuar",
       "moving": "El factory está trabajando en él",
-      "waiting": "Puesto en pausa por una persona: no pide nada hasta que se reanude"
+      "waiting": "En pausa, o esperando a que se fusione el run en el que se apoya: no te pide nada"
     },
     "showMore": "Mostrar {{count}} más",
     "funnel": {

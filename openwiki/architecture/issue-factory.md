@@ -455,7 +455,10 @@ for high risk offers the approval, never a retry.
    it gets a warning in Validate flow, `staleStackingIssues` in `factory-flow.ts`). It waits for the blocker at the end of
    `ci` (never inside `merge`, whose slot is the blocker's way in), parks when the blocker ends
    without merging, and at `merge` is retargeted to the default branch and sent round to
-   `integrate` first (`factory-stacking.ts`). Each push to the blocker's branch integrates the runs
+   `integrate` first (`factory-stacking.ts`). While it waits, its row says so (`merge_wait`
+   `blocker`), and the board shows "Waiting for #N to merge" instead of CI running. When the
+   blocker merged before `create_pr` (a retry), that step leaves the blocker's branch, which
+   GitHub may have deleted, for the run's own base. Each push to the blocker's branch integrates the runs
    stacked on it, so a squash merge of the blocker does not conflict with them.
    A **path overlap** stacks the same way (change `factory-stack-on-path-overlap`, #661): with
    `stack`, a queued run held only by `paths-overlap` with one issue, whose latest run has an

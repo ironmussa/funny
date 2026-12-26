@@ -214,10 +214,12 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   const missingBase = pullRequest.missingBase;
   const { createPr } = createPullRequestStep(core, caps, {
     base: () => stacking.base(),
-    // A run stacked on its blocker targets the blocker's branch, not its base.
+    // A run stacked on its blocker targets the blocker's branch, not its base, until it landed.
     missingBase: missingBase
-      ? async () => (stacking.onBlocker() ? null : missingBase())
+      ? async () => (stacking.onBlocker() && !(await stacking.landed()) ? null : missingBase())
       : undefined,
+    leaveLandedBlocker: async (baseRef) =>
+      (await stacking.landed()) ? stacking.retargetIfLanded(baseRef) : 'not-stacked',
   });
 
   // Triage and review judge a change against the run's issue. A run without
@@ -302,7 +304,11 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
         intervalMs: opts.intervalMs,
         requiredChecks: opts.requiredChecks,
       };
-      await record.write({ state: 'waiting_ci' });
+      // Its checks come first: a wait for the blocker an earlier process recorded is over.
+      await record.write({
+        state: 'waiting_ci',
+        ...(stacking.onBlocker() && { mergeWait: null }),
+      });
       // When the commit's checks start: the report is ready before the review,
       // and the reviewer starts on this commit without waiting for green
       // (D7). A review of an older commit is stopped and its result dropped.

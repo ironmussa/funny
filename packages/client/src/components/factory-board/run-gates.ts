@@ -69,7 +69,8 @@ type GateRun = Pick<
   | 'currentStep'
   | 'waitReason'
   | 'triage'
->;
+> &
+  Partial<Pick<FactoryRun, 'activeWait'>>;
 
 /**
  * The merge gate parked the run for its risk. Its card then says so on the
@@ -289,7 +290,8 @@ function proofChip(
 
 /** CI shows only while it runs; how many rounds it took is in the detail panel. */
 function ciChip(t: TFunction, run: GateRun): FactoryGateChip | null {
-  if (run.state !== 'waiting_ci') return null;
+  // Its checks passed and it waits for another run: the state chip says which.
+  if (run.state !== 'waiting_ci' || run.activeWait?.kind === 'blocker') return null;
   const { ciRounds, ciRed, conflicts } = run.metrics;
   const chip: FactoryGateChip = {
     id: 'ci',

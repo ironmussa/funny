@@ -440,6 +440,15 @@ describe('factoryRunGateChips', () => {
     ).toMatchObject({ label: 'CI running', detail: 'Round 4 · 1 red · 1 conflicts' });
   });
 
+  test('a run whose checks passed and waits for the one it is stacked on does not say CI running', () => {
+    const run = buildFactoryRun({
+      state: 'waiting_ci',
+      activeWait: { kind: 'blocker', issue: 772 },
+    });
+    expect(factoryRunGateChips(t, run).find((c) => c.id === 'ci')).toBeUndefined();
+    expect(factoryBoardStateChip(t, run, true)?.label).toBe('Waiting for #772 to merge');
+  });
+
   test('a problem is not a gate chip: the card shows it as its error icon', () => {
     const run = buildFactoryRun({ state: 'waiting_human', failureReason: 'tests timed out' });
     expect(factoryRunGateChips(t, run)).toEqual([]);

@@ -2488,6 +2488,8 @@
       "awaitingMerge": "In delivery",
       "mergeLane": "Waiting for merge lane",
       "mergeLaneBehind": "Waiting for merge lane (behind #{{issue}})",
+      "waitingForBlocker": "Waiting for #{{issue}} to merge",
+      "waitingForBlockerDetail": "Its checks passed. It builds on the pull request of #{{issue}} and goes on by itself once that one merges.",
       "mergeLaneDetail": "Review passed. The repository merges one pull request at a time; this one merges when the lane is free.",
       "needsApproval": "Needs approval",
       "needsApprovalDetail": "Review passed, but the change is high risk: it merges once a member approves it.",
@@ -3708,12 +3710,12 @@
     "attention": {
       "needsYou": "Needs you",
       "moving": "Moving",
-      "waiting": "On hold"
+      "waiting": "Waiting"
     },
     "attentionDetail": {
       "needsYou": "A person has to act",
       "moving": "The factory is working on it",
-      "waiting": "Put on hold by a person: it asks nothing until it is released"
+      "waiting": "On hold, or waiting for the run it is stacked on to merge: it asks nothing of you"
     },
     "showMore": "Show {{count}} more",
     "funnel": {

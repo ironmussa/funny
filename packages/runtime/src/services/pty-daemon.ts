@@ -13,7 +13,7 @@
  * Usage: bun run packages/runtime/src/services/pty-daemon.ts
  */
 
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { resolve } from 'path';
 
@@ -21,6 +21,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import type { Subprocess } from 'bun';
 
+import { endShells } from './pty-shell-end.js';
 import { NdjsonLineDecoder, SocketWriteQueue } from './pty-socket-framing.js';
 
 // ── Configuration ────────────────────────────────────────────────────
@@ -127,6 +128,9 @@ type DaemonEvent =
 // ── Session Management ───────────────────────────────────────────────
 
 const sessions = new Map<string, DaemonSession>();
+/** The ends of killed shells still in progress; shutdown waits for them. */
+const endings = new Set<Promise<void>>();
+let shuttingDown = false;
 const clients = new Set<import('bun').Socket>();
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -204,6 +208,10 @@ function resolveShell(shellId?: string): string {
   return defaultShell;
 }
 
+function refuseSpawn(cmd: SpawnCmd): void {
+  broadcast({ evt: 'error', id: cmd.id, error: 'The PTY daemon is shutting down' });
+}
+
 function spawnSession(cmd: SpawnCmd): void {
   const existing = sessions.get(cmd.id);
   if (existing) {
@@ -267,6 +275,9 @@ function spawnSession(cmd: SpawnCmd): void {
     const id = cmd.id;
     // PTY output chunks can end mid-character; decode as a stream.
     const outputDecoder = new TextDecoder();
+    // A killed shell can live on for a moment, while a newer session already has
+    // its id: what the old one still prints, and its exit, are not that session's.
+    const isCurrent = () => sessions.get(id)?.headless === headless;
     const proc = Bun.spawn([shell, '-l'], {
       cwd,
       env: mergedEnv,
@@ -275,19 +286,17 @@ function spawnSession(cmd: SpawnCmd): void {
         rows,
         data(_terminal, data) {
           const str = outputDecoder.decode(data, { stream: true });
-          if (str.length === 0) return;
+          if (str.length === 0 || !isCurrent()) return;
           // Track state in headless terminal
           headless.write(str);
           // Broadcast to all connected servers
           broadcast({ evt: 'data', id, data: str });
         },
         exit(_terminal, exitCode) {
+          if (!isCurrent()) return;
           broadcast({ evt: 'exit', id, exitCode });
-          const session = sessions.get(id);
-          if (session) {
-            session.headless.dispose();
-            sessions.delete(id);
-          }
+          headless.dispose();
+          sessions.delete(id);
           resetIdleTimer();
         },
       },
@@ -344,15 +353,33 @@ function signalSession(id: string, sig: number): void {
 function killSession(id: string): void {
   const session = sessions.get(id);
   if (session) {
-    sessions.delete(id);
-    try {
-      session.headless.dispose();
-      session.proc.kill();
-    } catch {
-      // Process may already be gone
-    }
+    endSessions([session]);
     daemonLog(`[pty-daemon] Session killed: ${id}`);
     resetIdleTimer();
+  }
+}
+
+/** Forgets the sessions at once, then ends their shells without blocking. */
+function endSessions(ended: DaemonSession[]): void {
+  for (const session of ended) {
+    sessions.delete(session.id);
+    session.headless.dispose();
+  }
+  // The PID of a shell that already ended may belong to another process.
+  const shells = ended.flatMap(({ proc }) =>
+    proc.exitCode === null && proc.signalCode === null ? [proc.pid] : [],
+  );
+  const ending = finishEnding(shells, ended).finally(() => endings.delete(ending));
+  endings.add(ending);
+}
+
+async function finishEnding(shells: number[], ended: DaemonSession[]): Promise<void> {
+  try {
+    await endShells(shells);
+    // Frees the PTY even if a background job still holds the other side.
+    for (const { proc } of ended) proc.terminal?.close();
+  } catch (err: any) {
+    daemonLog('[pty-daemon] Ending shells failed:', err?.message);
   }
 }
 
@@ -394,7 +421,7 @@ function resetIdleTimer(): void {
   if (sessions.size === 0 && clients.size === 0) {
     idleTimer = setTimeout(() => {
       daemonLog('[pty-daemon] Idle timeout — shutting down');
-      gracefulShutdown();
+      void gracefulShutdown();
     }, IDLE_TIMEOUT_MS);
   }
 }
@@ -404,7 +431,8 @@ function resetIdleTimer(): void {
 function handleCommand(socket: import('bun').Socket, msg: DaemonCommand): void {
   switch (msg.cmd) {
     case 'spawn':
-      spawnSession(msg);
+      if (shuttingDown) refuseSpawn(msg);
+      else spawnSession(msg);
       break;
     case 'write':
       writeToSession(msg.id, msg.data);
@@ -429,7 +457,7 @@ function handleCommand(socket: import('bun').Socket, msg: DaemonCommand): void {
       break;
     case 'shutdown':
       daemonLog('[pty-daemon] Shutdown requested');
-      gracefulShutdown();
+      void gracefulShutdown();
       break;
   }
 }
@@ -498,36 +526,38 @@ writeFileSync(PID_FILE, String(process.pid));
 
 // ── Graceful Shutdown ────────────────────────────────────────────────
 
-function gracefulShutdown(): void {
+/**
+ * Ends every shell, the ones of an earlier `kill` included, then exits. Clients
+ * stay connected until then: their socket closing means that the daemon is gone.
+ */
+async function gracefulShutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
   daemonLog('[pty-daemon] Shutting down...');
 
-  // Kill all PTY sessions
-  for (const [, session] of sessions) {
-    try {
-      session.headless.dispose();
-      session.proc.kill();
-    } catch {}
-  }
-  sessions.clear();
-
-  // Close socket server
+  // Before the wait, and only if still ours: a new daemon may start during it.
+  removeOwnFiles();
   try {
     server.stop();
   } catch {}
 
-  // Clean up files
-  try {
-    unlinkSync(SOCKET_PATH);
-  } catch {}
-  try {
-    unlinkSync(PID_FILE);
-  } catch {}
-
+  endSessions([...sessions.values()]);
+  await Promise.all(endings);
   process.exit(0);
 }
 
-process.on('SIGTERM', gracefulShutdown);
-process.on('SIGINT', gracefulShutdown);
+function removeOwnFiles(): void {
+  try {
+    if (readFileSync(PID_FILE, 'utf-8').trim() !== String(process.pid)) return;
+    unlinkSync(PID_FILE);
+    unlinkSync(SOCKET_PATH);
+  } catch {
+    // The launcher already removed them
+  }
+}
+
+process.on('SIGTERM', () => void gracefulShutdown());
+process.on('SIGINT', () => void gracefulShutdown());
 
 // ── Startup ──────────────────────────────────────────────────────────
 

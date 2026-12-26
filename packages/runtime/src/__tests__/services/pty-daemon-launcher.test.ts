@@ -108,4 +108,20 @@ describe('stopDaemon', () => {
     await expect(pending).resolves.toBeUndefined();
     expect(process.kill).not.toHaveBeenCalledWith(FAKE_PID, 'SIGTERM');
   });
+
+  test('a daemon still ending its shells after SIGTERM is not killed', async () => {
+    rmSync(join(dataDir, 'pty.sock'));
+    const signals: unknown[] = [];
+    vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      if (signal === 0 && !alive) throw new Error('ESRCH');
+      if (signal !== 0) signals.push(signal);
+      return true;
+    });
+    const pending = stopDaemon();
+    await advanceTimersByTimeAsync(2000);
+    alive = false;
+    await advanceTimersByTimeAsync(3000);
+    await pending;
+    expect(signals).toEqual(['SIGTERM']);
+  });
 });

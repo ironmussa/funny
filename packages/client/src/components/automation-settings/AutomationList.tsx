@@ -1,4 +1,5 @@
-import type { Automation, AutomationRun } from '@funny/shared';
+import type { Automation } from '@funny/shared';
+import type { RepoAutomation } from '@funny/shared/contracts/automations';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -6,11 +7,15 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { AutomationRow } from './AutomationRow';
+import { RepoAutomationRows } from './RepoAutomations';
+import type { AutomationRowContext } from './row-context';
 
 /** Automations under one project heading; `project` is null for a single-project list. */
 export interface AutomationGroup {
   project: { id: string; name: string } | null;
   items: Automation[];
+  /** The ones its repository defines, on or off; a single project's list has its own section. */
+  defined: RepoAutomation[];
 }
 
 /** One group with no heading, or one group per project that has automations. */
@@ -18,11 +23,13 @@ export function groupAutomations(
   allProjects: boolean,
   automations: Automation[],
   projects: { id: string; name: string }[],
+  definedIn: (projectId: string) => RepoAutomation[],
 ): AutomationGroup[] {
-  if (!allProjects) return [{ project: null, items: automations }];
+  if (!allProjects) return [{ project: null, items: automations, defined: [] }];
   return projects.flatMap((project) => {
     const items = automations.filter((a) => a.projectId === project.id);
-    return items.length > 0 ? [{ project, items }] : [];
+    const defined = definedIn(project.id);
+    return items.length + defined.length > 0 ? [{ project, items, defined }] : [];
   });
 }
 
@@ -43,28 +50,20 @@ export function CreateAutomationButton({
   );
 }
 
-/** What the rows of the list share: the open run history and the row actions. */
-export interface AutomationRowContext {
-  runsAutomationId: string | null;
-  runs: AutomationRun[];
-  triggeringIds: ReadonlySet<string>;
-  onTrigger: (a: Automation) => void;
-  onToggleEnabled: (a: Automation) => void;
-  onViewRuns: (automationId: string) => void;
-  onEdit: (a: Automation) => void;
-  onDelete: (a: Automation) => void;
-  onOpenThread: (a: Automation, threadId: string) => void;
-  onCloseRuns: () => void;
+interface GroupListProps {
+  /** The caller's automations: a row of the repository's finds its runs there. */
+  own: Automation[];
+  rows: AutomationRowContext;
+  onDuplicate: (projectId: string, automation: RepoAutomation) => void;
 }
 
 function AutomationGroupSection({
   group,
+  own,
   rows,
-}: {
-  group: AutomationGroup;
-  rows: AutomationRowContext;
-}) {
-  const { project, items } = group;
+  onDuplicate,
+}: GroupListProps & { group: AutomationGroup }) {
+  const { project, items, defined } = group;
   return (
     <section
       className={cn(project ? 'space-y-2' : 'space-y-4')}
@@ -87,21 +86,26 @@ function AutomationGroupSection({
           onCloseRuns={rows.onCloseRuns}
         />
       ))}
+      {project && (
+        <RepoAutomationRows
+          automations={defined}
+          own={own}
+          rows={rows}
+          onDuplicate={(automation) => onDuplicate(project.id, automation)}
+        />
+      )}
     </section>
   );
 }
 
 export function AutomationGroups({
   groups,
-  rows,
-}: {
-  groups: AutomationGroup[];
-  rows: AutomationRowContext;
-}) {
+  ...list
+}: GroupListProps & { groups: AutomationGroup[] }) {
   return (
     <>
       {groups.map((group) => (
-        <AutomationGroupSection key={group.project?.id ?? 'project'} group={group} rows={rows} />
+        <AutomationGroupSection key={group.project?.id ?? 'project'} group={group} {...list} />
       ))}
     </>
   );

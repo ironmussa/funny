@@ -1,6 +1,5 @@
 import type { Automation } from '@funny/shared';
 import { REPO_AUTOMATIONS_DIR, type RepoAutomation } from '@funny/shared/contracts/automations';
-import { includesSearchText } from '@funny/shared/lib/text-search';
 import { Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,10 +12,16 @@ import { checkRepository, turnOffRepoAutomation } from '@/data/automations/actio
 import { useRepoAutomations } from '@/data/automations/hooks';
 import { timeAgo } from '@/lib/thread-utils';
 
-import type { AutomationRowContext } from './AutomationList';
-import { AgentBadges, AutomationLine, AutomationRunHistory } from './AutomationRow';
+import {
+  type AutomationStatus,
+  isRepoAutomationOn,
+  matchesRepoAutomation,
+  repoAutomationName,
+} from './automation-filter';
+import { AgentBadges, AutomationLine, AutomationRunHistory, EnabledDot } from './AutomationRow';
 import { RunHistoryAction, RunNowAction } from './AutomationRowActions';
 import { RepoAutomationDialog } from './RepoAutomationDialog';
+import type { AutomationRowContext } from './row-context';
 import { scheduleLabel } from './schedule-label';
 
 /** Who has it on, or why it does not run. */
@@ -176,16 +181,6 @@ function RepoRowActions({ automation, own, rows, onOpen, onDuplicate }: RowActio
   );
 }
 
-/** Its name, or its file's while the file was never valid. */
-const nameOf = ({ definition, path }: RepoAutomation) =>
-  definition?.name ?? path.split('/').at(-1) ?? path;
-
-function matchesSearch(automation: RepoAutomation, needle: string) {
-  if (!needle) return true;
-  const texts = [nameOf(automation), automation.path, automation.definition?.prompt ?? ''];
-  return texts.some((text) => includesSearchText(text, needle));
-}
-
 /** Its schedule, its agent, who has it on, and whether its file is valid. */
 function RowBadges({ automation, own }: Pick<RowActionsProps, 'automation' | 'own'>) {
   const { t, i18n } = useTranslation();
@@ -216,7 +211,8 @@ function RepoAutomationRow(props: RowActionsProps) {
     <div className="space-y-1">
       <AutomationLine
         testId={`repo-automation-${id}`}
-        name={nameOf(props.automation)}
+        dot={<EnabledDot enabled={isRepoAutomationOn(props.automation)} />}
+        name={repoAutomationName(props.automation)}
         detail={path}
         mono
         badges={<RowBadges automation={props.automation} own={own} />}
@@ -243,12 +239,48 @@ function RepoAutomationRow(props: RowActionsProps) {
   );
 }
 
+interface RepoAutomationRowsProps {
+  automations: RepoAutomation[];
+  /** The caller's automations: the ones the repository defines show their runs here. */
+  own: Automation[];
+  rows: RepoRowContext;
+  onDuplicate: (automation: RepoAutomation) => void;
+}
+
+/** The rows of the automations a repository defines, and the dialog that turns one on. */
+export function RepoAutomationRows({
+  automations,
+  own,
+  rows,
+  onDuplicate,
+}: RepoAutomationRowsProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = automations.find((automation) => automation.id === openId);
+  return (
+    <>
+      {automations.map((automation) => (
+        <RepoAutomationRow
+          key={automation.id}
+          automation={automation}
+          own={own.find((a) => a.id === automation.automationId)}
+          rows={rows}
+          onOpen={() => setOpenId(automation.id)}
+          onDuplicate={onDuplicate}
+        />
+      ))}
+      {open && <RepoAutomationDialog automation={open} onClose={() => setOpenId(null)} />}
+    </>
+  );
+}
+
 interface RepoAutomationsProps {
   projectId: string;
   /** The caller's automations: the ones the repository defines show their runs here. */
   automations: Automation[];
   /** Lists only the ones with this text in their name, file or prompt. */
   search?: string;
+  /** Lists only the ones that are on, or off. */
+  status?: AutomationStatus;
   rows: RepoRowContext;
   onDuplicate: (automation: RepoAutomation) => void;
 }
@@ -258,17 +290,18 @@ export function RepoAutomations({
   projectId,
   automations: own,
   search = '',
+  status = 'all',
   rows,
   onDuplicate,
 }: RepoAutomationsProps) {
   const { t } = useTranslation();
   const found = useRepoAutomations(projectId);
   const [checking, setChecking] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   if (!found) return null;
   const { automations, checkedAt, error } = found;
-  const listed = automations.filter((automation) => matchesSearch(automation, search.trim()));
-  const open = automations.find((automation) => automation.id === openId);
+  const listed = automations.filter((automation) =>
+    matchesRepoAutomation(automation, { search, status }),
+  );
 
   const checkNow = async () => {
     setChecking(true);
@@ -314,17 +347,7 @@ export function RepoAutomations({
       {automations.length > 0 && listed.length === 0 && (
         <p className="text-muted-foreground text-xs">{t('automationInbox.noAutomationMatch')}</p>
       )}
-      {listed.map((automation) => (
-        <RepoAutomationRow
-          key={automation.id}
-          automation={automation}
-          own={own.find((a) => a.id === automation.automationId)}
-          rows={rows}
-          onOpen={() => setOpenId(automation.id)}
-          onDuplicate={onDuplicate}
-        />
-      ))}
-      {open && <RepoAutomationDialog automation={open} onClose={() => setOpenId(null)} />}
+      <RepoAutomationRows automations={listed} own={own} rows={rows} onDuplicate={onDuplicate} />
     </section>
   );
 }

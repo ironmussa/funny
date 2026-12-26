@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  AUTOMATION_STATUSES,
+  type AutomationStatus,
+} from '@/components/automation-settings/automation-filter';
 import { AutomationSettings } from '@/components/AutomationSettings';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SearchBar } from '@/components/ui/search-bar';
@@ -23,8 +27,8 @@ interface BodyProps {
 
 /**
  * The user's automations (search, project, create, and the list) in a popup over
- * the inbox, as the thread search's (`ThreadSearchDialog`). Its search and project
- * are its own: the app's project scope does not change.
+ * the inbox, as the thread search's (`ThreadSearchDialog`). Its search, project
+ * and status are its own: the app's project scope does not change.
  */
 export function AutomationsDialog({ open, projectId, onClose }: BodyProps & { open: boolean }) {
   const { t } = useTranslation();
@@ -46,6 +50,7 @@ function AutomationsBody({ projectId, onClose }: BodyProps) {
   const { t } = useTranslation();
   const projects = useProjects();
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<AutomationStatus>('all');
   const [picked, setPicked] = useState<string | null>(null);
   const project = projects.find((p) => p.id === (picked ?? projectId));
 
@@ -54,6 +59,7 @@ function AutomationsBody({ projectId, onClose }: BodyProps) {
       projectId={project?.id ?? null}
       allProjects={!project}
       search={search}
+      status={status}
       onLeave={onClose}
       layout={({ create, list }) => (
         <>
@@ -84,6 +90,28 @@ function AutomationsBody({ projectId, onClose }: BodyProps) {
                 {projects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={status}
+              onValueChange={(next) =>
+                setStatus(AUTOMATION_STATUSES.find((value) => value === next) ?? 'all')
+              }
+            >
+              <SelectTrigger
+                size="xs"
+                className="w-36"
+                data-testid="automations-status"
+                aria-label={t('automationInbox.enabled.label')}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AUTOMATION_STATUSES.map((value) => (
+                  <SelectItem key={value} value={value} data-testid={`automations-status-${value}`}>
+                    {t(`automationInbox.enabled.${value}`)}
                   </SelectItem>
                 ))}
               </SelectContent>

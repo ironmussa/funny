@@ -3232,6 +3232,12 @@
     "automation": "Automação",
     "searchAutomation": "Buscar automações...",
     "noAutomationMatch": "Nenhuma automação corresponde",
+    "enabled": {
+      "label": "Estado",
+      "all": "Qualquer estado",
+      "on": "Ativadas",
+      "off": "Desativadas"
+    },
     "status": {
       "pending": "Pendente",
       "all": "Todas",

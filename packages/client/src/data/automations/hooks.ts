@@ -1,10 +1,10 @@
 import type { Automation, AutomationRun } from '@funny/shared';
-import type { RepoAutomations } from '@funny/shared/contracts/automations';
+import type { RepoAutomation, RepoAutomations } from '@funny/shared/contracts/automations';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
 import { useMemo } from 'react';
 
-import { useDataLayer, useDataQuery } from '../hooks';
+import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { repoAutomationsQuery } from './repository';
 import {
@@ -54,24 +54,25 @@ export function useRepoAutomations(projectId: string): RepoAutomations | undefin
 }
 
 /**
- * The caller's automations that the repository's list of `projectId` does not
- * show, so a screen with both lists shows each one once. While that list is
- * being read its automations are left out; if it cannot be read they stay.
- * Without a project there is no such list, and all of them are kept.
+ * What the repositories of `projectIds` define, by project, and `outside`: the
+ * caller's `automations` those lists do not show, so a screen with both shows
+ * each one once. While a project's list is being read its automations are left
+ * out of `outside`; if it cannot be read they stay.
  */
-export function useAutomationsOutsideRepository(
-  automations: Automation[],
-  projectId: string | null,
-): Automation[] {
-  const { data, isFetching } = useDataQuery({
-    ...repoAutomationsQuery(projectId ?? ''),
-    enabled: projectId !== null,
-  });
+export function useWithRepoAutomations(automations: Automation[], projectIds: readonly string[]) {
+  const results = useDataQueries(projectIds.map(repoAutomationsQuery));
   return useMemo(() => {
-    if (projectId === null) return automations;
-    const listed = new Set(data?.automations.map((defined) => defined.automationId));
-    return automations.filter((a) => a.source !== 'repo' || !(isFetching || listed.has(a.id)));
-  }, [automations, projectId, data, isFetching]);
+    const byProject = new Map(projectIds.map((id, index) => [id, results[index]]));
+    const outside = automations.filter((a) => {
+      const read = byProject.get(a.projectId);
+      if (a.source !== 'repo' || !read) return true;
+      if (read.isPending || read.isFetching) return false;
+      return !read.data?.automations.some((defined) => defined.automationId === a.id);
+    });
+    const definedIn = (projectId: string): RepoAutomation[] =>
+      byProject.get(projectId)?.data?.automations ?? NONE;
+    return { outside, definedIn, reading: results.some((read) => read.isPending) };
+  }, [automations, projectIds, results]);
 }
 
 /** One automation's runs, newest first. */

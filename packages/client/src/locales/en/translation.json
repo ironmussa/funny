@@ -3269,6 +3269,12 @@
     "automation": "Automation",
     "searchAutomation": "Search automations...",
     "noAutomationMatch": "No automations match",
+    "enabled": {
+      "label": "Status",
+      "all": "Any status",
+      "on": "On",
+      "off": "Off"
+    },
     "status": {
       "pending": "Pending",
       "all": "All",

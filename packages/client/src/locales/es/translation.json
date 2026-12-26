@@ -3263,6 +3263,12 @@
     "automation": "Automatización",
     "searchAutomation": "Buscar automatizaciones...",
     "noAutomationMatch": "Ninguna automatización coincide",
+    "enabled": {
+      "label": "Estado",
+      "all": "Cualquier estado",
+      "on": "Activadas",
+      "off": "Desactivadas"
+    },
     "status": {
       "pending": "Pendiente",
       "all": "Todas",

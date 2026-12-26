@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter } from 'react-router-dom';
 
+import type { AutomationStatus } from '@/components/automation-settings/automation-filter';
 import { formFromRepoAutomation } from '@/components/automation-settings/automation-save';
 import { AutomationRow } from '@/components/automation-settings/AutomationRow';
 import { RepoAutomations } from '@/components/automation-settings/RepoAutomations';
@@ -17,6 +18,7 @@ import {
 import { AutomationSettings } from '@/components/AutomationSettings';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedAutomations } from '@/data/automations/testing';
+import { buildProject, seedProjects } from '@/data/projects/testing';
 import { automationsApi } from '@/lib/api/automations';
 
 import { buildAutomation } from '../helpers/builders-lib';
@@ -216,6 +218,53 @@ describe('the automations of a project', () => {
   test('they stay in the first list when the repository cannot be read', async () => {
     showProject(errAsync({ type: 'BAD_REQUEST', message: 'no' }));
     expect(await screen.findByTestId('automation-repo-badge-a1')).toBeInTheDocument();
+  });
+});
+
+describe('the automations of every project', () => {
+  const mine = [
+    buildAutomation({ id: 'a1', name: 'Dead code', source: 'repo' }),
+    buildAutomation({ id: 'a2', name: 'Made in funny' }),
+    buildAutomation({ id: 'a3', name: 'Paused one', enabled: false }),
+  ];
+  const on = defined({ enabled: true, owner: { name: 'Ana', isYou: true }, automationId: 'a1' });
+  const off = defined({
+    id: 'old-duplicates',
+    definition: { ...definition, id: 'old-duplicates', name: 'Old duplicates' },
+  });
+
+  const list = (status: AutomationStatus) => (
+    <MemoryRouter>
+      <TooltipProvider>
+        <AutomationSettings allProjects status={status} />
+      </TooltipProvider>
+    </MemoryRouter>
+  );
+
+  test('the ones of a repository that are off are listed, and the status narrows them', async () => {
+    seedProjects([buildProject({ id: 'p1', name: 'funny' })]);
+    seedAutomations({ automations: mine });
+    spies.push(
+      spyOn(automationsApi, 'listAutomations').mockReturnValue(okAsync(mine)),
+      spyOn(automationsApi, 'repository').mockReturnValue(okAsync({ automations: [on, off] })),
+    );
+    const { rerender } = render(list('all'));
+    expect(await screen.findByText('Old duplicates')).toBeInTheDocument();
+    expect(screen.getAllByText('Dead code')).toHaveLength(1);
+    expect(screen.getByTestId('automation-off-badge-a3')).toBeInTheDocument();
+    expect(screen.queryByTestId('automation-off-badge-a2')).toBeNull();
+
+    rerender(list('off'));
+    expect(screen.queryByText('Dead code')).toBeNull();
+    expect(screen.queryByText('Made in funny')).toBeNull();
+    expect(screen.getByText('Paused one')).toBeInTheDocument();
+    expect(screen.getByTestId('repo-automation-turn-on-old-duplicates')).toBeInTheDocument();
+
+    rerender(list('on'));
+    expect(screen.queryByText('Old duplicates')).toBeNull();
+    expect(screen.queryByText('Paused one')).toBeNull();
+    expect(screen.getByText('Dead code')).toBeInTheDocument();
+    expect(screen.getByText('Made in funny')).toBeInTheDocument();
   });
 });
 

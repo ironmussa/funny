@@ -179,7 +179,8 @@ export function AgentBadges({ a }: { a: Automation }) {
   );
 }
 
-function EnabledDot({ enabled }: { enabled: boolean }) {
+/** Whether it is on. */
+export function EnabledDot({ enabled }: { enabled: boolean }) {
   return (
     <span
       className={cn(
@@ -205,6 +206,11 @@ function AutomationBadges({ a }: { a: Automation }) {
             {t('automationPlace.sandbox')}
           </Badge>
         </WithTooltip>
+      )}
+      {!a.enabled && (
+        <Badge size="xs" variant="subtle" data-testid={`automation-off-badge-${a.id}`}>
+          {t('repoAutomations.off')}
+        </Badge>
       )}
       {a.source === 'repo' && (
         <WithTooltip label={t('repoAutomations.badge')}>

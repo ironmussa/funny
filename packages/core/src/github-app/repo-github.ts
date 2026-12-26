@@ -45,14 +45,15 @@ export type RepoTokenSource = (
 export interface RepoGithub {
   /**
    * A JSON answer (`undefined` for 204). `read` says how a GET uses the kept
-   * answers; without it GitHub is asked every time.
+   * answers; without it GitHub is asked every time. `'query'` marks a POST that
+   * only reads (a GraphQL query): it waits out the token's rate limit like a GET.
    */
   json<T>(
     repo: string,
     method: string,
     path: string,
     body?: GithubRequestBody,
-    read?: ReadPolicy,
+    read?: ReadPolicy | 'query',
   ): ResultAsync<T, GithubCallError>;
   /** A text answer (a job log). */
   text(repo: string, path: string): ResultAsync<string, GithubCallError>;
@@ -129,7 +130,7 @@ export function createRepoGithub(deps: {
     method: string,
     path: string,
     body?: GithubRequestBody,
-    options: { timeoutMs?: number; read?: ReadPolicy } = {},
+    options: { timeoutMs?: number; read?: ReadPolicy; reads?: boolean } = {},
   ) =>
     deps
       .tokenFor(repo)
@@ -165,9 +166,9 @@ export function createRepoGithub(deps: {
       method: string,
       path: string,
       body?: GithubRequestBody,
-      read?: ReadPolicy,
+      read?: ReadPolicy | 'query',
     ) =>
-      request(repo, method, path, body, { read }).andThen(
+      request(repo, method, path, body, read === 'query' ? { reads: true } : { read }).andThen(
         (res): ResultAsync<T, GithubCallError> => {
           if (res.status === 204) {
             // SAFETY: as documented on RepoGithub.json, a 204 answers `undefined`;

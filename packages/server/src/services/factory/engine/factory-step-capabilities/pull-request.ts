@@ -9,9 +9,36 @@
  * capped by the enabler.
  */
 
-import type { Result } from 'neverthrow';
+import { err, type Result } from 'neverthrow';
 
 import type { FactoryHost, FactoryPullRequestRef } from '../../host/index.js';
+
+/** The description of the run's pull request; both fail while the run has none. */
+export interface RunPullRequestBody {
+  read(): Promise<Result<string, string>>;
+  /** Replace the whole description. */
+  write(body: string): Promise<Result<void, string>>;
+}
+
+/** The host's `body` operations on the pull request `ref` names when they are called. */
+export function runPullRequestBody(
+  port: FactoryHost['pullRequests'],
+  ref: RunPullRequest['ref'],
+): RunPullRequestBody | null {
+  const body = port.body;
+  if (!body) return null;
+  const none = 'the run has no pull request';
+  return {
+    read: async () => {
+      const pr = ref();
+      return pr ? body.read(pr).mapErr((e) => e.message) : err(none);
+    },
+    write: async (text) => {
+      const pr = ref();
+      return pr ? body.write(pr, text).mapErr((e) => e.message) : err(none);
+    },
+  };
+}
 
 /** The run's pull request. */
 export interface RunPullRequest {
@@ -31,6 +58,8 @@ export interface RunPullRequest {
   branchAhead(): ReturnType<FactoryHost['branchAhead']>;
   /** Point the pull request at another base branch; null: this host cannot. */
   retarget: ((base: string) => Promise<Result<void, string>>) | null;
+  /** Its description; null: this host cannot read and edit it. */
+  body: RunPullRequestBody | null;
   /** The branch the factory merges into; null: the runner picks the base. */
   defaultBranch: (() => PromiseLike<Result<string, { message: string }>>) | null;
   /**

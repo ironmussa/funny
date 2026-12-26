@@ -9,8 +9,9 @@
  * new admissions while already-started runs continue on their recorded settings.
  */
 
-import { flowReadsOf, loadFactoryDefinition } from '../flow/index.js';
+import { loadFactoryDefinition } from '../flow/index.js';
 import { applyFactoryDefinition, type WatchedFactory } from '../settings/index.js';
+import type { TickReads } from './factory-watcher-reads.js';
 import {
   defaultResolveRuntime,
   reportBlocked,
@@ -50,10 +51,9 @@ export async function resolveTargetMode(
 export async function resolveTickDefinition(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: Pick<TickReads, 'flows'>,
 ): Promise<WatchedFactory | null> {
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
-  const loaded = await loadFactoryDefinition(flowReadsOf(w.deps.github, reader));
+  const loaded = await loadFactoryDefinition(reads.flows);
   if (loaded.isErr()) return factory;
   if (loaded.value.status === 'invalid') {
     await reportBlocked(

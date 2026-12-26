@@ -84,6 +84,19 @@ events, stopping a flow, poking a factory, splitting a parked run and checking a
 default, `processFactoryEngine`, forwards to the watcher running in this process and answers as
 "not running" when there is none; a test passes its own.
 
+**What a tick asks GitHub** (issue #777). The poll runs every 60 s whether or not anything
+changed, so its reads are shared (`engine/factory-watcher-reads.ts`). A tick shares one reading of
+the default branch's head (`createTickReads`): the parked runs' proof rules, the scorers, early
+integration, the `.funny/factory.yaml` read and admission all use it. It lives for one tick of one
+factory and is read as its enabler; the next tick asks again, also after a failure. The branch's
+name comes from the adapter's 10-minute value, so a renamed default branch is seen that late. A
+tick reads its issues in batches (`IssueTracker.getIssues`, one GraphQL query per 50 issues, as
+`pullStates` does for pull requests): the runs waiting for information, the split issues with their
+parts, the runs to resume, and the queued issues admission looks at. Each batch is read in the step
+that acts on it. An issue missing from the answer is unknown, never closed or answered, and is
+looked at again on the next tick. A new step that needs the head takes the tick's `TickReads`; one
+that needs several issues calls `readIssuesNow`, never `getIssue` in a loop.
+
 ## Change events (openspec factory-change-events)
 
 Every factory row write the browser shows (runs state, findings, gates, approval requests) emits a
@@ -230,7 +243,11 @@ for high risk offers the approval, never a retry.
    the factory's setting, and a run from before migration 137 has none recorded and follows the
    setting. Flows and prompts are still read from the repository's default branch. `create_pr`
    retargets a pull request the agent opened against another branch (`retargetIfMisdirected`),
-   and stops the run when it cannot. If the branch exists already (a retried
+   and stops the run when it cannot. It also makes sure the pull request closes the run's issue
+   (`closeIssueOnMerge`): the agent writes `Closes #N` from the prompt, and when the body has no
+   closing reference to the issue (`withClosingReference`, `host/closing-reference.ts`; a bare
+   mention, another issue or a line inside code does not count) the step appends one and keeps the
+   rest. A body GitHub does not let it read or edit is logged and never stops the run. If the branch exists already (a retried
    run), the worktree checks it out and the agent goes on from the earlier attempt
    (`worktreeBranchName`, `createWorktree`'s `reuseExistingBranch`); only when another worktree
    still holds it does the runner fall back to a name from the title. The factory sends
@@ -1264,7 +1281,7 @@ switches: `enabled`, `mode`, pull request comments) and resolves effective value
 `resolveFactorySettings`: **member override** (`factory_settings.overridden_fields`) >
 **repository default** > **built-in default**.
 
-- The watcher loads `.funny/factory.yaml` from the default branch on each enabled tick before
+- The watcher loads `.funny/factory.yaml` from the default branch (at the tick's shared head) on each enabled tick before
   admission, records `definition_commit` on admitted runs, and blocks new admissions (while letting
   in-flight runs finish) if the file is invalid.
 - `factory.dropOverride` (`projectProcedure('steer')`) removes one field from `overridden_fields`

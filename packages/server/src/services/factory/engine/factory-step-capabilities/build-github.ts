@@ -24,7 +24,7 @@ import {
   type FactoryRunJob,
 } from '../factory-flow-runs-support.js';
 import type { RunIssue } from './issue.js';
-import type { RunPullRequest } from './pull-request.js';
+import { runPullRequestBody, type RunPullRequest } from './pull-request.js';
 
 /** A GitHub write's result, as the steps read it. */
 const settled = <E extends { message: string }>(done: Result<unknown, E>): Result<void, string> =>
@@ -180,6 +180,7 @@ export function runPullRequestOf(deps: FactoryFlowRunsDeps, attempt: RunAttempt)
       );
       return done.mapErr((e) => e.message);
     },
+    body: runPullRequestBody(deps.github.pullRequests, ref),
     defaultBranch: async () => await deps.github.defaultBranch(reader),
     missingBase: missingBaseOf(deps, attempt),
     startBranch,

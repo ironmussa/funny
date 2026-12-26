@@ -2,7 +2,8 @@
  * Closing an issue whose work went to other issues (issue #464): triage split
  * it (`splitInto`) or found it tracked by existing issues (`existing`), and its
  * run ended `done` while the issue stayed open, so the issues it blocks waited
- * on a person to close it. Each watcher pass looks at those runs; once every
+ * on a person to close it. Each watcher pass looks at those runs, reading
+ * their parts and issues together; once every
  * part is closed, the factory comments on the issue, closes it as completed
  * and marks the run (`triage.partsClosedAt`) so it is not looked at again. An
  * issue a person closed first is only marked.
@@ -19,12 +20,13 @@ import type { ServerActivities } from '../../activities/server-activities.js';
 import { delegatedWork } from '../admission/index.js';
 import type { FactoryHost, FactoryRepoReader } from '../host/index.js';
 import type { FactoryRunView } from '../runs/index.js';
+import { readIssuesNow } from './factory-watcher-reads.js';
 
 const PARENT_CLOSED_LINE =
   'The issue factory closed this issue: every issue that carried its work is closed.';
 
 export interface ParentCloseDeps {
-  github: Pick<FactoryHost, 'getIssue' | 'commentOnIssue' | 'closeIssue'>;
+  github: Pick<FactoryHost, 'getIssues' | 'commentOnIssue' | 'closeIssue'>;
   /** Record the run's triage with the marker. */
   recordTriage(runId: string, triage: FactoryTriage): Promise<void>;
   activities: Pick<ServerActivities, 'recordServerActivity'>;
@@ -35,29 +37,6 @@ export interface ParentCloseDeps {
 const partsOf = (triage: FactoryTriage): number[] => [
   ...new Set([...(triage.splitInto ?? []), ...(triage.existing ?? [])]),
 ];
-
-/** Whether the issue is closed on GitHub; null when it cannot be read now. */
-async function isClosed(
-  deps: ParentCloseDeps,
-  reader: FactoryRepoReader,
-  issue: number,
-): Promise<boolean | null> {
-  const read = await deps.github.getIssue(reader, issue);
-  if (read.isErr()) return null;
-  return read.value.state === 'closed';
-}
-
-/** Whether every part is closed; false at the first open or unreadable one. */
-async function allClosed(
-  deps: ParentCloseDeps,
-  reader: FactoryRepoReader,
-  parts: readonly number[],
-): Promise<boolean> {
-  for (const part of parts) {
-    if ((await isClosed(deps, reader, part)) !== true) return false;
-  }
-  return true;
-}
 
 /** Comment on the parent and close it; whether it is closed now. */
 async function closeParent(
@@ -110,15 +89,20 @@ export async function closeFinishedParents(
   reader: FactoryRepoReader,
   all: readonly FactoryRunView[],
 ): Promise<void> {
-  for (const run of parentsToCheck(all)) {
+  const runs = parentsToCheck(all);
+  const wanted = new Set(runs.flatMap((run) => [run.issueNumber!, ...partsOf(run.triage!)]));
+  const issues = await readIssuesNow(deps.github, reader, [...wanted], 'split issues');
+  for (const run of runs) {
     const issue = run.issueNumber!;
     const triage = run.triage!;
     const parts = partsOf(triage);
-    if (!(await allClosed(deps, reader, parts))) continue;
-    const parentClosed = await isClosed(deps, reader, issue);
-    if (parentClosed === null) continue;
-    if (!parentClosed) {
+    if (!parts.every((part) => issues.get(part)?.state === 'closed')) continue;
+    const parent = issues.get(issue);
+    if (!parent) continue;
+    if (parent.state !== 'closed') {
       if (!(await closeParent(deps, reader, issue, parts))) continue;
+      // It may be a part of another issue looked at after it in this pass.
+      issues.set(issue, { ...parent, state: 'closed' });
       await deps.activities.recordServerActivity(
         {
           kind: 'factory.close_parent',

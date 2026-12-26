@@ -3,7 +3,7 @@
  * whole output on a failed push) is cut at a few lines and long words wrap,
  * instead of the toast filling the screen.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
@@ -23,8 +23,10 @@ describe('Toaster', () => {
     act(() => {
       toast.error(long, { description: long });
     });
-    await waitFor(() => expect(baseElement.querySelector('[data-title]')).not.toBeNull());
-    for (const part of ['[data-title]', '[data-description]']) {
+    await waitFor(() =>
+      expect(baseElement.querySelector('[data-slot="toast-title"]')).not.toBeNull(),
+    );
+    for (const part of ['[data-slot="toast-title"]', '[data-slot="toast-description"]']) {
       const element = baseElement.querySelector(part)!;
       expect(element.className).toContain('line-clamp-4');
       expect(element.className).toContain('break-words');
@@ -41,5 +43,67 @@ describe('Toaster', () => {
     expect(closeBtn).not.toBeNull();
     fireEvent.click(closeBtn);
     await waitFor(() => expect(baseElement.querySelector('[data-slot="toast"]')).toBeNull());
+  });
+});
+
+describe('swiping a toast away', () => {
+  // Base UI drops its transform on release: the class for the direction is what throws it out.
+  test('on a phone, a toast thrown to the left leaves to the left', async () => {
+    const { baseElement } = render(<Toaster position="top" />);
+    act(() => {
+      toast.error('Push failed');
+    });
+    const el = await waitFor(() => {
+      const found = baseElement.querySelector<HTMLElement>('[data-slot="toast"]');
+      if (!found) throw new Error('no toast yet');
+      return found;
+    });
+    const at = (clientX: number) => ({ pointerId: 1, button: 0, clientX, clientY: 10 });
+    fireEvent.pointerDown(el, at(200));
+    for (const x of [200, 160, 110]) fireEvent.pointerMove(el, at(x));
+    expect(el).toHaveAttribute('data-swipe-direction', 'left');
+    expect(el.className).toContain(
+      'data-ending-style:data-[swipe-direction=left]:[transform:translateX(',
+    );
+    fireEvent.pointerUp(el, at(110));
+    await waitFor(() => expect(el.isConnected).toBe(false));
+  });
+});
+
+describe('on a phone', () => {
+  test('a toast is one line until a tap opens the whole message', async () => {
+    const { baseElement, findByTestId } = render(<Toaster position="top" />);
+    act(() => {
+      toast.error('Push failed', { description: 'The hook refused it' });
+    });
+    const item = await findByTestId('toast-phone');
+    const part = (name: string) => baseElement.querySelector(`[data-slot="toast-${name}"]`);
+    expect(part('title')).toHaveClass('truncate');
+    expect(part('description')).toHaveClass('sr-only');
+    fireEvent.click(item);
+    expect(part('title')).not.toHaveClass('truncate');
+    expect(part('description')).not.toHaveClass('sr-only');
+  });
+
+  test('successes leave first, toasts with an action last', () => {
+    jest.useFakeTimers();
+    try {
+      const closed: string[] = [];
+      const onClose = (name: string) => ({ onClose: () => closed.push(name) });
+      render(<Toaster position="top" duration={5000} />);
+      act(() => {
+        toast.error('action', { ...onClose('action'), action: { label: 'Undo', onClick() {} } });
+        toast.error('error', onClose('error'));
+        toast.success('success', onClose('success'));
+      });
+      act(() => jest.advanceTimersByTime(2600));
+      expect(closed).toEqual(['success']);
+      act(() => jest.advanceTimersByTime(2500));
+      expect(closed).toEqual(['success', 'error']);
+      act(() => jest.advanceTimersByTime(20_000));
+      expect(closed).toEqual(['success', 'error', 'action']);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

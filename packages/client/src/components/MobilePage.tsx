@@ -161,7 +161,7 @@ export function MobilePage() {
           <LoadingState testId="mobile-page-loading" />
         )}
       </div>
-      <Toaster position="top-center" duration={TOAST_DURATION} />
+      <Toaster position="top" duration={TOAST_DURATION} />
     </>
   );
 }

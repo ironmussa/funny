@@ -137,6 +137,28 @@ describe('desktop stream', () => {
     ]);
   });
 
+  test('a sandbox’s stream names its thread in every event, the user’s own names none', async () => {
+    manager.start('u1', { threadId: 't1' });
+    manager.start('u2');
+    for (const helper of helpers) helper.frame(new Uint8Array([0xff, 0xd8, 1]), 960, 600);
+    await waitFor(
+      () => expect(manager.isLive('u1') && manager.isLive('u2')).toBe(true),
+      eventually,
+    );
+    manager.stop('u1', 'done');
+    const threadsOf = (user: string) => [
+      ...new Set(events.filter((e) => e.userId === user).map((e) => e.data.threadId)),
+    ];
+    expect(threadsOf('u1')).toEqual(['t1']);
+    expect(threadsOf('u2')).toEqual([undefined]);
+    expect(events.filter((e) => e.userId === 'u1').map((e) => e.type)).toEqual([
+      'state',
+      'state',
+      'stream',
+      'state',
+    ]);
+  });
+
   test('a second start renews the running stream instead of spawning again', () => {
     manager.start('u1');
     manager.start('u1');

@@ -121,6 +121,27 @@ describe('proxy routes on the thread context header', () => {
     ]);
   });
 
+  test('the Desktop panel of a stopped sandbox gets 502: no wake, no other runner', async () => {
+    const { transport, wakes } = sandboxThread(true);
+    const asked: unknown[] = [];
+    const app = appWith({
+      ...transport,
+      requests: {
+        ...requests,
+        request: async (...args) => {
+          asked.push(args);
+          return requests.request(...args);
+        },
+      },
+    });
+    const headers = { 'X-Funny-Thread-Id': 't1' };
+    const start = await app.request('/api/desktop/stream', { method: 'POST', body: '{}', headers });
+    const available = await app.request('/api/desktop/availability', { headers });
+    expect([start.status, available.status]).toEqual([502, 502]);
+    expect(wakes).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
   test('a stopped sandbox named by the header is woken like a thread route', async () => {
     const { transport, wakes } = sandboxThread(true);
     const response = await appWith(transport).request('/api/browse/files?path=%2Frepo', {

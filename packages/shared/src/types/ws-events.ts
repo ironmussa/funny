@@ -630,6 +630,8 @@ export interface WSDesktopActionData {
   ok: boolean;
   error?: string;
   at: number;
+  /** On the thread's own sandbox, not the user's computer. */
+  sandbox?: true;
 }
 
 /**
@@ -658,6 +660,8 @@ export interface WSDesktopFrameData {
  *   panel fetches (a newer frame skips the ones in between).
  */
 export interface WSDesktopStreamFrameData {
+  /** The sandbox thread whose desktop it is; absent: the user's own computer. */
+  threadId?: string;
   /** Monotonic per stream, starting at 1. */
   seq: number;
   width: number;
@@ -679,6 +683,8 @@ export type DesktopStreamState = 'starting' | 'consent' | 'live' | 'stopped' | '
 export type DesktopStreamSource = 'screen' | 'window';
 
 export interface WSDesktopStreamStateData {
+  /** The sandbox thread whose desktop it is; absent: the user's own computer. */
+  threadId?: string;
   state: DesktopStreamState;
   /** Why it stopped or is unavailable, for the panel. */
   reason?: string;

@@ -49,6 +49,24 @@ describe('desktopStreamPublication', () => {
     expect(resources.get('r1', 'u2')).toBeUndefined();
   });
 
+  test('a sandbox’s frame keeps its thread, in either codec', () => {
+    for (const frame of [
+      { seq: 1, width: 960, height: 600, at: 5, data: jpeg },
+      { seq: 1, width: 960, height: 600, at: 5, data: jpeg, codec: 'h264', key: true },
+    ]) {
+      const type = 'desktop-session:stream';
+      const named = desktopStreamPublication(
+        'u1',
+        { type, data: { ...frame, threadId: 't1' } },
+        store(),
+      );
+      expect(named?.data).toMatchObject({ threadId: 't1' });
+      const own = desktopStreamPublication('u1', { type, data: frame }, store());
+      expect(own).not.toBeNull();
+      expect(own?.data).not.toHaveProperty('threadId');
+    }
+  });
+
   test('drops a frame without an image or larger than the limit', () => {
     const resources = store();
     expect(

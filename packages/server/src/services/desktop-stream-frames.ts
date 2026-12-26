@@ -30,6 +30,8 @@ const runnerFrameSchema = z.object({
   ...streamFrameHeader,
   codec: z.enum(['jpeg', 'h264']).default('jpeg'),
   data: z.string().min(1),
+  /** A sandbox's own thread, checked by the events handler; absent: the user's computer. */
+  threadId: z.string().min(1).optional(),
 });
 
 /**
@@ -44,10 +46,15 @@ export function desktopStreamPublication(
   const parsed = runnerFrameSchema.safeParse(event.data);
   if (!parsed.success) return null;
   const data = parsed.data;
+  const origin = data.threadId ? { threadId: data.threadId } : {};
   if (data.codec === 'h264') {
     const frame = relayedVideoFrame(event.data);
     return (
-      frame && { type: 'desktop-session:stream', threadId: '', data: { ...frame, codec: 'h264' } }
+      frame && {
+        type: 'desktop-session:stream',
+        threadId: '',
+        data: { ...frame, ...origin, codec: 'h264' },
+      }
     );
   }
   const bytes = Buffer.from(data.data, 'base64');
@@ -59,6 +66,7 @@ export function desktopStreamPublication(
     threadId: '',
     data: {
       ...relayedFrameHeader(data),
+      ...origin,
       codec: 'jpeg',
       url: `/api/browser-v1/resources/${resource.id}`,
     },

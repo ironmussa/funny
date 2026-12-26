@@ -264,7 +264,7 @@ export async function createProductionGrpcFixture(
       // project scope is covered by data-scope / grpc-runner-server tests.
       authorizeThread: async (_context, threadId) =>
         options.authorizeThread ? options.authorizeThread(threadId) : true,
-      isSandboxRunner: async () => false,
+      sandboxOf: async () => null,
       applyEvent: async (_context, event) => {
         events.push(event);
       },

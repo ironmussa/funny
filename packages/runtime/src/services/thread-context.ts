@@ -26,6 +26,7 @@ import {
 import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 import { err, ok, type Result } from 'neverthrow';
 
+import { isDesktopSandbox } from './desktop-automation/sandbox-desktop.js';
 import { isAndroidSandbox } from './device-automation/sandbox-android.js';
 
 export type ThreadContextError =
@@ -291,18 +292,20 @@ export function canUseAutomationTools(thread: OwnerToolsThread | undefined): boo
 
 /**
  * Returns true for a thread whose agent may operate the user's desktop
- * (`funny_desktop`). The desktop is the runner owner's own computer, so only a
- * thread the owner drives gets it: never a read-only role (reviewer, triage,
- * sentinel), a sandbox (its runner has no desktop), an automation or a factory
- * run (nobody watches them).
+ * (`funny_desktop`). On the runner owner's own computer only a thread the owner
+ * drives gets it: never an automation or a factory run (nobody watches them).
+ * A sandbox thread runs on its own machine only, so there the desktop is the
+ * one of a sandbox that has it (openspec sandbox-desktop-variants), whoever
+ * started the thread. A read-only role (reviewer, triage, sentinel) gets none.
  */
 export function canUseDesktop(
   thread:
     | { readOnly?: number | boolean | null; runtime?: string | null; source?: string | null }
     | undefined,
+  desktopSandbox: boolean = isDesktopSandbox(),
 ): boolean {
-  if (!thread) return false;
-  if (isReadOnlyThread(thread) || thread.runtime === 'sandbox') return false;
+  if (!thread || isReadOnlyThread(thread)) return false;
+  if (thread.runtime === 'sandbox') return desktopSandbox;
   return (
     thread.source !== 'automation' &&
     thread.source !== 'factory' &&

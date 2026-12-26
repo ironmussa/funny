@@ -85,6 +85,10 @@ const get = (threadId: string) =>
     message,
   ).map(([row]) => row ?? null);
 
+/** The variant of a thread's sandbox as stored, or null when it has none. */
+export const sandboxVariantOfThread = (threadId: string): ResultAsync<string | null, string> =>
+  get(threadId).map((row) => row?.variant ?? null);
+
 export const sqlThreadSandboxStore: ThreadSandboxStore = {
   get,
 

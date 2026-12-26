@@ -333,6 +333,12 @@ function sendViaCertifiedRunner(ctx: ProxySendContext) {
 
 type ProxySendResult = Awaited<ReturnType<typeof sendViaCertifiedRunner>>;
 
+/**
+ * The Desktop panel asks again every few seconds while it is open: waking the
+ * sandbox for it would keep a paid machine on for as long as a tab shows it.
+ */
+const wakesSandbox = (path: string) => !path.startsWith('/api/desktop/');
+
 /** A stopped sandbox is woken for its owner (bounded), then the request retried once. */
 async function retryAfterSandboxWake(
   ctx: ProxySendContext,
@@ -345,6 +351,7 @@ async function retryAfterSandboxWake(
   if (
     sent.isErr() &&
     sent.error.reason === 'thread-sandbox-unavailable' &&
+    wakesSandbox(ctx.path) &&
     waker &&
     sandboxThreadId
   ) {

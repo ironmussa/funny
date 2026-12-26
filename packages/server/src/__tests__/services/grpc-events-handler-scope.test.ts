@@ -16,14 +16,14 @@ const context = {
   principal: { runnerId: 'r1', userId: 'u1', tenantId: null },
 };
 
-/** A runner that may act on `mine` only. */
-function stream(sandbox: boolean) {
+/** A runner that may act on `mine` only (and, not as a sandbox, on `also-mine`). */
+function stream(sandbox: boolean, desktop = false) {
   const relayed: string[] = [];
   const written: any[] = [];
   let sequence = 0;
   const handler = createEventsHandler({ isActive: () => true } as any, {
-    authorizeThread: async (_context, threadId) => threadId === 'mine',
-    isSandboxRunner: async () => sandbox,
+    authorizeThread: async (_context, threadId) => ['mine', 'also-mine'].includes(threadId),
+    sandboxOf: async () => (sandbox ? { threadId: 'mine', desktop } : null),
     receipts: {
       accept: async (input: any, apply: () => Promise<void>) => {
         await apply();
@@ -83,6 +83,36 @@ describe('user events', () => {
       expect(await sandbox.user(type, data)).toEqual([]);
       expect(await own.user(type, data)).toEqual([type]);
     }
+  });
+});
+
+describe('the desktop of a sandbox', () => {
+  test('is shown under its own thread', async () => {
+    const { user } = stream(true, true);
+    for (const type of ['desktop-session:stream', 'desktop-session:action']) {
+      expect(await user(type, { threadId: 'mine' })).toEqual([type]);
+    }
+  });
+
+  // Naming no thread is how the owner's own computer sends its desktop.
+  test.each([
+    ['no thread', {}],
+    ['an empty thread', { threadId: '' }],
+    ['another thread the owner has', { threadId: 'also-mine' }],
+    ['a thread of someone else', { threadId: 'other' }],
+    ['two threads', { threadId: 'mine', sessionId: 'thread:also-mine' }],
+  ] as Array<[string, JsonObject]>)('is refused with %s', async (_label, data) => {
+    expect(await stream(true, true).user('desktop-session:stream', data)).toEqual([]);
+  });
+
+  test('gives no device or clone', async () => {
+    const { user } = stream(true, true);
+    expect(await user('device-session:stream-state', { threadId: 'mine' })).toEqual([]);
+    expect(await user('clone:progress', { threadId: 'mine' })).toEqual([]);
+  });
+
+  test('a sandbox without a desktop sends none', async () => {
+    expect(await stream(true).user('desktop-session:stream', { threadId: 'mine' })).toEqual([]);
   });
 });
 

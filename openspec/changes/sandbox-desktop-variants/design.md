@@ -161,6 +161,7 @@ Three real threads on a local server (`dev:instance`), driven by Claude Opus 5.6
 - The agent wrote a file with its Write tool, saw it from Git Bash, committed it, opened Notepad, typed in it and showed a capture. The Desktop panel listed each action with the capture after it, and said that live video is not available.
 - Ready to run: 122 s installed on the fly, 46 s from the template (one sample each).
 - After a full stop of the machine, its start took 18 s and the runner was back 14 s later, with the file and the commit in place.
+- funny stopped the idle machine after its 10 minutes, and the next message woke it and was accepted in 23 s, with the work in place.
 - Turning on the factory's sandbox with `windows` is refused.
 
 Found and fixed on the way:

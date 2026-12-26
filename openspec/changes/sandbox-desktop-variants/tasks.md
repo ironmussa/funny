@@ -3,20 +3,20 @@
 ## 1. Variants and installer (`desktop`)
 
 - [x] 1.1 Archive `sandbox-variants`, so its capability exists; verified by `openspec validate sandbox-desktop-variants --strict`
-- [ ] 1.2 Add `desktop` and the table of what a variant has to `@funny/shared/sandbox-variant`, and move `isAndroidSandbox` onto it; verified by unit tests over every variant
-- [ ] 1.3 Install the display packages and the session script for `desktop`, started before the runner with systemd and without it; verified by script tests and by a run in a clean Ubuntu container where an Electron app is listed
-- [ ] 1.4 Declare `desktop` on InstaBox, Railway and the fake provider; verified by the provider contract suite and a template-name test
+- [x] 1.2 Add `desktop` and the table of what a variant has to `@funny/shared/sandbox-variant`, and move `isAndroidSandbox` onto it; verified by unit tests over every variant
+- [x] 1.3 Install the display packages and the session script for `desktop`, started before the runner with systemd and without it; verified by script tests and by a run in a clean Ubuntu container where an Electron app is listed
+- [x] 1.4 Declare `desktop` on InstaBox, Railway and the fake provider; verified by the provider contract suite and a template-name test
 
 ## 2. Desktop tools in a sandbox
 
-- [ ] 2.1 Extend `canUseDesktop` and `withDesktopMcpServer` for a sandbox with a desktop (no Preferences, headed on, read-only and tool policy still refused); verified by tests for owner, factory, automation, read-only and orchestrator threads
-- [ ] 2.2 Send desktop events with the thread id from a sandbox, and add the server rule by stored variant; verified by event handler tests: own thread, other thread, empty thread, `base` sandbox
+- [x] 2.1 Extend `canUseDesktop` and `withDesktopMcpServer` for a sandbox with a desktop (no Preferences, headed on, read-only and tool policy still refused); verified by tests for owner, factory, automation, read-only and orchestrator threads
+- [x] 2.2 Send desktop events with the thread id from a sandbox, and add the server rule by stored variant; verified by event handler tests: own thread, other thread, empty thread, `base` sandbox
 
 ## 3. Desktop panel
 
-- [ ] 3.1 Route the panel's stream calls through the thread context and skip the Preferences check in a sandbox; verified by route tests and a test that an offline sandbox never reaches the local runner
-- [ ] 3.2 Keep the panel's state per desktop and show the focused thread's, without the window choice in a sandbox; verified by store and component tests
-- [ ] 3.3 Show `desktop` in the variant picker, and update openwiki and CLAUDE.md; verified by component tests and `fitness:settings-index`
+- [x] 3.1 Route the panel's stream calls through the thread context and skip the Preferences check in a sandbox; verified by route tests and a test that an offline sandbox never reaches the local runner
+- [x] 3.2 Keep the panel's state per desktop and show the focused thread's, without the window choice in a sandbox; verified by store and component tests
+- [x] 3.3 Show `desktop` in the variant picker, and update openwiki and CLAUDE.md; verified by component tests and `fitness:settings-index`
 
 ## 4. Real test of `desktop`
 

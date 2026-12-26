@@ -28,7 +28,8 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
   `not-installed`, `no-graphical-session` or `no-accessibility`.
 - The server is added only when all hold: the owner's switch is on, the runner can offer it
   (binary found, graphical session), and `canUseDesktop` (`runtime/services/thread-context.ts`)
-  allows the thread: never read-only roles, sandboxes, automations or factory runs.
+  allows the thread: never read-only roles, automations or factory runs, nor a sandbox without a
+  desktop of its own.
 - Known gap: a steer sharee's follow-up starts the owner's agent with the owner's tools, desktop
   included (the runtime does not yet know at agent start who sent the message).
 
@@ -45,6 +46,8 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 | `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                                                                                                                     |
 | `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                                                                                                                          |
 | `desktop-window-shot.ts`  | `desktop_screenshot` with `app` on Linux/macOS: one still of that app's window through the stream's capture helper. On Windows the tool calls `agent-desktop screenshot --app` instead (`desktop-tools.ts`). |
+
+In a sandbox of the `desktop` variant the same tools operate the sandbox's own virtual display, without the Preferences and with headed actions on (`sandbox-desktop.ts`, see [Sandbox variants](../operations/deployment-and-auth.md#sandbox-variants)).
 
 Tools (`mcp__funny_desktop__*`): `desktop_status`, `desktop_list_apps`, `desktop_list_windows`,
 `desktop_launch`, `desktop_snapshot`, `desktop_act` (click, fill, type, select, toggle, …, press),

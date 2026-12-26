@@ -29,11 +29,13 @@ Not tested: a real sandbox, the panel, and anything on Windows.
 
 ### D1. Two variants, and predicates over what a variant has
 
-`SANDBOX_VARIANTS` becomes `base | android | desktop | windows`. Next to it, one table says what each has: `{ os: 'linux' | 'windows', desktop: boolean, android: boolean }`. Code asks the table, never `variant === 'windows'`. A `desktop` flag combined with `base` was rejected: templates and sizes are per variant already.
+`SANDBOX_VARIANTS` becomes `base | android | desktop | windows`. Next to it, one table says what each has (`sandboxVariantHas(variant, 'desktop' | 'android')`; the operating system joins it with `windows`, group 6). Code asks the table, never `variant === 'windows'`. A `desktop` flag combined with `base` was rejected: templates and sizes are per variant already.
 
 ### D2. `desktop` is built by our installer
 
 With `FUNNY_SANDBOX_VARIANT=desktop` the install script adds the display packages (Xvfb, openbox, dbus-x11, at-spi2-core, GStreamer with its X11 and x264 plugins, python3-gi, GTK, fonts) and a session script. The script starts Xvfb and the session bus, switches the accessibility status on, starts openbox, and writes `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` where the runner reads them. It runs before the runner in both start paths (the systemd unit and the supervised loop), so every program the agent opens finds accessibility already on.
+
+The display and the bus have fixed addresses (`:99` and a socket in the user's home), written once at install in `/opt/funny-desktop/env`, so nothing has to pass from one process to the other at each start. The runner's control script starts the display and waits for it; without it no runner starts, and the start command's error, which the thread shows, names the display. Verified on 2026-12-25 in clean Ubuntu 24.04 containers, as root without systemd and as a user with it: install in about 68 s, an Electron app listed with no flag but `--no-sandbox`, the display back after its server was killed.
 
 Unlike the optional tools of `base`, a failure here fails the install: a `desktop` sandbox without a desktop is the wrong machine.
 
@@ -49,13 +51,15 @@ InstaBox, Railway and the fake provider declare `desktop`. Boat declares it only
 
 ### D4. The panel follows the thread
 
-Desktop events gain the sandbox's thread id in `threadId`; the user's own desktop keeps `''`. The desktop panel store keeps its state per source, and shows the source of the focused thread. `/api/desktop/stream` calls from a thread's view go through the thread context (`requestInThread`), which already routes a sandbox thread to its own runner and never falls back to the local one.
+Desktop events carry the sandbox's thread id in `data.threadId` (a runner's user event has only a type and its data on the wire, and its envelope `threadId` is always `''`); the user's own desktop names none. The panel shows one desktop at a time: the store knows whose it is, drops the picture and notes when it changes, and ignores a late frame or state of another. `/api/desktop/*` calls of a sandbox thread name that thread in the thread context header, which already routes to its own runner and never falls back to the local one. They name it explicitly (`requestForThread`), because the stop that follows a change of thread is about the thread that was left.
+
+These calls do not wake a stopped sandbox, unlike the other requests of a thread: the panel renews its stream every 15 seconds, so an open tab would turn a paid machine on again each time it went idle.
 
 The stream route's Preferences check applies only outside a sandbox. Choosing a window through the desktop portal is not offered on X11 in a sandbox: the whole screen is shown.
 
 ### D5. The server decides which sandbox may send desktop events
 
-`mayComeFromSandbox` becomes a rule over the sandbox's stored variant: `desktop-session:*` is accepted from a sandbox whose variant has a desktop, when the event names that sandbox's own thread. The variant comes from `thread_sandboxes`, never from the runner. All else stays refused, with an empty `threadId` too: accepting one would let a sandbox draw on the panel of the user's own desktop. Events go to the thread's owner only; sharees do not see the desktop in this change.
+The sandbox part of the event check becomes a rule over the sandbox's stored variant: `desktop-session:*` is accepted from a sandbox whose variant has a desktop, when the event names that sandbox's own thread. The variant comes from `thread_sandboxes`, never from the runner. All else stays refused, with an empty `threadId` too: accepting one would let a sandbox draw on the panel of the user's own desktop. Events go to the thread's owner only; sharees do not see the desktop in this change.
 
 ### D6. Commands per operating system
 

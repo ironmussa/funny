@@ -32,12 +32,14 @@ interface Args {
   author?: string;
   onRespond?: (answer: string) => void;
   hideLabel?: boolean;
+  /** The call is a row of an open group. */
+  inGroup?: boolean;
   planText?: string;
   childToolCalls?: any[];
   displayTime: string | null;
   /** ISO time the call was made, when known. */
   timestamp?: string;
-  /** Forwarded to TaskCard for nested rendering; a group's rows leave out the tool's name. */
+  /** Forwarded to TaskCard for nested rendering; `hideLabel` is given only for a group's rows. */
   renderToolCall: (tc: ToolCallItem, hideLabel?: boolean) => ReactNode;
 }
 
@@ -193,6 +195,7 @@ export function dispatchToolCard(args: Args): ReactNode | null {
         output={output}
         running={running}
         hideLabel={hideLabel}
+        inGroup={args.inGroup}
         displayTime={displayTime}
       />
     );

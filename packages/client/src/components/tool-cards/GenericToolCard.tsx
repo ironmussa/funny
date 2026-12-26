@@ -106,7 +106,8 @@ export function GenericToolCard({
           onClick={toggle}
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
-          {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
+          {/* Without a summary a group's row would be blank: it keeps its name. */}
+          {(!hideLabel || !summary) && <ToolCardTitle>{label}</ToolCardTitle>}
           <ToolCardChevron expanded={expanded} />
           {summary && filePath && (
             <span className="pointer-events-auto min-w-0">

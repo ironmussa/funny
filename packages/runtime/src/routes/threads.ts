@@ -140,6 +140,11 @@ async function withThread(
   return handler({ id, userId, thread: thread.value });
 }
 
+/** A failure the thread view already handles (its missing-worktree notice), not a fault of the runner. */
+function isExpectedFailure(error: { message: string }): boolean {
+  return error instanceof ThreadServiceError && error.kind === 'worktree-missing';
+}
+
 /** Answers a failed thread operation: logs it, ends its span as an error, maps it to HTTP. */
 function failThreadOp(
   c: Context<HonoEnv>,
@@ -148,7 +153,9 @@ function failThreadOp(
   threadId: string,
   error: { message: string },
 ) {
-  log.error(message, { namespace: 'agent', threadId, error: error.message });
+  const fields = { namespace: 'agent', threadId, error: error.message };
+  if (isExpectedFailure(error)) log.warn(message, fields);
+  else log.error(message, fields);
   span.end('error', error.message);
   return handleServiceError(c, error);
 }
@@ -225,6 +232,7 @@ threadRoutes.post('/:id/message', async (c) => {
   }
   // A worktree whose checkout is gone has no folder to start the agent in.
   if (isWorktreeCheckoutMissing(threadResult.value)) {
+    log.warn('Refused a message: the worktree is gone', { namespace: 'agent', threadId: id });
     return c.json(
       { error: worktreeMissingMessage(threadResult.value.worktreePath), code: 'worktree-missing' },
       409,

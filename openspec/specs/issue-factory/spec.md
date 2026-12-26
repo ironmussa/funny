@@ -986,13 +986,15 @@ paths nor wait for them.
 
 ### Requirement: Changes are checked for weakened tests and classified by risk
 
-For each head commit of a run's pull request, the system SHALL report, without an agent: removed test files or test cases, added skip or focus markers, lowered coverage
-thresholds, and edits to CI workflow files. The system SHALL classify the change `high` risk
-when it has any such finding, exceeds the factory's line limit (400 unless the factory sets
-another) in changed lines (not counting tests, Markdown files, lockfiles, translation
-catalogs, stories, snapshots and the factory's own globs left out of size), touches a default or
-factory-configured sensitive path, or the contract lists a risk hint, and `low` otherwise. No
-agent result SHALL lower the risk class.
+For each head commit of a run's pull request, the system SHALL report, without an agent: removed
+test files or test cases, added skip or focus markers, lowered coverage thresholds, and edits to CI
+workflow files. The system SHALL classify the change `high` risk when it has any such finding,
+exceeds the factory's line limit (400 unless the factory sets another) in changed lines (not
+counting tests, Markdown files, lockfiles, translation catalogs, stories, snapshots and the
+factory's own globs left out of size), touches a default or factory-configured sensitive path, or
+the contract lists a risk hint, and `low` otherwise. The factory's own configuration (any file under
+`.funny/`, and `.funny.json`) SHALL be a default sensitive path, and no factory setting SHALL remove
+a default sensitive path. No agent result SHALL lower the risk class.
 
 #### Scenario: The factory's own size settings
 
@@ -1011,6 +1013,12 @@ agent result SHALL lower the risk class.
 
 - **WHEN** a 60-line change touches no sensitive path and weakens no test
 - **THEN** its risk class is `low`
+
+#### Scenario: A run edits its own flow
+
+- **WHEN** a 5-line change edits `.funny/workflows/issue-to-merge.yaml`
+- **THEN** its risk class is `high` because it touches a sensitive path, and it does not merge
+  without a member's approval
 
 ### Requirement: The review judges one commit against the contract
 
@@ -1186,23 +1194,30 @@ history no longer contains the last reviewed commit, the system SHALL park the r
 ### Requirement: A red base branch after a factory merge opens an incident
 
 When a repository's base branch turns red within 24 hours of a factory merge, the system SHALL
-open one incident for that repository and base branch, pause admissions of every factory on the
-repository with a reason naming the incident, and run a sentinel over the factory merges since
-the last green base commit. When the sentinel names a culprit merge, the system SHALL open a
-revert pull request for it and notify that run's enabler; otherwise it SHALL notify every
-affected enabler. Revert pull requests SHALL NOT be merged automatically. The incident SHALL
-close, and admissions resume, when the base branch is green again or a member closes it.
+open one incident for that repository and base branch, pause admissions of the runs whose base
+branch is that branch (in every factory on the repository) with a reason naming the incident, and
+run a sentinel over the factory merges since the last green base commit. Runs whose base branch is
+another branch of the repository, such as another lane's (`factory-lanes`), SHALL still be
+admitted. When the sentinel names a culprit merge, the system SHALL open a revert pull request for
+it and notify that run's enabler; otherwise it SHALL notify every affected enabler. Revert pull
+requests SHALL NOT be merged automatically. The incident SHALL close, and admissions resume, when
+the base branch is green again or a member closes it.
 
 #### Scenario: A merge breaks the base branch
 
 - **WHEN** the base branch turns red an hour after #12 merged and the sentinel names #12
 - **THEN** a revert pull request for #12 is opened, #12's enabler is notified, and no factory on
-  the repository admits issues until the base branch is green
+  the repository admits issues for that base branch until it is green
 
 #### Scenario: Red long after any factory merge
 
 - **WHEN** the base branch turns red three days after the last factory merge
 - **THEN** no incident is opened
+
+#### Scenario: A red lane branch
+
+- **WHEN** the lane branch `feature/a` turns red after a factory merge into it
+- **THEN** new `feature:a` issues wait on the incident, and `feature:b` issues and issues without a lane are still admitted
 
 ### Requirement: Agent steps run with their own options
 
@@ -1648,16 +1663,18 @@ judged on the new head.
 
 A factory SHALL support `dependencies: wait` (the default: an issue waits until its blockers are
 finished) and `dependencies: stack`. With `stack`, an issue whose blocker has a run in flight with
-a branch SHALL start on top of the blocker's branch with its pull request against it; the queue
-SHALL merge the blocker first, and the stacked run SHALL park in `waiting_human` if the blocker's
-run fails or is stopped or its pull request is closed without merging. The system SHALL bring
-each new commit of the blocker's branch into the runs stacked on it, SHALL NOT put a stacked run
-in the same batch as its blocker, and, once the blocker merged, SHALL retarget the stacked pull
-request to the base branch and bring the base in before the run enters the queue.
+a branch and the same base branch SHALL start on top of the blocker's branch with its pull request
+against it; the queue SHALL merge the blocker first, and the stacked run SHALL park in
+`waiting_human` if the blocker's run fails or is stopped or its pull request is closed without
+merging. The system SHALL bring each new commit of the blocker's branch into the runs stacked on
+it, SHALL NOT put a stacked run in the same batch as its blocker, and, once the blocker merged,
+SHALL retarget the stacked pull request to the run's base branch and bring the base in before the
+run enters the queue. A blocker whose run has another base branch SHALL NOT be stacked on
+(`factory-lanes`).
 
 #### Scenario: Work on a dependent issue starts early
 
-- **WHEN** issue #21 is blocked by #20, #20's run is in flight, and the factory uses `stack`
+- **WHEN** issue #21 is blocked by #20, #20's run is in flight on the same base branch, and the factory uses `stack`
 - **THEN** #21's implementer starts on #20's branch instead of waiting for #20 to merge
 
 #### Scenario: The blocker is squash-merged
@@ -1674,6 +1691,11 @@ request to the base branch and bring the base in before the run enters the queue
 
 - **WHEN** #20's run fails while #21 is stacked on it
 - **THEN** #21 parks in `waiting_human` with the blocker's failure as the reason
+
+#### Scenario: The blocker is in another lane
+
+- **WHEN** #21 in lane `feature/a` is blocked by #20 whose run merges into `feature/b`
+- **THEN** #21 is not stacked on #20 and waits as `blocker-on-other-branch`
 
 ### Requirement: The queue orders and groups its members
 
@@ -1763,7 +1785,7 @@ SHALL NOT close its pull request.
 
 ### Requirement: A factory may merge into a branch other than the default
 
-A factory's settings SHALL name the branch its runs merge into, empty meaning the repository's default branch on GitHub. A run SHALL start its branch from that branch, its pull request SHALL target it, its integration, stacking retarget, merge lane and "no change" check SHALL use it. Flows and their prompt files SHALL still be read from the repository's default branch. A pull request the agent opened against another branch SHALL be retargeted to the factory's branch before the run goes on, and a run whose pull request cannot be retargeted SHALL stop there. A save SHALL refuse a name git does not accept as a branch.
+A factory's settings SHALL name the branch its runs merge into, empty meaning the repository's default branch on GitHub. It is the base branch of every run admitted without a lane (`factory-lanes`); a run in a lane uses its lane's branch instead. A run SHALL use the base branch recorded on it at admission: it SHALL start its branch from that branch, its pull request SHALL target it, its integration, stacking retarget, merge lane and "no change" check SHALL use it, and a later change of the factory's setting SHALL NOT move a run already admitted. Flows and their prompt files SHALL still be read from the repository's default branch. A pull request the agent opened against another branch SHALL be retargeted to the run's base branch before the run goes on, and a run whose pull request cannot be retargeted SHALL stop there. A save SHALL refuse a name git does not accept as a branch.
 
 #### Scenario: A factory that merges into develop
 
@@ -1774,6 +1796,11 @@ A factory's settings SHALL name the branch its runs merge into, empty meaning th
 
 - **WHEN** the factory merges into `develop` and the agent opens its pull request against `main`
 - **THEN** the factory retargets the pull request to `develop` before CI and review
+
+#### Scenario: The setting changes while a run is in flight
+
+- **WHEN** a run was admitted while the factory merged into `develop` and the enabler changes the setting to `main`
+- **THEN** that run still merges into `develop`, and runs admitted afterwards use `main`
 
 ### Requirement: A batch member merges only on its own run's records
 
@@ -1958,3 +1985,438 @@ count as ended.
 - **WHEN** the board's Active filter is on, and runs are merged, done, ended with no change,
   stopped and failed
 - **THEN** only the failed run is shown among them
+
+### Requirement: A merge approval may follow a small adjustment
+
+A factory SHALL have a setting for the largest adjustment an approval follows, in lines, off by
+default and at most 200. With it on, an approval of commit A SHALL cover a later head commit B
+that descends from A when every one of these holds: the pull request's change at B differs from
+its change at A by no more lines than the setting (lines added to or dropped from the change);
+every file in which the changes differ is either a file the change at A already touched or a
+file the base brought (below); and B's risk classification gives no reason that A's did not
+have, a larger size alone not being a new reason. The difference SHALL always be measured
+against the commit the member approved, not against a commit the approval moved to. The review,
+the checks and the proof of B SHALL still be required. An approval recorded before this setting
+existed SHALL follow only the same change.
+
+A file the base brought is a file that the base branch changed between the commit where A split
+from it and the commit where B split from it, and from which the change at B removes only lines
+that the base added in that range. A file the base did not change in that range, or from which
+the change at B removes a line the base did not add, SHALL NOT be covered.
+
+A line that the change at A added or removed in one file, and that the change at B adds or
+removes in a file the base brought, SHALL count once as the same edit (it moved with its code),
+not as a line dropped from one file and a line added to another. Between two files that the
+change at A both touched, lines SHALL still be compared file by file.
+
+#### Scenario: A lint fix after the base moved
+
+- **WHEN** a factory allows adjustments of 50 lines, a member approved commit A, and after a
+  base merge the implementer pushes commit B that changes 7 lines in files A already touched,
+  with no new risk reason
+- **THEN** after B's review and checks pass, the run merges B without asking the member again
+
+#### Scenario: A rewrite
+
+- **WHEN** the same factory's implementer pushes commit B whose change differs from A's by 852
+  lines
+- **THEN** the run parks in `waiting_human` for an approval of B
+
+#### Scenario: A file the approval did not cover
+
+- **WHEN** commit B changes 5 lines in a file that the change at A did not touch and that the
+  base did not change after A split from it
+- **THEN** the approval does not cover B
+
+#### Scenario: The implementer fixes code the base brought
+
+- **WHEN** a factory allows 100 lines, a member approved commit A of a change that clears a lint
+  rule, the base then gains a file with a new warning of that rule, and commit B merges the base
+  and changes 2 lines of that file, removing only a line the base added
+- **THEN** the approval covers B, and the moved-approval record lists the file as code the base
+  brought
+
+#### Scenario: An edit in base code the change did not add
+
+- **WHEN** commit B changes a file the base changed after A split from it, and removes from it a
+  line that was there before A split from the base
+- **THEN** the approval does not cover B
+
+#### Scenario: An edit that moved with its code
+
+- **WHEN** the change at A edits 19 lines of file F, the base then moves that code from F to a
+  new file G, and commit B carries the same 19 edits in G
+- **THEN** those edits count as no difference, and only lines B changes beyond them count
+  toward the limit
+
+#### Scenario: A new risk reason
+
+- **WHEN** commit B changes 4 lines in files A touched, and one of them adds a skip marker to a
+  test that A's classification did not report
+- **THEN** the approval does not cover B
+
+#### Scenario: A sensitive file the base brought
+
+- **WHEN** the file the base brought matches one of the factory's sensitive paths, and A's
+  classification did not report that path
+- **THEN** the approval does not cover B
+
+#### Scenario: Adjustments do not add up
+
+- **WHEN** a factory allows 50 lines, the approval of A moved to B for a 40-line difference,
+  and commit C differs from B by 30 lines and from A by 70
+- **THEN** the approval does not cover C
+
+#### Scenario: A runner without the new comparison
+
+- **WHEN** the runner that compares A and B does not report which files the base brought
+- **THEN** the approval follows B only under the file-by-file rule: every differing file must be
+  one the change at A touched
+
+#### Scenario: The setting is off
+
+- **WHEN** a factory leaves the setting off and commit B differs from A's change by 3 lines
+- **THEN** the approval does not cover B
+
+### Requirement: Triage closes an issue with nothing to change
+
+A `triage` step SHALL also be able to answer `not_actionable` with evidence, for an issue that
+no change to the repository would fix. The system SHALL then post one comment on the issue from
+a fixed template with the evidence (at most five items of at most 300 characters, mentions and
+links removed), close the issue as not planned and end the run `done`, holding no concurrency
+slot. When the issue cannot be closed, the comment SHALL say so and the run SHALL park in
+`needs_info`. An issue closed on an `already_done` answer SHALL still be closed as completed.
+
+#### Scenario: A failure outside the code
+
+- **WHEN** triage answers `not_actionable` with two items of evidence
+- **THEN** the issue gets one comment listing them, is closed as not planned, and its run is
+  `done`
+
+#### Scenario: The issue cannot be closed
+
+- **WHEN** triage answers `not_actionable` and GitHub refuses the close
+- **THEN** the comment asks a person to close the issue and the run is in `needs_info`
+
+### Requirement: A run held for its paths is triaged again when those files changed
+
+A run that leaves its slot because its likely paths overlap a run in progress SHALL keep its
+contract, marked as held in the same write as the move. When that run is admitted again and no
+run in progress holds its paths, the system SHALL triage it again on a new thread if a run of
+the same factory merged into the same base branch since the contract was written and changed a
+path the contract names; the stored answer of the earlier triage SHALL NOT be read again.
+Otherwise the run SHALL go on with its contract. The mark SHALL be cleared once this is decided,
+so a run resumed later is not triaged again. A contract that came from an approved spec SHALL be
+kept. When the second triage cannot start or gives no valid answer, the run SHALL go on with
+its earlier contract.
+
+#### Scenario: A duplicate of an issue that merged meanwhile
+
+- **WHEN** two issues name the same file, the first run merges while the second waits, and the
+  second triage answers `already_done`
+- **THEN** the second issue is closed with the evidence, its run is `done`, and no implementer
+  starts for it
+
+#### Scenario: The blocking run ended without merging
+
+- **WHEN** a held run is admitted again and no run merged on its paths
+- **THEN** it starts its implementer with the contract it already had, without a new triage
+
+### Requirement: A factory is enabled only with a flow that can merge
+
+Turning a factory on SHALL require that its configured flow, loaded exactly as an admitted run would
+load it, loads and is proof-ready: its `merge` step sets `require_regression_proof: false`, or its
+`regression_proof` step has at least one rule, or the flow has no `merge` step. When the flow is
+invalid or not proof-ready the system SHALL refuse, leave the factory off, and answer which of the
+two it is with the flow's problems. When the repository cannot be read (GitHub unavailable, the
+GitHub App not installed) the system SHALL refuse saying the flow could not be checked, and SHALL
+NOT say it is missing. The check SHALL apply in both the automatic and the manual mode. Saving other
+settings of a factory that is already enabled SHALL NOT run the check nor disable it; that factory
+SHALL keep showing the admission blocker. The factory's settings SHALL show whether the flow is
+ready before the member tries to enable it.
+
+#### Scenario: Enabling a repository without proof rules
+
+- **WHEN** a member enables the factory of a repository whose default branch has no
+  `.funny/workflows/issue-to-merge.yaml`
+- **THEN** the factory stays off, the answer says the flow has no regression proof rules, and the
+  settings offer to generate the configuration
+
+#### Scenario: Enabling with an explicit opt-out
+
+- **WHEN** the flow file on the default branch sets `require_regression_proof: false` on its `merge`
+  step
+- **THEN** the factory is enabled
+
+#### Scenario: A flow without a merge step
+
+- **WHEN** a member enables a factory whose configured flow is the built-in `issue-to-pr`
+- **THEN** the factory is enabled
+
+#### Scenario: GitHub cannot be read
+
+- **WHEN** a member enables a factory while the repository cannot be read
+- **THEN** the factory stays off and the answer says the flow could not be checked, with GitHub's
+  reason
+
+#### Scenario: A factory enabled before this check
+
+- **WHEN** a factory enabled earlier without proof rules has its label changed
+- **THEN** the save succeeds, the factory stays enabled, and it still shows "regression proof not
+  configured"
+
+### Requirement: Pull request comments are read when the factory is opted in
+
+When a factory has pull request comments turned on, the system SHALL record, for each of its runs
+whose pull request is open, every new review with a body or a "request changes" state, inline
+review comment, and conversation comment on that pull request that was created after the setting
+was turned on. It SHALL record a comment only when its author has write, maintain or admin
+access to the repository, or is a bot the factory lists. It SHALL NOT record a comment the
+factory posted. Each comment SHALL be recorded once. A factory without the setting SHALL record
+nothing.
+
+#### Scenario: A reviewer with write access asks for a change
+
+- **WHEN** a person with write access leaves an inline comment on a factory pull request after
+  the setting was turned on
+- **THEN** the comment is recorded on the run as pending
+
+#### Scenario: A comment from someone without write access
+
+- **WHEN** a user with read access only comments on the pull request
+- **THEN** nothing is recorded and the factory does not reply
+
+#### Scenario: The factory's own review
+
+- **WHEN** the factory's review step posts its verdict on the pull request
+- **THEN** that review is not recorded
+
+### Requirement: Comments hold the merge
+
+A `merge` step SHALL NOT merge a run that has a recorded comment the factory has not acted on.
+It SHALL park the run in `waiting_human` with the reason `pull request comments`. When the run's
+pull request is merged or closed, its comments not yet acted on SHALL be dropped.
+
+#### Scenario: A comment arrives while the checks run
+
+- **WHEN** a reviewer comments while the run waits for CI, and the run then reaches `merge`
+- **THEN** the run parks in `waiting_human` with the reason `pull request comments` and is not
+  merged
+
+### Requirement: A read-only triage decides what each comment needs
+
+For a run in `waiting_human` with recorded pending comments, the system SHALL start a read-only
+agent on a new thread, as the factory's enabler. The agent SHALL receive the comments as a role
+input file, never in its prompt. It SHALL answer, for every comment, `change`, `answer`,
+`decline`, `clarify` or `no_action`. A result that leaves out a comment SHALL be invalid. For
+`answer`, `decline` and `clarify`, the server SHALL post the agent's reply on the pull request
+from a fixed template, at most 1,000 characters, with mentions and links removed. An inline
+comment SHALL be answered in its own thread. `no_action` SHALL post nothing. A triage without a
+valid result SHALL be tried once more. After that, its comments SHALL fail and the member SHALL
+be notified.
+
+#### Scenario: A question
+
+- **WHEN** a reviewer asks why a function was renamed and triage answers `answer`
+- **THEN** the factory replies in that comment's thread with triage's answer, and no agent
+  changes the code
+
+#### Scenario: A request the factory declines
+
+- **WHEN** triage answers `decline` for a request outside the issue
+- **THEN** the factory replies with why, and the run stays in `waiting_human`
+
+### Requirement: Requested changes go to the implementer and the run goes on
+
+When triage answers `change` for at least one comment, the system SHALL send one follow-up to the
+run's implementing thread listing the changes as triage wrote them, never a comment's text. When
+that turn completes and the pull request's head moved, the system SHALL reply to each of those
+comments naming the new commit and SHALL reopen the run with its threads to replay, so the steps
+after the implementer run again on the new commit. When the turn completes without a new commit,
+or the thread fails, the comments SHALL fail, the member SHALL be notified, and the run SHALL stay
+in `waiting_human`. A run SHALL get at most three rounds of changes. After that, a `change` SHALL
+be answered with a fixed reply that a person must take over.
+
+#### Scenario: A change is made and checked again
+
+- **WHEN** triage answers `change` for an inline comment and the implementer pushes commit B
+- **THEN** the comment gets a reply naming B, the run goes back in flight, and its proof, checks
+  and review run on B
+
+#### Scenario: The implementer pushes nothing
+
+- **WHEN** the implementer's turn completes and the head is the commit it was before
+- **THEN** the comments fail, the member is notified, and the run stays in `waiting_human`
+
+#### Scenario: Rounds run out
+
+- **WHEN** a fourth round of changes is asked on the same run
+- **THEN** the factory replies that a person must take over, and nothing is sent to the
+  implementer
+
+### Requirement: The server says what an admitted run waits for
+
+The system SHALL decide, from the stored run, the merge lanes' leases and the run's factory, what
+an admitted factory run is waiting for, and SHALL send it with the run to the board as one of:
+
+- waiting for the merge lane: the review of its head passed, it is at the `merge` step and queued
+  for its repository's merge lane; the wait SHALL name the issue of the run holding the lane when
+  the lane is held by a run;
+- needs approval: it waits for a person because its change is high risk, or the review of its
+  head passed at `merge`, its head is high risk, no member's approval covers it (an approval of
+  another commit counts as missing only once the merge gate found it does not cover the head),
+  and the auto-merge policy its flow runs with (its factory's setting with `.funny/factory.yaml`
+  applied, recorded on the run) merges only low-risk changes; while such a run is still queued for the merge
+  lane, the wait SHALL say so and name the lane's holder as above;
+- merging with CI running: it is `merging` and the merge step waits for the pull request's
+  checks, of a head the merge lane brought up to date with the base or that GitHub reported still
+  running at the merge; the wait SHALL list the checks still pending;
+- in GitHub's merge queue: it is `merging` through the merge queue; the wait SHALL carry the
+  position GitHub reports, and none when GitHub reports none.
+
+A run queued for the merge lane again SHALL show the lane wait, never what an earlier visit of
+`merge` recorded. Single-run answers (a control's response) SHALL carry the same wait as the run
+lists.
+
+Otherwise the wait SHALL be none. The board SHALL word the wait on the run's state chip and
+SHALL NOT work it out from the run's state, step or reviews; with no wait it SHALL show the
+state as before. A "Needs approval" chip SHALL carry the approve action only when the run offers
+it: once it is held for the approval.
+
+#### Scenario: Behind another run in the merge lane
+
+- **WHEN** a run's review passed and it waits at `merge` while the run of issue #591 holds the
+  repository's merge lane
+- **THEN** its card's state chip says "Waiting for merge lane (behind #591)"
+
+#### Scenario: High risk without an approval
+
+- **WHEN** a run's review passed, its head is high risk and no member approved it
+- **THEN** its card's state chip says "Needs approval"
+
+#### Scenario: CI runs again after the merge lane updated the branch
+
+- **WHEN** a merging run's merge lane brought its branch up to date and waits on the `security`
+  check
+- **THEN** its card's state chip says "Merging · CI running" and its tooltip names `security`
+
+#### Scenario: In GitHub's merge queue
+
+- **WHEN** a merging run's pull request is second in GitHub's merge queue
+- **THEN** its card's state chip says "In GitHub's merge queue · #2", and without a position
+  from GitHub it leaves the number out
+
+### Requirement: A run prepares its worktree without an agent slot
+
+Before a run's implement agent starts a new worktree thread on the run's branch, the run SHALL enter the state `preparing`, which holds no `max_concurrent` slot. In it the factory SHALL have the run's runner create the thread with `holdAgent` and `requireSetup`. When the worktree is ready the run SHALL take a slot (a compare-and-set that succeeds only while the factory runs fewer than `max_concurrent` slot-holding runs), move to `working` and send the agent its prompt. When the setup fails, the run SHALL fail with the reason "The agent thread failed: Worktree setup failed: …". A read-only step on its own thread, a sandbox run, and a later step that follows up on the run's thread SHALL NOT go through `preparing`.
+
+#### Scenario: Slot free during setup
+
+- **WHEN** a factory with `max_concurrent` 2 has two runs whose implement threads are being set up
+- **THEN** neither holds a slot, and the factory admits and triages other runs meanwhile
+
+#### Scenario: Ready run waits for a slot
+
+- **WHEN** a run's worktree is ready and two agents already hold the factory's two slots
+- **THEN** the run stays `preparing` with no agent running, and starts its agent when a slot frees
+
+#### Scenario: Failed setup fails the run
+
+- **WHEN** a preparing run's `bun install` fails on every attempt
+- **THEN** the run fails with a reason that names `bun install`, and no agent started
+
+#### Scenario: Restart while preparing
+
+- **WHEN** the server restarts while a run is `preparing`
+- **THEN** the resumed run adopts the thread it created and keeps waiting for its worktree or a slot, without creating another thread
+
+### Requirement: Admission accounts for preparing runs
+
+Runs whose worktree is ready SHALL take free slots before queued runs are admitted. At most `max_concurrent` runs SHALL be `preparing` at once: a queued run SHALL NOT be admitted while slot-holding runs plus preparing runs reach twice `max_concurrent`.
+
+#### Scenario: Ready run before a new admission
+
+- **WHEN** a slot frees while a run's worktree is ready and an issue waits in the queue
+- **THEN** the ready run takes the slot and the queued issue keeps waiting
+
+#### Scenario: Preparing budget full
+
+- **WHEN** `max_concurrent` is 2, two runs hold slots and two are preparing
+- **THEN** no queued run is admitted until one of them moves on
+
+### Requirement: The board words a preparing run
+
+A preparing run's reason SHALL be decoded once on the server and sent with the run view: "Preparing the worktree", with its place when it waits in its project's setup queue ("2nd in queue"), or "Worktree ready, waiting for a free slot". A preparing run SHALL offer the controls of a run in flight (stop).
+
+#### Scenario: Queue place on the board
+
+- **WHEN** a preparing run's setup waits second in its project's setup queue
+- **THEN** the board shows "Preparing the worktree (2nd in queue)"
+
+### Requirement: Worktrees of runs merged outside the factory
+
+When the pull request of a stopped or on-hold run is merged outside the factory, the factory SHALL remove that run's worktrees, keeping any worktree that has uncommitted changes or unpushed commits. Each run's pull request SHALL be checked at most once per such merge, and a runner that cannot answer SHALL leave the worktrees in place.
+
+#### Scenario: Stopped run merged by a person
+
+- **WHEN** a member stopped a run and later merged its pull request on GitHub
+- **THEN** the run's clean worktree is removed on a following watcher tick
+
+#### Scenario: Unsaved work is kept
+
+- **WHEN** such a run's worktree has uncommitted changes
+- **THEN** the worktree stays
+
+### Requirement: A path overlap stacks on the one run whose pull request is open
+
+With `dependencies: stack` (the factory's setting, or the send's), a queued run whose contract's
+likely paths overlap other runs of the same factory SHALL start on top of the overlapping run's
+branch, with its pull request against it, when all of these hold: it overlaps exactly one issue;
+that issue's latest run has an open pull request and is `pr_open`, `waiting_ci`, `fixing`,
+`reviewing`, `merging` or `waiting_human`; that run's base branch is the queued run's base
+branch; and that run is not itself stacked on a run that is stacked on another (a stack is at
+most two deep). Otherwise the queued run SHALL wait with the reason `paths-overlap` naming the
+runs it overlaps. A run stacked this way SHALL go on exactly as a run stacked on its blocker: it
+waits for the run it is stacked on at the end of `ci`, its pull request is retargeted to the base
+branch once that run merged, and it parks in `waiting_human` if that run ends without merging.
+
+With `dependencies: stack`, a run with an open pull request parked in `waiting_human` SHALL hold
+its likely paths, both for admission and for the triage check after a run's contract is written,
+so that a run overlapping it stacks on it instead of starting from the base branch without its
+changes. With `dependencies: wait`, path overlaps SHALL be decided as before.
+
+#### Scenario: The overlapping run opened its pull request
+
+- **WHEN** the factory uses `stack`, run #13 waits with `paths-overlap` on #12, and #12's run
+  opens its pull request and waits for its checks
+- **THEN** #13 starts on #12's branch with its pull request against it, instead of waiting
+
+#### Scenario: The overlapping run is parked with its pull request open
+
+- **WHEN** the factory uses `stack`, #12's run is parked in `waiting_human` with an open pull
+  request because its checks were blocked by a GitHub limit, and #13's contract lists a path #12
+  changes
+- **THEN** #13 starts on #12's branch, not on the base branch without #12's changes
+
+#### Scenario: The overlapping run is still changing files
+
+- **WHEN** the factory uses `stack` and #13 overlaps #12, whose run is working without a pull
+  request
+- **THEN** #13 waits with `paths-overlap` on #12, as before
+
+#### Scenario: Two overlapping runs have open pull requests
+
+- **WHEN** the factory uses `stack` and #13 overlaps #11 and #12, both with open pull requests
+- **THEN** #13 waits with `paths-overlap` on #11 and #12 until at most one of them is unmerged
+
+#### Scenario: The stack would be three deep
+
+- **WHEN** the factory uses `stack`, #13 overlaps only #12, and #12's run is stacked on #11's run,
+  which is stacked on #10's run, none merged
+- **THEN** #13 waits with `paths-overlap` on #12
+
+#### Scenario: The factory waits for its dependencies
+
+- **WHEN** the factory uses `wait`, and #12's run is parked in `waiting_human` with an open pull
+  request whose paths #13 overlaps
+- **THEN** #13 starts on the base branch, as before

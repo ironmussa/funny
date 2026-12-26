@@ -19,7 +19,7 @@ import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { issueInputs, type FactoryRepoReader } from '../host/index.js';
+import { issueInputs } from '../host/index.js';
 import { createRoleRunner } from '../role-runner/index.js';
 import { toView, type FactoryRunView } from '../runs/index.js';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../scorers/index.js';
 import type { WatchedFactory } from '../settings/index.js';
 import { scorerRoleThreads } from './factory-role-threads.js';
+import type { TickReads } from './factory-watcher-reads.js';
 import {
   stageAgentOf,
   type FactoryWatcherContext,
@@ -49,12 +50,13 @@ const scorerCache = new Map<string, { at: number; scorers: SweepScorer[] }>();
 async function repoScorers(
   w: FactoryWatcherContext,
   factoryId: string,
-  reader: FactoryRepoReader,
+  reads: TickReads,
 ): Promise<SweepScorer[]> {
   const cached = scorerCache.get(factoryId);
   if (cached && Date.now() - cached.at < SCORER_CACHE_MS) return cached.scorers;
   const host = w.deps.github;
-  const head = await host.defaultBranchHead(reader);
+  const { reader } = reads;
+  const head = await reads.defaultBranchHead();
   const commit = head.isOk() ? head.value.sha : null;
   const loaded = await loadRepoScorers({
     readScorerFiles: async () => {
@@ -129,11 +131,11 @@ async function endedRuns(factoryId: string): Promise<SweepRun[]> {
 export async function sweepScoresOf(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   mode: LaunchMode,
   paused: boolean,
 ): Promise<void> {
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
+  const { reader } = reads;
   try {
     const step = await sweepScores({
       factoryId: factory.id,
@@ -141,7 +143,7 @@ export async function sweepScoresOf(
       mode,
       scores: createFactoryScoresRepository(),
       roles: createRoleRunner(scorerRoleThreads(w.deps, factory)),
-      scorers: () => repoScorers(w, factory.id, reader),
+      scorers: () => repoScorers(w, factory.id, reads),
       endedRuns: () => endedRuns(factory.id),
       agent: () => stageAgentOf(w.deps, factory, 'scorer'),
       issueText: async (issueNumber) => {

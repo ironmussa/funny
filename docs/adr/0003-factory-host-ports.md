@@ -52,7 +52,9 @@ See `openspec/changes/factory-host-ports/`.
 These are known, and each is a place a second host would have to change:
 
 - `Closes #N`, which links a pull request to its issue, is written by the implementing
-  agent from the flow's prompts (`.funny/workflows/prompts/`). With a separate issue
+  agent from the flow's prompts (`.funny/workflows/prompts/`), and `create_pr` adds the
+  line when the agent left it out (`host/closing-reference.ts`, written through
+  `CodeHost`'s `pullRequests.body`). With a separate issue
   tracker, the factory would close the issue through `IssueTracker` after the merge.
 - `prNumberOf` (`host/pull-request-url.ts`) reads a pull request's number from a URL of
   the form `…/pull/<n>`.

@@ -21,7 +21,10 @@ const pull = {
 
 function fakeGithub(routes: Record<string, unknown>) {
   const calls: string[] = [];
+  /** The JSON body of each PATCH, in order. */
+  const sent: unknown[] = [];
   const fetchImpl = fakeFetch(async (url, init) => {
+    if (init?.method === 'PATCH') sent.push(JSON.parse(String(init.body)));
     const key = `${init?.method ?? 'GET'} ${url.replace('https://api.github.com', '')}`;
     calls.push(key);
     if (!(key in routes)) return new Response('not found', { status: 404 });
@@ -29,7 +32,7 @@ function fakeGithub(routes: Record<string, unknown>) {
     if (body instanceof Response) return body;
     return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200 });
   });
-  return { calls, fetchImpl };
+  return { calls, sent, fetchImpl };
 }
 
 const checks = (conclusion: string | null, status = 'completed') => ({
@@ -59,7 +62,7 @@ function portFor(
       },
     },
   });
-  return { prs, calls: gh.calls, recorded };
+  return { prs, calls: gh.calls, sent: gh.sent, recorded };
 }
 
 describe('factory pull requests', () => {
@@ -74,6 +77,28 @@ describe('factory pull requests', () => {
     expect(await stateOf({ state: 'open', merged: false })).toBe('open');
     expect(await stateOf({ state: 'closed', merged: true })).toBe('merged');
     expect(await stateOf({ state: 'closed', merged: false })).toBe('closed');
+  });
+
+  // Issue #787: `create_pr` adds the closing line the agent left out.
+  test('reads the body with a read token, and replaces it only with a write one', async () => {
+    const routes = {
+      'GET /repos/o/r/pulls/7': { ...pull, body: 'Fixed it.' },
+      'PATCH /repos/o/r/pulls/7': pull,
+    };
+    const reader = portFor(routes, { level: 'read' });
+    expect((await reader.prs.body?.read(pr))?.unwrapOr('')).toBe('Fixed it.');
+    expect((await reader.prs.body?.write(pr, 'new'))?.isErr()).toBe(true);
+    expect(reader.calls).toEqual(['GET /repos/o/r/pulls/7']);
+
+    const writer = portFor(routes);
+    expect((await writer.prs.body?.write(pr, 'new'))?.isOk()).toBe(true);
+    expect(writer.calls).toEqual(['PATCH /repos/o/r/pulls/7']);
+    expect(writer.sent).toEqual([{ body: 'new' }]);
+
+    // GitHub answers null for a pull request opened without a description.
+    const empty = portFor({ 'GET /repos/o/r/pulls/7': { ...pull, body: null } });
+    expect((await empty.prs.body?.read(pr))?.unwrapOr('failed')).toBe('');
+    expect((await portFor({}).prs.body?.read(pr))?.isErr()).toBe(true);
   });
 
   // #619's run resumed at its merge after GitHub's queue had merged the pull

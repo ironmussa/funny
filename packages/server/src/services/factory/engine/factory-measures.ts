@@ -14,19 +14,20 @@ import type { WatchedFactory } from '../settings/index.js';
 import { sweepMergeDurabilityOf } from './factory-durability-sweep.js';
 import { wakeSubscribedThreadsOf } from './factory-run-wakes.js';
 import { sweepScoresOf } from './factory-scorer-sweep.js';
+import type { TickReads } from './factory-watcher-reads.js';
 import type { FactoryWatcherContext, LaunchMode } from './factory-watcher-state.js';
 import { enterTickPhase } from './factory-watcher-tick.js';
 
 export async function measureFactory(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   mode: LaunchMode,
   paused: boolean,
 ): Promise<void> {
-  await sweepMergeDurabilityOf(w, factory, repo);
+  await sweepMergeDurabilityOf(w, factory, reads.reader.repo);
   enterTickPhase(w, factory.id, 'scoring');
-  await sweepScoresOf(w, factory, repo, mode, paused);
+  await sweepScoresOf(w, factory, reads, mode, paused);
   // Threads that follow this factory's runs (openspec project-orchestrator-tools, D7).
   enterTickPhase(w, factory.id, 'run wakes');
   await wakeSubscribedThreadsOf(w, factory.id);

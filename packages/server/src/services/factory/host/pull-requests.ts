@@ -158,6 +158,16 @@ export interface FactoryPullRequests {
   integrationFor?(owner: { userId: string; projectId: string }): FactoryLandingHost;
   /** Point the pull request at another base branch (a stacked run, once its blocker landed: D10). */
   retarget?(pr: FactoryPullRequestRef, base: string): ResultAsync<void, HostAccessError>;
+  /**
+   * The pull request's description: `create_pr` adds the closing line of the
+   * run's issue when the agent left it out. Absent: it is left as it is.
+   */
+  body?: {
+    /** The description now; empty when it has none. */
+    read(pr: FactoryPullRequestRef): ResultAsync<string, HostAccessError>;
+    /** Replace the whole description. */
+    write(pr: FactoryPullRequestRef, body: string): ResultAsync<void, HostAccessError>;
+  };
   /** With `required`, only those checks count (see `PullRequestCi.ciState`). */
   ciState(
     pr: FactoryPullRequestRef,

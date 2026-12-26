@@ -153,6 +153,15 @@ export interface IssueTracker {
     issueNumber: number,
   ): ResultAsync<FactoryIssueDetail, HostCallError>;
   /**
+   * Many issues as the tracker has them now, in as few requests as it allows
+   * (never one per issue). A number that is missing or unreadable is left out
+   * of the map: unknown, never closed. An error: none could be read.
+   */
+  getIssues(
+    reader: FactoryRepoReader,
+    issueNumbers: readonly number[],
+  ): ResultAsync<Map<number, FactoryIssueDetail>, HostCallError>;
+  /**
    * The dependencies between issues, or null on a tracker that has none: an
    * issue then has no blocker from its tracker (openspec factory-host-ports, D4).
    */

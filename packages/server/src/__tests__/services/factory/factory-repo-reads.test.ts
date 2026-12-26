@@ -292,6 +292,73 @@ describe('factory repo reads', () => {
     expect(calls).toEqual(['/repos/o/r']);
   });
 
+  describe("the default branch's name is known (issue #777)", () => {
+    const SHA = 'c'.repeat(40);
+    /** GitHub over `routes`, with the branch's name already read by another reader. */
+    function knowing(routes: Record<string, unknown>) {
+      const calls: string[] = [];
+      const github = createRepoGithub({
+        tokenFor: () => okAsync('tok'),
+        fetch: fakeFetch(async (url) => {
+          const key = url.replace('https://api.github.com', '');
+          calls.push(key);
+          return key in routes
+            ? Response.json(routes[key])
+            : new Response('not found', { status: 404 });
+        }),
+      });
+      const cache = {
+        defaultBranches: new Map([['o/r', { value: 'main', expiresAt: Date.now() + 60_000 }]]),
+      };
+      return { reads: createFactoryRepoReads('o/r', github, async () => null, cache), calls };
+    }
+
+    test('the head asks only for the commit, every time', async () => {
+      const { reads, calls } = knowing({
+        '/repos/o/r': { default_branch: 'main' },
+        '/repos/o/r/commits/HEAD': { sha: SHA },
+      });
+      const head = { branch: 'main', sha: SHA };
+      expect((await reads.defaultBranchHead())._unsafeUnwrap()).toEqual(head);
+      expect((await reads.defaultBranchHead())._unsafeUnwrap()).toEqual(head);
+      expect(calls).toEqual(['/repos/o/r/commits/HEAD', '/repos/o/r/commits/HEAD']);
+    });
+
+    test('a file and a directory are asked at that branch, with no other request', async () => {
+      const file = `/repos/o/r/contents/${flowPath}?ref=main`;
+      const dir = '/repos/o/r/contents/.funny/workflows?ref=main';
+      const { reads, calls } = knowing({
+        '/repos/o/r': { default_branch: 'main' },
+        [file]: { encoding: 'base64', content: base64('name: x') },
+        [dir]: [{ name: 'a.yaml', type: 'file' }],
+      });
+      expect((await reads.readDefaultBranchFile(flowPath))._unsafeUnwrap()).toBe('name: x');
+      const names = (await reads.listDefaultBranchDir('.funny/workflows'))._unsafeUnwrap();
+      expect(names).toEqual(['a.yaml']);
+      expect(calls).toEqual([file, dir]);
+    });
+
+    test("one reader's refusal is not given to another that asks at the same time", async () => {
+      const cache = { defaultBranches: new Map<string, { value: string; expiresAt: number }>() };
+      const headAs = (answer: () => Response) =>
+        createFactoryRepoReads(
+          'o/r',
+          createRepoGithub({
+            tokenFor: () => okAsync('t'),
+            fetch: fakeFetch(async () => answer()),
+          }),
+          async () => null,
+          cache,
+        ).defaultBranchHead();
+      const [refused, allowed] = await Promise.all([
+        headAs(() => new Response('not found', { status: 404 })),
+        headAs(() => Response.json({ default_branch: 'main', sha: SHA })),
+      ]);
+      expect(refused.isErr()).toBe(true);
+      expect(allowed._unsafeUnwrap()).toEqual({ branch: 'main', sha: SHA });
+    });
+  });
+
   describe('the definition at the default branch head (the factory settings read it)', () => {
     const SHA = 'a'.repeat(40);
     const file = { encoding: 'base64', content: base64('version: 1') };

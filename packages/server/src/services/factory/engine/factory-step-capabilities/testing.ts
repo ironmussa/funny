@@ -83,6 +83,7 @@ import type {
   StepRole,
   WorktreePreparation,
 } from './index.js';
+import { runPullRequestBody } from './pull-request.js';
 
 /**
  * The bag's function as it is, or one that answers `fallback`. Either way a
@@ -231,18 +232,19 @@ function pullRequestOfHost(deps: StepTestHost): RunPullRequest {
   const reader = runReaderOf(scope);
   /** The run's pull request: found by an earlier attempt, or by this one's `create_pr`. */
   let prUrl = deps.prUrl;
+  const ref = () => {
+    const number = prNumberOf(prUrl);
+    if (number === null) return null;
+    return {
+      repo: scope.repo,
+      number,
+      branch: scope.branch,
+      userId: scope.userId,
+      projectId: scope.projectId,
+    };
+  };
   return {
-    ref: () => {
-      const number = prNumberOf(prUrl);
-      if (number === null) return null;
-      return {
-        repo: scope.repo,
-        number,
-        branch: scope.branch,
-        userId: scope.userId,
-        projectId: scope.projectId,
-      };
-    },
+    ref,
     url: () => prUrl,
     found: (url) => {
       prUrl = url;
@@ -257,6 +259,7 @@ function pullRequestOfHost(deps: StepTestHost): RunPullRequest {
     find: () => deps.github.findPullRequest(reader, scope.branch),
     branchAhead: () => deps.github.branchAhead(reader, scope.branch, deps.startBranch ?? undefined),
     retarget: deps.retarget ?? null,
+    body: runPullRequestBody(deps.github.pullRequests, ref),
     defaultBranch: deps.defaultBranch ?? null,
     missingBase: deps.missingBase ?? null,
     startBranch: deps.startBranch ?? null,

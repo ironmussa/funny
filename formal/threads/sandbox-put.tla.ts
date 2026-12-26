@@ -1,10 +1,11 @@
-// thread-sandbox-service.ts provision(): nextGeneration reads the row and refuses an
-// ACTIVE one, then store.put = DELETE row + INSERT row (two statements, keyed by
+// thread-sandbox-service.ts BEFORE the fix of #681: a request for a sandbox read the row and
+// refused an ACTIVE one, then store.put = DELETE row + INSERT row (two statements, keyed by
 // threadId only); later the provisioner creates a machine and patches sandboxId on
 // "the" row by threadId. Two retries (two server processes) for one failed thread.
 // Invariant: every machine created is the one the stored row names (none leaked).
 //
-// Open issue: #681 (multi-instance only).
+// Fixed in #681: sandbox-put-fixed.tla.ts models the conditional put and the writes scoped
+// by generation (regression tests in packages/server/src/__tests__/services/thread-sandboxes).
 // Expected: FAILS noLeakedMachine.
 
 let row: 'failed' | 'A' | 'B' | 'none' = 'failed';

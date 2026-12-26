@@ -6,15 +6,21 @@
  * the row only moves if its current state accepts the event. Concurrent
  * operations (a stop racing a delete, two wakes…) therefore cannot clobber
  * each other or make an illegal move. `update` never touches the state.
+ *
+ * A thread has one row, and each request for a sandbox is a new generation of
+ * it. `put` records a request as one conditional write, so of several requests
+ * (on any server) that read the same row only one is recorded; a write that
+ * names its generation leaves the row of a newer request alone.
  */
 
 import { errorMessage } from '@funny/shared/errors';
 import {
+  ACTIVE_SANDBOX_STATES,
   sandboxTransitionsFor,
   type SandboxEventType,
   type SandboxState,
 } from '@funny/shared/sandbox-machine';
-import { and, eq, gt, inArray, lte, notExists, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, notExists, notInArray, or } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
@@ -28,20 +34,28 @@ export type ThreadSandboxPatch = Partial<Omit<ThreadSandboxRow, 'threadId' | 'st
 
 export type TransitionOutcome =
   | { applied: true; state: ThreadSandboxState }
-  /** The row was missing or in a state that does not accept the event. */
+  /** The row was missing, in a state that does not accept the event, or did not meet the guard. */
   | { applied: false; current: ThreadSandboxState | null };
 
 /**
- * An extra condition the transition's UPDATE checks with the state. With
+ * Extra conditions the transition's UPDATE checks with the state. With
+ * `generation`, the row moves only if it is still of that generation. With
  * `idleSince`, the row moves only if neither the sandbox nor its thread
  * changed after that time and the thread's agent is not active: an idle
  * stop judged earlier never stops a sandbox that came back into use.
  */
 export interface TransitionGuard {
-  idleSince: string;
+  idleSince?: string;
+  generation?: number;
 }
 
 const ACTIVE_THREAD_STATUSES = ['pending', 'running', 'waiting'];
+
+const ofGeneration = (threadId: string, generation: number | undefined) =>
+  and(
+    eq(threadSandboxes.threadId, threadId),
+    generation === undefined ? undefined : eq(threadSandboxes.generation, generation),
+  );
 
 const stillIdle = (threadId: string, idleSince: string) =>
   and(
@@ -61,8 +75,12 @@ const stillIdle = (threadId: string, idleSince: string) =>
 
 export interface ThreadSandboxStore {
   get(threadId: string): ResultAsync<ThreadSandboxRow | null, string>;
-  /** Insert or replace the thread's row (a re-provision starts a new generation). */
-  put(row: ThreadSandboxRow): ResultAsync<void, string>;
+  /**
+   * Record a request for a sandbox. `replaces` is the generation of the row the
+   * caller read, or null when it read none: a stored row is replaced only if it
+   * is still of that generation and not active. Yields whether it was recorded.
+   */
+  put(row: ThreadSandboxRow, replaces?: number | null): ResultAsync<boolean, string>;
   /** Apply a machine event, with the patch, only if the current state accepts it. */
   transition(
     threadId: string,
@@ -72,8 +90,15 @@ export interface ThreadSandboxStore {
   ): ResultAsync<TransitionOutcome, string>;
   /** Note that a `running` sandbox is in use, so nothing takes it for idle. */
   noteUse(threadId: string): ResultAsync<void, string>;
-  /** Non-state columns (error, runner id, …). */
-  update(threadId: string, patch: ThreadSandboxPatch): ResultAsync<void, string>;
+  /**
+   * Non-state columns (error, runner id, …), of the row of `generation` only
+   * when one is given. Yields whether a row matched.
+   */
+  update(
+    threadId: string,
+    patch: ThreadSandboxPatch,
+    generation?: number,
+  ): ResultAsync<boolean, string>;
   remove(threadId: string): ResultAsync<void, string>;
 }
 
@@ -92,14 +117,25 @@ export const sandboxVariantOfThread = (threadId: string): ResultAsync<string | n
 export const sqlThreadSandboxStore: ThreadSandboxStore = {
   get,
 
-  put: (row) =>
-    ResultAsync.fromPromise(
-      (async () => {
-        await db.delete(threadSandboxes).where(eq(threadSandboxes.threadId, row.threadId));
-        await db.insert(threadSandboxes).values(row);
-      })(),
+  put: (row, replaces = null) => {
+    const { threadId: _key, ...columns } = row;
+    const insert = db.insert(threadSandboxes).values(row);
+    const write =
+      replaces === null
+        ? insert.onConflictDoNothing({ target: threadSandboxes.threadId })
+        : insert.onConflictDoUpdate({
+            target: threadSandboxes.threadId,
+            set: columns,
+            setWhere: and(
+              eq(threadSandboxes.generation, replaces),
+              notInArray(threadSandboxes.state, [...ACTIVE_SANDBOX_STATES]),
+            ),
+          });
+    return ResultAsync.fromPromise(
+      write.returning({ threadId: threadSandboxes.threadId }),
       message,
-    ),
+    ).map((rows) => rows.length > 0);
+  },
 
   transition: (threadId, event, patch = {}, guard) => {
     const rule = sandboxTransitionsFor(event);
@@ -110,9 +146,9 @@ export const sqlThreadSandboxStore: ThreadSandboxStore = {
         .set({ ...patch, state: rule.to, updatedAt: new Date().toISOString() })
         .where(
           and(
-            eq(threadSandboxes.threadId, threadId),
+            ofGeneration(threadId, guard?.generation),
             inArray(threadSandboxes.state, rule.from),
-            guard ? stillIdle(threadId, guard.idleSince) : undefined,
+            guard?.idleSince ? stillIdle(threadId, guard.idleSince) : undefined,
           ),
         )
         .returning({ threadId: threadSandboxes.threadId }),
@@ -137,14 +173,15 @@ export const sqlThreadSandboxStore: ThreadSandboxStore = {
       message,
     ).map(() => undefined),
 
-  update: (threadId, patch) =>
+  update: (threadId, patch, generation) =>
     ResultAsync.fromPromise(
       db
         .update(threadSandboxes)
         .set({ ...patch, updatedAt: new Date().toISOString() })
-        .where(eq(threadSandboxes.threadId, threadId)),
+        .where(ofGeneration(threadId, generation))
+        .returning({ threadId: threadSandboxes.threadId }),
       message,
-    ).map(() => undefined),
+    ).map((rows) => rows.length > 0),
 
   remove: (threadId) =>
     ResultAsync.fromPromise(

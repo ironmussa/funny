@@ -85,12 +85,55 @@ describe('sqlThreadSandboxStore', () => {
       runnerId: 'r-box',
     });
 
-    expectOk(await sqlThreadSandboxStore.put(row({ generation: 1, state: 'provisioning' })));
+    expectOk(await sqlThreadSandboxStore.transition('t-1', 'FAIL'));
+    expect(
+      expectOk(await sqlThreadSandboxStore.put(row({ generation: 1, state: 'provisioning' }), 0)),
+    ).toBe(true);
     expect(expectOk(await sqlThreadSandboxStore.get('t-1'))).toMatchObject({
       generation: 1,
       state: 'provisioning',
       runnerId: null,
     });
+  });
+
+  test('put replaces only the inactive generation that was read', async () => {
+    const put = async (next: Partial<ThreadSandboxRow>, replaces: number | null) =>
+      expectOk(await sqlThreadSandboxStore.put(row({ state: 'queued', ...next }), replaces));
+    const stored = async () => expectOk(await sqlThreadSandboxStore.get('t-1'));
+
+    // Two first requests: the second finds the row of the first.
+    expect(await put({ sizeId: 'first' }, null)).toBe(true);
+    expect(await put({ sizeId: 'second' }, null)).toBe(false);
+    // The generation that was read, but active: refused.
+    expect(await put({ generation: 1 }, 0)).toBe(false);
+    expect(await stored()).toEqual(row({ state: 'queued', sizeId: 'first' }));
+
+    // Two retries that read the same failed row.
+    expectOk(await sqlThreadSandboxStore.transition('t-1', 'FAIL'));
+    const retries = await Promise.all([
+      put({ generation: 1, sizeId: 'a' }, 0),
+      put({ generation: 1, sizeId: 'b' }, 0),
+    ]);
+    expect(retries.filter(Boolean)).toHaveLength(1);
+    expect(await stored()).toMatchObject({ generation: 1, sizeId: retries[0] ? 'a' : 'b' });
+    // Failed again since, but no longer the generation that was read.
+    expectOk(await sqlThreadSandboxStore.transition('t-1', 'FAIL'));
+    expect(await put({ generation: 1 }, 0)).toBe(false);
+  });
+
+  test('a write for another generation changes nothing, and says so', async () => {
+    expectOk(await sqlThreadSandboxStore.put(row({ generation: 1, sandboxId: 'new-box' })));
+    const before = expectOk(await sqlThreadSandboxStore.get('t-1'));
+    expect(expectOk(await sqlThreadSandboxStore.update('t-1', { sandboxId: null }, 0))).toBe(false);
+    expect(
+      expectOk(await sqlThreadSandboxStore.transition('t-1', 'FAIL', {}, { generation: 0 })),
+    ).toEqual({ applied: false, current: 'provisioning' });
+    expect(expectOk(await sqlThreadSandboxStore.get('t-1'))).toEqual(before);
+
+    expect(expectOk(await sqlThreadSandboxStore.update('t-1', { sandboxId: 'x' }, 1))).toBe(true);
+    expect(
+      expectOk(await sqlThreadSandboxStore.transition('t-1', 'FAIL', {}, { generation: 1 })),
+    ).toEqual({ applied: true, state: 'failed' });
   });
 
   test('a transition only applies from a state that accepts it — the loser of a race is refused', async () => {

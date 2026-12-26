@@ -302,15 +302,22 @@ function visualLength(text: string): number {
   return text.length + tabs * 7;
 }
 
-/** The text of the widest line of the diff ('' when it has none). */
-export function longestLineText(lines: DiffLine[]): string {
+/**
+ * The text of the widest line of the diff ('' when it has none). `textOf` is the
+ * text the view renders for a line, when it is not the line's own.
+ */
+export function longestLineText(
+  lines: DiffLine[],
+  textOf: (line: DiffLine) => string = (line) => line.text,
+): string {
   let maxLen = 0;
   let longestText = '';
   for (const line of lines) {
-    const len = visualLength(line.text);
+    const text = textOf(line);
+    const len = visualLength(text);
     if (len > maxLen) {
       maxLen = len;
-      longestText = line.text;
+      longestText = text;
     }
   }
   return longestText;

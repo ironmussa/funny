@@ -100,6 +100,28 @@ describe('VirtualDiff', () => {
     expect(container.getAttribute('style') ?? '').not.toContain('--vdiff-content-width');
   });
 
+  test('unified rows are as wide as the label a conflict marker shows', async () => {
+    // The row shows `── Incoming Change (…) ──`, longer than the raw `>>>>>>> …`: sized
+    // from the raw text, the backgrounds ended before the end of the scroll.
+    const diff = `diff --git a/a.ts b/a.ts
+--- a/a.ts
++++ b/a.ts
+@@ -1,1 +1,6 @@
+ before
++<<<<<<< HEAD
++ours
++=======
++theirs
++>>>>>>> feature/a-branch-with-a-rather-long-name
+`;
+    render(<VirtualDiff unifiedDiff={diff} viewMode="unified" />);
+    await flushAsyncUpdates();
+
+    expect(screen.getByTestId('diff-width-sizer')).toHaveTextContent(
+      '── Incoming Change (feature/a-branch-with-a-rather-long-name) ──',
+    );
+  });
+
   test('split rows keep the visible width and have no sizer', async () => {
     render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="split" />);
     await flushAsyncUpdates();

@@ -1,0 +1,30 @@
+# Whether the runner keeps memory it no longer needs. The server and the client are not judged: scripts/memory-growth.ts says why.
+# It reads Abbacchio on the machine of the member who has it on, so only their own runner is seen.
+# How these files work: docs/guides/repo-automations.md
+id: memory-growth
+name: Memory leaks
+schedule: '30 5 * * 3' # Wednesdays at 05:30
+model: opus-5.6
+prompt: |
+  The finding says that the runner of one member kept growing in the last week: the lowest point of its memory rose in
+  each third of its life, in two processes or more. `grew` is how many did, of the `judged` ones that lived long enough.
+  `processes` has the ones that grew most, with their memory at the start and at the end, in MB.
+  `objectsAdded` says which kinds of object there were more of at the end, when that was recorded.
+
+  Look in `packages/runtime` and `packages/core` for what is kept and never removed: a Map or a Set of a module that only
+  grows, a listener, a timer or a subscription without its cleanup, a buffer of a process that ended, a cache without a limit.
+  Start with what `objectsAdded` names. For each candidate, say what adds to it, what removes from it, and when nothing does.
+  A larger process is not a leak by itself: say whether more threads, terminals or browsers could explain it.
+
+  Propose ONE issue. Write facts first: the figures as given, and each candidate with its file and lines.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+  When no candidate explains it, propose the issue all the same: what you ruled out, and what to record to find it.
+  Do not dismiss it because you found no leak in the code.
+check:
+  command: bun scripts/memory-growth.ts
+  timeout_minutes: 5
+issues:
+  mode: separate
+  label: bug
+  max_open: 1

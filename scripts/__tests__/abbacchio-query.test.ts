@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
-import { queryAbbacchio } from '../lib/abbacchio-query';
+import { jsonText, queryAbbacchio } from '../lib/abbacchio-query';
 
 const request = spyOn(globalThis, 'fetch');
 afterEach(() => request.mockReset());
@@ -14,4 +14,8 @@ test('a cut or refused answer is an error, never a shorter list', async () => {
   expect(queryAbbacchio('SELECT 1')).rejects.toThrow('more than 10000 rows');
   request.mockResolvedValueOnce(new Response('bad', { status: 400 }));
   expect(queryAbbacchio('SELECT 1')).rejects.toThrow('400: bad');
+});
+
+test('the text of a JSON field reads the same from both storages', () => {
+  expect(['"a"', 'a', null, 5].map(jsonText)).toEqual(['a', 'a', '', '5']);
 });

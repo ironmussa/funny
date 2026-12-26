@@ -29,6 +29,6 @@ export const threadRegistryAdapter: ThreadRegistryPort = {
 };
 
 export const threadRoutingCacheAdapter: ThreadRoutingCachePort = {
-  remember: (threadId, userId, runnerId) =>
-    runnerResolver.cacheThreadRunner(threadId, userId, runnerId),
+  remember: (threadId, userId, runnerId, policyVersion) =>
+    runnerResolver.cacheThreadRunner(threadId, userId, runnerId, policyVersion),
 };

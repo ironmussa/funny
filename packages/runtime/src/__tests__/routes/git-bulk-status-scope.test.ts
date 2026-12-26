@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { execFileSync } from 'child_process';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { Hono } from 'hono';
 import { ok, okAsync } from 'neverthrow';
@@ -25,7 +29,8 @@ mock.module('@funny/core/git', () => {
 mock.module('../../services/thread-manager.js', () => ({ listThreads: mocks.listThreads }));
 mock.module('../../services/git-service.js', () => ({ resolveIdentity: vi.fn(async () => null) }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.fn() } }));
-mock.module('../../lib/telemetry.js', () => ({ startSpan: vi.fn(() => ({ end: vi.fn() })) }));
+const startSpan = vi.fn((_name: string) => ({ end: vi.fn() }));
+mock.module('../../lib/telemetry.js', () => ({ startSpan }));
 mock.module('../../middleware/tracing.js', () => ({
   requestSpan: vi.fn(() => ({ end: vi.fn(), traceId: 't', spanId: 's' })),
 }));
@@ -155,5 +160,64 @@ describe('GET /status bulk thread scope', () => {
     });
     expect(await statusIds('/status?projectId=p1')).toEqual(['a']);
     expect(await statusIds('/status?projectId=p1&threadIds=box')).toEqual([]);
+  });
+});
+
+describe('GET /status keeps the committed summaries of branches that did not move', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'bulk-status-reuse-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  /** A commit on a branch that is not checked out. */
+  const commitOn = (branch: string) => {
+    const commit = git('commit-tree', '-p', branch, '-m', 'more', `${branch}^{tree}`);
+    git('update-ref', `refs/heads/${branch}`, commit.toString().trim());
+  };
+
+  beforeAll(() => {
+    git('init', '-q', '-b', 'master');
+    git('config', 'user.email', 'test@test.com');
+    git('config', 'user.name', 'Test');
+    git('commit', '-q', '--allow-empty', '-m', 'init');
+    for (const branch of ['one', 'two', 'three']) git('branch', branch);
+  });
+  afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+  /** The `base..branch` pairs one request computes, and the spans it records for them. */
+  async function computedByRequest(url = '/status?projectId=p1') {
+    vi.clearAllMocks();
+    gitStatusCache.clear();
+    const ids = await statusIds(url);
+    const pairs = mocks.getCommittedBranchSummary.mock.calls.map(
+      ([, base, branch]) => `${base}..${branch}`,
+    );
+    const spans = startSpan.mock.calls.filter(([name]) => name === 'git.committed_branch_summary');
+    return { ids, pairs: pairs.sort(), spans: spans.length };
+  }
+
+  test('a commit on one branch computes that branch and the ones based on it', async () => {
+    mocks.requireProject.mockResolvedValue(ok({ id: 'p1', path: repo }));
+    mocks.getCurrentBranch.mockReturnValue(okAsync('master'));
+    mocks.getCommittedBranchSummary.mockReturnValue(okAsync(SUMMARY));
+    mocks.listThreads.mockResolvedValue({
+      threads: [
+        thread('t1', { branch: 'one' }),
+        thread('t2', { branch: 'two' }),
+        thread('t3', { branch: 'three', baseBranch: 'two' }),
+      ],
+    });
+    const ids = ['t1', 't2', 't3'];
+
+    expect(await computedByRequest()).toEqual({
+      ids,
+      pairs: ['master..one', 'master..two', 'two..three'],
+      spans: 3,
+    });
+    expect(await computedByRequest()).toEqual({ ids, pairs: [], spans: 0 });
+
+    commitOn('two');
+    expect(await computedByRequest()).toEqual({
+      ids,
+      pairs: ['master..two', 'two..three'],
+      spans: 2,
+    });
   });
 });

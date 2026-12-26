@@ -7,8 +7,6 @@
  * meant to avoid.
  */
 
-import { createHash } from 'crypto';
-
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync, errAsync } from 'neverthrow';
 
@@ -33,23 +31,28 @@ export function getRefFingerprint(
   );
 }
 
-/** The refs the commit graph draws; funny's own (`refs/funny/*`, written at every turn) are not. */
-const GRAPH_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
+/**
+ * The refs the commit graph draws and a branch's status is counted from; funny's
+ * own (`refs/funny/*`, written at every turn) are not.
+ */
+export const GRAPH_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
 
 /**
  * A string that changes when anything the commit graph draws moves: any branch,
  * remote-tracking branch, tag or stash of the repository, or what is checked
- * out in `cwd`. Unlike {@link getRefFingerprint} it is not about one thread.
+ * out in `cwd` or, by branch, in a linked worktree. Unlike {@link getRefFingerprint} it is not about one thread. It
+ * is the ref list itself, not a hash: `movedBranches` compares two of them.
  */
 export function getGraphRefsFingerprint(cwd: string): ResultAsync<string, DomainError> {
   const read = Promise.all([
-    gitRead(['for-each-ref', '--format=%(HEAD)%(refname) %(objectname)', ...GRAPH_REFS], { cwd }),
+    gitRead(
+      ['for-each-ref', '--format=%(HEAD)%(refname) %(objectname) %(worktreepath)', ...GRAPH_REFS],
+      { cwd },
+    ),
     // The commit of a detached HEAD, which no ref names. Fails before the first commit.
     gitRead(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd, reject: false }),
   ]);
   return ResultAsync.fromPromise(read, (error) =>
     internal(error instanceof Error ? error.message : String(error)),
-  ).map(([refs, head]) =>
-    createHash('sha1').update(`${head.stdout}\n${refs.stdout}`).digest('hex'),
-  );
+  ).map(([refs, head]) => `${head.stdout.trim()}\n${refs.stdout}`);
 }

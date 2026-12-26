@@ -14,6 +14,7 @@ import {
   isLauncherPanelId,
   toolOfPanelId,
 } from '@/components/workbench/workbench-controller';
+import { WorkbenchToolTab } from '@/components/workbench/WorkbenchToolTab';
 import type { ToolId } from '@/lib/tool-panels/registry';
 import { useWorkbenchStore } from '@/stores/workbench-store';
 import 'dockview-react/dist/styles/dockview.css';
@@ -221,6 +222,7 @@ export function DockviewLayout({
         <DockviewReact
           components={components}
           tabComponents={tabComponents}
+          defaultTabComponent={WorkbenchToolTab}
           prefixHeaderActionsComponent={PrefixHeaderActions}
           leftHeaderActionsComponent={LeftHeaderActions}
           rightHeaderActionsComponent={RightHeaderActions}

@@ -12,7 +12,10 @@ const TONE_CLASSES = {
   muted: 'text-muted-foreground',
   /** The color of the text around it. */
   inherit: '',
-  link: 'text-muted-foreground hover:text-primary hover:underline',
+  /** In a tool card's header: the gray of `TOOL_CARD_TONE`. */
+  toolHeader: 'text-muted-foreground/75 group-hover/tool-header:text-muted-foreground',
+  toolHeaderLink:
+    'text-muted-foreground/75 group-hover/tool-header:text-muted-foreground hover:text-primary hover:underline',
 } as const;
 
 function isCut(element: HTMLElement | null): boolean {

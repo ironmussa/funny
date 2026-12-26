@@ -1,6 +1,7 @@
 /**
- * The factory's lanes as a list, in the "Factory lanes" dock of the factory view
- * (its own dockview panel with a tab, beside the review panel), with a search
+ * The factory's lanes as a list, in the popup the factory's header opens
+ * (`FactoryLanesDialog`) and as a workbench tool beside a thread opened from the
+ * factory, with a search
  * that filters them by name, branch, project or pull request number
  * (openspec factory-lanes D4). One row per lane of the caller's factories in
  * the project scope: its branch, where its sync with the base branch stands,
@@ -524,7 +525,7 @@ export function FactoryLanesPane() {
       aria-label={t('factoryView.factoryLanes', 'Factory lanes')}
       data-testid="factory-lanes-pane"
     >
-      {/* The dock's tab says what it is; the top line filters the lanes, like the review's file search. */}
+      {/* The popup's button or the tool's tab says what it is; the top line filters the lanes, like the review's file search. */}
       <div className="border-sidebar-border bg-background border-b px-2 py-1">
         <SearchBar
           query={query}

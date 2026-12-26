@@ -50,6 +50,8 @@ export interface AutomationRunIssue {
   number: number;
   url: string;
   findings: number;
+  /** The short ids its agent named those findings by. */
+  findingIds: string[];
 }
 
 export interface AutomationRun {
@@ -65,7 +67,7 @@ export interface AutomationRun {
   /** The issues opened for its findings, with how many each one covers. */
   issues?: AutomationRunIssue[];
   /** The findings its agent said need nothing, and why. */
-  dismissed?: { finding: string; reason: string }[];
+  dismissed?: { id: string; finding: string; reason: string }[];
   startedAt: string;
   completedAt?: string;
 }
@@ -73,8 +75,14 @@ export interface AutomationRun {
 // Request bodies are the contract's input schemas, so they match what the server accepts.
 export type { CreateAutomationRequest, UpdateAutomationRequest } from '../contracts/automations.js';
 
-/** The thread fields an inbox item carries: enough to list it and open it. */
-export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch'>;
+/**
+ * The thread fields an inbox item carries: enough to list it and open it, and
+ * when it ended, which says whether the user has read it (the run ends after it).
+ */
+export type InboxThread = Pick<
+  Thread,
+  'id' | 'projectId' | 'title' | 'status' | 'isScratch' | 'completedAt'
+>;
 
 export interface InboxItem {
   run: AutomationRun;

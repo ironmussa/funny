@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import type { ActionRun, ActionRunsPage, GitStatusInfo } from '@funny/shared';
+import type { ActionRun, ActionRunsPage, GitStatusInfo, PRDetail } from '@funny/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
@@ -14,9 +14,10 @@ import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-
 const githubActionRuns = vi.fn();
 mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns } }));
 
-const { ThreadActionRunsIndicator, formatElapsed } =
+const { ThreadActionRunsIndicator, ThreadActionRunsList, formatElapsed } =
   await import('@/components/thread/ThreadActionRunsIndicator');
 const { activeRunsOfBranch, mergeQueuePullRequest } = await import('@/data/github-actions/queries');
+const { seedPR } = await import('@/data/pull-requests/queries');
 const { buildThread } = await import('@/data/threads/testing');
 const { followsActionRuns } = await import('@/lib/thread-variant');
 
@@ -155,6 +156,10 @@ describe('ThreadActionRunsIndicator', () => {
     expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('CI · feat: repeat');
     expect(screen.getByTestId('thread-action-run-11')).toHaveTextContent('Running · 4 min');
     expect(screen.getByTestId('thread-action-run-12')).toHaveTextContent('Queued · 5 min');
+    const icon = (id: number) =>
+      screen.getByTestId(`thread-action-run-${id}`).querySelector('[data-check-state]');
+    expect(icon(11)).toHaveAttribute('data-check-state', 'in_progress');
+    expect(icon(12)).toHaveAttribute('data-check-state', 'queued');
   });
 
   test('nothing when no run is going', async () => {
@@ -172,6 +177,21 @@ describe('ThreadActionRunsIndicator', () => {
     expect(githubActionRuns).not.toHaveBeenCalled();
     expect(screen.queryByTestId('thread-action-runs-indicator-t1')).toBeNull();
   });
+});
+
+// The card shows the pull request's title just above its runs.
+test("in the row's card a run does not repeat the pull request's title, only one of its own", async () => {
+  seedPR('p1', 7, { detail: { number: 7, title: 'feat: repeat' } as PRDetail });
+  githubActionRuns.mockReturnValue(
+    okAsync(page([run({ id: 11 }), run({ id: 12, display_title: 'Merge pull request #7' })])),
+  );
+  render(<ThreadActionRunsList thread={thread} gitStatus={openPr} />);
+  expect(await screen.findByTestId('thread-action-run-11')).toHaveTextContent(
+    /^CIRunning · 4 min$/,
+  );
+  expect(screen.getByTestId('thread-action-run-12')).toHaveTextContent(
+    'CI · Merge pull request #7',
+  );
 });
 
 describe('formatElapsed', () => {

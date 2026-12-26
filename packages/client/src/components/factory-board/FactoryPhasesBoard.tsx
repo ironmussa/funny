@@ -1,11 +1,11 @@
 /**
  * EXPERIMENT (compare with FactoryBoard): a Stopped column, then five phase
  * columns, Queue · Build · Verify · Land · Done. Stopped holds every run that
- * needs a person (on top) or waits, whatever phase it stopped in: its card
+ * needs a person or waits, whatever phase it stopped in: its card
  * (`FactoryPhaseCard`) is labelled Needs you or Waiting and says the stage and
  * why. The phases hold the runs that move. Stopped filters by Needs you and
- * Waiting, a phase of several stages (Build, Verify) by stage, from its header. Each list keeps its own order, what asks for
- * attention on top (`layoutFactoryPhaseColumns`).
+ * Waiting, a phase of several stages (Build, Verify) by stage, from its header. Every
+ * column shows the latest first, by the time its cards show (`compareFactoryRunsLatestFirst`).
  */
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +27,7 @@ import {
   type FactoryRunPhase,
   type FactoryRunPlacement,
   type FactoryRunStage,
+  compareFactoryRunsLatestFirst,
   layoutFactoryPhaseColumns,
   stagesOfPhase,
 } from './run-phases';
@@ -110,6 +111,7 @@ function CardList({ testKey, cards, placement, replacements, ...rest }: CardList
           key={run.id}
           run={run}
           place={placement.get(run.id)!}
+          projectName={rest.projectNameById.get(run.projectId) ?? run.projectId}
           onSelect={rest.onSelect}
           replacedBy={replacements.get(run.id)}
           selected={rest.selectedIds?.has(run.id) ?? false}
@@ -216,10 +218,10 @@ export function FactoryPhasesBoard({ runs, ...rest }: Props) {
   const toggleStage = (phase: FactoryRunPhase, stage: FactoryRunStage) =>
     setStageFilter((current) => ({ ...current, [phase]: toggled(current[phase], stage) }));
   const [stoppedFilter, setStoppedFilter] = useState<ReadonlySet<StoppedGroup>>(NO_GROUPS);
-  // Needs you above Waiting, each the longest there first; a filter keeps the groups it names.
+  // Needs you and Waiting together, the latest first; a filter keeps the groups it names.
   const stoppedCards = STOPPED_GROUPS.flatMap((group) =>
     stoppedFilter.size === 0 || stoppedFilter.has(group) ? stopped[group] : [],
-  );
+  ).sort(compareFactoryRunsLatestFirst);
   const stageCounts = (phase: FactoryRunPhase) => {
     const counts = new Map<FactoryRunStage, number>();
     for (const run of allPhases[phase]) {

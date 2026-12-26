@@ -1,17 +1,29 @@
 import type { InboxItem, InboxThread, RunTriageStatus } from '@funny/shared';
 import { Check, RotateCcw, X } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  ROW_END,
+  ROW_MAIN,
+  ROW_TITLE,
+  rowClass,
+  RowHoverActions,
+  RowRestSlot,
+  TITLE_LINE_HEIGHT,
+} from '@/components/sidebar/row-parts';
+import { RowStatusDot } from '@/components/thread/ThreadStatusPin';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { triageRun } from '@/data/automations/actions';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
+import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
-import { RunStateDot, runStateLabel } from './RunStateDot';
+import { runStateLabel } from './RunStateDot';
+import { type RunShownState, useRunShownState } from './use-run-state';
 
 /** When the run arrived: day and minute (the year too when it is not this
  *  one), so two runs a few minutes apart read differently. */
@@ -35,11 +47,10 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
     void triageRun(runId, next);
   };
   return (
-    // Always laid out, only shown on hover, and no taller than the time's line:
-    // appearing never moves the time beside them nor grows the row.
-    <div className="invisible flex h-5 items-center gap-0.5 group-focus-within/inbox-row:visible group-hover/inbox-row:visible">
+    <>
       {status !== 'reviewed' && (
         <TooltipIconButton
+          variant="muted"
           tooltip={t('automationInbox.markReviewed')}
           data-testid={`inbox-row-review-${runId}`}
           onClick={act('reviewed')}
@@ -49,6 +60,7 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
       )}
       {status !== 'dismissed' && (
         <TooltipIconButton
+          variant="muted"
           tooltip={t('automationInbox.dismiss')}
           data-testid={`inbox-row-dismiss-${runId}`}
           onClick={act('dismissed')}
@@ -58,6 +70,7 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
       )}
       {status !== 'pending' && (
         <TooltipIconButton
+          variant="muted"
           tooltip={t('automationInbox.moveToPending')}
           data-testid={`inbox-row-pending-${runId}`}
           onClick={act('pending')}
@@ -65,40 +78,132 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
           <RotateCcw className="icon-sm" />
         </TooltipIconButton>
       )}
-    </div>
+    </>
   );
 }
 
-/** The run's state dot and its automation's name. */
-function RunName({ item, search }: { item: InboxItem; search: string }) {
+type RowStatus = 'running' | 'waiting' | 'failed' | 'unread';
+
+/**
+ * What the row shows in place of its time, as a thread row does
+ * (`useThreadStatusRest`): a run that works, waits
+ * for the user or failed, or one that ended and
+ * whose thread was not opened since. None for a run that was read.
+ */
+function useRunRowStatus({ thread }: InboxItem, state: RunShownState): RowStatus | null {
+  const unread = useThreadReadStore(
+    (s) => !!thread && isThreadUnread(s.readAt, thread.id, thread.completedAt),
+  );
+  if (state === 'waiting' || state === 'failed') return state;
+  if (state === 'running' || state === 'checking') return 'running';
+  return unread ? 'unread' : null;
+}
+
+/** The row's status, or how long ago the run arrived. */
+function RunRest({
+  run,
+  state,
+  status,
+  descriptionId,
+  now,
+}: {
+  run: InboxItem['run'];
+  state: RunShownState;
+  status: RowStatus | null;
+  descriptionId: string;
+  now: number;
+}) {
   const { t } = useTranslation();
-  const { run, automation } = item;
+  const when = run.completedAt ?? run.startedAt;
+  const time = when ? timeAgo(when, t, now) : '';
+  const label = status === 'unread' ? t('thread.status.unread', 'Unread') : runStateLabel(t, state);
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="flex size-3.5 shrink-0 items-center justify-center">
-            <RunStateDot state={run.status} testId={`inbox-row-state-${run.id}`} />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top">{runStateLabel(t, run.status)}</TooltipContent>
-      </Tooltip>
-      <span className="truncate text-sm font-medium">
-        <HighlightText text={automation.name} query={search} />
-      </span>
+    <RowRestSlot
+      glyph={status && <RowStatusDot status={status} />}
+      text={`${label} · ${time}`}
+      descriptionId={descriptionId}
+      time={time}
+      testId={`inbox-row-rest-${run.id}`}
+    />
+  );
+}
+
+/** The row's name, which opens the run's thread, with the full details in its tooltip. */
+function RowMain({
+  item: { run, automation, thread },
+  state,
+  search,
+  rowRef,
+  describedBy,
+  onOpen,
+}: {
+  item: InboxItem;
+  state: RunShownState;
+  search: string;
+  rowRef: RefObject<HTMLDivElement | null>;
+  /** The element that says the row's status, when it shows one. */
+  describedBy: string | undefined;
+  onOpen: (thread: InboxThread) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const when = run.completedAt ?? run.startedAt;
+  const name = (
+    <span className={cn('truncate', ROW_TITLE)}>
+      <HighlightText text={automation.name} query={search} />
     </span>
+  );
+  const details = [runStateLabel(t, state), when && formatArrival(when, i18n.language)]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {thread ? (
+          <button
+            type="button"
+            aria-describedby={describedBy}
+            data-testid={`inbox-row-open-${run.id}`}
+            onClick={() => onOpen(thread)}
+            className={cn(ROW_MAIN, 'cursor-pointer')}
+          >
+            {name}
+          </button>
+        ) : (
+          // No agent ran: the reason is all there is to read, and nothing opens.
+          <div className={ROW_MAIN}>
+            {name}
+            {run.summary && (
+              <span
+                className="text-muted-foreground text-xs break-words"
+                data-testid={`inbox-row-summary-${run.id}`}
+              >
+                {run.summary}
+              </span>
+            )}
+          </div>
+        )}
+      </TooltipTrigger>
+      {/* Beside the row, as a thread row's card: it covers no other row. */}
+      <TooltipContent anchor={rowRef} side="right">
+        <p>{automation.name}</p>
+        <p>{details}</p>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 /**
- * One automation run in the inbox, laid out like a thread row of the thread
- * search: a checkbox to select it, a dot in the run's state color, the
- * automation's name, the day and time it arrived (and how long ago). Clicking
- * the row opens the run's thread; a run that started no agent has none.
+ * One automation run in the inbox, with the look of a thread row
+ * (`sidebar/row-parts`): the automation's name and its status or how long ago it arrived,
+ * which gives way to the triage actions on hover. Its tooltip has the full
+ * name, the state and the exact time. Clicking the row opens the run's thread;
+ * a run that started no agent has none.
  */
 export function InboxRunRow({
   item,
   checked,
+  selecting,
   active = false,
   search,
   now,
@@ -107,6 +212,8 @@ export function InboxRunRow({
 }: {
   item: InboxItem;
   checked: boolean;
+  /** Some run is selected: every row shows its checkbox, not only the hovered one. */
+  selecting: boolean;
   /** Its thread is the one open beside the inbox. */
   active?: boolean;
   search: string;
@@ -115,22 +222,32 @@ export function InboxRunRow({
   onCheck: (runId: string, shift: boolean) => void;
   onOpen: (thread: InboxThread) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const { run, automation, thread } = item;
-  const when = run.completedAt ?? run.startedAt;
+  const { t } = useTranslation();
+  const { run, automation } = item;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const state = useRunShownState(run, item.thread);
+  const status = useRunRowStatus(item, state);
+  const descriptionId = useId();
+  const rest = (
+    <RunRest run={run} state={state} status={status} descriptionId={descriptionId} now={now} />
+  );
 
   return (
     <div
+      ref={rowRef}
       data-testid={`inbox-row-${run.id}`}
-      className={cn(
-        'group/inbox-row flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 transition-colors',
-        // Same highlight as a thread row of the thread search (`ThreadItem`):
-        // hovering a row and its thread being open look alike.
-        active ? 'bg-sidebar-selected' : checked ? 'bg-accent/60' : 'hover:bg-sidebar-selected',
-      )}
+      className={cn(rowClass(active), checked && !active && 'bg-accent/60')}
       aria-current={active || undefined}
     >
-      <div className="flex h-5 shrink-0 items-center">
+      {/* Its place is always kept: showing the checkbox never moves the name. */}
+      <div
+        className={cn(
+          'mt-1.5 flex shrink-0 items-center pl-2',
+          TITLE_LINE_HEIGHT,
+          !selecting &&
+            'opacity-0 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 pointer-coarse:opacity-100',
+        )}
+      >
         <TriCheckbox
           state={checked ? 'checked' : 'unchecked'}
           aria-label={t('automationInbox.selectRun', { name: automation.name })}
@@ -139,43 +256,23 @@ export function InboxRunRow({
         />
       </div>
 
-      {thread ? (
-        <button
-          type="button"
-          data-testid={`inbox-row-open-${run.id}`}
-          onClick={() => onOpen(thread)}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 bg-transparent text-left"
-        >
-          <RunName item={item} search={search} />
-        </button>
-      ) : (
-        // No agent ran: the reason is all there is to read, and nothing opens.
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <RunName item={item} search={search} />
-          {run.summary && (
-            <span
-              className="text-muted-foreground pl-5.5 text-xs break-words"
-              data-testid={`inbox-row-summary-${run.id}`}
-            >
-              {run.summary}
-            </span>
-          )}
-        </div>
-      )}
+      <RowMain
+        item={item}
+        state={state}
+        search={search}
+        rowRef={rowRef}
+        describedBy={status ? descriptionId : undefined}
+        onOpen={onOpen}
+      />
 
-      <div className="flex shrink-0 items-center gap-1">
-        {/* A running run has nothing to review yet. */}
-        {run.status !== 'running' && <RowActions runId={run.id} status={run.triageStatus} />}
-        {when && (
-          <WithTooltip label={new Date(when).toLocaleString(i18n.language)}>
-            <span
-              className="text-muted-foreground text-2xs text-right leading-5 whitespace-nowrap tabular-nums"
-              data-testid={`inbox-row-time-${run.id}`}
-            >
-              {formatArrival(when, i18n.language)}
-              <span> · {timeAgo(when, t, now)}</span>
-            </span>
-          </WithTooltip>
+      <div className={ROW_END}>
+        {run.status === 'running' ? (
+          // A running run has nothing to review yet.
+          rest
+        ) : (
+          <RowHoverActions rest={rest} selected={active}>
+            <RowActions runId={run.id} status={run.triageStatus} />
+          </RowHoverActions>
         )}
       </div>
     </div>

@@ -43,12 +43,6 @@ if [ "$(id -u)" = 0 ]; then
     env HOME="$runner_home" USER=funny LOGNAME=funny sh "$0" "$@"
 fi
 
-# The image's node and bun are mise shims, which read the version files and the
-# mise.toml of the project they run in. mise trusts none of them, so it warned on
-# every command, and a project with a mise.toml had no node at all. They are
-# ignored, not trusted: a trusted mise.toml runs the commands a branch puts in it.
-export MISE_IGNORED_CONFIG_PATHS="${MISE_IGNORED_CONFIG_PATHS:-$FUNNY_DATA_DIR}"
-
 mkdir -p "$FUNNY_DATA_DIR"
 rm -f "$FUNNY_DATA_DIR/pty-daemon.pid" "$FUNNY_DATA_DIR/pty.sock"
 git --version
@@ -68,6 +62,15 @@ if [ -z "${CLAUDE_BINARY_PATH:-}" ] && [ -x "$pinned_claude" ]; then
   "$pinned_claude" --version || true
 fi
 cd "$(dirname "$0")/../packages/runtime"
+# The image's node and bun are mise shims, which read the version files and the
+# mise.toml of the project they run in. mise trusts none of them, so it warned on
+# every command, and a project with a mise.toml had no node at all. Put the real
+# binaries first, so that mise takes no part in a project. Neither trust the data
+# directory (a trusted mise.toml runs the commands a branch puts in it) nor ignore
+# it (mise then finds no version of its own shims, and bun does not start).
+if command -v mise >/dev/null 2>&1 && mise_bins="$(mise bin-paths 2>/dev/null | paste -sd: -)" && [ -n "$mise_bins" ]; then
+  export PATH="$mise_bins:$PATH"
+fi
 # PID 1 inherits every orphan of the container and must reap it, which bun does
 # not: git detaches its maintenance after each commit and fetch, so the zombies
 # reach the container's process limit and nothing can start any more. tini reaps

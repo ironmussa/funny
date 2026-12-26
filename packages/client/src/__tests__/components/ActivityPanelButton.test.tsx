@@ -117,7 +117,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
     renderPanel();
 
     const trigger = screen.getByTestId('sidebar-activity');
-    expect(within(trigger).getByText('2')).toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName('activity.title · activity.runningCount:2');
     fireEvent.click(trigger);
 
     expectBefore(
@@ -304,7 +304,7 @@ describe('ActivityPanelButton: activity tab', () => {
     expect(activityActions.clearFinishedActivities).toHaveBeenCalled();
   });
 
-  test('counts two running and one failed, and drops to no failure badge once it is gone', async () => {
+  test('a dot, not numbers: red with a failure, blue with only running work, counted in the name', async () => {
     seedActivities([
       buildActivity({ id: 'a', status: 'running' }),
       buildActivity({ id: 'b', status: 'running' }),
@@ -312,11 +312,19 @@ describe('ActivityPanelButton: activity tab', () => {
     ]);
     renderPanel();
     const trigger = screen.getByTestId('sidebar-activity');
-    expect(await within(trigger).findByText('2')).toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-activity-failed-count')).toHaveTextContent('1');
+    const dot = await screen.findByTestId('sidebar-activity-dot');
+    expect(dot).toHaveAttribute('data-tone', 'failed');
+    expect(trigger).toHaveTextContent(/^$/);
+    expect(trigger).toHaveAccessibleName(
+      'activity.title · activity.runningCount:2 · activity.failedCount:1',
+    );
 
     act(() => applyActivitiesRemoved({ ids: ['c'] }));
-    await waitFor(() => expect(screen.queryByTestId('sidebar-activity-failed-count')).toBeNull());
+    await waitFor(() =>
+      expect(screen.getByTestId('sidebar-activity-dot')).toHaveAttribute('data-tone', 'running'),
+    );
+    act(() => applyActivitiesRemoved({ ids: ['a', 'b'] }));
+    await waitFor(() => expect(screen.queryByTestId('sidebar-activity-dot')).toBeNull());
   });
 
   test('retrying a failed clone opens the clone form with its values and starts nothing', async () => {

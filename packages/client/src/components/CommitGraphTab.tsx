@@ -47,10 +47,7 @@ import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 // The graph's pieces live in `commit-graph/`; these are re-exported for the
 // callers and tests that import them from here.
 export { findThreadBranchRowIndex, titleYForRow } from '@/components/commit-graph/graph-entry';
-export {
-  GraphCommitSyncMarkers,
-  GraphCommitTime,
-} from '@/components/commit-graph/GraphCommitMarkers';
+export { GraphCommitTime } from '@/components/commit-graph/GraphCommitMarkers';
 export { GraphGutterHorizontalScroller } from '@/components/commit-graph/GraphGutterHorizontalScroller';
 export { GraphWipRow } from '@/components/commit-graph/GraphWipRow';
 export { RebaseCopyLinksOverlay } from '@/components/commit-graph/RebaseCopyLinksOverlay';

@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { toggleWorkbench } from '@/components/workbench/workbench-controller';
 import { useActiveView } from '@/hooks/use-active-view';
 import { cn } from '@/lib/utils';
-import { boardViewOf, hasLeftPane } from '@/lib/views/registry';
+import { boardViewOf, hasLeftPane, showsWorkbench } from '@/lib/views/registry';
 import { useNavigatorStore } from '@/stores/navigator-store';
 import { useWorkbenchStore } from '@/stores/workbench-store';
 
@@ -113,7 +113,7 @@ export function PaneToggles() {
           testId="navigator-toggle"
         />
       )}
-      {workbenchEnabled && activeView.def.kind === 'composed' && (
+      {workbenchEnabled && showsWorkbench(activeView) && (
         <CornerToggle
           corner="right"
           icon={workbenchShown ? PanelRightClose : PanelRight}

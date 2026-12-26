@@ -360,7 +360,7 @@ async function closeTerminal(page: Page): Promise<void> {
     .locator('.dv-tab')
     .filter({ hasText: /Terminal/i })
     .last();
-  await terminalTab.locator('.dv-default-tab-action').click();
+  await terminalTab.locator('[data-tab-close]').click();
 }
 
 async function runScenario(state: HarnessState, options: Options, samples: ClientMemorySample[]) {

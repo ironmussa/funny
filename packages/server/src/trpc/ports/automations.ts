@@ -47,7 +47,7 @@ import {
   forgetFindings,
 } from '../../services/automation-findings-store.js';
 import { findingsOf } from '../../services/automation-findings.js';
-import { storedIssues } from '../../services/automation-issue-answer.js';
+import { findingId, storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
 import { type PlacedAutomation, sandboxRefusal } from '../../services/automation-sandbox.js';
@@ -117,11 +117,19 @@ function decisionsOf(
 ): Pick<AutomationRun, 'issues' | 'dismissed'> {
   const issues = new Map<number, AutomationRunIssue>();
   const dismissed: NonNullable<AutomationRun['dismissed']> = [];
-  for (const { content, issueNumber, issueUrl, dismissedReason } of findings) {
-    if (dismissedReason !== null) dismissed.push({ finding: content, reason: dismissedReason });
+  for (const { key, content, issueNumber, issueUrl, dismissedReason } of findings) {
+    const id = findingId(key);
+    if (dismissedReason !== null) dismissed.push({ id, finding: content, reason: dismissedReason });
     if (issueNumber === null || issueUrl === null) continue;
-    const issue = issues.get(issueNumber) ?? { number: issueNumber, url: issueUrl, findings: 0 };
-    issues.set(issueNumber, { ...issue, findings: issue.findings + 1 });
+    const issue = issues.get(issueNumber) ?? {
+      number: issueNumber,
+      url: issueUrl,
+      findings: 0,
+      findingIds: [],
+    };
+    issue.findings += 1;
+    issue.findingIds.push(id);
+    issues.set(issueNumber, issue);
   }
   return {
     ...(issues.size > 0 && { issues: [...issues.values()] }),
@@ -160,7 +168,10 @@ function toInboxThread(row: ThreadRow): InboxThread {
     id: row.id,
     projectId: row.projectId ?? '',
     title: row.title,
+    // SAFETY: threads.status only holds ThreadStatus values.
+    status: row.status as InboxThread['status'],
     isScratch: row.isScratch === 1,
+    completedAt: row.completedAt ?? undefined,
   };
 }
 

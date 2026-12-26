@@ -62,10 +62,12 @@ const PENDING_JUMP_MS = 2000;
  * open menu): the footer's reserved strip under the card would otherwise be an
  * opaque band over the rows scrolling beneath. It sticks a little below the
  * viewport's top, so the card does not touch the header above it; the
- * `before:` band covers the rows scrolling through that gap.
+ * `before:` band covers the rows scrolling through that gap. Both are the gap between
+ * rows (gap-2): a taller band would cover the end of the row before a card that is
+ * not stuck, such as the bottom border of the worktree card.
  */
 const STUCK_USER_ROW =
-  "sticky top-3 [overflow-anchor:auto] hover:bg-background focus-within:bg-background has-[[data-state=open]]:bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-background before:content-['']";
+  "sticky top-2 [overflow-anchor:auto] hover:bg-background focus-within:bg-background has-[[data-state=open]]:bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-2 before:bg-background before:content-['']";
 
 /**
  * Where a stuck message with images sticks (its row's `top`): the images' line

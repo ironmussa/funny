@@ -52,6 +52,8 @@ export interface ThreadPowerlineProps {
   sharedBranch?: boolean;
   /** Whole names and no tooltips of its own: the powerline is inside a tooltip. */
   inTooltip?: boolean;
+  /** Buttons beside the last segment (`PowerlineBarProps.trailing`). */
+  trailing?: ReactNode;
   'data-testid'?: string;
 }
 
@@ -126,6 +128,7 @@ export function ThreadPowerline({
           segments={segments}
           query={query}
           inTooltip={props.inTooltip}
+          trailing={props.trailing}
           data-testid={props['data-testid']}
         />
       </PowerlineDim>
@@ -387,7 +390,7 @@ function ThreadSegments({
   segments,
   inTooltip = false,
   ...rest
-}: Pick<PowerlineBarProps, 'segments' | 'query'> &
+}: Pick<PowerlineBarProps, 'segments' | 'query' | 'trailing'> &
   Pick<ThreadPowerlineProps, 'inTooltip'> & {
     'data-testid'?: string;
   }) {

@@ -1,10 +1,10 @@
 import type { Automation, AutomationRun } from '@funny/shared';
-import type { RepoAutomations } from '@funny/shared/contracts/automations';
+import type { RepoAutomation, RepoAutomations } from '@funny/shared/contracts/automations';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
 import { useMemo } from 'react';
 
-import { useDataLayer, useDataQuery } from '../hooks';
+import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { repoAutomationsQuery } from './repository';
 import {
@@ -53,6 +53,28 @@ export function useRepoAutomations(projectId: string): RepoAutomations | undefin
   return useDataQuery(repoAutomationsQuery(projectId)).data;
 }
 
+/**
+ * What the repositories of `projectIds` define, by project, and `outside`: the
+ * caller's `automations` those lists do not show, so a screen with both shows
+ * each one once. While a project's list is being read its automations are left
+ * out of `outside`; if it cannot be read they stay.
+ */
+export function useWithRepoAutomations(automations: Automation[], projectIds: readonly string[]) {
+  const results = useDataQueries(projectIds.map(repoAutomationsQuery));
+  return useMemo(() => {
+    const byProject = new Map(projectIds.map((id, index) => [id, results[index]]));
+    const outside = automations.filter((a) => {
+      const read = byProject.get(a.projectId);
+      if (a.source !== 'repo' || !read) return true;
+      if (read.isPending || read.isFetching) return false;
+      return !read.data?.automations.some((defined) => defined.automationId === a.id);
+    });
+    const definedIn = (projectId: string): RepoAutomation[] =>
+      byProject.get(projectId)?.data?.automations ?? NONE;
+    return { outside, definedIn, reading: results.some((read) => read.isPending) };
+  }, [automations, projectIds, results]);
+}
+
 /** One automation's runs, newest first. */
 export function useAutomationRuns(automationId: string | null | undefined): AutomationRun[] {
   const data = getRunsData(useDataLayer());
@@ -65,6 +87,17 @@ export function useAutomationRuns(automationId: string | null | undefined): Auto
     if (!rows || rows.length === 0) return NONE;
     return rows.map((row) => data.fromRow(row)).sort(compareRuns);
   }, [rows, data]);
+}
+
+/** The automation run that started a thread; `undefined` when none did, or the inbox is not loaded. */
+export function useThreadAutomationRun(threadId: string | undefined): AutomationRun | undefined {
+  const data = getInboxData(useDataLayer());
+  const id = threadId ?? '';
+  const { data: rows } = useLiveQuery({
+    queryKey: liveQueryKey('automations:useThreadAutomationRun', data.collection, id),
+    query: (q) => q.from({ item: data.collection }).where(({ item }) => eq(item.run.threadId, id)),
+  });
+  return rows?.[0] && data.fromRow(rows[0]).run;
 }
 
 /** The inbox, most recent first, and how many finished items await triage. */

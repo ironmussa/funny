@@ -168,6 +168,45 @@ describe('buildGroupedRenderItems', () => {
     expect(allGroups[0].calls).toHaveLength(2);
   });
 
+  describe('calls of the browser, desktop and device tools', () => {
+    const groupsOf = (...names: string[]) => {
+      const calls = names.map((name, i) => makeToolCall(`tc${i}`, name));
+      return buildGroupedRenderItems([makeMessage('m1', '', calls)])
+        .flatMap((item: any) => (item.type === 'toolcall-run' ? item.items : [item]))
+        .map((item: any) =>
+          item.type === 'toolcall-group' ? [item.name, item.calls.length] : [item.tc.name, 1],
+        );
+    };
+
+    test('group whatever the action, under the name of their server', () => {
+      for (const kind of ['browser', 'desktop', 'device']) {
+        const server = `mcp__funny_${kind}`;
+        const snapshot = `${server}__${kind}_snapshot`;
+        const act = `${server}__${kind}_act`;
+        expect(groupsOf(snapshot, act, act, snapshot)).toEqual([[server, 4]]);
+        // One action alone keeps its own name.
+        expect(groupsOf(act, act)).toEqual([[act, 2]]);
+      }
+    });
+
+    test('stay apart from another server, another tool and a request to take over', () => {
+      const snapshot = 'mcp__funny_browser__browser_snapshot';
+      const act = 'mcp__funny_browser__browser_act';
+      const takeover = 'mcp__funny_browser__browser_request_takeover';
+      expect(groupsOf(snapshot, 'mcp__funny_desktop__desktop_act', 'Bash', act)).toEqual([
+        [snapshot, 1],
+        ['mcp__funny_desktop__desktop_act', 1],
+        ['Bash', 1],
+        [act, 1],
+      ]);
+      expect(groupsOf(snapshot, act, takeover, snapshot)).toEqual([
+        ['mcp__funny_browser', 2],
+        [takeover, 1],
+        [snapshot, 1],
+      ]);
+    });
+  });
+
   test('does NOT group AskUserQuestion tool calls', () => {
     const tc1 = makeToolCall('tc1', 'AskUserQuestion');
     const tc2 = makeToolCall('tc2', 'AskUserQuestion');

@@ -1,5 +1,12 @@
 import { parseRoute } from '@/hooks/route-parser';
-import { projectsOf, sameProjects, scopedViewOf } from '@/lib/project-scope';
+import {
+  pickLeavesOutPage,
+  projectsOf,
+  sameProjects,
+  scopedViewOf,
+  showsScope,
+  withProjects,
+} from '@/lib/project-scope';
 import type { ToolId } from '@/lib/tool-panels/registry';
 
 import { type ComposedViewId, type ViewDef, viewAcceptsTool } from './registry';
@@ -41,6 +48,8 @@ export interface ViewEntry {
   location: string;
   /** The tools open now. */
   open: readonly ToolId[];
+  /** The projects the app is narrowed to now (none: every project). */
+  pickedProjectIds: readonly string[];
 }
 
 export interface ViewEntryPlan {
@@ -144,6 +153,20 @@ function restoresLocation(view: ViewDef, saved: string): boolean {
 }
 
 /**
+ * `saved` with the project scope of now. The threads and grid views carry the
+ * scope in their URL, and a link that names projects sets it: restored as it
+ * was saved, the location would bring back an older pick in every view. Null
+ * when it is a page of a project the pick leaves out, which would move the
+ * scope to that project.
+ */
+function inPickedScope(saved: string, picked: readonly string[]): string | null {
+  const [path = ''] = saved.split('?');
+  const route = parseRoute(path);
+  if (pickLeavesOutPage(route, picked)) return null;
+  return showsScope(route) ? path + withProjects(queryOf(saved), picked) : saved;
+}
+
+/**
  * The saved location to open instead of `location` on entering `to`, or null
  * to stay at `location`. It is not restored when it would change the project
  * scope the view is entered with (`keepsProjectScope`), nor when it is a
@@ -156,10 +179,15 @@ export function restoredLocation(
   to: ViewDef,
   saved: ViewWorkspace | undefined,
   location: string,
+  pickedProjectIds: readonly string[],
 ): string | null {
   if (to.kind !== 'composed' || !saved || saved.location === location) return null;
   if (!restoresLocation(to, saved.location)) return null;
-  return keepsProjectScope(saved.location, location) ? saved.location : null;
+  if (!keepsProjectScope(saved.location, location)) return null;
+  // The projects the view's own link names win over the remembered ones.
+  const named = projectsOf(queryOf(location));
+  const back = inPickedScope(saved.location, named.length > 0 ? named : pickedProjectIds);
+  return back === location ? null : back;
 }
 
 /**
@@ -198,7 +226,10 @@ export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (saved.shown !== undefined) {
     plan.workbenchShown = saved.shown;
   }
-  const back = !e.fromSwitcher && e.atHome ? restoredLocation(e.to, saved, e.location) : null;
+  const back =
+    !e.fromSwitcher && e.atHome
+      ? restoredLocation(e.to, saved, e.location, e.pickedProjectIds)
+      : null;
   if (back) plan.navigateTo = back;
   return plan;
 }

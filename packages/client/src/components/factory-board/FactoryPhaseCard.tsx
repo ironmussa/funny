@@ -1,7 +1,7 @@
 /**
  * EXPERIMENT: a run on the phases board. Its column says the phase, so the
  * card keeps only what the column does not. On top, one line: the run's state,
- * its issue, the stage when the column does not say it, the pull request and
+ * its project's icon, its issue, the stage when the column does not say it, the pull request and
  * how long it has been where it is (the menu on hover). Then the issue's title,
  * up to two lines, the link to the run's last thread (its live status). A
  * stopped run (the Stopped column) adds a line with Needs you or On hold and
@@ -9,9 +9,11 @@
  * The rest of the card opens the run's panel; the run's other threads are in
  * the menu, its branches in the panel.
  */
+import { Folder } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PlaceIcon } from '@/components/PlaceIcon';
 import { PRBadge } from '@/components/PRBadge';
 import {
   type FactoryRunReplacement,
@@ -19,6 +21,8 @@ import {
   useFactoryRunActions,
 } from '@/components/thread/FactoryRunControls';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
+import { colorFromName } from '@/components/ui/project-chip';
+import { useProjectById } from '@/data/projects/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle, factoryRunStateLabel } from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
@@ -69,6 +73,7 @@ function PhaseAttentionChip({ run, place }: { run: FactoryQueueRun; place: Facto
 interface Props extends FactoryRunSelectionProps {
   run: FactoryQueueRun;
   place: FactoryRunPlacement;
+  projectName: string;
   /** Opens the run's detail panel. */
   onSelect: (run: FactoryQueueRun) => void;
   /** The newer run of the same issue that replaced this one, if any. */
@@ -166,6 +171,7 @@ function TimeOrMenu({
 export const FactoryPhaseCard = memo(function FactoryPhaseCard({
   run,
   place,
+  projectName,
   onSelect,
   replacedBy,
   selected,
@@ -173,6 +179,7 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
   onToggleSelected,
 }: Props) {
   const { t } = useTranslation();
+  const project = useProjectById(run.projectId);
   const [menuOpen, setMenuOpen] = useState(false);
   const thread = useThreadById(factoryRunCardThread(run) ?? factoryRunStatusThread(run));
   const prState = useFactoryRunPrState(run);
@@ -195,7 +202,7 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
         }}
         data-testid={`factory-board-card-${run.id}`}
       >
-        {/* The top line: the run's state (a checkbox on hover), its issue, stage, PR and time. */}
+        {/* The top line: the run's state (a checkbox on hover), project, issue, stage, PR and time. */}
         <div
           className="flex min-w-0 items-center gap-1.5"
           data-testid={`factory-board-card-${run.id}-footer`}
@@ -204,11 +211,18 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
             <FactoryRunStatus
               run={run}
               thread={thread}
+              size="sm"
               selected={selected}
               selecting={selecting}
               onToggleSelected={onToggleSelected}
             />
           </span>
+          <PlaceIcon
+            testId={`factory-phases-project-${run.id}`}
+            icon={Folder}
+            label={projectName}
+            color={project?.color || colorFromName(projectName)}
+          />
           {/* On a narrow card the chips wrap to a second line, never shrink or run into the time. */}
           <div className="text-muted-foreground flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
             <FactoryRunIssueChip run={run} />

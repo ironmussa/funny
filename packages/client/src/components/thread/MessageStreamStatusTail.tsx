@@ -12,11 +12,13 @@ import { Clock } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import type { PromptSelection } from '@/hooks/prompt-input-types';
+import { cn } from '@/lib/utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
+import { TOOL_CARD_TONE } from '../tool-cards/ToolCardHeaderParts';
 import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
@@ -121,7 +123,7 @@ function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t
 
 function RunningExternally({ t }: { t: TFunction }) {
   return (
-    <StatusBlock className="text-muted-foreground flex items-center gap-2.5 py-1 text-sm">
+    <StatusBlock className={cn('flex items-center gap-2.5 py-1 text-sm', TOOL_CARD_TONE)}>
       <div className="flex items-center gap-1">
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
         <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
@@ -136,6 +138,7 @@ type EndedStatusProps = Pick<
   MessageStreamStatusTailProps,
   | 'status'
   | 'isRunning'
+  | 'compact'
   | 'resultInfo'
   | 'completedAt'
   | 'turnStartedAt'
@@ -147,6 +150,7 @@ type EndedStatusProps = Pick<
 function EndedStatus({
   status,
   isRunning,
+  compact,
   resultInfo,
   completedAt,
   turnStartedAt,
@@ -163,17 +167,21 @@ function EndedStatus({
         status !== 'stopped' &&
         status !== 'interrupted' && (
           <StatusBlock sectionId={turnId}>
-            <AgentResultCard
-              status={resultInfo.status}
-              revealForSection={turnId}
-              startedAt={turnStartedAt}
-              completedAt={completedAt}
-              copyThreadId={copyThreadId}
-              cost={resultInfo.cost}
-              duration={resultInfo.duration}
-              error={resultInfo.error}
-              onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
-            />
+            {/* A completed line sits 4px under what it closes, as in the list
+                (`TurnEndBar`), whatever gap the stack puts between its blocks. */}
+            <div className={cn(resultInfo.status === 'completed' && (compact ? '-mt-1' : '-mt-3'))}>
+              <AgentResultCard
+                status={resultInfo.status}
+                revealForSection={turnId}
+                startedAt={turnStartedAt}
+                completedAt={completedAt}
+                copyThreadId={copyThreadId}
+                cost={resultInfo.cost}
+                duration={resultInfo.duration}
+                error={resultInfo.error}
+                onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
+              />
+            </div>
           </StatusBlock>
         )}
 

@@ -85,6 +85,16 @@ A new definition SHALL be off. A member who may start threads in the project SHA
 - **WHEN** a file reaches the default branch
 - **THEN** its automation is listed as off and nothing runs
 
+#### Scenario: One that is on is listed once
+
+- **WHEN** a member looks at the automations of a project where they have one of the repository on
+- **THEN** it is only in the repository's list, with its last run, its history and running it now
+
+#### Scenario: The automations of every project
+
+- **WHEN** a member looks at the automations of all their projects
+- **THEN** each project also lists the ones its repository defines, on or off, and the list can be narrowed to the ones that are on or off
+
 #### Scenario: Two members turn it on
 
 - **WHEN** a second member tries to turn on an automation that is already on

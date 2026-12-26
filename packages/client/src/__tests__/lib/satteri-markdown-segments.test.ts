@@ -37,4 +37,29 @@ describe('splitSatteriMarkdownSegments', () => {
     const segments = splitSatteriMarkdownSegments('```ts\nconst value = 1;\n```', () => false);
     expect(segments).toEqual([{ type: 'html', markdown: '```ts\nconst value = 1;\n```' }]);
   });
+
+  test("an automation's issue answer is an island; any other json stays code", () => {
+    const answer = {
+      issues: [{ title: 'Fix it', body: '```ts\nx\n```', findings: ['a'] }],
+      dismissed: [{ finding: 'b', reason: 'fine' }],
+    };
+    const segmentsOf = (value: unknown) =>
+      splitSatteriMarkdownSegments(
+        `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``,
+        () => false,
+      ).map(({ type }) => type);
+
+    expect(
+      splitSatteriMarkdownSegments(
+        `Done.\n\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``,
+        () => false,
+      ),
+    ).toEqual([
+      { type: 'html', markdown: 'Done.\n\n' },
+      { type: 'issue-answer', answer },
+    ]);
+    expect(segmentsOf({ issues: [], dismissed: [] })).toEqual(['html']);
+    expect(segmentsOf({ issues: [{ title: 'No findings', body: 'x' }] })).toEqual(['html']);
+    expect(segmentsOf({ verdict: 'pass', findings: [] })).toEqual(['html']);
+  });
 });

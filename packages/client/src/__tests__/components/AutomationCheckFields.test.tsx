@@ -152,7 +152,7 @@ test('the run history opens a thread only where there is one, and tells why ther
       onCloseRuns={noop}
     />,
   );
-  expect(screen.getByTestId('automation-check-badge-a1')).toBeInTheDocument();
+  expect(screen.getByTestId('automation-check-badge-a1')).toHaveTextContent('If something is new');
   expect(screen.getAllByText('View')).toHaveLength(1);
   expect(screen.getByTestId('automation-run-summary-r2')).toHaveTextContent('No new findings');
 });
@@ -192,8 +192,10 @@ describe('the issues of an automation', () => {
       status: 'completed',
       triageStatus: 'pending',
       startedAt: '2026-12-01T00:00:00.000Z',
-      issues: [{ number: 12, url: 'https://github.com/o/r/issues/12', findings: 4 }],
-      dismissed: [{ finding: 'dead b.ts', reason: 'used by a script' }],
+      issues: [
+        { number: 12, url: 'https://github.com/o/r/issues/12', findings: 4, findingIds: [] },
+      ],
+      dismissed: [{ id: 'f1', finding: 'dead b.ts', reason: 'used by a script' }],
     };
     render(<RunDecisions run={run} />);
     const link = screen.getByTestId('automation-run-issue-12');

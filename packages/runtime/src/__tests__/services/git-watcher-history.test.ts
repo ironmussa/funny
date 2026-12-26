@@ -3,7 +3,7 @@
 
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
@@ -22,11 +22,19 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'ignore' });
 }
 
-const HISTORY_CHANGED: WSEvent = {
-  type: 'git:refs-updated',
-  threadId: '',
-  data: { projectId: PROJECT, changed: ['history'] },
-};
+/** What `u1` is told; without `movedBranches` the runner cannot say which threads it concerns. */
+function toldAbout(movedBranches?: string[], movedWorktrees: string[] = []) {
+  const event: WSEvent = {
+    type: 'git:refs-updated',
+    threadId: '',
+    data: {
+      projectId: PROJECT,
+      changed: ['history'],
+      ...(movedBranches && { movedBranches, movedWorktrees }),
+    },
+  };
+  return [{ userId: 'u1', event }];
+}
 
 /** The events sent while `action` ran (plus settle time). */
 async function sentDuring(action: () => void) {
@@ -53,23 +61,23 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
 
   afterAll(() => rmSync(TMP, { recursive: true, force: true }));
 
-  const told = [{ userId: 'u1', event: HISTORY_CHANGED }];
-
   test('a commit with no agent running is told', async () => {
     expect(
       await sentDuring(() => git(MAIN, 'commit', '--allow-empty', '-m', 'from a terminal')),
-    ).toEqual(told);
+    ).toEqual(toldAbout(['master']));
   });
 
   test('a commit on another branch, in a worktree, is told', async () => {
-    expect(await sentDuring(() => git(WT, 'commit', '--allow-empty', '-m', 'on wt'))).toEqual(told);
+    expect(await sentDuring(() => git(WT, 'commit', '--allow-empty', '-m', 'on wt'))).toEqual(
+      toldAbout(['wt'], ['wt']),
+    );
   });
 
   test('a burst of commits is told once', async () => {
     const sent = await sentDuring(() => {
       for (let i = 0; i < 5; i++) git(MAIN, 'commit', '--allow-empty', '-m', `burst ${i}`);
     });
-    expect(sent).toEqual(told);
+    expect(sent).toEqual(toldAbout(['master']));
   });
 
   test("staging a file and funny's own refs are not", async () => {
@@ -84,6 +92,61 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
   test('the end of the last thread does not stop it', async () => {
     startWatching(PROJECT, MAIN, 'thread-1', 'u1', null);
     stopWatching(PROJECT, 'thread-1');
-    expect(await sentDuring(() => git(MAIN, 'branch', 'later'))).toEqual(told);
+    expect(await sentDuring(() => git(MAIN, 'branch', 'later'))).toEqual(toldAbout(['later']));
+  });
+
+  test('every branch that moved is named, a deleted one included', async () => {
+    const sent = await sentDuring(() => {
+      git(MAIN, 'branch', '-D', 'later');
+      git(WT, 'commit', '--allow-empty', '-m', 'on wt again');
+    });
+    expect(sent).toEqual(toldAbout(['later', 'wt'], ['wt']));
+  });
+
+  test('a new tag concerns no branch', async () => {
+    expect(await sentDuring(() => git(MAIN, 'tag', 'v1'))).toEqual(toldAbout([]));
+  });
+
+  test('a worktree that left its branch is named with the new one', async () => {
+    const sent = await sentDuring(() => git(WT, 'switch', '-q', '-c', 'left'));
+    expect(sent).toEqual(toldAbout(['left'], ['wt']));
+  });
+
+  test('no branch is named when a remote-tracking ref moved too', async () => {
+    const sent = await sentDuring(() => {
+      git(MAIN, 'commit', '--allow-empty', '-m', 'pushed');
+      git(MAIN, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+    });
+    expect(sent).toEqual(toldAbout());
+  });
+
+  test('no branch is named when the project checkout changed branch', async () => {
+    expect(await sentDuring(() => git(MAIN, 'checkout', '-q', '-b', 'other'))).toEqual(toldAbout());
+  });
+
+  test('no branch is named without an earlier ref list', async () => {
+    // Its refs cannot be read when the graph is first asked for.
+    const repo = resolve(TMP, 'late');
+    git(TMP, 'clone', '-q', MAIN, repo);
+    git(repo, 'pack-refs', '--all');
+    const packed = resolve(repo, '.git', 'packed-refs');
+    const refs = readFileSync(packed);
+    writeFileSync(packed, 'not a ref list\n');
+    const project = 'p-watch-late';
+    expect(await watchHistory(project, repo, 'u2')).toBe(true);
+    const sent = await sentDuring(() => {
+      writeFileSync(packed, refs);
+      git(repo, 'branch', 'first');
+    });
+    expect(sent).toEqual([
+      {
+        userId: 'u2',
+        event: {
+          type: 'git:refs-updated',
+          threadId: '',
+          data: { projectId: project, changed: ['history'] },
+        },
+      },
+    ]);
   });
 });

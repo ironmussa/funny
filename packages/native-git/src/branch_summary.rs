@@ -154,24 +154,16 @@ pub async fn get_branch_summary(
     let (lines_added, lines_deleted) = match cached_line_counts(key) {
       Some(counts) => counts,
       None => {
-        let mb_tree = repo
-          .find_object(merge_base_id)
-          .ok()
-          .and_then(|o| o.try_into_commit().ok())
-          .and_then(|c| c.tree().ok());
-        let br_tree = repo
-          .find_object(branch_id.detach())
-          .ok()
-          .and_then(|o| o.try_into_commit().ok())
-          .and_then(|c| c.tree().ok());
-        match (mb_tree, br_tree) {
-          (Some(t1), Some(t2)) => {
-            let counts = diff_trees_total_lines(repo, &t1, &t2)?;
-            remember_line_counts(key, counts);
-            counts
-          }
-          _ => (0, 0),
-        }
+        let tree_of = |id: gix::ObjectId| {
+          repo
+            .find_commit(id)
+            .map_err(|e| napi::Error::from_reason(format!("Failed to read commit: {e}")))?
+            .tree()
+            .map_err(|e| napi::Error::from_reason(format!("Failed to read tree: {e}")))
+        };
+        let counts = diff_trees_total_lines(repo, &tree_of(key.0)?, &tree_of(key.1)?)?;
+        remember_line_counts(key, counts);
+        counts
       }
     };
 
@@ -188,13 +180,13 @@ pub async fn get_branch_summary(
     let (unpushed_commit_count, unpulled_commit_count) = match remote_ref_id {
       Some(remote_oid) => {
         // Match the History tab: commits on this branch not on any remote ref.
-        let remote_tips = collect_remote_tips(repo);
-        let ahead = count_commits_excluding(repo, [branch_oid], remote_tips);
-        let behind = count_commits_excluding(repo, [remote_oid], [branch_oid]);
+        let remote_tips = collect_remote_tips(repo).map_err(napi::Error::from_reason)?;
+        let ahead = count_commits_excluding(repo, [branch_oid], remote_tips).map_err(napi::Error::from_reason)?;
+        let behind = count_commits_excluding(repo, [remote_oid], [branch_oid]).map_err(napi::Error::from_reason)?;
         (ahead, behind)
       }
       None => {
-        let ahead = count_commits_excluding(repo, [branch_oid], [base_oid]);
+        let ahead = count_commits_excluding(repo, [branch_oid], [base_oid]).map_err(napi::Error::from_reason)?;
         (ahead, 0)
       }
     };

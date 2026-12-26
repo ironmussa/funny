@@ -135,6 +135,19 @@ export function listedProjectThreadIds(
 }
 
 /**
+ * IDs of every row held of a project, whichever list it came with: a board
+ * column's later pages are not in the project's own list.
+ */
+export function heldProjectThreadIds(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): string[] {
+  return Object.values(readThreadIndex(layer).threadsById)
+    .filter((thread) => thread.projectId === projectId)
+    .map((thread) => thread.id);
+}
+
+/**
  * Call `listener` with the current `{ projectId → ids }` lists now and after
  * every list change, following session swaps (the new layer starts empty).
  */

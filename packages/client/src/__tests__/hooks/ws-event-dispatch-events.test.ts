@@ -12,7 +12,9 @@ import {
 } from 'bun:test';
 
 // Window events must go through jsdom (see the helper).
+import type { GitStatusInfo } from '@funny/shared';
 import { mocked, waitFor } from '@funny/test-kit';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 const {
   mockNotifyDirty,
@@ -154,7 +156,9 @@ mock.module('@/stores/thread-store-internals', () => {
   };
 });
 
+import { fetchForProject } from '@/data/git-status/actions';
 import { readGitStatusMaps } from '@/data/git-status/read';
+import { resetGitStatusScopes, setGitStatusScope } from '@/data/git-status/store';
 import { seedGitStatus } from '@/data/git-status/testing';
 import { readThreadIndex } from '@/data/threads/read';
 import { buildThread, buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
@@ -513,6 +517,164 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a moved ref whose branches are named', () => {
+    /** The thread ids each status request asked for; null for the whole list. */
+    const asked: Array<string[] | null> = [];
+    let project = 0;
+    let statuses: { mockRestore: () => void };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      asked.length = 0;
+      // The interval is kept per project: each test has its own.
+      const projectId = `p-named-${++project}`;
+      statuses = spyOn(gitApi, 'getGitStatuses').mockImplementation((_projectId, _signal, ids) => {
+        asked.push(ids ?? null);
+        return okAsync({ statuses: [] });
+      });
+      const rows = [
+        buildThread({ id: 'on-a', projectId, branch: 'a', baseBranch: 'master' }),
+        buildThread({ id: 'on-b', projectId, branch: 'b', baseBranch: 'master' }),
+        buildThread({ id: 'stacked', projectId, branch: 'c', baseBranch: 'a' }),
+        buildThread({ id: 'box', projectId, branch: 'a', runtime: 'sandbox' }),
+        buildThread({
+          id: 'tree',
+          projectId,
+          mode: 'worktree',
+          branch: 'd',
+          baseBranch: 'master',
+          worktreePath: '/trees/funny-tree',
+        }),
+        buildThread({ id: 'off-screen', projectId, branch: 'a', baseBranch: 'master' }),
+      ];
+      useThreadStore.setState(
+        withThreadIndex({
+          threadsById: Object.fromEntries(rows.map((row) => [row.id, row])),
+          // `off-screen` came with a board column's later page, not with the project's list.
+          threadIdsByProject: { [projectId]: rows.slice(0, -1).map((row) => row.id) },
+        }),
+      );
+      setGitStatusScope('list', { [projectId]: ['box', 'on-a', 'on-b', 'stacked', 'tree'] });
+    });
+    afterEach(() => {
+      vi.advanceTimersByTime(60_000);
+      vi.useRealTimers();
+      statuses.mockRestore();
+      resetGitStatusScopes();
+    });
+
+    /** Send the event and let its request start. */
+    async function moved(movedBranches?: string[], movedWorktrees?: string[]) {
+      captureHandlers()['git:refs-updated']({
+        threadId: '',
+        data: {
+          projectId: `p-named-${project}`,
+          changed: ['history'],
+          movedBranches,
+          movedWorktrees,
+        },
+      });
+      await started();
+    }
+    async function started() {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    }
+    async function endInterval() {
+      vi.advanceTimersByTime(10_000);
+      await started();
+    }
+
+    test('asks only for the shown threads on them or based on them', async () => {
+      await moved(['a']);
+      expect(asked).toEqual([['on-a', 'stacked']]);
+    });
+
+    test('asks for nothing when no shown thread is concerned, and holds back nothing', async () => {
+      await moved(['elsewhere']);
+      await moved([]);
+      expect(asked).toEqual([]);
+      await moved(['b']);
+      expect(asked).toEqual([['on-b']]);
+    });
+
+    test('a view of the whole project asks for every thread held of it, listed or not', async () => {
+      setGitStatusScope('board', { [`p-named-${project}`]: 'all' });
+      // Another view shows a thread whose row is not here: it may be concerned.
+      setGitStatusScope('list', { [`p-named-${project}`]: ['unknown'] });
+      await moved(['a']);
+      expect(asked).toEqual([['off-screen', 'on-a', 'stacked', 'unknown']]);
+    });
+
+    test('a worktree that left the branch of its thread is asked for', async () => {
+      await moved(['elsewhere'], ['funny-tree']);
+      expect(asked).toEqual([['tree']]);
+    });
+
+    test('more threads than a request can name are asked for as the whole project', async () => {
+      const shown = Array.from({ length: 201 }, (_, i) => `unknown-${i}`);
+      setGitStatusScope('list', { [`p-named-${project}`]: shown });
+      await moved(['a']);
+      expect(asked).toEqual([null]);
+    });
+
+    test('leaves the other statuses, and a list request in flight, alone', async () => {
+      const projectId = `p-named-${project}`;
+      const status = (threadId: string, branch: string, linesAdded: number): GitStatusInfo => ({
+        threadId,
+        branchKey: `${projectId}:${branch}`,
+        state: 'clean',
+        dirtyFileCount: 0,
+        unpushedCommitCount: 0,
+        unpulledCommitCount: 0,
+        hasRemoteBranch: false,
+        isMergedIntoBase: false,
+        linesAdded,
+        linesDeleted: 0,
+      });
+      const shownLines = () =>
+        ['a', 'b'].map(
+          (branch) => readGitStatusMaps().statusByBranch[`${projectId}:${branch}`]?.linesAdded,
+        );
+      seedGitStatus({ statusByBranch: { [`${projectId}:b`]: status('on-b', 'b', 1) } });
+      let answerList!: (statuses: GitStatusInfo[]) => void;
+      const list = new Promise<GitStatusInfo[]>((resolve) => (answerList = resolve));
+      statuses.mockRestore();
+      statuses = spyOn(gitApi, 'getGitStatuses').mockImplementation((_projectId, _signal, ids) =>
+        ids?.includes('on-b')
+          ? ResultAsync.fromSafePromise(list.then((answered) => ({ statuses: answered })))
+          : okAsync({ statuses: [status('on-a', 'a', 7)] }),
+      );
+
+      const whole = fetchForProject(projectId, true);
+      await moved(['a']);
+      expect(shownLines()).toEqual([7, 1]);
+
+      // The older list request still lands, but not over the newer answer.
+      answerList([status('on-a', 'a', 3), status('on-b', 'b', 4)]);
+      await whole;
+      expect(shownLines()).toEqual([7, 4]);
+    });
+
+    test('the moves within the interval are asked for together', async () => {
+      await moved(['b']);
+      await moved(['c']);
+      await moved(['b']);
+      expect(asked).toEqual([['on-b']]);
+      await endInterval();
+      expect(asked).toEqual([['on-b'], ['on-b', 'stacked']]);
+      await endInterval();
+      expect(asked).toHaveLength(2);
+    });
+
+    test('one move without names within the interval asks for every shown thread', async () => {
+      await moved(['b']);
+      await moved();
+      await moved(['c']);
+      await endInterval();
+      expect(asked).toEqual([['on-b'], ['box', 'on-a', 'on-b', 'stacked', 'tree']]);
+    });
   });
 
   test("a thread's new pull request badge does not read the whole list", () => {

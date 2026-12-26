@@ -36,6 +36,7 @@ import {
   baseBranchRefs,
   getGraphRefsFingerprint,
   getRefFingerprint,
+  movedBranches,
   watchRepository,
   type RepositoryChange,
   type RepositoryWatch,
@@ -86,7 +87,7 @@ interface ProjectWatcher {
   threads: Map<string, ThreadMeta>;
   /** Users who read the project's commit graph, told when any ref moves. */
   historyReaders: Set<string>;
-  /** Last fingerprint of every ref; unset until the first graph read. */
+  /** Where every ref was; unset until the first graph read. */
   graphRefs?: string;
   /** Native monitors keyed by checkout path (the project and each worktree). */
   monitors: Map<string, RepositoryWatch>;
@@ -414,7 +415,8 @@ function historyAudience(pw: ProjectWatcher): Set<string> {
 }
 
 /**
- * Tell them when any ref of the repository moved. Their thread list reads the
+ * Tell them when any ref of the repository moved, naming the branches when only
+ * the threads on them (or based on them) can be affected. Their thread list reads the
  * project's status again, so the cached one goes first.
  */
 async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Promise<void> {
@@ -423,13 +425,18 @@ async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Prom
   const refs = await getGraphRefsFingerprint(pw.projectPath);
   // A failed read says nothing about the refs: the next change compares again.
   if (refs.isErr() || refs.value === pw.graphRefs) return;
+  const moved = movedBranches(pw.graphRefs, refs.value);
   pw.graphRefs = refs.value;
   gitStatusCache.delete(projectId);
   for (const userId of audience) {
     wsBroker.emitToUser(userId, {
       type: 'git:refs-updated',
       threadId: '',
-      data: { projectId, changed: ['history'] },
+      data: {
+        projectId,
+        changed: ['history'],
+        ...(moved && { movedBranches: moved.branches, movedWorktrees: moved.worktrees }),
+      },
     });
   }
 }

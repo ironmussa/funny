@@ -171,8 +171,8 @@ function estimateVirtualRowHeight(
   fonts: FontConfig,
 ) {
   if (!row) return 60;
-  if (row.type === 'session-summary') return 72;
-  if (row.type === 'turn-end') return 28;
+  if (row.type === 'session-summary') return 64;
+  if (row.type === 'turn-end') return 32;
   return estimateItemHeight(row.item, containerWidth, fonts);
 }
 

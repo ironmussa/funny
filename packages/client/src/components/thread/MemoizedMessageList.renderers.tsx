@@ -400,15 +400,17 @@ function TurnEndBar({
   );
   // A turn that ended stopped already shows its inline stop row.
   if (outcome?.status === 'stopped') return null;
+  const status = outcome?.status ?? 'completed';
 
   return (
     // flow-root keeps the negative margin inside the row: the bar is pulled up
-    // into the uniform virtual-row gap so it hugs the answer it closes, and the
-    // measured row height shrinks by the same amount.
+    // into the uniform virtual-row gap so it hugs the answer it closes (4px, as
+    // the line under a user's message), and the measured row height shrinks by
+    // the same amount. A failed run is a card: it keeps the gap between cards.
     <div className="flow-root pb-2" data-testid={`turn-end-${row.userItem.msg.id}`}>
-      <div className="-mt-1">
+      <div className={cn(status === 'completed' && '-mt-1')}>
         <AgentResultCard
-          status={outcome?.status ?? 'completed'}
+          status={status}
           cost={0}
           duration={0}
           startedAt={row.startedAt}
@@ -450,7 +452,7 @@ export function VirtualRowContent({
 }: VirtualRowContentProps) {
   if (row.type === 'session-summary') {
     return (
-      <div className="mt-5 pb-2">
+      <div className="mt-5">
         <ChangedFilesSummary
           threadId={threadId}
           files={row.files}

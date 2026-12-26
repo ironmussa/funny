@@ -219,6 +219,17 @@ describe('FrozenMessageList', () => {
     });
   });
 
+  // The changed files card added 8px of its own under it, so the line under it
+  // sat farther from its card than the line under a user's message.
+  test('the end-of-turn line sits as close to its card as the line under a user message', () => {
+    const { container } = render(<Harness handleRef={createRef()} />);
+    const line = container.querySelector('[data-testid="agent-result-card"]')!;
+    expect(line.parentElement).toHaveClass('-mt-1');
+    expect(line).not.toHaveClass('py-1');
+    // The height of the user line's icon buttons (`icon-xs`).
+    expect(line.firstElementChild).toHaveClass('min-h-7');
+  });
+
   test('enables browser offscreen skipping from the initial in-flow render', () => {
     const handleRef = createRef<MemoizedMessageListHandle>();
     const { getByTestId, container } = render(<Harness handleRef={handleRef} />);

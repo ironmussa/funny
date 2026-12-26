@@ -12,6 +12,7 @@ import { Clock } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import type { PromptSelection } from '@/hooks/prompt-input-types';
+import { cn } from '@/lib/utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useTurnOpen } from '@/stores/open-turn-store';
@@ -136,6 +137,7 @@ type EndedStatusProps = Pick<
   MessageStreamStatusTailProps,
   | 'status'
   | 'isRunning'
+  | 'compact'
   | 'resultInfo'
   | 'completedAt'
   | 'turnStartedAt'
@@ -147,6 +149,7 @@ type EndedStatusProps = Pick<
 function EndedStatus({
   status,
   isRunning,
+  compact,
   resultInfo,
   completedAt,
   turnStartedAt,
@@ -163,17 +166,21 @@ function EndedStatus({
         status !== 'stopped' &&
         status !== 'interrupted' && (
           <StatusBlock sectionId={turnId}>
-            <AgentResultCard
-              status={resultInfo.status}
-              revealForSection={turnId}
-              startedAt={turnStartedAt}
-              completedAt={completedAt}
-              copyThreadId={copyThreadId}
-              cost={resultInfo.cost}
-              duration={resultInfo.duration}
-              error={resultInfo.error}
-              onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
-            />
+            {/* A completed line sits 4px under what it closes, as in the list
+                (`TurnEndBar`), whatever gap the stack puts between its blocks. */}
+            <div className={cn(resultInfo.status === 'completed' && (compact ? '-mt-1' : '-mt-3'))}>
+              <AgentResultCard
+                status={resultInfo.status}
+                revealForSection={turnId}
+                startedAt={turnStartedAt}
+                completedAt={completedAt}
+                copyThreadId={copyThreadId}
+                cost={resultInfo.cost}
+                duration={resultInfo.duration}
+                error={resultInfo.error}
+                onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
+              />
+            </div>
           </StatusBlock>
         )}
 

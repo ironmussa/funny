@@ -46,6 +46,7 @@ import {
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
 import { followsFactoryBase, NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
 import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from '../settings/index.js';
+import { noteUnlinkedBlockers } from './factory-unlinked-blockers.js';
 import { readIssuesNow, type TickReads } from './factory-watcher-reads.js';
 import {
   reportBlocked,
@@ -64,6 +65,15 @@ interface FactsRead extends AdmissionFacts {
   blockers: Map<number, Awaited<ReturnType<typeof readBlockers>>>;
   mergeIn: Map<string, boolean>;
 }
+
+const noFacts = (): FactsRead => ({
+  proofReady: new Map(),
+  issues: new Map(),
+  bases: new Map(),
+  ownBranch: undefined,
+  blockers: new Map(),
+  mergeIn: new Map(),
+});
 
 /** What one admission pass reads through: the repository, the queue's runs, and the facts. */
 interface AdmissionReads {
@@ -87,7 +97,8 @@ interface AdmissionReads {
  * to the factory and (automatic mode) its labelled issues, which each pass
  * records there first (`syncLabelledQueue`), so the queue shows every issue
  * that waits for a slot. A blocked issue is skipped, not waited on, so it does
- * not hold up the ones behind it.
+ * not hold up the ones behind it. The runs then say which blockers their
+ * issue names only in its text, also while no slot is free.
  */
 export async function admitWork(
   w: FactoryWatcherContext,
@@ -100,6 +111,28 @@ export async function admitWork(
   if (w.stopped) return;
   const { repo } = tick.reader;
   await syncLabelledQueue(w, factory, repo);
+  const facts = noFacts();
+  await fillSlots(w, factory, tick, mode, incidents, accountLimit, facts);
+  // After every verdict of the tick was acted on: the notice decides nothing.
+  await noteUnlinkedBlockers(w, factory.id, {
+    reader: tick.reader,
+    issues: facts.issues,
+    blockers: facts.blockers,
+    readBlockers: (issue) => readBlockers(w, tick.reader, issue),
+  });
+}
+
+/** Admit from the queue into the free slots, reading into `facts` what the decision asks for. */
+async function fillSlots(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  tick: TickReads,
+  mode: LaunchMode,
+  incidents: ReadonlyMap<string, string>,
+  accountLimit: { resetsAt: string | null } | null,
+  facts: FactsRead,
+): Promise<void> {
+  const { repo } = tick.reader;
   // While the account's limit holds, the runs it cut keep their slots: every
   // queued run is still decided, so each says why it waits. None starts.
   const slots = accountLimit ? 1 : await freeSlots(w, factory);
@@ -122,14 +155,7 @@ export async function admitWork(
     tick,
     queue: queue.value,
     pass,
-    facts: {
-      proofReady: new Map(),
-      issues: new Map(),
-      bases: new Map(),
-      ownBranch: undefined,
-      blockers: new Map(),
-      mergeIn: new Map(),
-    },
+    facts,
     contained: new Map(),
     existing: new Map(),
   };
@@ -246,7 +272,7 @@ async function readFact(
       facts.bases.set(need.run.id, await baseFor(w, reads, need.issue, need.run));
       return;
     case 'blockers':
-      facts.blockers.set(need.issue, await readBlockers(w, reads, need.issue));
+      facts.blockers.set(need.issue, await readBlockers(w, reads.reader, need.issue));
       return;
     case 'merge-in':
       facts.mergeIn.set(
@@ -386,10 +412,10 @@ function branchExists(
 }
 
 /** An issue's blockers (null: unreadable; none on a tracker without dependencies). */
-async function readBlockers(w: FactoryWatcherContext, reads: AdmissionReads, issue: number) {
+async function readBlockers(w: FactoryWatcherContext, reader: FactoryRepoReader, issue: number) {
   const dependencies = w.deps.github.dependencies;
   if (!dependencies) return [];
-  const result = await dependencies.blockers(reads.reader, issue);
+  const result = await dependencies.blockers(reader, issue);
   return result.isOk() ? result.value : null;
 }
 

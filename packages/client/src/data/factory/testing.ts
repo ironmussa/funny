@@ -71,6 +71,7 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     flowName: 'issue-to-merge',
     queueOrder: null,
     waitReason: null,
+    unlinkedBlockers: null,
     flowSteps: [],
     failureReason: null,
     admittedAt: null,

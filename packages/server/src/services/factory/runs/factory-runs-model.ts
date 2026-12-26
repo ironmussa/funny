@@ -58,6 +58,10 @@ import {
   factoryMergeWaitSchema,
   type FactoryMergeWait,
 } from '@funny/shared/contracts/factory-run-waits';
+import {
+  factoryUnlinkedBlockersSchema,
+  type FactoryUnlinkedBlockers,
+} from '@funny/shared/contracts/factory-unlinked-blockers';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, gte, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
@@ -425,6 +429,8 @@ export interface FactoryRunView {
   flowName: string | null;
   queueOrder: number | null;
   waitReason: FactoryWaitReason | null;
+  /** The issues its issue names as blockers only in its text, or null before that was looked at. */
+  unlinkedBlockers: FactoryUnlinkedBlockers | null;
   /** The flow's step names in order, once its flow started; empty before. */
   flowSteps: string[];
   /** Why the run failed, or null. */
@@ -540,6 +546,7 @@ const queueAndFlowOf = (row: Row) => ({
   flowName: row.flowName ?? null,
   queueOrder: row.queueOrder ?? null,
   waitReason: parseWaitReason(row.waitReason ?? null),
+  unlinkedBlockers: parseUnlinkedBlockers(row.unlinkedBlockers),
   flowSource: flowSourceOf(row.flowSource ?? null),
   flowCommit: row.flowCommit ?? null,
   flowBuildVersion: row.flowBuildVersion ?? null,
@@ -551,6 +558,17 @@ const queueAndFlowOf = (row: Row) => ({
   changeKind: parseChangeKind(row.changeKind ?? null),
   hold: parseHold(row.hold ?? null),
 });
+
+/** The stored notice, or null (none, or no longer readable: it is looked at again). */
+function parseUnlinkedBlockers(raw: string | null): FactoryUnlinkedBlockers | null {
+  if (!raw) return null;
+  const parsed = parseStoredJson(
+    factoryUnlinkedBlockersSchema,
+    raw,
+    'factory_runs.unlinked_blockers',
+  );
+  return parsed.ok ? parsed.value : null;
+}
 
 /** The stored hold, or null (none, or no longer readable). */
 function parseHold(raw: string | null): FactoryRunHold | null {
@@ -877,6 +895,7 @@ export function newRunRow(
     flowName: null,
     queueOrder: null,
     waitReason: null,
+    unlinkedBlockers: null,
     admittedAt: null,
     flowSteps: null,
     failureReason: null,

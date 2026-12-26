@@ -210,6 +210,27 @@ function RunOutcome({ run, dependencies, onSelect }: { run: FactoryQueueRun } & 
   );
 }
 
+/** The open issues the issue's text names as blockers and nobody linked (issue #798). */
+function RunUnlinkedBlockers({ run }: { run: FactoryQueueRun }) {
+  const { t } = useTranslation();
+  const unlinked = run.unlinkedBlockers?.unlinked ?? [];
+  if (unlinked.length === 0) return null;
+  return (
+    <DetailSection
+      id="unlinked-blockers"
+      title={t('factoryRunDetail.unlinkedBlockers.title', 'Blockers not linked')}
+    >
+      <p className="break-words">
+        {t(
+          'factoryRunDetail.unlinkedBlockers.text',
+          'These issues are named in the text of the issue, under "Blocked by", but are not linked to it as blockers: {{issues}}. The factory does not wait for them.',
+          { issues: unlinked.map((number) => `#${number}`).join(', ') },
+        )}
+      </p>
+    </DetailSection>
+  );
+}
+
 type RunDetailTab = 'flow' | 'triage' | 'spec' | 'proof' | 'reviews' | 'risk' | 'threads';
 
 function hasFlowContent(run: FactoryQueueRun): boolean {
@@ -383,6 +404,7 @@ function FactoryRunDetailBody({
         />
       </div>
       <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
+      <RunUnlinkedBlockers run={run} />
       <RunMergeCheck run={run} />
       <RunBranches run={run} />
       <RunGates run={run} />

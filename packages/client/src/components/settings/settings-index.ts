@@ -494,8 +494,19 @@ const ENTRIES = [
     titleDefault: 'Sandbox type',
     description: 'settings.projectSandboxVariantDesc',
     descriptionDefault:
-      'Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
-    keywords: ['android', 'apk', 'adb', 'emulator', 'emulador'],
+      'Desktop adds a virtual screen where the agent can open programs and use them. Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
+    keywords: [
+      'desktop',
+      'electron',
+      'screen',
+      'gui',
+      'escritorio',
+      'android',
+      'apk',
+      'adb',
+      'emulator',
+      'emulador',
+    ],
   },
   {
     id: 'project-general.sandbox-size',

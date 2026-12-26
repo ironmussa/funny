@@ -65,6 +65,7 @@ function SandboxVariantRow({ projectId, settings, capabilities }: VariantRowProp
   const { t } = useTranslation();
   const labels: Record<SandboxVariant, string> = {
     base: t('settings.projectSandboxVariantBase', 'Standard'),
+    desktop: t('settings.projectSandboxVariantDesktop', 'Desktop'),
     android: t('settings.projectSandboxVariantAndroid', 'Android'),
   };
 
@@ -88,7 +89,7 @@ function SandboxVariantRow({ projectId, settings, capabilities }: VariantRowProp
       title={t('settings.projectSandboxVariant', 'Sandbox type')}
       description={t(
         'settings.projectSandboxVariantDesc',
-        'Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
+        'Desktop adds a virtual screen where the agent can open programs and use them. Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
       )}
     >
       <Select value={settings.variant} onValueChange={onVariantChange}>

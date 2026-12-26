@@ -27,6 +27,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 
+import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -80,7 +81,7 @@ const railwayCapabilities: SandboxCapabilities = {
     { id: 'large', vcpu: 8, memoryGb: 16 },
     { id: 'xlarge', vcpu: 16, memoryGb: 24 },
   ],
-  variants: [{ id: 'base' }],
+  variants: [{ id: 'base' }, { id: 'desktop' }],
   // Railway documents no limit; the runner's bootstrap env is far below this.
   env: { maxVars: 64, maxBytes: 32 * 1024 },
   // `stop` ends the runner with SIGTERM first, so it can finish its work.
@@ -98,9 +99,13 @@ const railwayConfigSchema = z
 
 type RailwayConfig = z.infer<typeof railwayConfigSchema>;
 
-/** Checkpoint name of the funny runner template for a server version. */
-export function railwayTemplateName(serverVersion: string): string {
-  return `${TEMPLATE_PREFIX}${serverVersion.replace(/[^A-Za-z0-9.-]/g, '-')}`.slice(0, 63);
+/** Checkpoint name of the funny runner template for a server version and variant. */
+export function railwayTemplateName(
+  serverVersion: string,
+  variant: SandboxVariant = 'base',
+): string {
+  const kind = variant === 'base' ? '' : `${variant}-`;
+  return `${TEMPLATE_PREFIX}${kind}${serverVersion.replace(/[^A-Za-z0-9.-]/g, '-')}`.slice(0, 63);
 }
 
 /** A sandbox name unique to `req`: readable owner, plus a hash of the whole key. */
@@ -263,7 +268,9 @@ export function createRailwayProvider(
     })
       // The capture is of a live disk: flush what the install just wrote.
       .andThen(() => provider.exec(handle, 'sync', { timeoutMs: LIFECYCLE_TIMEOUT_MS }))
-      .andThen(() => saveCheckpoint(handle, railwayTemplateName(req.serverVersion), req.signal));
+      .andThen(() =>
+        saveCheckpoint(handle, railwayTemplateName(req.serverVersion, req.variant), req.signal),
+      );
 
   const provider: SandboxProvider = {
     id: RAILWAY_PROVIDER_ID,
@@ -274,8 +281,8 @@ export function createRailwayProvider(
         accountLabel: `railway (project ${projectId.slice(0, 8)}, environment ${environmentId.slice(0, 8)})`,
       })),
 
-    resolveTemplate: (serverVersion) => {
-      const name = railwayTemplateName(serverVersion);
+    resolveTemplate: (serverVersion, variant) => {
+      const name = railwayTemplateName(serverVersion, variant);
       return listCheckpoints().andThen((checkpoints) =>
         checkpoints.some((c) => c.key === name)
           ? okAsync<TemplateRef, SandboxError>(templateRef(name))
@@ -357,15 +364,14 @@ export function createRailwayProvider(
 
     keepAwake,
 
-    listStaleTemplates: (serverVersion) =>
-      listCheckpoints().map((checkpoints) =>
+    listStaleTemplates: (serverVersion) => {
+      const current = new Set(SANDBOX_VARIANTS.map((v) => railwayTemplateName(serverVersion, v)));
+      return listCheckpoints().map((checkpoints) =>
         checkpoints
-          .filter(
-            (c) =>
-              c.key.startsWith(TEMPLATE_PREFIX) && c.key !== railwayTemplateName(serverVersion),
-          )
+          .filter((c) => c.key.startsWith(TEMPLATE_PREFIX) && !current.has(c.key))
           .map((c) => templateRef(c.key)),
-      ),
+      );
+    },
 
     deleteTemplate: (template) =>
       listCheckpoints().andThen((checkpoints) => {

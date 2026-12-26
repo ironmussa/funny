@@ -308,6 +308,17 @@ describe('instabox adapter specifics', () => {
     expect(stale).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
   });
 
+  test('a desktop machine is the default image, with a template of its own name', async () => {
+    const provider = providerWith('ibk_test_key');
+    const build = { serverVersion: 'v2', installScript: '', scriptEnv: {} };
+    const desktop = expectOk(await provider.buildTemplate!({ ...build, variant: 'desktop' }));
+    expect(provider.api.snapshots.get(desktop.ref)?.name).toBe('funny-runner-desktop-v2');
+    const machine = provider.api.requests.find(
+      (r) => r.method === 'POST' && r.path === '/v1/machines',
+    );
+    expect(machine?.body?.templateId).toBeUndefined();
+  });
+
   test('android runs on the default size or larger only', () => {
     const caps = providerWith('ibk_test_key').capabilities();
     expect(resolveSandboxSize(caps, undefined, 'android')?.id).toBe('default');

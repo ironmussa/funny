@@ -90,7 +90,7 @@ interface Setup {
 function setup(
   opts: {
     templates?: string[];
-    /** What the provider declares; absent: only `base`. */
+    /** What the provider declares; absent: the fake's own (`base` and `desktop`). */
     variants?: SandboxVariantSupport[];
     runnerConnects?: boolean;
     checkoutFails?: boolean;
@@ -358,6 +358,15 @@ describe('thread sandbox provisioning', () => {
     });
     expect(small.isErr() && small.error.kind).toBe('invalid-size');
     expect(provider.sandboxes.size).toBe(1);
+  });
+
+  test('a desktop sandbox without a template installs its display, then the runner', async () => {
+    const { provider, service } = setup();
+    expectOk(await service.provision({ ...input, variant: 'desktop' }));
+    const at = (text: string) => provider.commands.findIndex((c) => c.command.includes(text));
+    expect(at('Xvfb "$DISPLAY"')).toBeGreaterThanOrEqual(0);
+    expect(at('Xvfb "$DISPLAY"')).toBeLessThan(at('FUNNY_REPO_URL='));
+    expect(at('FUNNY_SANDBOX_VARIANT=desktop')).toBeGreaterThan(at('FUNNY_REPO_URL='));
   });
 
   test('a variant the provider lacks is refused before anything is created', async () => {

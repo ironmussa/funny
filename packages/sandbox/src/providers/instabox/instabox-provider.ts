@@ -5,7 +5,8 @@
  * `X-API-Key: ibk_…`). Each sandbox is a Firecracker microVM ("machine") with
  * systemd, sudo, git and Bun on the default `agent-browser` template, so the
  * provider-neutral runner install script runs as is; the `android` variant is
- * InstaBox's `android` template, with the same tools. Lifecycle calls are
+ * InstaBox's `android` template, with the same tools, and `desktop` is the
+ * default one plus funny's own display. Lifecycle calls are
  * asynchronous operations: the adapter fires them and the lifecycle polls
  * `status`, like every other provider. Uses `fetch` directly (injectable for
  * tests) to keep the server free of a provider-specific dependency.
@@ -80,7 +81,7 @@ const instaboxCapabilities: SandboxCapabilities = {
     { id: 'xlarge', vcpu: 16, memoryGb: 32 },
   ],
   // Android takes 1 to 2 GB itself: InstaBox asks for the default size or larger.
-  variants: [{ id: 'base' }, { id: 'android', minMemoryGb: 8 }],
+  variants: [{ id: 'base' }, { id: 'desktop' }, { id: 'android', minMemoryGb: 8 }],
   env: { maxVars: 128, maxBytes: 32 * 1024 },
   // `stop` is a clean systemd shutdown, so units get their stop hooks.
   preStopHook: 'native',

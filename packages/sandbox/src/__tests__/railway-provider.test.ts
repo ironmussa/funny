@@ -213,6 +213,24 @@ describe('railway templates', () => {
     expect(expectOk(await provider.resolveTemplate('abc123')).ref).toBe('funny-runner-abc123');
   });
 
+  test('the desktop template has its own name and is not stale beside the base one', async () => {
+    const provider = providerWith();
+    const variantScript = 'echo display';
+    expectOk(await provider.buildTemplate!(build));
+    const desktop = expectOk(
+      await provider.buildTemplate!({ ...build, variant: 'desktop', variantScript }),
+    );
+    expect(desktop.ref).toBe('funny-runner-desktop-abc123');
+    // The display first, as a command of its own.
+    const machine = [...provider.api.sandboxes.values()].at(-1)!;
+    const commands = machine.sessions.map((session) => session.body.command);
+    expect(commands[0]).toContain('echo display');
+    expect(commands[1]).toContain('echo install');
+    expect(expectOk(await provider.resolveTemplate('abc123', 'desktop')).ref).toBe(desktop.ref);
+    const stale = expectOk(await provider.listStaleTemplates!('abc123')).map((t) => t.ref);
+    expect(stale).toEqual(['funny-runner-0.0.0-test']);
+  });
+
   test('a checkpoint whose request was cut is awaited, not failed', async () => {
     const provider = providerWith();
     provider.api.respondOnce('sandboxCheckpointCreate', 524, {}, { afterwards: true });

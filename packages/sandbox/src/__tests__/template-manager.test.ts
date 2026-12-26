@@ -267,6 +267,17 @@ describe('runner template manager', () => {
     expect((await provider.resolveTemplate('old-version', 'android')).isErr()).toBe(true);
   });
 
+  test('only a desktop template installs a display, before the runner', async () => {
+    const provider = freshProvider();
+    const manager = createRunnerTemplateManager(build);
+    expectOk(await manager.ensure('conn-1', provider, 'base'));
+    expectOk(await manager.ensure('conn-1', provider, 'desktop'));
+    const [base, desktop] = provider.templateBuilds;
+    expect(base.variantScript).toBeUndefined();
+    expect(desktop.variantScript).toContain('Xvfb');
+    expect(desktop.installScript).toBe(base.installScript);
+  });
+
   test('refuses a variant the provider does not declare, building nothing', async () => {
     const provider = freshProvider();
     const result = await createRunnerTemplateManager(build).ensure('conn-1', provider, 'android');

@@ -186,6 +186,10 @@ export function installRunner(
   req: TemplateBuildRequest,
   opts: { poll: Poller; readyTimeoutMs?: number; execTimeoutMs: number },
 ): ResultAsync<void, SandboxError> {
+  const run = (command: string) =>
+    provider
+      .exec(handle, command, { timeoutMs: opts.execTimeoutMs })
+      .andThen(requireInstallSuccess);
   return opts
     .poll(
       'template sandbox start',
@@ -194,11 +198,9 @@ export function installRunner(
       req.signal,
     )
     .andThen(() =>
-      provider.exec(handle, scriptCommand(req.installScript, req.scriptEnv), {
-        timeoutMs: opts.execTimeoutMs,
-      }),
+      req.variantScript ? run(scriptCommand(req.variantScript, {})) : okAsync(undefined),
     )
-    .andThen(requireInstallSuccess);
+    .andThen(() => run(scriptCommand(req.installScript, req.scriptEnv)));
 }
 
 /**

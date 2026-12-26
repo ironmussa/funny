@@ -76,7 +76,7 @@ function fakeCapabilities(opts: FakeProviderOptions = {}): SandboxCapabilities {
       { id: 'small', vcpu: 2, memoryGb: 4 },
       { id: 'default', vcpu: 4, memoryGb: 8, default: true },
     ],
-    variants: opts.variants ?? [{ id: 'base' }],
+    variants: opts.variants ?? [{ id: 'base' }, { id: 'desktop' }],
     env: { maxVars: 100, maxBytes: 64 * 1024 },
     preStopHook: 'none',
   };

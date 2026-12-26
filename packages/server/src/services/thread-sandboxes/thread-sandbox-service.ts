@@ -36,6 +36,8 @@ import {
   pollUntil,
   type RunnerBuild,
   runnerInstallCommand,
+  scriptCommand,
+  variantInstallScript,
   runnerEnvFile,
   runnerStartCommand,
   variantSupport,
@@ -406,6 +408,11 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           if (!template) {
             step('Installing the runner');
             yield* ops.transition(input.threadId, 'INSTALL');
+            const variantScript = variantInstallScript(sandboxVariantOf(row.variant));
+            if (variantScript) {
+              const install = scriptCommand(variantScript, {});
+              yield* exec(provider, handle, install, `${row.variant} setup`);
+            }
             yield* exec(provider, handle, runnerInstallCommand(deps.build), 'runner install');
           }
           const start = yield* providerCall(() =>

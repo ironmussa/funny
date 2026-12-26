@@ -21,6 +21,7 @@ import { badRequest } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
 import { err } from 'neverthrow';
 
+import { log } from '../../lib/logger.js';
 import { startSpan } from '../../lib/telemetry.js';
 import { requestSpan } from '../../middleware/tracing.js';
 import { resolveIdentity } from '../../services/git-service.js';
@@ -319,6 +320,12 @@ async function committedBranchStatuses(
       span.end(result.isOk() ? 'ok' : 'error', result.isErr() ? result.error.message : undefined);
       return result;
     },
+    (error) =>
+      log.warn('Refs not read; the committed summaries are computed again', {
+        namespace: 'git-status-route',
+        projectId,
+        error: error.message,
+      }),
   );
   return groups.flatMap(({ threads }, i) => sharedSummaryStatuses(summaries[i], threads));
 }

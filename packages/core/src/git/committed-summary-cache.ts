@@ -5,12 +5,14 @@
  * not. The refs are read at most twice per request, never once per branch.
  */
 
+import { createHash } from 'crypto';
 import { stat } from 'fs/promises';
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ok, ResultAsync, type Result } from 'neverthrow';
 
 import { gitRead } from './process.js';
+import { GRAPH_REFS } from './ref-fingerprint.js';
 import type { GitStatusSummary } from './status.js';
 
 export interface BranchPair {
@@ -52,30 +54,20 @@ interface RefTips {
   tips: Map<string, string>;
   /** Local branch (full name) → the full name of its configured upstream. */
   upstreams: Map<string, string>;
-  /** The commits on any remote, which the unpushed count leaves out. */
+  /** Digest of the commits on any remote, which the unpushed count leaves out. */
   remoteTips: string;
   /** Changes when a shallow clone gets more history without a ref moving. */
   shallow: string;
 }
 
-/** `refs/stash` too: git resolves the name `stash` to it before a branch. */
-const READ_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
-
-async function shallowVersion(repoCwd: string): Promise<string> {
-  const { stdout } = await gitRead(
-    ['rev-parse', '--path-format=absolute', '--git-path', 'shallow'],
-    { cwd: repoCwd },
-  );
-  const file = await stat(stdout.trim()).catch(() => null);
-  return file ? `${file.mtimeMs}:${file.size}` : '';
-}
-
 function readRefTips(repoCwd: string): ResultAsync<RefTips, DomainError> {
   const read = Promise.all([
-    gitRead(['for-each-ref', '--format=%(refname) %(objectname) %(upstream)', ...READ_REFS], {
+    gitRead(['for-each-ref', '--format=%(refname) %(objectname) %(upstream)', ...GRAPH_REFS], {
       cwd: repoCwd,
     }),
-    shallowVersion(repoCwd),
+    gitRead(['rev-parse', '--path-format=absolute', '--git-path', 'shallow'], {
+      cwd: repoCwd,
+    }).then(({ stdout }) => stat(stdout.trim()).catch(() => null)),
   ]);
   return ResultAsync.fromPromise(read, (error) => internal(String(error))).map(
     ([refs, shallow]) => {
@@ -89,7 +81,15 @@ function readRefTips(repoCwd: string): ResultAsync<RefTips, DomainError> {
         if (upstream) upstreams.set(name, upstream);
         if (name.startsWith('refs/remotes/')) remote.add(tip);
       }
-      return { tips, upstreams, remoteTips: [...remote].sort().join(','), shallow };
+      return {
+        tips,
+        upstreams,
+        // Part of every pushed pair's key: the list itself would be kept once per pair.
+        remoteTips: createHash('sha1')
+          .update([...remote].sort().join())
+          .digest('hex'),
+        shallow: shallow ? `${shallow.mtimeMs}:${shallow.size}` : '',
+      };
     },
   );
 }
@@ -133,7 +133,8 @@ function summaryKey(refs: RefTips, { baseBranch, branch }: BranchPair): string |
  * The committed summaries of `pairs`, in their order: the kept one while the
  * commits it depends on have not moved, else what `compute` answers. `compute`
  * calls `onPartial` when a part of its answer could not be read; neither that
- * answer nor a failure is kept.
+ * answer nor a failure is kept. When the refs cannot be read nothing is reused
+ * or kept, and `onRefsUnread` gets the reason.
  */
 export async function reuseCommittedSummaries<Pair extends BranchPair>(
   repoCwd: string,
@@ -142,10 +143,12 @@ export async function reuseCommittedSummaries<Pair extends BranchPair>(
     pair: Pair,
     onPartial: () => void,
   ) => PromiseLike<Result<GitStatusSummary, DomainError>>,
+  onRefsUnread?: (error: DomainError) => void,
 ): Promise<Array<Result<GitStatusSummary, DomainError>>> {
   if (pairs.length === 0) return [];
   const kept = keptSummariesOf(repoCwd);
   const before = await readRefTips(repoCwd);
+  if (before.isErr()) onRefsUnread?.(before.error);
   const computed: Array<KeptSummary & { pair: BranchPair }> = [];
 
   const summaries = await Promise.all(
@@ -168,7 +171,10 @@ export async function reuseCommittedSummaries<Pair extends BranchPair>(
   // A ref that moved meanwhile may already be in the summary: under the old
   // commits' key it would come back if the ref ever did (an undone commit).
   const after = await readRefTips(repoCwd);
-  if (after.isErr()) return summaries;
+  if (after.isErr()) {
+    onRefsUnread?.(after.error);
+    return summaries;
+  }
   for (const { pair, key, summary } of computed) {
     if (summaryKey(after.value, pair) !== key) continue;
     setBounded(kept, pairName(pair), { key, summary }, MAX_PAIRS_PER_REPOSITORY);

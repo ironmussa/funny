@@ -539,15 +539,24 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
         buildThread({ id: 'on-b', projectId, branch: 'b', baseBranch: 'master' }),
         buildThread({ id: 'stacked', projectId, branch: 'c', baseBranch: 'a' }),
         buildThread({ id: 'box', projectId, branch: 'a', runtime: 'sandbox' }),
+        buildThread({
+          id: 'tree',
+          projectId,
+          mode: 'worktree',
+          branch: 'd',
+          baseBranch: 'master',
+          worktreePath: '/trees/funny-tree',
+        }),
         buildThread({ id: 'off-screen', projectId, branch: 'a', baseBranch: 'master' }),
       ];
       useThreadStore.setState(
         withThreadIndex({
           threadsById: Object.fromEntries(rows.map((row) => [row.id, row])),
-          threadIdsByProject: { [projectId]: rows.map((row) => row.id) },
+          // `off-screen` came with a board column's later page, not with the project's list.
+          threadIdsByProject: { [projectId]: rows.slice(0, -1).map((row) => row.id) },
         }),
       );
-      setGitStatusScope('list', { [projectId]: ['box', 'on-a', 'on-b', 'stacked'] });
+      setGitStatusScope('list', { [projectId]: ['box', 'on-a', 'on-b', 'stacked', 'tree'] });
     });
     afterEach(() => {
       vi.advanceTimersByTime(60_000);
@@ -557,10 +566,15 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     });
 
     /** Send the event and let its request start. */
-    async function moved(movedBranches?: string[]) {
+    async function moved(movedBranches?: string[], movedWorktrees?: string[]) {
       captureHandlers()['git:refs-updated']({
         threadId: '',
-        data: { projectId: `p-named-${project}`, changed: ['history'], movedBranches },
+        data: {
+          projectId: `p-named-${project}`,
+          changed: ['history'],
+          movedBranches,
+          movedWorktrees,
+        },
       });
       await started();
     }
@@ -585,10 +599,24 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(asked).toEqual([['on-b']]);
     });
 
-    test('a view of the whole project asks for its listed threads', async () => {
-      setGitStatusScope('list', { [`p-named-${project}`]: 'all' });
+    test('a view of the whole project asks for every thread held of it, listed or not', async () => {
+      setGitStatusScope('board', { [`p-named-${project}`]: 'all' });
+      // Another view shows a thread whose row is not here: it may be concerned.
+      setGitStatusScope('list', { [`p-named-${project}`]: ['unknown'] });
       await moved(['a']);
-      expect(asked).toEqual([['on-a', 'stacked', 'off-screen']]);
+      expect(asked).toEqual([['off-screen', 'on-a', 'stacked', 'unknown']]);
+    });
+
+    test('a worktree that left the branch of its thread is asked for', async () => {
+      await moved(['elsewhere'], ['funny-tree']);
+      expect(asked).toEqual([['tree']]);
+    });
+
+    test('more threads than a request can name are asked for as the whole project', async () => {
+      const shown = Array.from({ length: 201 }, (_, i) => `unknown-${i}`);
+      setGitStatusScope('list', { [`p-named-${project}`]: shown });
+      await moved(['a']);
+      expect(asked).toEqual([null]);
     });
 
     test('leaves the other statuses, and a list request in flight, alone', async () => {
@@ -645,7 +673,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       await moved();
       await moved(['c']);
       await endInterval();
-      expect(asked).toEqual([['on-b'], ['box', 'on-a', 'on-b', 'stacked']]);
+      expect(asked).toEqual([['on-b'], ['box', 'on-a', 'on-b', 'stacked', 'tree']]);
     });
   });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -20,6 +20,9 @@ beforeEach(() => {
   git(...commit);
   git('branch', 'a/first');
   git('tag', 'v1');
+  writeFileSync(join(repo, 'a.txt'), 'a');
+  git('add', 'a.txt');
+  git('commit', '-q', '-m', 'a file');
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
@@ -43,13 +46,15 @@ test.each<[string, string[][], string[]]>([
   ['a renamed branch', [['branch', '-m', 'a/first', 'b']], ['a/first', 'b']],
   ['a new tag', [['tag', 'v2']], []],
 ])('names the branches of %s', async (_name, commands, moved) => {
-  expect(await movedBy(...commands)).toEqual(moved);
+  expect(await movedBy(...commands)).toEqual({ branches: moved, worktrees: [] });
 });
 
 test.each<[string, string[][]]>([
   ['a remote-tracking ref moved', [['update-ref', 'refs/remotes/origin/master', 'HEAD']]],
   ['the checkout changed branch', [['checkout', '-q', 'a/first']]],
   ['the checkout left its branch', [['checkout', '-q', '--detach']]],
+  // Some checkout's files changed with it; git does not say which.
+  ['the stash moved', [['rm', '-q', 'a.txt'], ['stash']]],
   ['a tag was deleted', [['tag', '-d', 'v1']]],
 ])('names none when %s', async (_name, commands) => {
   expect(await movedBy(...commands)).toBeUndefined();
@@ -57,4 +62,19 @@ test.each<[string, string[][]]>([
 
 test('names none without an earlier read', async () => {
   expect(movedBranches(undefined, await read())).toBeUndefined();
+});
+
+test('names the worktrees whose branch moved or is another one', async () => {
+  const [one, two] = ['tree one', 'two'].map((name) => join(repo, '.trees', name));
+  git('worktree', 'add', '-q', '-b', 'one', one);
+  git('worktree', 'add', '-q', '-b', 'two', two);
+  expect(await movedBy(['-C', one, ...commit])).toEqual({
+    branches: ['one'],
+    worktrees: ['tree one'],
+  });
+  // At the same commit: no branch moved, but the worktree is on another one.
+  expect(await movedBy(['-C', two, 'switch', '-q', 'a/first'])).toEqual({
+    branches: [],
+    worktrees: ['two'],
+  });
 });

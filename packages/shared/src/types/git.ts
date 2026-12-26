@@ -109,12 +109,19 @@ export interface WSGitRefsUpdatedData {
   /**
    * With `history` about a project: the local branches that were created, moved
    * or deleted, so only the threads on them or based on them need their status
-   * read again (none when empty: a tag, a stash). Absent when any thread may be
+   * read again (none when empty: a new tag). Absent when any thread may be
    * affected: a remote-tracking ref moved (it changes the unpushed count of
-   * every pushed branch), the project checkout changed branch, the runner had
-   * no earlier ref list to compare with, or it is an older runner.
+   * every pushed branch), the stash moved (with the files of some checkout), a
+   * tag was moved or deleted, the project checkout changed branch, the runner
+   * had no earlier ref list to compare with, or it is an older runner.
    */
   movedBranches?: string[];
+  /**
+   * With `movedBranches`: the folder names of the linked worktrees whose
+   * checked-out branch moved or is another one. A worktree can be on another
+   * branch than its thread's (`git switch`), which `movedBranches` cannot tell.
+   */
+  movedWorktrees?: string[];
 }
 
 /** A view whose server-side cached value went stale and was recomputed. */

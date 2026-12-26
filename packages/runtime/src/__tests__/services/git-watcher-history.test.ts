@@ -23,11 +23,15 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 /** What `u1` is told; without `movedBranches` the runner cannot say which threads it concerns. */
-function toldAbout(movedBranches?: string[]) {
+function toldAbout(movedBranches?: string[], movedWorktrees: string[] = []) {
   const event: WSEvent = {
     type: 'git:refs-updated',
     threadId: '',
-    data: { projectId: PROJECT, changed: ['history'], ...(movedBranches && { movedBranches }) },
+    data: {
+      projectId: PROJECT,
+      changed: ['history'],
+      ...(movedBranches && { movedBranches, movedWorktrees }),
+    },
   };
   return [{ userId: 'u1', event }];
 }
@@ -65,7 +69,7 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
 
   test('a commit on another branch, in a worktree, is told', async () => {
     expect(await sentDuring(() => git(WT, 'commit', '--allow-empty', '-m', 'on wt'))).toEqual(
-      toldAbout(['wt']),
+      toldAbout(['wt'], ['wt']),
     );
   });
 
@@ -96,11 +100,16 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
       git(MAIN, 'branch', '-D', 'later');
       git(WT, 'commit', '--allow-empty', '-m', 'on wt again');
     });
-    expect(sent).toEqual(toldAbout(['later', 'wt']));
+    expect(sent).toEqual(toldAbout(['later', 'wt'], ['wt']));
   });
 
   test('a new tag concerns no branch', async () => {
     expect(await sentDuring(() => git(MAIN, 'tag', 'v1'))).toEqual(toldAbout([]));
+  });
+
+  test('a worktree that left its branch is named with the new one', async () => {
+    const sent = await sentDuring(() => git(WT, 'switch', '-q', '-c', 'left'));
+    expect(sent).toEqual(toldAbout(['left'], ['wt']));
   });
 
   test('no branch is named when a remote-tracking ref moved too', async () => {

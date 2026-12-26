@@ -8,12 +8,13 @@ import { isScratch, runsInSandbox, sandboxSetupFailed } from '@/lib/thread-varia
 import type { DataLayer } from '../data-layer';
 import { DataRequestError, unwrapResult } from '../query-client';
 import { getDataLayer } from '../runtime';
-import { listedProjectThreadIds, readThreadRow } from '../threads/read';
+import { heldProjectThreadIds, readThreadRow } from '../threads/read';
 import { branchKey } from './keys';
 import {
   getGitStatusData,
   nextStatusSeq,
   patchStatus,
+  registeredThreadIds,
   resolveThreadScope,
   scopedProjectIds,
   scopeWidened,
@@ -86,6 +87,20 @@ function resolveBranchKey(threadId: string, layer: DataLayer): string | undefine
 const scopeKey = (scope: string[] | 'all') => (scope === 'all' ? '' : scope.join(','));
 
 /**
+ * The runner answers a request with more ids for the whole project
+ * (`MAX_SCOPED_THREAD_IDS`), and a URL of many hundreds is refused.
+ */
+const MAX_IDS_IN_REQUEST = 200;
+
+function askStatuses(projectId: string, signal: AbortSignal, scope: string[] | 'all') {
+  return unwrapResult(
+    scope === 'all' || scope.length > MAX_IDS_IN_REQUEST
+      ? gitApi.getGitStatuses(projectId, signal)
+      : gitApi.getGitStatuses(projectId, signal, scope),
+  );
+}
+
+/**
  * Bulk status for a project's threads (the sidebar badges). Asks only for the
  * threads mounted views registered, and nothing when no view shows any; a
  * widened scope bypasses the freshness period, since the last request did not
@@ -104,33 +119,43 @@ export function fetchForProject(
     // Read again when the request starts: views that registered in the same
     // tick share this one request, which must cover all of them.
     const resolved = resolveThreadScope(projectId) ?? asked;
-    const threadIds = resolved === 'all' ? null : resolved;
     data.fetchedScopeByProject.set(projectId, scopeKey(resolved));
-    const result = threadIds
-      ? await unwrapResult(gitApi.getGitStatuses(projectId, signal, threadIds))
-      : await unwrapResult(gitApi.getGitStatuses(projectId, signal));
+    const result = await askStatuses(projectId, signal, resolved);
     writeStatuses(data, result.statuses, seq);
   });
 }
 
+/** What moved in a repository, as a `git:refs-updated` event names it. */
+export interface MovedRefs {
+  branches: ReadonlySet<string>;
+  /** Folder names of worktrees. */
+  worktrees: ReadonlySet<string>;
+}
+
+const folderName = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
+
 /**
- * The threads on screen that a move of these local branches can change: on one
- * of them or based on one. A thread whose row this session does not hold counts.
+ * The threads on screen that a move can change: on one of the branches, based
+ * on one, or in one of the worktrees (which may have left the thread's branch).
+ * A thread whose row this session does not hold counts.
  */
-export function shownThreadsOnBranches(
+export function shownThreadsOn(
   projectId: string,
-  branches: ReadonlySet<string>,
+  { branches, worktrees }: MovedRefs,
   layer: DataLayer = getDataLayer(),
 ): string[] {
-  const shown = resolveThreadScope(projectId) ?? [];
-  const ids = shown === 'all' ? listedProjectThreadIds(projectId, layer) : shown;
+  const ids = new Set(registeredThreadIds(projectId));
+  if (resolveThreadScope(projectId) === 'all') {
+    for (const id of heldProjectThreadIds(projectId, layer)) ids.add(id);
+  }
   const moved = (ref: string | null | undefined) =>
     !!ref && branches.has(ref.replace(/^refs\/heads\//, ''));
-  return ids.filter((id) => {
+  return [...ids].sort().filter((id) => {
     const thread = readThreadRow(id, layer);
     if (!thread) return true;
     // The project's bulk status never covers a sandbox thread.
     if (runsInSandbox(thread)) return false;
+    if (thread.worktreePath && worktrees.has(folderName(thread.worktreePath))) return true;
     return moved(thread.branch) || moved(thread.baseBranch);
   });
 }
@@ -148,7 +173,7 @@ export function refetchThreadStatuses(
   const data = getGitStatusData(layer);
   const key = [...projectKey(projectId), 'threads', threadIds.join(',')];
   return request(layer, key, true, async (signal, seq) => {
-    const result = await unwrapResult(gitApi.getGitStatuses(projectId, signal, threadIds));
+    const result = await askStatuses(projectId, signal, threadIds);
     writeStatuses(data, result.statuses, seq);
   });
 }

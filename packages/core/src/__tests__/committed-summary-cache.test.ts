@@ -163,6 +163,28 @@ describe.each([
     expect((await request([pair])).computed).toEqual([]);
   });
 
+  test('refs that cannot be read are reported, and every pair is computed', async () => {
+    const [pair] = PAIRS;
+    await request([pair]);
+    const packed = join(repo, '.git', 'packed-refs');
+    const unread: string[] = [];
+    writeFileSync(packed, 'not a ref list\n');
+    let computed = 0;
+    await reuseCommittedSummaries(
+      repo,
+      [pair],
+      () => {
+        computed += 1;
+        return errAsync(internal('git died'));
+      },
+      (error) => unread.push(error.message),
+    );
+    expect(computed).toBe(1);
+    expect(unread).toEqual([expect.stringContaining('packed-refs')]);
+    rmSync(packed);
+    expect((await request([pair])).computed).toEqual([]);
+  });
+
   test('a summary computed while its branch moved is not kept for the old commit', async () => {
     const [pair] = PAIRS;
     const old = git('rev-parse', 'one');

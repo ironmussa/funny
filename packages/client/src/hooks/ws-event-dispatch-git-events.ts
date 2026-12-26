@@ -7,7 +7,8 @@ import {
   applyGitStatusEvent,
   markGitStatusStale,
   refetchThreadStatuses,
-  shownThreadsOnBranches,
+  shownThreadsOn,
+  type MovedRefs,
 } from '@/data/git-status/actions';
 import { readGitStatusMaps } from '@/data/git-status/read';
 import { fetchProjectBranches } from '@/data/projects/branches';
@@ -45,7 +46,7 @@ export function handleGitRefsUpdated(threadId: string, data: WSGitRefsUpdatedDat
 
 function refetchChangedGitViews(
   threadId: string,
-  { projectId, branches, movedBranches }: WSGitRefsUpdatedData,
+  { projectId, branches, movedBranches, movedWorktrees }: WSGitRefsUpdatedData,
   changed: readonly GitRefsUpdatedChange[],
 ): void {
   // Thread-mode panes key on the thread id, project-mode panes on the project id.
@@ -54,7 +55,13 @@ function refetchChangedGitViews(
   if (changed.includes('history')) {
     notifyGitHistoryChanged(threadId || projectId);
     // About one thread it is a pull request badge; about the project, a ref moved.
-    if (!threadId) refreshListedStatuses(projectId, movedBranches);
+    if (!threadId) {
+      const named = movedBranches && {
+        branches: new Set(movedBranches),
+        worktrees: new Set(movedWorktrees),
+      };
+      refreshListedStatuses(projectId, named ?? 'all');
+    }
   }
   if (changed.includes('uncommitted-stats')) {
     notifyUncommittedStatsChanged(threadId || projectId, branches);
@@ -63,46 +70,45 @@ function refetchChangedGitViews(
 
 /** Between two reads of one project's listed statuses: agents commit in bursts. */
 const LISTED_STATUS_INTERVAL_MS = 10_000;
-/** What moved: the branches named, or `all` when an event could not name them. */
-type MovedBranches = ReadonlySet<string> | 'all';
+/** What moved, or `all` when an event could not name it. */
+type Moved = MovedRefs | 'all';
 /** Projects read within the interval, with what moved again meanwhile. */
-const recentlyListed = new Map<string, MovedBranches>();
+const recentlyListed = new Map<string, Moved | null>();
 
-const NOTHING_MOVED: MovedBranches = new Set();
-
-function mergeMoved(a: MovedBranches, b: MovedBranches): MovedBranches {
-  return a === 'all' || b === 'all' ? 'all' : new Set([...a, ...b]);
+function mergeMoved(a: Moved | null, b: Moved): Moved {
+  if (a === null) return b;
+  if (a === 'all' || b === 'all') return 'all';
+  return {
+    branches: new Set([...a.branches, ...b.branches]),
+    worktrees: new Set([...a.worktrees, ...b.worktrees]),
+  };
 }
 
 /**
  * Read again the status of the project's threads on screen that the move can
  * concern, idle ones included: no agent reports a commit made on their branch
- * or their base. An event of an older runner names no branches: every thread
- * then. At once, then at most once per interval, the last change always included.
+ * or their base. An event of an older runner names nothing: every thread then.
+ * At once, then at most once per interval, the last change always included.
  */
-function refreshListedStatuses(projectId: string, movedBranches: readonly string[] | undefined) {
-  readMovedStatuses(projectId, movedBranches ? new Set(movedBranches) : 'all');
-}
-
-function readMovedStatuses(projectId: string, moved: MovedBranches): void {
+function refreshListedStatuses(projectId: string, moved: Moved): void {
   const waiting = recentlyListed.get(projectId);
-  if (waiting) {
+  if (waiting !== undefined) {
     recentlyListed.set(projectId, mergeMoved(waiting, moved));
     return;
   }
   if (moved === 'all') {
     void fetchForProject(projectId, true);
   } else {
-    const threadIds = shownThreadsOnBranches(projectId, moved);
+    const threadIds = shownThreadsOn(projectId, moved);
     // Nothing asked, so the next move is still read at once.
     if (threadIds.length === 0) return;
     void refetchThreadStatuses(projectId, threadIds);
   }
-  recentlyListed.set(projectId, NOTHING_MOVED);
+  recentlyListed.set(projectId, null);
   setTimeout(() => {
-    const movedAgain = recentlyListed.get(projectId) ?? NOTHING_MOVED;
+    const movedAgain = recentlyListed.get(projectId);
     recentlyListed.delete(projectId);
-    if (movedAgain === 'all' || movedAgain.size > 0) readMovedStatuses(projectId, movedAgain);
+    if (movedAgain) refreshListedStatuses(projectId, movedAgain);
   }, LISTED_STATUS_INTERVAL_MS);
 }
 

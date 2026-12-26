@@ -432,7 +432,11 @@ async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Prom
     wsBroker.emitToUser(userId, {
       type: 'git:refs-updated',
       threadId: '',
-      data: { projectId, changed: ['history'], ...(moved && { movedBranches: moved }) },
+      data: {
+        projectId,
+        changed: ['history'],
+        ...(moved && { movedBranches: moved.branches, movedWorktrees: moved.worktrees }),
+      },
     });
   }
 }

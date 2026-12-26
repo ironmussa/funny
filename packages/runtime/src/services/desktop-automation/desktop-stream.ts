@@ -125,9 +125,23 @@ export type DesktopStreamHelperStatus = z.infer<typeof helperStatusSchema>;
 /** Where the helper and the portal's restore tokens live (owner-only). */
 export const DESKTOP_CAPTURE_DIR = join(DATA_DIR, 'desktop-stream');
 
-/** Start the capture helper: python3 with stdin kept open (it stops when stdin closes). */
+/**
+ * The Python that runs the capture helper: the system's own when there is one.
+ * Its packages (`python3-gi`, GStreamer) are installed for that one only, and a
+ * version manager (mise, pyenv) may put another `python3` first in `PATH`, as
+ * Railway's sandbox image does.
+ */
+export function capturePython(systemPython = '/usr/bin/python3'): string {
+  return existsSync(systemPython) ? systemPython : 'python3';
+}
+
+/** Start the capture helper with stdin kept open (it stops when stdin closes). */
 export function spawnCaptureHelper(args: string[]): HelperProcess {
-  return Bun.spawn(['python3', '-I', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+  return Bun.spawn([capturePython(), '-I', ...args], {
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
 }
 
 /**

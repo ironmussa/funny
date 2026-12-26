@@ -15,6 +15,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 
 import {
+  capturePython,
   DesktopStreamManager,
   desktopStreamBackend,
   type DesktopStreamEvent,
@@ -311,5 +312,19 @@ describe('desktop stream', () => {
     manager.start('u1');
     helpers[0]!.frame(new Uint8Array([1]), 10, 10, 9);
     await waitFor(() => expect(manager.stateOf('u1')).toBe('stopped'), eventually);
+  });
+});
+
+describe('the Python of the capture helper', () => {
+  test('is the system one, whatever `PATH` puts first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'capture-python-'));
+    const system = join(dir, 'python3');
+    try {
+      expect(capturePython(system)).toBe('python3');
+      writeFileSync(system, '');
+      expect(capturePython(system)).toBe(system);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

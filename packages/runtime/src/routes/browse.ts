@@ -12,6 +12,7 @@ import { join, parse as parsePath, resolve, normalize } from 'path';
 import { getRemoteUrl, extractRepoName, initRepo } from '@funny/core/git';
 import { createFileFilter } from '@funny/shared/file-filter';
 import { rankFilePaths } from '@funny/shared/lib/file-search';
+import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
@@ -31,6 +32,17 @@ import { ensureThreadCwd } from '../utils/route-helpers.js';
 import { parseJsonBody } from '../validation/request.js';
 
 const app = new Hono<HonoEnv>();
+
+const pathBody = z.object({ path: requiredText('path is required') });
+const createDirectoryBody = z.object({
+  parent: requiredText('parent is required'),
+  name: requiredText('name is required'),
+});
+const openDirectoryBody = z.object({
+  path: optionalField(z.string()),
+  threadId: optionalField(z.string()),
+});
+const openInEditorBody = pathBody.extend({ editor: requiredText('editor is required') });
 
 /** Return 400 response if value is missing */
 function checkRequired(value: string | undefined, label = 'path'): string | Response {
@@ -195,8 +207,9 @@ app.get('/remote-url', async (c) => {
 
 // Initialize a git repo at the given path
 app.post('/git-init', async (c) => {
-  const { path: dirPath } = await c.req.json<{ path: string }>();
-  if (!dirPath) return c.json({ error: 'path is required' }, 400);
+  const parsed = await parseJsonBody(c, pathBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { path: dirPath } = parsed.value;
 
   // Picker scope: git-init runs during project creation, before a project
   // record exists. Constrained to $HOME (minus credential dirs).
@@ -210,9 +223,9 @@ app.post('/git-init', async (c) => {
 
 // Create a new directory inside a given parent path
 app.post('/create-directory', async (c) => {
-  const { parent, name } = await c.req.json<{ parent: string; name: string }>();
-  if (!parent) return c.json({ error: 'parent is required' }, 400);
-  if (!name) return c.json({ error: 'name is required' }, 400);
+  const parsed = await parseJsonBody(c, createDirectoryBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { parent, name } = parsed.value;
 
   // Security M7: validate directory name.
   // - Reject path separators and control characters that could break out of
@@ -265,7 +278,7 @@ app.post('/create-directory', async (c) => {
  * the path existing.
  */
 async function resolveBodyPath(
-  body: { path?: string; threadId?: string },
+  body: z.infer<typeof openDirectoryBody>,
   userId: string,
 ): Promise<string | Response> {
   if (body.threadId) {
@@ -298,9 +311,10 @@ async function resolveBodyPath(
 
 // Open directory in file explorer
 app.post('/open-directory', async (c) => {
-  const body = await c.req.json<{ path?: string; threadId?: string }>();
+  const parsed = await parseJsonBody(c, openDirectoryBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
   const userId = c.get('userId');
-  const resolved = await resolveBodyPath(body, userId);
+  const resolved = await resolveBodyPath(parsed.value, userId);
   if (resolved instanceof Response) return resolved;
   const dirPath = resolved;
 
@@ -332,9 +346,9 @@ app.post('/open-directory', async (c) => {
 
 // Open project in editor
 app.post('/open-in-editor', async (c) => {
-  const { path: dirPath, editor } = await c.req.json<{ path: string; editor: string }>();
-  if (!dirPath) return c.json({ error: 'path is required' }, 400);
-  if (!editor) return c.json({ error: 'editor is required' }, 400);
+  const parsed = await parseJsonBody(c, openInEditorBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { path: dirPath, editor } = parsed.value;
   const userId = c.get('userId');
 
   const denied = await requireProjectPath(dirPath, userId);
@@ -507,8 +521,9 @@ app.get('/symbols', async (c) => {
 
 // Trigger symbol indexing for a project
 app.post('/symbols/index', async (c) => {
-  const { path: dirPath } = await c.req.json<{ path: string }>();
-  if (!dirPath) return c.json({ error: 'path is required' }, 400);
+  const parsed = await parseJsonBody(c, pathBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { path: dirPath } = parsed.value;
   const userId = c.get('userId');
 
   const denied = await requireProjectPath(dirPath, userId);

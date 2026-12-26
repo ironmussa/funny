@@ -128,6 +128,14 @@ describe('Team Projects Routes (Integration)', () => {
       expect(await res.json()).toEqual({ error: 'projectId is required' });
     });
 
+    test('returns 400 when projectId is not text', async () => {
+      const res = await t
+        .requestAs(userId, 'user', { orgId })
+        .post('/api/team-projects', { projectId: { a: 1 } });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'projectId is required' });
+    });
+
     test('returns 404 when project does not exist', async () => {
       const res = await t
         .requestAs(userId, 'user', { orgId })

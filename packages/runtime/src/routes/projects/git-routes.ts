@@ -11,8 +11,10 @@ import {
   stash,
 } from '@funny/core/git';
 import { createStaleWhileRevalidate } from '@funny/shared/stale-while-revalidate';
+import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono, type Context } from 'hono';
 import { ok, type Result } from 'neverthrow';
+import { z } from 'zod';
 
 import type { TelemetryAttributes } from '../../lib/telemetry.js';
 import { requestSpan } from '../../middleware/tracing.js';
@@ -24,6 +26,7 @@ import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { requireProject } from '../../utils/route-helpers.js';
+import { parseJsonBody } from '../../validation/request.js';
 
 export const projectGitRoutes = new Hono<HonoEnv>();
 
@@ -246,6 +249,13 @@ async function checkoutRecordingStash(
   return checkoutResult.error.message;
 }
 
+const checkoutBody = z.object({
+  branch: requiredText('Missing required field: branch'),
+  strategy: optionalField(z.enum(['stash', 'carry'])),
+  create: optionalField(z.boolean()),
+  threadId: optionalField(z.string()),
+});
+
 // POST /api/projects/:id/checkout — perform branch checkout with a strategy for dirty files
 projectGitRoutes.post('/:id/checkout', async (c) => {
   const projectResult = await requireProject(
@@ -255,14 +265,9 @@ projectGitRoutes.post('/:id/checkout', async (c) => {
   );
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const body = await c.req.json<{
-    branch: string;
-    strategy?: 'stash' | 'carry';
-    create?: boolean;
-    threadId?: string;
-  }>();
-  const { branch, strategy = 'carry', create = false, threadId } = body;
-  if (!branch) return c.json({ error: 'Missing required field: branch' }, 400);
+  const parsed = await parseJsonBody(c, checkoutBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { branch, strategy = 'carry', create = false, threadId } = parsed.value;
 
   const project = projectResult.value;
 

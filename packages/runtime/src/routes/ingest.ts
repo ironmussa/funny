@@ -18,14 +18,41 @@
 
 import { timingSafeEqual } from 'crypto';
 
+import type { JsonObject } from '@funny/shared/json';
+import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
-import { isObject } from '../lib/value-guards.js';
+import { isPlainObject } from '../lib/value-guards.js';
 import { handleIngestEvent, type IngestEvent } from '../services/ingest-mapper.js';
+import { resultToResponse } from '../utils/result-response.js';
+import { parseJsonBody } from '../validation/request.js';
 
 const ingestRoutes = new Hono();
+
+const EVENT_FIELDS = 'Invalid event: event_type and timestamp are required';
+
+/** What every event has. `data` and `metadata` stay unread until the event is known to be one to handle. */
+const ingestEnvelope = z.object({
+  event_type: requiredText(EVENT_FIELDS),
+  timestamp: requiredText(EVENT_FIELDS),
+  request_id: z
+    .string()
+    .nullish()
+    .transform((id) => id ?? ''),
+  thread_id: optionalField(z.string()),
+});
+
+/** A JSON object passed on as it came: its fields depend on `event_type`, and the mapper reads them. */
+const openObject = (field: string) =>
+  z.custom<JsonObject>(isPlainObject, `Invalid event: ${field} must be an object`);
+
+const ingestEvent = ingestEnvelope.extend({
+  data: openObject('data'),
+  metadata: optionalField(openObject('metadata')),
+}) satisfies z.ZodType<IngestEvent>;
 
 const WEBHOOK_SECRET = process.env.INGEST_WEBHOOK_SECRET;
 
@@ -47,22 +74,18 @@ ingestRoutes.post(
       return c.json({ error: 'Unauthorized' }, 401);
     }
 
-    const body = await c.req.json<IngestEvent>();
-
-    // Validate minimal event structure
-    if (!body.event_type || !body.timestamp) {
-      return c.json({ error: 'Invalid event: event_type and timestamp are required' }, 400);
-    }
+    const envelope = await parseJsonBody(c, ingestEnvelope);
+    if (envelope.isErr()) return resultToResponse(c, envelope);
 
     // Allow events with empty request_id AND no thread_id (e.g. director.activated, director.cycle.completed)
     // — they are system-level events not tied to a specific pipeline run.
-    if (!body.request_id && !body.thread_id) {
+    if (!envelope.value.request_id && !envelope.value.thread_id) {
       return c.json({ status: 'ok', skipped: true }, 200);
     }
 
-    if (!isObject(body.data)) {
-      return c.json({ error: 'Invalid event: data must be an object' }, 400);
-    }
+    const parsed = await parseJsonBody(c, ingestEvent);
+    if (parsed.isErr()) return resultToResponse(c, parsed);
+    const body = parsed.value;
 
     try {
       const result = await handleIngestEvent(body);

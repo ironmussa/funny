@@ -6,12 +6,13 @@
  * consumers outside the web client.
  */
 
-import type { UpdateProfileRequest } from '@funny/shared';
+import { updateProfileBody } from '@funny/shared/contracts/profile';
 import { Hono, type Context } from 'hono';
 
 import type { ServerEnv } from '../lib/types.js';
 import { profilePort as port } from '../trpc/ports/profile.js';
 import { answerJson } from '../trpc/reply.js';
+import { parseJsonBody } from '../validation/request.js';
 
 export const profileRoutes = new Hono<ServerEnv>();
 
@@ -24,9 +25,11 @@ profileRoutes.get('/transcribe-token', (c) => answerJson(c, port.transcribeToken
 profileRoutes.get('/', (c) => answerJson(c, port.get(userIdOf(c))));
 
 /** Update current user's profile */
-profileRoutes.put('/', async (c) =>
-  answerJson(c, port.update(userIdOf(c), await c.req.json<UpdateProfileRequest>())),
-);
+profileRoutes.put('/', async (c) => {
+  const parsed = await parseJsonBody(c, updateProfileBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  return answerJson(c, port.update(userIdOf(c), parsed.value));
+});
 
 /** GET /setup-completed */
 profileRoutes.get('/setup-completed', (c) => answerJson(c, port.setupCompleted(userIdOf(c))));

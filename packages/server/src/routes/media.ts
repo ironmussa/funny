@@ -26,29 +26,28 @@ import {
   buildSignedMediaUrl,
 } from '@funny/shared/auth/media-url-signature';
 import { deriveRunnerForwardingKey, deriveRunnerMediaKey } from '@funny/shared/auth/runner-keys';
+import { requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono } from 'hono';
+import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { threadContextQuery } from '../lib/thread-context.js';
 import type { ServerEnv } from '../lib/types.js';
-import { isString } from '../lib/value-guards.js';
 import { getRunnerPublicMediaUrl } from '../services/runner-manager.js';
 import { resolveRunner } from '../services/runner-resolver.js';
+import { parseJsonBody } from '../validation/request.js';
 
 export const mediaRoutes = new Hono<ServerEnv>();
+
+const signMediaBody = z.object({ path: requiredText('path is required') });
 
 mediaRoutes.post('/sign', async (c) => {
   const userId = c.get('userId');
   if (!userId) return c.json({ error: 'Unauthorized' }, 401);
 
-  let body: { path?: unknown };
-  try {
-    body = await c.req.json<{ path?: unknown }>();
-  } catch {
-    return c.json({ error: 'Invalid JSON body' }, 400);
-  }
-  const path = isString(body.path) ? body.path : '';
-  if (!path) return c.json({ error: 'path is required' }, 400);
+  const parsed = await parseJsonBody(c, signMediaBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const { path } = parsed.value;
 
   const secret = process.env.RUNNER_AUTH_SECRET;
   if (!secret) {

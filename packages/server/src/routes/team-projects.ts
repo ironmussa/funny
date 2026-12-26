@@ -6,8 +6,10 @@
  * @domain depends: Database
  */
 
+import { requiredText } from '@funny/shared/validation/body-helpers';
 import { eq, and } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 
 import { db, schema, dbGet, dbRun } from '../db/index.js';
 import { audit } from '../lib/audit.js';
@@ -16,6 +18,7 @@ import type { ServerEnv } from '../lib/types.js';
 import { requirePermission } from '../middleware/auth.js';
 import { createProjectsPort } from '../trpc/ports/projects.js';
 import { answerJson } from '../trpc/reply.js';
+import { parseJsonBody } from '../validation/request.js';
 
 export const teamProjectRoutes = new Hono<ServerEnv>();
 
@@ -33,13 +36,16 @@ teamProjectRoutes.get('/', async (c) => {
   return answerJson(c, port.list({ userId, organizationId }, {}));
 });
 
+const linkProjectBody = z.object({ projectId: requiredText('projectId is required') });
+
 // POST /api/team-projects — associate a project with the active org
 teamProjectRoutes.post('/', requirePermission('project', 'create'), async (c) => {
   const orgId = c.get('organizationId');
   if (!orgId) return c.json({ error: 'No active organization' }, 400);
 
-  const body = await c.req.json<{ projectId: string }>();
-  if (!body.projectId) return c.json({ error: 'projectId is required' }, 400);
+  const parsed = await parseJsonBody(c, linkProjectBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const body = parsed.value;
 
   // Verify project exists
   const project = await dbGet(

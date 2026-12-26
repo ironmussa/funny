@@ -9,15 +9,15 @@
  * 404 otherwise), never left to fall through to the runner proxy.
  */
 
-import { assignRunnerProjectBody } from '@funny/shared/contracts/runners';
-import type {
-  RunnerRegisterRequest,
-  RunnerHeartbeatRequest,
-  RunnerTaskResultRequest,
-  EnrollStartRequest,
-  EnrollPollRequest,
-  EnrollPollResponse,
-} from '@funny/shared/runner-protocol';
+import {
+  assignRunnerProjectBody,
+  pollEnrollmentBody,
+  registerRunnerBody,
+  runnerHeartbeatBody,
+  runnerTaskResultBody,
+  startEnrollmentBody,
+} from '@funny/shared/contracts/runners';
+import type { EnrollPollResponse, RunnerRegisterRequest } from '@funny/shared/runner-protocol';
 import { Hono, type Context } from 'hono';
 
 import { audit } from '../lib/audit.js';
@@ -36,10 +36,6 @@ import { parseJsonBody } from '../validation/request.js';
 export const runnerRoutes = new Hono<ServerEnv>();
 
 // ── Registration ────────────────────────────────────────
-
-function hasRequiredRegisterFields(body: RunnerRegisterRequest): boolean {
-  return !!body.name && !!body.hostname && !!body.os;
-}
 
 /** Register a sandbox runner bound to the thread its provisioning grant names. */
 async function registerSandboxRunnerFromGrant(
@@ -93,11 +89,9 @@ function errorStack(err: any): string {
 // Kept on REST: called by the runner at startup (packages/runtime).
 runnerRoutes.post('/register', async (c) => {
   try {
-    const body = await c.req.json<RunnerRegisterRequest>();
-
-    if (!hasRequiredRegisterFields(body)) {
-      return c.json({ error: 'Missing required fields: name, hostname, os' }, 400);
-    }
+    const parsed = await parseJsonBody(c, registerRunnerBody);
+    if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+    const body = parsed.value;
 
     // Runner MUST be associated with a user for tenant isolation
     const userId = c.get('userId');
@@ -135,18 +129,11 @@ runnerRoutes.post('/register', async (c) => {
 
 // Kept on REST: called by a runner without credentials (packages/runtime device-link enrollment).
 runnerRoutes.post('/enroll/start', async (c) => {
-  let body: EnrollStartRequest;
-  try {
-    body = await c.req.json<EnrollStartRequest>();
-  } catch {
-    return c.json({ error: 'Invalid JSON body' }, 400);
-  }
-  if (!body?.hostname || !body?.os) {
-    return c.json({ error: 'Missing required fields: hostname, os' }, 400);
-  }
+  const parsed = await parseJsonBody(c, startEnrollmentBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
   const result = await enroll.startEnrollment({
-    hostname: String(body.hostname).slice(0, 255),
-    os: String(body.os).slice(0, 64),
+    hostname: parsed.value.hostname.slice(0, 255),
+    os: parsed.value.os.slice(0, 64),
     ip: clientIp(c) ?? '',
   });
   return c.json(result, 201);
@@ -154,15 +141,10 @@ runnerRoutes.post('/enroll/start', async (c) => {
 
 // Kept on REST: called by a runner without credentials (packages/runtime device-link enrollment).
 runnerRoutes.post('/enroll/poll', async (c) => {
-  let body: EnrollPollRequest;
-  try {
-    body = await c.req.json<EnrollPollRequest>();
-  } catch {
-    return c.json({ error: 'Invalid JSON body' }, 400);
-  }
-  if (!body?.pollToken) return c.json({ error: 'Missing pollToken' }, 400);
+  const parsed = await parseJsonBody(c, pollEnrollmentBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
 
-  const result = await enroll.pollByToken(body.pollToken);
+  const result = await enroll.pollByToken(parsed.value.pollToken);
   if (result.status === 'invalid') {
     // Don't leak enrollment state — a bad/expired/consumed token is just 404.
     return c.json({ error: 'Unknown or expired enrollment' }, 404);
@@ -190,8 +172,9 @@ runnerRoutes.post('/heartbeat', async (c) => {
   const runnerId = c.get('runnerId');
   if (!runnerId) return c.json({ error: 'Unauthorized: runner token required' }, 401);
 
-  const body = await c.req.json<RunnerHeartbeatRequest>();
-  const exists = await rm.handleHeartbeat(runnerId, body);
+  const parsed = await parseJsonBody(c, runnerHeartbeatBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const exists = await rm.handleHeartbeat(runnerId, parsed.value);
   if (!exists) {
     return c.json(
       { error: 'Runner not found — re-register required', code: 'RUNNER_NOT_FOUND' },
@@ -225,7 +208,9 @@ runnerRoutes.post('/tasks/result', async (c) => {
   // Bound to the calling runner: a runner can only complete its OWN tasks.
   const self = runnerSelfId(c);
   if (!self) return c.json({ error: 'Unauthorized: runner token required' }, 401);
-  const updated = await rm.completeTask(self, await c.req.json<RunnerTaskResultRequest>());
+  const parsed = await parseJsonBody(c, runnerTaskResultBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const updated = await rm.completeTask(self, parsed.value);
   if (!updated) return c.json({ error: 'Task not found' }, 404);
   return c.json({ ok: true });
 });

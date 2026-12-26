@@ -15,6 +15,7 @@
 import { randomBytes } from 'crypto';
 
 import { orgRoleToRole, roleAtLeast, type OrgRole, type Role } from '@funny/shared/auth/roles';
+import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { eq, and, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { nanoid } from 'nanoid';
@@ -25,7 +26,7 @@ import { inviteLinks, user as userTable } from '../db/schema.js';
 import { audit } from '../lib/audit.js';
 import { auth } from '../lib/auth.js';
 import { log } from '../lib/logger.js';
-import { authRequestPasswordsSchema, validatePasswordStrength } from '../lib/password-policy.js';
+import { validatePasswordStrength } from '../lib/password-policy.js';
 import { authorizer } from '../lib/server-authorizer.js';
 import { hashToken, readStoredToken, storeToken } from '../lib/stored-token.js';
 import type { ServerEnv } from '../lib/types.js';
@@ -257,22 +258,26 @@ inviteLinkPublicRoutes.get('/verify/:token', async (c) => {
   });
 });
 
+const REGISTER_FIELDS = 'Token, username, and password are required';
+
+const registerViaInviteBody = z.object({
+  token: requiredText(REGISTER_FIELDS),
+  username: requiredText(REGISTER_FIELDS),
+  // A password that is not text gets the policy's own message for a missing one.
+  password: z
+    .string({ error: ({ input }) => (input == null ? REGISTER_FIELDS : 'Password is required') })
+    .min(1, REGISTER_FIELDS),
+  displayName: optionalField(z.string()),
+});
+
 // POST /register — register a new user via invite token
 inviteLinkPublicRoutes.post('/register', async (c) => {
-  const body = await c.req.json<{
-    token: string;
-    username: string;
-    password: string;
-    displayName?: string;
-  }>();
+  const parsed = await parseJsonBody(c, registerViaInviteBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const body = parsed.value;
 
-  if (!body.token || !body.username || !body.password) {
-    return c.json({ error: 'Token, username, and password are required' }, 400);
-  }
-
-  // Enforce shared password strength policy (Security M5). The body is not
-  // validated, so a password that is not text parses as missing.
-  const strength = validatePasswordStrength(authRequestPasswordsSchema.parse(body).password);
+  // Enforce shared password strength policy (Security M5).
+  const strength = validatePasswordStrength(body.password);
   if (!strength.ok) {
     return c.json({ error: strength.reason }, 400);
   }
@@ -543,14 +548,15 @@ inviteLinkRoutes.delete('/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+const acceptInviteBody = z.object({ token: requiredText('Token is required') });
+
 // POST /accept — accept an invite link (user is already authenticated)
 inviteLinkRoutes.post('/accept', async (c) => {
   const userId = c.get('userId');
-  const body = await c.req.json<{ token: string }>();
+  const parsed = await parseJsonBody(c, acceptInviteBody);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
 
-  if (!body.token) return c.json({ error: 'Token is required' }, 400);
-
-  const result = await validateToken(body.token);
+  const result = await validateToken(parsed.value.token);
   if ('error' in result) return c.json({ error: result.error }, result.status);
 
   const { link } = result;

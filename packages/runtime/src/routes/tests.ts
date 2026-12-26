@@ -1,5 +1,7 @@
+import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { z } from 'zod';
 
 import {
   discoverTestFiles,
@@ -8,9 +10,17 @@ import {
   stopTest,
 } from '../services/test-runner.js';
 import type { HonoEnv } from '../types/hono-env.js';
+import { resultToResponse } from '../utils/result-response.js';
+import { parseJsonBody } from '../validation/request.js';
 import { requireAccessibleProject } from './github/helpers.js';
 
 export const testRoutes = new Hono<HonoEnv>();
+
+const runTestBody = z.object({
+  file: requiredText('Missing file parameter'),
+  line: optionalField(z.number()),
+  projects: optionalField(z.array(z.string())),
+});
 
 // GET /api/tests/:projectId/files — discover test files
 testRoutes.get('/:projectId/files', async (c) => {
@@ -60,10 +70,9 @@ testRoutes.post('/:projectId/run', async (c) => {
     return c.json({ error: 'Project not found' }, 404);
   }
 
-  const body = await c.req.json<{ file: string; line?: number; projects?: string[] }>();
-  if (!body.file) {
-    return c.json({ error: 'Missing file parameter' }, 400);
-  }
+  const parsed = await parseJsonBody(c, runTestBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const body = parsed.value;
 
   const result = await runTest(
     projectId,

@@ -16,7 +16,7 @@ import { isString } from '../../../../lib/value-guards.js';
 import type { createFactoryCiActions } from '../../github/index.js';
 import type { createMergeLane } from '../../landing/index.js';
 import { mergeAsBatch } from '../factory-merge-batch.js';
-import { withBatchStats } from '../factory-queue-port.js';
+import { heldFailureReason, withBatchStats } from '../factory-queue-port.js';
 import type { createStacking } from '../factory-stacking.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
@@ -155,6 +155,7 @@ export function createMergeStep(
       return holdMerge(
         verdict.holdReason ?? MERGE_HOLD_REASONS.queue,
         `Not merged: ${verdict.reason}.`,
+        heldFailureReason(verdict),
       );
     }
     await record.write({ state: 'merged', currentStep: null });

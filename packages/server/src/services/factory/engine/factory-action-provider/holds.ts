@@ -45,9 +45,17 @@ export function createMergeHolds(
   const { port } = caps.pullRequest;
   const pullRequest = () => caps.pullRequest.ref();
   const { reviewer, lane, riskRecords, carryChecks } = links;
-  /** Leave the run for a person instead of merging, with why. Not ok, so the flow stops here. */
-  async function holdMerge(reason: string, error: string): Promise<ActionResult> {
-    await record.write({ state: 'waiting_human', failureReason: reason });
+  /**
+   * Leave the run for a person instead of merging, with why. Not ok, so the flow stops here.
+   * `reason` is always a fixed one (`MERGE_HOLD_REASONS`): it names the event and the gate
+   * record. `failureReason` is what the run stores for the member, when it says more.
+   */
+  async function holdMerge(
+    reason: string,
+    error: string,
+    failureReason = reason,
+  ): Promise<ActionResult> {
+    await record.write({ state: 'waiting_human', failureReason });
     // Why runs stop being unattended: the reason is the event, per repository.
     await count(
       { ...state.metrics, mergeHolds: state.metrics.mergeHolds + 1 },

@@ -3,7 +3,7 @@
  * D7), against the real scheduler, database and store. The check, the agent's
  * thread and the issue host are fakes.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import type { AutomationIssues } from '@funny/shared/contracts/automations';
 import { eq } from 'drizzle-orm';
@@ -20,6 +20,7 @@ import type {
   AutomationIssueHost,
   AutomationIssuesDeps,
 } from '../../services/automation-issues.js';
+import * as automationRepo from '../../services/automation-repository.js';
 import { onAutomationThreadTerminal } from '../../services/automation-runs.js';
 import {
   runAutomation,
@@ -399,6 +400,20 @@ describe('the issues of an automation', () => {
     expect(tracker.titles()).toEqual(['A']);
     expect(await lastRun()).toMatchObject({ status: 'completed', summary: 'Issues opened: #2.' });
     expect(failuresShown()).toEqual([]);
+  });
+
+  test('two ends told at once ask the agent again only once', async () => {
+    await check('a');
+    const { getAutomation } = automationRepo;
+    // The second end read the run before the first one refused its answer.
+    const late = spyOn(automationRepo, 'getAutomation').mockImplementationOnce(async (id) => {
+      await answer(BAD_ESCAPE);
+      return getAutomation(id);
+    });
+    await onAutomationThreadTerminal('t-1', 'completed', deps);
+    late.mockRestore();
+    expect(asked).toHaveLength(1);
+    expect((await lastRun()).status).toBe('running');
   });
 
   test('a run that fails with its answer says why in its thread', async () => {

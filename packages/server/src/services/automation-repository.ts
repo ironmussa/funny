@@ -138,20 +138,29 @@ export async function createRun(data: {
 /**
  * Move a run to `to`, as a compare-and-set from the states the machine allows
  * (`automation-run-machine`). False when the run is in none of them (another
- * completion or the stale sweep got there first): nothing is written.
+ * completion or the stale sweep got there first): nothing is written. With
+ * `refusedReplyId`, also false when the run refused another reply meanwhile:
+ * it is then `running` again, for a new answer.
  */
 export async function transitionRun(
   id: string,
   to: AutomationRunState,
   updates: Omit<AutomationRunUpdate, 'status'>,
+  read?: { refusedReplyId: string | null },
 ): Promise<boolean> {
+  const { automationRuns: runs } = schema;
   const from = [...AUTOMATION_RUN_WRITTEN_FROM[to]];
+  const sameReply =
+    read &&
+    (read.refusedReplyId === null
+      ? isNull(runs.refusedReplyId)
+      : eq(runs.refusedReplyId, read.refusedReplyId));
   const rows = await dbAll<{ id: string }>(
     db
-      .update(schema.automationRuns)
+      .update(runs)
       .set({ ...updates, status: to })
-      .where(and(eq(schema.automationRuns.id, id), inArray(schema.automationRuns.status, from)))
-      .returning({ id: schema.automationRuns.id }),
+      .where(and(eq(runs.id, id), inArray(runs.status, from), sameReply))
+      .returning({ id: runs.id }),
   );
   return rows.length > 0;
 }

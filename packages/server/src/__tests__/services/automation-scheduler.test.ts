@@ -913,6 +913,16 @@ describe('automation scheduler', () => {
         'thread:event',
         'automation:run_completed',
       ]);
+      expect(relayed.mock.calls[0][0]).toBe('alice');
+      expect(relayed.mock.calls[0][1]).toMatchObject({
+        threadId: 'lost',
+        data: {
+          event: {
+            type: 'automation:failed',
+            data: JSON.stringify({ message: 'No completion was reported for this run' }),
+          },
+        },
+      });
       expect(relayed.mock.calls[1][0]).toBe('alice');
       expect(relayed.mock.calls[1][1]).toMatchObject({
         type: 'automation:run_completed',

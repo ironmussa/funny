@@ -108,7 +108,7 @@ export async function onAutomationThreadTerminal(
   if (status === 'completed' && automation.issuesConfig !== null && (await wasGivenFindings(run))) {
     // Only the process that takes it opens issues: a thread may end twice.
     const checkDeadlineAt = openingDeadline(issueDeps);
-    if (!(await automationRepo.transitionRun(run.id, 'opening', { checkDeadlineAt }))) return;
+    if (!(await automationRepo.transitionRun(run.id, 'opening', { checkDeadlineAt }, run))) return;
     await openIssuesAndEnd(issueDeps, automation, { ...run, threadId }, reply);
     return;
   }

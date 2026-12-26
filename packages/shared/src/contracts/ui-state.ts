@@ -19,13 +19,14 @@ export const SYNCED_UI_STATE_KEYS = [
   'funny:grid-rows:v1',
   'funny:grid-cells:v1',
   'funny:grid-selected-thread:v1',
-  // Sidebar: collapsed or open, the project filter, the expanded projects and
-  // the Activity order.
+  // Sidebar: collapsed or open, the project filter, the expanded projects,
+  // the Activity order and the order of its projects.
   'sidebar_state',
   'funny:sidebar-projects',
   'funny:sidebar-scratch',
   'funny_expanded_projects',
   'funny:activity-sort',
+  'funny:project-order',
   // Appearance (the theme is already in the profile).
   'funny_font_size',
   'funny_ui_font',

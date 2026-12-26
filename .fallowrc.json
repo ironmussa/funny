@@ -37,6 +37,12 @@
     "@oxlint/plugins",
     "tla-ts"
   ],
+  "usedClassMembers": [
+    {
+      "implements": "PtyBackend",
+      "members": ["persistent", "signal", "capturePane", "reattach", "detachAll"]
+    }
+  ],
   "entry": [
     "packages/runtime/src/services/checks/vitest-progress-reporter.mjs",
     "packages/runtime/src/services/checks/run-cli.ts",

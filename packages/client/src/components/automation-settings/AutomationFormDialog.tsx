@@ -31,7 +31,6 @@ import { isFormComplete } from './automation-save';
 import { CheckFields } from './CheckFields';
 import { IssueFields } from './IssueFields';
 import { PlaceField } from './PlaceField';
-
 import { scheduleLabel } from './schedule-label';
 
 interface AutomationFormDialogProps {

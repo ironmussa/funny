@@ -200,6 +200,38 @@ describe('sub-issues and marked issues', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { sub_issue_id: 9009 } });
   });
 
+  const SUBS = '/repos/o/r/issues/4/sub_issues?per_page=100';
+  const closed = Array.from({ length: 100 }, (_, i) => ({ number: i + 10, state: 'closed' }));
+
+  test('every page of the sub-issues is read, each with its state', async () => {
+    const { reads } = githubOver({
+      [`GET ${SUBS}&page=1`]: closed,
+      [`GET ${SUBS}&page=2`]: [{ number: 200, state: 'open' }, { number: 201 }],
+    });
+    expect(reads.subIssues).toBeFunction();
+    const subs = (await reads.subIssues(4))._unsafeUnwrap();
+    expect(subs).toHaveLength(102);
+    // One of unknown state counts as open.
+    expect(subs.filter(({ state }) => state === 'open').map(({ number }) => number)).toEqual([
+      200, 201,
+    ]);
+  });
+
+  test.each([
+    ['a later page fails', { [`GET ${SUBS}&page=1`]: closed }],
+    ['an answer is not a list', { [`GET ${SUBS}&page=1`]: {} }],
+    [
+      'there are more pages than are read',
+      Object.fromEntries(
+        Array.from({ length: 100 }, (_, i) => [`GET ${SUBS}&page=${i + 1}`, closed]),
+      ),
+    ],
+  ])('when %s, the sub-issues are an error and never a part of them', async (_what, routes) => {
+    const { reads } = githubOver(routes);
+    expect(reads.subIssues).toBeFunction();
+    expect((await reads.subIssues(4)).isErr()).toBe(true);
+  });
+
   test("only an App's issues opened since then carry a marker that counts", async () => {
     const issue = (number: number, over: Record<string, unknown> = {}) => ({
       number,

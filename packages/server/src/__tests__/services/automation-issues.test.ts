@@ -7,9 +7,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 
 import type { AutomationIssues } from '@funny/shared/contracts/automations';
 import { eq } from 'drizzle-orm';
-import { err, errAsync, ok, okAsync, type Result } from 'neverthrow';
+import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 
 import * as schema from '../../db/schema.js';
+import { log } from '../../lib/logger.js';
 import { findingsOf } from '../../services/automation-findings.js';
 import {
   findingId,
@@ -52,6 +53,8 @@ interface FakeIssue {
   state: 'open' | 'closed';
 }
 
+const LOST_ANSWER: HostCallError = { kind: 'transient', message: 'no answer' };
+
 /** A repository's issues. */
 class FakeTracker {
   issues = new Map<number, FakeIssue>();
@@ -62,6 +65,22 @@ class FakeTracker {
   afterCreate: (() => void) | null = null;
   createFails: HostCallError | null = null;
   withoutSubIssues = false;
+  /** What the next reads of sub-issues answer; then the real ones. */
+  listAnswers: Array<HostCallError | Error | null> = [];
+  /** The writes of an issue's state, in order. */
+  writes: string[] = [];
+  /** How the next close fails; with `closed`, it took effect anyway. */
+  closeFails: { closed: boolean } | null = null;
+  reopenFails = false;
+  /** Run once, just before a close takes effect, or just after an issue is read. */
+  beforeClose: (() => void) | null = null;
+  afterGet: (() => void) | null = null;
+
+  private once(hook: 'beforeClose' | 'afterGet') {
+    const run = this[hook];
+    this[hook] = null;
+    run?.();
+  }
 
   host(): AutomationIssueHost {
     return {
@@ -75,9 +94,20 @@ class FakeTracker {
       },
       getIssue: (_reader, number) => {
         const issue = this.issues.get(number);
-        return issue && !this.deleted.has(number)
-          ? okAsync({ number, title: issue.title, url: '', state: issue.state })
-          : errAsync({ kind: 'invalid', message: 'This issue was deleted' });
+        if (!issue || this.deleted.has(number)) {
+          return errAsync({ kind: 'invalid', message: 'This issue was deleted' });
+        }
+        const found = { number, title: issue.title, url: '', state: issue.state };
+        this.once('afterGet');
+        return okAsync(found);
+      },
+      closeIssue: (_reader, number, reason = 'completed') => {
+        this.once('beforeClose');
+        this.writes.push(`close #${number} ${reason}`);
+        const failure = this.closeFails;
+        this.closeFails = null;
+        if (!failure || failure.closed) this.issues.get(number)!.state = 'closed';
+        return failure ? errAsync(LOST_ANSWER) : okAsync(undefined);
       },
       listIssues: () =>
         okAsync({
@@ -89,6 +119,8 @@ class FakeTracker {
           nextCursor: null,
         }),
       reopenIssue: (_reader, number) => {
+        this.writes.push(`reopen #${number}`);
+        if (this.reopenFails) return errAsync(LOST_ANSWER);
         this.issues.get(number)!.state = 'open';
         return okAsync(undefined);
       },
@@ -108,6 +140,16 @@ class FakeTracker {
             add: (_reader, parent, child) => {
               this.subs.push([parent, child]);
               return okAsync(undefined);
+            },
+            list: (_reader, parent) => {
+              const answer = this.listAnswers.shift();
+              if (answer instanceof Error) throw answer;
+              if (answer) return errAsync(answer);
+              return okAsync(
+                this.subs.flatMap(([of, number]) =>
+                  of === parent ? [{ number, state: this.issues.get(number)!.state }] : [],
+                ),
+              );
             },
           },
     };
@@ -135,6 +177,7 @@ describe('the issues of an automation', () => {
   let lines: string[];
   let tracker: FakeTracker;
   let recorded: Parameters<AutomationIssuesDeps['record']>[0][];
+  let closes: Array<[userId: string, automationId: string, issue: number]>;
   let clock: Date;
   let mayWork: boolean;
   let asked: string[];
@@ -213,6 +256,7 @@ describe('the issues of an automation', () => {
     presence = new FakeRunnerPresencePort();
     tracker = new FakeTracker();
     recorded = [];
+    closes = [];
     mayWork = true;
     asked = [];
     askResult = ok(undefined);
@@ -222,6 +266,7 @@ describe('the issues of an automation', () => {
       mayWork: async () => mayWork,
       ownerName: async () => 'Alice',
       record: async (write) => void recorded.push(write),
+      recordClose: async ({ id, userId }, issue) => void closes.push([userId, id, issue]),
       askAgent: async (_userId, _threadId, content) => {
         asked.push(content);
         return askResult;
@@ -314,6 +359,240 @@ describe('the issues of an automation', () => {
     await check('a');
     await answer(reply({ issues: [issue('A', 'a')] }));
     expect(tracker.comments).toEqual([[1, '#2']]);
+  });
+
+  describe('the permanent issue once its sub-issues are closed', () => {
+    const state = (number: number) => tracker.issues.get(number)!.state;
+    const close = (...numbers: number[]) => {
+      for (const number of numbers) tracker.issues.get(number)!.state = 'closed';
+    };
+    const nextSweep = async () => {
+      clock = new Date(clock.getTime() + 60 * 60_000);
+      await sweep();
+    };
+    const CLOSED = [['alice', 'a', 1]];
+
+    /** The permanent issue #1 with the sub-issues #2 and #3. */
+    beforeEach(async () => {
+      await check('a', 'b');
+      await answer(reply({ issues: [issue('A', 'a'), issue('B', 'b')] }));
+      tracker.writes = [];
+    });
+
+    test('the sweep closes it as completed and records it once', async () => {
+      close(2, 3);
+      await nextSweep();
+      await nextSweep();
+      expect(tracker.writes).toEqual(['close #1 completed']);
+      expect(closes).toEqual(CLOSED as typeof closes);
+    });
+
+    test('also when the automation is off', async () => {
+      t.db.update(schema.automations).set({ enabled: 0 }).run();
+      close(2, 3);
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+    });
+
+    test('it stays open while one is open, and closes when that one is', async () => {
+      close(2);
+      await nextSweep();
+      expect(tracker.writes).toEqual([]);
+      close(3);
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+    });
+
+    test('it stays open without sub-issues, and closes once it has one that is closed', async () => {
+      close(2, 3);
+      tracker.subs = [];
+      await nextSweep();
+      expect(tracker.writes).toEqual([]);
+      tracker.subs = [[1, 2]];
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+    });
+
+    test('it stays open when they cannot be read, until the next sweep reads them', async () => {
+      close(2, 3);
+      tracker.listAnswers = [LOST_ANSWER];
+      await nextSweep();
+      expect(tracker.writes).toEqual([]);
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+    });
+
+    test('on a host without sub-issues, or for an owner who lost the project, nothing closes', async () => {
+      close(2, 3);
+      tracker.withoutSubIssues = true;
+      await nextSweep();
+      tracker.withoutSubIssues = false;
+      mayWork = false;
+      await nextSweep();
+      expect(tracker.writes).toEqual([]);
+      mayWork = true;
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+    });
+
+    test('one a person closed is neither written to nor recorded', async () => {
+      close(1, 2, 3);
+      await nextSweep();
+      expect([tracker.writes, closes]).toEqual([[], []]);
+      // The same with one the sweep would close.
+      tracker.issues.get(1)!.state = 'open';
+      await nextSweep();
+      expect(closes).toEqual(CLOSED as typeof closes);
+    });
+
+    test('the next finding opens the same one again and hangs its issue there', async () => {
+      close(2, 3);
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+      await check('a', 'b', 'c');
+      await answer(reply({ issues: [issue('C', 'c')] }));
+      expect(state(1)).toBe('open');
+      expect(tracker.subs.at(-1)).toEqual([1, 4]);
+      expect([automation().permanentIssue, tracker.issues.size]).toEqual([1, 4]);
+    });
+
+    test('two server processes that sweep at once close and record it once', async () => {
+      close(2, 3);
+      clock = new Date(clock.getTime() + 60 * 60_000);
+      await Promise.all([sweep(), sweep()]);
+      expect(tracker.writes).toEqual(['close #1 completed']);
+      expect(closes).toEqual(CLOSED as typeof closes);
+    });
+
+    test('closed after a run saw it open and before its issue hangs there: it ends open', async () => {
+      close(2, 3);
+      await check('a', 'b', 'c');
+      let closedMeanwhile = '';
+      const host = tracker.host();
+      deps.host = () => ({
+        ...host,
+        subIssues: {
+          ...host.subIssues!,
+          // The sweep runs whole between the run's check and this.
+          add: (...input) =>
+            ResultAsync.fromSafePromise(sweep()).andThen(() => {
+              closedMeanwhile = state(1);
+              return host.subIssues!.add(...input);
+            }),
+        },
+      });
+      await answer(reply({ issues: [issue('C', 'c')] }));
+      expect(closedMeanwhile).toBe('closed');
+      expect([state(1), tracker.subs.at(-1)]).toEqual(['open', [1, 4]]);
+    });
+
+    test('an issue hung after the sweep read the others: the sweep opens it again', async () => {
+      close(2, 3);
+      tracker.beforeClose = () => {
+        tracker.issues.set(4, { title: 'C', body: '', labels: [], state: 'open' });
+        tracker.subs.push([1, 4]);
+      };
+      await nextSweep();
+      expect(tracker.writes).toEqual(['close #1 completed', 'reopen #1']);
+      expect([state(1), closes]).toEqual(['open', []]);
+    });
+
+    test('a lost issue that is hung from a closed one opens it again', async () => {
+      close(2);
+      tracker.issues.get(1)!.state = 'closed';
+      t.db
+        .update(schema.automationFindings)
+        .set({ issueNumber: null, issueUrl: null, handledAt: null })
+        .where(eq(schema.automationFindings.content, 'b'))
+        .run();
+      await check('a', 'b');
+      expect(finding('b').issueNumber).toBe(3);
+      expect(state(1)).toBe('open');
+    });
+
+    test('after a close that cannot be checked it is open again, also when that fails at first', async () => {
+      close(2, 3);
+      tracker.listAnswers = [null, LOST_ANSWER];
+      await nextSweep();
+      expect([state(1), closes]).toEqual(['open', []]);
+
+      tracker.listAnswers = [null, LOST_ANSWER];
+      tracker.reopenFails = true;
+      await nextSweep();
+      expect(state(1)).toBe('closed');
+      tracker.issues.get(3)!.state = 'open';
+      tracker.reopenFails = false;
+      await nextSweep();
+      expect([state(1), closes]).toEqual(['open', []]);
+    });
+
+    test('a run that could not open it again leaves that to the next sweep', async () => {
+      close(2, 3);
+      await check('a', 'b', 'c');
+      // Closed just after the run saw it open.
+      tracker.afterGet = () => close(1);
+      tracker.reopenFails = true;
+      await answer(reply({ issues: [issue('C', 'c')] }));
+      expect(await lastRun()).toMatchObject({ status: 'completed', summary: 'Issues opened: #4.' });
+      expect(state(1)).toBe('closed');
+      tracker.reopenFails = false;
+      await nextSweep();
+      expect([state(1), closes]).toEqual(['open', []]);
+    });
+
+    test('a close whose answer was lost is recorded by the next sweep, once', async () => {
+      close(2, 3);
+      tracker.closeFails = { closed: true };
+      await nextSweep();
+      expect([state(1), closes]).toEqual(['closed', []]);
+      await nextSweep();
+      await nextSweep();
+      expect(tracker.writes).toEqual(['close #1 completed']);
+      expect(closes).toEqual(CLOSED as typeof closes);
+    });
+
+    test.each([
+      ['a returned error', LOST_ANSWER],
+      ['a throw', new Error('broken')],
+    ])('%s for one automation stops no other, nor the sweep', async (_what, failure) => {
+      seedAutomation(t.db, {
+        id: 'b',
+        projectId: 'p1',
+        userId: 'alice',
+        name: 'Other',
+        permanentIssue: 4,
+        createdAt: '2000-01-01T00:00:00.000Z',
+      });
+      const other = { title: 'Automation: Other', body: '', labels: [] };
+      tracker.issues.set(4, { ...other, state: 'open' });
+      tracker.issues.set(5, { ...other, title: 'X', state: 'closed' });
+      tracker.subs.push([4, 5]);
+      close(2, 3);
+      await automationRepo.recordOccurrenceClaim('a', 'old', '2020-01-01T00:00:00.000Z');
+      const failures: unknown[] = [];
+      const warned = spyOn(log, 'warn').mockImplementation((_message: unknown, meta?: unknown) => {
+        failures.push(Object(meta).automationId);
+        return log;
+      });
+      tracker.listAnswers = [failure];
+      await nextSweep();
+      warned.mockRestore();
+      const stillOpen = [1, 4].filter((number) => state(number) === 'open');
+      expect(stillOpen).toHaveLength(1);
+      expect(failures).toEqual([stillOpen[0] === 1 ? 'a' : 'b']);
+      const claims = t.db.select().from(schema.automationOccurrenceClaims).all();
+      expect(claims.map(({ nextRunAt }) => nextRunAt)).not.toContain('old');
+
+      await nextSweep();
+      expect([state(1), state(4)]).toEqual(['closed', 'closed']);
+      expect(closes).toHaveLength(2);
+    });
+
+    test('its text says that funny closes it and opens it again', () => {
+      const { body } = tracker.issues.get(1)!;
+      expect(body).toContain('funny closes this issue when all its sub-issues are closed');
+      expect(body).toContain('opens it again with the next finding');
+    });
   });
 
   test('separate issues have no parent', async () => {

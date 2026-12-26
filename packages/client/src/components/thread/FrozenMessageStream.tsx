@@ -8,8 +8,7 @@ import { useMessageStreamList } from './use-message-stream-list';
 
 /**
  * Frozen viewer container: in-flow `FrozenMessageList` + native-scroll
- * orchestration (`useFrozenScroll`) rendered through the shared
- * `MessageStreamShell`. The virtual `MessageStream` path is untouched.
+ * orchestration (`useFrozenScroll`) rendered through `MessageStreamShell`.
  */
 export function FrozenMessageStream(props: MessageStreamProps) {
   const {
@@ -68,7 +67,6 @@ export function FrozenMessageStream(props: MessageStreamProps) {
       scrollDownRef={scrollDownRef}
       scrollToBottom={scrollToBottom}
       promptPinSpacerHeight={promptPinSpacerHeight}
-      overflowAnchor="auto"
       list={list}
       topSentinel={
         pagination ? (

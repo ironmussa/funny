@@ -320,8 +320,7 @@ describe('FrozenMessageList', () => {
     const { container } = render(<Harness handleRef={handleRef} />);
 
     // The very first message (far from the bottom) must still be present in the
-    // DOM — unlike the virtual viewer, which unmounts offscreen rows and hides
-    // them from Ctrl+F. `(turn 0)` is the deterministic first user message.
+    // DOM. `(turn 0)` is the deterministic first user message.
     expect(container.textContent).toContain('(turn 0)');
   });
 

@@ -40,15 +40,6 @@ export type VirtualRow =
       messages: any[];
     };
 
-export function getLeadingUserItem(
-  leadingUserMessage: any | undefined,
-  messages: any[],
-): MessageItem | null {
-  if (!leadingUserMessage || !isUserCardMessage(leadingUserMessage)) return null;
-  if (messages.some((msg) => msg.id === leadingUserMessage.id)) return null;
-  return { type: 'message', msg: leadingUserMessage };
-}
-
 export function buildVirtualRows(
   groupedItems: RenderItem[],
   sessionChanges?: Map<string, SessionChanges>,
@@ -173,37 +164,10 @@ export function getRowSectionId(row: VirtualRow): string | undefined {
   return row.type === 'item' ? row.sectionId : row.userItem.msg.id;
 }
 
-export function getVirtualRowsSignature(virtualRows: VirtualRow[]) {
-  return virtualRows.map((row) => row.key).join('\n');
-}
-
-export function shouldReserveLeadingStickySpace(
-  leadingUserItem: MessageItem | null,
-  firstRow: VirtualRow | undefined,
-) {
-  return Boolean(
-    leadingUserItem &&
-    firstRow?.type === 'item' &&
-    // A loaded window can begin with tools, events, or an auto-resume divider.
-    // All need room for the prompt whose original row is outside the window.
-    !(firstRow.item.type === 'message' && isUserCardMessage(firstRow.item.msg)),
-  );
-}
-
 export function buildRowKeyIndexMap(virtualRows: VirtualRow[]) {
   const map = new Map<string, number>();
   virtualRows.forEach((row, index) => map.set(row.key, index));
   return map;
-}
-
-export function buildUserRowVirtualIndices(virtualRows: VirtualRow[]) {
-  const indices: number[] = [];
-  virtualRows.forEach((row, index) => {
-    if (row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg)) {
-      indices.push(index);
-    }
-  });
-  return indices;
 }
 
 export function buildItemIndexMap(groupedItems: RenderItem[], virtualRows: VirtualRow[]) {

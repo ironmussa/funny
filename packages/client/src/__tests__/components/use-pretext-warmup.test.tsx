@@ -40,7 +40,7 @@ function message(id: string, content: string): RenderItem {
 
 function renderWarmup(items: RenderItem[], enabled = true) {
   return renderHook(
-    (props: { items: RenderItem[] }) => usePretextWarmup(props.items, FONTS, undefined, enabled),
+    (props: { items: RenderItem[] }) => usePretextWarmup(props.items, FONTS, enabled),
     { initialProps: { items } },
   );
 }

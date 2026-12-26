@@ -26,8 +26,12 @@
  */
 
 import type { FactoryContract } from '@funny/shared/contracts/factory';
+import {
+  MAX_TRIAGE_BATCH,
+  prCommentTriageResultSchema,
+  type PrCommentTriageResult,
+} from '@funny/shared/contracts/factory-role-answers';
 import type { Result } from 'neverthrow';
-import { z } from 'zod';
 
 import type { PullRequestComment } from '../host/index.js';
 import {
@@ -62,58 +66,7 @@ const MAX_REPLY = 1000;
 /** At most this many characters of one requested change reach the implementer. */
 export const MAX_CHANGE = 2000;
 
-/** At most this many comments go into one triage. */
-export const MAX_TRIAGE_BATCH = 30;
-
-const DECISIONS = ['change', 'answer', 'decline', 'clarify', 'no_action'] as const;
-
-/** The comment triage's result: one item per comment, by its label (`c1`, `c2`, …). */
-const prCommentTriageResultSchema = z.object({
-  comments: z
-    .array(
-      z
-        .object({
-          id: z.string().min(1).max(10),
-          decision: z.enum(DECISIONS),
-          reply: z.string().max(4000).optional(),
-          change: z.string().max(4000).optional(),
-          /**
-           * On a lane's finish pull request: the issue of the run the change
-           * comes from, when the comment names one (openspec factory-delivery).
-           */
-          issue: z.number().int().positive().optional(),
-          /** On a lane's finish pull request: a short title for the follow-up issue. */
-          title: z.string().max(200).optional(),
-          /**
-           * On a lane's finish pull request: the independent fixes one comment
-           * asks for, each its own follow-up issue (instead of `change`).
-           */
-          parts: z
-            .array(
-              z.object({
-                title: z.string().max(200).optional(),
-                change: z.string().min(1).max(4000),
-                issue: z.number().int().positive().optional(),
-              }),
-            )
-            .max(10)
-            .optional(),
-        })
-        .refine((item) => item.decision === 'no_action' || !!item.reply?.trim(), {
-          message: 'every decision but no_action needs a reply',
-        })
-        .refine(
-          (item) =>
-            item.decision !== 'change' || !!item.change?.trim() || (item.parts?.length ?? 0) > 0,
-          {
-            message: 'a change decision needs the change',
-          },
-        ),
-    )
-    .max(MAX_TRIAGE_BATCH),
-});
-
-export type PrCommentTriageResult = z.output<typeof prCommentTriageResultSchema>;
+export { MAX_TRIAGE_BATCH, type PrCommentTriageResult };
 
 /** The triage's answer is read once, on a later tick: it is not asked again. */
 export const TRIAGE_READ: RoleRead<typeof prCommentTriageResultSchema> = {

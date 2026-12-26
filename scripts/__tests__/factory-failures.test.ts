@@ -30,6 +30,47 @@ test.each([
   expect(causeOf(reason)).toBe(cause);
 });
 
+// Each text as `factory-action-provider/proof.ts` and `runtime/services/regression-proof.ts` write it.
+const PROOF = 'regression_proof[regression-proof] failed: Regression proof failed: ';
+test.each([
+  [
+    `${PROOF}no regression test was added, but this issue needs one.`,
+    'no regression test was added',
+  ],
+  [`${PROOF}Tests fail on the head commit`, 'the tests fail on the head commit'],
+  [
+    `${PROOF}Tests passed on the head commit, then failed on run 2: they are flaky`,
+    'the tests are flaky',
+  ],
+  [
+    `${PROOF}Inconclusive: the tests failed on the base commit, but not by an assertion (Cannot find module 'acme-secret', GitHub answered 404 to GET /repos/acme/game/pulls, timed out)`,
+    'inconclusive on the base commit',
+  ],
+  [
+    `${PROOF}The tests pass on the base commit: they do not catch the bug. This was taken as a cleanup, but it changes acme/plan.md. The agent already tried to fix it.`,
+    'the tests pass on the base commit',
+  ],
+])('a failed regression proof names its verdict: %s', (reason, verdict) => {
+  expect(causeOf(reason)).toBe(`regression_proof: the regression proof failed: ${verdict}`);
+});
+
+test('a commit the agent did not change is a cause of its own, without its words', () => {
+  expect(
+    causeOf(
+      'regression_proof[proof] failed: Regression proof not run again: the agent changed nothing after it failed, so the pull request is still at 1b1fe79. The verdict: Tests fail on the head commit. The agent said: acme timed out, GitHub answered 404 to GET /repos/acme/game/pulls',
+    ),
+  ).toBe('regression_proof: the agent changed nothing after the regression proof failed');
+});
+
+test('a verdict this file does not know keeps the general cause', () => {
+  expect(causeOf(`${PROOF}acme broke. Tests fail on the head commit`)).toBe(
+    'regression_proof: the regression proof failed',
+  );
+  expect(
+    causeOf('merge[merge] failed: Regression proof failed: Tests fail on the head commit'),
+  ).toBe('merge: the regression proof failed: the tests fail on the head commit');
+});
+
 test.each(['high risk', 'needs info', 'review failed', 'waiting at gate launch: ok?', ''])(
   'waiting for a person is not a failure: %s',
   (reason) => {

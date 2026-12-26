@@ -11,6 +11,7 @@
 import {
   FACTORY_RUN_REASON_TEXT,
   REVIEW_FAILED_HOLD,
+  type FactoryChangeKind,
   type FactoryRisk,
   type FactoryRunMetrics,
 } from '@funny/shared/contracts/factory';
@@ -369,6 +370,18 @@ export interface HeldProof {
   ok: boolean;
   /** Its check is on GitHub. */
   checkPublished: boolean;
+}
+
+/** A proof that failed with a finding the agent can fix, and what it was asked for. */
+export interface FailedProof {
+  record: RegressionProofRecord;
+  /** The verdict, as the step's error says it. */
+  why: string;
+  testRequired: boolean;
+  /** The kind of change the run was taken as. */
+  claimed: FactoryChangeKind;
+  /** The agent turns (`agentTurns.count`) there were when it failed. */
+  turn: number;
 }
 
 /** A stored proof that names its commit and whose verdict allows a merge; null otherwise. */

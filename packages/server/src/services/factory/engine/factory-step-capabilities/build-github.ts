@@ -40,6 +40,11 @@ export function runIssueOf(deps: FactoryFlowRunsDeps, attempt: RunAttempt): RunI
   const closeIssue = deps.github.closeIssue;
   return {
     labels: job.issue?.labels ?? [],
+    currentLabels: async () => {
+      if (issueNumber === null) return null;
+      const issue = await deps.github.getIssue(reader, issueNumber);
+      return issue.isOk() ? (issue.value.labels ?? []) : null;
+    },
     text: async () => {
       if (issueNumber === null) return null;
       const text = await deps.github.issueText(reader, issueNumber);

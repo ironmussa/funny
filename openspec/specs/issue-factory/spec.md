@@ -754,6 +754,20 @@ the new head commit, up to the step's configured attempts. When the attempts are
 without a `pass` (or an allowed `skipped`), the run SHALL park in `waiting_human` with the last
 proof on the run, and SHALL NOT merge.
 
+When the implementer's turn leaves the pull request's head at the commit whose proof failed, the
+system SHALL NOT prove that commit again nor start another turn: the run SHALL park with the
+verdict, that the agent changed nothing, and the agent's last message at a limited length. The
+commit SHALL be proved again when a member retries the run, when the kind of change or what the
+issue's labels require changed, and when the earlier proof was unavailable. A run parked by a
+failed proof SHALL say what the member can do: fix the test, add one of the flow's exempt labels
+when it has any, or correct the kind of change.
+
+#### Scenario: An unchanged commit is not proved again
+
+- **WHEN** the proof failed with attempts left and the implementer's turn pushes nothing
+- **THEN** no second proof starts, and the run is in `waiting_human` with the verdict, the agent's
+  last message and the member's choices
+
 #### Scenario: A finding becomes a fix and a new proof
 
 - **WHEN** the proof fails and attempts remain

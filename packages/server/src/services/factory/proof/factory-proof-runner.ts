@@ -44,7 +44,7 @@ export interface FactoryProofDeps {
 }
 
 /** How often a running proof is polled. */
-const PROOF_POLL_MS = 5_000;
+export const PROOF_POLL_MS = 5_000;
 
 /**
  * How long the runner may stay unreachable while a proof runs. A runner that

@@ -99,6 +99,27 @@ A pass keeps the base's failing output as its evidence; it is stored on the run
 | `Regression proof failed: …` (no test where one is required, tests fail on the head, flaky, pass on the base, inconclusive on the base) | The implementing agent gets the finding on its thread and fixes the test, up to the step's attempts; then the run waits for you. |
 | `Regression proof unavailable: …` (runner offline, setup failed, git, time)                                                             | No agent retry (the agent cannot fix it); the run waits for you.                                                                 |
 
+### When the run stops at the proof
+
+**A commit the agent did not change is not proved again.** When the agent's turn after a failed
+proof leaves the pull request at the same commit, the step stops at once, whatever attempts are
+left: the same commit would get the same verdict. The run waits for you with
+_"Regression proof not run again: the agent changed nothing in the pull request after it
+failed…"_, the verdict, and the agent's last message, which often says why no test can fail
+without the change.
+
+The same commit is still proved again when you retry the run, when its kind of change or what the
+issue's labels ask for changed meanwhile, or when the earlier proof was `unavailable`.
+
+A run stopped by a failed proof, for either reason, says whether the agent already tried to fix it
+and what you can do:
+
+- fix the test and push it to the pull request, then retry the run;
+- add one of the flow's `exempt_labels` to the issue, then retry the run (not offered when the flow
+  has none). It helps only when the pull request changes no test: a changed test is always proved;
+- correct the run's kind of change, which the flow must allow in `change_kinds`. The run goes back
+  to prove its commit by itself.
+
 Reading a test's output to tell "cannot load" from an assertion is a heuristic (`Cannot find
 module`, `SyntaxError`, …). A load error it does not recognise still counts as a failure, so read
 the stored output when a proof looks too easy.

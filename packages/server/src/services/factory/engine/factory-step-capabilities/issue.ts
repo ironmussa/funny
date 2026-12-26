@@ -20,6 +20,8 @@ export type IssueCloseReason = 'completed' | 'not_planned';
 export interface RunIssue {
   /** The issue's labels (for `require_test: labels`). */
   labels: readonly string[];
+  /** Its labels now (a person may change them while the run works); null when unreadable. */
+  currentLabels(): Promise<readonly string[] | null>;
   /** The issue as text, for the read-only roles; null when unreadable. */
   text(): Promise<FactoryIssueText | null>;
   /** When the issue last changed, by GitHub's clock; null when unreadable. */

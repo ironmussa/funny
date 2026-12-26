@@ -779,6 +779,49 @@ describe('sandbox error cards (thread-sandboxes)', () => {
   });
 });
 
+describe('events inside a run of tool calls', () => {
+  const at = (minute: number) => `2024-01-01T10:${minute}:00Z`;
+  const call = (minute: number, name = 'Bash') =>
+    makeMessage(`m${minute}`, '', [makeToolCall(`c${minute}`, name, at(minute))], at(minute));
+  const compaction = (minute: number): CompactionEvent => ({
+    trigger: 'auto',
+    preTokens: 1000,
+    timestamp: at(minute),
+  });
+  const outline = (items: RenderItem[]) =>
+    items.map((item) => [item.type, getItemTimestamp(item).slice(14, 16)]);
+
+  test('two compactions keep the calls made between them', () => {
+    const messages = [10, 11, 13, 14, 16, 17].map((minute) => call(minute));
+    const items = buildGroupedRenderItems(messages, [], [compaction(12), compaction(15)]);
+    expect(outline(items)).toEqual([
+      ['toolcall-group', '10'],
+      ['compaction-event', '12'],
+      ['toolcall-group', '13'],
+      ['compaction-event', '15'],
+      ['toolcall-group', '16'],
+    ]);
+  });
+
+  test('a thread event splits a run of different tools', () => {
+    const messages = [call(10), call(11, 'Read'), call(13), call(14, 'Read')];
+    const items = buildGroupedRenderItems(messages, [makeThreadEvent('e1', 'git:commit', at(12))]);
+    expect(outline(items)).toEqual([
+      ['toolcall-run', '10'],
+      ['thread-event', '12'],
+      ['toolcall-run', '13'],
+    ]);
+  });
+
+  test('an event without a timeline row does not split the group', () => {
+    const items = buildGroupedRenderItems(
+      [call(10), call(12)],
+      [makeThreadEvent('e1', 'git:changed', at(11))],
+    );
+    expect(outline(items)).toEqual([['toolcall-group', '10']]);
+  });
+});
+
 describe('events outside the loaded message window', () => {
   const compaction = (timestamp: string) => ({
     trigger: 'auto' as const,

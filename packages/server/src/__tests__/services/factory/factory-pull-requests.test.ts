@@ -98,6 +98,44 @@ describe('factory pull requests', () => {
     expect(queued.calls.filter((call) => call === 'POST /graphql')).toHaveLength(1);
   });
 
+  // Issue #771: `wait_ci` decides from these whether to look again.
+  test('a failed read keeps why GitHub failed it, what it said and when the limit resets', async () => {
+    const refusedWith = async (status: number, message: string, headers = {}) =>
+      (
+        await portFor({
+          ...checks('success'),
+          'GET /repos/o/r/commits/abc/check-runs?per_page=100': new Response(
+            JSON.stringify({ message }),
+            { status, headers },
+          ),
+        }).prs.ciState(pr)
+      )._unsafeUnwrapErr();
+
+    const limited = await refusedWith(403, 'API rate limit exceeded', {
+      'x-ratelimit-remaining': '0',
+      'x-ratelimit-reset': String(Date.parse('2099-01-01T04:00:00Z') / 1000),
+    });
+    expect(limited).toMatchObject({
+      kind: 'github-error',
+      failure: 'rate-limited',
+      detail: 'API rate limit exceeded',
+      resetAt: '2099-01-01T04:00:00.000Z',
+    });
+    expect(await refusedWith(403, 'Resource not accessible by integration')).toMatchObject({
+      kind: 'github-error',
+      failure: 'forbidden',
+      message: 'GitHub answered 403 to GET /repos/o/r/commits/abc/check-runs?per_page=100',
+      detail: 'Resource not accessible by integration',
+    });
+    expect(await refusedWith(502, 'Bad gateway')).toMatchObject({ failure: 'transient' });
+
+    const noToken = portFor(checks('success'), { kind: 'github-error', message: 'no token' });
+    expect((await noToken.prs.ciState(pr))._unsafeUnwrapErr()).toMatchObject({
+      kind: 'github-error',
+      failure: 'no-access',
+    });
+  });
+
   test('reports green, red and pending CI', async () => {
     expect((await portFor(checks('success')).prs.ciState(pr))._unsafeUnwrap()).toEqual({
       kind: 'green',

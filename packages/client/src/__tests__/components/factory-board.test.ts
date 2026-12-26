@@ -631,6 +631,22 @@ describe('the state chip says what the run waits for (activeWait, #619)', () => 
     ).toBe("In GitHub's merge queue");
   });
 
+  test('waiting for GitHub names the reset time when known, and why it waits (#771)', () => {
+    const resetAt = '2026-12-16T04:00:00.000Z';
+    const time = new Date(resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const limited = waiting({ kind: 'github', cause: 'rate-limited', resetAt }, 'waiting_ci');
+    const chip = factoryBoardStateChip(t, limited, true);
+    expect(chip).toMatchObject({ label: `Waiting for GitHub until ${time}`, tone: 'info' });
+    expect(chip?.detail).toContain('API rate limit');
+
+    const failed = factoryRunStateChip(
+      t,
+      waiting({ kind: 'github', cause: 'transient', resetAt: null }, 'waiting_ci'),
+    );
+    expect(failed.label).toBe('Waiting for GitHub');
+    expect(failed.detail).toContain('did not answer');
+  });
+
   test('no wait: the state labels as before', () => {
     expect(factoryBoardStateChip(t, waiting(null), true)).toMatchObject({ label: 'In review' });
     expect(factoryRunStateChip(t, waiting(undefined, 'merging')).label).toBe('In the merge lane');

@@ -102,6 +102,8 @@ describe('factory merge writes when GitHub fails', () => {
     const result = await gh.prs.updateBranch(pr, 'abc');
     expect(result._unsafeUnwrapErr()).toEqual({
       kind: 'github-error',
+      failure: 'transient',
+      detail: 'Server Error',
       message: `GitHub answered 500 to ${UPDATE}`,
     });
     expect(gh.count(UPDATE)).toBe(4);

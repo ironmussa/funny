@@ -394,7 +394,10 @@ export interface FactoryRunView {
   prBase: string | null;
   /** The branches its sender chose instead of the factory's settings, or null. */
   requestedRoute: FactoryRunRoute | null;
-  /** Where its merge waits while it is `merging`, as the merge lane records it, or null. */
+  /**
+   * Where its merge waits while it is `merging`, as the merge lane records it,
+   * or that its CI reads wait for GitHub (also in `waiting_ci`); or null.
+   */
   mergeWait: FactoryMergeWait | null;
   /**
    * The auto-merge policy its flow runs with: its factory's setting with
@@ -650,7 +653,7 @@ function parseRoute(raw: string | null): FactoryRunRoute | null {
   return parsed.ok ? parsed.value : null;
 }
 
-/** What the merge lane recorded; one that no longer parses reads as none. */
+/** What the merge lane or the CI wait recorded; one that no longer parses reads as none. */
 function parseMergeWait(raw: string | null): FactoryMergeWait | null {
   if (!raw) return null;
   const parsed = parseStoredJson(factoryMergeWaitSchema, raw, 'factory_runs.merge_wait');

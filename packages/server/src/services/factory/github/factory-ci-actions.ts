@@ -16,6 +16,9 @@
  *   with no checks reported is treated as pending for a grace period — a push
  *   registers its checks a moment later, and merging before they appear would
  *   skip the CI — and as green ("no CI") after it.
+ *   A look GitHub refused for its rate limit, or did not answer (a 5xx, no
+ *   answer), says nothing of the checks: it looks again, until the timeout,
+ *   whose reason then names that failure. Any other failed look ends the step.
  * - `merge` merges (or enables auto-merge) only on green checks, and reports
  *   the run merged. Checks still running (pending) are waited for, up to
  *   `MERGE_PENDING_TIMEOUT_MS`, and the merge is tried again: a check that
@@ -38,6 +41,7 @@ import {
 } from '@funny/shared/ci-blocked-cause';
 
 import type {
+  FactoryPullRequestError,
   FactoryPullRequestErrorKind,
   FactoryPullRequestRef,
   FactoryPullRequests,
@@ -100,6 +104,13 @@ export const MERGE_PENDING_TIMEOUT_MS = 15 * 60 * 1000;
 /** How many times `merge` waits for pending checks and tries again. */
 const MAX_PENDING_MERGE_ROUNDS = 5;
 
+/** Why the last look at the checks failed, when looking again may work. */
+export interface CiUnreadable {
+  cause: 'rate-limited' | 'transient';
+  /** When GitHub's rate limit resets (ISO time), if it said. */
+  resetAt: string | null;
+}
+
 export interface FactoryCiActionsDeps {
   prs: FactoryPullRequests;
   /** The run's pull request; read on each call (the flow opens it before these steps). */
@@ -115,6 +126,24 @@ export interface FactoryCiActionsDeps {
   markMerged?: () => Promise<void>;
   /** Each look of `waitCi` that found checks still running, with their names when GitHub gave them. */
   onPending?: (checks: string[]) => Promise<void>;
+  /**
+   * Each look GitHub refused or failed that will be tried again; null once a
+   * later look could be read, or the wait ended.
+   */
+  onUnreadable?: (failure: CiUnreadable | null) => Promise<void>;
+}
+
+/** One wait's limits, and what its looks so far said besides the checks. */
+interface CiWait {
+  started: number;
+  timeoutMs: number;
+  intervalMs: number;
+  /** When the last look GitHub answered was made; null when it did not answer the last one. */
+  readAt: number | null;
+  /** Time between looks GitHub answered in a row: what the grace of a head without checks counts. */
+  readableMs: number;
+  /** Whether GitHub refused or failed the last look (reported with `onUnreadable`). */
+  unreadable: boolean;
 }
 
 const noPullRequest: CiActionResult = {
@@ -180,7 +209,7 @@ function blockedResult(ci: Extract<CiState, { kind: 'blocked' }>): CiActionResul
 const stopped: CiActionResult = { ok: false, error: 'The run was stopped.' };
 
 /** A terminal verdict for one look at the CI, or null while it is still pending. */
-function verdictOf(state: CiState, elapsedMs: number): CiActionResult | null {
+function verdictOf(state: CiState, readableMs: number): CiActionResult | null {
   switch (state.kind) {
     case 'green':
       return { ok: true, output: 'green', metadata: { verdict: 'green' } };
@@ -190,12 +219,55 @@ function verdictOf(state: CiState, elapsedMs: number): CiActionResult | null {
     case 'blocked':
       return blockedResult(state);
     case 'none':
-      return elapsedMs >= NO_CHECKS_GRACE_MS
+      return readableMs >= NO_CHECKS_GRACE_MS
         ? { ok: true, output: 'no-checks', metadata: { verdict: 'no-checks' } }
         : null;
     default:
       return null;
   }
+}
+
+/** The failure of a look that may work later, or null when looking again does not help. */
+function unreadableOf(error: FactoryPullRequestError): CiUnreadable | null {
+  if (error.failure !== 'rate-limited' && error.failure !== 'transient') return null;
+  return { cause: error.failure, resetAt: error.resetAt ?? null };
+}
+
+/** GitHub's words for a permission the App does not have ("Resource not accessible by integration"). */
+const MISSING_PERMISSION = /not accessible by|permission/i;
+
+/** A failed look that ends the step: GitHub's refusal with its own explanation, and what to do. */
+function refusedResult(error: FactoryPullRequestError, repo: string): CiActionResult {
+  // After a space: `scripts/factory-failures.ts` groups by the route in the message.
+  const said = error.detail ? ` (GitHub: ${error.detail})` : '';
+  const advice =
+    error.failure === 'forbidden' && MISSING_PERMISSION.test(error.detail ?? '')
+      ? `. Check the GitHub App's permissions on ${repo}, and that its installation accepted them.`
+      : '';
+  return {
+    ok: false,
+    error: `${error.message}${said}${advice}`,
+    metadata: { kind: error.kind },
+  };
+}
+
+/**
+ * The end of a wait whose last looks could not be read. It carries no verdict:
+ * it says nothing of the code, so it is neither a CI round nor a CI gate's decision.
+ */
+function unreadResult(error: FactoryPullRequestError, timeoutMs: number): CiActionResult {
+  const within = `within ${Math.round(timeoutMs / 1000)} s`;
+  const resets = error.resetAt
+    ? `; it resets at ${error.resetAt.slice(0, 16).replace('T', ' ')} UTC`
+    : '';
+  return {
+    ok: false,
+    error:
+      error.failure === 'rate-limited'
+        ? `GitHub's API rate limit kept the checks from being read ${within}${resets}.`
+        : `GitHub did not let the checks be read ${within}: ${error.message}`,
+    metadata: { kind: error.kind },
+  };
 }
 
 /** The timeout verdict once the next look would land past `timeoutMs`, else null. */
@@ -243,31 +315,66 @@ export function createFactoryCiActions(deps: FactoryCiActionsDeps) {
     timeoutMs: number,
     intervalMs: number,
   ): Promise<CiActionResult> {
-    const started = now();
-    for (;;) {
-      if (deps.signal?.aborted) return stopped;
-      const verdict = await lookOnce(pr, now() - started, timeoutMs, intervalMs);
-      if (verdict) return verdict;
-      const slept = await sleep(intervalMs, deps.signal).then(
-        () => true,
-        () => false,
-      );
-      if (!slept) return stopped;
+    const wait: CiWait = {
+      started: now(),
+      timeoutMs,
+      intervalMs,
+      readAt: null,
+      readableMs: 0,
+      unreadable: false,
+    };
+    try {
+      for (;;) {
+        if (deps.signal?.aborted) return stopped;
+        const verdict = await lookOnce(pr, wait);
+        if (verdict) return verdict;
+        const slept = await sleep(intervalMs, deps.signal).then(
+          () => true,
+          () => false,
+        );
+        if (!slept) return stopped;
+      }
+    } finally {
+      await cleared(wait);
     }
   }
 
+  /** The wait is no longer held by a failed read, if it was. */
+  async function cleared(wait: CiWait): Promise<void> {
+    if (!wait.unreadable) return;
+    wait.unreadable = false;
+    await deps.onUnreadable?.(null);
+  }
+
   /** One look: an error, a terminal verdict, the timeout, or null to keep waiting. */
-  async function lookOnce(
-    pr: FactoryPullRequestRef,
-    elapsedMs: number,
-    timeoutMs: number,
-    intervalMs: number,
-  ): Promise<CiActionResult | null> {
+  async function lookOnce(pr: FactoryPullRequestRef, wait: CiWait): Promise<CiActionResult | null> {
+    const at = now();
+    const nextLookMs = at - wait.started + wait.intervalMs;
     const ci = await deps.prs.ciState(pr, required);
-    if (ci.isErr())
-      return { ok: false, error: ci.error.message, metadata: { kind: ci.error.kind } };
+    if (ci.isErr()) return lookFailed(pr, wait, ci.error, nextLookMs);
+    await cleared(wait);
+    // Only time GitHub could be read counts as a head without checks: an
+    // outage must not make a pull request look like one without CI.
+    if (wait.readAt !== null) wait.readableMs += at - wait.readAt;
+    wait.readAt = at;
     if (ci.value.kind === 'pending') await deps.onPending?.(ci.value.checks ?? []);
-    return verdictOf(ci.value, elapsedMs) ?? timedOut(elapsedMs + intervalMs, timeoutMs);
+    return verdictOf(ci.value, wait.readableMs) ?? timedOut(nextLookMs, wait.timeoutMs);
+  }
+
+  /** A look GitHub refused or failed: null to look again, else the step's end. */
+  async function lookFailed(
+    pr: FactoryPullRequestRef,
+    wait: CiWait,
+    error: FactoryPullRequestError,
+    nextLookMs: number,
+  ): Promise<CiActionResult | null> {
+    const unreadable = unreadableOf(error);
+    if (!unreadable) return refusedResult(error, pr.repo);
+    if (nextLookMs > wait.timeoutMs) return unreadResult(error, wait.timeoutMs);
+    wait.unreadable = true;
+    wait.readAt = null;
+    await deps.onUnreadable?.(unreadable);
+    return null;
   }
 
   /**

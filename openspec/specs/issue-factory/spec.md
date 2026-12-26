@@ -58,6 +58,34 @@ failed (red), or a timeout — and surface that verdict to the flow. A green ver
 allow the flow to advance; a red verdict SHALL be reported as a step failure carrying the
 failing checks so the flow's retry can act on it.
 
+A look that the host refused for its API rate limit, or failed to answer (a server error or no
+answer), SHALL NOT end the step and SHALL NOT count as green or as a commit without checks: the
+step SHALL look again at its interval, within its timeout, and stopping the run SHALL still end
+the wait at once. When the last looks before the timeout failed so, the timeout reason SHALL
+name that failure, with the rate limit's reset time when the host gave one. Any other failed look
+SHALL end the step with the host's own explanation, and, when it says a permission is missing,
+with the advice to check the GitHub App's permissions on the repository. A credential that could
+not be obtained SHALL end the step at once. None of these reasons SHALL start the CI-driven fix
+loop. While the step waits because of a failed look, the board SHALL say the run waits for
+GitHub, with the reset time when known, until the next look that could be read or the step's
+end. The wait `merge` does for pending checks SHALL follow the same rules within its own limit.
+
+#### Scenario: A refused read does not park the run
+
+- **WHEN** one look of `wait_ci` is refused for the host's API rate limit and a later look finds
+  every required check passed
+- **THEN** the step succeeds and the flow advances to its next node
+
+#### Scenario: The rate limit outlasts the step
+
+- **WHEN** the host refuses every look for its rate limit until the step's timeout
+- **THEN** the step fails with a reason that names the rate limit and its reset time
+
+#### Scenario: A refusal that is not a rate limit
+
+- **WHEN** the host answers a look with a 403 that is not a rate limit
+- **THEN** the step fails on that look with the host's explanation in its reason
+
 #### Scenario: Green checks advance the flow
 
 - **WHEN** a `wait_ci` step polls a PR whose required checks all pass

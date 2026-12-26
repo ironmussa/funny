@@ -1702,4 +1702,38 @@ describe('what the merge waits on, for the board (issue #619, openspec factory-r
     // Cleared on entering `merge`, the running check while it waits, cleared after.
     expect(waits).toEqual([null, { kind: 'ci', pendingChecks: ['security'] }, null]);
   });
+
+  test('a wait_ci whose read GitHub refuses says it waits for GitHub, cleared at the next look (#771)', async () => {
+    const written: Array<Record<string, unknown>> = [];
+    const refused = {
+      kind: 'github-error' as const,
+      failure: 'rate-limited' as const,
+      message: 'used up',
+      resetAt: '2026-12-16T04:00:00.000Z',
+    };
+    let looks = 0;
+    const github = defaultGithub();
+    const { provider } = providerWith({
+      threadIds: ['t1'],
+      prUrl: 'https://github.com/o/r/pull/9',
+      record: async (update: Record<string, unknown>) => {
+        written.push({ ...update });
+      },
+      github: {
+        ...github,
+        pullRequests: {
+          ...github.pullRequests,
+          ciState: () => (looks++ === 0 ? errAsync(refused) : okAsync({ kind: 'green' as const })),
+        },
+      },
+    });
+
+    expect((await provider.waitCi({ intervalMs: 1 })).ok).toBe(true);
+
+    const waits = written.flatMap((update) => ('mergeWait' in update ? [update.mergeWait] : []));
+    expect(waits).toEqual([
+      { kind: 'github', cause: 'rate-limited', resetAt: '2026-12-16T04:00:00.000Z' },
+      null,
+    ]);
+  });
 });

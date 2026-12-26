@@ -62,6 +62,7 @@ import type {
   QueueReading,
 } from '../host/index.js';
 import { retryTransientGithub } from './factory-github-retry.js';
+import { toHostCallError } from './factory-host-errors.js';
 import { hostLanding } from './factory-host-facing.js';
 
 export type {
@@ -188,10 +189,15 @@ function accessError(error: IssueError, repo: string): FactoryPullRequestError {
   }
 }
 
-const callError = (error: GithubCallError): FactoryPullRequestError =>
-  error.kind === 'not-installed' || error.kind === 'not-configured' || error.kind === 'no-access'
-    ? { kind: error.kind, message: error.message }
-    : { kind: 'github-error', message: error.message };
+/** A failed call as the port's error: the recorded kind, and the failure as the host's rules class it. */
+function callError(error: GithubCallError): FactoryPullRequestError {
+  const { kind: failure, ...said } = toHostCallError(error);
+  const kind =
+    error.kind === 'not-installed' || error.kind === 'not-configured' || error.kind === 'no-access'
+      ? error.kind
+      : 'github-error';
+  return { ...said, kind, failure };
+}
 
 /**
  * A merge the factory made for its enabler (track-funny-actions): the merged

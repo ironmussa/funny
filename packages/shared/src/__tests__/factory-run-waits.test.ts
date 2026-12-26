@@ -190,6 +190,33 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
     expect(queued(null)).toEqual({ kind: 'merge-queue', position: null });
   });
 
+  test('GitHub refused or failed the CI read: waits for GitHub, at wait_ci or merging (#771)', () => {
+    const mergeWait = {
+      kind: 'github' as const,
+      cause: 'rate-limited' as const,
+      resetAt: '2026-12-16T04:00:00.000Z',
+    };
+    const waitOf = (over: Partial<FactoryRunWaitInput>, context = NO_FACTORY_RUN_WAIT_CONTEXT) =>
+      factoryRunActiveWait(atMerge({ mergeWait, ...over }), context);
+    // A flow names its `wait_ci` step as it likes: the state says the run is there.
+    expect(waitOf({ state: 'waiting_ci', currentStep: 'ci', reviews: [] })).toEqual(mergeWait);
+    expect(waitOf({ state: 'merging' })).toEqual(mergeWait);
+    // Queued for the lane again, on another step, or ended: the record is over.
+    expect(waitOf({ state: 'merging' }, behind(591))?.kind).toBe('merge-lane');
+    expect(waitOf({ state: 'reviewing', currentStep: 'review' })).toBeNull();
+    expect(waitOf({ state: 'failed', currentStep: 'ci' })).toBeNull();
+  });
+
+  test('the stored merge wait parses a wait for GitHub, with or without a reset time', () => {
+    for (const resetAt of ['2026-12-16T04:00:00.000Z', null]) {
+      const stored = { kind: 'github', cause: 'transient', resetAt };
+      expect(factoryMergeWaitSchema.safeParse(stored).data).toEqual(stored as never);
+    }
+    expect(factoryMergeWaitSchema.safeParse({ kind: 'ci', pendingChecks: ['a'] }).success).toBe(
+      true,
+    );
+  });
+
   test('the stored merge wait parses both kinds', () => {
     expect(factoryMergeWaitSchema.parse({ kind: 'queue', position: null })).toEqual({
       kind: 'queue',

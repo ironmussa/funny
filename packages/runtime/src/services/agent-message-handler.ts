@@ -15,8 +15,6 @@ import type {
   WSContextUsageData,
   WSEvent,
 } from '@funny/shared';
-import { parseStoredJson } from '@funny/shared/json-validation';
-import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { isObject } from '../lib/value-guards.js';
@@ -39,19 +37,16 @@ import {
   knownStage,
   noteRateLimit,
   resolveThreadUserId,
-  resolveToolResultContent,
   resultErrorFields,
   resultEventType,
-  permissionSubject,
-  type ToolInput,
 } from './agent-message-handler/helpers.js';
 import { continueAfterMaxTurns } from './agent-message-handler/max-turns-continuation.js';
+import { handleToolResultBlock } from './agent-message-handler/tool-results.js';
 import { handleToolUseBlocks } from './agent-message-handler/tool-use.js';
 import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { recordAgentTaskEnded, recordAgentTaskStarted } from './agent-task-jobs.js';
 import { shownPermission } from './permission-card.js';
-import { mayBeDenial, readsLikeDenial } from './permission-denial.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -689,127 +684,8 @@ export class AgentMessageHandler {
     });
 
     for (const block of msg.message.content) {
-      if (block.type === 'tool_result' && block.tool_use_id) {
-        this.state.toolCallTimer.ended(threadId, block.tool_use_id, block.is_error === true);
-        const toolCallId = seen.get(block.tool_use_id);
-        const knownName = toolCallId ? this.state.toolCallName(threadId, toolCallId) : undefined;
-        const rawContent = resolveToolResultContent(threadId, knownName, block.content);
-        if (toolCallId && rawContent) {
-          const decodedOutput = decodeUnicodeEscapes(rawContent);
-
-          log.info(`tool_result: ${toolCallId}`, {
-            ...(await this.threadCtx(threadId)),
-            toolCallId,
-            chars: String(decodedOutput.length),
-          });
-          log.debug('tool_result output', {
-            namespace: 'agent',
-            threadId,
-            toolCallId,
-            output: decodedOutput.slice(0, 500),
-          });
-
-          // The name recorded at insert covers the common case without a
-          // server round trip. Interactive tools still read the row (they need
-          // to know whether the user already answered), as does an unknown
-          // tool call (e.g. state lost across a runner restart).
-          const needsRow =
-            !knownName || knownName === 'AskUserQuestion' || knownName === 'ExitPlanMode';
-          const tc: { name?: string; input?: string | null; output?: string | null } | undefined =
-            needsRow ? await this.threadManager.getToolCall(toolCallId) : { name: knownName };
-
-          // For interactive tools (ExitPlanMode / AskUserQuestion): detect and
-          // discard auto-denial results from the preToolUseHook or SDK timeout.
-          //
-          // Detection layers:
-          // 1. pendingUserInput is set → thread is still waiting for user response
-          // 2. Output matches SDK permission prompt text ("Answer questions?" / "Exit plan mode?")
-          //    → this is the SDK timeout or hook denial, not a real user answer
-          // 3. Tool call already has output in DB → user already answered, this is a stale result
-          const isInteractive = tc?.name === 'AskUserQuestion' || tc?.name === 'ExitPlanMode';
-
-          const SDK_PERMISSION_PROMPTS = new Set(['Answer questions?', 'Exit plan mode?']);
-          const isPendingDenial = isInteractive && this.state.pendingUserInput.has(threadId);
-          const isSdkTimeoutPoison =
-            isInteractive && SDK_PERMISSION_PROMPTS.has(decodedOutput.trim());
-          const hasExistingAnswer = isInteractive && !!tc?.output;
-          const isAutoDenial = isPendingDenial || isSdkTimeoutPoison || hasExistingAnswer;
-
-          if (isAutoDenial) {
-            const denialReason = isPendingDenial
-              ? 'pendingUserInput'
-              : isSdkTimeoutPoison
-                ? 'sdkTimeoutPoison'
-                : 'existingAnswer';
-            log.info(`Skipping auto-denial tool_result for ${tc!.name}`, {
-              ...(await this.threadCtx(threadId)),
-              toolCallId,
-              denialReason,
-              autoDenialOutput: decodedOutput.slice(0, 100),
-            });
-          } else {
-            await this.threadManager.updateToolCallOutput(toolCallId, decodedOutput);
-            await this.emitWS(threadId, 'agent:tool_output', {
-              toolCallId,
-              output: decodedOutput,
-            });
-          }
-
-          // Clear pending user input when AskUserQuestion/ExitPlanMode tool result is received
-          // AND it's NOT an auto-denial (the SDK processed the user's actual answer)
-          if (isInteractive && !isAutoDenial) {
-            log.info(`${tc!.name} tool_result received — clearing pendingUserInput`, {
-              ...(await this.threadCtx(threadId)),
-              toolCallId: toolCallId ?? '',
-              wasPending: this.state.pendingUserInput.get(threadId) ?? 'none',
-            });
-            this.state.pendingUserInput.delete(threadId);
-          }
-
-          const permissionDenied =
-            readsLikeDenial(decodedOutput) &&
-            mayBeDenial(await this.threadManager.getThread(threadId), block.is_error);
-
-          if (permissionDenied && tc?.name) {
-            log.warn('Permission denied detected', { namespace: 'agent', threadId, tool: tc.name });
-            // Rare path: the input is only kept in the DB.
-            const input =
-              tc.input ??
-              (needsRow ? null : (await this.threadManager.getToolCall(toolCallId))?.input);
-            const parsed = input ? parseStoredJson(z.unknown(), input, 'tool input') : null;
-            const parsedInput: ToolInput = parsed?.ok ? parsed.value : undefined;
-            this.state.pendingPermissionRequest.set(threadId, {
-              ...permissionSubject(tc.name, parsedInput),
-              toolUseId: block.tool_use_id,
-            });
-          } else if (this.state.pendingPermissionRequest.has(threadId)) {
-            // A tool succeeded without permission denial — the agent moved on,
-            // so clear the stale permission request to avoid a false WAIT at result time.
-            log.debug('Clearing stale pendingPermissionRequest after successful tool result', {
-              ...(await this.threadCtx(threadId)),
-              tool: tc?.name ?? 'unknown',
-              wasPermission: this.state.pendingPermissionRequest.get(threadId)?.toolName ?? '',
-            });
-            this.state.pendingPermissionRequest.delete(threadId);
-          }
-
-          // Emit git:changed event for file-modifying tools
-          const FILE_MODIFYING_TOOLS = new Set(['Write', 'Edit', 'Bash', 'NotebookEdit']);
-          if (tc?.name && FILE_MODIFYING_TOOLS.has(tc.name) && !permissionDenied) {
-            const thread = await this.threadManager.getThread(threadId);
-            if (thread) {
-              const project = await this.getProject(thread.projectId);
-              threadEventBus.emit('git:changed', {
-                threadId,
-                projectId: thread.projectId,
-                userId: thread.userId,
-                worktreePath: thread.worktreePath ?? null,
-                cwd: thread.worktreePath ?? project?.path ?? '',
-                toolName: tc.name,
-              });
-            }
-          }
-        }
+      if (block.type === 'tool_result') {
+        await handleToolResultBlock(this.ctx, threadId, seen, block);
       }
     }
   }

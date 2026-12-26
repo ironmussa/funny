@@ -54,4 +54,14 @@ export type HostAccessErrorKind =
 export interface HostAccessError {
   kind: HostAccessErrorKind;
   message: string;
+  /**
+   * Why the host's call failed, when one was made or its credential was
+   * refused by the port's token source: what a wait decides from (look again
+   * later, or stop). Absent when the operation failed for another reason.
+   */
+  failure?: HostCallErrorKind;
+  /** What the host said in the body of a refusal, when it said something. */
+  detail?: string;
+  /** With a `rate-limited` failure: when the limit resets (ISO time), if the host said. */
+  resetAt?: string;
 }

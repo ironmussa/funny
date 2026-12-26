@@ -411,6 +411,38 @@ describe('sendMessage — fresh thread state', () => {
 // Message 1 started a cold start (status running, no process yet), and a
 // quick message 2 was neither queued nor steered: a second start ran and
 // killed the first one's process when it spawned.
+describe('sendMessage — a thread without a folder to run in', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.projects.getProject.mockResolvedValue({ path: '/projects/test' });
+  });
+
+  test.each([
+    // Its worktree is still to come, so `resolveThreadCwd` is what finds no path.
+    ['setting_up', 'p-1', 400, 'worktree-missing'],
+    // Its worktree was removed: refused before the folder is resolved.
+    ['completed', 'p-1', 409, 'worktree-missing'],
+    ['setting_up', null, 400, 'project-required'],
+  ] as const)(
+    'a %s worktree thread of project %p fails with %i and the kind %s',
+    async (status, projectId, statusCode, kind) => {
+      mocks.tm.getThread.mockResolvedValue({
+        id: 't-no-folder',
+        userId: 'u-1',
+        projectId,
+        mode: 'worktree',
+        status,
+        worktreePath: null,
+      });
+
+      const result = await sendMessage({ threadId: 't-no-folder', userId: 'u-1', content: 'hi' });
+
+      expect(result._unsafeUnwrapErr()).toMatchObject({ statusCode, kind });
+      expect(startAgent).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('sendMessage while the agent is still starting', () => {
   beforeEach(() => {
     vi.clearAllMocks();

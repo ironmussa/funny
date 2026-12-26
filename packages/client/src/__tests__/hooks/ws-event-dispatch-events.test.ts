@@ -165,6 +165,7 @@ import {
   unregisterSocketIOHandlers,
 } from '@/hooks/ws-event-dispatch';
 import { gitApi } from '@/lib/api/git';
+import { subscribeUncommittedStatsChanged } from '@/lib/git-history-invalidation';
 import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -522,6 +523,26 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       data: { projectId: 'p-badge', changed: ['history'] },
     });
     expect(fetchForProject).not.toHaveBeenCalled();
+  });
+
+  test('changed uncommitted stats reach the graph of the view with the branches named', () => {
+    const seen = vi.fn();
+    const unsubscribe = subscribeUncommittedStatsChanged(seen);
+    try {
+      const handler = captureHandlers()['git:refs-updated'];
+      const changed = ['uncommitted-stats'];
+      handler({ threadId: 't1', data: { projectId: 'p1', changed, branches: ['feat/x', 'b'] } });
+      handler({ threadId: '', data: { projectId: 'p1', changed, branches: ['c'] } });
+      // An older runner names none.
+      handler({ threadId: '', data: { projectId: 'p1', changed } });
+      expect(seen.mock.calls).toEqual([
+        ['t1', ['feat/x', 'b']],
+        ['p1', ['c']],
+        ['p1', undefined],
+      ]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   test('git:refs-updated with changed status refreshes git status slices', () => {

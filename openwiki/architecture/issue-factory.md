@@ -371,7 +371,9 @@ for high risk offers the approval, never a retry.
    from its own run row with the merge gate (`gateHold` in `factory-queue-port.ts`, openspec
    `factory-merge-gate`), for the head it is tested at: the leader with its own flow's options,
    every other member with a review and a proof required. A held member (`review failed`,
-   `high risk`) parks with that reason as its `failureReason`; a member that is not ready (no
+   `high risk`) parks with that reason as its `failureReason`; one held for a cause without a
+   fixed reason (the batch could not be tested, the merge was refused) stores the queue's own
+   sentence, the leader like any member (`heldFailureReason`); a member that is not ready (no
    review, risk class or proof of that head) waits again and leads its own merge later, which
    brings its records up; a leader that is not ready ends the batch, every member waits again and
    it takes the serial path. It keeps members whose changed paths do not overlap, builds the batch from base B on

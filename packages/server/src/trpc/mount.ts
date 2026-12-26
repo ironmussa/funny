@@ -22,6 +22,7 @@ import { factoryPort } from './ports/factory.js';
 import { createGithubAppPort, defaultGithubAppDeps } from './ports/github-app.js';
 import { createGithubConnectionPort, defaultGithubConnect } from './ports/github-connection.js';
 import { analyticsPort, pushPort } from './ports/insights.js';
+import { mcpConnectionsPort } from './ports/mcp-connections.js';
 import { personalTokensPort } from './ports/personal-tokens.js';
 import { pipelinesPort } from './ports/pipelines.js';
 import { profilePort } from './ports/profile.js';
@@ -73,6 +74,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     projectRunners: createProjectRunnersPort(runner),
     factory: factoryPort,
     projectSecrets: projectSecretsPort,
+    mcpConnections: mcpConnectionsPort,
     secretRequests: secretRequestsPort,
     storageCleanup: storageCleanupPort,
     threadAccess: threadAccessPort,

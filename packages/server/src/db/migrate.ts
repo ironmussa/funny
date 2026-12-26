@@ -3794,6 +3794,42 @@ const migrations: Migration[] = [
     },
   },
   {
+    // openspec mcp-sign-in-for-every-agent: each member's sign-ins to the MCP
+    // servers of a project. The table it replaces was never written: a runner's
+    // sign-in went into the Claude configuration as a header.
+    name: '202612260354_mcp_connections',
+    async up() {
+      await ctx().exec(sql`DROP TABLE IF EXISTS mcp_oauth_tokens`);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS mcp_connections (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          server_name TEXT NOT NULL,
+          server_url TEXT NOT NULL,
+          resource TEXT NOT NULL,
+          token_endpoint TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          client_secret_enc TEXT,
+          scope TEXT,
+          state TEXT NOT NULL,
+          access_token_enc TEXT,
+          access_token_hash TEXT,
+          access_expires_at TEXT,
+          refresh_token_enc TEXT,
+          lease_id TEXT,
+          lease_until TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS mcp_connections_owner_server
+        ON mcp_connections (project_id, user_id, server_name)
+      `);
+    },
+  },
+  {
     // An automation's agent whose answer is not valid is asked for it once more.
     name: '202612260443_automation_refused_reply',
     async up() {

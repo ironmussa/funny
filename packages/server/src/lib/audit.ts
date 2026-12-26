@@ -109,6 +109,13 @@ type AuditAction =
   | 'github.connection_ended'
   /** A return from GitHub that this user did not start, or that was used or expired. */
   | 'github.connection_refused'
+  /** A member signed in to, or out of, an MCP server of a project (mcp-sign-in-for-every-agent). Never carries a token. */
+  | 'mcp.signed_in'
+  | 'mcp.signed_out'
+  /** The sign-in's authorization server or MCP server refused it: the member signs in again. */
+  | 'mcp.connection_ended'
+  /** A runner asked for a thread's MCP sign-ins and was refused. */
+  | 'mcp.connection_refused'
   /** A project secret was created or changed (project-secrets). Never carries the value. */
   | 'secret.set'
   | 'secret.delete'

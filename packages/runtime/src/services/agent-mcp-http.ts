@@ -120,6 +120,8 @@ export interface AgentMcpServerSpec {
 /** token → spawn context; threadId → its token (one per thread). */
 const grants = new Map<string, AgentToolContext>();
 const tokenByThread = new Map<string, string>();
+/** token → path → the headers a route adds to what it sends on; the agent never sees them. */
+const upstreamHeaders = new Map<string, Map<string, Record<string, string>>>();
 /** Servers ever granted, by name — what `/mcp/<name>` can serve. */
 const servers = new Map<string, AgentMcpServerSpec>();
 
@@ -172,18 +174,22 @@ export function takeAgentMcpResult(threadId: string, toolName: string): string |
 
 /**
  * A plain HTTP route on the same loopback listener, for an agent command that
- * is not an MCP tool (`funny-artifact`). The route authenticates its own
- * requests: the MCP token does not open it.
+ * is not an MCP tool (`funny-artifact`) or for an MCP server on another machine
+ * (`mcp-relay/`). The route authenticates its own requests: the listener does not.
  */
 export type AgentHttpRoute = (req: Request, url: URL) => Promise<Response>;
 const routes = new Map<string, AgentHttpRoute>();
 
 let listener: ReturnType<typeof Bun.serve> | null = null;
 
-function contextFor(req: Request): AgentToolContext | null {
-  const header = req.headers.get('authorization') ?? '';
-  const match = /^Bearer\s+(\S+)$/i.exec(header);
-  return match ? (grants.get(match[1]) ?? null) : null;
+function bearerOf(req: Request): string | undefined {
+  return /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
+}
+
+/** The thread a request's token was granted to; null without a valid one. */
+export function agentContextFor(req: Request): AgentToolContext | null {
+  const token = bearerOf(req);
+  return (token && grants.get(token)) || null;
 }
 
 async function handle(req: Request): Promise<Response> {
@@ -194,7 +200,7 @@ async function handle(req: Request): Promise<Response> {
   const name = /^\/mcp\/([\w-]+)$/.exec(url.pathname)?.[1];
   const spec = name ? servers.get(name) : undefined;
   if (!spec) return new Response('Not found', { status: 404 });
-  const ctx = contextFor(req);
+  const ctx = agentContextFor(req);
   if (!ctx) {
     metric('agent_mcp_http.unauthorized', 1, {
       unit: '1',
@@ -264,7 +270,7 @@ function tokenFor(ctx: AgentToolContext): string {
 }
 
 /** An HTTP MCP server entry in the internal (Claude-shaped) format. */
-interface HttpMcpServerEntry {
+export interface HttpMcpServerEntry {
   type: 'http';
   url: string;
   headers: Record<string, string>;
@@ -290,6 +296,32 @@ export function grantAgentMcpHttp(
 }
 
 /**
+ * The entry of an MCP server a mounted route serves at `path`, opened by the
+ * thread's token (the route asks {@link agentContextFor}). `upstream` holds the
+ * headers the route adds to what it sends on ({@link upstreamHeadersFor}).
+ */
+export function grantAgentHttpRoute(
+  path: string,
+  ctx: AgentToolContext,
+  upstream: Record<string, string> = {},
+): HttpMcpServerEntry {
+  const token = tokenFor(ctx);
+  const byPath = upstreamHeaders.get(token) ?? new Map<string, Record<string, string>>();
+  upstreamHeaders.set(token, byPath.set(path, upstream));
+  return {
+    type: 'http',
+    url: `http://127.0.0.1:${ensureListener().port}${path}`,
+    headers: { Authorization: `Bearer ${token}` },
+  };
+}
+
+/** The headers granted for the path a request's thread asks for. */
+export function upstreamHeadersFor(req: Request): Record<string, string> {
+  const token = bearerOf(req);
+  return (token && upstreamHeaders.get(token)?.get(new URL(req.url).pathname)) || {};
+}
+
+/**
  * Serve `route` for every path under `prefix` (not `/mcp/`). Returns the
  * listener's base URL. Mounting again replaces the route.
  */
@@ -304,6 +336,7 @@ export function revokeAgentMcpHttp(threadId: string): void {
   const token = tokenByThread.get(threadId);
   if (!token) return;
   grants.delete(token);
+  upstreamHeaders.delete(token);
   tokenByThread.delete(threadId);
 }
 
@@ -315,6 +348,7 @@ export function hasAgentMcpHttpGrant(threadId: string): boolean {
 /** Stop the listener and drop every grant (runner shutdown / tests). */
 export function stopAgentMcpHttp(): void {
   grants.clear();
+  upstreamHeaders.clear();
   tokenByThread.clear();
   servers.clear();
   routes.clear();

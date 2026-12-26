@@ -57,11 +57,13 @@ Not tried: a tool call from Gemini, anything from Grok, a renewal, and a server 
 
 `mountAgentHttpRoute` gets a route `/mcp-remote/<connectionId>` on the loopback listener. It takes the thread's existing token, checks that the connection belongs to the thread's owner and project, and forwards the request to the connection's stored URL.
 
-- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Last-Event-ID` and every `Mcp-*` header, since newer protocol versions add some and servers require them) and sets `Authorization`. Nothing else of the agent's request goes out.
+- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Last-Event-ID` and every `Mcp-*` header, since newer protocol versions add some and servers require them) and sets `Authorization`. The other headers configured for the server (a tenant, a team) are added by the relay, which knows them from the agent's start; one whose value names a variable is left out, since only the agent's CLI expands it. Nothing else of the agent's request goes out.
+- Addresses: a token goes only to an `https` server or token endpoint, or to this machine (`mayCarryCredentials`), checked at the start of the sign-in, on the server and before each request.
 - Answers: status, body and the same MCP headers, streamed as they come. `Set-Cookie` and `WWW-Authenticate` are dropped, so that no agent starts a sign-in of its own against the relay.
 - The listener answers `404` to `/.well-known/oauth-*`, for the same reason.
 - `GET` and `DELETE` are forwarded too, and a `405` is passed on as it is.
-- A `401` from the server renews the token and repeats the request once. A second `401` ends the connection, and the agent gets an error that says to sign in again in funny.
+- A `401` from the server renews the token and repeats the request. A `401` to a token that was just renewed ends the connection.
+- What the relay cannot do, it says as the JSON-RPC answer of the agent's request (`403` or `502` when there is none), never as a `401`: an agent would start a sign-in of its own. An ended connection says to sign in again in funny.
 - Requests go through `safeFetch`, as the sign-in does today, and are never redirected.
 
 Alternative: give each agent the token as a header, fresh at each start. Rejected: a header cannot change in a running agent for most providers, and the token would sit in every agent's process.
@@ -71,38 +73,42 @@ Alternative: give each agent the token as a header, fresh at each start. Rejecte
 At each start, `agent-tooling.ts` asks the server for the connections of the thread's owner in its project, and adds each active one with its own name and the relay's address. The name stays the same so that saved permission rules (`mcp__<name>__*`) keep working.
 
 - **Claude and Codex:** a server that the user turned off stays off. When the configured server of that name has another URL than the connection, the connection is not used: a repository can change `.mcp.json`, and the user agreed to one address only.
+- Claude gets the relay's entry also in the project directory, where it reads its own configuration: the table of the context shows that the given entry wins.
 - **Other agents:** they have no list of their own, so they get every active connection.
 - **Threads without project servers** (`offersProjectMcp`: orchestrators, read-only threads) get none, as today.
 - A provider that does not support HTTP servers gets none (`filterACPMcpServers` drops them already).
 
 ### D4. What is stored
 
-`mcp_connections`, unique by user, project and server name: the server's URL and `resource`, the token endpoint, the client id, the scope, the expiry, and the access token, the refresh token and the client secret encrypted with the keyring. Its `state` is `active` or `ended`. A lease (`lease_id`, `lease_until`) marks a renewal in progress. Transitions are compare-and-set writes in one file, listed in `docs/architecture/state-machines.md`.
+`mcp_connections`, unique by user, project and server name: the server's URL and `resource`, the token endpoint, the client id, the scope, the expiry, and the access token, the refresh token and the client secret encrypted with the keyring. Its `state` is `active` or `ended`; an ended one keeps no credential. A lease (`lease_id`, `lease_until`, 30 seconds) marks a renewal in progress. `lease_until` without `lease_id` marks one that just failed to reach the authorization server, so that nobody asks again for 15 seconds.
+
+The table takes the place of `mcp_oauth_tokens`, which was never written: the runner's service for it did nothing. A sign-in again to the same address keeps the row's id; one to another address gets a new id, so that an agent that was given the first is not moved to the second. Transitions are compare-and-set writes in one file, on the lease or on the encrypted access token, which differs at each write even when the server gives the same token again, listed in `docs/architecture/state-machines.md`.
 
 ### D5. The runner renews, the server decides who
 
 The runner makes the request to the token endpoint, as it does at sign-in. The address comes from a third party, and the central server should not send requests to addresses that users choose. The lease is the server's, because a user may have several runners and a refresh token often works only once.
 
-| Operation                   | Sends                                                | Gets                                                                                              |
-| --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `data:list_mcp_connections` | the thread                                           | ids, names and URLs of the active ones; no token                                                  |
-| `data:get_mcp_token`        | the thread, the connection, a token that was refused | the token; or, for the caller that takes the lease, what it needs to renew; or "wait"; or "ended" |
-| `data:save_mcp_connection`  | a new sign-in, or a renewal with its lease           | whether it was stored                                                                             |
+| Operation                   | Sends                                                                            | Gets                                                                                              |
+| --------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `data:list_mcp_connections` | the thread                                                                       | ids, names and URLs of the active ones; no token                                                  |
+| `data:get_mcp_token`        | the thread, the connection, a token that was refused                             | the token; or, for the caller that takes the lease, what it needs to renew; or "wait"; or "ended" |
+| `data:settle_mcp_renewal`   | the thread, the lease, `renewed` with the new tokens, `refused` or `unreachable` | whether the lease was still the current one                                                       |
+| `data:save_mcp_connection`  | a new sign-in                                                                    | its id                                                                                            |
 
-- The three are refused to sandbox runners (`sandbox: 'never'`), and answer only the runner of the thread's owner while the owner holds `steer`, like `resolveThreadSecrets`.
-- A token with less than five minutes left is renewed before use. The runner keeps it in memory only.
+- The four are refused to sandbox runners (`sandbox: 'never'`), and answer only the runner of the thread's owner while the owner holds `steer`, like `resolveThreadSecrets`.
+- A token with less than five minutes left is renewed before use. The runner keeps nothing: it asks the server for each request it relays, so a sign-out counts at the next one.
 - `invalid_grant` ends the connection. A network failure releases the lease, and the old token is used while it lasts.
-- `save_mcp_connection` is not a persistent operation: the runner's outbox is on disk and would hold tokens. If the runner stops between the renewal and the save, the refresh token may be lost and the user signs in again.
+- `settle_mcp_renewal` and `save_mcp_connection` are not persistent operations: the runner's outbox is on disk and would hold tokens. If the runner stops between the renewal and the save, the refresh token may be lost and the user signs in again.
 
 ### D6. The sign-in
 
-The flow of today stays, with its server-bound `state`, its confirmation of foreign hosts and its callback, which works on a remote runner. It changes in three points: it registers with `grant_types: ['authorization_code', 'refresh_token']`, it stores the result with `save_mcp_connection`, and it no longer writes the header. If the user's Claude configuration has an `Authorization` header for that server, it is removed after the sign-in is stored; other headers stay.
+The flow of today stays, with its server-bound `state`, its confirmation of foreign hosts and its callback, which works on a remote runner. It changes in three points: it registers with `grant_types: ['authorization_code', 'refresh_token']`, it stores the result with `save_mcp_connection`, and it no longer writes the header. An `Authorization` header that an earlier sign-in wrote to the project's own entry for that server is removed before the sign-in is stored, so that a later sign-out leaves no older token; if it cannot be removed the sign-in fails, and it is put back if the sign-in cannot be stored. Other headers, and an entry for all projects, stay.
 
 A server that gives no refresh token works until its token expires. The settings say so.
 
 ### D7. What the user sees
 
-The MCP settings show, for each server, `Signed in`, `Signed in until <time>` (no refresh token) or `Sign in again`, and a **Sign out** action. Signing out deletes the row; the relay refuses the next request. Every sign-in, end and sign-out is audited, without tokens.
+The MCP settings show, for each server, `Signed in`, `Signed in until <time>` (no refresh token) or `Sign in again`, and a **Sign out** action. An HTTP server whose check failed offers a sign-in too, since an expired header shows as a failure. Sign-ins that no server of the chosen agent stands for (another address, another agent's server) are listed apart, so that they can be signed out. Signing out deletes the row; the relay refuses the next request. Every sign-in, end and sign-out is audited, without tokens.
 
 ## Risks / Trade-offs
 

@@ -135,6 +135,7 @@ import type {
   StartGithubConnectionBody,
 } from '@funny/shared/contracts/github-connection';
 import type { JobListPage } from '@funny/shared/contracts/jobs';
+import type { McpConnectionSummary } from '@funny/shared/contracts/mcp-connections';
 import type {
   CreatedPersonalToken,
   CreatePersonalTokenBody,
@@ -936,6 +937,16 @@ export interface ProjectSecretsPort {
 }
 
 /**
+ * The caller's own sign-ins to a project's MCP servers (openspec
+ * mcp-sign-in-for-every-agent). No method returns a token.
+ */
+export interface McpConnectionsPort {
+  list(userId: string, projectId: string): PortResult<McpConnectionSummary[]>;
+  /** 404 when it is not one of the caller's in this project; audited. */
+  signOut(userId: string, projectId: string, id: string): PortResult<Ok>;
+}
+
+/**
  * The owner's controls over messages other threads sent to one of their threads
  * (openspec thread-to-thread-messages). The procedures authorized `owner` on the
  * receiving thread; the port also checks the message belongs to it (404).
@@ -1025,6 +1036,7 @@ export interface ApiPorts {
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;
   secretRequests: SecretRequestsPort;
+  mcpConnections: McpConnectionsPort;
   storageCleanup: StorageCleanupPort;
   threadAccess: ThreadAccessPort;
   authz: AuthzPort;

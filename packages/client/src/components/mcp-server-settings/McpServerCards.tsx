@@ -21,7 +21,10 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
+import type { McpConnectionSummary } from '@/lib/api/mcp-connections';
 import { openClaudeSettingsInEditor } from '@/lib/claude-settings';
+
+import { McpSignInBadge, McpSignOutButton } from './McpSignIns';
 
 export interface RecommendedServer {
   name: string;
@@ -146,8 +149,22 @@ function McpStatusBadge({
   );
 }
 
+/**
+ * Whether the card offers a sign-in: the sign-in ended, or there is none and
+ * the server asks for one. An expired token in the configuration reads as a
+ * failed connection, so an HTTP server that failed can be signed in to as well.
+ */
+function offersSignIn(server: McpServer, connection: McpConnectionSummary | undefined): boolean {
+  if (server.disabled || connection?.state === 'active') return false;
+  if (connection || server.status === 'needs_auth') return true;
+  return server.status === 'error' && server.type === 'http' && server.toggleable !== false;
+}
+
 export function InstalledServerCard({
   server,
+  projectId,
+  connection,
+  onError,
   onRemove,
   removing,
   onToggle,
@@ -158,6 +175,10 @@ export function InstalledServerCard({
   settingToken,
 }: {
   server: McpServer;
+  projectId: string;
+  /** The member's sign-in to it through funny, if any. */
+  connection?: McpConnectionSummary;
+  onError: (message: string | null) => void;
   onRemove: () => void;
   removing: boolean;
   onToggle: (disabled: boolean) => void;
@@ -173,21 +194,16 @@ export function InstalledServerCard({
   const isDisabled = server.disabled === true;
   const showClaudeSettingsEditor =
     server.toggleable === false && isClaudeAiConnectorName(server.name);
-  const needsAuthActions = !isDisabled && server.status === 'needs_auth';
+  const needsAuthActions = offersSignIn(server, connection);
+  // Agents reach a signed-in server through funny, so what the agent's own CLI
+  // found without the token says nothing about it.
+  const failed = server.status === 'error' && connection?.state !== 'active';
 
   return (
     <Card
       data-testid={`mcp-installed-card-${server.name}`}
       flat
-      tone={
-        isDisabled
-          ? 'disabled'
-          : server.status === 'needs_auth'
-            ? 'warning'
-            : server.status === 'error'
-              ? 'error'
-              : 'default'
-      }
+      tone={isDisabled ? 'disabled' : failed ? 'error' : needsAuthActions ? 'warning' : 'default'}
       className="flex flex-col"
     >
       <CardHeader size="sm" layout="row">
@@ -197,12 +213,13 @@ export function InstalledServerCard({
               {server.name}
             </CardTitle>
             <McpProtocolBadge type={server.type} />
-            {!isDisabled && server.status === 'error' && (
+            {!isDisabled && failed && (
               <McpStatusBadge testId={`mcp-status-error-${server.name}`} tone="error">
                 <X className="icon-2xs" />
                 {t('mcp.failed')}
               </McpStatusBadge>
             )}
+            {connection && <McpSignInBadge connection={connection} />}
             {isDisabled && (
               <McpStatusBadge testId={`mcp-status-disabled-${server.name}`} tone="muted">
                 {t('mcp.disabled')}
@@ -220,6 +237,9 @@ export function InstalledServerCard({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {showClaudeSettingsEditor && !needsAuthActions && <ClaudeSettingsEditorButton />}
+          {connection && (
+            <McpSignOutButton projectId={projectId} connection={connection} onError={onError} />
+          )}
           <McpServerToggle
             server={server}
             toggling={toggling}
@@ -252,7 +272,9 @@ export function InstalledServerCard({
               ) : (
                 <ShieldAlert className="icon-xs mr-1" />
               )}
-              {authenticating ? t('mcp.authenticating') : 'OAuth'}
+              {authenticating
+                ? t('mcp.authenticating')
+                : t(connection ? 'mcp.signInAgain' : 'mcp.signIn')}
             </Button>
             <Button
               variant={showTokenInput ? 'secondary' : 'outline'}

@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
 import { getProviderResourceDescriptor, type AgentProvider, type McpServer } from '@funny/shared';
+import type { McpConnectionValue } from '@funny/shared/runner-data-operations';
 
 import { log } from '../../lib/logger.js';
 import { listConfiguredClaudeMcpServers, listMcpServers } from '../mcp-service.js';
@@ -52,6 +53,11 @@ function isClaudeAiConnector(name: string): boolean {
  *   passed explicitly. No `claude mcp list` here: it connects to every server
  *   and cost 2–4 s on every message.
  *
+ * The servers the thread's owner signed in to in funny (openspec
+ * mcp-sign-in-for-every-agent, D3) are added for every provider, also for
+ * Claude in the project directory, under their own names: the agent then uses
+ * the relay's entry instead of the one in its configuration.
+ *
  * Returns undefined when no compatible servers are enabled (caller falls back
  * to its existing `mcpServers` argument).
  */
@@ -59,12 +65,15 @@ export async function loadProjectMcpServers(
   threadId: string,
   mcpProjectPath: string,
   provider: AgentProvider,
-  options: { claudeConfigDir?: string; cwd?: string } = {},
+  options: { claudeConfigDir?: string; cwd?: string; signIns?: SignedInServers } = {},
 ): Promise<AgentMcpServers | undefined> {
   try {
     const descriptor = getProviderResourceDescriptor(provider);
     if (!descriptor.mcp.supported) return undefined;
-    if (claudeLoadsItsOwnConfig(provider, mcpProjectPath, options.cwd)) return undefined;
+    const { transports } = descriptor.mcp;
+    const signIns = transports.includes('http') ? options.signIns : undefined;
+    const ownConfig = claudeLoadsItsOwnConfig(provider, mcpProjectPath, options.cwd);
+    if (ownConfig && !signIns?.connections.length) return undefined;
 
     const serverListResult = await listServersForAgent(mcpProjectPath, provider, {
       claudeConfigDir: options.claudeConfigDir,
@@ -78,22 +87,28 @@ export async function loadProjectMcpServers(
       return undefined;
     }
 
-    const enabledServers = serverListResult.value.filter((s) =>
-      isInjectable(s, descriptor.mcp.transports),
-    );
-    if (enabledServers.length === 0) return undefined;
+    const configured = serverListResult.value;
+    const enabledServers = ownConfig ? [] : configured.filter((s) => isInjectable(s, transports));
+    const signedIn = (signIns?.connections ?? []).filter((c) => isUsable(c, configured));
+    if (enabledServers.length === 0 && signedIn.length === 0) return undefined;
 
     log.info('Loaded project MCP servers', {
       namespace: 'agent',
       threadId,
       count: enabledServers.length,
       names: enabledServers.map((s) => s.name),
+      signedIn: signedIn.map((c) => c.serverName),
       serversWithHeaders: enabledServers
         .filter((s) => s.headers && Object.keys(s.headers).length > 0)
         .map((s) => s.name),
     });
 
-    return Object.fromEntries(enabledServers.map((srv) => [srv.name, toSdkEntry(srv)]));
+    return Object.fromEntries([
+      ...enabledServers.map((srv) => [srv.name, toSdkEntry(srv)] as const),
+      ...signedIn.map(
+        (c) => [c.serverName, signIns!.entry(c, configuredFor(c, configured)?.headers)] as const,
+      ),
+    ]);
   } catch (e) {
     log.warn('Error loading project MCP servers', {
       namespace: 'agent',
@@ -102,6 +117,30 @@ export async function loadProjectMcpServers(
     });
     return undefined;
   }
+}
+
+/** The sign-ins a start may use, and the relay's entry for each. */
+export interface SignedInServers {
+  connections: McpConnectionValue[];
+  /** `headers`: the ones configured for the server, which the relay adds. */
+  entry: (connection: McpConnectionValue, headers: McpServer['headers']) => ProjectMcpServerEntry;
+}
+
+const sameAddress = (a: string, b: string | undefined) =>
+  b !== undefined && URL.canParse(a) && URL.canParse(b) && new URL(a).href === new URL(b).href;
+
+const configuredFor = (connection: McpConnectionValue, configured: readonly McpServer[]) =>
+  configured.find(({ name }) => name === connection.serverName);
+
+/**
+ * A server the member turned off stays off, and one whose configured address is
+ * not the one they signed in to (a repository can change `.mcp.json`) is not
+ * replaced. A provider without a list of its own gets every sign-in.
+ */
+function isUsable(connection: McpConnectionValue, configured: readonly McpServer[]): boolean {
+  const server = configuredFor(connection, configured);
+  if (!server) return true;
+  return !server.disabled && sameAddress(connection.serverUrl, server.url);
 }
 
 /** Claude running in the project directory already reads the same config. */

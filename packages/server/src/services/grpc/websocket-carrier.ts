@@ -92,7 +92,7 @@ export interface UnauthenticatedCarrierPolicy {
   firstByteMs: number;
 }
 
-export const DEFAULT_UNAUTHENTICATED_CARRIER_POLICY: UnauthenticatedCarrierPolicy = {
+const DEFAULT_UNAUTHENTICATED_CARRIER_POLICY: UnauthenticatedCarrierPolicy = {
   maxConnections: 64,
   maxPerAddress: 4,
   firstByteMs: 10_000,

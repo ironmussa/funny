@@ -12,8 +12,7 @@
  *  - Uses the wsBroker for local WebSocket event delivery
  */
 
-import { internal } from '@funny/shared/errors';
-import { ok, err, errAsync } from 'neverthrow';
+import { ok, err } from 'neverthrow';
 
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { ThreadEventData } from './server-interfaces.js';
@@ -426,20 +425,6 @@ export function createRunnerServiceProvider(): RuntimeServiceProvider {
         return remoteQueueCount(threadId);
       },
       async clearQueue() {},
-    },
-
-    mcpOauth: {
-      startOAuthFlow() {
-        return errAsync(internal('startOAuthFlow is not available in runner mode'));
-      },
-      async handleOAuthCallback() {
-        return {
-          serverName: '',
-          success: false,
-          error: 'Not available in runner mode',
-        };
-      },
-      async upsertToken() {},
     },
 
     stageHistory: {

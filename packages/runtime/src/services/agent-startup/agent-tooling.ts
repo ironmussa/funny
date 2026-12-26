@@ -9,6 +9,7 @@ import {
   withWatchMcpServer,
 } from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
+import { loadSignedInServers } from './signed-in-servers.js';
 
 /** What a start's agent is offered: its MCP servers and the tools it is denied. */
 export interface AgentTooling {
@@ -44,6 +45,7 @@ export async function resolveAgentTooling(input: {
     mcpServers = await loadProjectMcpServers(threadId, projectPath, provider, {
       claudeConfigDir: input.claudeConfigDir,
       cwd: input.cwd,
+      signIns: await loadSignedInServers(thread),
     });
   }
 

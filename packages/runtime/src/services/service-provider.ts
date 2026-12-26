@@ -22,7 +22,6 @@ import type {
   IStartupCommandsService,
   IThreadEventService,
   IMessageQueueService,
-  IMcpOauthService,
   IStageHistoryRepository,
   IWatcherRepository,
   IJobRepository,
@@ -50,8 +49,6 @@ export interface RuntimeServiceProvider {
   threadEvents: IThreadEventService;
   /** Queued follow-up messages */
   messageQueue: IMessageQueueService;
-  /** MCP OAuth token storage and flow */
-  mcpOauth: IMcpOauthService;
   /** Git stage change tracking */
   stageHistory: IStageHistoryRepository;
   /** Agent watchers (deferred-wake "snooze") persistence */

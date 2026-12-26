@@ -104,6 +104,9 @@ mock.module('../../services/agent-startup/recover-context.js', () => ({
 mock.module('../../services/agent-startup/load-mcp-servers.js', () => ({
   loadProjectMcpServers: vi.fn(async () => ({})),
 }));
+mock.module('../../services/agent-startup/signed-in-servers.js', () => ({
+  loadSignedInServers: vi.fn(async () => undefined),
+}));
 
 mock.module('../../services/service-registry.js', () => ({
   getServices: () => ({

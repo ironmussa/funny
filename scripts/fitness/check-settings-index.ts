@@ -33,6 +33,7 @@ export const INDEX_FILES = [
   `${CLIENT_SRC}/components/settings/settings-index-appearance.ts`,
   `${CLIENT_SRC}/components/settings/settings-index-desktop.ts`,
   `${CLIENT_SRC}/components/settings/settings-index-factory-merge.ts`,
+  `${CLIENT_SRC}/components/settings/settings-index-mcp-server.ts`,
   `${CLIENT_SRC}/components/settings/settings-index-worktrees.ts`,
 ] as const;
 export const PRIMITIVES_FILE = `${CLIENT_SRC}/components/settings/SettingRow.tsx`;

@@ -155,6 +155,8 @@ describe('EditFileCard', () => {
 
     expect(reservedHeight).toMatch(/^\d+px$/);
     expect(slot).toHaveClass('h-[var(--edit-file-diff-slot-height)]');
+    // The border is not part of the rows' height: inside it, every diff overflowed by 1px.
+    expect(slot).toHaveClass('box-content');
 
     await act(async () => {
       intersectionObserverState.callback?.(

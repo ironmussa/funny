@@ -25,7 +25,7 @@
 
 ## 5. Windows trial (decides groups 6 and 7)
 
-- [ ] 5.1 Write a script for one InstaBox `windows` machine that runs the five checks of design D7 and deletes the machine; verified by its written results added to design.md (run on 2026-12-25; only a Claude Code turn, point 4, is missing)
+- [x] 5.1 Write a script for one InstaBox `windows` machine that runs the five checks of design D7 and deletes the machine; verified by its written results added to design.md
 - [ ] 5.2 Decide with the user from those results: go on, change the checkout path design, or close the change with `desktop` alone
 
 ## 6. Windows sandbox

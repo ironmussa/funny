@@ -21,7 +21,7 @@ export function useGraphVirtualizer({
   loadMore,
 }: {
   displayEntries: GraphEntry[];
-  /** How many commits are loaded (filtered or not); decides when to page. */
+  /** How many commits are loaded (filtered or not): each new page checks the end again. */
   loadedCount: number;
   /** Ask for the next page near the end of the list. */
   pageOnScroll: boolean;
@@ -49,10 +49,14 @@ export function useGraphVirtualizer({
   const virtualItems = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
   const lastIndex = virtualItems[virtualItems.length - 1]?.index;
+  const displayCount = displayEntries.length;
   useEffect(() => {
-    if (!pageOnScroll || lastIndex === undefined) return;
-    if (lastIndex >= loadedCount - 5) loadMore();
-  }, [lastIndex, loadedCount, pageOnScroll, loadMore]);
+    if (!pageOnScroll) return;
+    // With no match yet there are no rows: the end of the list is in view.
+    const endInView =
+      displayCount === 0 || (lastIndex !== undefined && lastIndex >= displayCount - 5);
+    if (endInView) loadMore();
+  }, [lastIndex, displayCount, loadedCount, pageOnScroll, loadMore]);
 
   return { scrollRef, virtualizer, virtualItems, totalSize };
 }

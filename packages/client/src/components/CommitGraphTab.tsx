@@ -5,6 +5,7 @@ import {
   GRAPH_BASE_ROW_H,
   GRAPH_REFS_ROW_H,
   graphRowHeight,
+  pagesAtListEnd,
 } from '@/components/commit-graph/graph-entry';
 import { GraphCommitList } from '@/components/commit-graph/GraphCommitList';
 import type { GraphCommitRowSharedProps } from '@/components/commit-graph/GraphCommitRow';
@@ -36,7 +37,6 @@ import {
   TabToolbarRefresh,
   tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useProjectDefaultBranch } from '@/data/projects/hooks';
 import { useRenderCause } from '@/hooks/use-render-cause';
@@ -126,23 +126,6 @@ function useCreateThreadFromBranch(projectId: string | null | undefined) {
   return useMemo(
     () => (projectId ? (branch: string) => startThreadOnBranch(projectId, branch) : null),
     [projectId, startThreadOnBranch],
-  );
-}
-
-/** Under a filtered graph: reads older commits, which may hold more matches. */
-function FilterLoadMore({ loading, onLoadMore }: { loading: boolean; onLoadMore: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={onLoadMore}
-      disabled={loading}
-      className="shrink-0"
-      data-testid="graph-filter-load-more"
-    >
-      {t('history.loadMore', 'Load more commits')}
-    </Button>
   );
 }
 
@@ -284,8 +267,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const { scrollRef, virtualizer, virtualItems, totalSize } = useGraphVirtualizer({
     displayEntries,
     loadedCount: entries.length,
-    // A filter pages eagerly in the background instead (see useCommitGraphLog).
-    pageOnScroll: !isFiltering && hasMore,
+    pageOnScroll: !!visible && hasMore && pagesAtListEnd(isFiltering, entries.length),
     refsRowH: GRAPH_REFS_ROW_H,
     rowHeightFor: graphRowHeight,
     loadMore,
@@ -448,10 +430,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         )}
         <LoadingMoreBar loading={loadingMore} testId="graph-loading-more" />
       </div>
-
-      {isFiltering && hasMore && !logErrorMessage && (
-        <FilterLoadMore loading={logLoading} onLoadMore={loadMore} />
-      )}
 
       {graphMaxScrollLeft > 0 && (
         <GraphGutterHorizontalScroller

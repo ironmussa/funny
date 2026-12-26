@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
  * The next page of an infinite list is loading: a thin endless bar on the edge
  * of the scroll area where the new rows will appear. A direct child of the
  * scrolled content, after the last row (`bottom`) or before the first (`top`).
+ * Under rows that do not fill a flex-column scroll area, it stays at the area's
+ * bottom, not against the last row.
  *
  * It takes no height, and its empty wrapper stays when nothing loads (a list
  * spaced with `space-y` would move otherwise), so rows never shift. The first
@@ -28,7 +30,7 @@ export function LoadingMoreBar({
     <div
       className={cn(
         'pointer-events-none sticky z-20 h-0 w-full shrink-0',
-        edge === 'top' ? 'top-0' : 'bottom-0',
+        edge === 'top' ? 'top-0' : 'bottom-0 mt-auto',
       )}
     >
       {loading && (

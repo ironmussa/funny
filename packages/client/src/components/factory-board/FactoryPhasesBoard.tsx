@@ -111,6 +111,7 @@ function CardList({ testKey, cards, placement, replacements, ...rest }: CardList
           key={run.id}
           run={run}
           place={placement.get(run.id)!}
+          projectName={rest.projectNameById.get(run.projectId) ?? run.projectId}
           onSelect={rest.onSelect}
           replacedBy={replacements.get(run.id)}
           selected={rest.selectedIds?.has(run.id) ?? false}

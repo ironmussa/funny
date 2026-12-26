@@ -135,9 +135,10 @@ export function FactoryRunTitleLink({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="link"
-          size="inline"
+        {/* A plain button: a title neither underlines nor takes a background on hover. */}
+        <button
+          type="button"
+          className="flex min-w-0 cursor-pointer rounded-sm"
           data-testid={`factory-board-last-thread-${run.id}`}
           onClick={(event) => {
             // The card itself opens the run's panel.
@@ -152,7 +153,7 @@ export function FactoryRunTitleLink({
           }}
         >
           {text}
-        </Button>
+        </button>
       </TooltipTrigger>
       <TooltipContent>{roles[link.role]}</TooltipContent>
     </Tooltip>

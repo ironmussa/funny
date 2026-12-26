@@ -9,12 +9,12 @@ import {
   Monitor,
   NotebookPen,
   Smartphone,
-  type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GitStatsChip } from '@/components/git/GitStatsChip';
+import { PlaceIcon } from '@/components/PlaceIcon';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadPrChip } from '@/components/thread/ThreadPrChip';
@@ -390,43 +390,18 @@ function ThreadPlaceIcon({ thread, projectName, markedProject, projectColor }: T
   const color = markedProject && (projectColor || colorFromName(markedProject));
   if (runsInSandbox(thread)) {
     const label = t('powerline.tooltipSandbox', { project: projectName });
-    return <PlaceIcon threadId={thread.id} icon={Cloud} label={label} color={color} />;
+    return (
+      <PlaceIcon testId={`thread-place-${thread.id}`} icon={Cloud} label={label} color={color} />
+    );
   }
   if (!markedProject) return null;
-  return <PlaceIcon threadId={thread.id} icon={Folder} label={markedProject} color={color} />;
-}
-
-function PlaceIcon({
-  threadId,
-  icon: Icon,
-  label,
-  color,
-}: {
-  threadId: string;
-  icon: LucideIcon;
-  label: string;
-  color?: string;
-}) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          data-testid={`thread-place-${threadId}`}
-          className={cn(
-            'flex shrink-0 items-center leading-none',
-            // Solid in its color, as the project's icon in the list's headers.
-            color
-              ? 'text-[color:var(--project-color)] [&>svg]:fill-current'
-              : 'text-muted-foreground',
-          )}
-          style={color ? { '--project-color': color } : undefined}
-        >
-          <Icon className="icon-xs" aria-hidden="true" />
-          <span className="sr-only">{label}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
+    <PlaceIcon
+      testId={`thread-place-${thread.id}`}
+      icon={Folder}
+      label={markedProject}
+      color={color}
+    />
   );
 }
 

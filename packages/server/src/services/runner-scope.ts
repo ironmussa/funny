@@ -92,13 +92,19 @@ export function evaluateRunnerAccess(
 // `versionSyncWindowMs`) and ignores entries from an older one. So a
 // revocation made on any server instance applies to every instance within
 // that window — not after the TTL. The TTL stays as a backstop.
+//
+// A bump can fail, and then the version alone cannot tell a read that started
+// before the change from one that started after it. So every change made on
+// THIS instance also advances `localEpoch`, and an entry is tagged with the
+// SUM of the two as they were when its read started (`syncRunnerPolicyVersion`).
+// Both only grow, so an equal sum means that neither moved since (#679).
 
 const CACHE_TTL_MS = 30_000;
 
 interface CacheEntry<T> {
   value: T;
   at: number;
-  /** Policy version at which `value` was read. */
+  /** What `syncRunnerPolicyVersion` answered before `value` was read. */
   version: number;
 }
 
@@ -116,8 +122,23 @@ const SANDBOX_BY_THREAD_CACHE_MAX = 5_000;
 /** Highest policy version this instance has seen; -1 = not read yet. */
 let knownVersion = -1;
 
+/**
+ * Scope changes made on this instance, whether or not their DB bump succeeded.
+ * Kept apart from `knownVersion`, which must never pass the DB's version: until
+ * the DB caught up nothing would be cached, and a bump by another instance onto
+ * the same number would go unseen.
+ */
+let localEpoch = 0;
+
+/** Tag of a read whose policy version could not be read: it never equals a current one. */
+const UNREADABLE_VERSION = -2;
+
 function fresh<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
-  return !!entry && entry.version === knownVersion && Date.now() - entry.at < CACHE_TTL_MS;
+  return (
+    !!entry &&
+    entry.version === currentRunnerPolicyVersion() &&
+    Date.now() - entry.at < CACHE_TTL_MS
+  );
 }
 
 type ScopeChangeListener = (change: { runnerId?: string; projectId?: string }) => void;
@@ -161,21 +182,29 @@ function clearLocal(change: { runnerId?: string; projectId?: string }) {
 const DEFAULT_VERSION_SYNC_WINDOW_MS = 1_000;
 let versionSyncWindowMs = DEFAULT_VERSION_SYNC_WINDOW_MS;
 
-/** Last successful version read: the version and when it was read. */
+/** Last successful version read: the DB's version and when it was read. */
 let lastVersionSync: { version: number; at: number } | null = null;
 /** The version read in flight, shared by every caller that arrives meanwhile. */
 let versionSyncInFlight: Promise<number> | null = null;
 
 /**
  * Read the DB policy version and drop every cache entry from an older one.
- * Returns the version to tag entries read after this call with. If the
+ * Returns the version to tag entries read after this call with: the DB's plus
+ * this instance's own changes up to the moment of the CALL, so a change made
+ * from then on leaves the entry out of date even if its bump fails. If the
  * version cannot be read, returns a fresh sentinel so nothing is served from
  * (or kept in) the cache — fail closed to the DB, never to a stale answer.
  *
  * Reads within `versionSyncWindowMs` of the last successful one reuse it, and
  * concurrent reads share one query.
  */
-export function syncRunnerPolicyVersion(): Promise<number> {
+export async function syncRunnerPolicyVersion(): Promise<number> {
+  const epoch = localEpoch;
+  const version = await syncDbPolicyVersion();
+  return version === UNREADABLE_VERSION ? UNREADABLE_VERSION : version + epoch;
+}
+
+function syncDbPolicyVersion(): Promise<number> {
   if (
     lastVersionSync &&
     lastVersionSync.version === knownVersion &&
@@ -211,7 +240,7 @@ async function readRunnerPolicyVersion(): Promise<number> {
     clearLocal({});
     knownVersion = -1;
     lastVersionSync = null;
-    return -2;
+    return UNREADABLE_VERSION;
   }
   if (version > knownVersion) {
     if (knownVersion !== -1) clearLocal({});
@@ -223,17 +252,23 @@ async function readRunnerPolicyVersion(): Promise<number> {
   return version;
 }
 
-/** The policy version the caches currently trust (for caches outside this module). */
+/**
+ * The policy version the caches currently trust, in the terms of
+ * `syncRunnerPolicyVersion` (also for caches outside this module).
+ */
 export function currentRunnerPolicyVersion(): number {
-  return knownVersion;
+  // Not read yet, or unreadable: no tag equals it, whatever the epoch.
+  return knownVersion === -1 ? -1 : knownVersion + localEpoch;
 }
 
 /**
- * Record a scope change: drop this instance's cached entries now, and bump the
- * DB version so every other instance drops theirs on its next read. Awaited by
- * the request that made the change, after the change is written.
+ * Record a scope change: drop this instance's cached entries now, refuse those
+ * that reads already in flight will still store, and bump the DB version so
+ * every other instance drops theirs on its next read. Awaited by the request
+ * that made the change, after the change is written.
  */
 async function invalidateRunnerScope(change: { runnerId?: string; projectId?: string } = {}) {
+  localEpoch += 1;
   clearLocal(change);
   try {
     const [row] = await db
@@ -315,6 +350,7 @@ export function resetRunnerScopeCache() {
   policyCache.clear();
   sandboxByThreadCache.clear();
   knownVersion = -1;
+  localEpoch = 0;
   lastVersionSync = null;
   versionSyncInFlight = null;
   versionSyncWindowMs = DEFAULT_VERSION_SYNC_WINDOW_MS;

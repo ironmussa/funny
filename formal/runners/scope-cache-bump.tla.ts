@@ -1,30 +1,38 @@
-// runner-scope.ts on ONE instance. Writer: db write; invalidateRunnerScope =
+// runner-scope.ts, one instance's cache and a second instance that changes the
+// policy too. Writer: db write; invalidateRunnerScope = localEpoch += 1;
 // clearLocal(); UPDATE version+1 (may fail: only logged). Reader
-// (getProjectRunnerPolicy): version = sync(); read rows; policyCache.set(tag=version).
+// (getProjectRunnerPolicy): epoch = localEpoch; version = sync(); read rows;
+// policyCache.set(tag = version + epoch). fresh(): tag === known + epoch.
 //
-// Open issue: #679 (occurs on single instance if the DB version bump fails).
-// Expected: FAILS noStaleAllowServed.
+// Expected: PASSES noStaleAllowServed. Tagging without the epoch violates it
+// (#679): rSync -> rRead -> wWrite -> wClear -> wBumpFail -> rSet.
 
-let dbGrant = true; // project_runner_grants row for r1
+let localGrant = true; // grant this instance revokes
+let remoteGrant = true; // grant the other instance revokes
 let dbVersion = 0;
 let known = 0; // knownVersion
-let cacheVal = 0; // 0 none, 1 = "granted", 2 = "not granted"
-let cacheTag = -1;
+let epoch = 0; // localEpoch
+let cacheLocal = false; // policyCache entry: the grants it holds
+let cacheRemote = false;
+let cacheTag = -1; // -1 = no entry
 let w = 0; // 0 idle, 1 written, 2 cleared, 3 done
-let r = 0; // 0 idle, 1 synced, 2 read rows, 3 done
+let o = 0; // other instance: 0 idle, 1 written, 2 done
+let r = 0; // 0 idle, 1 epoch captured, 2 synced, 3 rows read
+let reads = 0;
+let rEpoch = 0;
 let rTag = 0;
-let rVal = 0;
-let bumpFailed = false;
+let rLocal = false;
+let rRemote = false;
 
 export const wWrite = () => {
   if (w === 0) {
-    dbGrant = false;
+    localGrant = false;
     w = 1;
   }
 };
 export const wClear = () => {
   if (w === 1) {
-    cacheVal = 0;
+    epoch += 1;
     cacheTag = -1;
     w = 2;
   }
@@ -38,32 +46,61 @@ export const wBumpOk = () => {
 };
 export const wBumpFail = () => {
   if (w === 2) {
-    bumpFailed = true;
     w = 3;
   }
 };
 
-export const rSync = () => {
-  if (r === 0) {
-    if (dbVersion > known) known = dbVersion;
-    rTag = dbVersion;
-    r = 1;
+export const oWrite = () => {
+  if (o === 0) {
+    remoteGrant = false;
+    o = 1;
   }
 };
-export const rRead = () => {
-  if (r === 1) {
-    rVal = dbGrant ? 1 : 2;
-    r = 2;
-  }
-};
-export const rSet = () => {
-  if (r === 2) {
-    cacheVal = rVal;
-    cacheTag = rTag;
-    r = 3;
+export const oBump = () => {
+  if (o === 1) {
+    dbVersion += 1;
+    o = 2;
   }
 };
 
-// A cache entry that `fresh()` accepts must match the DB (after both finished).
+export const rStart = () => {
+  if (r === 0 && reads < 2) {
+    rEpoch = epoch;
+    reads += 1;
+    r = 1;
+  }
+};
+export const rSync = () => {
+  if (r === 1) {
+    if (dbVersion > known) {
+      known = dbVersion;
+      cacheTag = -1;
+    }
+    rTag = dbVersion + rEpoch;
+    r = 2;
+  }
+};
+export const rRead = () => {
+  if (r === 2) {
+    rLocal = localGrant;
+    rRemote = remoteGrant;
+    r = 3;
+  }
+};
+export const rSet = () => {
+  if (r === 3) {
+    cacheLocal = rLocal;
+    cacheRemote = rRemote;
+    cacheTag = rTag;
+    r = 0;
+  }
+};
+
+// The next read syncs, then serves the entry when `fresh()` accepts it: it must
+// not hold a grant whose revocation is done.
 export const noStaleAllowServed = () =>
-  !(w === 3 && r === 3 && cacheVal === 1 && cacheTag === known && !dbGrant);
+  !(
+    dbVersion <= known &&
+    cacheTag === known + epoch &&
+    ((w === 3 && cacheLocal) || (o === 2 && cacheRemote))
+  );

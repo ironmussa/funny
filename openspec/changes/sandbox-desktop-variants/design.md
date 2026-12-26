@@ -77,6 +77,8 @@ The documentation does not answer these, and each can stop the variant. A trial 
 4. Claude Code runs there and its Bash tool works.
 5. A snapshot starts a second machine with the runner and the desktop working, and the time it takes.
 
+The script is `spikes/windows-sandbox/run.ts`; it creates and deletes its own machines, and takes the InstaBox key from the environment of whoever runs it. InstaBox's page on Windows (read on 2026-12-25) says that a program started over SSH runs in the background, without a desktop, so the trial starts its checks as scheduled tasks of the signed-in user (`dev`) and compares.
+
 Points 1, 2 and 4 must pass. If 3 fails, the design needs a path per sandbox and comes back for a decision. If 5 fails, the variant installs on the fly and the settings say it starts slowly.
 
 ### D8. What Windows leaves out

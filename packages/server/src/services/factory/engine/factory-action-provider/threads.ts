@@ -519,6 +519,7 @@ export function createStepThreads(
       outcomeResult(step.threadId, resent ?? outcome),
       { stepId: options.stepId, threadId: step.threadId, since: startedAt },
     );
+    if (result.ok && !step.replayed) core.noteAgentTurn(result.output);
     // The agent's fix is done: the run is back on its pull request (proof, CI,
     // review), not `fixing` until CI next writes a state. The board kept such a
     // run in Implementing as "Fixing CI" through its proof and integration (#619).

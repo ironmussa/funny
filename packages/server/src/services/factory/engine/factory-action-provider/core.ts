@@ -20,7 +20,7 @@ import type { IntegrateConfig } from '@funny/workflows';
 import { metric } from '../../../../lib/telemetry.js';
 import type { WaitCiOptions } from '../../github/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
-import type { ClassifiedHead, FactoryRunScope, HeldProof } from './shared.js';
+import type { ClassifiedHead, FactoryRunScope, FailedProof, HeldProof } from './shared.js';
 
 /** What one execution of a run's flow learns and changes as its steps act. */
 interface ProviderState {
@@ -37,6 +37,16 @@ interface ProviderState {
    * needs it).
    */
   lastProof: HeldProof | null;
+  /**
+   * The last proof this execution ran, when it failed with a finding the agent
+   * can fix; null once another verdict followed.
+   */
+  failedProof: FailedProof | null;
+  /**
+   * The implementer's completed turns in this execution (not the replayed
+   * ones), and the last message of the newest.
+   */
+  agentTurns: { count: number; lastMessage: string | undefined };
   /**
    * What the server found in the last classified commit of the pull request:
    * its weakened tests and its risk class (change factory-agent-roles, D6).
@@ -74,6 +84,8 @@ export interface ActionCore {
   state: ProviderState;
   /** Add to the run's counters and store them with the run. */
   count(next: FactoryRunMetrics | null, attributes: Record<string, string>): Promise<void>;
+  /** An agent step finished a turn of its own, with this last message. */
+  noteAgentTurn(lastMessage: string | undefined): void;
   /** Aborts when the run is stopped. */
   signal: AbortSignal;
   flow: FlowSettings;
@@ -90,6 +102,8 @@ export function createActionCore(
     pendingLaunch: stored.launchStartedAt,
     metrics: { ...EMPTY_FACTORY_RUN_METRICS, ...stored.metrics },
     lastProof: null,
+    failedProof: null,
+    agentTurns: { count: 0, lastMessage: undefined },
     classified: null,
     atMerge: false,
     lastWaitCi: null,
@@ -111,6 +125,9 @@ export function createActionCore(
     threadIds: [...stored.threadIds],
     state,
     count,
+    noteAgentTurn: (lastMessage) => {
+      state.agentTurns = { count: state.agentTurns.count + 1, lastMessage };
+    },
     signal: input.signal,
     flow: input.flow,
   };

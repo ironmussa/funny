@@ -140,6 +140,8 @@ export interface FactoryFlowRunsDeps {
   ) => Promise<Result<FactoryFlow, FactoryFlowError>>;
   /** Regression proof start/poll through the enabler's runner. */
   proof?: (userId: string, threadId: string) => FactoryProofDeps;
+  /** Time between two looks at a proof, or at its commit (tests). */
+  proofPollMs?: number;
   /** Factory steps (a flow's command, integrate) through the enabler's runner. */
   steps?: (userId: string) => FactoryStepDeps;
   /**

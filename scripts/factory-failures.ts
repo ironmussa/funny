@@ -71,8 +71,33 @@ const routeOf = (path: string) =>
     .map((part) => (ROUTE_WORDS.has(part) ? part : '<...>'))
     .join('/');
 
+/** How each verdict of a failed proof starts, as the server or the runner writes it. */
+const PROOF_VERDICTS = [
+  ['no regression test was added', 'no regression test was added'],
+  ['Tests fail on the head commit', 'the tests fail on the head commit'],
+  ['Tests passed on the head commit, then failed on run', 'the tests are flaky'],
+  ['Inconclusive: ', 'inconclusive on the base commit'],
+  ['The tests pass on the base commit', 'the tests pass on the base commit'],
+] as const;
+
+/**
+ * What a regression proof's error says; nothing for any other error. Decided
+ * from how the text starts: what follows may be a test's or an agent's words.
+ */
+function proofErrorOf(text: string): string | undefined {
+  if (text.startsWith('Regression proof not run again')) {
+    return 'the agent changed nothing after the regression proof failed';
+  }
+  const [, why] = /^Regression proof failed: ([\s\S]*)$/.exec(text) ?? [];
+  if (why === undefined) return undefined;
+  const verdict = PROOF_VERDICTS.find(([start]) => why.startsWith(start))?.[1];
+  return verdict ? `the regression proof failed: ${verdict}` : 'the regression proof failed';
+}
+
 /** What a step's error says, in words known here. */
 function errorOf(text: string): string {
+  const proof = proofErrorOf(text);
+  if (proof) return proof;
   const github = /GitHub answered (\d{3}) to ([A-Z]+) \/repos\/[^/\s]+\/[^/\s]+\/([^\s?]+)/.exec(
     text,
   );

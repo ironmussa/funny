@@ -2,11 +2,8 @@ import { type RefObject, useCallback, useImperativeHandle, useMemo } from 'react
 
 import { clipEventsToMessageWindow } from '@/lib/render-items';
 
-import { EMPTY_MESSAGES } from './MemoizedMessageList.constants';
-import type {
-  MemoizedMessageListHandle,
-  MemoizedMessageListProps,
-} from './MemoizedMessageList.types';
+import { EMPTY_MESSAGES } from './message-list-constants';
+import type { MessageListHandle, MessageListProps } from './message-list-types';
 import type { MessageStreamProps } from './message-stream-types';
 
 const EMPTY_SNAPSHOT_MAP = new Map<string, number>();
@@ -15,7 +12,7 @@ const EMPTY_KNOWN_IDS = new Set<string>();
 const noopLightbox = (_images: { src: string; alt: string }[], _index: number) => {};
 
 interface StreamScrollRefs {
-  messageListRef: RefObject<MemoizedMessageListHandle | null>;
+  messageListRef: RefObject<MessageListHandle | null>;
   scrollViewportRef: RefObject<HTMLDivElement | null>;
   scrollToBottom: () => void;
 }
@@ -39,9 +36,8 @@ function createStreamHandle(
 }
 
 /**
- * The part of a message stream shared by the virtual and frozen viewers: the
- * imperative handle, the permission-prompt handlers, and the props of the
- * message list. Each stream only adds its scroll hook and its list component.
+ * What the message stream does besides its scroll: its imperative handle, the
+ * permission-prompt handlers, and the props of the message list.
  */
 export function useMessageStreamList(props: MessageStreamProps, scroll: StreamScrollRefs) {
   const {
@@ -99,7 +95,7 @@ export function useMessageStreamList(props: MessageStreamProps, scroll: StreamSc
     [listMessages, threadEvents, compactionEvents, hasOlder, hasNewer],
   );
 
-  const listProps: MemoizedMessageListProps = {
+  const listProps: MessageListProps = {
     ref: messageListRef,
     messages: listMessages,
     leadingUserMessage,

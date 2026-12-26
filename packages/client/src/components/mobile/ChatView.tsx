@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
-import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
+import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';

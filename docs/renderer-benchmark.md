@@ -60,8 +60,8 @@ bun run profile:renderers
 ```
 
 The default performs one warm-up per renderer and four measured sessions per renderer. React DOM
-virtual and GPUIX alternate in ABBA order. The frozen React DOM viewer is recorded as a diagnostic
-baseline. A full run includes 60-second idle workloads and may take several minutes.
+(the frozen viewer, which is the one the app renders) and GPUIX alternate in ABBA order. A full run
+includes 60-second idle workloads and may take several minutes.
 
 For a non-gating contract smoke:
 

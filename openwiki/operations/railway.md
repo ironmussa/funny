@@ -17,7 +17,7 @@ The script starts the runtime under `tini` (installed by `railpack.json`), which
 
 `railpack.json` also installs the tools agents call in any project (`curl`, `fd`, `gh`, `jq`, `python3`, `ps`, `ss`): they run without root and cannot install packages. Add a missing one there. Agents, terminals and commands do not inherit the runner's `NODE_ENV=production` (`isFunnyOwnEnv`, `packages/shared/src/lib/child-env.ts`).
 
-The script tells mise to ignore the configuration files under the data directory (`MISE_IGNORED_CONFIG_PATHS`): a project uses the image's Node and Bun, whatever its `.nvmrc` or `mise.toml` says. Do not trust that directory instead: a trusted `mise.toml` runs the commands a branch puts in it.
+The script puts the image's real Node and Bun (`mise bin-paths`) ahead of the mise shims in `PATH`: a project uses them, whatever its `.nvmrc` or `mise.toml` says, and mise takes no part in it. Do not trust the data directory instead (a trusted `mise.toml` runs the commands a branch puts in it), nor list it in `MISE_IGNORED_CONFIG_PATHS`: it holds the runner's home, and mise then finds no version for its own shims, so the runner does not start.
 
 ## Installing OpenSpec or another npm CLI
 

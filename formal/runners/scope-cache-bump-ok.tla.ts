@@ -1,5 +1,6 @@
 // runner-scope.ts on ONE instance, assuming the DB version bump always succeeds.
-// Companion to scope-cache-bump.tla.ts: shows that the bug requires bump failure.
+// Companion to scope-cache-bump.tla.ts: the DB version alone is then enough. The
+// local epoch, which this model leaves out, is what covers a failed bump (#679).
 //
 // Expected: PASSES noStaleAllowServed.
 

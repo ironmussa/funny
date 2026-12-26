@@ -74,8 +74,9 @@ function rememberThreadRunner(entry: CachedThreadRunner): void {
 
 // Any change to runner roles / project pins / grants can invalidate a cached
 // route — drop them all (cheap: the cache only saves one DB round-trip). Entries
-// are also tagged with the policy version, so a change made on another server
-// instance invalidates them on the next sync.
+// are also tagged with the policy version read before the route was resolved, so
+// a change made on another server instance invalidates them on the next sync, and
+// one made here while a route was being resolved refuses that route (#679).
 onRunnerScopeChange(() => threadRunnerCache.clear());
 
 function threadCacheKey(userId: string, threadId: string): string {

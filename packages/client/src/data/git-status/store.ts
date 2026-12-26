@@ -138,14 +138,19 @@ export function clearGitStatusScope(consumerId: string): void {
  * shows any of its threads.
  */
 export function resolveThreadScope(projectId: string): string[] | 'all' | null {
+  for (const scope of scopeByConsumer.values()) if (scope[projectId] === 'all') return 'all';
+  const ids = registeredThreadIds(projectId);
+  return ids.length > 0 ? ids : null;
+}
+
+/** The threads views named one by one, sorted; `'all'` names none. */
+export function registeredThreadIds(projectId: string): string[] {
   const ids = new Set<string>();
   for (const scope of scopeByConsumer.values()) {
     const entry = scope[projectId];
-    if (!entry) continue;
-    if (entry === 'all') return 'all';
-    for (const id of entry) ids.add(id);
+    if (entry && entry !== 'all') for (const id of entry) ids.add(id);
   }
-  return ids.size > 0 ? [...ids].sort() : null;
+  return [...ids].sort();
 }
 
 /** The projects some mounted view registered threads (or 'all') of. */

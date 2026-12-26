@@ -368,9 +368,9 @@ pub async fn get_status_summary(
       Some(head_id) => match upstream_oid {
         Some(remote_id) => {
           // Match the History tab: commits not on any remote ref.
-          let remote_tips = collect_remote_tips(repo);
-          let ahead = count_commits_excluding(repo, [head_id], remote_tips);
-          let behind = count_commits_excluding(repo, [remote_id], [head_id]);
+          let remote_tips = collect_remote_tips(repo).map_err(napi::Error::from_reason)?;
+          let ahead = count_commits_excluding(repo, [head_id], remote_tips).map_err(napi::Error::from_reason)?;
+          let behind = count_commits_excluding(repo, [remote_id], [head_id]).map_err(napi::Error::from_reason)?;
           (ahead, behind)
         }
         None => {
@@ -378,6 +378,8 @@ pub async fn get_status_summary(
             .as_deref()
             .and_then(|b| repo.rev_parse_single(b).ok())
             .map(|base_id| count_commits_excluding(repo, [head_id], [base_id.detach()]))
+            .transpose()
+            .map_err(napi::Error::from_reason)?
             .unwrap_or(0);
           (ahead, 0)
         }

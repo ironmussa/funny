@@ -4,8 +4,8 @@ import { startTransition, useEffect, useLayoutEffect, useState, type RefObject }
 import { afterPaint } from '@/lib/after-paint';
 import { liveLandings } from '@/stores/live-landing-queue';
 
-import { useListScrollMargin } from './MemoizedMessageList.hooks';
-import { VIRTUAL_ROW_GAP_PX } from './MemoizedMessageList.measurement';
+import { useListScrollMargin } from './message-list-hooks';
+import { VIRTUAL_ROW_GAP_PX } from './message-row-estimates';
 
 /** Rows kept mounted before and after the ones in view: the scroll buffer. */
 export const SCROLL_BUFFER_ROWS = 20;

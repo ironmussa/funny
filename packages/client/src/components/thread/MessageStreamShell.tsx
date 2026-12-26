@@ -22,12 +22,9 @@ interface MessageStreamShellProps {
   scrollDownRef: RefObject<HTMLDivElement | null>;
   scrollToBottom: () => void;
   promptPinSpacerHeight: number;
-  /** `none` for the virtual list (manual anchoring), `auto` for the frozen list
-   *  (native scroll anchoring keeps position during prepend/streaming). */
-  overflowAnchor: 'none' | 'auto';
-  /** The message list itself (virtual or frozen). */
+  /** The message list itself. */
   list: ReactNode;
-  /** Optional infinite-scroll sentinels (frozen viewer). */
+  /** Optional infinite-scroll sentinels. */
   topSentinel?: ReactNode;
   bottomSentinel?: ReactNode;
   compact: boolean;
@@ -60,12 +57,11 @@ interface MessageStreamShellProps {
 }
 
 /**
- * Presentational shell shared by the virtual and frozen message streams: the
- * scroll viewport, top-aligned content stack (pagination chrome,
- * the list, status tail, prompt spacer) and the sticky bottom dock. The two
- * viewers differ only in their scroll behavior (which hook fills the refs), the
- * `overflowAnchor` mode, the `list` node, and the optional sentinels — so the
- * DOM stays identical for the virtual path.
+ * Presentational shell of the message stream: the scroll viewport, top-aligned
+ * content stack (pagination chrome, the list, status tail, prompt spacer) and
+ * the sticky bottom dock. The scroll behavior is the caller's hook, which fills
+ * the refs. The viewport leaves scroll anchoring to the browser, which keeps the
+ * position while older rows load and replies stream.
  */
 export function MessageStreamShell({
   t,
@@ -74,7 +70,6 @@ export function MessageStreamShell({
   scrollDownRef,
   scrollToBottom,
   promptPinSpacerHeight,
-  overflowAnchor,
   list,
   topSentinel,
   bottomSentinel,
@@ -116,7 +111,7 @@ export function MessageStreamShell({
   const showAuthRecovery = copyThreadId && !isRunning && !isExternal;
   return (
     <div
-      className={scrollerClass({ className, compact, overflowAnchor })}
+      className={scrollerClass({ className, compact })}
       // Focusable, not a tab stop: a column with no prompt takes focus here (use-column-focus-request).
       tabIndex={-1}
       ref={scrollViewportRef}
@@ -212,15 +207,14 @@ export function MessageStreamShell({
 function scrollerClass({
   className,
   compact,
-  overflowAnchor,
-}: Pick<MessageStreamShellProps, 'className' | 'compact' | 'overflowAnchor'>) {
+}: Pick<MessageStreamShellProps, 'className' | 'compact'>) {
   return cn(
     'flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto',
     className,
     // Last, so they win over a caller's className as the inline style did.
     '[contain:layout_style] overscroll-y-contain outline-none',
     !compact && '[scrollbar-gutter:stable]',
-    overflowAnchor === 'none' ? '[overflow-anchor:none]' : '[overflow-anchor:auto]',
+    '[overflow-anchor:auto]',
   );
 }
 

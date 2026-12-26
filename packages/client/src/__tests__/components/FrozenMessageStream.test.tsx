@@ -138,7 +138,7 @@ describe('FrozenMessageStream infinite scroll', () => {
   });
 
   test('the first row starts at the offset a user card sticks at', () => {
-    // FrozenMessageList sticks a user card at `top-3`. With more space above the
+    // FrozenMessageList sticks a user card at `top-2`. With more space above the
     // first row, the first card moved up when the list began to scroll.
     const { getByTestId } = render(
       <FrozenMessageStream
@@ -149,7 +149,7 @@ describe('FrozenMessageStream infinite scroll', () => {
     );
     const list = getByTestId('frozen-message-list-mock');
     const stack = list.parentElement?.parentElement;
-    expect(stack).toHaveClass('pt-3');
+    expect(stack).toHaveClass('pt-2');
     expect(stack?.className).not.toMatch(/\w+:pt-/);
     // The stack spaces its children: the sentinel must not be one of them.
     expect(stack?.firstElementChild).toBe(list.parentElement);

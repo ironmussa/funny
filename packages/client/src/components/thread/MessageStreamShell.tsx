@@ -127,9 +127,9 @@ export function MessageStreamShell({
         <div
           ref={contentStackRef}
           // The top padding is the offset a user card sticks at (STUCK_USER_ROW's
-          // top-3): the first card starts where it stays while the list scrolls.
+          // top-2): the first card starts where it stays while the list scrolls.
           className={cn(
-            'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-3 pb-4',
+            'mx-auto w-full min-w-0 max-w-3xl space-y-4 px-4 pt-2 pb-4',
             compact && 'space-y-2 px-2 py-2',
           )}
         >

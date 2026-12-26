@@ -35,7 +35,7 @@ import {
   type LabelledQueueChanges,
   type QueuedRunVerdict,
 } from '../admission/index.js';
-import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
+import { loadFactoryFlow } from '../flow/index.js';
 import { READY_ISSUES_PAGE } from '../github/index.js';
 import {
   type FactoryIssue,
@@ -46,6 +46,7 @@ import {
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
 import { followsFactoryBase, NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
 import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from '../settings/index.js';
+import { readIssuesNow, type TickReads } from './factory-watcher-reads.js';
 import {
   reportBlocked,
   type FactoryWatcherContext,
@@ -69,6 +70,10 @@ interface AdmissionReads {
   factory: WatchedFactory;
   repo: string;
   reader: FactoryRepoReader;
+  /** The tick's shared reads: the default branch's head. */
+  tick: TickReads;
+  /** The queued runs when the pass started, in order: their issues are read in batches. */
+  queue: readonly FactoryRunView[];
   pass: AdmissionPass;
   facts: FactsRead;
   /** Whether a base branch contains a merge commit, read once per pass (`<branch>:<sha>`). */
@@ -87,12 +92,13 @@ interface AdmissionReads {
 export async function admitWork(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  tick: TickReads,
   mode: LaunchMode,
   incidents: ReadonlyMap<string, string> = new Map(),
   accountLimit: { resetsAt: string | null } | null = null,
 ): Promise<void> {
   if (w.stopped) return;
+  const { repo } = tick.reader;
   await syncLabelledQueue(w, factory, repo);
   // While the account's limit holds, the runs it cut keep their slots: every
   // queued run is still decided, so each says why it waits. None starts.
@@ -112,7 +118,9 @@ export async function admitWork(
   const reads: AdmissionReads = {
     factory,
     repo,
-    reader: { repo, ownerId: factory.userId, projectId: factory.projectId },
+    reader: tick.reader,
+    tick,
+    queue: queue.value,
     pass,
     facts: {
       proofReady: new Map(),
@@ -226,10 +234,10 @@ async function readFact(
   const { facts } = reads;
   switch (need.fact) {
     case 'proof-ready':
-      facts.proofReady.set(need.flowName, await flowProofReady(w, reads, need.flowName));
+      facts.proofReady.set(need.flowName, await flowProofReady(reads, need.flowName));
       return;
     case 'issue':
-      facts.issues.set(need.issue, await readQueuedIssue(w, reads, need.issue, need.runId));
+      await readQueuedIssues(w, reads, need.issue);
       return;
     case 'own-branch':
       await ownBranchOf(w, reads);
@@ -424,31 +432,40 @@ async function readMergeCommit(
  * cannot be loaded now is not held back here: its run reports why it failed
  * to load.
  */
-async function flowProofReady(
-  w: FactoryWatcherContext,
-  reads: AdmissionReads,
-  name: string,
-): Promise<boolean> {
-  const flow = await loadFactoryFlow(name, flowReadsOf(w.deps.github, reads.reader));
+async function flowProofReady(reads: AdmissionReads, name: string): Promise<boolean> {
+  const flow = await loadFactoryFlow(name, reads.tick.flows);
   return !flow.isOk() || flow.value.proofReady;
 }
 
-/** A queued issue as GitHub has it, or `unreadable`. */
-async function readQueuedIssue(
+/** At most this many queued issues are read ahead of the one the decision asks for. */
+const QUEUED_ISSUES_BATCH = 50;
+
+/**
+ * Read the queued issue `needed` and, with it, the issues behind it in the
+ * queue, which the decision asks for next: one request for many, in this tick.
+ * One that cannot be read is `unreadable`, and its run stays queued.
+ */
+async function readQueuedIssues(
   w: FactoryWatcherContext,
   reads: AdmissionReads,
-  issueNumber: number,
-  runId: string,
-): Promise<FactoryIssueDetail | 'unreadable'> {
-  const issue = await w.deps.github.getIssue(reads.reader, issueNumber);
-  if (issue.isOk()) return issue.value;
-  log.warn('Issue factory could not read a queued issue', {
-    namespace: 'factory',
-    runId,
-    issue: issueNumber,
-    error: issue.error.message,
-  });
-  return 'unreadable';
+  needed: number,
+): Promise<void> {
+  const { issues } = reads.facts;
+  const behind = reads.queue
+    .slice(reads.queue.findIndex((run) => run.issueNumber === needed) + 1)
+    .flatMap((run) => run.issueNumber ?? [])
+    .filter((number) => !issues.has(number));
+  const batch = [...new Set([needed, ...behind])].slice(0, QUEUED_ISSUES_BATCH);
+  const found = await readIssuesNow(w.deps.github, reads.reader, batch, 'queued issues');
+  const unreadable = batch.filter((number) => !found.has(number));
+  for (const number of batch) issues.set(number, found.get(number) ?? 'unreadable');
+  if (unreadable.length > 0) {
+    log.warn('Issue factory could not read queued issues', {
+      namespace: 'factory',
+      factoryId: reads.factory.id,
+      issues: unreadable,
+    });
+  }
 }
 
 /** A queued issue that was closed leaves the queue. */
@@ -564,7 +581,7 @@ async function baseFor(
   // Most issues name no lane: nothing more to read for them.
   if (resolveLane(labels, factory).kind === 'none') return { branch: own, lane: null };
 
-  const repoDefault = await w.deps.github.defaultBranchHead(reader);
+  const repoDefault = await reads.tick.defaultBranchHead();
   const reserved = [
     own,
     repoDefault.isOk() ? repoDefault.value.branch : null,

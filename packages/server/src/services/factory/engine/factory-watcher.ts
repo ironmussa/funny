@@ -49,7 +49,6 @@ import { createRoleRunner } from '../role-runner/index.js';
 import {
   createFactoryIncidentsRepository,
   createFactorySentinel,
-  issueChangedSince,
   setFactorySpecHost,
 } from '../roles/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from '../runner-jobs/index.js';
@@ -77,7 +76,6 @@ import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
 import { sweepLaneCommentsOf } from './factory-lane-comment-sweep.js';
 import { measureFactory } from './factory-measures.js';
 import { factoryBlockedReason } from './factory-missing-base.js';
-import { closeFinishedParents } from './factory-parent-close.js';
 import { sweepPrCommentsOf } from './factory-pr-comment-sweep.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
 import { createSpecHost } from './factory-spec-host.js';
@@ -94,7 +92,9 @@ import {
 } from './factory-thread-requests.js';
 import { admitWork } from './factory-watcher-admission.js';
 import { resolveTargetMode, resolveTickDefinition } from './factory-watcher-definition.js';
+import { closeParentsOf, retriageAnswered } from './factory-watcher-issues.js';
 import { reconcileParked } from './factory-watcher-parked.js';
+import { createTickReads, readIssuesNow, type TickReads } from './factory-watcher-reads.js';
 import {
   cleanupMergedFor,
   closeSupersededFor,
@@ -347,10 +347,11 @@ async function resolveOwnIncident(
 async function runEnabledSteps(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   mode: LaunchMode,
   { ownIncident, incidents, accountPause }: TickHolds,
 ): Promise<void> {
+  const { repo } = reads.reader;
   // A broken "Merge into" branch is not carried into the lanes (D6).
   enterTickPhase(w, factory.id, 'lane sync');
   if (!ownIncident) await syncLanes(w, factory, repo, mode);
@@ -360,7 +361,7 @@ async function runEnabledSteps(
   // The enabler's agents cannot run while their account's limit holds: no trigger fires.
   if (!ownIncident && !accountPause) await queueDueTriggers(w, factory);
   enterTickPhase(w, factory.id, 'admission');
-  await admitWork(w, factory, repo, mode, incidents, accountPause);
+  await admitWork(w, factory, reads, mode, incidents, accountPause);
 }
 
 async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
@@ -378,6 +379,11 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   enterTickPhase(w, id, 'target');
   const target = await resolveTarget(w, factory);
   if (!target) return;
+  const reads = createTickReads(w.deps.github, {
+    repo: target.repo,
+    ownerId: factory.userId,
+    projectId: factory.projectId,
+  });
   // Reached the repository as the enabler: nothing blocks the factory (until
   // the listing or a launch below says otherwise), unless its base branch is
   // broken after a factory merge: then only that base pauses (openspec
@@ -394,32 +400,32 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
     await factoryBlockedReason(w, factory, target.repo, ownIncident, holds.accountPause),
   );
   enterTickPhase(w, id, 'parked runs');
-  await reconcileParked(w, factory, target.repo);
+  await reconcileParked(w, factory, reads);
   enterTickPhase(w, id, 'pull request comments');
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);
   // A lane's finish pull request: its review decision, and its comments as follow-up issues.
   await sweepLaneCommentsOf(w, factory, target.repo, target.mode, laneRows);
-  await measureFactory(w, factory, target.repo, target.mode, holds.accountPause !== null);
+  await measureFactory(w, factory, reads, target.mode, holds.accountPause !== null);
   enterTickPhase(w, id, 'answered issues');
-  await retriageAnswered(w, factory, target.repo);
-  await closeParentsOf(w, factory, target.repo);
+  await retriageAnswered(w, factory, reads.reader);
+  await closeParentsOf(w, factory, reads.reader);
   enterTickPhase(w, id, 'resume runs');
   await resumeRuns(w, factory, target.repo, target.mode);
   enterTickPhase(w, id, 'early integration');
-  await watchEarlyIntegration(w, factory, target.repo);
+  await watchEarlyIntegration(w, factory, reads);
   // A lane whose final pull request merged is finished before its sync is looked at.
   enterTickPhase(w, id, 'finished lanes');
   await watchFinishedLanes(
     { github: w.deps.github, lanes: laneRows, activities: w.deps.activities ?? serverActivities },
     {
       factoryId: factory.id,
-      reader: { repo: target.repo, ownerId: factory.userId, projectId: factory.projectId },
+      reader: reads.reader,
     },
   );
   if (!factory.enabled) return;
   enterTickPhase(w, id, 'flow definition');
-  const effective = await resolveTickDefinition(w, factory, target.repo);
-  if (effective) await runEnabledSteps(w, effective, target.repo, target.mode, holds);
+  const effective = await resolveTickDefinition(w, factory, reads);
+  if (effective) await runEnabledSteps(w, effective, reads, target.mode, holds);
 }
 
 /**
@@ -606,7 +612,7 @@ function blockerHeadsOf(factoryId: string): Map<string, string> {
 async function watchEarlyIntegration(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
 ): Promise<void> {
   const github = w.deps.github;
   const driver = w.flows;
@@ -616,11 +622,11 @@ async function watchEarlyIntegration(
     projectId: factory.projectId,
   });
   if (!host) return;
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
+  const { repo } = reads.reader;
   const asked = await integrateEarly({
     lastBase: baseHeads,
     key: `${factory.id}:${repo}`,
-    head: async () => (await github.defaultBranchHead(reader)).map((h) => h.sha).unwrapOr(null),
+    head: async () => (await reads.defaultBranchHead()).map((h) => h.sha).unwrapOr(null),
     changedPaths: async (from, to) => (await host.changedPaths(repo, from, to)).unwrapOr(null),
     candidates: async () => {
       // Only in-flight runs are candidates: read those, not the factory's history.
@@ -744,70 +750,6 @@ const clearedRedCommits = new (class extends Set<string> {
     return super.add(key);
   }
 })();
-
-/**
- * Runs parked on their issue (`needs_info`) whose issue changed since triage
- * asked, or was closed: back in the queue, where admission triages an open one
- * again when a slot is free and drops a closed one. An issue that cannot be
- * read now is looked at again next tick.
- */
-async function retriageAnswered(
-  w: FactoryWatcherContext,
-  factory: WatchedFactory,
-  repo: string,
-): Promise<void> {
-  const waiting = await w.runs.needingInfo(factory.id);
-  if (waiting.isErr()) return;
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
-  for (const run of waiting.value) {
-    if (run.issueNumber === null) continue;
-    const issue = await w.deps.github.getIssue(reader, run.issueNumber);
-    if (issue.isErr()) continue;
-    const answered =
-      issue.value.state === 'closed' || issueChangedSince(run.triage, issue.value.updatedAt);
-    if (!answered) continue;
-    const moved = await w.runs.retriage(run);
-    if (moved.isOk() && moved.value) {
-      log.info('Issue factory triages an issue again: it changed', {
-        namespace: 'factory',
-        factoryId: factory.id,
-        runId: run.id,
-        issue: run.issueNumber,
-      });
-    }
-  }
-}
-
-/**
- * Close the issues whose work went to other issues once those are all closed
- * (`factory-parent-close.ts`), so the issues they block can start.
- */
-async function closeParentsOf(
-  w: FactoryWatcherContext,
-  factory: WatchedFactory,
-  repo: string,
-): Promise<void> {
-  const all = await w.runs.list(factory.id);
-  if (all.isErr()) return;
-  await closeFinishedParents(
-    {
-      github: w.deps.github,
-      activities: w.deps.activities ?? serverActivities,
-      recordTriage: async (runId, triage) => {
-        const saved = await w.runs.update(runId, { triage });
-        if (saved.isErr()) {
-          log.warn('Issue factory could not mark a closed parent issue', {
-            namespace: 'factory',
-            runId,
-            error: saved.error.message,
-          });
-        }
-      },
-    },
-    { repo, ownerId: factory.userId, projectId: factory.projectId },
-    all.value,
-  );
-}
 
 /**
  * An enabled factory, or a paused one with runs still in flight or a parked run
@@ -940,28 +882,33 @@ async function resumeRuns(
   if (w.stopped) return;
   const inFlight = await w.runs.inFlight(factory.id);
   if (inFlight.isErr()) return;
-  for (const run of inFlight.value) {
+  const idle = inFlight.value.filter((run) => !w.flows.isActive(run.id));
+  const issues = await readIssuesNow(
+    w.deps.github,
+    { repo, ownerId: factory.userId, projectId: factory.projectId },
+    idle.flatMap((run) => run.issueNumber ?? []),
+    'runs to resume',
+  );
+  // Stopped during the read: nothing is started by a watcher that is gone.
+  if (w.stopped) return;
+  for (const run of idle) {
     if (w.flows.isActive(run.id)) continue;
     if (run.issueNumber === null) {
       void w.flows.start({ factory, repo, mode, issue: null, run });
       continue;
     }
-    const issue = await w.deps.github.getIssue(
-      { repo, ownerId: factory.userId, projectId: factory.projectId },
-      run.issueNumber,
-    );
-    if (issue.isErr()) {
+    const issue = issues.get(run.issueNumber);
+    if (!issue) {
       log.warn('Issue factory run could not be resumed: its issue is unreadable', {
         namespace: 'factory',
         runId: run.id,
         issue: run.issueNumber,
-        error: issue.error.message,
       });
       continue;
     }
     // Not awaited: a resumed flow may wait on a thread or on CI for hours, and
     // the tick must stay free (`isActive` keeps a second start out).
-    void w.flows.start({ factory, repo, mode, issue: issue.value, run });
+    void w.flows.start({ factory, repo, mode, issue, run });
   }
 }
 

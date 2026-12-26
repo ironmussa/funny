@@ -69,6 +69,8 @@ export type GithubRest = (
     timeoutMs?: number;
     /** How a GET uses the kept answers; GitHub is asked every time by default. */
     read?: ReadPolicy;
+    /** A POST that only reads (a GraphQL query): it waits out a rate limit like a GET. */
+    reads?: boolean;
   },
 ) => ResultAsync<Response, GithubAppError>;
 
@@ -122,6 +124,7 @@ export function createGithubRest(options: GithubRestOptions = {}): GithubRest {
         headers: { 'user-agent': userAgent },
         timeoutMs: init.timeoutMs,
         read: init.read,
+        reads: init.reads,
       })
       .mapErr((error) => githubAppError('github-error', error.message));
 }

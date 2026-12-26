@@ -7,6 +7,7 @@
  * @domain layer: domain
  */
 
+import type { PermissionSubject } from './permission-card.js';
 import { isReadOnlyThread } from './thread-context.js';
 
 /**
@@ -32,4 +33,22 @@ export function mayBeDenial(
   if (!thread) return true;
   if (isReadOnlyThread(thread)) return false;
   return isError === true || thread.provider !== 'claude';
+}
+
+/** A denied call its thread waits on, until the user decides or the agent moves on. */
+export interface DeniedCall extends PermissionSubject {
+  toolUseId: string;
+  /** The thread's tool calls (by tool_use id) already started when the denial was recorded. */
+  startedCalls?: ReadonlySet<string>;
+}
+
+/**
+ * Whether a result that is no denial ends the wait on `denied`. It does when it
+ * belongs to the denied call itself, or to a call that started after the denial
+ * was recorded: a retry, or the agent moving on with another tool. The result of
+ * a call that had already started (one made in parallel with the denied one)
+ * says nothing about what the agent did after the denial, so the wait stays.
+ */
+export function endsDenial(denied: DeniedCall, toolUseId: string): boolean {
+  return toolUseId === denied.toolUseId || !denied.startedCalls?.has(toolUseId);
 }

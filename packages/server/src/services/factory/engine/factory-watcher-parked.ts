@@ -18,7 +18,7 @@ import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
-import { flowReadsOf, loadFactoryFlow } from '../flow/index.js';
+import { loadFactoryFlow } from '../flow/index.js';
 import {
   blockedAtHead,
   blockedByHostLimit,
@@ -47,6 +47,7 @@ import {
 import { type WatchedFactory } from '../settings/index.js';
 import { proofPlanOf } from '../test-guard/index.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
+import type { TickReads } from './factory-watcher-reads.js';
 import {
   cleanupMergedFor,
   cleanupMergedOutsideFor,
@@ -65,8 +66,9 @@ import {
 export async function reconcileParked(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
 ): Promise<void> {
+  const { repo } = reads.reader;
   if (w.stopped) return;
   const parked = await w.runs.awaitingPullRequest(factory.id);
   if (parked.isErr()) return;
@@ -74,7 +76,7 @@ export async function reconcileParked(
   if (states !== 'unread') {
     const blockedCi = await blockedCiOf(w, factory, repo, parked.value, states);
     for (const run of parked.value) {
-      await reconcileRun(w, factory, repo, run, states, blockedCi);
+      await reconcileRun(w, factory, reads, run, states, blockedCi);
     }
   }
   await cleanUpMergedOutside(w, factory, repo);
@@ -197,14 +199,11 @@ interface ParkedProofTarget {
 
 /** The flow's proof rules of a run, read from the default branch; null without rules. */
 async function proofConfigOf(
-  w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   run: FactoryRunView,
 ): Promise<RegressionProofOpts | null> {
-  const github = w.deps.github;
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
-  const flow = await loadFactoryFlow(run.flowName ?? factory.flowName, flowReadsOf(github, reader));
+  const flow = await loadFactoryFlow(run.flowName ?? factory.flowName, reads.flows);
   const config = flow.isOk() ? flow.value.regressionProof : undefined;
   return config && config.rules.length > 0 ? config : null;
 }
@@ -218,11 +217,12 @@ async function proofConfigOf(
 async function parkedProofTarget(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   run: FactoryRunView,
   number: number,
   head: FactoryPullState,
 ): Promise<ParkedProofTarget | null> {
+  const { repo } = reads.reader;
   const threadId = run.threadIds[0];
   const proved = run.regressionProof;
   if (!threadId || !proved) return null;
@@ -230,7 +230,7 @@ async function parkedProofTarget(
   // Only while GitHub's auto-merge waits on it.
   const sha = head.autoMerge ? head.sha : null;
   if (!sha || (sha === proved.headSha && proved.checkPublished !== false)) return null;
-  const config = await proofConfigOf(w, factory, repo, run);
+  const config = await proofConfigOf(factory, reads, run);
   if (!config) return null;
   const testRequired = await parkedTestRequired(w, factory, repo, run, config);
   return testRequired === null ? null : { run, threadId, pr, sha, config, testRequired };
@@ -386,7 +386,7 @@ async function publishParkedProof(
 async function reproveMovedHead(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   run: FactoryRunView,
   number: number,
   head: FactoryPullState,
@@ -394,7 +394,7 @@ async function reproveMovedHead(
   if (w.reproving.has(run.id)) return;
   const repository = w.runs;
   const proofsFor = w.proofs;
-  const target = await parkedProofTarget(w, factory, repo, run, number, head);
+  const target = await parkedProofTarget(w, factory, reads, run, number, head);
   if (!target || w.reproving.has(run.id)) return;
   const controller = new AbortController();
   w.reproving.set(run.id, controller);
@@ -474,18 +474,19 @@ async function pullRequestOf(
 async function reconcileRun(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
-  repo: string,
+  reads: TickReads,
   run: FactoryRunView,
   states: Map<number, FactoryPullState> | null,
   blockedCi: Map<number, CiState> | null,
 ): Promise<void> {
+  const { repo } = reads.reader;
   const number = await pullRequestOf(w, factory, repo, run);
   if (number === null) return;
   const pr = await pullStateOf(w, factory, repo, number, states);
   if (!pr) return;
   if (pr.state === 'open') {
     if (await stopUnprovedAutoMerge(w, factory, repo, run, number, pr)) return;
-    await reproveMovedHead(w, factory, repo, run, number, pr);
+    await reproveMovedHead(w, factory, reads, run, number, pr);
     await recoverBlockedCi(w, factory, repo, run, number, pr, blockedCi);
     return;
   }

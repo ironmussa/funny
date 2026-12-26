@@ -96,6 +96,35 @@ export function resolveToolResultContent(
   return provider || recorded || (isMcpTool ? 'Done' : '');
 }
 
+/** Whether the tool asks the user something and waits for the answer. */
+export function isInteractiveTool(toolName: string | undefined): boolean {
+  return toolName === 'AskUserQuestion' || toolName === 'ExitPlanMode';
+}
+
+/** The SDK's own prompt text: its timeout or a hook's denial, not a user's answer. */
+const SDK_PERMISSION_PROMPTS = new Set(['Answer questions?', 'Exit plan mode?']);
+
+type AutoDenialReason = 'pendingUserInput' | 'sdkTimeoutPoison' | 'existingAnswer';
+
+/**
+ * Why an interactive tool's result is an automatic denial (from the pre-tool
+ * hook or the SDK's timeout) and not the user's answer; undefined when it is
+ * the answer, or the tool is not interactive.
+ */
+export function autoDenialReason(
+  toolName: string | undefined,
+  output: string,
+  inputPending: boolean,
+  storedOutput: string | null | undefined,
+): AutoDenialReason | undefined {
+  if (!isInteractiveTool(toolName)) return undefined;
+  // The thread still waits for the user's response.
+  if (inputPending) return 'pendingUserInput';
+  if (SDK_PERMISSION_PROMPTS.has(output.trim())) return 'sdkTimeoutPoison';
+  // The user already answered: this result is stale.
+  return storedOutput ? 'existingAnswer' : undefined;
+}
+
 /**
  * A tool's input as an approval compares it: Bash's raw command, any other
  * tool's JSON (`ruleInputOf` in core reads the same).

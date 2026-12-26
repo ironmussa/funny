@@ -237,25 +237,35 @@ function emitGraphPRChanged({ userId, projectId, threadId }: GraphPRAudience): v
 /**
  * A graph shows the stats of every checkout, and its agents keep changing
  * them: one hint per view in this time, so a visible graph does not ask (and
- * scan) in a loop.
+ * scan) in a loop. It names the branches that changed in that time, so that
+ * the client asks for those alone and the other checkouts are not scanned.
  */
 const UNCOMMITTED_STATS_NOTICE_MS = 2_000;
-const pendingStatsNotices = new Set<string>();
+/** The changed branches of each view's pending hint. */
+const pendingStatsNotices = new Map<string, Set<string>>();
 
 /** Hint the client that branch stats it was served stale have changed. */
-function notifyUncommittedStatsChanged(userId: string, ids: Checkout['ids']): () => void {
+function notifyUncommittedStatsChanged(
+  userId: string,
+  ids: Checkout['ids'],
+): (branch: string) => void {
   const threadId = 'threadId' in ids ? ids.threadId : '';
   const projectId = 'projectId' in ids ? ids.projectId : '';
   const key = [userId, projectId, threadId].join('|');
-  return () => {
-    if (pendingStatsNotices.has(key)) return;
-    pendingStatsNotices.add(key);
+  return (branch) => {
+    const pending = pendingStatsNotices.get(key);
+    if (pending) {
+      pending.add(branch);
+      return;
+    }
+    const branches = new Set([branch]);
+    pendingStatsNotices.set(key, branches);
     setTimeout(() => {
       pendingStatsNotices.delete(key);
       wsBroker.emitToUser(userId, {
         type: 'git:refs-updated',
         threadId,
-        data: { projectId, changed: ['uncommitted-stats'] },
+        data: { projectId, changed: ['uncommitted-stats'], branches: [...branches] },
       });
     }, UNCOMMITTED_STATS_NOTICE_MS);
   };

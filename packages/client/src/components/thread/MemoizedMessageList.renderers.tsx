@@ -104,7 +104,7 @@ function ToolItemRenderer({
             <ToolCallCard
               key={call.id}
               id={call.id}
-              name={item.name}
+              name={call.name}
               input={call.input}
               output={call.output}
               outputTail={call.outputTail}
@@ -113,7 +113,8 @@ function ToolItemRenderer({
               author={call.author}
               timestamp={call.timestamp}
               childToolCalls={call['childToolCalls']}
-              hideLabel
+              // A group of mixed actions says which one each call was.
+              hideLabel={call.name === item.name}
               onRespond={
                 (item.name === 'AskUserQuestion' || item.name === 'ExitPlanMode') &&
                 isWaiting &&
@@ -189,7 +190,7 @@ function NonUserItemRenderer({
   if (item.type === 'toolcall-run') {
     return (
       <div data-item-key={key}>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {item.items.map((toolItem) => (
             <ToolItemRenderer
               key={getItemKey(toolItem)}
@@ -399,15 +400,17 @@ function TurnEndBar({
   );
   // A turn that ended stopped already shows its inline stop row.
   if (outcome?.status === 'stopped') return null;
+  const status = outcome?.status ?? 'completed';
 
   return (
     // flow-root keeps the negative margin inside the row: the bar is pulled up
-    // into the uniform virtual-row gap so it hugs the answer it closes, and the
-    // measured row height shrinks by the same amount.
+    // into the uniform virtual-row gap so it hugs the answer it closes (4px, as
+    // the line under a user's message), and the measured row height shrinks by
+    // the same amount. A failed run is a card: it keeps the gap between cards.
     <div className="flow-root pb-2" data-testid={`turn-end-${row.userItem.msg.id}`}>
-      <div className="-mt-1">
+      <div className={cn(status === 'completed' && '-mt-1')}>
         <AgentResultCard
-          status={outcome?.status ?? 'completed'}
+          status={status}
           cost={0}
           duration={0}
           startedAt={row.startedAt}
@@ -449,7 +452,7 @@ export function VirtualRowContent({
 }: VirtualRowContentProps) {
   if (row.type === 'session-summary') {
     return (
-      <div className="mt-5 pb-2">
+      <div className="mt-5">
         <ChangedFilesSummary
           threadId={threadId}
           files={row.files}
@@ -505,7 +508,7 @@ function AssistantMessageItem({ item }: { item: MessageItem }) {
     <div data-item-key={getItemKey(item)} className="group/msg relative w-full text-sm">
       <div
         data-testid={`assistant-message-${msg.id}`}
-        className="px-3 py-1.5 text-sm leading-relaxed wrap-break-word"
+        className="px-3 py-0.5 text-sm leading-relaxed wrap-break-word"
       >
         <div className="flex items-start gap-2">
           {/* Imported Claude Code transcripts once tagged replies with a synthetic author. */}

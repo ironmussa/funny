@@ -18,14 +18,14 @@ import { colorFromName } from '@/components/ui/project-chip';
 import { useProjectById } from '@/data/projects/hooks';
 import { branchStateLabel, type BranchSync } from '@/lib/branch-state';
 
-/**
- * The surface every branch card opens in. It grows with the branch's name, so a
- * long one stays on one line, up to a cap that never passes the window.
- */
+/** A branch card grows with the branch's name, so a long one stays on one line, up to a cap. */
+export const BRANCH_CARD_WIDTH = 'w-fit max-w-[min(32rem,calc(100vw-2rem))]';
+
+/** The surface every branch card opens in; it never passes the window. */
 export function BranchHoverCardContent(
   props: Omit<ComponentProps<typeof HoverCardContent>, 'className'>,
 ) {
-  return <HoverCardContent {...props} className="w-fit max-w-[min(32rem,calc(100vw-2rem))]" />;
+  return <HoverCardContent {...props} className={BRANCH_CARD_WIDTH} />;
 }
 
 export function BranchDetailCard({
@@ -72,14 +72,15 @@ export function BranchDetailCard({
       githubUrl={githubUrl}
       actions={actions}
       testId={testId}
-      powerline={
+      renderPowerline={(buttons) => (
         <PowerlineBar
           segments={segments}
           tooltips={false}
           fullLabels
+          trailing={buttons}
           data-testid={`${testId}-powerline`}
         />
-      }
+      )}
     >
       {children}
     </BranchCardFrame>
@@ -89,7 +90,7 @@ export function BranchDetailCard({
 /** The layout of the card, for a caller that draws its own powerline (a thread row). */
 export function BranchCardFrame({
   branch,
-  powerline,
+  renderPowerline,
   status,
   githubUrl,
   children,
@@ -98,8 +99,8 @@ export function BranchCardFrame({
 }: {
   /** What the copy button copies; no button without it. */
   branch?: string;
-  /** Where it is: project / branch. */
-  powerline?: ReactNode;
+  /** Where it is: project / branch, with the branch's buttons as its `trailing`. */
+  renderPowerline?: (buttons: ReactNode) => ReactNode;
   status?: string | null;
   githubUrl?: string | null;
   children?: ReactNode;
@@ -110,10 +111,8 @@ export function BranchCardFrame({
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       {status && <div data-testid={`${testId}-status`}>{status}</div>}
-      {powerline && (
-        // At the end: when the branch takes a line of its own, its buttons sit beside it.
-        <div className="flex min-w-0 items-end gap-1">
-          {powerline}
+      {renderPowerline?.(
+        <>
           {githubUrl && <GitHubExternalLink url={githubUrl} data-testid={`${testId}-github`} />}
           {branch && (
             <CopyButton
@@ -125,7 +124,7 @@ export function BranchCardFrame({
               data-testid={`${testId}-copy`}
             />
           )}
-        </div>
+        </>,
       )}
       {children && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">{children}</dl>

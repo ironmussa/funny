@@ -101,6 +101,10 @@ export function forgetActionRun(
   );
 }
 
+/** The runs of a page that have not ended (queued or in progress). */
+export const activeRunsOf = (page: ActionRunsPage | undefined): ActionRun[] =>
+  page?.runs.filter((run) => run.status !== 'completed') ?? [];
+
 /** GitHub's merge queue branch: `gh-readonly-queue/<base>/pr-<number>-<head sha>`. */
 const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/;
 

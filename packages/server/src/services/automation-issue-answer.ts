@@ -9,37 +9,21 @@
  */
 
 import type { Automation } from '@funny/shared';
-import { automationIssues, type AutomationIssues } from '@funny/shared/contracts/automations';
+import {
+  automationIssueAnswer,
+  type AutomationIssueAnswer,
+  automationIssues,
+  type AutomationIssues,
+} from '@funny/shared/contracts/automations';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
-import { z } from 'zod';
 
 import { parseRoleResult, reemitPrompt } from './factory/role-runner/index.js';
 
 /** The most issues one run opens, in any mode. */
 export const ISSUES_PER_RUN = 10;
 
-/** GitHub takes 65,536 characters; funny's own lines need some of them. */
-const MAX_BODY_CHARS = 60_000;
-
-const findingIds = z.array(z.string().min(1).max(100)).min(1);
-
-const issueAnswer = z.object({
-  issues: z
-    .array(
-      z.object({
-        title: z.string().trim().min(1).max(256),
-        body: z.string().trim().min(1).max(MAX_BODY_CHARS),
-        findings: findingIds,
-      }),
-    )
-    .default([]),
-  dismissed: z
-    .array(z.object({ finding: z.string().min(1).max(100), reason: z.string().trim().min(1) }))
-    .default([]),
-});
-
-export type IssueAnswer = z.output<typeof issueAnswer>;
+export type IssueAnswer = AutomationIssueAnswer;
 export type ProposedIssue = IssueAnswer['issues'][number];
 
 /** The issue settings stored on an automation: none, some, or a text that is not. */
@@ -76,7 +60,7 @@ export function parseIssueAnswer(
   reply: string | null,
   given: ReadonlySet<string>,
 ): Result<IssueAnswer, string> {
-  return parseRoleResult(issueAnswer, reply).andThen((answer) => {
+  return parseRoleResult(automationIssueAnswer, reply).andThen((answer) => {
     const named = [
       ...answer.issues.flatMap((issue) => issue.findings),
       ...answer.dismissed.map(({ finding }) => finding),

@@ -26,33 +26,51 @@ export type ToolItem =
  * A group starts collapsed, so a card the user must answer (a secret request)
  * would be hidden inside it.
  */
-const NO_GROUP = new Set(['AskUserQuestion', 'ExitPlanMode', 'mcp__funny__funny_request_secret']);
+const NO_GROUP = new Set([
+  'AskUserQuestion',
+  'ExitPlanMode',
+  'mcp__funny__funny_request_secret',
+  'mcp__funny_browser__browser_request_takeover',
+]);
 
-/** Group consecutive tool calls with the same name into toolcall-group items. */
+/**
+ * Tools used by turns (read the page, act, read it again), so calls of one server
+ * group whatever the action. The server's prefix names a group of mixed actions.
+ */
+const GROUPED_SERVERS = ['mcp__funny_browser', 'mcp__funny_desktop', 'mcp__funny_device'];
+
+/** The name of the group two consecutive calls share; null when they do not group. */
+function sharedGroupName(groupName: string, toolName: string): string | null {
+  if (NO_GROUP.has(groupName) || NO_GROUP.has(toolName)) return null;
+  if (groupName === toolName) return groupName;
+  const server = GROUPED_SERVERS.find((prefix) => toolName.startsWith(`${prefix}__`));
+  if (!server) return null;
+  return groupName === server || groupName.startsWith(`${server}__`) ? server : null;
+}
+
 function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+/**
+ * Group consecutive calls of one tool, or of one server of `GROUPED_SERVERS`, into
+ * toolcall-group items.
+ */
 export function groupConsecutiveToolCalls(items: { tc: any }[]): ToolItem[] {
   const grouped: ToolItem[] = [];
   for (const item of items) {
     const { tc } = item;
     const last = grouped[grouped.length - 1];
-    if (!NO_GROUP.has(tc.name)) {
-      if (last?.type === 'toolcall' && last.tc.name === tc.name) {
-        grouped[grouped.length - 1] = {
-          type: 'toolcall-group',
-          name: tc.name,
-          calls: [last.tc, tc],
-        };
-        continue;
-      }
-      if (last?.type === 'toolcall-group' && last.name === tc.name) {
-        last.calls.push(tc);
-        continue;
-      }
+    const lastName = last?.type === 'toolcall' ? last.tc.name : last?.name;
+    const name = last && sharedGroupName(lastName, tc.name);
+    if (!last || !name) {
+      grouped.push({ type: 'toolcall', tc });
+    } else if (last.type === 'toolcall') {
+      grouped[grouped.length - 1] = { type: 'toolcall-group', name, calls: [last.tc, tc] };
+    } else {
+      last.name = name;
+      last.calls.push(tc);
     }
-    grouped.push({ type: 'toolcall', tc });
   }
   return grouped;
 }

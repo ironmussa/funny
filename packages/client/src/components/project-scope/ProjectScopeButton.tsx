@@ -1,27 +1,14 @@
 import { Filter } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { Button } from '@/components/ui/button';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
-import { cn } from '@/lib/utils';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
-
-function ScopeIndicator({ testId, color }: { testId: string; color: string | null }) {
-  return (
-    <span
-      data-testid={color ? `${testId}-color` : `${testId}-active`}
-      className={cn(
-        'ring-background absolute right-0.5 bottom-0.5 size-2 rounded-full ring-1',
-        color ? 'bg-[color:var(--project-dot)]' : 'bg-primary',
-      )}
-      style={color ? { '--project-dot': color } : undefined}
-    />
-  );
-}
 
 /**
  * The project filter, in the app toolbar: opens the project filter (the same
@@ -64,7 +51,12 @@ export function ProjectScopeButton({ testId }: { testId: string }) {
           onClick={() => useUIStore.getState().setCommandPaletteOpen(true)}
         >
           <Filter className="icon-base" />
-          {count > 0 && <ScopeIndicator testId={testId} color={singleColor} />}
+          {count > 0 && (
+            <ToolbarDot
+              testId={`${testId}-${singleColor ? 'color' : 'active'}`}
+              color={singleColor}
+            />
+          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label} · Ctrl+K</TooltipContent>

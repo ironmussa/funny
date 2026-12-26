@@ -54,6 +54,11 @@ describe('CloseBesideBoardButton', () => {
     expect(screen.queryByTestId('thread-close-beside-board')).toBeNull();
   });
 
+  test('is not shown beside the inbox, which always shows a run', () => {
+    renderAt('/projects/p/threads/t?left=inbox');
+    expect(screen.queryByTestId('thread-close-beside-board')).toBeNull();
+  });
+
   test('is not shown on a board that fills the window', () => {
     renderAt('/projects/p/inbox');
     expect(screen.queryByTestId('thread-close-beside-board')).toBeNull();

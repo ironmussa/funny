@@ -3,7 +3,6 @@ import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 import { showsCallSummary } from './call-summary';
@@ -11,7 +10,12 @@ import { CommandOutput } from './CommandOutput';
 import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  ToolCardSummary,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -70,13 +74,13 @@ export function BashCard({
         onClick={() => setExpanded(!expanded)}
         className={cn(
           TOOL_CARD_HEADER,
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm',
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {showSummary && !expanded && command && (
-          <TruncatedText
+          <ToolCardSummary
             text={command}
             tooltipCode={{ code: command, language: 'bash' }}
             className="flex-1"

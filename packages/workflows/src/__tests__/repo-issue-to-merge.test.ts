@@ -30,14 +30,21 @@ describe("funny's issue-to-merge flow", () => {
     expect(repo.nodes.map((n) => n.id)).toEqual(builtIn.nodes.map((n) => n.id));
   });
 
-  test('differs from the built-in only in its proof rules', () => {
-    const withoutRules = (workflow: typeof repo) =>
+  test('differs from the built-in only in its proof rules and opted-in change kinds', () => {
+    const withoutRepoProofConfig = (workflow: typeof repo) =>
       workflow.nodes.map((node) =>
         node.regression_proof
-          ? { ...node, regression_proof: { ...node.regression_proof, rules: [] } }
+          ? {
+              ...node,
+              regression_proof: {
+                ...node.regression_proof,
+                rules: [],
+                change_kinds: undefined,
+              },
+            }
           : node,
       );
-    expect(withoutRules(repo)).toEqual(withoutRules(builtIn));
+    expect(withoutRepoProofConfig(repo)).toEqual(withoutRepoProofConfig(builtIn));
   });
 
   test("keeps the built-in's prompt files, since a repository flow reads its own", () => {

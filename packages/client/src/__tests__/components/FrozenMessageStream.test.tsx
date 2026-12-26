@@ -138,7 +138,7 @@ describe('FrozenMessageStream infinite scroll', () => {
   });
 
   test('the first row starts at the offset a user card sticks at', () => {
-    // FrozenMessageList sticks a user card at `top-3`. With more space above the
+    // FrozenMessageList sticks a user card at `top-2`. With more space above the
     // first row, the first card moved up when the list began to scroll.
     const { getByTestId } = render(
       <FrozenMessageStream
@@ -149,7 +149,7 @@ describe('FrozenMessageStream infinite scroll', () => {
     );
     const list = getByTestId('frozen-message-list-mock');
     const stack = list.parentElement?.parentElement;
-    expect(stack).toHaveClass('pt-3');
+    expect(stack).toHaveClass('pt-2');
     expect(stack?.className).not.toMatch(/\w+:pt-/);
     // The stack spaces its children: the sentinel must not be one of them.
     expect(stack?.firstElementChild).toBe(list.parentElement);
@@ -248,7 +248,7 @@ describe('FrozenMessageStream infinite scroll', () => {
         size.scrollHeight = scrollHeight;
         act(() => resizeCallbacks.forEach((cb) => cb()));
       };
-      return { viewport, grow };
+      return { viewport, size, grow };
     }
 
     test('follows content that grows without a new message (tool output, an image)', () => {
@@ -259,6 +259,7 @@ describe('FrozenMessageStream infinite scroll', () => {
 
     test('leaves the position alone once the user scrolled up', () => {
       const { viewport, grow } = renderWithViewport();
+      grow(5000);
       viewport.scrollTop = 1000;
       act(() => {
         viewport.dispatchEvent(new Event('scroll'));
@@ -290,6 +291,39 @@ describe('FrozenMessageStream infinite scroll', () => {
       scrollTo(viewport, 4460, false);
       grow(6200);
       expect(viewport.scrollTop).toBe(6200);
+    });
+
+    // Regression: a grid column stopped following its thread while the user
+    // worked in another one.
+    test('content that grows before the scroll event of the last pin keeps the pin', () => {
+      const { viewport, size, grow } = renderWithViewport();
+      grow(5000);
+      size.scrollHeight = 5600;
+      act(() => {
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+      grow(6200);
+      expect(viewport.scrollTop).toBe(6200);
+    });
+
+    test('typing outside the stream does not release the pin', () => {
+      const { viewport, grow } = renderWithViewport();
+      scrollTo(viewport, 4500, false);
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      });
+      scrollTo(viewport, 4460, false);
+      grow(6200);
+      expect(viewport.scrollTop).toBe(6200);
+    });
+
+    test('the nudge of a column that comes back on screen keeps the pin', () => {
+      const { viewport, size, grow } = renderWithViewport();
+      scrollTo(viewport, 4500, false);
+      size.scrollHeight = 5600;
+      scrollTo(viewport, 4499, false);
+      grow(5600);
+      expect(viewport.scrollTop).toBe(5600);
     });
 
     test('scrolling back down inside the threshold pins again', () => {

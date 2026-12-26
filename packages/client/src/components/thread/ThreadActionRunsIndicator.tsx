@@ -2,8 +2,11 @@ import type { ActionRun, GitStatusInfo, Thread } from '@funny/shared';
 import { PlayCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { CheckIcon } from '@/components/PRSummaryCard';
 import { ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
+import { ActivityLine } from '@/components/thread/ActivityLine';
 import { useBranchActiveRuns } from '@/data/github-actions/hooks';
+import { usePRDetail } from '@/data/pull-requests/hooks';
 import { followsActionRuns } from '@/lib/thread-variant';
 
 /**
@@ -62,30 +65,39 @@ export function ThreadActionRunsList({
   gitStatus: GitStatusInfo | undefined;
 }) {
   const runs = useThreadActiveRuns(thread, gitStatus);
+  const { detail } = usePRDetail(thread.projectId || undefined, gitStatus?.prNumber);
   if (runs.length === 0) return null;
-  return <ActionRunsList label={runsLabel(runs.length)} runs={runs} />;
+  return <ActionRunsList label={runsLabel(runs.length)} runs={runs} shownTitle={detail?.title} />;
 }
 
-/** The popover's body: the count, then each run's workflow, title, state and time. */
-function ActionRunsList({ label, runs }: { label: string; runs: ActionRun[] }) {
+/** The popover's body: the count, then a line per run with its status icon, workflow, title, state and time. */
+function ActionRunsList({
+  label,
+  runs,
+  shownTitle,
+}: {
+  label: string;
+  runs: ActionRun[];
+  /** The pull request's title, when it is shown beside the list: a run does not repeat it. */
+  shownTitle?: string;
+}) {
   const now = useNow();
   return (
     <div className="flex flex-col gap-1 text-xs">
       <span className="font-medium">{label}</span>
       {runs.map((run) => (
-        <div
-          key={run.id}
-          className="flex flex-col gap-0.5"
-          data-testid={`thread-action-run-${run.id}`}
-        >
-          <span className="truncate">
-            <span className="font-medium">{run.name}</span>
-            {run.display_title ? ` · ${run.display_title}` : null}
-          </span>
-          <span className="text-2xs opacity-70">
-            {run.status === 'queued' ? 'Queued' : 'Running'} ·{' '}
-            {formatElapsed(now - Date.parse(run.run_started_at ?? run.created_at))}
-          </span>
+        <div key={run.id} data-testid={`thread-action-run-${run.id}`}>
+          <ActivityLine
+            icon={<CheckIcon check={run} />}
+            state={`${run.status === 'in_progress' ? 'Running' : 'Queued'} · ${formatElapsed(
+              now - Date.parse(run.run_started_at ?? run.created_at),
+            )}`}
+          >
+            {run.name}
+            {run.display_title && run.display_title !== shownTitle
+              ? ` · ${run.display_title}`
+              : null}
+          </ActivityLine>
         </div>
       ))}
     </div>

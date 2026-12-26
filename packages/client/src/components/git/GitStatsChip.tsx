@@ -1,30 +1,23 @@
 import type { GitStatusInfo } from '@funny/shared';
-import { Fragment, type ReactNode } from 'react';
+import { FileIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
-import { GIT_STAT_CHIP_CLASS, GitStatBadge, GitStatChip } from '@/components/git/GitStatChip';
-import { PRBadge } from '@/components/PRBadge';
-import { Separator } from '@/components/ui/separator';
+import {
+  GIT_STAT_CHIP_CLASS,
+  type GitStat,
+  GitStatChip,
+  GitStatGroup,
+  GitStatIcon,
+} from '@/components/git/GitStatChip';
+import { PRBadge, prTooltipLabel } from '@/components/PRBadge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { PR_STATE_ICON, PR_STATE_TEXT_CLASS } from '@/lib/git-icons';
 import { visibleGitStats } from '@/lib/git-stats';
 import { gitSyncStateConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
-/**
- * A thread's PR and the pending work it cannot show — uncommitted changes (the
- * `DiffStats` line: files · +added -deleted) and commits not yet pushed — grouped in
- * one outlined chip, split by separators. Each stat keeps its
- * state color (icon and count) and tooltip. Nothing renders when none applies.
- * Used by the sidebar's thread rows and the kanban cards.
- */
-export function GitStatsChip({
-  gitStatus,
-  id,
-  testIdPrefix,
-  prTestId,
-  projectId,
-}: {
+interface GitStatsChipProps {
   gitStatus: GitStatusInfo;
   /** The thread id, the last part of every test id. */
   id: string;
@@ -33,12 +26,85 @@ export function GitStatsChip({
   prTestId: string;
   /** The thread's project: its PR chip opens funny's PR view. */
   projectId?: string;
-}) {
+  /**
+   * Each stat as its icon alone, without numbers or links: a compact thread
+   * row, whose card tells the rest.
+   */
+  iconsOnly?: boolean;
+}
+
+/**
+ * A thread's PR and the pending work it cannot show — uncommitted changes (the
+ * `DiffStats` line: files · +added -deleted) and commits not yet pushed — grouped in
+ * one outlined chip, split by separators. Each stat keeps its
+ * state color (icon and count) and tooltip. Nothing renders when none applies.
+ * Used by the sidebar's thread rows (`iconsOnly` in the
+ * compact ones) and the kanban cards.
+ */
+export function GitStatsChip({ iconsOnly = false, ...props }: GitStatsChipProps) {
+  return iconsOnly ? <GitStatIcons {...props} /> : <GitStatCounts {...props} />;
+}
+
+function GitStatIcons({
+  gitStatus,
+  id,
+  testIdPrefix,
+  prTestId,
+}: Omit<GitStatsChipProps, 'iconsOnly' | 'projectId'>) {
+  const { t } = useTranslation();
+  const { dirty, unpushed } = visibleGitStats(gitStatus);
+  const { prNumber, prState = 'OPEN' } = gitStatus;
+  const unpushedCfg = gitSyncStateConfig.unpushed;
+  const stats: GitStat[] = [
+    {
+      key: 'pr',
+      node: !!prNumber && (
+        <GitStatIcon
+          testId={prTestId}
+          className={PR_STATE_TEXT_CLASS[prState]}
+          icon={PR_STATE_ICON[prState]}
+          label={prTooltipLabel(t, prState, prNumber)}
+        />
+      ),
+    },
+    {
+      key: 'dirty',
+      node: dirty && (
+        <GitStatIcon
+          testId={`${testIdPrefix}-dirty-${id}`}
+          className="text-muted-foreground"
+          icon={FileIcon}
+          label={t('gitStats.dirtyFiles', { count: gitStatus.dirtyFileCount })}
+        />
+      ),
+    },
+    {
+      key: 'unpushed',
+      node: unpushed && (
+        <GitStatIcon
+          testId={`${testIdPrefix}-sync-${id}`}
+          className={unpushedCfg.className}
+          icon={unpushedCfg.icon}
+          label={`${t(unpushedCfg.labelKey)}: ${gitStatus.unpushedCommitCount}`}
+        />
+      ),
+    },
+  ];
+  return <GitStatGroup stats={stats} data-testid={`${testIdPrefix}-stats-${id}`} />;
+}
+
+function GitStatCounts({
+  gitStatus,
+  id,
+  testIdPrefix,
+  prTestId,
+  projectId,
+}: Omit<GitStatsChipProps, 'iconsOnly'>) {
   const { t } = useTranslation();
   const { dirty, unpushed } = visibleGitStats(gitStatus);
   const dirtyCfg = gitSyncStateConfig.dirty;
   const unpushedCfg = gitSyncStateConfig.unpushed;
-  const stats: { key: string; node: ReactNode }[] = [];
+  const stats: GitStat[] = [];
   if (gitStatus.prNumber) {
     stats.push({
       key: 'pr',
@@ -99,15 +165,5 @@ export function GitStatsChip({
       ),
     });
   }
-  if (stats.length === 0) return null;
-  return (
-    <GitStatBadge data-testid={`${testIdPrefix}-stats-${id}`}>
-      {stats.map(({ key, node }, i) => (
-        <Fragment key={key}>
-          {i > 0 && <Separator orientation="vertical" className="h-2.5" />}
-          {node}
-        </Fragment>
-      ))}
-    </GitStatBadge>
-  );
+  return <GitStatGroup stats={stats} data-testid={`${testIdPrefix}-stats-${id}`} />;
 }

@@ -27,7 +27,8 @@ export const REVEAL_SCROLLER_ATTR = 'data-reveal-scroller';
  * The user had to scroll vertically to see the thread. A real offset change is
  * what fixes both, so the scroller gets one. It is not user input, so the
  * stream does not count it as scrolling up, and the position it saves is the
- * restored one.
+ * restored one. A scroller that moved meanwhile stays where it went: a thread
+ * that grew while hidden follows its bottom as soon as it is laid out again.
  */
 function nudgeScroller(scroller: HTMLElement) {
   const max = scroller.scrollHeight - scroller.clientHeight;
@@ -35,9 +36,12 @@ function nudgeScroller(scroller: HTMLElement) {
   const top = scroller.scrollTop;
   const atBottom = top >= max - 1;
   scroller.scrollTop = top > 0 ? top - 1 : top + 1;
+  // Read back: the browser may round the offset it was given.
+  const nudgedTop = scroller.scrollTop;
   // Two frames: the moved offset must be rendered once before it is undone.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
+      if (scroller.scrollTop !== nudgedTop) return;
       scroller.scrollTop = atBottom ? scroller.scrollHeight : top;
     }),
   );

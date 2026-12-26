@@ -141,6 +141,32 @@ describe('GraphCommitRow: the uncommitted stats beside each branch of a commit',
     expect(onSelectUncommittedBranch.mock.calls).toEqual([[currentStats]]);
   });
 
+  test('the PR, uncommitted and not pushed stats of a branch share one chip', () => {
+    const pullRequest = { number: 7, state: 'OPEN' as const, url: 'https://github.com/o/r/pull/7' };
+    renderRow({
+      entry: { ...entry, refs: [{ ...entry.refs[0]!, pullRequest }] },
+      unpushed: true,
+      unpushedCount: 3,
+    });
+
+    const chip = screen.getByTestId('graph-ref-stats-feat/9-repeatable-turn');
+    expect(chip.textContent).toBe('#711·+110-113');
+    expect(chip.querySelectorAll('[data-slot=badge]')).toHaveLength(0);
+  });
+
+  test('a squash merge and its not pushed count share one chip on the title line', () => {
+    renderRow({
+      entry: {
+        ...entry,
+        refs: [],
+        squash: { pullRequest: 12, title: 'feat: shared base', commits: ['one', 'two'] },
+      },
+      unpushed: true,
+    });
+
+    expect(screen.getByTestId('graph-commit-stats-abc1234').textContent).toBe('#12· 21');
+  });
+
   test('the commit title still selects the commit', () => {
     const onSelect = mock(() => {});
     renderRow({ onSelect });

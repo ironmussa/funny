@@ -36,6 +36,10 @@ const USER_MESSAGE_MIN_ESTIMATE_PX = 100;
 // The auto-resume divider that replaces the user card (`AutoResumeMarker`).
 const AUTO_RESUME_MARKER_PX = 24;
 
+// A collapsed tool card: one line, its padding and border; and the gap inside a run of them.
+const TOOL_CARD_PX = 27;
+const TOOL_RUN_GAP_PX = 2;
+
 export interface FontConfig {
   proseFont: string;
   proseLineHeight: number;
@@ -116,9 +120,9 @@ function estimateAssistantMessageHeight(
       // Code blocks: monospace lines + padding per block
       const codeHeight =
         analysis.codeBlockLines * fonts.codeLineHeight + analysis.codeBlockCount * 16;
-      // Fixed chrome: timestamp(20px) + gap(8px)
-      const totalHeight = proseHeight + codeHeight + analysis.extraHeightPx + 28;
-      return Math.max(totalHeight, 60);
+      // Fixed chrome: the row's padding and the margins between its blocks
+      const totalHeight = proseHeight + codeHeight + analysis.extraHeightPx + 20;
+      return Math.max(totalHeight, 52);
     }
   }
   return 120;
@@ -148,9 +152,9 @@ export function estimateItemHeight(
   fonts?: FontConfig,
 ): number {
   if (item.type === 'message') return estimateMessageHeight(item, containerWidth, fonts);
-  if (item.type === 'toolcall') return 44;
-  if (item.type === 'toolcall-group') return 44;
-  if (item.type === 'toolcall-run') return 44 * item.items.length;
+  if (item.type === 'toolcall') return TOOL_CARD_PX;
+  if (item.type === 'toolcall-group') return TOOL_CARD_PX;
+  if (item.type === 'toolcall-run') return (TOOL_CARD_PX + TOOL_RUN_GAP_PX) * item.items.length;
   if (item.type === 'thread-event') return threadEventHeight(item.event.type);
   if (item.type === 'compaction-event') return 32;
   if (item.type === 'workflow-event-group') return 32;
@@ -167,8 +171,8 @@ function estimateVirtualRowHeight(
   fonts: FontConfig,
 ) {
   if (!row) return 60;
-  if (row.type === 'session-summary') return 72;
-  if (row.type === 'turn-end') return 28;
+  if (row.type === 'session-summary') return 64;
+  if (row.type === 'turn-end') return 32;
   return estimateItemHeight(row.item, containerWidth, fonts);
 }
 

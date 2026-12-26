@@ -1044,7 +1044,7 @@ The search, project and state filters and the **Active** filter (hides `merged`,
   `building`, `needs_person`, `open`, `changes_requested`). A lane card holds the `merged` runs of
   that lane, folded, so they are not in Done until the lane's finish pull request merges; a run whose
   lane is not listed goes to Done. The card offers "Finish lane" (or "Update pull request" once
-  the finish pull request is open) through the lanes dock's action. The board never decides
+  the finish pull request is open) through the lanes list's action. The board never decides
   delivery itself, and the agent tools (`funny_factory_runs`) send the same `delivery`. The list
   layout has a `delivery` section between the active runs and the queue, and the run panel's
   steps end with a "delivered" marker (`factoryRunDeliveryStatus`).

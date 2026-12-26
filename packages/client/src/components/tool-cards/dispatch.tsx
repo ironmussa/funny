@@ -76,7 +76,7 @@ const renderTask: CardRenderer = ({
           name={item.name}
           calls={item.calls}
           timestamp={item.calls[0]?.timestamp}
-          renderCall={(call) => renderToolCall(call, true)}
+          renderCall={(call) => renderToolCall(call, call.name === item.name)}
         />
       ) : (
         renderToolCall(item.tc)

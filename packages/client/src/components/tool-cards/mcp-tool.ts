@@ -283,6 +283,12 @@ function humanizeServer(server: string): string {
     .join(' ');
 }
 
+/** The title of a group of one server's calls (`mcp__funny_browser` → "Browser"); null for a tool. */
+export function mcpServerTitle(name: string): string | null {
+  if (!name.startsWith('mcp__') || parseMcpToolName(name)) return null;
+  return humanizeServer(name.slice('mcp__'.length));
+}
+
 /** The card title: "Linear · Get Issue", "Funny · Search Threads". */
 export function mcpToolTitle(mcp: McpToolName, t: (key: string) => string): string {
   const known = KNOWN_ACTIONS.get(`${mcp.server}/${mcp.tool}`);

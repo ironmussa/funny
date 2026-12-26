@@ -32,14 +32,15 @@ const SHOW_ON_HOVER: Record<ThreadStatusPinHoverGroup, string> = {
 
 export interface ThreadStatusPinProps {
   thread: Thread;
+  size?: GlyphSize;
   onPin?: (pinned: boolean) => void;
   hoverGroup: ThreadStatusPinHoverGroup;
   showStatusTooltip?: boolean;
   className?: string;
 }
 
-/** `sm`: a step smaller, for the thread rows, where the status takes the time's place. */
-type GlyphSize = 'default' | 'sm';
+/** `sm`: a step smaller, for the thread rows and the factory's phase cards. */
+export type GlyphSize = 'default' | 'sm';
 
 const ICON_CLASS: Record<GlyphSize, string> = { default: 'icon-sm', sm: 'icon-xs' };
 const DOT_CLASS: Record<GlyphSize, string> = { default: 'size-2', sm: 'size-1.5' };
@@ -47,6 +48,7 @@ const SPINNER_SIZE = { default: 'sm', sm: 'xs' } as const;
 
 export function ThreadStatusPin({
   thread,
+  size = 'default',
   onPin,
   hoverGroup,
   showStatusTooltip = false,
@@ -64,6 +66,7 @@ export function ThreadStatusPin({
       displayStatus={displayStatus}
       activity={activity}
       withTooltip={showStatusTooltip}
+      size={size}
     />
   );
 
@@ -78,6 +81,7 @@ export function ThreadStatusPin({
         onUnpin={() => onPin?.(false)}
         statusIcon={statusIcon}
         withTooltip={showStatusTooltip}
+        size={size}
       />
       {canPin && (
         <button
@@ -137,6 +141,19 @@ export function ThreadRowStatusGlyph({
   );
 }
 
+/** The same dot for a row that is not a thread's (an automation run of the inbox). */
+export function RowStatusDot({ status }: { status: 'running' | 'waiting' | 'failed' | 'unread' }) {
+  return (
+    <span aria-hidden="true" className="flex items-center justify-center" data-state={status}>
+      {status === 'unread' ? (
+        <UnreadDot size="sm" />
+      ) : (
+        <StatusGlyph cfg={statusConfig[status]} size="sm" />
+      )}
+    </span>
+  );
+}
+
 /** Something new in a thread the user has not opened since. */
 function UnreadDot({ size }: { size: GlyphSize }) {
   return <span className={cn('bg-thread-dot-info block rounded-full', DOT_CLASS[size])} />;
@@ -150,6 +167,7 @@ function ThreadPinRest({
   onUnpin,
   statusIcon,
   withTooltip,
+  size,
 }: {
   rest: ThreadStatusRest['rest'];
   thread: Thread;
@@ -157,13 +175,14 @@ function ThreadPinRest({
   onUnpin: () => void;
   statusIcon: ReactNode;
   withTooltip: boolean;
+  size: GlyphSize;
 }) {
   const { t } = useTranslation();
   const box = cn('absolute inset-0 flex items-center justify-center', hideOnHover);
   if (rest === 'held') {
     return (
       <span className={box}>
-        <HeldMessageGlyph threadId={thread.id} withTooltip={withTooltip} />
+        <HeldMessageGlyph threadId={thread.id} withTooltip={withTooltip} size={size} />
       </span>
     );
   }
@@ -185,7 +204,7 @@ function ThreadPinRest({
   if (rest === 'unread') {
     return (
       <span className={box} data-testid={`thread-unread-dot-${thread.id}`}>
-        <UnreadDot size="default" />
+        <UnreadDot size={size} />
       </span>
     );
   }

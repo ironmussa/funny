@@ -30,6 +30,7 @@ import {
   type ViewWorkspace,
 } from '@/lib/views/workspace-plan';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 import { savedWorkspace, useViewWorkspacesStore } from '@/stores/view-workspaces';
@@ -166,6 +167,7 @@ export function useViewWorkspaces(): void {
       atHome: !parseRoute(location.pathname).threadId,
       location: here,
       open,
+      pickedProjectIds: useSidebarProjectStore.getState().projectIds,
     });
     applyEntryPlan({ from: current, to, plan, scope, navigate, workbenchEnabled });
     // Nothing to restore: the view is where it is, so it is saved as it is now.
@@ -281,6 +283,11 @@ function usableWorkspace(id: ComposedViewId): ViewWorkspace | undefined {
  */
 export function switcherDestination(view: ViewDef, path: string): string {
   if (view.kind !== 'composed') return path;
-  const back = restoredLocation(view, usableWorkspace(view.id), path);
+  const back = restoredLocation(
+    view,
+    usableWorkspace(view.id),
+    path,
+    useSidebarProjectStore.getState().projectIds,
+  );
   return back ? restorableLocation(view.id, back) : path;
 }

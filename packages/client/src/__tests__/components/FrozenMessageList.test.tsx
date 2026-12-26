@@ -219,6 +219,17 @@ describe('FrozenMessageList', () => {
     });
   });
 
+  // The changed files card added 8px of its own under it, so the line under it
+  // sat farther from its card than the line under a user's message.
+  test('the end-of-turn line sits as close to its card as the line under a user message', () => {
+    const { container } = render(<Harness handleRef={createRef()} />);
+    const line = container.querySelector('[data-testid="agent-result-card"]')!;
+    expect(line.parentElement).toHaveClass('-mt-1');
+    expect(line).not.toHaveClass('py-1');
+    // The height of the user line's icon buttons (`icon-xs`).
+    expect(line.firstElementChild).toHaveClass('min-h-7');
+  });
+
   test('enables browser offscreen skipping from the initial in-flow render', () => {
     const handleRef = createRef<MemoizedMessageListHandle>();
     const { getByTestId, container } = render(<Harness handleRef={handleRef} />);
@@ -271,7 +282,7 @@ describe('FrozenMessageList', () => {
     const userRows = container.querySelectorAll('[data-section-msg-id]');
     expect(userRows.length).toBeGreaterThan(0);
     userRows.forEach((row) => {
-      expect(row).toHaveClass('sticky', 'top-3');
+      expect(row).toHaveClass('sticky', 'top-2');
       expect(row.className).not.toContain('translateZ');
     });
   });
@@ -321,7 +332,11 @@ describe('FrozenMessageList', () => {
     expect(userRows.length).toBeGreaterThan(0);
     // Native sticky section headers: no per-frame JS, no content-visibility.
     userRows.forEach((row) => {
-      expect(row).toHaveClass('sticky', 'top-3');
+      expect(row).toHaveClass('sticky', 'top-2');
+      // The band above the card is as tall as the gap between rows: taller, it covered
+      // the bottom border of the card before it.
+      expect(row).toHaveClass('before:h-2');
+      expect(row.closest('[data-frozen-section]')?.parentElement).toHaveClass('gap-2');
       expect(row).not.toHaveClass('[content-visibility:auto]');
       // Opaque bg + own paint layer so the stuck header does not ghost/bleed
       // as content scrolls under it.
@@ -371,7 +386,7 @@ describe('FrozenMessageList', () => {
 
     const context = getByTestId('frozen-last-user-context');
     expect(context).toHaveTextContent('latest question outside the loaded page');
-    expect(context).toHaveClass('sticky', 'top-3');
+    expect(context).toHaveClass('sticky', 'top-2');
   });
 
   test('a stuck message with images keeps only its bubble in view', () => {
@@ -392,9 +407,9 @@ describe('FrozenMessageList', () => {
     const row = (id: string) => container.querySelector(`[data-section-msg-id="${id}"]`);
     // The images' line (64px) scrolls off above the viewport's top.
     expect(row('both')).toHaveClass('sticky', '-top-16');
-    expect(row('both')).not.toHaveClass('top-3');
+    expect(row('both')).not.toHaveClass('top-2');
     // With no bubble the image itself stays.
-    expect(row('only-image')).toHaveClass('sticky', 'top-3');
+    expect(row('only-image')).toHaveClass('sticky', 'top-2');
   });
 
   test('keeps the latest question when it is the leading context of a newer page', () => {

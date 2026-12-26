@@ -52,7 +52,7 @@ function RowAction({
   );
 }
 
-function RunNowAction({
+export function RunNowAction({
   a,
   triggering,
   onTrigger,
@@ -71,6 +71,25 @@ function RunNowAction({
       onClick={() => onTrigger(a)}
     >
       {triggering ? <Spinner size="sm" /> : <Play className="icon-sm" />}
+    </RowAction>
+  );
+}
+
+export function RunHistoryAction({
+  automationId,
+  onViewRuns,
+}: {
+  automationId: string;
+  onViewRuns: (automationId: string) => void;
+}) {
+  return (
+    <RowAction
+      label="Run history"
+      tooltip="Run History"
+      testId={`automation-history-${automationId}`}
+      onClick={() => onViewRuns(automationId)}
+    >
+      <History className="icon-sm" />
     </RowAction>
   );
 }
@@ -164,7 +183,7 @@ export function AutomationRowActions({
   return (
     <div
       className={cn(
-        'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100',
+        'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100',
         triggering && 'opacity-100',
       )}
     >
@@ -173,14 +192,7 @@ export function AutomationRowActions({
       {(a.source !== 'repo' || a.enabled) && (
         <ToggleEnabledAction a={a} onToggleEnabled={onToggleEnabled} />
       )}
-      <RowAction
-        label="Run history"
-        tooltip="Run History"
-        testId={`automation-history-${a.id}`}
-        onClick={() => onViewRuns(a.id)}
-      >
-        <History className="icon-sm" />
-      </RowAction>
+      <RunHistoryAction automationId={a.id} onViewRuns={onViewRuns} />
       {(a.source ?? 'ui') === 'ui' && (
         <OwnAutomationActions a={a} onEdit={onEdit} onDelete={onDelete} />
       )}

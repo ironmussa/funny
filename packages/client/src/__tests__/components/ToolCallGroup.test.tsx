@@ -12,6 +12,15 @@ const LIVE_PENDING: ReadonlySet<string> = new Set(['live']);
 const NONE_PENDING: ReadonlySet<string> = new Set();
 
 describe('ToolCallGroup', () => {
+  test('a group of mixed browser actions is titled by its server', () => {
+    const calls = [
+      { id: 'a', name: 'mcp__funny_browser__browser_snapshot', input: '{}' },
+      { id: 'b', name: 'mcp__funny_browser__browser_act', input: { action: 'click', ref: 'e1' } },
+    ];
+    renderWithProviders(<ToolCallGroup name="mcp__funny_browser" calls={calls} />);
+    expect(screen.getByRole('button')).toHaveTextContent(/^Browser×2/);
+  });
+
   test.each([
     ['Agent', { description: 'Read the docs' }, false],
     ['Bash', { command: 'bun test' }, true],

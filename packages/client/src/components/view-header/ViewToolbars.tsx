@@ -3,17 +3,17 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
+
+import { HeaderTool } from './HeaderTools';
 
 /**
  * The header row shared by the thread list and the factory:
  * a "create" toolbar on the left (what only this view makes: a flow run) and
- * a "view" toolbar on the right (refresh, the list's menu, …), so every view
- * opens with its controls in the same places. The project filter, add project,
- * new thread and the thread search are in the app toolbar.
+ * a "view" toolbar on the right (refresh, the list's search and sort, …), so every view
+ * opens with its controls in the same places. The project filter, add project
+ * and new thread are in the app toolbar.
  */
 export function ViewToolbars({
   testIdPrefix,
@@ -81,21 +81,12 @@ export function ViewHeaderBar({
 /** Opens the thread search popup (the same as Ctrl+Shift+L, `ThreadSearchDialog`). */
 export function ThreadSearchButton({ testId }: { testId: string }) {
   const { t } = useTranslation();
-  const label = t('sidebar.search', 'Search');
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="muted"
-          size="icon-sm"
-          data-testid={testId}
-          aria-label={label}
-          onClick={() => useUIStore.getState().setThreadSearchOpen(true)}
-        >
-          <Search className="icon-base" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
+    <HeaderTool
+      icon={Search}
+      label={t('sidebar.search', 'Search')}
+      testId={testId}
+      onClick={() => useUIStore.getState().setThreadSearchOpen(true)}
+    />
   );
 }

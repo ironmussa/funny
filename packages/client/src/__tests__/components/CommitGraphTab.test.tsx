@@ -2,15 +2,16 @@ import { describe, expect, test, vi, mock, setDefaultTimeout } from 'bun:test';
 
 import { fireEvent, screen } from '@testing-library/react';
 
+import { graphCommitSyncStats } from '@/components/commit-graph/GraphCommitMarkers';
 import { GraphRefChips } from '@/components/commit-graph/GraphRefChips';
 import {
-  GraphCommitSyncMarkers,
   GraphCommitTime,
   GraphGutterHorizontalScroller,
   GraphWipRow,
   RebaseCopyLinksOverlay,
   titleYForRow,
 } from '@/components/CommitGraphTab';
+import { GitStatGroup } from '@/components/git/GitStatChip';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import {
   graphGutterViewportWidth,
@@ -65,9 +66,18 @@ describe('GraphCommitTime', () => {
   });
 });
 
-describe('GraphCommitSyncMarkers', () => {
+/** A commit's sync stats in the chip group its row draws. */
+function SyncChip({
+  unpushed = false,
+  unpulled = false,
+  ...rest
+}: Partial<Parameters<typeof graphCommitSyncStats>[0]> & { shortHash: string }) {
+  return <GitStatGroup stats={graphCommitSyncStats({ unpushed, unpulled, ...rest })} />;
+}
+
+describe('graphCommitSyncStats', () => {
   test("shows an unpushed commit like the sidebar's chip: an arrow, and the run's size on its newest commit", () => {
-    renderWithProviders(<GraphCommitSyncMarkers unpushed unpushedCount={16} shortHash="1111111" />);
+    renderWithProviders(<SyncChip unpushed unpushedCount={16} shortHash="1111111" />);
 
     const chip = screen.getByTestId('graph-unpushed-1111111');
     expect(chip).toHaveClass('text-git-icon-unpushed');
@@ -76,7 +86,7 @@ describe('GraphCommitSyncMarkers', () => {
   });
 
   test('an older commit of the run counts itself: 1', () => {
-    renderWithProviders(<GraphCommitSyncMarkers unpushed shortHash="1111112" />);
+    renderWithProviders(<SyncChip unpushed shortHash="1111112" />);
 
     const chip = screen.getByTestId('graph-unpushed-1111112');
     expect(chip.querySelector('svg')).toHaveClass('lucide-arrow-up');
@@ -84,9 +94,7 @@ describe('GraphCommitSyncMarkers', () => {
   });
 
   test('does not render when the commit has no sync markers', () => {
-    const { container } = renderWithProviders(
-      <GraphCommitSyncMarkers unpushed={false} shortHash="1111111" />,
-    );
+    const { container } = renderWithProviders(<SyncChip shortHash="1111111" />);
 
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByTestId('graph-unpushed-1111111')).not.toBeInTheDocument();
@@ -94,9 +102,7 @@ describe('GraphCommitSyncMarkers', () => {
   });
 
   test('shows an unpulled commit as a down arrow with its run size', () => {
-    renderWithProviders(
-      <GraphCommitSyncMarkers unpushed={false} unpulled unpulledCount={2} shortHash="2222222" />,
-    );
+    renderWithProviders(<SyncChip unpulled unpulledCount={2} shortHash="2222222" />);
 
     const chip = screen.getByTestId('graph-unpulled-2222222');
     expect(chip.querySelector('svg')).toHaveClass('lucide-arrow-down');

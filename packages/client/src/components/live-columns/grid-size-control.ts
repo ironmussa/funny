@@ -11,7 +11,7 @@ export interface GridSizeControl {
 }
 
 /**
- * The shown grid's size, for the thread list's "more" menu (`ThreadListMenu`),
+ * The shown grid's size, for the thread list's header (`ThreadListTools`),
  * which changes it. The size itself is the state of `LiveColumnsView`.
  */
 interface GridSizeState {

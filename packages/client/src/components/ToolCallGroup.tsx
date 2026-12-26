@@ -6,7 +6,6 @@ import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-cont
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
 import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
-import { TruncatedText } from '@/components/ui/truncated-text';
 import { isAgentToolName } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +14,7 @@ import { ToolCardChevron } from './tool-cards/ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
   TOOL_CARD_TONE,
+  ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
 } from './tool-cards/ToolCardHeaderParts';
@@ -187,7 +187,7 @@ export function ToolGroupFrame({
         data-testid={testId ? `${testId}-toggle` : undefined}
         className={cn(
           TOOL_CARD_HEADER,
-          'w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+          'w-full overflow-hidden rounded-md px-3 py-1 text-left text-sm',
         )}
       >
         <div className="flex items-center gap-2">
@@ -202,7 +202,7 @@ export function ToolGroupFrame({
           </span>
           <ToolCardChevron expanded={expanded} />
           {running && !expanded && summary && (
-            <TruncatedText
+            <ToolCardSummary
               text={summary}
               mono={summaryMono}
               tooltipCode={summaryCode}
@@ -224,7 +224,7 @@ export function ToolGroupFrame({
         </div>
       </button>
       {expanded && children != null && (
-        <div className="border-border/40 space-y-1.5 border-t px-2 pt-1 pb-2">{children}</div>
+        <div className="border-border/40 space-y-0.5 border-t px-2 pt-1 pb-1">{children}</div>
       )}
     </div>
   );

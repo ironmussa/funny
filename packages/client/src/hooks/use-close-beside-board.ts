@@ -11,7 +11,8 @@ import { buildPath } from '@/lib/url';
 /**
  * Closes the thread opened from a board (`?left=<view>`): the board is shown
  * alone, for the projects the app is narrowed to and with its filters. A
- * history entry, so back reopens the thread. Null when no such thread is open.
+ * history entry, so back reopens the thread. Null when no such thread is open,
+ * and beside the inbox, which always shows a run (`useOpenLatestRun`).
  */
 export function useCloseBesideBoard(): (() => void) | null {
   const navigate = useStableNavigate();
@@ -23,5 +24,5 @@ export function useCloseBesideBoard(): (() => void) | null {
     const board = scopedViewPath(LEFT_VIEW_ROUTES[view], projectIds);
     navigate(buildPath(withBoardFilters(board, search)));
   }, [navigate, view, projectIds, search]);
-  return view === 'threads' || fillsWindow ? null : close;
+  return view === 'threads' || view === 'inbox' || fillsWindow ? null : close;
 }

@@ -104,7 +104,7 @@ function ToolItemRenderer({
             <ToolCallCard
               key={call.id}
               id={call.id}
-              name={item.name}
+              name={call.name}
               input={call.input}
               output={call.output}
               outputTail={call.outputTail}
@@ -113,7 +113,8 @@ function ToolItemRenderer({
               author={call.author}
               timestamp={call.timestamp}
               childToolCalls={call['childToolCalls']}
-              hideLabel
+              // A group of mixed actions says which one each call was.
+              hideLabel={call.name === item.name}
               onRespond={
                 (item.name === 'AskUserQuestion' || item.name === 'ExitPlanMode') &&
                 isWaiting &&

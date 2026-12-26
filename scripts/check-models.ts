@@ -75,14 +75,13 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/scheduler/stale-pattern.tla.ts',
-    expect: 'fail',
-    invariant: 'everyNewOccurrenceRuns',
-    status: 'open-issue',
-    issue: 680,
+    expect: 'pass',
+    invariant: 'everyNewOccurrenceRuns, noRunOnOldSchedule',
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/automation-scheduler.ts',
-        symbols: ['rescheduleAutomation', 'recordNextRun'],
+        symbols: ['rescheduleAutomation', 'recordNextRun', 'replaceStaleJob'],
       },
     ],
   },

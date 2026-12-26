@@ -13,7 +13,9 @@
  * compare-and-set on `next_run_at` before its run starts (`fire`), and then
  * recorded in `automation_occurrence_claims` (see `takeOccurrence` for why the
  * compare-and-set alone is not enough), so several processes start one run per
- * occurrence. The stale-run sweep and manual runs
+ * occurrence. An edit reschedules in the process that handled it only: a tick
+ * whose job was made from another pattern than the stored one starts nothing and
+ * replaces the job (`replaceStaleJob`). The stale-run sweep and manual runs
  * need no such claim: both are already compare-and-sets or deliberate.
  *
  * @domain subdomain: Automation
@@ -128,7 +130,13 @@ const startIntervalSweep: StartSweep = (onSweep) => {
 export const createCronJob: CreateJob = (pattern, onTick) =>
   new Cron(pattern, { protect: true }, onTick);
 
-const jobs = new Map<string, AutomationJob>();
+/** A job of this process and the cron pattern it was made from. */
+interface ScheduledJob {
+  pattern: string;
+  job: AutomationJob;
+}
+
+const jobs = new Map<string, ScheduledJob>();
 /** The run each automation's current skip streak was recorded for (design D2). */
 const skipRecordedFor = new Map<string, string>();
 let deps: AutomationSchedulerDeps | null = null;
@@ -153,7 +161,7 @@ export async function startAutomationScheduler(d: AutomationSchedulerDeps): Prom
 }
 
 export function stopAutomationScheduler(): void {
-  for (const job of jobs.values()) job.stop();
+  for (const { job } of jobs.values()) job.stop();
   jobs.clear();
   skipRecordedFor.clear();
   sweep?.stop();
@@ -195,7 +203,7 @@ async function rescheduleNow(id: string): Promise<void> {
 
 /** Stop firing an automation — call after delete. */
 export function unscheduleAutomation(id: string): void {
-  jobs.get(id)?.stop();
+  jobs.get(id)?.job.stop();
   jobs.delete(id);
 }
 
@@ -210,10 +218,21 @@ export function scheduledAutomationCount(): number {
 }
 
 async function schedule(automation: Automation): Promise<void> {
-  if (!deps) return;
-  let job: AutomationJob;
+  if (await installJob(automation)) await recordNextRun(automation.id);
+}
+
+/**
+ * Make the automation's job in this process, in place of the one it has, and
+ * leave `next_run_at` alone. False when there is none: its schedule cannot be
+ * read, or the scheduler is stopped.
+ */
+async function installJob(automation: Automation): Promise<boolean> {
+  if (!deps) return false;
+  let scheduled: ScheduledJob;
   try {
-    job = (deps.createJob ?? createCronJob)(automation.schedule, () => tick(automation.id));
+    const pattern = automation.schedule;
+    const onTick = () => tick(automation.id, scheduled);
+    scheduled = { pattern, job: (deps.createJob ?? createCronJob)(pattern, onTick) };
   } catch (e) {
     const reason = errorMessage(e);
     log.warn('Invalid automation schedule — not scheduled', {
@@ -235,16 +254,16 @@ async function schedule(automation: Automation): Promise<void> {
       },
       { ok: false, error: `Its schedule "${automation.schedule}" cannot be read: ${reason}` },
     );
-    return;
+    return false;
   }
   // A job set meanwhile (a reschedule racing a start) is stopped, never leaked.
-  jobs.get(automation.id)?.stop();
-  jobs.set(automation.id, job);
-  await recordNextRun(automation.id);
+  unscheduleAutomation(automation.id);
+  jobs.set(automation.id, scheduled);
+  return true;
 }
 
 async function recordNextRun(id: string): Promise<void> {
-  const next = jobs.get(id)?.nextRun();
+  const next = jobs.get(id)?.job.nextRun();
   await automationRepo.updateAutomationRow(id, { nextRunAt: next ? next.toISOString() : null });
 }
 
@@ -253,8 +272,8 @@ async function recordNextRun(id: string): Promise<void> {
  * the next occurrence while this one runs; a failure is logged here because
  * croner does not catch what the tick rejects with (#185).
  */
-function tick(id: string): Promise<void> {
-  return logFailure(fire(id), 'Automation tick failed', { automationId: id });
+function tick(id: string, scheduled: ScheduledJob): Promise<void> {
+  return logFailure(fire(id, scheduled), 'Automation tick failed', { automationId: id });
 }
 
 /** Settle `work`, logging a rejection instead of passing it on to a timer. */
@@ -272,10 +291,42 @@ function logFailure(
   });
 }
 
-async function fire(id: string): Promise<void> {
+/**
+ * The job that ticked no longer follows the stored automation: another server
+ * process edited, disabled or deleted it (#680). Drop the job and, when the
+ * automation is still enabled, make one with the stored schedule.
+ *
+ * It never writes `next_run_at`. The process that handled the edit did, and the
+ * new job's next run is after this moment: writing it would pass over an
+ * occurrence of the new pattern due right now, which a peer is about to take.
+ *
+ * Nothing is awaited between the check and the swap, so a reschedule in this
+ * process either already took the ticking job out (its own job stays) or runs
+ * later and replaces the one made here.
+ */
+async function replaceStaleJob(
+  id: string,
+  ticked: ScheduledJob,
+  automation: Automation | undefined,
+): Promise<void> {
+  if (jobs.get(id) !== ticked) return;
+  unscheduleAutomation(id);
+  log.info('Automation tick ignored: its job no longer follows the stored automation', {
+    namespace: 'automation',
+    automationId: id,
+    pattern: ticked.pattern,
+    schedule: automation?.schedule,
+    enabled: !!automation?.enabled,
+  });
+  if (automation?.enabled) await installJob(automation);
+}
+
+async function fire(id: string, scheduled: ScheduledJob): Promise<void> {
   // Re-read so an edit that raced the tick (prompt, model, disable) is honored.
   const automation = await automationRepo.getAutomation(id);
-  if (!automation?.enabled) return;
+  if (!automation?.enabled || automation.schedule !== scheduled.pattern) {
+    return replaceStaleJob(id, scheduled, automation);
+  }
   // One run per occurrence across server processes: only the process that
   // moves `next_run_at` to the following occurrence goes on.
   if (!(await takeOccurrence(id, automation.nextRunAt ?? null))) return;
@@ -312,7 +363,7 @@ async function fire(id: string): Promise<void> {
  * both followed by 13:00), and its claim would collide with the earlier one.
  */
 async function takeOccurrence(id: string, stored: string | null): Promise<boolean> {
-  const next = jobs.get(id)?.nextRun()?.toISOString() ?? null;
+  const next = jobs.get(id)?.job.nextRun()?.toISOString() ?? null;
   const taken =
     occurrenceTaken(stored, next) ||
     !(await automationRepo.claimOccurrence(id, stored, next)) ||

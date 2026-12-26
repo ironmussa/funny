@@ -5,6 +5,9 @@ export const STICKY_BOTTOM_THRESHOLD_PX = 80;
 // An upward scroll within this long after wheel/touch/pointer/key input is the
 // user's: it releases the bottom pin even inside STICKY_BOTTOM_THRESHOLD_PX.
 export const USER_SCROLL_INTENT_MS = 250;
+// A move this small is the grid's nudge of a column that came back on screen
+// (1px, rounded by the browser), not a scroll away from the bottom.
+const SCROLL_NUDGE_PX = 2;
 // After a thread switch the virtualized list re-measures row heights over
 // several frames, firing scroll events (clamps, content growth) that carry no
 // user intent. Scroll events inside this window are treated as layout noise.
@@ -41,6 +44,11 @@ type PaginationProgressState = {
  * growth of the content pulled it back down (it shook and never left the
  * bottom). Inside the threshold the user's own direction decides, and a move
  * with no input behind it (scroll anchoring, a clamp) changes nothing.
+ *
+ * Past the threshold only an upward move leaves the pin. Content that grew
+ * between a pin and its scroll event is just as far from the bottom, with the
+ * offset where the pin put it: that is not the user, and the thread goes on
+ * following.
  */
 export function resolveScrolledUp({
   wasScrolledUp,
@@ -56,7 +64,9 @@ export function resolveScrolledUp({
   /** Wheel, touch, pointer or key input came just before this scroll event. */
   userInput: boolean;
 }) {
-  if (distanceFromBottom > STICKY_BOTTOM_THRESHOLD_PX) return true;
+  if (distanceFromBottom > STICKY_BOTTOM_THRESHOLD_PX) {
+    return wasScrolledUp || previousScrollTop - scrollTop > SCROLL_NUDGE_PX;
+  }
   if (distanceFromBottom <= 1) return false;
   if (userInput && scrollTop < previousScrollTop) return true;
   if (userInput && scrollTop > previousScrollTop) return false;

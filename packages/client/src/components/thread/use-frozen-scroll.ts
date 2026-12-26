@@ -58,6 +58,8 @@ export function useFrozenScroll({
   // keeps layout growth (content-visibility, unfreezing rows, jumpToLatest
   // landing) from tripping `userHasScrolledUpRef` back to true mid-jump.
   const pinningToBottomRef = useRef(false);
+  // The offset of the last scroll event or pin: what a scroll event moved from.
+  const previousScrollTopRef = useRef(0);
 
   // Latest pagination state, read from inside stable observers/listeners so
   // they never close over stale flags.
@@ -66,6 +68,11 @@ export function useFrozenScroll({
     threadIdRef.current = threadId;
     paginationRef.current = pagination;
   }, [pagination, threadId]);
+
+  const pinToBottom = useCallback((viewport: HTMLDivElement) => {
+    viewport.scrollTop = viewport.scrollHeight;
+    previousScrollTopRef.current = viewport.scrollTop;
+  }, []);
 
   /** Shows the scroll-down button away from the bottom; answers whether the viewport is at it. */
   const updateScrollDownButton = useCallback((viewport: HTMLDivElement) => {
@@ -103,9 +110,9 @@ export function useFrozenScroll({
     if (p?.hasMoreAfter && p.jumpToLatest) {
       p.jumpToLatest();
     }
-    viewport.scrollTop = viewport.scrollHeight;
+    pinToBottom(viewport);
     saveScrollPosition(threadIdRef.current);
-  }, [saveScrollPosition]);
+  }, [pinToBottom, saveScrollPosition]);
 
   // When a jumpToLatest finishes replacing the window with the newest page,
   // pin straight to the bottom of the new content.
@@ -115,12 +122,13 @@ export function useFrozenScroll({
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
     userHasScrolledUpRef.current = false;
-    viewport.scrollTop = viewport.scrollHeight;
+    pinToBottom(viewport);
     updateScrollDownButton(viewport);
     saveScrollPosition(threadIdRef.current);
   }, [
     pagination?.hasMoreAfter,
     pagination?.loadingMore,
+    pinToBottom,
     saveScrollPosition,
     updateScrollDownButton,
   ]);
@@ -135,7 +143,7 @@ export function useFrozenScroll({
     const restore = (): 'bottom' | 'anchor' | 'progress' => {
       if (!saved || saved.progress >= 0.999) {
         userHasScrolledUpRef.current = false;
-        viewport.scrollTop = viewport.scrollHeight;
+        pinToBottom(viewport);
         return 'bottom';
       }
       userHasScrolledUpRef.current = true;
@@ -165,14 +173,14 @@ export function useFrozenScroll({
       updateScrollDownButton(viewport);
     });
     return () => cancelAnimationFrame(raf1);
-  }, [threadId, updateScrollDownButton]);
+  }, [pinToBottom, threadId, updateScrollDownButton]);
 
   // ── Native scroll listener: track pin state, persist, toggle button ─────
   useEffect(() => {
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
     let saveTimer: number | undefined;
-    let previousScrollTop = viewport.scrollTop;
+    previousScrollTopRef.current = viewport.scrollTop;
     let lastUserInputAt = Number.NEGATIVE_INFINITY;
     const onUserInput = () => {
       lastUserInputAt = performance.now();
@@ -189,7 +197,7 @@ export function useFrozenScroll({
           viewport.scrollTop = viewport.scrollHeight;
         }
         userHasScrolledUpRef.current = false;
-        previousScrollTop = viewport.scrollTop;
+        previousScrollTopRef.current = viewport.scrollTop;
         updateScrollDownButton(viewport);
         return;
       }
@@ -197,11 +205,11 @@ export function useFrozenScroll({
       userHasScrolledUpRef.current = resolveScrolledUp({
         wasScrolledUp: userHasScrolledUpRef.current,
         distanceFromBottom: getDistanceFromBottom(viewport),
-        previousScrollTop,
+        previousScrollTop: previousScrollTopRef.current,
         scrollTop,
         userInput,
       });
-      previousScrollTop = scrollTop;
+      previousScrollTopRef.current = scrollTop;
       window.clearTimeout(saveTimer);
       // The thread the scroll happened in: a save that fires after a switch
       // must not record the next thread's position.
@@ -215,13 +223,15 @@ export function useFrozenScroll({
     viewport.addEventListener('wheel', onUserInput, { passive: true });
     viewport.addEventListener('touchmove', onUserInput, { passive: true });
     viewport.addEventListener('pointerdown', onUserInput, { passive: true });
-    window.addEventListener('keydown', onUserInput);
+    // On the viewport, not the window: a key typed in another grid column is not
+    // input to this one.
+    viewport.addEventListener('keydown', onUserInput);
     return () => {
       viewport.removeEventListener('scroll', onScroll);
       viewport.removeEventListener('wheel', onUserInput);
       viewport.removeEventListener('touchmove', onUserInput);
       viewport.removeEventListener('pointerdown', onUserInput);
-      window.removeEventListener('keydown', onUserInput);
+      viewport.removeEventListener('keydown', onUserInput);
       // Its dependencies never change, so this is the unmount: the pending
       // save is taken now, and a thread switch keeps the last position.
       window.clearTimeout(saveTimer);
@@ -239,12 +249,12 @@ export function useFrozenScroll({
     const content = contentStackRef.current;
     if (!viewport || !content || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (!userHasScrolledUpRef.current) viewport.scrollTop = viewport.scrollHeight;
+      if (!userHasScrolledUpRef.current) pinToBottom(viewport);
       updateScrollDownButton(viewport);
     });
     observer.observe(content);
     return () => observer.disconnect();
-  }, [updateScrollDownButton]);
+  }, [pinToBottom, updateScrollDownButton]);
 
   // ── Bidirectional infinite scroll via IntersectionObserver (§6.3) ───────
   useEffect(() => {

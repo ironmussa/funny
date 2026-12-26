@@ -13,6 +13,9 @@ const mocks = {
 mock.module('../../services/agent-startup/load-mcp-servers.js', () => ({
   loadProjectMcpServers: (...args: unknown[]) => mocks.loadProjectMcpServers(...args),
 }));
+mock.module('../../services/agent-startup/signed-in-servers.js', () => ({
+  loadSignedInServers: async () => undefined,
+}));
 mock.module('../../services/remote-thread-data-client.js', () => ({
   remoteUpdateThread: vi.fn(async () => undefined),
 }));

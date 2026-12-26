@@ -1522,22 +1522,45 @@ export const messageQueue = pgTable('message_queue', {
   createdAt: text('created_at').notNull(),
 });
 
-export const mcpOauthTokens = pgTable('mcp_oauth_tokens', {
-  id: text('id').primaryKey(),
-  serverName: text('server_name').notNull(),
-  projectPath: text('project_path').notNull(),
-  serverUrl: text('server_url').notNull(),
-  accessToken: text('access_token').notNull(),
-  refreshToken: text('refresh_token'),
-  tokenType: text('token_type').notNull().default('Bearer'),
-  expiresAt: text('expires_at'),
-  scope: text('scope'),
-  tokenEndpoint: text('token_endpoint'),
-  clientId: text('client_id'),
-  clientSecret: text('client_secret'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
+/**
+ * A member's sign-in to an MCP server of a project (openspec
+ * mcp-sign-in-for-every-agent). Written only by the server's
+ * `services/mcp-connections/store.ts`. A stored state machine: `active` or
+ * `ended`; an ended one holds no credential. `*_enc` columns are encrypted with
+ * the keyring; `access_token_hash` names the token a write was decided on.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const mcpConnections = pgTable(
+  'mcp_connections',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    serverName: text('server_name').notNull(),
+    /** The only address the token is sent to: the one the member signed in to. */
+    serverUrl: text('server_url').notNull(),
+    resource: text('resource').notNull(),
+    tokenEndpoint: text('token_endpoint').notNull(),
+    clientId: text('client_id').notNull(),
+    clientSecretEnc: text('client_secret_enc'),
+    scope: text('scope'),
+    state: text('state').notNull(),
+    accessTokenEnc: text('access_token_enc'),
+    accessTokenHash: text('access_token_hash'),
+    /** ISO 8601, or null when the server stated no expiry. */
+    accessExpiresAt: text('access_expires_at'),
+    refreshTokenEnc: text('refresh_token_enc'),
+    /** The runner renewing the token. `lease_until` without a `lease_id`: a renewal just failed. */
+    leaseId: text('lease_id'),
+    leaseUntil: text('lease_until'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('mcp_connections_owner_server').on(t.projectId, t.userId, t.serverName)],
+);
 
 export const pipelines = pgTable('pipelines', {
   id: text('id').primaryKey(),

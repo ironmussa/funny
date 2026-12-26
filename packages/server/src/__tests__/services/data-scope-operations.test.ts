@@ -642,6 +642,36 @@ const ADDED: { readonly [type: string]: Row } = {
     'data:get_settings is not available to a sandbox runner',
     'data:get_settings is not available to a sandbox runner',
   ],
+  // mcp-sign-in-for-every-agent: the scope covers the project; the service adds
+  // the owner and `steer`. Never from a sandbox: it would hold the tokens.
+  'data:list_mcp_connections': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:list_mcp_connections is not available to a sandbox runner',
+    'data:list_mcp_connections is not available to a sandbox runner',
+  ],
+  'data:get_mcp_token': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:get_mcp_token is not available to a sandbox runner',
+    'data:get_mcp_token is not available to a sandbox runner',
+  ],
+  'data:settle_mcp_renewal': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:settle_mcp_renewal is not available to a sandbox runner',
+    'data:settle_mcp_renewal is not available to a sandbox runner',
+  ],
+  'data:save_mcp_connection': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:save_mcp_connection is not available to a sandbox runner',
+    'data:save_mcp_connection is not available to a sandbox runner',
+  ],
   // agent-spawn-thread: the scope covers the parent thread; the service
   // decides the target project from the owner's role and the runner's scope.
   'data:spawn_thread': [
@@ -792,10 +822,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 99 operations, and no other', () => {
+  test('the table covers the 103 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(99);
+    expect(Object.keys(EXPECTED)).toHaveLength(103);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

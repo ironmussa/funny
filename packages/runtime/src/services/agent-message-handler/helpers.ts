@@ -63,7 +63,7 @@ function isContentBlock(value: unknown): value is ContentBlock {
  * as a placeholder so callers always see a non-empty string when there is
  * any payload at all.
  */
-export function normalizeToolResultContent(content: ToolResultContent): string {
+function normalizeToolResultContent(content: ToolResultContent): string {
   if (isString(content)) return content;
   if (Array.isArray(content)) {
     return content

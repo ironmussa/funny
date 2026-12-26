@@ -7,7 +7,8 @@
 
 import { randomBytes, createHash } from 'crypto';
 
-import { badRequest, internal, type DomainError } from '@funny/shared/errors';
+import { badRequest, errorMessage, internal, type DomainError } from '@funny/shared/errors';
+import { mayCarryCredentials } from '@funny/shared/lib/network-address';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -18,8 +19,9 @@ import {
   tokenResource,
   type SignInConfirmation,
 } from './mcp-oauth-binding.js';
-import { addMcpServer, removeMcpServer } from './mcp-service.js';
-import { getServices } from './service-registry.js';
+import { mcpConnectionsClient } from './mcp-relay/connections-client.js';
+import { requestTokens } from './mcp-relay/token-endpoint.js';
+import { removeStoredAuthorization } from './mcp-service.js';
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -43,16 +45,9 @@ interface DynamicClientRegistration {
   redirect_uris: string[];
 }
 
-interface TokenResponse {
-  access_token: string;
-  token_type: string;
-  expires_in?: number;
-  refresh_token?: string;
-  scope?: string;
-}
-
 interface OAuthPendingState {
   serverName: string;
+  projectId: string;
   projectPath: string;
   serverUrl: string;
   /** The `resource` the code was asked for; the token is asked for the same. */
@@ -180,7 +175,9 @@ async function registerClient(
     body: JSON.stringify({
       client_name: `funny (${serverName})`,
       redirect_uris: [redirectUri],
-      grant_types: ['authorization_code'],
+      // Without the second one a server gives no refresh token, and the sign-in
+      // ends with its first access token.
+      grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     }),
@@ -199,6 +196,8 @@ async function registerClient(
 // ── Main OAuth flow ───────────────────────────────────────────
 
 interface OAuthFlowOptions {
+  /** The project the sign-in is stored for. */
+  projectId: string;
   claudeConfigDir?: string;
   /**
    * Server-minted `state` that binds the callback to this runner + user. The
@@ -219,7 +218,7 @@ export function startOAuthFlow(
   serverUrl: string,
   projectPath: string,
   callbackBaseUrl: string,
-  opts: OAuthFlowOptions = {},
+  opts: OAuthFlowOptions,
 ): ResultAsync<StartedOAuthFlow, DomainError> {
   return ResultAsync.fromPromise(
     startOAuthFlowImpl(serverName, serverUrl, projectPath, callbackBaseUrl, opts),
@@ -235,6 +234,11 @@ export function startOAuthFlow(
   );
 }
 
+function requireHttps(url: string): void {
+  if (mayCarryCredentials(url)) return;
+  throw badRequest('The MCP server and its sign-in must use https, so that no token goes in clear');
+}
+
 async function startOAuthFlowImpl(
   serverName: string,
   serverUrl: string,
@@ -242,6 +246,7 @@ async function startOAuthFlowImpl(
   callbackBaseUrl: string,
   opts: OAuthFlowOptions,
 ): Promise<StartedOAuthFlow> {
+  requireHttps(serverUrl);
   const redirectUri = `${callbackBaseUrl}/api/mcp/oauth/callback`;
 
   log.info('OAuth flow starting', {
@@ -292,6 +297,7 @@ async function startOAuthFlowImpl(
 
   // Step 3: Get auth server metadata
   const authMeta = await fetchAuthServerMetadata(authServerUrl);
+  requireHttps(authMeta.token_endpoint);
   const confirm = signInConfirmation(serverUrl, authMeta);
 
   log.info('OAuth auth server resolved', {
@@ -335,6 +341,7 @@ async function startOAuthFlowImpl(
 
   pendingStates.set(state, {
     serverName,
+    projectId: opts.projectId,
     projectPath,
     serverUrl,
     resource,
@@ -361,9 +368,7 @@ async function startOAuthFlowImpl(
   log.info('OAuth authorization URL built; awaiting callback', {
     namespace: 'mcp-oauth',
     serverName,
-    state,
     redirectUri,
-    authUrl,
   });
   return { authUrl, state, confirm };
 }
@@ -395,77 +400,65 @@ export async function handleOAuthCallback(
     return { serverName: pending.serverName, success: false, error: 'OAuth state expired' };
   }
 
-  try {
-    // Exchange authorization code for tokens
-    const tokenBody = new URLSearchParams({
+  const failed = (message: string) => {
+    log.error('MCP sign-in failed', {
+      namespace: 'mcp-oauth',
+      serverName: pending.serverName,
+      error: message,
+    });
+    return { serverName: pending.serverName, success: false, error: message };
+  };
+
+  const granted = await requestTokens(
+    pending.tokenEndpoint,
+    {
       grant_type: 'authorization_code',
       code,
       redirect_uri: pending.redirectUri,
       client_id: pending.clientId,
+      client_secret: pending.clientSecret,
       code_verifier: pending.codeVerifier,
       resource: pending.resource,
-    });
+    },
+    safeFetch,
+  );
+  if (granted.isErr()) return failed(`Token exchange failed: ${granted.error.message}`);
 
-    if (pending.clientSecret) {
-      tokenBody.set('client_secret', pending.clientSecret);
-    }
-
-    const tokenRes = await safeFetch(pending.tokenEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: tokenBody.toString(),
-    });
-
-    if (!tokenRes.ok) {
-      const errBody = await tokenRes.text();
-      throw new Error(`Token exchange failed: ${tokenRes.status} ${errBody}`);
-    }
-
-    // SAFETY: unvalidated RFC 6749 token response from the token endpoint this
-    // flow discovered (2xx checked above); the fields are stored as received.
-    const tokens = (await tokenRes.json()) as TokenResponse;
-
-    // Store tokens in database via service provider
-    const expiresAt = tokens.expires_in
-      ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
-      : undefined;
-
-    await getServices().mcpOauth.upsertToken({
-      serverName: pending.serverName,
-      projectPath: pending.projectPath,
-      serverUrl: pending.serverUrl,
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token ?? null,
-      tokenType: tokens.token_type || 'Bearer',
-      expiresAt: expiresAt ?? null,
-      scope: tokens.scope ?? null,
-      tokenEndpoint: pending.tokenEndpoint,
-      clientId: pending.clientId,
-      clientSecret: pending.clientSecret ?? null,
-    });
-
-    // Update Claude CLI config: remove and re-add with Authorization header
-    await removeMcpServer({
-      name: pending.serverName,
+  const { serverName, projectId, serverUrl, resource, tokenEndpoint, clientId } = pending;
+  // First, so that a sign-out later leaves no older token an agent could use.
+  let putBack: (() => Promise<void>) | null;
+  try {
+    putBack = await removeStoredAuthorization({
+      name: serverName,
+      url: serverUrl,
       projectPath: pending.projectPath,
       claudeConfigDir: pending.claudeConfigDir,
     });
-
-    const addResult = await addMcpServer({
-      name: pending.serverName,
-      type: 'http',
-      url: pending.serverUrl,
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-      projectPath: pending.projectPath,
-      claudeConfigDir: pending.claudeConfigDir,
-    });
-    if (addResult.isErr()) {
-      throw new Error(addResult.error.message);
-    }
-
-    return { serverName: pending.serverName, success: true };
-  } catch (err: any) {
-    log.error('OAuth token exchange failed', { namespace: 'mcp-oauth', error: err });
-    return { serverName: pending.serverName, success: false, error: err.message };
+  } catch (error) {
+    return failed(`The old sign-in could not be removed: ${errorMessage(error)}`);
   }
+  try {
+    // The tokens live on the server; agents reach this MCP server through the
+    // relay (openspec mcp-sign-in-for-every-agent), never with a header.
+    await mcpConnectionsClient.save({
+      projectId,
+      serverName,
+      serverUrl,
+      resource,
+      tokenEndpoint,
+      clientId,
+      clientSecret: pending.clientSecret,
+      ...granted.value,
+    });
+  } catch (error) {
+    await putBack?.().catch((cause) =>
+      log.warn('Could not put the old Authorization header of an MCP server back', {
+        namespace: 'mcp-oauth',
+        serverName,
+        error: errorMessage(cause),
+      }),
+    );
+    return failed(`The sign-in could not be stored: ${errorMessage(error)}`);
+  }
+  return { serverName, success: true };
 }

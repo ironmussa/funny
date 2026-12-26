@@ -101,7 +101,9 @@ describe('the sign-in flow', () => {
 
   test('asks for a token for the MCP server, in both requests, and says where the sign-in is', async () => {
     const started = (
-      await startOAuthFlow('notes', 'https://mcp.test/mcp', '/p', 'https://funny.test')
+      await startOAuthFlow('notes', 'https://mcp.test/mcp', '/p', 'https://funny.test', {
+        projectId: 'p1',
+      })
     )._unsafeUnwrap();
     expect(started.confirm).toEqual({ serverHost: 'mcp.test', signInHosts: ['auth.test'] });
     expect(new URL(started.authUrl).searchParams.get('resource')).toBe('https://mcp.test/mcp');

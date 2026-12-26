@@ -132,6 +132,39 @@ function ensureProjectSettings(config: ClaudeConfig, projectPath: string): Claud
   return config.projects[key]!;
 }
 
+/**
+ * Take the `Authorization` header an older sign-in wrote off a server of this
+ * project: funny adds a fresh one to each request now. Only the project's own
+ * entry in the member's file is changed, for that address: a header of all
+ * projects is the member's, and the others still need it. The other headers
+ * stay. Returns how to put it back; null when there was none.
+ */
+export async function removeStoredAuthorization(opts: {
+  name: string;
+  url: string;
+  projectPath: string;
+  claudeConfigDir?: string;
+}): Promise<(() => Promise<void>) | null> {
+  const change = async (
+    headersOf: (entry: ClaudeMcpServerEntry) => ClaudeMcpServerEntry['headers'],
+  ) => {
+    const config = await readClaudeConfig(opts);
+    const entry = getProjectSettings(config, opts.projectPath).mcpServers?.[opts.name];
+    if (!entry || entry.url !== opts.url) return;
+    entry.headers = headersOf(entry);
+    await writeClaudeConfig(config, opts);
+    invalidateMcpListCache(opts.projectPath);
+  };
+  const settings = getProjectSettings(await readClaudeConfig(opts), opts.projectPath);
+  const entry = settings.mcpServers?.[opts.name];
+  if (!entry?.headers || entry.url !== opts.url) return null;
+  const before = entry.headers;
+  const kept = Object.entries(before).filter(([name]) => name.toLowerCase() !== 'authorization');
+  if (kept.length === Object.keys(before).length) return null;
+  await change(() => (kept.length > 0 ? Object.fromEntries(kept) : undefined));
+  return () => change(() => before);
+}
+
 /** Read .mcp.json from the project root */
 async function readMcpJson(projectPath: string): Promise<
   Record<
@@ -789,7 +822,10 @@ export function addMcpServer(opts: {
     }
   }
 
-  // Variadic flags after positional args to avoid greedy consumption
+  log.info('Adding MCP server', { namespace: 'mcp-service', binary, args: [...cliArgs] });
+
+  // Variadic flags after positional args to avoid greedy consumption. Not
+  // logged: they carry credentials.
   if (opts.env) {
     for (const [key, value] of Object.entries(opts.env)) {
       cliArgs.push('--env', `${key}=${value}`);
@@ -801,8 +837,6 @@ export function addMcpServer(opts: {
       cliArgs.push('--header', `${key}: ${value}`);
     }
   }
-
-  log.info('Adding MCP server', { namespace: 'mcp-service', binary, args: cliArgs });
 
   return ResultAsync.fromPromise(
     execute(binary, cliArgs, {

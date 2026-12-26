@@ -222,7 +222,7 @@ describe('split shared entry points keep their exports', () => {
       'invitation',
       'inviteLinks',
       'jobs',
-      'mcpOauthTokens',
+      'mcpConnections',
       'member',
       'messageQueue',
       'messageSearchText',

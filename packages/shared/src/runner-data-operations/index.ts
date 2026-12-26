@@ -18,6 +18,7 @@ import { CODE_TOUR_OPERATIONS } from './code-tours.js';
 import type { OperationKind, OutputType } from './define.js';
 import { FACTORY_OPERATIONS } from './factory.js';
 import { ISSUE_OPERATIONS } from './issues.js';
+import { MCP_CONNECTION_OPERATIONS } from './mcp-connections.js';
 import { MESSAGE_OPERATIONS } from './messages.js';
 import { PERMISSION_OPERATIONS } from './permissions.js';
 import { PROFILE_OPERATIONS } from './profile.js';
@@ -41,6 +42,7 @@ export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
 export type { SecretFileValue } from './secret-requests.js';
 export type { ArtifactLinkAnswersValue } from './artifacts.js';
+export type { McpConnectionValue, McpRenewalValue, McpTokenValue } from './mcp-connections.js';
 export type { CodeTourSummaryValue } from './code-tours.js';
 
 export const DATA_OPERATIONS = [
@@ -58,6 +60,7 @@ export const DATA_OPERATIONS = [
   ...SECRET_REQUEST_OPERATIONS,
   ...ARTIFACT_OPERATIONS,
   ...CODE_TOUR_OPERATIONS,
+  ...MCP_CONNECTION_OPERATIONS,
 ] as const;
 
 /** Any entry of the catalog. */

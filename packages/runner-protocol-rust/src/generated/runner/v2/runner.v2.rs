@@ -923,6 +923,72 @@ pub struct GetSettings {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
 }
+/// mcp-sign-in-for-every-agent: the thread owner's active sign-ins to the MCP
+/// servers of the thread's project. The answer names them and carries no token.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListMcpConnections {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+}
+/// The access token of one of them, or the right to renew it. `refused_token_hash`
+/// is the SHA-256 (hex) of a token the MCP server answered 401 to; `renewed` says
+/// that token came from a renewal just before, so asking for another is useless.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetMcpToken {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub connection_id: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="3")]
+    pub refused_token_hash: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(bool, tag="4")]
+    pub renewed: bool,
+}
+/// The result of a renewal its `lease_id` was given for: `outcome` is `renewed`
+/// (with the new tokens), `refused` or `unreachable`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SettleMcpRenewal {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub connection_id: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub lease_id: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub outcome: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="5")]
+    pub access_token: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag="6")]
+    pub refresh_token: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag="7")]
+    pub expires_at: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// A sign-in the runner's user completed, for the user of the authenticated runner.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SaveMcpConnection {
+    #[prost(string, tag="1")]
+    pub project_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub server_name: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub server_url: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub resource: ::prost::alloc::string::String,
+    #[prost(string, tag="5")]
+    pub token_endpoint: ::prost::alloc::string::String,
+    #[prost(string, tag="6")]
+    pub client_id: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="7")]
+    pub client_secret: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag="8")]
+    pub scope: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, tag="9")]
+    pub access_token: ::prost::alloc::string::String,
+    #[prost(string, optional, tag="10")]
+    pub refresh_token: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag="11")]
+    pub expires_at: ::core::option::Option<::prost::alloc::string::String>,
+}
 /// agent-secret-access: an agent asks its thread's owner for a secret through a
 /// private card in the thread. The value never travels in this request; the
 /// owner answers in the browser. `delivery` is `secret` or `file`.
@@ -1080,7 +1146,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 121, 122, 123, 124")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 121, 122, 123, 124, 125, 126, 127, 128")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1285,6 +1351,14 @@ pub mod operations_request {
         SetGeneratedTitle(super::SetGeneratedTitle),
         #[prost(message, tag="124")]
         GetSettings(super::GetSettings),
+        #[prost(message, tag="125")]
+        ListMcpConnections(super::ListMcpConnections),
+        #[prost(message, tag="126")]
+        GetMcpToken(super::GetMcpToken),
+        #[prost(message, tag="127")]
+        SettleMcpRenewal(super::SettleMcpRenewal),
+        #[prost(message, tag="128")]
+        SaveMcpConnection(super::SaveMcpConnection),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

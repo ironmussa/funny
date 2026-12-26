@@ -76,6 +76,14 @@ export function steerReachesProjectSecrets(thread: ThreadGitContextLike): boolea
   return !!thread && !isScratch(thread) && !!thread.projectId;
 }
 
+/**
+ * Whether a `steer` sharee reaches the MCP servers the owner signed in to
+ * (mcp-sign-in-for-every-agent): a sandbox's agent is not given them.
+ */
+export function steerReachesMcpSignIns(thread: ThreadGitContextLike): boolean {
+  return steerReachesProjectSecrets(thread) && !runsInSandbox(thread);
+}
+
 export function sandboxSetupFailed(
   thread:
     | {

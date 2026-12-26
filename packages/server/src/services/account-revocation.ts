@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { db } from '../db/index.js';
 import {
+  mcpConnections,
   personalAccessTokens,
   projectMembers,
   runnerEnrollments,
@@ -84,13 +85,14 @@ function settle(
     });
 }
 
-/** The account is gone: its runners, registration and API tokens, GitHub connection and memberships go too. */
+/** The account is gone: its runners, registration and API tokens, GitHub connection, MCP sign-ins and memberships go too. */
 export function revokeRemovedAccount(userId: string): ResultAsync<void, string> {
   return settle(userId, 'removed', async () => {
     const runners = await deleteRunnersOfUser(userId);
     await revokeRegistrationTokens(userId);
     await db.delete(personalAccessTokens).where(eq(personalAccessTokens.userId, userId));
     await connectionStore.remove(userId);
+    await db.delete(mcpConnections).where(eq(mcpConnections.userId, userId));
     const memberships = await db
       .select({ projectId: projectMembers.projectId })
       .from(projectMembers)

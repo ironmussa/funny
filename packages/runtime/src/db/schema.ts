@@ -17,7 +17,6 @@ export {
   stageHistory,
   threadComments,
   messageQueue,
-  mcpOauthTokens,
   pipelines,
   pipelineRuns,
   teamProjects,

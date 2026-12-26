@@ -93,3 +93,17 @@ export function addressScope(address: string): AddressScope | null {
   const groups = bare.includes(':') ? v6Groups(bare) : null;
   return groups && v6Scope(groups);
 }
+
+/**
+ * Whether a token or a client secret may be sent to `url`: only over https.
+ * Plain http is accepted for this machine alone, where nobody is on the path.
+ */
+export function mayCarryCredentials(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  if (protocol === 'https:') return true;
+  return (
+    protocol === 'http:' &&
+    (hostname === 'localhost' || hostname === '[::1]' || /^127(\.\d+){3}$/.test(hostname))
+  );
+}

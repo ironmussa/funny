@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { addressScope } from '../network-address.js';
+import { addressScope, mayCarryCredentials } from '../network-address.js';
 
 describe('addressScope', () => {
   test.each([
@@ -39,4 +39,20 @@ describe('addressScope', () => {
       expect(addressScope(text)).toBeNull();
     },
   );
+});
+
+describe('mayCarryCredentials', () => {
+  test.each([
+    ['https://mcp.example.com/mcp', true],
+    ['http://localhost:3000/mcp', true],
+    ['http://127.0.0.1:1/mcp', true],
+    ['http://[::1]:1/mcp', true],
+    ['http://mcp.example.com/mcp', false],
+    ['http://127.example.com/mcp', false],
+    ['http://192.168.1.4/mcp', false],
+    ['ftp://localhost/', false],
+    ['not a url', false],
+  ])('%s: %s', (url, expected) => {
+    expect(mayCarryCredentials(url)).toBe(expected);
+  });
 });

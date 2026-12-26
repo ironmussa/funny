@@ -9,7 +9,7 @@ import { eq, and, inArray } from 'drizzle-orm';
 
 import { db } from '../db/index.js';
 import { repos } from '../db/repos.js';
-import { projectLocalPaths, projectMembers, projectSecrets } from '../db/schema.js';
+import { mcpConnections, projectLocalPaths, projectMembers, projectSecrets } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 
 // unified-rbac-grants Phase 4: dual-write membership into `resource_grants`
@@ -81,6 +81,10 @@ export async function removeMember(projectId: string, userId: string): Promise<v
         eq(projectSecrets.userId, userId),
       ),
     );
+  // Their sign-ins to the project's MCP servers, for the same reason.
+  await db
+    .delete(mcpConnections)
+    .where(and(eq(mcpConnections.projectId, projectId), eq(mcpConnections.userId, userId)));
   log.info('Member removed from project', { namespace: 'project', projectId, userId });
 }
 

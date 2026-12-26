@@ -16,6 +16,7 @@ import type {
 
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import type { DeniedCall } from './permission-denial.js';
 import { ToolCallTimer } from './tool-call-timing.js';
 
 /** Delete the oldest entries (insertion order) until `max` remain. */
@@ -94,10 +95,7 @@ export class AgentStateTracker {
   readonly pendingUserInput = new Map<string, WaitingReason>();
 
   /** Pending permission requests per thread */
-  readonly pendingPermissionRequest = new Map<
-    string,
-    { toolName: string; toolUseId: string; toolInput?: string }
-  >();
+  readonly pendingPermissionRequest = new Map<string, DeniedCall>();
 
   /** Durable metadata corresponding to a live ACP continuation. */
   readonly structuredPermissionRequests = new Map<string, PendingPermissionRequest>();

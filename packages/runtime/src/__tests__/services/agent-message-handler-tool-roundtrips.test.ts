@@ -59,14 +59,24 @@ function toolUse(
   };
 }
 
-function toolResult(toolUseId: string, content: string, isError?: boolean): CLIMessage {
+type ResultArgs = [toolUseId: string, content: string, isError?: boolean];
+
+/** One user message with a tool_result per entry, in order. */
+function toolResults(...results: ResultArgs[]): CLIMessage {
   return {
     type: 'user',
     message: {
-      content: [{ type: 'tool_result', tool_use_id: toolUseId, content, is_error: isError }],
+      content: results.map(([tool_use_id, content, is_error]) => ({
+        type: 'tool_result' as const,
+        tool_use_id,
+        content,
+        is_error,
+      })),
     },
   };
 }
+
+const toolResult = (...result: ResultArgs): CLIMessage => toolResults(result);
 
 const DENIAL = 'Claude requested permissions to use Bash';
 
@@ -163,6 +173,136 @@ describe('AgentMessageHandler — tool call round trips', () => {
     expect(state.pendingPermissionRequest.get(THREAD_ID)).toMatchObject({
       toolName: 'Bash',
       toolUseId: 'tu-w',
+    });
+  });
+
+  test.each([
+    ['the thread still waits for the user', 'AskUserQuestion', 'any text', 'question', null],
+    ['the SDK prompt of a question', 'AskUserQuestion', 'Answer questions?', undefined, null],
+    ['the SDK prompt of a plan', 'ExitPlanMode', ' Exit plan mode?\n', undefined, null],
+    ['the user already answered', 'ExitPlanMode', 'late text', undefined, 'the answer'],
+  ] as const)(
+    'an automatic denial is neither saved nor emitted: %s',
+    async (_what, tool, output, pending, stored) => {
+      const { state, tm, handler, emitted } = setup();
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-ask', tool));
+      if (!pending) state.pendingUserInput.delete(THREAD_ID);
+      tm.getToolCall.mockResolvedValue({ name: tool, output: stored });
+
+      await handler.handle(THREAD_ID, toolResult('tu-ask', output));
+
+      expect(tm.updateToolCallOutput).not.toHaveBeenCalled();
+      expect(emitted.some((event) => event.type === 'agent:tool_output')).toBe(false);
+      expect(state.pendingUserInput.get(THREAD_ID)).toBe(pending);
+    },
+  );
+
+  test('every result of one message is saved and emitted, in order', async () => {
+    const { tm, handler, emitted } = setup();
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Read'));
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-2', 'Grep'));
+    const [first, second] = await Promise.all(tm.insertToolCall.mock.results.map((r) => r.value));
+
+    await handler.handle(THREAD_ID, toolResults(['tu-1', 'one'], ['tu-2', 'two']));
+
+    expect(tm.updateToolCallOutput.mock.calls as unknown[]).toEqual([
+      [first, 'one'],
+      [second, 'two'],
+    ]);
+    expect(
+      emitted.filter((event) => event.type === 'agent:tool_output').map((event) => event.data),
+    ).toEqual([
+      { toolCallId: first, output: 'one' },
+      { toolCallId: second, output: 'two' },
+    ]);
+  });
+
+  test('a denied tool that can change files does not report the checkout changed', async () => {
+    const { handler } = setup();
+    const changed: string[] = [];
+    const listener = (event: { toolName: string }) => changed.push(event.toolName);
+    threadEventBus.on('git:changed', listener);
+    try {
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'rm x' }));
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-2', 'Edit'));
+      await handler.handle(THREAD_ID, toolResults(['tu-1', DENIAL, true], ['tu-2', 'ok']));
+    } finally {
+      threadEventBus.off('git:changed', listener);
+    }
+    expect(changed).toEqual(['Edit']);
+  });
+
+  test.each([
+    ['a new call', 'tu-2'],
+    ['the denied call itself', 'tu-1'],
+  ])('a later result clears the pending request: %s', async (_what, laterId) => {
+    const { state, handler } = setup();
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'rm x' }));
+    await handler.handle(THREAD_ID, toolResult('tu-1', DENIAL, true));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(true);
+
+    await handler.handle(THREAD_ID, toolUse('cli-2', laterId, 'Bash', { command: 'ls' }));
+    await handler.handle(THREAD_ID, toolResult(laterId, 'ok'));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(false);
+  });
+
+  describe('a denied call beside others at the end of the turn', () => {
+    const DENIED: ResultArgs = ['tu-bash', DENIAL, true];
+    const READ: ResultArgs = ['tu-read', 'file contents', false];
+    const success: CLIMessage = {
+      ...{ type: 'result', subtype: 'success', is_error: false, session_id: 's1' },
+      ...{ duration_ms: 1, num_turns: 1, total_cost_usd: 0 },
+    };
+
+    /** A turn whose Bash and Read calls started together. */
+    async function parallelCalls() {
+      const ctx = setup();
+      const { tm, handler, emitted } = ctx;
+      tm.getToolCall.mockResolvedValue({ name: 'Bash', input: '{"command":"rm x"}' });
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-bash', 'Bash', { command: 'rm x' }));
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-read', 'Read'));
+      const end = async () => {
+        await handler.handle(THREAD_ID, success);
+        return emitted.find((event) => event.type === 'agent:result').data;
+      };
+      return { ...ctx, end };
+    }
+
+    test.each([
+      ['denied first, one message', [toolResults(DENIED, READ)]],
+      ['denied last, one message', [toolResults(READ, DENIED)]],
+      ['denied first, two messages', [toolResults(DENIED), toolResults(READ)]],
+      ['denied last, two messages', [toolResults(READ), toolResults(DENIED)]],
+    ])('a parallel call that worked keeps the wait: %s', async (_what, messages) => {
+      const { handler, end } = await parallelCalls();
+      for (const message of messages) await handler.handle(THREAD_ID, message);
+      expect(await end()).toMatchObject({
+        status: 'waiting',
+        waitingReason: 'permission',
+        permissionRequest: { toolName: 'Bash', toolInput: 'rm x' },
+      });
+    });
+
+    test('a call started after the denial that works ends the turn completed', async () => {
+      const { handler, end } = await parallelCalls();
+      await handler.handle(THREAD_ID, toolResults(DENIED, READ));
+      await handler.handle(THREAD_ID, toolUse('cli-2', 'tu-next', 'Grep'));
+      await handler.handle(THREAD_ID, toolResult('tu-next', 'found', false));
+      const result = await end();
+      expect(result.status).toBe('completed');
+      expect(result.waitingReason).toBeUndefined();
+    });
+
+    test('a later denial of a call whose name is unknown keeps the wait', async () => {
+      const { state, tm, handler, end } = await parallelCalls();
+      await handler.handle(THREAD_ID, toolResults(DENIED));
+      state.processedToolUseIds.get(THREAD_ID)!.set('tu-unknown', 'tc-unknown');
+      tm.getToolCall.mockResolvedValue(undefined);
+      await handler.handle(THREAD_ID, toolResult('tu-unknown', DENIAL, true));
+      expect(await end()).toMatchObject({
+        status: 'waiting',
+        permissionRequest: { toolName: 'Bash' },
+      });
     });
   });
 

@@ -17,17 +17,27 @@ interface BrowserSessionTransport extends Pick<ClientRealtimePort, 'sendInteract
 // installed the transport lives on in use-ws.ts, which does not install it again.
 // Without this every browser panel failed with "Browser connection unavailable"
 // until the page was reloaded.
-// SAFETY: `browserSessionTransport` is written only by setBrowserSessionTransport below.
+// SAFETY: `browserSessionTransport` is written only by installBrowserSessionTransport below.
 let transport: BrowserSessionTransport | null =
   (import.meta.hot?.data?.browserSessionTransport as BrowserSessionTransport | null | undefined) ??
   null;
 const browserInputOrdinals = createInputOrdinals();
 const browserHeartbeatOrdinals = new Map<string, bigint>();
 
-/** The connection owner installs and clears the transport during its lifecycle. */
-export function setBrowserSessionTransport(next: BrowserSessionTransport | null): void {
-  transport = next;
-  if (import.meta.hot?.data) import.meta.hot.data.browserSessionTransport = next;
+/**
+ * The connection owner installs the transport when it connects, and calls the
+ * returned function when it closes. That removes this transport only: after a hot
+ * update the new copy of use-ws.ts connects before the old one closes, and the
+ * old one must not take the new one's transport away.
+ */
+export function installBrowserSessionTransport(installed: BrowserSessionTransport): () => void {
+  const hotData = import.meta.hot?.data;
+  transport = installed;
+  if (hotData) hotData.browserSessionTransport = installed;
+  return () => {
+    if (transport === installed) transport = null;
+    if (hotData?.browserSessionTransport === installed) hotData.browserSessionTransport = null;
+  };
 }
 
 type BrowserSessionRealtimeCommand =

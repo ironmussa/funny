@@ -8,6 +8,7 @@ import {
   resolveActiveView,
   toolNeedsThread,
   showsNavigator,
+  showsWorkbench,
   viewAcceptsTool,
   viewDef,
   viewHasNavigator,
@@ -32,6 +33,23 @@ const resolved = (patch: Partial<ViewInputs> = {}) => {
   const v = resolveActiveView(inputs(patch));
   return { id: v.def.id, fills: v.boardFillsWindow, tests: v.testsInCenter };
 };
+
+describe('showsWorkbench', () => {
+  const shows = (patch: Partial<ViewInputs>) => showsWorkbench(resolveActiveView(inputs(patch)));
+
+  test('only with threads on screen: no board without a thread has one', () => {
+    expect(shows({})).toBe(true);
+    expect(shows({ liveColumnsOpen: true })).toBe(true);
+    expect(shows({ analyticsOpen: true })).toBe(false);
+    expect(shows({ automationInboxOpen: true })).toBe(false);
+    expect(shows({ leftView: { view: 'kanban', fillsWindow: true } })).toBe(false);
+    expect(shows({ leftView: { view: 'factory', fillsWindow: true } })).toBe(false);
+    // A thread opened from a board has its tools, but not one read in the inbox.
+    expect(shows({ leftView: { view: 'inbox', fillsWindow: false } })).toBe(false);
+    expect(shows({ leftView: { view: 'kanban', fillsWindow: false } })).toBe(true);
+    expect(shows({ leftView: { view: 'factory', fillsWindow: false } })).toBe(true);
+  });
+});
 
 describe('view registry', () => {
   test('ids are unique and every composed view declares its tools', () => {
@@ -73,13 +91,12 @@ describe('view registry', () => {
     expect(viewAcceptsTool(viewDef('factory'), 'changes')).toBe(true);
   });
 
-  test('only the factory accepts the lanes, and opens them by default', () => {
-    const factory = viewDef('factory');
-    expect(viewAcceptsTool(factory, 'lanes')).toBe(true);
-    expect(factory.kind === 'composed' && factory.defaultTools).toEqual(['lanes']);
+  test('only the factory accepts the lanes, and no view opens a tool by default', () => {
+    expect(viewAcceptsTool(viewDef('factory'), 'lanes')).toBe(true);
     for (const id of ['threads', 'grid', 'inbox', 'kanban', 'analytics'] as const) {
-      const view = viewDef(id);
-      expect(viewAcceptsTool(view, 'lanes')).toBe(false);
+      expect(viewAcceptsTool(viewDef(id), 'lanes')).toBe(false);
+    }
+    for (const view of VIEWS) {
       if (view.kind === 'composed') expect(view.defaultTools).toEqual([]);
     }
   });

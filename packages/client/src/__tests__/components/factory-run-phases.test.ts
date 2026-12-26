@@ -95,28 +95,35 @@ describe('stagesOfPhase', () => {
 describe('layoutFactoryPhases order', () => {
   const ids = (list: { id: string }[]) => list.map((r) => r.id);
 
-  test('needs you: the longest waiting first', () => {
+  test('needs you: the latest first', () => {
     const recent = run('failed', { currentStep: 'ci', completedAt: at(1) });
     const old = run('failed', { currentStep: 'review', completedAt: at(7) });
     const { grid } = layoutFactoryPhases([recent, old]);
-    expect(ids(grid.needs_you.verify)).toEqual([old.id, recent.id]);
+    expect(ids(grid.needs_you.verify)).toEqual([recent.id, old.id]);
   });
 
-  test('moving: the furthest stage first, then the longest in it', () => {
+  test('moving: the latest first, whatever its stage', () => {
     const prNew = run('pr_open', { currentStep: 'ci', admittedAt: at(1) });
     const prOld = run('pr_open', { currentStep: 'ci', admittedAt: at(6) });
     const review = run('reviewing', { currentStep: 'review', admittedAt: at(0.5) });
     const { grid, placement } = layoutFactoryPhases([prNew, prOld, review]);
     expect(placement.get(review.id)?.stage).toBe('review');
-    expect(ids(grid.moving.verify)).toEqual([review.id, prOld.id, prNew.id]);
+    expect(ids(grid.moving.verify)).toEqual([review.id, prNew.id, prOld.id]);
   });
 
-  test('queue: admitted runs first, then the order the factory takes them in', () => {
-    const second = run('requested', { currentStep: null, flowSteps: [], queueOrder: 2 });
-    const first = run('requested', { currentStep: null, flowSteps: [], queueOrder: 1 });
-    const admitted = run('queued', { currentStep: null, flowSteps: [], queueOrder: 9 });
-    const { grid } = layoutFactoryPhases([second, first, admitted]);
-    expect(ids(grid.moving.queue)).toEqual([admitted.id, first.id, second.id]);
+  test('queue: the latest sent first, not the order the factory takes them in', () => {
+    const queued = (hours: number, queueOrder: number) =>
+      run('requested', {
+        currentStep: null,
+        flowSteps: [],
+        startedAt: at(hours),
+        admittedAt: null,
+        queueOrder,
+      });
+    const older = queued(9, 1);
+    const newer = queued(2, 2);
+    const { grid } = layoutFactoryPhases([older, newer]);
+    expect(ids(grid.moving.queue)).toEqual([newer.id, older.id]);
   });
 
   test('done: the latest first', () => {
@@ -140,7 +147,7 @@ describe('factoryPhaseCardShowsStage', () => {
 });
 
 describe('layoutFactoryPhaseColumns', () => {
-  test('every stopped run goes to Stopped, needs-you apart from waiting, the longest there first', () => {
+  test('every stopped run goes to Stopped, needs-you apart from waiting, the latest first', () => {
     const failedCi = run('failed', { currentStep: 'ci', completedAt: at(1) });
     const needsInfo = run('needs_info', { currentStep: 'triage', completedAt: at(4) });
     const held = run('on_hold', { currentStep: 'review', admittedAt: at(2) });
@@ -151,7 +158,7 @@ describe('layoutFactoryPhaseColumns', () => {
       held,
       working,
     ]);
-    expect(stopped.needs_you.map((r) => r.id)).toEqual([needsInfo.id, failedCi.id]);
+    expect(stopped.needs_you.map((r) => r.id)).toEqual([failedCi.id, needsInfo.id]);
     expect(stopped.waiting.map((r) => r.id)).toEqual([held.id]);
     // The phases hold only what moves; the card still knows where a stopped run stopped.
     expect(phases.build.map((r) => r.id)).toEqual([working.id]);

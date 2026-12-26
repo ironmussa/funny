@@ -1,7 +1,7 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import {
   Archive,
-  CircleCheck,
+  Check,
   Trash2,
   MoreVertical,
   Pencil,
@@ -29,7 +29,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { toast } from '@/components/ui/toast';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { controlFactoryRun } from '@/data/factory/actions';
@@ -46,6 +45,7 @@ import { cn } from '@/lib/utils';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useThreadStore } from '@/stores/thread-store';
 
+import { ROW_END, ROW_MAIN, rowClass, RowHoverActions, RowRestSlot } from './row-parts';
 import { resolveRowDetails, type CompactRow } from './thread-row-meta';
 import {
   CreateBranchDialog,
@@ -137,22 +137,6 @@ function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boole
   return threadsVisuallyEqual(prev.thread, next.thread);
 }
 
-/** The height of the title's line (`text-sm leading-tight`), so the time lines up with the title. */
-const TITLE_LINE_HEIGHT = 'h-[1.09375rem]';
-
-/**
- * The row's time, smaller than the title but on the title's baseline: an outer
- * line box of the title's font and line height (`text-sm leading-tight`), whose
- * strut sets the baseline, holding the smaller text inline.
- */
-function TimeOnTitleLine({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <span className={cn('block text-sm leading-tight whitespace-nowrap', className)}>
-      <span className="text-xs tabular-nums">{children}</span>
-    </span>
-  );
-}
-
 /** What the right end of a row's title line shows while the row is not hovered. */
 interface RowRest {
   time: string;
@@ -169,32 +153,16 @@ function rowRest(time: string, status: ThreadRowStatus | null, descriptionId: st
   return { time, status, text: `${status.label} · ${time}`, descriptionId };
 }
 
-/**
- * The right end of a row's title line at rest: its status when it has one to
- * show, else its time. The slot is as wide as the longest time, so the title
- * keeps its width when the status changes; the glyph is centered where the ⋮
- * button comes in on hover.
- */
+/** The row's status or time (`RowRestSlot`). */
 function ThreadItemRest({ thread, rest }: { thread: Thread; rest: RowRest }) {
   return (
-    // `status-glyph-dots`: statuses show as dots here instead of icons.
-    <span
-      className={cn('status-glyph-dots flex min-w-10 items-center justify-end', TITLE_LINE_HEIGHT)}
-      data-testid={`thread-rest-${thread.id}`}
-    >
-      {rest.status ? (
-        <>
-          <span className="flex w-7 justify-center">
-            <ThreadRowStatusGlyph thread={thread} status={rest.status} />
-          </span>
-          <span id={rest.descriptionId} className="sr-only">
-            {rest.text}
-          </span>
-        </>
-      ) : (
-        <TimeOnTitleLine className="text-muted-foreground pr-1">{rest.time}</TimeOnTitleLine>
-      )}
-    </span>
+    <RowRestSlot
+      glyph={rest.status && <ThreadRowStatusGlyph thread={thread} status={rest.status} />}
+      text={rest.text}
+      descriptionId={rest.descriptionId}
+      time={rest.time}
+      testId={`thread-rest-${thread.id}`}
+    />
   );
 }
 
@@ -309,7 +277,7 @@ function MoveToDoneButton(props: { thread: Thread; canChange: boolean; isBusy: b
           void moveToDone(thread.id);
         }}
       >
-        <CircleCheck className="icon-sm" />
+        <Check className="icon-sm" />
       </Button>
     </WithTooltip>
   );
@@ -440,60 +408,49 @@ function ThreadItemActions({
   const handleDropdownChange = useCallback((open: boolean) => setOpenDropdown(open), []);
 
   return (
-    <HoverTimeMenu
-      time={<ThreadItemRest thread={thread} rest={rest} />}
+    <RowHoverActions
+      rest={<ThreadItemRest thread={thread} rest={rest} />}
+      selected={isSelected}
       open={openDropdown}
-      group="thread"
-      layout="overlay"
-      // One title line high (`text-sm leading-tight`): the time and the hover icons
-      // sit centered on the title, also in a row with a second line.
-      className={TITLE_LINE_HEIGHT}
-      // The menu covers the end of the title: an opaque background of the row's color
-      // (the hovered row's `bg-accent/50` laid on the sidebar, or the selected row's).
-      menuSurface={isSelected ? 'selected' : 'sidebar'}
     >
-      <div
-        className={cn('flex items-center gap-0.5 rounded-md pl-1', !isSelected && 'bg-accent/50')}
-      >
-        <PinButton thread={thread} onPin={onPin} />
-        {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
-        <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
-        <DropdownMenu onOpenChange={handleDropdownChange}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="muted"
-              size="icon-xs"
-              aria-label={t('sidebar.threadActions', 'Thread actions')}
-              data-testid={`thread-item-more-${thread.id}`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <MoreVertical className="icon-sm" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="bottom">
-            <ThreadOpenMenuItems thread={thread} />
-            {canConvertToWorktree(thread) && !isBusy && (
-              <BranchMenuItems thread={thread} onCreateBranch={onCreateBranch} />
-            )}
-            <LifecycleMenuItems
-              thread={thread}
-              activity={activity}
-              isBusy={isBusy}
-              isRunning={isRunning}
-              onRename={onRename}
-              onArchive={onArchive}
-              onDelete={onDelete}
-            />
-            {extraMenuItems && (
-              <>
-                <DropdownMenuSeparator />
-                {extraMenuItems}
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </HoverTimeMenu>
+      <PinButton thread={thread} onPin={onPin} />
+      {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
+      <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
+      <DropdownMenu onOpenChange={handleDropdownChange}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="muted"
+            size="icon-xs"
+            aria-label={t('sidebar.threadActions', 'Thread actions')}
+            data-testid={`thread-item-more-${thread.id}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <MoreVertical className="icon-sm" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" side="bottom">
+          <ThreadOpenMenuItems thread={thread} />
+          {canConvertToWorktree(thread) && !isBusy && (
+            <BranchMenuItems thread={thread} onCreateBranch={onCreateBranch} />
+          )}
+          <LifecycleMenuItems
+            thread={thread}
+            activity={activity}
+            isBusy={isBusy}
+            isRunning={isRunning}
+            onRename={onRename}
+            onArchive={onArchive}
+            onDelete={onDelete}
+          />
+          {extraMenuItems && (
+            <>
+              <DropdownMenuSeparator />
+              {extraMenuItems}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </RowHoverActions>
   );
 }
 
@@ -571,7 +528,7 @@ function ThreadItemTrailing({ hideActions, rest, thread, ...actions }: ThreadIte
   const isBusy =
     isRunning || thread.status === 'setting_up' || actions.activity.activity === 'factory';
   return (
-    <div className="flex shrink-0 items-start gap-1.5 pt-1.5 pr-1.5 pl-2">
+    <div className={ROW_END}>
       {hideActions ? (
         <ThreadItemRest thread={thread} rest={rest} />
       ) : (
@@ -637,9 +594,6 @@ function useThreadItemState({
     }),
     fullGitStatus: effectiveGitStatus,
     rowHandlers,
-    rowClassName: isSelected
-      ? 'bg-sidebar-selected text-foreground'
-      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
     handleRename: onRename ? renameDialog.openDialog : undefined,
     renameDialog,
     createBranchDialog,
@@ -676,7 +630,6 @@ export const ThreadItem = memo(function ThreadItem({
     details,
     fullGitStatus,
     rowHandlers,
-    rowClassName,
     handleRename,
     renameDialog,
     createBranchDialog,
@@ -694,10 +647,7 @@ export const ThreadItem = memo(function ThreadItem({
   });
 
   return (
-    <div
-      ref={rowRef}
-      className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}
-    >
+    <div ref={rowRef} className={rowClass(isSelected)}>
       {/* A `div` with the button role, not a `<button>`: the title row holds the
           PR chip, itself a button and a GitHub link, and HTML does not allow
           either inside a `<button>`. `rowHandlers` handles Enter and Space. */}
@@ -715,7 +665,7 @@ export const ThreadItem = memo(function ThreadItem({
           aria-describedby={rest.descriptionId}
           data-testid={`thread-item-${thread.id}`}
           {...rowHandlers}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-2 text-left"
+          className={cn(ROW_MAIN, 'cursor-pointer')}
         >
           {/* Row 1: Title */}
           <ThreadItemTitleRow

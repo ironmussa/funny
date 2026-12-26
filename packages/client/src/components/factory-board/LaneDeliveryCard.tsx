@@ -10,7 +10,7 @@ import type {
   FactoryQueueRun,
 } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
-import { ChevronDown, ChevronRight, GitMerge, PanelRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitMerge, Route } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { openTool } from '@/components/workbench/workbench-controller';
+import { useFactoryViewStore } from '@/stores/factory-view-store';
 
 import { finishLaneWithToasts } from './lane-sync';
 import { LaneFinishCommentsNote, LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
@@ -161,11 +161,11 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => openTool('lanes')}
+                onClick={() => useFactoryViewStore.getState().setLanesOpen(true)}
                 aria-label={t('factoryBoard.laneDelivery.openLanes', 'Open the lanes panel')}
                 data-testid={`${testId}-open-lanes`}
               >
-                <PanelRight className="icon-xs" />
+                <Route className="icon-xs" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>

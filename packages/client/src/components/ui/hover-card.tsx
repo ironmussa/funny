@@ -13,6 +13,10 @@ interface HoverCardDelayContextValue {
 
 const HoverCardDelayContext = React.createContext<HoverCardDelayContextValue>({});
 
+/** The tooltip's surface, padding and text size: both are what the app shows on hover. */
+export const HOVER_CARD_SURFACE =
+  'tooltip-surface z-50 w-64 rounded-md border border-tooltip-border bg-tooltip px-2 py-1 text-xs text-tooltip-foreground shadow-md outline-hidden';
+
 type HoverCardProps = React.ComponentPropsWithoutRef<typeof PreviewCardPrimitive.Root> & {
   openDelay?: number;
   closeDelay?: number;
@@ -105,8 +109,8 @@ function HoverCardContent({
         <PreviewCardPrimitive.Popup
           ref={ref}
           className={cn(
-            // The tooltip's surface, padding and text size: both are what the app shows on hover.
-            'tooltip-surface z-50 w-64 rounded-md border border-tooltip-border bg-tooltip px-2 py-1 text-xs text-tooltip-foreground shadow-md outline-hidden data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-(--transform-origin)',
+            HOVER_CARD_SURFACE,
+            'data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-(--transform-origin)',
             className,
           )}
           {...props}

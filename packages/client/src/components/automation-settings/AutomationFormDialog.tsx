@@ -32,6 +32,8 @@ import { CheckFields } from './CheckFields';
 import { IssueFields } from './IssueFields';
 import { PlaceField } from './PlaceField';
 
+import { scheduleLabel } from './schedule-label';
+
 interface AutomationFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -123,7 +125,8 @@ export function ScheduleField({
   form,
   setForm,
 }: Pick<AutomationFormDialogProps, 'form' | 'setForm'>) {
-  const isPreset = SCHEDULE_PRESETS.some((p) => p.value === form.schedule);
+  const { t, i18n } = useTranslation();
+  const isPreset = SCHEDULE_PRESETS.includes(form.schedule);
   // Choosing "Custom cron…" keeps the current expression, which may still match a
   // preset, so the custom mode needs its own flag or the select snaps back.
   const [customMode, setCustomMode] = useState(!isPreset);
@@ -146,9 +149,9 @@ export function ScheduleField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {SCHEDULE_PRESETS.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {opt.label}
+          {SCHEDULE_PRESETS.map((cron) => (
+            <SelectItem key={cron} value={cron}>
+              {scheduleLabel(t, i18n.language, cron)}
             </SelectItem>
           ))}
           <SelectItem value="__custom__">Custom cron…</SelectItem>
@@ -223,24 +226,24 @@ export function AutomationFormDialog({
               autoFocus
             />
           </div>
-          <div>
-            <label htmlFor="automation-prompt" className="settings-label">
-              Prompt
-            </label>
-            <Textarea
-              id="automation-prompt"
-              className="min-h-[45vh] resize-y"
-              placeholder="What should the agent do?"
-              value={form.prompt}
-              onChange={(e) => setForm((f) => ({ ...f, prompt: e.target.value }))}
-            />
-          </div>
           <ScheduleField form={form} setForm={setForm} />
           <CheckFields
             check={form.check}
             projectId={projectField?.value ?? null}
             onChange={(check) => setForm((f) => ({ ...f, check }))}
           />
+          <div>
+            <label htmlFor="automation-prompt" className="settings-label">
+              Prompt
+            </label>
+            <Textarea
+              id="automation-prompt"
+              className="min-h-48 resize-y"
+              placeholder="What should the agent do?"
+              value={form.prompt}
+              onChange={(e) => setForm((f) => ({ ...f, prompt: e.target.value }))}
+            />
+          </div>
           {form.check && (
             <IssueFields
               issues={form.issues}

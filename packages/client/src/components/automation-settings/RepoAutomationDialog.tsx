@@ -18,7 +18,8 @@ import {
 } from '@/components/ui/dialog';
 import { turnOnRepoAutomation } from '@/data/automations/actions';
 
-import { getScheduleLabel } from './automation-form';
+
+import { scheduleLabel } from './schedule-label';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -123,7 +124,7 @@ interface RepoAutomationDialogProps {
 
 /** What a member turns on, or approves again once its check changed. */
 export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [saving, setSaving] = useState(false);
   const { definition, awaitsApproval, path } = automation;
   if (!definition) return null;
@@ -155,7 +156,7 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
           <CheckReview automation={automation} />
           <PlaceReview automation={automation} />
           <Field label={t('repoAutomations.dialog.schedule')}>
-            <p className="text-sm">{getScheduleLabel(definition.schedule)}</p>
+            <p className="text-sm">{scheduleLabel(t, i18n.language, definition.schedule)}</p>
           </Field>
           {definition.skill && (
             <Field label={t('repoAutomations.dialog.skill')}>

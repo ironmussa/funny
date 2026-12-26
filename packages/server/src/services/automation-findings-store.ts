@@ -218,6 +218,7 @@ export async function forgetFindings(automationId: string): Promise<void> {
 /** A decided finding of a run, as its history shows it. */
 export interface DecidedFinding {
   runId: string | null;
+  key: string;
   content: string;
   issueNumber: number | null;
   issueUrl: string | null;
@@ -232,6 +233,7 @@ export async function decidedFindings(runIds: readonly string[]): Promise<Decide
       db
         .select({
           runId: findings.runId,
+          key: findings.key,
           content: findings.content,
           issueNumber: findings.issueNumber,
           issueUrl: findings.issueUrl,

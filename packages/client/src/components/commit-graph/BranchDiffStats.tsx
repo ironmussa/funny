@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
+import { GIT_STAT_CHIP_CLASS } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { cn } from '@/lib/utils';
@@ -12,8 +13,8 @@ function folderName(path: string): string {
 
 /**
  * The files and lines not committed yet where a branch is checked out, beside
- * its chip. A click opens the uncommitted-changes dialog for that branch,
- * never the commit row: every ref line of a commit is inside that row, so
+ * its chip, inside the line's chip group. A click opens the uncommitted-changes
+ * dialog for that branch, never the commit row: every ref line of a commit is inside that row, so
  * the row's click opened the same commit for whichever branch was clicked.
  */
 export function BranchUncommittedDiffStats({
@@ -34,7 +35,8 @@ export function BranchUncommittedDiffStats({
         <button
           type="button"
           className={cn(
-            'focus-ring-outset inline-flex shrink-0 items-center rounded-full',
+            GIT_STAT_CHIP_CLASS,
+            'focus-ring-outset rounded-sm',
             clickable ? 'cursor-pointer' : 'cursor-default',
           )}
           onPointerDown={(event) => event.stopPropagation()}
@@ -45,6 +47,7 @@ export function BranchUncommittedDiffStats({
           data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
         >
           <DiffStats
+            bare
             linesAdded={stats.linesAdded}
             linesDeleted={stats.linesDeleted}
             dirtyFileCount={stats.filesChanged}

@@ -1,6 +1,7 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
 
 import { visibleGitStats } from '@/lib/git-stats';
+import { compareByProjectOrder } from '@/lib/project-order';
 import {
   canShowPowerline,
   hasOwnCheckout,
@@ -52,8 +53,8 @@ export interface ProjectThreadGroup<T extends Thread> {
 
 /**
  * The first threads of each project, for a list grouped by project: the
- * projects by name, so an active thread does not move them, and each one's
- * threads in the list's order. A project shows `limit` threads, or as many as
+ * projects in the user's `order`, then by name, so an active thread does not
+ * move them, and each one's threads in the list's order. A project shows `limit` threads, or as many as
  * `shown` says when that is more. Scratch threads are the last group.
  */
 export function groupThreadsByProject<T extends Thread>(
@@ -61,6 +62,7 @@ export function groupThreadsByProject<T extends Thread>(
   projectName: (projectId: string) => string,
   limit: number,
   shown: ShownThreads = {},
+  order: readonly string[] = [],
 ): Array<ProjectThreadGroup<T>> {
   const groups = new Map<string, T[]>();
   for (const thread of threads) {
@@ -69,18 +71,17 @@ export function groupThreadsByProject<T extends Thread>(
     if (group) group.push(thread);
     else groups.set(id, [thread]);
   }
-  const byName = (a: string, b: string): number => {
+  const compare = compareByProjectOrder(order);
+  const byOrder = (a: string, b: string): number => {
     if (a === SCRATCH_GROUP_ID) return 1;
     if (b === SCRATCH_GROUP_ID) return -1;
-    const order = projectName(a).localeCompare(projectName(b), undefined, { numeric: true });
-    // Two projects with one name keep their places too.
-    return order || a.localeCompare(b);
+    return compare({ id: a, name: projectName(a) }, { id: b, name: projectName(b) });
   };
   return Array.from(groups, ([id, group]) => ({
     id,
     threads: group.slice(0, Math.max(limit, shown[id] ?? 0)),
     total: group.length,
-  })).sort((a, b) => byName(a.id, b.id));
+  })).sort((a, b) => byOrder(a.id, b.id));
 }
 
 /**

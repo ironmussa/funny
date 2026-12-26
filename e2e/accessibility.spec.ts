@@ -15,7 +15,7 @@ test.describe('A. Accessibility', () => {
   test('A.1 Sidebar navigation icons have accessible labels', async ({ authedPage: page }) => {
     const icons = [
       'sidebar-search',
-      'sidebar-list-menu',
+      'sidebar-sort',
       'app-sidebar-view-kanban',
       'app-sidebar-view-grid',
       'app-sidebar-more',

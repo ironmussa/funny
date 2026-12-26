@@ -6,9 +6,10 @@ import { useActiveView } from '@/hooks/use-active-view';
 import { useCloseBesideBoard } from '@/hooks/use-close-beside-board';
 
 /**
- * Closes a thread opened from a board (the kanban board, the factory queue or
- * the inbox, `?left=<view>`), see {@link useCloseBesideBoard}. Nothing beside
- * the thread list, where the thread is the view itself.
+ * Closes a thread opened from a board (the kanban board or the factory queue,
+ * `?left=<view>`), see {@link useCloseBesideBoard}. Nothing beside the thread
+ * list, where the thread is the view itself, nor beside the inbox, which
+ * always shows a run.
  */
 export function CloseBesideBoardButton() {
   const { t } = useTranslation();

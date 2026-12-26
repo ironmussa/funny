@@ -46,10 +46,8 @@ describe('GraphCommitKindChip', () => {
   test('a squash merge shows its pull request and commit count, linked to the PR', () => {
     const { getByTestId } = renderChip(entry({ squash }));
     expect(getByTestId('graph-commit-squash-abc1234').textContent).toBe('#12· 3');
-    // Gray on a light theme, so it does not compete with the branch chips.
-    expect(getByTestId('graph-commit-squash-abc1234').className).toContain(
-      'light-theme:bg-transparent',
-    );
+    // The row's chip group draws the badge.
+    expect(getByTestId('graph-commit-squash-abc1234').closest('[data-slot=badge]')).toBeNull();
     expect(getByTestId('graph-commit-squash-link-abc1234').getAttribute('href')).toBe(
       'https://github.com/o/r/pull/12',
     );

@@ -191,6 +191,25 @@ describe('useGridOffscreenColumns', () => {
     }
   });
 
+  // Regression: a thread that grew while its column was hidden went back to
+  // its old offset, and stopped following new messages.
+  test('a scroller that moved during the nudge is left where it is', () => {
+    const frames = manualFrames();
+    try {
+      const { getByTestId } = render(<Grid columns={['a', 'b']} />);
+      const scroller = getByTestId('b-scroller');
+      const writes = fakeScroller(scroller, { scrollTop: 300 });
+      FakeObserver.last!.report(getByTestId('b'), false);
+      FakeObserver.last!.report(getByTestId('b'), true);
+      scroller.scrollTop = 600;
+      frames.frame();
+      frames.frame();
+      expect(writes).toEqual([299, 600]);
+    } finally {
+      frames.restore();
+    }
+  });
+
   test('a column that was never hidden is not nudged', () => {
     const { getByTestId } = render(<Grid columns={['a']} />);
     const writes = fakeScroller(getByTestId('a-scroller'), { scrollTop: 300 });

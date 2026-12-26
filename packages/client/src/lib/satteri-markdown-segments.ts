@@ -1,3 +1,9 @@
+import {
+  automationIssueAnswer,
+  type AutomationIssueAnswer,
+} from '@funny/shared/contracts/automations';
+import { parseStoredJson } from '@funny/shared/json-validation';
+
 import { fenceBareJsonBlocks, jsonCodeFence, prettyJsonFence } from './pretty-json';
 
 /** A static HTML portion, or an island that must keep the existing React UI. */
@@ -5,7 +11,8 @@ export type SatteriMarkdownSegment =
   | { type: 'html'; markdown: string }
   | { type: 'image'; src: string; alt: string; title?: string }
   | { type: 'nested-markdown'; markdown: string }
-  | { type: 'visualizer'; language: string; source: string };
+  | { type: 'visualizer'; language: string; source: string }
+  | { type: 'issue-answer'; answer: AutomationIssueAnswer };
 
 const MARKDOWN_FENCE_LANGUAGES = new Set(['markdown', 'md']);
 const FENCE_RE = /^```([^\n`]*)\n([\s\S]*?)^```\s*$/gm;
@@ -30,6 +37,15 @@ function appendHtmlWithImageIslands(output: SatteriMarkdownSegment[], markdown: 
   if (rest) output.push({ type: 'html', markdown: rest });
 }
 
+/** The issues an automation's agent proposes in a json block, or null for any other block. */
+function issueAnswerOf(language: string, source: string): AutomationIssueAnswer | null {
+  if (language !== 'json' || !/"(?:findings|finding)"/.test(source)) return null;
+  const parsed = parseStoredJson(automationIssueAnswer, source, 'issue answer');
+  if (!parsed.ok) return null;
+  const { issues, dismissed } = parsed.value;
+  return issues.length + dismissed.length > 0 ? parsed.value : null;
+}
+
 /**
  * Preserves the few markdown constructs that are interactive React today.
  * Plain prose remains in the Sätteri HTML path; fenced visualizers, nested
@@ -49,10 +65,13 @@ export function splitSatteriMarkdownSegments(
 
     const language = (match[1] ?? '').trim().toLowerCase();
     const source = match[2] ?? '';
+    const answer = issueAnswerOf(language, source);
     if (MARKDOWN_FENCE_LANGUAGES.has(language)) {
       output.push({ type: 'nested-markdown', markdown: source });
     } else if (language && isVisualizerLanguage(language)) {
       output.push({ type: 'visualizer', language, source });
+    } else if (answer) {
+      output.push({ type: 'issue-answer', answer });
     } else {
       const pretty = prettyJsonFence(language, source);
       // Keep what the closing-fence match swallowed after the ``` (its newline).

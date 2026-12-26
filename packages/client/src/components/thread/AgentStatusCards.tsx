@@ -140,12 +140,14 @@ export function AgentResultCard({
       className={cn(
         'text-xs flex flex-col gap-2',
         // A finished run is plain text; failed and stopped runs keep the card to stand out.
-        isSuccess ? 'px-1 py-1' : EVENT_CARD_FRAME,
+        isSuccess ? 'px-1' : EVENT_CARD_FRAME,
         revealOnHover &&
           'opacity-0 transition-opacity duration-150 focus-within:opacity-100 data-[hovered]:opacity-100 [@media(hover:none)]:opacity-100',
       )}
     >
-      <div className={cn('flex flex-wrap items-center gap-3', !isSuccess && 'min-h-7')}>
+      {/* As tall as the line under a user's message (its icon buttons): both lines sit at
+          the same distance from the card above them. */}
+      <div className="flex min-h-7 flex-wrap items-center gap-3">
         <Icon
           className={cn(
             'icon-base shrink-0',

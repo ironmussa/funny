@@ -35,10 +35,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useActiveView } from '@/hooks/use-active-view';
 import { stageConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
+import { showsWorkbench } from '@/lib/views/registry';
 import type { Editor } from '@/stores/settings-store';
 import { useUIStore } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 
 import type { CommentsMenuAction } from './ThreadHeaderActions';
 import { useMoreActionsMenu } from './use-more-actions-menu';
@@ -119,20 +122,38 @@ function StageSection({ menu, onViewOnBoard }: { menu: Menu; onViewOnBoard: () =
   );
 }
 
+/** Whether a tool opened from the menu would show: the inbox has no workbench to open it in. */
+function useCanShowTools(): boolean {
+  const activeView = useActiveView();
+  // Off on mobile, whose tools open in a panel of their own.
+  const workbenchEnabled = useWorkbenchStore((s) => s.enabled);
+  return !workbenchEnabled || showsWorkbench(activeView);
+}
+
 /** The activity panel and the timeline toggles. */
-function ViewSection({ menu, hideTimeline }: { menu: Menu; hideTimeline: boolean }) {
+function ViewSection({
+  menu,
+  hideTimeline,
+  canShowTools,
+}: {
+  menu: Menu;
+  hideTimeline: boolean;
+  canShowTools: boolean;
+}) {
   const { t } = useTranslation();
   const { threadId, activityActive, timelineVisible, toggleActivity, toggleTimeline } = menu;
   return (
     <>
-      <DropdownMenuItem
-        data-testid="header-menu-toggle-activity"
-        onClick={() => startTransition(toggleActivity)}
-        className="cursor-pointer"
-      >
-        <Activity className={cn('icon-base mr-2', activityActive && 'text-primary')} />
-        {t('activity.title', 'Activity')}
-      </DropdownMenuItem>
+      {canShowTools && (
+        <DropdownMenuItem
+          data-testid="header-menu-toggle-activity"
+          onClick={() => startTransition(toggleActivity)}
+          className="cursor-pointer"
+        >
+          <Activity className={cn('icon-base mr-2', activityActive && 'text-primary')} />
+          {t('activity.title', 'Activity')}
+        </DropdownMenuItem>
+      )}
       {threadId && !hideTimeline && (
         <DropdownMenuItem
           data-testid="header-menu-toggle-timeline"
@@ -329,11 +350,12 @@ function MenuItems({
   comments?: CommentsMenuAction;
   canShare?: boolean;
 }) {
+  const canShowTools = useCanShowTools();
   return (
     <>
       <StageSection menu={menu} onViewOnBoard={onViewOnBoard ?? menu.handleViewOnBoard} />
-      <ViewSection menu={menu} hideTimeline={hideTimeline} />
-      <CommentsShareSection comments={comments} canShare={canShare} />
+      <ViewSection menu={menu} hideTimeline={hideTimeline} canShowTools={canShowTools} />
+      <CommentsShareSection comments={canShowTools ? comments : undefined} canShare={canShare} />
       <CopySection menu={menu} />
       <WorkspaceSection menu={menu} onOpenInEditor={onOpenInEditor ?? menu.handleOpenInEditor} />
       <PinDeleteSection menu={menu} />

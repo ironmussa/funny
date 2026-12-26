@@ -1,6 +1,6 @@
 import { isJsonObject, type JsonObject, type JsonValue } from '@funny/shared/json';
 
-import { getMcpSummary, mcpToolTitle, parseMcpToolName } from './mcp-tool';
+import { getMcpSummary, mcpServerTitle, mcpToolTitle, parseMcpToolName } from './mcp-tool';
 
 export interface TodoItem {
   content: string;
@@ -322,7 +322,7 @@ export function getToolLabel(name: string, t: (key: string) => string): string {
       EnterPlanMode: t('tools.planMode'),
     } satisfies Record<string, string>),
   );
-  return labels.get(name) ?? name;
+  return labels.get(name) ?? mcpServerTitle(name) ?? name;
 }
 
 export { toEditorUri, openFileInEditor, getEditorLabel } from '@/lib/editor-utils';

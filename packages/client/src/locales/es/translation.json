@@ -17,6 +17,20 @@
     "openFolder": "Abrir carpeta",
     "openOnGithub": "Abrir en GitHub"
   },
+  "liveStats": {
+    "label": "Lo que está pasando ahora",
+    "waiting_one": "{{count}} hilo te espera",
+    "waiting_other": "{{count}} hilos te esperan",
+    "running_one": "{{count}} hilo en ejecución",
+    "running_other": "{{count}} hilos en ejecución",
+    "queue_one": "{{count}} pull request en la cola de merge",
+    "queue_other": "{{count}} pull requests en la cola de merge",
+    "actions_one": "{{count}} ejecución de GitHub Actions en curso o en espera",
+    "actions_other": "{{count}} ejecuciones de GitHub Actions en curso o en espera",
+    "runRunning": "En curso",
+    "runQueued": "En espera",
+    "noProject": "Sin proyecto"
+  },
   "sidebar": {
     "views": "Vistas",
     "more": "Más",
@@ -1870,7 +1884,15 @@
     "worktreeDeleteFailed": "Error al eliminar worktree: {{message}}",
     "threadMoved": "\"{{title}}\" movido de {{from}} a {{to}}",
     "convertToWorktreeStarted": "Convirtiendo a worktree...",
-    "automationTriggered": "Automatización \"{{name}}\" iniciada"
+    "automationTriggered": "Automatización \"{{name}}\" iniciada",
+    "automationRunsTriaged": {
+      "reviewed_one": "Ejecución marcada como revisada",
+      "reviewed_other": "{{count}} ejecuciones marcadas como revisadas",
+      "dismissed_one": "Ejecución descartada",
+      "dismissed_other": "{{count}} ejecuciones descartadas",
+      "pending_one": "Ejecución devuelta a pendiente",
+      "pending_other": "{{count}} ejecuciones devueltas a pendiente"
+    }
   },
   "confirm": {
     "notGitRepo": "\"{{path}}\" no es un repositorio git.\n\n¿Quieres inicializarlo con git init?",
@@ -2784,6 +2806,10 @@
   },
   "activity": {
     "title": "Actividad",
+    "runningCount_one": "{{count}} en curso",
+    "runningCount_other": "{{count}} en curso",
+    "failedCount_one": "{{count}} fallida",
+    "failedCount_other": "{{count}} fallidas",
     "tabActivity": "Actividad",
     "tabJobs": "Jobs",
     "tabWatchers": "Watchers",
@@ -3140,10 +3166,8 @@
     "validation": "Lista de validación"
   },
   "automationCheck": {
-    "title": "Comprobación",
-    "description": "Un comando que busca problemas primero. El agente arranca solo cuando encuentra algo nuevo, y lee los hallazgos en un hilo de solo lectura.",
-    "command": "Comando",
-    "commandHint": "Cada línea que imprime es un hallazgo. Se ejecuta en una copia limpia de la rama por defecto, en el lugar elegido abajo, sin las credenciales del entorno del runner.",
+    "command": "Script o comando",
+    "commandHint": "Escribe aquí el script (bash), o ejecuta un archivo del repositorio que ya esté en la rama por defecto. Cada línea que imprime es un hallazgo. Se ejecuta en una copia limpia de la rama por defecto, en el lugar elegido abajo, sin las credenciales del entorno del runner.",
     "exitCodes": "Códigos de salida que indican que funcionó",
     "exitCodesHint": "Muchas herramientas salen con 1 cuando encuentran algo: \"0, 1\".",
     "timeout": "Tiempo límite (minutos)",
@@ -3152,7 +3176,14 @@
     "more_one": "y {{count}} más",
     "more_other": "y {{count}} más",
     "trying": "Probando…",
-    "try": "Probar la comprobación"
+    "try": "Probar el script",
+    "badge": "Si hay algo nuevo → {{agent}}",
+    "badgeAlways": "Siempre → {{agent}}",
+    "start": "El agente arranca",
+    "always": "Siempre",
+    "onFindings": "Solo si un script encuentra algo nuevo",
+    "alwaysHint": "El agente arranca cada vez que toca según el horario.",
+    "onFindingsHint": "El script se ejecuta primero, sin IA. El agente arranca solo para lo que no había encontrado antes, y lo lee en un hilo de solo lectura."
   },
   "automationPlace": {
     "title": "Se ejecuta en",
@@ -3165,7 +3196,7 @@
   },
   "repoAutomations": {
     "title": "En el repositorio",
-    "badge": "En el repositorio",
+    "badge": "Definida por un archivo del repositorio",
     "description": "Archivos de {{folder}} en la rama por defecto. Cada una se ejecuta solo mientras un miembro la tiene activada, con la cuenta y la máquina de ese miembro.",
     "checkNow": "Revisar ahora",
     "checking": "Revisando…",
@@ -3192,8 +3223,8 @@
       "schedule": "Horario",
       "prompt": "Prompt",
       "skill": "Skill",
-      "check": "Comprobación",
-      "noCheck": "Sin comprobación: el agente arranca siempre.",
+      "check": "Script o comando",
+      "noCheck": "Sin script: el agente arranca siempre.",
       "before": "Aprobada antes",
       "now": "Ahora",
       "hadNone": "No tenía comprobación.",
@@ -3227,20 +3258,39 @@
     "label": "Etiqueta",
     "maxOpen": "Máximo abiertos a la vez",
     "noLimit": "Sin límite",
+    "proposed_zero": "No propuso ningún issue",
+    "proposed_one": "El agente propuso {{count}} issue",
+    "proposed_other": "El agente propuso {{count}} issues",
+    "notOpened": "Sin abrir",
     "opened": "Issues:",
     "dismissed_one": "{{count}} descartado",
-    "dismissed_other": "{{count}} descartados"
+    "dismissed_other": "{{count}} descartados",
+    "badge": "Abre issues"
   },
   "automationInbox": {
     "title": "Bandeja de automatizaciones",
-    "subtitle": "{{projects}} proyectos · {{runs}} ejecuciones",
+    "pendingCount_one": "{{count}} pendiente",
+    "pendingCount_other": "{{count}} pendientes",
     "manage": "Gestionar automatizaciones",
-    "searchPlaceholder": "Buscar por automatización o título del hilo...",
+    "search": "Buscar ejecuciones de automatizaciones",
+    "sort": {
+      "newest": "Más recientes primero",
+      "oldest": "Más antiguas primero",
+      "automation": "Automatización"
+    },
+    "review": "Revisión",
     "findings": "Hallazgos",
     "hasFindings": "Con hallazgos",
     "noFindings": "Sin hallazgos",
     "automation": "Automatización",
     "searchAutomation": "Buscar automatizaciones...",
+    "noAutomationMatch": "Ninguna automatización coincide",
+    "enabled": {
+      "label": "Estado",
+      "all": "Cualquier estado",
+      "on": "Activadas",
+      "off": "Desactivadas"
+    },
     "status": {
       "pending": "Pendiente",
       "all": "Todas",
@@ -3684,5 +3734,15 @@
     "differs": "El checkout de este hilo tiene su propia versión de {{name}}. Léela antes de ejecutarla.",
     "differsBuiltIn": "El checkout usa la versión integrada de funny, no la de tu proyecto.",
     "runThreadVersion": "Ejecutar esa versión"
+  },
+  "automationSchedule": {
+    "everyMinutes_one": "Cada minuto",
+    "everyMinutes_other": "Cada {{count}} minutos",
+    "everyHours_one": "Cada hora",
+    "everyHours_other": "Cada {{count}} horas",
+    "daily": "Todos los días, {{time}}",
+    "weekdays": "De lunes a viernes, {{time}}",
+    "weekly": "Cada {{day}}, {{time}}",
+    "monthly": "El día {{day}} de cada mes, {{time}}"
   }
 }

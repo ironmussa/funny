@@ -9,7 +9,7 @@ import type { Thread } from '@funny/shared';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
+import { type GlyphSize, ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -42,7 +42,15 @@ function showsThreadPin(run: FactoryQueueRun, thread: Thread | undefined): threa
 }
 
 /** A dot in the run's state color (or neutral gray when finished), its state on hover. */
-function FactoryRunStateDot({ run, muted = false }: { run: FactoryQueueRun; muted?: boolean }) {
+function FactoryRunStateDot({
+  run,
+  size,
+  muted = false,
+}: {
+  run: FactoryQueueRun;
+  size: GlyphSize;
+  muted?: boolean;
+}) {
   const { t } = useTranslation();
   const state = factoryRunStateChip(t, run);
   const color = muted ? DOT_CLASS.neutral : DOT_CLASS[state.tone];
@@ -51,7 +59,7 @@ function FactoryRunStateDot({ run, muted = false }: { run: FactoryQueueRun; mute
       <TooltipTrigger asChild>
         <span className="flex size-3.5 items-center justify-center">
           <span
-            className={cn('block size-2 rounded-full', color)}
+            className={cn('block rounded-full', size === 'sm' ? 'size-1.5' : 'size-2', color)}
             data-testid={`factory-board-dot-${run.id}`}
             data-state={run.state}
           />
@@ -78,16 +86,22 @@ export function FactoryRunStatus({
   selected = false,
   selecting = false,
   onToggleSelected,
-}: { run: FactoryQueueRun; thread: Thread | undefined } & FactoryRunSelectionProps) {
+  size = 'default',
+}: {
+  run: FactoryQueueRun;
+  thread: Thread | undefined;
+  /** `sm`: as the status of a thread's row in the sidebar. */
+  size?: GlyphSize;
+} & FactoryRunSelectionProps) {
   const { t } = useTranslation();
   // A finished run shows a muted gray dot: its chip (Merged, Stopped) says how it ended.
   const finished = factoryBoardColumn(run.state) === 'done';
   const glyph: ReactNode = finished ? (
-    <FactoryRunStateDot run={run} muted />
+    <FactoryRunStateDot run={run} size={size} muted />
   ) : showsThreadPin(run, thread) ? (
-    <ThreadStatusPin thread={thread} hoverGroup="card" />
+    <ThreadStatusPin thread={thread} hoverGroup="card" size={size} />
   ) : (
-    <FactoryRunStateDot run={run} />
+    <FactoryRunStateDot run={run} size={size} />
   );
   if (!onToggleSelected) return glyph;
   const showBox = selected || selecting;

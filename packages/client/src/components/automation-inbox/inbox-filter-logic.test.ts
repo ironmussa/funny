@@ -7,7 +7,9 @@ import {
   countBy,
   findingsOf,
   hasActiveInboxFilters,
+  listedStatus,
   matchesInboxCriteria,
+  sortInbox,
   toggledSet,
   type InboxCriteria,
 } from './inbox-filter-logic';
@@ -48,7 +50,12 @@ function item(overrides: {
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     },
-    thread: { id: 't1', projectId: 'p1', title: overrides.title ?? 'Check the build' },
+    thread: {
+      id: 't1',
+      projectId: 'p1',
+      title: overrides.title ?? 'Check the build',
+      status: 'completed',
+    },
   };
 }
 
@@ -59,7 +66,6 @@ function criteria(overrides: Partial<InboxCriteria> = {}): InboxCriteria {
     runStates: new Set(),
     automations: new Set(),
     needle: '',
-    caseSensitive: false,
     ...overrides,
   };
 }
@@ -104,11 +110,6 @@ describe('matchesInboxCriteria', () => {
     expect(matchesInboxCriteria(item({ automationName: 'x', title: 'y' }), c)).toBe(false);
   });
 
-  test('a case-sensitive search does not fold case', () => {
-    const c = criteria({ needle: 'audit', caseSensitive: true });
-    expect(matchesInboxCriteria(item({ automationName: 'AUDIT', title: 'x' }), c)).toBe(false);
-  });
-
   test('every criterion must hold', () => {
     const c = criteria({ status: 'pending', runStates: new Set(['failed']) });
     expect(matchesInboxCriteria(item({ triageStatus: 'pending', status: 'completed' }), c)).toBe(
@@ -118,15 +119,32 @@ describe('matchesInboxCriteria', () => {
 });
 
 describe('hasActiveInboxFilters', () => {
-  test('the defaults are not active filters', () => {
-    expect(hasActiveInboxFilters(new Set(), 'pending', [new Set(), new Set()])).toBe(false);
+  test('no status and no chip is no filter', () => {
+    expect(hasActiveInboxFilters(null, [new Set(), new Set()])).toBe(false);
   });
 
-  test('a project, another status or a chosen chip is', () => {
-    expect(hasActiveInboxFilters(new Set(['p1']), 'pending', [new Set()])).toBe(true);
-    expect(hasActiveInboxFilters(new Set(['p1', 'p2']), 'pending', [new Set()])).toBe(true);
-    expect(hasActiveInboxFilters(new Set(), 'all', [new Set()])).toBe(true);
-    expect(hasActiveInboxFilters(new Set(), 'pending', [new Set(), new Set(['with'])])).toBe(true);
+  test('a status, "all" too, or a chosen chip is', () => {
+    expect(hasActiveInboxFilters('all', [new Set()])).toBe(true);
+    expect(hasActiveInboxFilters(null, [new Set(), new Set(['with'])])).toBe(true);
+  });
+});
+
+test('listedStatus: pending until the user searches, then every run, unless they picked one', () => {
+  expect(listedStatus(null, false)).toBe('pending');
+  expect(listedStatus(null, true)).toBe('all');
+  expect(listedStatus('reviewed', true)).toBe('reviewed');
+});
+
+describe('sortInbox', () => {
+  const named = (automationName: string, title: string) => item({ automationName, title });
+  // Most recent first, as the inbox gives them.
+  const items = [named('Beta', 'new'), named('Alpha', 'mid'), named('Beta', 'old')];
+  const titles = (sorted: InboxItem[]) => sorted.map((i) => i.thread?.title);
+
+  test('orders by arrival, or by automation with its runs most recent first', () => {
+    expect(titles(sortInbox(items, 'newest'))).toEqual(['new', 'mid', 'old']);
+    expect(titles(sortInbox(items, 'oldest'))).toEqual(['old', 'mid', 'new']);
+    expect(titles(sortInbox(items, 'automation'))).toEqual(['mid', 'new', 'old']);
   });
 });
 

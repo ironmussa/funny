@@ -1,13 +1,16 @@
-import type { ComponentPropsWithoutRef } from 'react';
+import type { ComponentProps, ComponentPropsWithoutRef } from 'react';
 
+import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
 /** A tool card's header row, and the group its parts below react to. */
 export const TOOL_CARD_HEADER = 'group/tool-header hover:bg-accent/30';
 
 /**
- * The gray of a finished call's name: a step lighter than muted text, so the
- * agent's messages stand out from its calls. Full strength while pointed at.
+ * The one gray of a header: the call's name, what it acts on and its time. A
+ * step lighter than muted text, so the agent's messages stand out from its
+ * calls. Full strength while pointed at. The line that says what the agent is
+ * doing (`AgentWorkingIndicator`) has it too.
  */
 export const TOOL_CARD_TONE =
   'text-muted-foreground/75 group-hover/tool-header:text-muted-foreground';
@@ -15,6 +18,14 @@ export const TOOL_CARD_TONE =
 /** The name of the tool in a card's header. */
 export function ToolCardTitle({ className, ...props }: ComponentPropsWithoutRef<'span'>) {
   return <span className={cn('shrink-0 font-medium', TOOL_CARD_TONE, className)} {...props} />;
+}
+
+/** What the call acts on, beside its name: a command, a pattern, a description. */
+export function ToolCardSummary({
+  link = false,
+  ...props
+}: Omit<ComponentProps<typeof TruncatedText>, 'tone'> & { link?: boolean }) {
+  return <TruncatedText tone={link ? 'toolHeaderLink' : 'toolHeader'} {...props} />;
 }
 
 /**
@@ -31,7 +42,8 @@ export function ToolCardTime({
   return (
     <span
       className={cn(
-        'text-muted-foreground shrink-0 tabular-nums',
+        'shrink-0 tabular-nums',
+        TOOL_CARD_TONE,
         !running &&
           'opacity-0 group-hover/tool-header:opacity-100 group-focus-visible/tool-header:opacity-100 group-has-[:focus-visible]/tool-header:opacity-100 [@media(hover:none)]:opacity-100',
         className,

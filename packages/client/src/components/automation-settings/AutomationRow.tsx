@@ -1,15 +1,19 @@
 import type { Automation, AutomationRun } from '@funny/shared';
+import { FolderGit2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RunStateDot, runStateLabel } from '@/components/automation-inbox/RunStateDot';
+import { useRunShownState } from '@/components/automation-inbox/use-run-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
-import { getScheduleLabel } from './automation-form';
 import { AutomationRowActions } from './AutomationRowActions';
 import { RunDecisions } from './RunDecisions';
+import { scheduleLabel } from './schedule-label';
 
 interface AutomationRunHistoryProps {
   runs: AutomationRun[];
@@ -36,8 +40,22 @@ function ViewRunButton({
   );
 }
 
-function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
+/** When a run started and its state. */
+function RunStarted({ run }: { run: AutomationRun }) {
   const { t } = useTranslation();
+  const state = useRunShownState(run);
+  return (
+    <>
+      <RunStateDot state={state} className="size-1.5" />
+      <span className="text-muted-foreground truncate">
+        {new Date(run.startedAt).toLocaleString()}
+      </span>
+      <span className="text-muted-foreground/70">{runStateLabel(t, state)}</span>
+    </>
+  );
+}
+
+export function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
   return (
     <div className="ml-4 space-y-1">
       {runs.length === 0 ? (
@@ -50,11 +68,7 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <RunStateDot state={run.status} className="size-1.5" />
-                <span className="text-muted-foreground truncate">
-                  {new Date(run.startedAt).toLocaleString()}
-                </span>
-                <span className="text-muted-foreground/70">{runStateLabel(t, run.status)}</span>
+                <RunStarted run={run} />
                 {/* No agent ran: what the check said is all there is to see. */}
                 {!run.threadId && run.summary && (
                   <WithTooltip label={run.summary}>
@@ -82,68 +96,162 @@ function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHist
   );
 }
 
-function AutomationSummary({ a }: { a: Automation }) {
+/** A prompt can fill the screen: its tooltip has the start of it. */
+const DETAIL_TOOLTIP_CHARS = 300;
+
+/**
+ * An automation on one line: its name, a muted text that takes the room left (the
+ * prompt, the file), then its badges, its last run and its actions.
+ */
+export function AutomationLine({
+  dot,
+  name,
+  detail,
+  mono = false,
+  badges,
+  lastRunAt,
+  actions,
+  testId,
+}: {
+  dot?: ReactNode;
+  name: string;
+  detail: string;
+  /** The detail is a path. */
+  mono?: boolean;
+  badges: ReactNode;
+  lastRunAt?: string;
+  actions: ReactNode;
+  testId?: string;
+}) {
   const { t } = useTranslation();
   return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2">
-        <span
-          className={cn(
-            'h-2 w-2 rounded-full shrink-0',
-            a.enabled ? 'bg-status-success/80' : 'bg-muted-foreground/30',
-          )}
-        />
-        <span className="truncate text-sm font-medium">{a.name}</span>
-        <Badge size="xs" variant="subtle">
-          {getScheduleLabel(a.schedule)}
-        </Badge>
-        <Badge size="xs" variant="subtle">
-          {a.model}
-          {a.effort ? ` · ${a.effort}` : ''}
-        </Badge>
-        {a.check && (
-          <WithTooltip label={a.check.command}>
-            <Badge size="xs" variant="subtle" data-testid={`automation-check-badge-${a.id}`}>
-              {t('automationCheck.title')}
-            </Badge>
-          </WithTooltip>
-        )}
-        {a.runsIn === 'sandbox' && (
-          <WithTooltip label={t('automationPlace.sandboxHint')}>
-            <Badge size="xs" variant="subtle" data-testid={`automation-place-badge-${a.id}`}>
-              {t('automationPlace.sandbox')}
-            </Badge>
-          </WithTooltip>
-        )}
-        {a.source === 'repo' && (
-          <Badge size="xs" variant="info" data-testid={`automation-repo-badge-${a.id}`}>
-            {t('repoAutomations.badge')}
-          </Badge>
-        )}
-        {a.pendingPullRequest && (
-          <a
-            href={a.pendingPullRequest}
-            target="_blank"
-            rel="noreferrer"
-            className="text-link text-xs hover:underline"
-            data-testid={`automation-pull-request-${a.id}`}
+    // A container: the settings page is narrower than the popup, and leaves out `AgentBadges`.
+    <div
+      className="settings-item-card group @container flex h-10 items-center"
+      data-testid={testId}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {dot}
+        <span className="min-w-16 truncate text-sm font-medium">{name}</span>
+        <WithTooltip
+          label={
+            detail.length > DETAIL_TOOLTIP_CHARS
+              ? `${detail.slice(0, DETAIL_TOOLTIP_CHARS)}…`
+              : detail
+          }
+        >
+          <span
+            className={cn(
+              'text-muted-foreground min-w-0 flex-1 truncate text-xs',
+              mono && 'font-mono',
+            )}
           >
-            {t('repoAutomations.save.pending')}
-          </a>
+            {detail}
+          </span>
+        </WithTooltip>
+        <div className="flex shrink-0 items-center gap-1">{badges}</div>
+        {lastRunAt && (
+          <WithTooltip label={`Last run: ${new Date(lastRunAt).toLocaleString()}`}>
+            <span className="text-muted-foreground/70 shrink-0 text-xs tabular-nums">
+              {timeAgo(lastRunAt, t)}
+            </span>
+          </WithTooltip>
         )}
-        {a.source === 'config' && (
-          <Badge size="xs" variant="info" data-testid={`automation-config-badge-${a.id}`}>
-            .funny.json
-          </Badge>
-        )}
+        {actions}
       </div>
-      <p className="text-muted-foreground mt-0.5 truncate pl-4 text-xs">{a.prompt}</p>
-      {a.lastRunAt && (
-        <p className="text-muted-foreground/70 mt-0.5 pl-4 text-xs">
-          Last run: {new Date(a.lastRunAt).toLocaleString()}
-        </p>
+    </div>
+  );
+}
+
+/**
+ * When the agent starts, its model, and whether funny opens issues with what it
+ * finds. Only where the line has room.
+ */
+export function AgentBadges({ a }: { a: Automation }) {
+  const { t } = useTranslation();
+  const agent = a.effort ? `${a.model} · ${a.effort}` : a.model;
+  return (
+    <div className="hidden items-center gap-1 @3xl:flex">
+      <WithTooltip label={a.check ? a.check.command : t('automationCheck.alwaysHint')}>
+        <Badge
+          size="xs"
+          variant="subtle"
+          data-testid={`automation-${a.check ? 'check' : 'always'}-badge-${a.id}`}
+        >
+          {t(`automationCheck.${a.check ? 'badge' : 'badgeAlways'}`, { agent })}
+        </Badge>
+      </WithTooltip>
+      {a.issues && (
+        <Badge size="xs" variant="subtle" data-testid={`automation-issues-badge-${a.id}`}>
+          {t('automationIssues.badge')}
+        </Badge>
       )}
     </div>
+  );
+}
+
+/** Whether it is on. */
+export function EnabledDot({ enabled }: { enabled: boolean }) {
+  return (
+    <span
+      className={cn(
+        'h-2 w-2 rounded-full shrink-0',
+        enabled ? 'bg-status-success/80' : 'bg-muted-foreground/30',
+      )}
+    />
+  );
+}
+
+/** When it runs, what it runs and where it is defined. */
+function AutomationBadges({ a }: { a: Automation }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      <Badge size="xs" variant="subtle">
+        {scheduleLabel(t, i18n.language, a.schedule)}
+      </Badge>
+      <AgentBadges a={a} />
+      {a.runsIn === 'sandbox' && (
+        <WithTooltip label={t('automationPlace.sandboxHint')}>
+          <Badge size="xs" variant="subtle" data-testid={`automation-place-badge-${a.id}`}>
+            {t('automationPlace.sandbox')}
+          </Badge>
+        </WithTooltip>
+      )}
+      {!a.enabled && (
+        <Badge size="xs" variant="subtle" data-testid={`automation-off-badge-${a.id}`}>
+          {t('repoAutomations.off')}
+        </Badge>
+      )}
+      {a.source === 'repo' && (
+        <WithTooltip label={t('repoAutomations.badge')}>
+          <span
+            role="img"
+            aria-label={t('repoAutomations.title')}
+            className="text-muted-foreground"
+            data-testid={`automation-repo-badge-${a.id}`}
+          >
+            <FolderGit2 className="icon-sm" />
+          </span>
+        </WithTooltip>
+      )}
+      {a.pendingPullRequest && (
+        <a
+          href={a.pendingPullRequest}
+          target="_blank"
+          rel="noreferrer"
+          className="text-link text-xs hover:underline"
+          data-testid={`automation-pull-request-${a.id}`}
+        >
+          {t('repoAutomations.save.pending')}
+        </a>
+      )}
+      {a.source === 'config' && (
+        <Badge size="xs" variant="info" data-testid={`automation-config-badge-${a.id}`}>
+          .funny.json
+        </Badge>
+      )}
+    </>
   );
 }
 
@@ -177,19 +285,24 @@ export function AutomationRow({
 }: AutomationRowProps) {
   return (
     <div className="space-y-1">
-      <div className="settings-item-card group flex items-center justify-between gap-3">
-        <AutomationSummary a={a} />
-
-        <AutomationRowActions
-          a={a}
-          triggering={triggering}
-          onTrigger={onTrigger}
-          onToggleEnabled={onToggleEnabled}
-          onViewRuns={onViewRuns}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
-      </div>
+      <AutomationLine
+        dot={<EnabledDot enabled={a.enabled} />}
+        name={a.name}
+        detail={a.prompt}
+        badges={<AutomationBadges a={a} />}
+        lastRunAt={a.lastRunAt}
+        actions={
+          <AutomationRowActions
+            a={a}
+            triggering={triggering}
+            onTrigger={onTrigger}
+            onToggleEnabled={onToggleEnabled}
+            onViewRuns={onViewRuns}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        }
+      />
 
       {/* Inline run history */}
       {runsOpen && (

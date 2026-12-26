@@ -1083,7 +1083,7 @@ mark.md-search-match[data-active='true'] {
     --accent-foreground: 0 0% 0%;
     --destructive: 0 0% 0%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 82%;
+    --border: 0 0% 90%;
     --input: 0 0% 82%;
     --ring: 0 0% 0%;
     --radius: 0.5rem;
@@ -1094,7 +1094,7 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 0 0% 92%;
     --sidebar-selected: 0 0% 90%;
     --sidebar-accent-foreground: 0 0% 0%;
-    --sidebar-border: 0 0% 85%;
+    --sidebar-border: 0 0% 90%;
 
     --status-success: 0 0% 30%;
     --status-error: 0 0% 0%;
@@ -1113,6 +1113,11 @@ mark.md-search-match[data-active='true'] {
 
     --diff-added: 142 70% 25%;
     --diff-removed: 0 65% 42%;
+
+    /* The active dock tab's outline (its fill already marks it) and the selected
+       grid column's prompt: grays a step above the borders, not near black. */
+    --dock-tab-active-border: 0 0% 78%;
+    --prompt-selected-border: 0 0% 72%;
 
     /* A closed tool card has no border; an open one shows it. */
     --tool-card-border-color: transparent;
@@ -1156,7 +1161,7 @@ mark.md-search-match[data-active='true'] {
      focus the border is a mid gray, not the theme's black ring. */
   .theme-monochrome [data-prompt-box] {
     --input: 0 0% 100%;
-    --field-ring: 0 0% 65%;
+    --field-ring: 0 0% 72%;
   }
 
   /* ── Monochrome Dark (Black & White) ─────────────────────── */
@@ -1292,7 +1297,8 @@ mark.md-search-match[data-active='true'] {
   }
 
   /* Inside a tooltip or a hover card the surface is white, so what it holds
-     (muted text, separators, buttons, status colors) takes light values. */
+     (muted text, separators, buttons, status, git and diff colors) takes light
+     values. */
   .theme-minimal .tooltip-surface {
     --background: 0 0% 100%;
     --foreground: 0 0% 0%;
@@ -1316,6 +1322,12 @@ mark.md-search-match[data-active='true'] {
     --status-interrupted: 25 95% 42%;
     --status-neutral: 0 0% 45%;
     --status-violet: 263 60% 50%;
+    --diff-added: 142 70% 25%;
+    --diff-removed: 0 65% 42%;
+    /* Set again: the theme's own took the dark surfaces' status colors. */
+    --git-icon-unpushed: hsl(217 80% 42%);
+    --git-icon-pushed: hsl(142 72% 26%);
+    --git-icon-merged: hsl(263 60% 45%);
   }
 
   /* The right side (the workbench) has the gray of the left one in every theme,
@@ -1397,7 +1409,7 @@ mark.md-search-match[data-active='true'] {
     --accent-foreground: 0 0% 9%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 88%;
+    --border: 0 0% 92%;
     --input: 0 0% 91%;
     --ring: 0 0% 9%;
     --radius: 0.5rem;
@@ -1408,7 +1420,7 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 0 0% 91%;
     --sidebar-selected: 0 0% 89%;
     --sidebar-accent-foreground: 0 0% 20%;
-    --sidebar-border: 0 0% 88%;
+    --sidebar-border: 0 0% 91%;
 
     --status-success: 152 60% 40%;
     --status-error: 0 72% 51%;
@@ -1700,8 +1712,8 @@ mark.md-search-match[data-active='true'] {
   .prose h3,
   .prose h4 {
     font-weight: 600;
-    margin-top: 1em;
-    margin-bottom: 0.4em;
+    margin-top: 0.9em;
+    margin-bottom: 0.35em;
     color: hsl(var(--foreground));
   }
 
@@ -1718,13 +1730,13 @@ mark.md-search-match[data-active='true'] {
   }
 
   .prose p {
-    margin: 0.6em 0;
+    margin: 0.5em 0;
   }
 
   .prose ul,
   .prose ol {
     padding-left: 1.25em;
-    margin: 0.6em 0;
+    margin: 0.5em 0;
   }
 
   .prose ul {
@@ -1735,8 +1747,16 @@ mark.md-search-match[data-active='true'] {
     list-style-type: decimal;
   }
 
+  /* The line height alone separates the items of a list. */
   .prose li {
-    margin: 0.3em 0;
+    margin: 0.1em 0;
+  }
+
+  /* Paragraphs and lists inside an item stay closer than the blocks around the list. */
+  .prose li > p,
+  .prose li > ul,
+  .prose li > ol {
+    margin: 0.25em 0;
   }
 
   .prose strong {
@@ -2373,19 +2393,11 @@ mark.md-search-match[data-active='true'] {
 }
 
 .dockview-theme-funny
-  [data-bottom-group]
-  > .dv-tabs-and-actions-container
-  .dv-tabs-container
-  > .dv-tab {
-  height: 24px;
-}
-
-.dockview-theme-funny
   .dv-groupview.dv-active-group
   > .dv-tabs-and-actions-container
   .dv-tabs-container
   > .dv-tab.dv-active-tab {
-  border-color: hsl(var(--foreground) / 0.5);
+  border-color: hsl(var(--dock-tab-active-border, var(--foreground) / 0.5));
 }
 
 .dockview-theme-funny
@@ -2393,28 +2405,23 @@ mark.md-search-match[data-active='true'] {
   > .dv-tabs-and-actions-container
   .dv-tabs-container
   > .dv-tab.dv-active-tab {
-  border-color: hsl(var(--foreground) / 0.3);
+  border-color: hsl(var(--dock-tab-active-border, var(--foreground) / 0.3));
 }
 
 /* The close button shows only while the pointer is over its tab (or the
    keyboard is in it). It keeps its room so the tabs do not move. Touch
    screens, which have no hover, always show it (`pointer: coarse` as well,
    since a headless browser also reports `hover: none`). */
-.dockview-theme-funny .dv-tab [data-tab-close],
-.dockview-theme-funny .dv-tab.dv-active-tab .dv-default-tab .dv-default-tab-action,
-.dockview-theme-funny .dv-tab.dv-inactive-tab .dv-default-tab .dv-default-tab-action {
-  visibility: visible;
+.dockview-theme-funny .dv-tab [data-tab-close] {
   opacity: 0;
 }
 
-.dockview-theme-funny .dv-tab:is(:hover, :focus-within) [data-tab-close],
-.dockview-theme-funny .dv-tab:is(:hover, :focus-within) .dv-default-tab .dv-default-tab-action {
+.dockview-theme-funny .dv-tab:is(:hover, :focus-within) [data-tab-close] {
   opacity: 1;
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .dockview-theme-funny .dv-tab [data-tab-close],
-  .dockview-theme-funny .dv-tab .dv-default-tab .dv-default-tab-action {
+  .dockview-theme-funny .dv-tab [data-tab-close] {
     opacity: 1;
   }
 }
@@ -2470,11 +2477,8 @@ mark.md-search-match[data-active='true'] {
   color: hsl(var(--foreground));
 }
 
-/* Bottom (terminal) group: compact tab bar whose background matches the terminal body. */
+/* Bottom (terminal) group: the same tab bar as the other docks, on the terminal body's background. */
 .dockview-theme-funny [data-bottom-group] > .dv-tabs-and-actions-container {
-  --dv-tabs-and-actions-container-height: 34px;
-  --dv-tabs-and-actions-container-font-size: var(--text-compact);
-  --dv-tab-font-size: var(--text-compact);
   background-color: hsl(var(--background));
 }
 
@@ -2489,10 +2493,6 @@ mark.md-search-match[data-active='true'] {
 .dockview-theme-funny .dv-groupview-header-right > .dv-content-container {
   min-width: 0;
 }
-
-/* Right-pane tabs (Changes/History/Stash/PRs/Issues) use a custom tab component
-   (`RightTabHeader` in DockviewLayout.tsx) so they render without a close
-   button. Terminal tabs keep dockview's default tab with native close. */
 
 /* Only the active copy control animates; history mounts stay still. */
 @keyframes copy-feedback-enter {
@@ -2520,8 +2520,8 @@ mark.md-search-match[data-active='true'] {
    mark. Outside the layers, so the box's own focus ring (a utility) does not
    replace the border while the prompt has focus. */
 [data-grid-cell][data-selected='true']:not([data-grid-alone]) [data-prompt-box] {
-  border-color: hsl(var(--status-info));
-  box-shadow: 0 0 0 1px hsl(var(--status-info));
+  border-color: hsl(var(--prompt-selected-border, var(--status-info)));
+  box-shadow: 0 0 0 1px hsl(var(--prompt-selected-border, var(--status-info)));
   transition:
     box-shadow 150ms ease,
     border-color 150ms ease;

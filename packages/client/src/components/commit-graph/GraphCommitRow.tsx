@@ -17,9 +17,10 @@ import {
 import {
   GraphCommitKindChip,
   graphCommitTitle,
+  hasCommitKind,
 } from '@/components/commit-graph/GraphCommitKindChip';
 import {
-  GraphCommitSyncMarkers,
+  graphCommitSyncStats,
   GraphCommitTime,
 } from '@/components/commit-graph/GraphCommitMarkers';
 import { GRAPH_NODE_RADIUS, GraphGutter, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
@@ -30,6 +31,7 @@ import {
   GraphRefChips,
 } from '@/components/commit-graph/GraphRefChips';
 import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
+import { type GitStat, GitStatGroup } from '@/components/git/GitStatChip';
 import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
@@ -324,16 +326,13 @@ export function GraphCommitRow({
   // The commit's not pushed / not pulled widget. In a row with branch/tag
   // chips it sits beside the first chip, which is where the branch's own count
   // would be; otherwise it ends the title line.
-  const syncMarkers = (
-    <GraphCommitSyncMarkers
-      unpushed={unpushed}
-      unpulled={unpulled}
-      unpushedCount={unpushedCount}
-      unpulledCount={unpulledCount}
-      shortHash={entry.shortHash}
-      className={foldedRefs.length === 0 ? 'ml-auto' : undefined}
-    />
-  );
+  const syncStats = graphCommitSyncStats({
+    unpushed,
+    unpulled,
+    unpushedCount,
+    unpulledCount,
+    shortHash: entry.shortHash,
+  });
 
   const githubUrl = githubCommitUrlForRemoteCommit(githubBrowseBaseUrl, entry.hash, unpushed);
 
@@ -452,7 +451,7 @@ export function GraphCommitRow({
                 onAfterAction,
                 onAfterBranchCleanup,
               }}
-              syncMarkers={syncMarkers}
+              syncStats={syncStats}
               controlsMounted={controlsMounted}
             />
           )}
@@ -467,8 +466,18 @@ export function GraphCommitRow({
               caseSensitive={searchCaseSensitive}
               className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
             />
-            <GraphCommitKindChip entry={entry} githubBrowseBaseUrl={githubBrowseBaseUrl} />
-            {foldedRefs.length === 0 && syncMarkers}
+            <GitStatGroup
+              stats={[
+                {
+                  key: 'kind',
+                  node: hasCommitKind(entry) && (
+                    <GraphCommitKindChip entry={entry} githubBrowseBaseUrl={githubBrowseBaseUrl} />
+                  ),
+                },
+                ...(foldedRefs.length === 0 ? syncStats : []),
+              ]}
+              data-testid={`graph-commit-stats-${entry.shortHash}`}
+            />
           </div>
         </div>
         <GraphCommitRowActions
@@ -691,8 +700,8 @@ interface GraphCommitRefsLineProps extends Pick<
   prProjectId?: string;
   /** Height of one chip line. */
   color: string;
-  /** The commit's sync widget, drawn after the first chip. */
-  syncMarkers: ReactNode;
+  /** The commit's sync stats, in the group after the first chip. */
+  syncStats: GitStat[];
   /** The row was hovered or focused: mount each branch's menu. */
   controlsMounted: boolean;
 }
@@ -704,7 +713,7 @@ function refLineTrailing(
     foldedRefs,
     prOwner,
     prProjectId,
-    syncMarkers,
+    syncStats,
     branchUncommittedStats,
     onSelectUncommittedBranch,
     branchMenu,
@@ -714,7 +723,7 @@ function refLineTrailing(
     | 'foldedRefs'
     | 'prOwner'
     | 'prProjectId'
-    | 'syncMarkers'
+    | 'syncStats'
     | 'branchUncommittedStats'
     | 'onSelectUncommittedBranch'
     | 'branchMenu'
@@ -723,32 +732,43 @@ function refLineTrailing(
 ): ReactNode {
   const uncommitted =
     gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;
-  const sync = gitRef === foldedRefs[0] ? syncMarkers : null;
+  const sync = gitRef === foldedRefs[0] ? syncStats : [];
   // Each pull request sits on the line of its branch, once: a folded
   // pair or two refs of one PR show it on the first.
   const pr = gitRef.pullRequest;
   const showPr = !!pr && prOwner.get(pullRequestKey(pr)) === gitRef;
   return (
     <>
-      {uncommitted ? (
-        <BranchUncommittedDiffStats
-          stats={uncommitted}
-          onSelectUncommittedBranch={onSelectUncommittedBranch}
-        />
-      ) : null}
-      {sync}
-      {showPr && (
-        <PRBadge
-          prNumber={pr.number}
-          prState={pr.state}
-          prUrl={pr.url}
-          projectId={prProjectId}
-          // The same PR chip as the factory board cards (`FactoryRunCard`).
-          variant="chip"
-          className="shrink-0"
-          data-testid={`graph-pr-badge-${pr.number}`}
-        />
-      )}
+      <GitStatGroup
+        // The order of a thread's chip (`GitStatsChip`): PR, uncommitted, sync.
+        stats={[
+          {
+            key: 'pr',
+            node: showPr && (
+              <PRBadge
+                prNumber={pr.number}
+                prState={pr.state}
+                prUrl={pr.url}
+                projectId={prProjectId}
+                variant="plain"
+                showExternalIcon={false}
+                data-testid={`graph-pr-badge-${pr.number}`}
+              />
+            ),
+          },
+          {
+            key: 'uncommitted',
+            node: uncommitted && (
+              <BranchUncommittedDiffStats
+                stats={uncommitted}
+                onSelectUncommittedBranch={onSelectUncommittedBranch}
+              />
+            ),
+          },
+          ...sync,
+        ]}
+        data-testid={`graph-ref-stats-${gitRef.name}`}
+      />
       {/* Right end of the line, in the time column (see GraphCommitRefsLine's
           -mr-14), so every ⋮ lines up with the commit's own. */}
       <span className="ml-auto flex w-12 shrink-0 justify-center">
@@ -775,7 +795,7 @@ function GraphCommitRefsLine({
   searchCaseSensitive,
   threadBranch,
   branchMenu,
-  syncMarkers,
+  syncStats,
   controlsMounted,
 }: GraphCommitRefsLineProps) {
   return (
@@ -824,7 +844,7 @@ function GraphCommitRefsLine({
             foldedRefs,
             prOwner,
             prProjectId,
-            syncMarkers,
+            syncStats,
             branchUncommittedStats,
             onSelectUncommittedBranch,
             branchMenu,

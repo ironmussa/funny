@@ -1,5 +1,6 @@
 import type { InboxItem, InboxThread } from '@funny/shared';
 import { Inbox } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -8,8 +9,8 @@ import { InboxRunRow } from './InboxRunRow';
 import type { InboxSelection } from './use-inbox-selection';
 
 /**
- * The filtered inbox runs with a checkbox each; the select-all checkbox and
- * the bulk actions live in the toolbar above (`InboxSelectionControls`).
+ * The inbox's runs, or the ones its search finds, with a checkbox each; the
+ * select-all checkbox and the bulk actions are above (`InboxSelectionLine`).
  */
 export function InboxRunList({
   items,
@@ -23,23 +24,33 @@ export function InboxRunList({
   search: string;
   hasFilters: boolean;
   selection: InboxSelection;
-  /** The thread open beside the inbox, whose run is highlighted. */
+  /** The thread open beside the inbox, whose run is highlighted and kept in sight. */
   activeThreadId?: string | null;
   onOpen: (thread: InboxThread) => void;
 }) {
   const now = useMinuteTick();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!activeThreadId) return;
+    listRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeThreadId]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {items.length === 0 ? (
         <InboxEmpty search={search} hasFilters={hasFilters} />
       ) : (
-        <div data-testid="inbox-list-scroll" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col gap-1">
+        <div
+          ref={listRef}
+          data-testid="inbox-list-scroll"
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div className="flex flex-col gap-0.5">
             {items.map((item) => (
               <InboxRunRow
                 key={item.run.id}
                 item={item}
+                selecting={selection.checked.size > 0}
                 checked={selection.checked.has(item.run.id)}
                 active={!!activeThreadId && item.thread?.id === activeThreadId}
                 search={search}

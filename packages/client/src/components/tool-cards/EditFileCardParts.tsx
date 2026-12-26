@@ -7,10 +7,13 @@ import { cn } from '@/lib/utils';
 import type { Editor } from '@/stores/settings-store';
 
 import { MobileContentPreview } from './MobileContentPreview';
+import { TOOL_CARD_TONE } from './ToolCardHeaderParts';
 import { toEditorUri, openFileInEditor, getEditorLabel } from './utils';
 
-const PATH_BUTTON_CLASS =
-  'text-muted-foreground hover:text-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-sm hover:underline';
+const PATH_BUTTON_CLASS = cn(
+  TOOL_CARD_TONE,
+  'hover:text-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-sm hover:underline',
+);
 
 /**
  * The edited file's path. A media file (PDF, image, audio, video) opens in the
@@ -85,7 +88,10 @@ export function EditFilePathLink({
           <a
             href={editorUri}
             onClick={(e) => e.stopPropagation()}
-            className="text-muted-foreground hover:text-primary min-w-0 truncate font-mono text-sm hover:underline"
+            className={cn(
+              TOOL_CARD_TONE,
+              'hover:text-primary min-w-0 truncate font-mono text-sm hover:underline',
+            )}
           >
             {displayPath}
           </a>

@@ -18,12 +18,12 @@ test.describe('2. Sidebar', () => {
 
     // The views stay reachable in the app toolbar (openspec `composed-views`).
     await page.keyboard.press('Control+b');
-    await expect(page.getByTestId('sidebar-list-menu')).toBeHidden();
+    await expect(page.getByTestId('sidebar-sort')).toBeHidden();
     await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
     await expect(page.getByTestId('sidebar-activity')).toBeVisible();
 
     await page.keyboard.press('Control+b');
-    await expect(page.getByTestId('sidebar-list-menu')).toBeVisible();
+    await expect(page.getByTestId('sidebar-sort')).toBeVisible();
   });
 
   test('2.4 Navigate to /list via search icon', async ({ authedPage: page }) => {

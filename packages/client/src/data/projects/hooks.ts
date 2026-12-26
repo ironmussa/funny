@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 
 import { remoteUrlToBrowseUrl } from '@/lib/git-remote-url';
 
-import { useDataLayer, useDataQuery } from '../hooks';
+import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { projectBranchesQuery } from './branches';
 import { projectsSource } from './list-snapshot';
 import { projectRemoteUrlQuery } from './remote';
@@ -108,8 +108,27 @@ export function useProjectRemoteUrl(
  */
 export function useProjectGitHubRepoUrl(projectId: string | null | undefined): string | undefined {
   const remoteUrl = useProjectRemoteUrl(projectId);
+  return gitHubRepoUrl(remoteUrl);
+}
+
+function gitHubRepoUrl(remoteUrl: string | null | undefined): string | undefined {
   const browseUrl = remoteUrl ? remoteUrlToBrowseUrl(remoteUrl) : null;
   return browseUrl && /^https:\/\/(www\.)?github\.com\//i.test(browseUrl) ? browseUrl : undefined;
+}
+
+/**
+ * One project per GitHub repository among `projectIds` (the first that has it),
+ * so a figure of the repository is asked for and counted once. Projects
+ * without a GitHub remote, or whose remote still loads, are left out.
+ */
+export function useGitHubRepoProjectIds(projectIds: readonly string[]): string[] {
+  const remotes = useDataQueries(projectIds.map(projectRemoteUrlQuery));
+  const byRepo = new Map<string, string>();
+  projectIds.forEach((projectId, i) => {
+    const repo = gitHubRepoUrl(remotes[i]?.data)?.toLowerCase();
+    if (repo && !byRepo.has(repo)) byRepo.set(repo, projectId);
+  });
+  return [...byRepo.values()];
 }
 
 /**

@@ -220,6 +220,9 @@ nodes:
           command: 'bun test {{files}}'
       require_test: always
       exempt_labels: [docs, chore]
+      # A fix of tests alone, or the removal of unused code, is proved in its own
+      # way when the files agree (docs/guides/factory-regression-proof.md).
+      change_kinds: [tests, cleanup]
       timeout_ms: 600000
     retry:
       max_attempts: 3

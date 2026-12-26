@@ -1,5 +1,5 @@
 /**
- * The lane's action buttons shared by the lanes dock and the board's Delivery
+ * The lane's action buttons shared by the lanes list and the board's Delivery
  * card: an icon-only action, and the links to the threads of the agents
  * syncing the lane and building its final pull request.
  */
@@ -14,6 +14,7 @@ import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
+import { useFactoryViewStore } from '@/stores/factory-view-store';
 
 export const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
 
@@ -82,15 +83,17 @@ function LaneThreadButton({
       detail={attempt}
       icon={<MessageSquare className="icon-xs" />}
       busy={false}
-      onClick={() =>
+      onClick={() => {
+        // The thread opens over the board, where the lanes' popup would cover it.
+        useFactoryViewStore.getState().setLanesOpen(false);
         navigate(
           besideQueue(
             buildPath(
               getThreadRoute({ id: threadId, projectId: lane.projectId, isScratch: false }),
             ),
           ),
-        )
-      }
+        );
+      }}
       testId={testId}
     />
   );

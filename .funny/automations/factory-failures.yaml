@@ -1,0 +1,34 @@
+# Causes that stopped several runs of the issue factory.
+# It reads, and only reads, the database of the funny on the machine of the member who has it on.
+# How these files work: docs/guides/repo-automations.md
+id: factory-failures
+name: Factory runs that fail for one cause
+schedule: '30 5 * * 0' # Sundays at 05:30
+model: opus-5.6
+prompt: |
+  The findings come from the runs of one member's issue factory in the last 30 days. There are two kinds:
+  - `failed-runs:<step>: <cause>`: `runs` that ended failed, or that wait for a person because that step failed. `run` in
+    place of a step means that the run itself gave the reason;
+  - `stuck-gate:<gate>:<reason>`: a gate that failed `runs` runs, `failures` times, and that the agent did not get past.
+  `projects` is in how many projects. They may not be public, so the finding does not name them: neither can you.
+  "another cause" is an error that the check does not know: say which text of the code it may come from.
+  A run that was retried forgets its failure, so the figures are a minimum.
+
+  Find in `packages/server/src/services/factory/` where the cause is written and what leads to it, and read
+  openwiki/architecture/issue-factory.md. Say whether the factory could wait, try again or refuse earlier, or whether
+  the member has to change something, and whether the message says what. A failure of a project's own settings, such as a
+  permission that is missing on GitHub, is a finding when the factory could have said it before it started the work.
+  Dismiss one only when you can name the commit of this branch that fixed it, and the last run is before that commit.
+  When you are in doubt, propose it.
+
+  Propose one issue per cause. Write facts first: the figures as given, the file and line that write the reason, what the
+  run had already spent when it stopped, and what the member sees on the board.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+check:
+  command: bun scripts/factory-failures.ts
+  timeout_minutes: 2
+issues:
+  mode: grouped
+  label: bug
+  max_open: 3

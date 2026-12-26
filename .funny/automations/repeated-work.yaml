@@ -1,0 +1,36 @@
+# Work done many times where once might do: queries in a loop, and screens or processes that ask all the time.
+# It reads Abbacchio on the machine of the member who has it on, so only their own use is seen.
+# How these files work: docs/guides/repo-automations.md
+id: repeated-work
+name: Repeated queries and polling
+schedule: '30 5 * * 2' # Tuesdays at 05:30
+model: opus-5.6
+prompt: |
+  The findings come from one member's own funny in the last week. There are three kinds:
+  - `repeated-child:<process>:<parent> > <child>`: one operation started another one 10 times or more. `parents` is in
+    how many of them, `meanUnderOne` and `mostUnderOne` how many times, and `meanChildMs` how long each one took;
+  - `busy-request:<method> <route>`: the client made it 240 times or more in an hour, in several hours. `busyHours` is in how
+    many, of the `activeHours` in which it was made at all;
+  - `github-polling:<process>:<route>`: requests to GitHub where nearly every answer was "nothing changed"
+    (`unchangedPercent`). Such an answer costs no rate limit, but it is a request and a wait.
+
+  Find in the code who starts them: the loop, or the timer, the subscription or the hook, with its interval.
+  For a loop, say whether the calls could be one, whether they run one after another, and what their number grows with.
+  For polling, say whether an event of the server already tells the same, whether it goes on in a hidden tab or with the
+  panel closed, and whether several components ask at the same time.
+  Dismiss one only when you can show that each call is needed, with the lines that say so, or when you can name the
+  commit of this branch that fixed it, and `last`, if given, is before it. When you are in doubt, propose it.
+
+  Propose one issue per cause: two findings of one loop or one timer are one issue.
+  Write facts first: the figures as given, the files and lines that make the calls, and the interval or the loop.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+  A longer cache that shows old data is not a fix unless you say what the user would see late.
+  Issues of this repository are public: add no name, path, address or project that is not in the repository.
+check:
+  command: bun scripts/repeated-work.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

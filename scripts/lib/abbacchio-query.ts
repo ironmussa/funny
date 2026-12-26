@@ -19,6 +19,16 @@ export const daysAgo = (days: number, now = Date.now()) => now - days * DAY_MS;
 /** The UTC day of a moment in epoch milliseconds, as `2026-12-25`. */
 export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/**
+ * What a JSON column holds under `key`, as SQL. DuckDB, one of Abbacchio's two
+ * storages, answers a text with its quotes and SQLite without: read it with `jsonText`.
+ */
+export const jsonField = (column: string, key: string) => `json_extract(${column}, '$."${key}"')`;
+
+/** The text of a value read with `jsonField`; empty when there was none. */
+export const jsonText = (value: string | number | null | undefined) =>
+  String(value ?? '').replace(/^"(.*)"$/s, '$1');
+
 /** Every row of one `SELECT` without a `LIMIT`; `Row` is what its columns are. */
 export async function queryAbbacchio<Row>(sql: string): Promise<Row[]> {
   const endpoint = telemetryEndpoint(process.env) ?? DEFAULT_ENDPOINT;

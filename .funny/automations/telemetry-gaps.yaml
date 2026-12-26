@@ -1,0 +1,33 @@
+# Log lines that bury the rest, and what funny does not record about itself.
+# It reads Abbacchio on the machine of the member who has it on, so only the parts they use are seen.
+# How these files work: docs/guides/repo-automations.md
+id: telemetry-gaps
+name: Noisy logs and missing telemetry
+schedule: '30 5 * * 4' # Thursdays at 05:30
+model: opus-5.6
+prompt: |
+  The findings come from one member's own funny in the last week. There are five kinds:
+  - `noisy-log:<process>:<message>`: `times` lines whose message starts like this, `percent` of all that the process logged;
+  - `no-memory-metric:<process>`: it records no memory, so nobody would see a leak;
+  - `errors-without-trace:<process>`: `errors` logged, and how many of them name their trace (`withTrace`);
+  - `metrics-without-unit:<process>`: metrics that do not say what they count;
+  - `wrong-unit:<process>`: metrics recorded in bytes whose names say that they count something else.
+
+  Find in the code where each one is logged or recorded.
+  For a noisy line, say who reads it and what is lost without it. Then propose one of: a lower level, one line for many, a
+  metric in its place, or removing it. A line that repeats a failure may be a bug: say what repeats it.
+  For what is missing, name the module that already does it in another process, if there is one, and what to add.
+  Dismiss one only when you can show that it is right as it is, with the lines that say so, or when you can name the commit
+  of this branch that changed it. When you are in doubt, propose it.
+
+  Propose one issue for the noisy lines of each process, and one for each other kind.
+  Write facts first: the figures as given, and the file and line of each one.
+  Put the change under "Hypothesis, not confirmed", with what you did not check. Whoever takes the issue decides it.
+  Issues of this repository are public: add no name, path, address or project that is not in the repository.
+check:
+  command: bun scripts/telemetry-gaps.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

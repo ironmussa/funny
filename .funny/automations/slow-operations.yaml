@@ -1,0 +1,35 @@
+# What made the member who has it on wait: slow operations, and a server, a runner or an interface that froze.
+# It reads Abbacchio on that member's machine, so only their own use is seen.
+# How these files work: docs/guides/repo-automations.md
+id: slow-operations
+name: Slow operations and frozen screens
+schedule: '30 5 * * 1' # Mondays at 05:30
+model: opus-5.6
+prompt: |
+  The findings come from one member's own funny in the last week. The moments when tests, type checks or builds ran
+  on that machine, and when it was suspended, are already left out. There are three kinds:
+  - `slow-operation:<process>:<span>`: a span that took a second or more, many times and on several days. `runs` is how
+    many times it ran, `overOneSecond` how many were slow, and `makesWait` the requests that contain it;
+  - `frozen-process:<process>`: its event loop was blocked for half a second or more, so it answered nobody. `during` names
+    the operations that ran at that moment, with how many times. Being there does not make one the cause;
+  - `frozen-screen:<view>:<handler>`: the interface did not answer. `inCompiledClient` is how many of them happened in the
+    compiled client. The others were in Vite's client, several times slower: say so in the issue.
+
+  Find the code of each one: where the span opens and what runs inside it, or what the handler makes render.
+  Say what grows with the use: files, threads, projects, calls to git or to GitHub, one after another.
+  Dismiss one only when you can show that it is slow by nature and nobody waits for it, or when you can name the commit
+  of this branch that fixed it and `last` is before that commit. When you are in doubt, propose it.
+
+  Propose one issue per cause: a process that froze and the operation that froze it are one issue.
+  Write facts first: the figures as given, the files and lines, and what the user waits for.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+  Under the same heading, say which measure would show that the fix worked.
+  Issues of this repository are public: add no name, path, address or project that is not in the repository.
+check:
+  command: bun scripts/slow-operations.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

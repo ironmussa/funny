@@ -221,14 +221,6 @@ describe('AppToolbar', () => {
     act(() => useUIStore.setState({ commandPaletteOpen: false }));
   });
 
-  test('the search button opens the thread search popup, like Ctrl+Shift+L', () => {
-    useUIStore.setState({ threadSearchOpen: false, commandPaletteOpen: true });
-    renderToolbar('/');
-    fireEvent.click(screen.getByTestId('sidebar-search'));
-    expect(useUIStore.getState().threadSearchOpen).toBe(true);
-    expect(useUIStore.getState().commandPaletteOpen).toBe(false);
-  });
-
   for (const route of ['/threads', '/kanban', '/factory', '/analytics']) {
     test(`${route} has add project and new thread`, () => {
       renderToolbar(route);

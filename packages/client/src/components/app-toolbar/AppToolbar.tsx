@@ -38,7 +38,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
-import { ThreadSearchButton } from '@/components/view-header/ViewToolbars';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
@@ -263,8 +262,8 @@ function UserMenu() {
 /**
  * The app toolbar (openspec `composed-views`): one row across the top of the
  * window in every view. Every tool is on the left: the organization, new thread
- * and add project, the views, then the project filter (also Ctrl+K), the thread
- * search, the activity panel and the less used views in a "More" menu. Only the user is at the right end, whose menu
+ * and add project, the views, then the project filter (also Ctrl+K), the
+ * activity panel and the less used views in a "More" menu. Only the user is at the right end, whose menu
  * opens the preferences and a project's settings. It is the same in every view,
  * and nothing hides it. Its test ids keep the `app-sidebar-` prefix of the
  * column of icons it replaced.
@@ -295,7 +294,6 @@ export function AppToolbar() {
       <Separator orientation="vertical" className="h-4" />
       <div className="flex items-center gap-0.5" data-testid="app-sidebar-secondary-group">
         <ProjectScopeButton testId="sidebar-project-filter" />
-        <ThreadSearchButton testId="sidebar-search" />
         <ActivityPanelButton />
         <MoreViewsMenu />
       </div>

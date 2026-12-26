@@ -70,7 +70,7 @@ export function BashCard({
         onClick={() => setExpanded(!expanded)}
         className={cn(
           TOOL_CARD_HEADER,
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm',
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}

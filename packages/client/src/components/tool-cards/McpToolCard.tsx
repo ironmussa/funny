@@ -287,7 +287,7 @@ function McpToolCardHeader({
         onClick={onToggle}
         data-testid="mcp-tool-card-toggle"
       />
-      <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
+      <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
         {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
         {summaryText && (

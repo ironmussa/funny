@@ -213,7 +213,7 @@ export function ReadFileCard({
           onClick={toggle}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md disabled:cursor-default"
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {!hideLabel && <ToolCardTitle>{t('tools.readFile')}</ToolCardTitle>}
           {hasOutput && <ToolCardChevron expanded={expanded} />}
           {!filePath && showPath && (

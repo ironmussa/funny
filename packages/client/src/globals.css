@@ -1712,8 +1712,8 @@ mark.md-search-match[data-active='true'] {
   .prose h3,
   .prose h4 {
     font-weight: 600;
-    margin-top: 1em;
-    margin-bottom: 0.4em;
+    margin-top: 0.9em;
+    margin-bottom: 0.35em;
     color: hsl(var(--foreground));
   }
 
@@ -1730,13 +1730,13 @@ mark.md-search-match[data-active='true'] {
   }
 
   .prose p {
-    margin: 0.6em 0;
+    margin: 0.5em 0;
   }
 
   .prose ul,
   .prose ol {
     padding-left: 1.25em;
-    margin: 0.6em 0;
+    margin: 0.5em 0;
   }
 
   .prose ul {
@@ -1747,8 +1747,16 @@ mark.md-search-match[data-active='true'] {
     list-style-type: decimal;
   }
 
+  /* The line height alone separates the items of a list. */
   .prose li {
-    margin: 0.3em 0;
+    margin: 0.1em 0;
+  }
+
+  /* Paragraphs and lists inside an item stay closer than the blocks around the list. */
+  .prose li > p,
+  .prose li > ul,
+  .prose li > ol {
+    margin: 0.25em 0;
   }
 
   .prose strong {

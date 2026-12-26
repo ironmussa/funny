@@ -187,7 +187,7 @@ export function ToolGroupFrame({
         data-testid={testId ? `${testId}-toggle` : undefined}
         className={cn(
           TOOL_CARD_HEADER,
-          'w-full overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+          'w-full overflow-hidden rounded-md px-3 py-1 text-left text-sm',
         )}
       >
         <div className="flex items-center gap-2">
@@ -224,7 +224,7 @@ export function ToolGroupFrame({
         </div>
       </button>
       {expanded && children != null && (
-        <div className="border-border/40 space-y-1.5 border-t px-2 pt-1 pb-2">{children}</div>
+        <div className="border-border/40 space-y-0.5 border-t px-2 pt-1 pb-1">{children}</div>
       )}
     </div>
   );

@@ -342,7 +342,7 @@ export function EditFileCard({
             onClick={() => setExpanded(!expanded)}
             className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           />
-          <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
+          <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
             {!hideLabel && <ToolCardTitle>{t('tools.editFile')}</ToolCardTitle>}
             <ToolCardChevron expanded={expanded} />
             {!showSummary ? null : filePath ? (

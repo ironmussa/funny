@@ -30,7 +30,7 @@ export function CopyButton({ content }: { content: string }) {
     <button
       type="button"
       onClick={() => copy(content)}
-      className="msg-copy-btn bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1.5 right-3 rounded p-1 opacity-0 transition-opacity group-hover/msg:opacity-100"
+      className="msg-copy-btn bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground absolute top-0.5 right-3 rounded p-1 opacity-0 transition-opacity group-hover/msg:opacity-100"
       aria-label="Copy message"
       data-testid="message-copy"
     >

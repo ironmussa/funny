@@ -189,7 +189,7 @@ function NonUserItemRenderer({
   if (item.type === 'toolcall-run') {
     return (
       <div data-item-key={key}>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {item.items.map((toolItem) => (
             <ToolItemRenderer
               key={getItemKey(toolItem)}
@@ -505,7 +505,7 @@ function AssistantMessageItem({ item }: { item: MessageItem }) {
     <div data-item-key={getItemKey(item)} className="group/msg relative w-full text-sm">
       <div
         data-testid={`assistant-message-${msg.id}`}
-        className="px-3 py-1.5 text-sm leading-relaxed wrap-break-word"
+        className="px-3 py-0.5 text-sm leading-relaxed wrap-break-word"
       >
         <div className="flex items-start gap-2">
           {/* Imported Claude Code transcripts once tagged replies with a synthetic author. */}

@@ -179,7 +179,7 @@ function CommandCardHeader({
       data-testid="command-card-toggle"
       className={cn(
         TOOL_CARD_HEADER,
-        'flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-sm',
+        'flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm',
       )}
     >
       {!hideLabel && <ToolCardTitle>{t('tools.command')}</ToolCardTitle>}

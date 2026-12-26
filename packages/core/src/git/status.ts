@@ -392,6 +392,58 @@ export function getStatusSummary(
   );
 }
 
+export interface CommittedSummaryOptions {
+  /**
+   * Called when a git command failed and its part of the summary is a zero
+   * nobody counted (a deleted branch, unrelated histories, a killed process).
+   */
+  onPartial?: () => void;
+}
+
+/** What `rev-parse` exits with when the branch has no upstream: an answer, not a failure. */
+const NO_UPSTREAM_EXIT_CODE = 128;
+
+/** CLI fallback for `getCommittedBranchSummary`. */
+async function cliCommittedSummary(
+  cwd: string,
+  baseBranch: string,
+  branch: string,
+  options?: CommittedSummaryOptions,
+): Promise<GitStatusSummary> {
+  const read = (...args: string[]) => gitRead(args, { cwd, reject: false });
+  const [diff, upstream, aheadOfBase, merged] = await Promise.all([
+    read('diff', `${baseBranch}...${branch}`, '--numstat'),
+    read('rev-parse', '--abbrev-ref', `${branch}@{upstream}`),
+    read('rev-list', '--count', `${baseBranch}..${branch}`),
+    read('branch', '--merged', baseBranch, '--format=%(refname:short)'),
+  ]);
+
+  const remoteBranch = okStdout(upstream);
+  const [unpushed, unpulled] = remoteBranch
+    ? await Promise.all([
+        // Match the History tab: commits on this branch not on any remote ref.
+        read('rev-list', '--count', branch, '--not', '--remotes'),
+        read('rev-list', '--count', `${branch}..${remoteBranch}`),
+      ])
+    : [aheadOfBase, null];
+
+  const failed = [diff, aheadOfBase, merged, unpushed, unpulled].some((r) => r && r.exitCode !== 0);
+  if (failed || ![0, NO_UPSTREAM_EXIT_CODE].includes(upstream.exitCode)) options?.onPartial?.();
+
+  const lines = sumNumstat(okStdout(diff));
+  return {
+    dirtyFileCount: 0,
+    unpushedCommitCount: parseCount(unpushed),
+    unpulledCommitCount: parseCount(unpulled),
+    hasRemoteBranch: remoteBranch !== '',
+    isMergedIntoBase: okStdout(merged)
+      .split('\n')
+      .some((name) => name.trim() === branch),
+    linesAdded: lines.added,
+    linesDeleted: lines.deleted,
+  };
+}
+
 /**
  * Summary of committed-only changes between baseBranch and branch, computed
  * without touching the working tree. Used for local-mode threads whose branch
@@ -403,6 +455,7 @@ export function getCommittedBranchSummary(
   repoCwd: string,
   baseBranch: string,
   branch: string,
+  options?: CommittedSummaryOptions,
 ): ResultAsync<GitStatusSummary, DomainError> {
   if (!isSafeGitRefArg(baseBranch) || !isSafeGitRefArg(branch)) {
     return errAsync(badRequest(`Invalid git branch: ${baseBranch}...${branch}`));
@@ -432,80 +485,7 @@ export function getCommittedBranchSummary(
         }
       }
 
-      const [diffResult, remoteResult, baseCountResult, mergedResult] = await Promise.all([
-        gitRead(['diff', `${baseBranch}...${branch}`, '--numstat'], {
-          cwd: repoCwd,
-          reject: false,
-        }),
-        gitRead(['rev-parse', '--abbrev-ref', `${branch}@{upstream}`], {
-          cwd: repoCwd,
-          reject: false,
-        }),
-        gitRead(['rev-list', '--count', `${baseBranch}..${branch}`], {
-          cwd: repoCwd,
-          reject: false,
-        }),
-        gitRead(['branch', '--merged', baseBranch, '--format=%(refname:short)'], {
-          cwd: repoCwd,
-          reject: false,
-        }),
-      ]);
-
-      let linesAdded = 0;
-      let linesDeleted = 0;
-      if (diffResult.exitCode === 0 && diffResult.stdout.trim()) {
-        for (const line of diffResult.stdout.trim().split('\n')) {
-          const parts = line.split('\t');
-          if (parts.length >= 2) {
-            const a = parseInt(parts[0], 10);
-            const d = parseInt(parts[1], 10);
-            if (!isNaN(a)) linesAdded += a;
-            if (!isNaN(d)) linesDeleted += d;
-          }
-        }
-      }
-
-      const remoteBranch = remoteResult.exitCode === 0 ? remoteResult.stdout.trim() : null;
-      const hasRemoteBranch = !!remoteBranch;
-      let unpushedCommitCount = 0;
-      let unpulledCommitCount = 0;
-      if (hasRemoteBranch && remoteBranch) {
-        const [aheadResult, behindResult] = await Promise.all([
-          // Match the History tab: commits on this branch not on any remote ref.
-          gitRead(['rev-list', '--count', branch, '--not', '--remotes'], {
-            cwd: repoCwd,
-            reject: false,
-          }),
-          gitRead(['rev-list', '--count', `${branch}..${remoteBranch}`], {
-            cwd: repoCwd,
-            reject: false,
-          }),
-        ]);
-        unpushedCommitCount =
-          aheadResult.exitCode === 0 ? parseInt(aheadResult.stdout.trim(), 10) || 0 : 0;
-        unpulledCommitCount =
-          behindResult.exitCode === 0 ? parseInt(behindResult.stdout.trim(), 10) || 0 : 0;
-      } else if (baseCountResult.exitCode === 0) {
-        unpushedCommitCount = parseInt(baseCountResult.stdout.trim(), 10) || 0;
-      }
-
-      let isMergedIntoBase = false;
-      if (mergedResult.exitCode === 0 && mergedResult.stdout) {
-        isMergedIntoBase = mergedResult.stdout
-          .split('\n')
-          .map((b) => b.trim())
-          .includes(branch);
-      }
-
-      return {
-        dirtyFileCount: 0,
-        unpushedCommitCount,
-        unpulledCommitCount,
-        hasRemoteBranch,
-        isMergedIntoBase,
-        linesAdded,
-        linesDeleted,
-      };
+      return cliCommittedSummary(repoCwd, baseBranch, branch, options);
     })(),
     (error) => processError(String(error), 1, ''),
   );

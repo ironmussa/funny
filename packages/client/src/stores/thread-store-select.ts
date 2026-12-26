@@ -109,7 +109,7 @@ function swapSelection(get: Get, set: Set, threadId: string | null): SelectionSw
   if (threadId) markMemoryPhase('thread-open');
 
   // `activeThread` mounts the heavy ThreadChatView → MessageStream →
-  // MemoizedMessageList subtree. On a cache hit (instant swap) this is
+  // FrozenMessageList subtree. On a cache hit (instant swap) this is
   // the dominant INP cost on a thread switch — rendering it synchronously
   // inside the click blocks the next paint for hundreds of ms. Defer it
   // to a transition so the urgent highlight paints first and React can

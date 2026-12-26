@@ -7,7 +7,7 @@ import { createBrowserBenchmarkAdapter } from '@/benchmarks/browser-benchmark-ad
 function adapter(runWorkload?: (name: BenchmarkWorkloadName) => Promise<never>) {
   return createBrowserBenchmarkAdapter({
     fixtureVersion: 'long-thread-v2',
-    renderer: 'react-dom-chromium/virtual',
+    renderer: 'react-dom-chromium/frozen',
     featureInventory: { markdown: 250, code: 1, table: 1, toolCall: 1, diff: 1 },
     now: () => 10,
     runWorkload:

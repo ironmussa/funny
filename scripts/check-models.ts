@@ -124,14 +124,18 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/runners/scope-cache-bump.tla.ts',
-    expect: 'fail',
+    expect: 'pass',
     invariant: 'noStaleAllowServed',
-    status: 'open-issue',
-    issue: 679,
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/runner-scope.ts',
-        symbols: ['invalidateRunnerScope', 'currentRunnerPolicyVersion'],
+        symbols: [
+          'invalidateRunnerScope',
+          'syncRunnerPolicyVersion',
+          'currentRunnerPolicyVersion',
+          'localEpoch',
+        ],
       },
     ],
   },
@@ -149,14 +153,17 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/runners/thread-route-tag.tla.ts',
-    expect: 'fail',
+    expect: 'pass',
     invariant: 'cachedRouteIsCurrentPolicy',
-    status: 'open-issue',
-    issue: 678,
+    status: 'verified',
     codeRefs: [
       {
+        file: 'packages/server/src/modules/threads/infrastructure/runner-adapters.ts',
+        symbols: ['resolveWith', 'syncRunnerPolicyVersion'],
+      },
+      {
         file: 'packages/server/src/services/runner-resolver.ts',
-        symbols: ['cacheThreadRunner', 'currentRunnerPolicyVersion'],
+        symbols: ['cacheThreadRunner', 'cachedThreadRunner', 'currentRunnerPolicyVersion'],
       },
     ],
   },

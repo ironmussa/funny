@@ -25,6 +25,7 @@
  */
 
 import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-definition';
+import { SANDBOX_AGENT_PROVIDERS } from '@funny/shared/models';
 import { sandboxVariantOf, type SandboxVariant } from '@funny/shared/sandbox-variant';
 import { isThreadId } from '@funny/shared/thread-id';
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
@@ -45,9 +46,6 @@ import type {
 import type { SandboxQueueEntry, SandboxQueuePayload } from './sandbox-queue.js';
 import type { ProvisionError } from './thread-sandbox-service.js';
 
-/** Agent providers a sandbox can run (the LLM proxy's adapters). */
-const SANDBOX_AGENT_PROVIDERS = new Set(['claude']);
-
 const createSandboxThreadSchema = z
   .object({
     projectId: z.string().min(1),
@@ -56,7 +54,7 @@ const createSandboxThreadSchema = z
     // Only providers the LLM proxy holds a credential for can run in a sandbox.
     provider: z
       .string()
-      .refine((p) => SANDBOX_AGENT_PROVIDERS.has(p), {
+      .refine((p) => SANDBOX_AGENT_PROVIDERS.includes(p), {
         message: 'This provider is not available in sandboxes yet; use Claude.',
       })
       .optional(),
@@ -67,8 +65,10 @@ const createSandboxThreadSchema = z
     baseBranch: z.string().trim().min(1).max(255).optional(),
     // Without a connection, the caller's project sandbox is used (project-sandboxes).
     sandbox: sandboxMachineRequestSchema.partial({ connectionId: true }).optional(),
-    // Who started it: the web composer, or the issue factory (services/factory).
-    source: z.enum(['web', 'factory']).optional(),
+    // Who started it: the web composer, the issue factory or an automation's run.
+    source: z.enum(['web', 'factory', 'automation']).optional(),
+    // Prepare the sandbox and start no agent: it starts with the thread's first message.
+    holdAgent: z.boolean().optional(),
     // The agent may only read, at every start (`threads.read_only`).
     readOnly: z.boolean().optional(),
     // What the factory stage it works for allows it (the browser route refuses the field).
@@ -145,7 +145,7 @@ export interface NewSandboxThreadRow {
   permissionMode?: string;
   baseBranch?: string;
   initialPrompt: string;
-  source: 'web' | 'factory' | 'agent-spawn';
+  source: 'web' | 'factory' | 'automation' | 'agent-spawn';
   /** The thread whose agent started this one (`source: 'agent-spawn'`). */
   parentThreadId?: string;
   /** `threads.read_only`: 1 when the agent may only read. */
@@ -214,6 +214,8 @@ export interface SandboxThreadDeps {
    * `newSession`: it cannot resume its session, which was on the lost machine.
    */
   markReady(threadId: string, options: { newSession: boolean }): Promise<void>;
+  /** The sandbox of a held thread is ready: `setting_up` → `idle`, until its first message. */
+  markHeld(threadId: string): Promise<void>;
   /** Mark the thread failed and post the failure as a card in it. */
   markFailed(threadId: string, failure: SandboxErrorEventData): Promise<void>;
   sendMessage(input: {
@@ -509,7 +511,10 @@ function createSandboxStarter(deps: SandboxThreadDeps): SandboxStarter {
     async deliver(entry) {
       const { threadId, userId } = entry;
       const bodies = messagesOf(entry);
-      if (bodies.length === 0) return;
+      if (bodies.length === 0) {
+        if (entry.payload.held) await deps.markHeld(threadId);
+        return;
+      }
       // Like a ready worktree: the agent may only start from `pending`, so the
       // thread leaves `setting_up` before its first message is sent.
       await deps.markReady(threadId, { newSession: entry.payload.newSession ?? false });
@@ -820,6 +825,11 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
 
       const createdAt = now();
       await deps.insertThread(newSandboxThreadRow(threadId, userId, input, createdAt, parent));
+      if (input.holdAgent) {
+        const held = joinLine(threadId, launch.value, { held: true });
+        await held;
+        return ok({ thread: await deps.loadThread(threadId), started: held });
+      }
       const body = firstMessageBody(input);
       const savedMessageId = await deps.saveFirstMessage({
         userId,

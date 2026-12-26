@@ -1,4 +1,8 @@
-import type { AutomationCheck, RepoAutomation } from '@funny/shared/contracts/automations';
+import {
+  type AutomationCheck,
+  DEFAULT_AUTOMATION_PLACE,
+  type RepoAutomation,
+} from '@funny/shared/contracts/automations';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -92,6 +96,26 @@ function CheckReview({ automation }: { automation: RepoAutomation }) {
   );
 }
 
+/** Where it will run, beside the place approved before when that changed. */
+function PlaceReview({ automation }: { automation: RepoAutomation }) {
+  const { t } = useTranslation();
+  const place = automation.definition?.runs_in ?? DEFAULT_AUTOMATION_PLACE;
+  const before = automation.approvedPlace;
+  return (
+    <Field label={t('automationPlace.title')}>
+      <p className="text-sm" data-testid="repo-automation-place">
+        {before !== undefined && before !== place
+          ? t('repoAutomations.dialog.placeChanged', {
+              before: t(`automationPlace.${before}`),
+              now: t(`automationPlace.${place}`),
+            })
+          : t(`automationPlace.${place}`)}
+      </p>
+      <p className="text-muted-foreground text-xs">{t(`automationPlace.${place}Hint`)}</p>
+    </Field>
+  );
+}
+
 interface RepoAutomationDialogProps {
   automation: RepoAutomation;
   onClose: () => void;
@@ -129,6 +153,7 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
         </DialogHeader>
         <div className="space-y-3">
           <CheckReview automation={automation} />
+          <PlaceReview automation={automation} />
           <Field label={t('repoAutomations.dialog.schedule')}>
             <p className="text-sm">{getScheduleLabel(definition.schedule)}</p>
           </Field>

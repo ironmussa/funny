@@ -168,6 +168,7 @@ function freeingControl(inner: ThreadSandboxControl, gate: () => SandboxGate | n
     stop: freeing(inner.stop),
     destroy: freeing(inner.destroy),
     release: freeing(inner.release),
+    retire: freeing(inner.retire),
     recover: freeing(inner.recover),
     abandon: freeing(inner.abandon),
   } satisfies ThreadSandboxControl;
@@ -201,6 +202,28 @@ export async function destroyThreadSandbox(threadId: string): Promise<void> {
       error: result.error.message,
     });
   }
+}
+
+/**
+ * Destroy the machine of an automation's ended run and keep its thread: a later
+ * message of its owner opens a new one. Whether nothing is left to destroy.
+ */
+export async function retireThreadSandbox(threadId: string): Promise<boolean> {
+  if (!control) return false;
+  const result = await recordingSandboxControl(control, {
+    destroyReason: 'automation-ended',
+    origin: 'implicit',
+    store: sqlThreadSandboxStore,
+  }).retire(threadId);
+  if (result.isErr()) {
+    log.warn("The sandbox of an automation's run could not be destroyed", {
+      namespace: 'thread-sandboxes',
+      threadId,
+      kind: result.error.kind,
+      error: result.error.message,
+    });
+  }
+  return result.isOk();
 }
 
 /**

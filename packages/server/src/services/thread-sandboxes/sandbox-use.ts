@@ -5,6 +5,10 @@
  * on the row, so no server takes the machine for idle.
  */
 
+import type { Result } from 'neverthrow';
+
+import { requestRunner, RUNNER_UNAVAILABLE_PREFIX, type RunnerReply } from '../runner-request.js';
+import type { RunnerPorts } from '../runner-thread-launcher.js';
 import { sandboxGate } from './sandbox-gate-instance.js';
 import { WAKE_TIMEOUT_MS } from './sandbox-gate.js';
 import { sandboxInLine, sandboxQueueStore } from './sandbox-queue.js';
@@ -81,4 +85,26 @@ export async function wakeSandboxForWork(
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
   return false;
+}
+
+const SANDBOX_ASLEEP = `${RUNNER_UNAVAILABLE_PREFIX}thread-sandbox-unavailable`;
+
+/**
+ * `requestRunner` for work on a thread's machine: a sandbox that sleeps is woken first
+ * (waiting for a free machine if it must), and one that works counts as used.
+ */
+export async function requestThreadRunner<Body>(
+  ports: RunnerPorts,
+  { userId, threadId }: { userId: string; threadId: string },
+  method: 'GET' | 'POST',
+  path: string,
+  body: Body | null,
+): Promise<Result<RunnerReply, string>> {
+  await noteSandboxUse(threadId);
+  const sent = await requestRunner(ports, userId, method, path, body);
+  const asleep = sent.isErr() && sent.error === SANDBOX_ASLEEP;
+  if (method !== 'POST' || !asleep) return sent;
+  return (await wakeSandboxForWork(threadId, userId))
+    ? requestRunner(ports, userId, method, path, body)
+    : sent;
 }

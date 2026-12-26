@@ -171,7 +171,14 @@ export const ACTIVITY_KINDS = {
     destructive: true,
     record: 'always',
     input: z.object({
-      reason: z.enum(['idle', 'thread-deleted', 'reconciled', 'released', 'requested']),
+      reason: z.enum([
+        'idle',
+        'thread-deleted',
+        'automation-ended',
+        'reconciled',
+        'released',
+        'requested',
+      ]),
       /** `owner/name` on GitHub, where the copy of the thread's work is. */
       repo: z.string().optional(),
     }),

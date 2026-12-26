@@ -20,7 +20,12 @@ import { githubRepoOf } from '../github-app/repo-url.js';
 import type { ThreadSandboxControl } from './thread-sandbox-control.js';
 import type { ThreadSandboxStore } from './thread-sandbox-store.js';
 
-export type SandboxDestroyReason = 'idle' | 'thread-deleted' | 'reconciled' | 'released';
+export type SandboxDestroyReason =
+  | 'automation-ended'
+  | 'idle'
+  | 'thread-deleted'
+  | 'reconciled'
+  | 'released';
 
 export interface SandboxActivityContext {
   /** Why this caller destroys a machine. */
@@ -38,7 +43,7 @@ interface SandboxOwner {
 
 type Control = Pick<
   ThreadSandboxControl,
-  'stop' | 'resume' | 'destroy' | 'release' | 'recover' | 'abandon'
+  'stop' | 'resume' | 'destroy' | 'release' | 'retire' | 'recover' | 'abandon'
 >;
 
 export function recordingSandboxControl<C extends Partial<Control>>(
@@ -180,6 +185,22 @@ export function recordingSandboxControl<C extends Partial<Control>>(
             owner,
             outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
             'released',
+          );
+        },
+      );
+  }
+  if (control.retire) {
+    const retire = control.retire;
+    decorated.retire = (threadId) =>
+      recorded(
+        threadId,
+        () => retire(threadId),
+        async (owner, outcome) => {
+          if (outcome.ok && !outcome.value) return;
+          await destroyed(
+            threadId,
+            owner,
+            outcome.ok ? { ok: true } : { ok: false, error: outcome.error.message },
           );
         },
       );

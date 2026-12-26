@@ -1,5 +1,14 @@
 import type { AgentProvider, AutomationSchedule, PermissionMode } from '@funny/shared';
-import { AUTOMATION_PROVIDERS, DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
+import {
+  type AutomationPlace,
+  DEFAULT_AUTOMATION_PLACE,
+} from '@funny/shared/contracts/automations';
+import {
+  AUTOMATION_PROVIDERS,
+  DEFAULT_PROVIDER,
+  getDefaultModel,
+  SANDBOX_AGENT_PROVIDERS,
+} from '@funny/shared/models';
 
 import { PROVIDERS } from '@/lib/providers';
 
@@ -35,6 +44,10 @@ export function automationProviderOptions(
   ).map(({ value, label }) => ({ value, label }));
 }
 
+/** A sandbox runs only some providers; the server refuses the rest. */
+export const canRunIn = (place: AutomationPlace, provider: string): boolean =>
+  place !== 'sandbox' || SANDBOX_AGENT_PROVIDERS.includes(provider);
+
 export interface FormState {
   name: string;
   prompt: string;
@@ -48,6 +61,8 @@ export interface FormState {
   check: CheckForm | null;
   /** null: the findings open no issue. Only sent with a check. */
   issues: IssuesForm | null;
+  /** Where its runs work. */
+  runsIn: AutomationPlace;
 }
 
 export const defaultForm: FormState = {
@@ -60,4 +75,5 @@ export const defaultForm: FormState = {
   permissionMode: 'autoEdit',
   check: null,
   issues: null,
+  runsIn: DEFAULT_AUTOMATION_PLACE,
 };

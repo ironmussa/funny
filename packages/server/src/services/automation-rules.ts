@@ -7,8 +7,11 @@
  * @domain layer: domain
  */
 
-import type { AutomationPlace } from '@funny/shared/contracts/automations';
-import { AUTOMATION_PROVIDERS, READ_ONLY_PROVIDERS } from '@funny/shared/models';
+import {
+  AUTOMATION_PROVIDERS,
+  READ_ONLY_PROVIDERS,
+  SANDBOX_AGENT_PROVIDERS,
+} from '@funny/shared/models';
 
 import { scheduleProblem } from './schedules.js';
 
@@ -41,9 +44,11 @@ export function providerRefusal(provider: string, givenFiles: boolean): string |
   );
 }
 
-/** A place whose runs could not start is refused on save. */
-export function placeRefusal(runsIn: AutomationPlace | undefined): string | null {
-  return runsIn === 'sandbox'
-    ? 'Automations cannot run in a sandbox yet: use a worktree, or leave runs_in out.'
-    : null;
+/** A provider that cannot run in the place is refused: a run never moves to another one. */
+export function placeRefusal(runsIn: string | undefined, provider: string): string | null {
+  if (runsIn !== 'sandbox' || SANDBOX_AGENT_PROVIDERS.includes(provider)) return null;
+  return (
+    `A sandbox cannot run ${provider}. Use ${SANDBOX_AGENT_PROVIDERS.join(', ')}, ` +
+    'or run the automation in a worktree.'
+  );
 }

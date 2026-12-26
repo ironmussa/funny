@@ -27,6 +27,14 @@ describe('order', () => {
     expect(new Set(inOrder).size).toBe(inOrder.length);
   });
 
+  test("nobody waits for an automation's run, so it goes last", () => {
+    const run = thread('[Auto] Dead code', 'automation');
+    expect([rankOfCreate(run), rankOfServerWake(run)]).toEqual([
+      SANDBOX_RANKS.newRun,
+      SANDBOX_RANKS.newRun,
+    ]);
+  });
+
   test('triage begins a run, so it waits like one', () => {
     expect(rankOfCreate(thread('[Factory triage] #7'))).toBe(SANDBOX_RANKS.newRun);
   });

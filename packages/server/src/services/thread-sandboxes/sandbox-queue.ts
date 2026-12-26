@@ -51,6 +51,8 @@ export interface SandboxQueuePayload {
   launch?: SandboxLaunchRequest;
   /** The agent cannot resume its session: it was on a machine that is gone. */
   newSession?: boolean;
+  /** No message comes with it: the thread waits, ready, for its first one. */
+  held?: boolean;
   /** The message the server already saved in the conversation (the last one, when several were joined). */
   message?: SandboxMessageBody;
   /** Messages the runner saves itself (the factory's, another thread's), in order. */

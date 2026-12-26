@@ -46,6 +46,7 @@ import {
   endRun,
   resumeOpeningRuns,
 } from './automation-runs.js';
+import { sandboxRefusal } from './automation-sandbox.js';
 import { clearEndedWorkspaces } from './automation-workspace.js';
 import { relayToUser } from './browser-events.js';
 import { READ_ONLY_SHELL_RULE } from './factory/role-runner/index.js';
@@ -58,6 +59,8 @@ import {
 import { occurrenceTaken } from './schedules.js';
 import { postThreadFollowUp } from './thread-follow-ups.js';
 import { sandboxWaker } from './thread-sandboxes/sandbox-lifecycle.js';
+import { sandboxServerLauncher } from './thread-sandboxes/sandbox-server-launch.js';
+import { onSandboxThreadFailed } from './thread-sandboxes/sandbox-thread-failures.js';
 import { mayStartWork } from './work-access.js';
 
 type Automation = typeof schema.automations.$inferSelect;
@@ -85,6 +88,8 @@ export interface AutomationSchedulerDeps {
   startSweep?: StartSweep;
   /** Launcher override for tests. */
   launch?: typeof startThreadOnRunner;
+  /** The same for a run in a sandbox (default: the owner's sandbox for the project). */
+  launchSandbox?: ReturnType<typeof sandboxServerLauncher>;
   now?: () => Date;
   /** Records skips and unscheduled automations (default: the server's activities). */
   activities?: Pick<ServerActivities, 'recordServerActivity'>;
@@ -138,6 +143,7 @@ export async function startAutomationScheduler(d: AutomationSchedulerDeps): Prom
   stopAutomationScheduler();
   deps = d;
   setRunRunnerPorts(d.ports);
+  onSandboxThreadFailed((threadId) => completeRunIfThreadEnded(threadId, d.issues));
   await failStaleRuns();
   sweep = (d.startSweep ?? startIntervalSweep)(sweepStaleRuns);
   const enabled = (await automationRepo.listAutomations()).filter((a) => a.enabled);
@@ -152,6 +158,7 @@ export function stopAutomationScheduler(): void {
   sweep?.stop();
   sweep = null;
   deps = null;
+  onSandboxThreadFailed(null);
   stopping.abort();
   stopping = new AbortController();
 }
@@ -458,12 +465,44 @@ function notApproved(automation: Automation): StartThreadError | null {
     : null;
 }
 
+/** What the creation of a run's thread says in either place. */
+function runThreadBody(
+  automation: Automation,
+  { prompt, roleInputs }: Partial<CheckedAgentStart> & { prompt: string },
+  held: boolean,
+) {
+  const sandboxed = automation.runsIn === 'sandbox';
+  // Its shell is the read-only sandbox, so it is not denied.
+  const readOnlyShell = sandboxed || held || !!roleInputs;
+  return {
+    projectId: automation.projectId,
+    title: `[Auto] ${automation.name} - ${now().toLocaleDateString()}`,
+    ...(held ? { holdAgent: true } : null),
+    source: 'automation' as const,
+    provider: automation.provider,
+    model: automation.model,
+    // Absent (dropped from the JSON): the run uses the model's default effort.
+    effort: automation.effort ?? undefined,
+    permissionMode: automation.permissionMode,
+    // Without a check or a skill, nothing else told it how its shell behaves.
+    prompt: sandboxed && !held && !roleInputs ? `${prompt}\n\n${READ_ONLY_SHELL_RULE}` : prompt,
+    disallowedTools: AUTOMATION_DISALLOWED_TOOLS.filter(
+      (tool) => !readOnlyShell || tool !== 'Bash',
+    ),
+    // Codex applies no tool list: its read-only profile holds the run.
+    ...(readOnlyShell || automationRunsReadOnly(automation.provider) ? { readOnly: true } : null),
+    ...(roleInputs ? { roleInputs } : null),
+  };
+}
+
 /**
- * Create the thread of a run on the owner's runner, in a new worktree of the
- * remote's default branch (openspec automation-workspace, D2). `held`: its
- * agent waits for a first message, which brings the findings of a check as
- * role inputs. A thread that gets role inputs is read-only: its shell is the
- * read-only sandbox, so it is not denied.
+ * Create the thread of a run, in the place its automation names (openspec
+ * automation-workspace, D2): a new worktree of the remote's default branch on
+ * the owner's runner, or a new sandbox of theirs, which starts from that branch
+ * too. A place that is not available fails the run: it never moves to the other.
+ * `held`: its agent waits for a first message, which brings the findings of a
+ * check as role inputs. A thread that gets role inputs, or that runs in a
+ * sandbox, is read-only.
  */
 async function createRunThread(
   host: AutomationSchedulerDeps,
@@ -471,35 +510,20 @@ async function createRunThread(
   start: Partial<CheckedAgentStart> & { prompt: string },
   held: boolean,
 ): Promise<Result<string, StartThreadError>> {
-  const { prompt, roleInputs } = start;
-  const inSandbox = held || !!roleInputs;
-  const readOnly = inSandbox || automationRunsReadOnly(automation.provider);
-  const launched = await (host.launch ?? startThreadOnRunner)(
-    {
-      userId: automation.userId,
-      body: {
-        projectId: automation.projectId,
-        title: `[Auto] ${automation.name} - ${now().toLocaleDateString()}`,
-        mode: 'worktree',
-        fromDefaultBranch: true,
-        ...(held ? { holdAgent: true } : null),
-        source: 'automation',
-        provider: automation.provider,
-        model: automation.model,
-        // Absent (dropped from the JSON): the run uses the model's default effort.
-        effort: automation.effort ?? undefined,
-        permissionMode: automation.permissionMode,
-        prompt,
-        disallowedTools: AUTOMATION_DISALLOWED_TOOLS.filter(
-          (tool) => !inSandbox || tool !== 'Bash',
-        ),
-        // Codex applies no tool list: its read-only profile holds the run.
-        ...(readOnly ? { readOnly: true } : null),
-        ...(roleInputs ? { roleInputs } : null),
-      },
-    },
-    host.ports,
-  );
+  const { userId } = automation;
+  const refused = await sandboxRefusal(automation);
+  if (refused) return err({ kind: 'runner-error', status: 409, message: refused });
+  const body = runThreadBody(automation, start, held);
+  const launched =
+    automation.runsIn === 'sandbox'
+      ? await (host.launchSandbox ?? sandboxServerLauncher(host.ports, { toUser: relayToUser }))(
+          userId,
+          body,
+        )
+      : await (host.launch ?? startThreadOnRunner)(
+          { userId, body: { ...body, mode: 'worktree', fromDefaultBranch: true } },
+          host.ports,
+        );
   if (launched.isErr()) return err(launched.error);
   const { threadId } = launched.value;
   return threadId

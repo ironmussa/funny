@@ -97,6 +97,26 @@ describe('RepoAutomations', () => {
     expect(screen.getByTestId('repo-automation-check')).toHaveTextContent('bunx knip');
   });
 
+  test('a new place is approved beside the one approved before, with what it costs', async () => {
+    await show(
+      defined({
+        definition: { ...definition, runs_in: 'sandbox' },
+        enabled: true,
+        awaitsApproval: true,
+        approvedCheck: check,
+        approvedPlace: 'worktree',
+        owner: { name: 'Ana', isYou: true },
+        automationId: 'a1',
+        canTurnOff: true,
+      }),
+    );
+    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    const place = screen.getByTestId('repo-automation-place');
+    expect(place).toHaveTextContent('Sandbox');
+    expect(place).toHaveTextContent('Worktree');
+    expect(place.parentElement).toHaveTextContent('You pay for it on every run');
+  });
+
   test("another member's is shown with their name and cannot be turned on", async () => {
     await show(defined({ enabled: true, owner: { name: 'Ana', isYou: false } }));
     expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('Ana');

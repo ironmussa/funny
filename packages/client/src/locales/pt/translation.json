@@ -3108,7 +3108,7 @@
     "title": "Verificação",
     "description": "Um comando que procura problemas primeiro. O agente só começa quando encontra algo novo, e lê os achados em um thread somente leitura.",
     "command": "Comando",
-    "commandHint": "Cada linha impressa é um achado. Ele roda com o seu usuário no seu runner, em uma cópia limpa do branch padrão, sem as credenciais do ambiente do runner.",
+    "commandHint": "Cada linha impressa é um achado. Ele roda em uma cópia limpa do branch padrão, no lugar escolhido abaixo, sem as credenciais do ambiente do runner.",
     "exitCodes": "Códigos de saída que indicam que funcionou",
     "exitCodesHint": "Muitas ferramentas saem com 1 quando encontram algo: \"0, 1\".",
     "timeout": "Tempo limite (minutos)",
@@ -3118,6 +3118,15 @@
     "more_other": "e mais {{count}}",
     "trying": "Testando…",
     "try": "Testar a verificação"
+  },
+  "automationPlace": {
+    "title": "Executa em",
+    "worktree": "Worktree",
+    "sandbox": "Sandbox",
+    "worktreeHint": "Cada execução trabalha em um worktree novo do branch padrão, na sua máquina, removido quando ela termina. O agente só lê.",
+    "sandboxHint": "Cada execução inicia uma máquina nova com a sua configuração de sandbox para este projeto, e a destrói quando termina. Você paga por ela em cada execução, também quando a verificação não encontra nada novo. O agente só lê.",
+    "trialHint": "\"Testar a verificação\" continua rodando na sua máquina.",
+    "unsupported": "Um sandbox não pode executar este provedor: escolha Claude, ou um worktree."
   },
   "repoAutomations": {
     "title": "No repositório",
@@ -3143,8 +3152,8 @@
     "delete": "Excluir com o histórico",
     "dialog": {
       "turnOn": "Ativar \"{{name}}\"",
-      "approve": "Aprovar a nova verificação de \"{{name}}\"",
-      "runsAs": "É executada com a sua conta, na sua máquina. Enquanto isso, ninguém mais pode ativá-la.",
+      "approve": "Aprovar a mudança de \"{{name}}\"",
+      "runsAs": "É executada com a sua conta. Enquanto isso, ninguém mais pode ativá-la.",
       "schedule": "Horário",
       "prompt": "Prompt",
       "skill": "Skill",
@@ -3155,7 +3164,8 @@
       "hadNone": "Não tinha verificação.",
       "covers": "Você aprova esta linha de comando, não os scripts que ela executa nem a preparação do projeto. Eles vêm do branch padrão e podem mudar sem perguntar de novo.",
       "confirmOn": "Ativar",
-      "confirmApprove": "Aprovar"
+      "confirmApprove": "Aprovar",
+      "placeChanged": "{{now}} (aprovado antes: {{before}})"
     },
     "save": {
       "action": "Salvar no repositório",

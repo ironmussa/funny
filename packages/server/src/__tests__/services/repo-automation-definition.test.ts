@@ -107,7 +107,12 @@ describe("an automation's file", () => {
     ['an absolute skill', `${small}skill: /etc\n`, 'skill', 'a'],
     ['issues without a check', `${small}issues: { mode: grouped }\n`, 'need a check', 'a'],
     ['a provider funny cannot hold', `${small}provider: antigravity\n`, 'read-only', 'a'],
-    ['a sandbox, for now', `${small}runs_in: sandbox\n`, 'sandbox yet', 'a'],
+    [
+      'a sandbox its provider cannot use',
+      `${small}runs_in: sandbox\nprovider: codex\n`,
+      'codex',
+      'a',
+    ],
     ['the main checkout', `${small}runs_in: local\n`, 'runs_in', 'a'],
     ['a skill where no thread is read-only', `${small}skill: s\nprovider: pi\n`, 'pi', 'a'],
   ])('%s is refused, and says whose file it is', (_name, text, reason, id) => {

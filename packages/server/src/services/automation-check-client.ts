@@ -25,6 +25,7 @@ import {
   runnerErrorText,
 } from './runner-request.js';
 import type { RunnerPorts } from './runner-thread-launcher.js';
+import { requestThreadRunner } from './thread-sandboxes/sandbox-use.js';
 
 export type CheckTarget = { userId: string } & ({ threadId: string } | { projectId: string });
 
@@ -47,13 +48,25 @@ const callError = (message: string): CheckCallError =>
     ? { unreachable: true, message: 'the runner is not connected' }
     : { unreachable: false, message };
 
+/** A thread's check runs on its machine, a sandbox included: woken for it, and kept awake. */
+const sendToTarget = (
+  ports: RunnerPorts,
+  target: CheckTarget,
+  method: 'GET' | 'POST',
+  path: string,
+  body: AutomationCheck | null,
+) =>
+  'threadId' in target
+    ? requestThreadRunner(ports, target, method, path, body)
+    : requestRunner(ports, target.userId, method, path, body);
+
 /** Start a check; its job's id on the runner. */
 export async function startCheck(
   ports: RunnerPorts,
   target: CheckTarget,
   check: AutomationCheck,
 ): Promise<Result<string, CheckCallError>> {
-  const sent = await requestRunner(ports, target.userId, 'POST', pathOf(target), check);
+  const sent = await sendToTarget(ports, target, 'POST', pathOf(target), check);
   return sent
     .andThen((reply) =>
       // A route the runner does not have answers 404 without a reason.
@@ -72,7 +85,7 @@ export async function readCheck(
   jobId: string,
 ): Promise<Result<CheckJobAnswer, CheckCallError>> {
   const path = pathOf(target, jobId);
-  const sent = await requestRunner(ports, target.userId, 'GET', path, null);
+  const sent = await sendToTarget(ports, target, 'GET', path, null);
   return sent
     .andThen((reply) =>
       reply.status === 404

@@ -1,6 +1,6 @@
 /**
  * The workspace of an automation's run (openspec automation-workspace): a
- * thread of its own in a new worktree. A run with a check waits until it is
+ * thread of its own in a new worktree or a new sandbox. A run with a check waits until it is
  * ready; when a run ends, its workspace is removed (D6):
  *
  *   its agent never started   thread and workspace go, the run stays
@@ -31,6 +31,8 @@ import { relayToUser } from './browser-events.js';
 import type { RunnerPorts } from './runner-thread-launcher.js';
 import { threadsUsingWorktree } from './storage-cleanup/index.js';
 import { deleteThreadFromServer } from './thread-deletion.js';
+import { retireThreadSandbox } from './thread-sandboxes/sandbox-lifecycle.js';
+import { sqlThreadSandboxStore } from './thread-sandboxes/thread-sandbox-store.js';
 import {
   isThreadInUse,
   requestThreadWorkspaceCleanup,
@@ -64,8 +66,14 @@ async function preparationOf(threadId: string): Promise<z.infer<typeof preparati
   return parsed?.ok ? parsed.value : {};
 }
 
-async function preparationError(threadId: string): Promise<string> {
-  return (await preparationOf(threadId)).error || 'its worktree could not be prepared';
+const inSandbox = (thread: ThreadRow) => thread.runtime === 'sandbox';
+
+async function preparationError(thread: ThreadRow): Promise<string> {
+  if (!inSandbox(thread)) {
+    return (await preparationOf(thread.id)).error || 'its worktree could not be prepared';
+  }
+  const sandbox = await sqlThreadSandboxStore.get(thread.id);
+  return sandbox.unwrapOr(null)?.error || 'its sandbox could not be prepared';
 }
 
 export interface WorkspaceWait {
@@ -85,7 +93,7 @@ export async function waitForWorkspace(
     const thread = await threadRow(threadId);
     if (!thread) return err('its thread was deleted');
     if (thread.status === 'idle') return ok(undefined);
-    if (thread.status === 'failed') return err(await preparationError(threadId));
+    if (thread.status === 'failed') return err(await preparationError(thread));
     if (thread.status !== 'setting_up') return err('its thread was used before the check ran');
     try {
       await sleep(pollMs, signal);
@@ -177,7 +185,11 @@ async function clearRun(ports: RunnerPorts, runId: string): Promise<void> {
     return discardThread(ports, thread, () => cleared({ threadId: null }));
   }
   if (isThreadInUse(thread.status)) return;
-  if (await removeWorkspace(ports, thread.userId, await runWorkspace(thread))) await cleared();
+  // A sandbox thread stays readable, and a later message of its owner opens a new machine.
+  const removed = inSandbox(thread)
+    ? await retireThreadSandbox(thread.id)
+    : await removeWorkspace(ports, thread.userId, await runWorkspace(thread));
+  if (removed) await cleared();
 }
 
 const removals = new Set<Promise<void>>();

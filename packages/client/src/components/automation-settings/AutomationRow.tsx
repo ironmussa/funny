@@ -108,6 +108,13 @@ function AutomationSummary({ a }: { a: Automation }) {
             </Badge>
           </WithTooltip>
         )}
+        {a.runsIn === 'sandbox' && (
+          <WithTooltip label={t('automationPlace.sandboxHint')}>
+            <Badge size="xs" variant="subtle" data-testid={`automation-place-badge-${a.id}`}>
+              {t('automationPlace.sandbox')}
+            </Badge>
+          </WithTooltip>
+        )}
         {a.source === 'repo' && (
           <Badge size="xs" variant="info" data-testid={`automation-repo-badge-${a.id}`}>
             {t('repoAutomations.badge')}

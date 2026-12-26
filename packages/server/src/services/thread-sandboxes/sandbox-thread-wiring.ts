@@ -22,6 +22,7 @@ import { postSandboxError } from './sandbox-events.js';
 import { sandboxGate } from './sandbox-gate-instance.js';
 import { prepareSandboxLaunch } from './sandbox-launch.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
+import { notifySandboxThreadFailed } from './sandbox-thread-failures.js';
 import { createSandboxThreadLauncher, type FirstMessage } from './sandbox-thread.js';
 import { sqlThreadSandboxStore } from './thread-sandbox-store.js';
 
@@ -149,6 +150,17 @@ export function sandboxThreadLauncherFor(env: {
         },
       });
     },
+    markHeld: async (threadId) => {
+      const thread = await threadRepo.getThread(threadId);
+      // A message that came first already started its agent.
+      if (thread?.status !== 'setting_up') return;
+      await threadRepo.updateThread(threadId, { status: 'idle' });
+      env.browserEvents?.toUser(thread.userId, {
+        type: 'thread:updated',
+        threadId,
+        data: { status: 'idle', baseBranch: thread.baseBranch ?? undefined },
+      });
+    },
     markFailed: async (threadId, failure) => {
       const thread = await threadRepo.getThread(threadId);
       if (!thread) return;
@@ -168,6 +180,7 @@ export function sandboxThreadLauncherFor(env: {
       });
       // …and as a card in the conversation's history.
       await postSandboxError({ threadId, userId: thread.userId, data: failure }, env.browserEvents);
+      await notifySandboxThreadFailed(threadId);
     },
     sendMessage: calls.sendMessage,
     leaveMessage: async (threadId, ownerId, payload) =>

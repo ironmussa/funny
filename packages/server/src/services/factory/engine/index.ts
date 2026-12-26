@@ -36,7 +36,6 @@ export {
   withRunOffersAndWaits,
   withRunsOffersAndWaits,
 } from './factory-run-offers.js';
-export { factorySandboxLauncher } from './factory-sandbox-launch.js';
 export { type KeptWorktree } from './factory-thread-requests.js';
 export {
   startFactoryWatcher,

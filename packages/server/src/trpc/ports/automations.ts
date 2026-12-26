@@ -24,7 +24,6 @@ import type {
 import {
   automationCheck,
   automationPlace,
-  type AutomationPlace,
   DEFAULT_AUTOMATION_PLACE,
   type UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
@@ -50,7 +49,8 @@ import {
 import { findingsOf } from '../../services/automation-findings.js';
 import { storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
-import { placeRefusal, providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
+import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
+import { type PlacedAutomation, sandboxRefusal } from '../../services/automation-sandbox.js';
 import {
   automationRunnerPorts,
   rescheduleAutomation,
@@ -217,13 +217,11 @@ function fieldsRefusal(fields: {
   provider?: string;
   check: boolean;
   issues: boolean;
-  runsIn?: AutomationPlace;
 }): ApiFailure | null {
-  const { schedule, provider, check, issues, runsIn } = fields;
+  const { schedule, provider, check, issues } = fields;
   const message =
     (schedule === undefined ? null : scheduleRefusal(schedule)) ??
     (provider ? providerRefusal(provider, check) : null) ??
-    placeRefusal(runsIn) ??
     issuesWithoutCheck(issues, check);
   return message === null ? null : failure(400, message, message);
 }
@@ -234,12 +232,23 @@ function updateRefusal(existing: AutomationRow, data: UpdateAutomationRequest) {
   const issues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
   // A provider that was accepted before is asked about only when a check needs it.
   const provider = data.provider ?? (check ? existing.provider : undefined);
-  return fieldsRefusal({
-    schedule: data.schedule,
-    provider,
-    check,
-    issues,
-    runsIn: data.runsIn,
+  return fieldsRefusal({ schedule: data.schedule, provider, check, issues });
+}
+
+const placeFailure = async (automation: PlacedAutomation): Promise<ApiFailure | null> => {
+  const message = await sandboxRefusal(automation);
+  return message === null ? null : failure(400, message, message);
+};
+
+/** Asked only when the update names what its place depends on, so any other change can be saved. */
+async function updatedPlaceFailure(existing: AutomationRow, data: UpdateAutomationRequest) {
+  const { runsIn, provider, projectId } = data;
+  if ((runsIn ?? provider ?? projectId) === undefined) return null;
+  return placeFailure({
+    userId: existing.userId,
+    projectId: projectId ?? existing.projectId,
+    provider: provider ?? existing.provider,
+    runsIn: runsIn ?? existing.runsIn,
   });
 }
 
@@ -354,13 +363,9 @@ export const automationsPort: AutomationsPort = {
     if (allowed.isErr()) return err(allowed.error);
     const provider = data.provider || DEFAULT_PROVIDER;
     const { schedule, check, issues, runsIn } = data;
-    const refused = fieldsRefusal({
-      schedule,
-      provider,
-      check: !!check,
-      issues: !!issues,
-      runsIn,
-    });
+    const refused =
+      fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues }) ??
+      (await placeFailure({ userId, projectId: data.projectId, provider, runsIn }));
     if (refused) return err(refused);
 
     const id = nanoid();
@@ -398,7 +403,7 @@ export const automationsPort: AutomationsPort = {
 
     const movable = await requireMoveToProject(userId, existing.projectId, data.projectId);
     if (movable.isErr()) return err(movable.error);
-    const refused = updateRefusal(existing, data);
+    const refused = updateRefusal(existing, data) ?? (await updatedPlaceFailure(existing, data));
     if (refused) return err(refused);
 
     const updates = buildAutomationUpdates(data);

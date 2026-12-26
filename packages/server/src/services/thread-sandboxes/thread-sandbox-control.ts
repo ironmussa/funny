@@ -497,6 +497,18 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     });
 
   /**
+   * Destroy the machine of a thread that keeps its conversation and is done
+   * with it (an automation's ended run). The sandbox is `lost`, so the owner's
+   * next message opens a new one. A machine that could not be destroyed keeps
+   * its id: the next call, or the reconciler, releases it.
+   */
+  const retire = (threadId: string) =>
+    Effect.gen(function* () {
+      yield* ops.settle(threadId, 'LOST');
+      return yield* release(threadId);
+    });
+
+  /**
    * Fail a sandbox whose operation is gone (the server restarted mid-setup,
    * mid-stop or mid-wake) and free its machine. The FAIL event is atomic: a
    * sandbox that has meanwhile reached a final state is left as it is.
@@ -581,6 +593,11 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
     /** Free the machine of a failed / lost sandbox. Yields whether there was one. */
     release(threadId: string): ResultAsync<boolean, ProvisionError> {
       return runToResult(release(threadId), { onInterrupt: interrupted('release') });
+    },
+
+    /** Destroy the machine and keep the thread's sandbox replaceable. Yields whether there was one. */
+    retire(threadId: string): ResultAsync<boolean, ProvisionError> {
+      return runToResult(retire(threadId), { onInterrupt: interrupted('removal') });
     },
 
     /** Settle an orphaned stop or wake, keeping the disk. Yields the state it ends in. */

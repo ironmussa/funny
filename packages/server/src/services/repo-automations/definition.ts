@@ -97,7 +97,7 @@ export function parseRepoFile(text: string): Result<RepoAutomationFile, InvalidF
   const refusal =
     scheduleRefusal(schedule) ??
     providerRefusal(provider, !!check || !!skill) ??
-    placeRefusal(runs_in);
+    placeRefusal(runs_in, provider);
   return refusal ? err({ id, message: refusal }) : ok(parsed.data);
 }
 

@@ -21,6 +21,7 @@ import { err, ok, type Result } from 'neverthrow';
 import type * as schema from '../../db/schema.js';
 import { audit } from '../../lib/audit.js';
 import type { ServerActivities } from '../activities/server-activities.js';
+import { sandboxRefusal } from '../automation-sandbox.js';
 import { rescheduleAutomation, runInProgress } from '../automation-scheduler.js';
 import {
   approvalOf,
@@ -130,8 +131,11 @@ export async function turnOn(
   const usable = available(row, checkVersion);
   if (usable.isErr()) return err(usable.error);
   const { check, runs_in: runsIn } = usable.value;
+  const columns = columnsOf(usable.value);
+  const homeless = await sandboxRefusal({ userId, projectId: row.projectId, ...columns });
+  if (homeless) return refusal(409, homeless);
   const given = await giveTo(deps, userId, row, {
-    ...columnsOf(usable.value),
+    ...columns,
     ...versionColumns(row),
     approvedCheck: approvalOf({ check, runsIn }),
     enabled: 1,

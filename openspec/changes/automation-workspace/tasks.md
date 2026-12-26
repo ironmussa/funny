@@ -24,14 +24,14 @@
 
 ## 4. A run in a sandbox
 
-- [ ] 4.1 The sandbox launcher holds an agent, and an automation's sandbox takes the last rank. Verify with launcher and queue tests, a failed machine included.
-- [ ] 4.2 The check reaches the sandbox's runner, wakes it if it sleeps, and keeps it awake. Verify with a request test.
-- [ ] 4.3 The end of a run destroys the machine, and a later message can open a new one. Verify with a lifecycle test.
-- [ ] 4.4 Accept `sandbox`, and refuse it with the reason when the provider or the sandbox settings do not allow it, on save, turn on, approval and run. Verify each.
-- [ ] 4.5 Client: "Runs in" in the form, with the cost and where a trial runs; old and new place in the approval; a settings-index entry if it is a setting row; three locales. Verify with component tests and a story.
-- [ ] 4.6 Guide: `runs_in`, what a sandbox isolates, and which checks need the member's machine. Verify that its example passes the schema.
+- [x] 4.1 The sandbox launcher holds an agent, and an automation's sandbox takes the last rank. Verify with launcher and queue tests, a failed machine included.
+- [x] 4.2 The check reaches the sandbox's runner, wakes it if it sleeps, and keeps it awake. Verify with a request test.
+- [x] 4.3 The end of a run destroys the machine, and a later message can open a new one. Verify with a lifecycle test.
+- [x] 4.4 Accept `sandbox`, and refuse it with the reason when the provider or the sandbox settings do not allow it, on save, turn on, approval and run. Verify each.
+- [x] 4.5 Client: "Runs in" in the form, with the cost and where a trial runs; old and new place in the approval; a settings-index entry if it is a setting row; three locales. Verify with component tests and a story.
+- [x] 4.6 Guide: `runs_in`, what a sandbox isolates, and which checks need the member's machine. Verify that its example passes the schema.
 - [ ] 4.7 Run one automation in a real sandbox, with and without findings. Verify that no machine is left.
 
 ## 5. Integration
 
-- [ ] 5.1 `bun run lint`, `bun run typecheck` and the affected suites pass, with the migration also run on PostgreSQL.
+- [x] 5.1 `bun run lint`, `bun run typecheck` and the affected suites pass, with the migration also run on PostgreSQL.

@@ -67,6 +67,20 @@ describe('thread automation checks route', () => {
     });
   });
 
+  test("a sandbox's thread is checked in its checkout, only by the sandbox's own runner", async () => {
+    const inSandbox = { ...THREAD, mode: 'local', runtime: 'sandbox', worktreePath: null };
+    mocks.requireThread.mockResolvedValue(ok(inSandbox));
+    mocks.requireProject.mockResolvedValue(ok({ id: 'p-1', path: CHECKOUT }));
+    // The member's own machine has a project at that path too: it must not run there.
+    expect((await start()).status).toBe(409);
+    process.env.FUNNY_LLM_PROXY_TOKEN = 'token';
+    try {
+      expect((await start()).status).toBe(202);
+    } finally {
+      delete process.env.FUNNY_LLM_PROXY_TOKEN;
+    }
+  });
+
   test.each([
     ['one that may write', { readOnly: false }, 400],
     ['one whose worktree is gone', { worktreePath: '/nowhere/t-1' }, 409],

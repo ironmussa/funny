@@ -30,6 +30,7 @@ import { automationProviderOptions, SCHEDULE_PRESETS, type FormState } from './a
 import { isFormComplete } from './automation-save';
 import { CheckFields } from './CheckFields';
 import { IssueFields } from './IssueFields';
+import { PlaceField } from './PlaceField';
 
 interface AutomationFormDialogProps {
   open: boolean;
@@ -247,9 +248,12 @@ export function AutomationFormDialog({
             />
           )}
           <ModelFields form={form} setForm={setForm} />
-          <p className="text-muted-foreground text-xs">
-            Automations run locally in read-only mode (no file writes).
-          </p>
+          <PlaceField
+            runsIn={form.runsIn}
+            provider={form.provider}
+            hasCheck={form.check !== null}
+            onChange={(runsIn) => setForm((f) => ({ ...f, runsIn }))}
+          />
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>

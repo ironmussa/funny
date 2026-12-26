@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { refreshMcpConnections } from '@/data/mcp-connections/queries';
 
 const MCP_PROVIDER_OPTIONS: Array<{ value: AgentProvider; label: string }> = [
   { value: 'claude', label: 'Claude Code' },
@@ -77,6 +78,7 @@ export function McpServerSettings() {
     projectPath,
     projectId,
     connections,
+    connectionsFailed,
     servers,
     recommended,
     loading,
@@ -125,6 +127,25 @@ export function McpServerSettings() {
           <button onClick={() => setError(null)} className="ml-auto text-xs underline">
             {t('mcp.dismiss')}
           </button>
+        </div>
+      )}
+
+      {connectionsFailed && (
+        <div
+          className="bg-destructive/10 text-destructive flex items-center gap-2 rounded-md px-3 py-2 text-xs"
+          data-testid="mcp-sign-ins-error"
+        >
+          <AlertCircle className="icon-sm shrink-0" />
+          <span>{t('mcp.signInsFailed')}</span>
+          <Button
+            variant="outline"
+            size="xs"
+            className="ml-auto"
+            onClick={() => refreshMcpConnections(projectId)}
+            data-testid="mcp-sign-ins-retry"
+          >
+            {t('common.retry')}
+          </Button>
         </div>
       )}
 

@@ -114,19 +114,45 @@ describe('storing a sign-in', () => {
     expect(await ask(first)).toMatchObject({ status: 'token', token: 'access-2' });
   });
 
-  test.each([{ serverUrl: 'file:///etc/passwd' }, { tokenEndpoint: 'not a url' }])(
-    'an address that is not a web address is refused: %o',
-    async (changes) => {
-      const saved = await service.signedIn(alice, signIn(changes));
-      expect(saved._unsafeUnwrapErr().kind).toBe('invalid');
-    },
-  );
+  test('one to another address is another sign-in: an agent of the first is not moved', async () => {
+    const first = await connect();
+    const second = await connect({ serverUrl: 'https://new.example.com/mcp' });
+    expect(second).not.toBe(first);
+    expect(rows().map((row) => row.id)).toEqual([second]);
+    expect(await ask(first)).toEqual({ status: 'ended' });
+  });
+
+  test.each([
+    { serverUrl: 'file:///etc/passwd' },
+    { serverUrl: 'http://mcp.example.com/mcp' },
+    { tokenEndpoint: 'http://auth.example.com/token' },
+    { tokenEndpoint: 'not a url' },
+  ])('an address a token cannot safely go to is refused: %o', async (changes) => {
+    const saved = await service.signedIn(alice, signIn(changes));
+    expect(saved._unsafeUnwrapErr().kind).toBe('invalid');
+  });
 
   test('a viewer and a stranger cannot store one', async () => {
     for (const runnerOwnerId of ['dave', 'mallory']) {
       const saved = await service.signedIn({ runnerId: 'r', runnerOwnerId }, signIn());
       expect(saved._unsafeUnwrapErr().kind).toBe('refused');
     }
+    expect(rows()).toEqual([]);
+  });
+
+  test('a member removed while it is stored leaves none', async () => {
+    const racing = createMcpConnections({
+      store: {
+        ...store,
+        async signedIn(userId, value) {
+          await removeMember('p1', userId);
+          return store.signedIn(userId, value);
+        },
+      },
+      now: () => clock,
+    });
+    const saved = await racing.signedIn({ runnerId: 'r', runnerOwnerId: 'bob' }, signIn());
+    expect(saved._unsafeUnwrapErr().kind).toBe('refused');
     expect(rows()).toEqual([]);
   });
 
@@ -291,6 +317,29 @@ describe('a token the MCP server refuses', () => {
     const id = await connect();
     expect(await ask(id, { refusedTokenHash, renewed: true })).toEqual({ status: 'ended' });
     expect(rows()[0].state).toBe('ended');
+  });
+
+  test('one decided on before a renewal does not end it, also when the token is the same', async () => {
+    const id = await connect();
+    const before = await store.get(id);
+    const { renewal } = await lease(id, { refusedTokenHash });
+    await settle(id, renewal.leaseId, {
+      accessToken: 'access-1',
+      refreshToken: 'refresh-2',
+      expiresAt: at(HOUR),
+    });
+    const late = createMcpConnections({
+      store: { ...store, get: async () => before },
+      now: () => clock,
+    });
+    const answer = await late.tokenFor({
+      ...alice,
+      connectionId: id,
+      refusedTokenHash,
+      renewed: true,
+    });
+    expect(answer._unsafeUnwrap()).toEqual({ status: 'wait' });
+    expect(rows()[0].state).toBe('active');
   });
 
   test('without a refresh token it works until it expires or is refused', async () => {

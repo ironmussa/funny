@@ -8,6 +8,7 @@
 import { randomBytes, createHash } from 'crypto';
 
 import { badRequest, errorMessage, internal, type DomainError } from '@funny/shared/errors';
+import { mayCarryCredentials } from '@funny/shared/lib/network-address';
 import { ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -233,6 +234,11 @@ export function startOAuthFlow(
   );
 }
 
+function requireHttps(url: string): void {
+  if (mayCarryCredentials(url)) return;
+  throw badRequest('The MCP server and its sign-in must use https, so that no token goes in clear');
+}
+
 async function startOAuthFlowImpl(
   serverName: string,
   serverUrl: string,
@@ -240,6 +246,7 @@ async function startOAuthFlowImpl(
   callbackBaseUrl: string,
   opts: OAuthFlowOptions,
 ): Promise<StartedOAuthFlow> {
+  requireHttps(serverUrl);
   const redirectUri = `${callbackBaseUrl}/api/mcp/oauth/callback`;
 
   log.info('OAuth flow starting', {
@@ -290,6 +297,7 @@ async function startOAuthFlowImpl(
 
   // Step 3: Get auth server metadata
   const authMeta = await fetchAuthServerMetadata(authServerUrl);
+  requireHttps(authMeta.token_endpoint);
   const confirm = signInConfirmation(serverUrl, authMeta);
 
   log.info('OAuth auth server resolved', {
@@ -417,6 +425,18 @@ export async function handleOAuthCallback(
   if (granted.isErr()) return failed(`Token exchange failed: ${granted.error.message}`);
 
   const { serverName, projectId, serverUrl, resource, tokenEndpoint, clientId } = pending;
+  // First, so that a sign-out later leaves no older token an agent could use.
+  let putBack: (() => Promise<void>) | null;
+  try {
+    putBack = await removeStoredAuthorization({
+      name: serverName,
+      url: serverUrl,
+      projectPath: pending.projectPath,
+      claudeConfigDir: pending.claudeConfigDir,
+    });
+  } catch (error) {
+    return failed(`The old sign-in could not be removed: ${errorMessage(error)}`);
+  }
   try {
     // The tokens live on the server; agents reach this MCP server through the
     // relay (openspec mcp-sign-in-for-every-agent), never with a header.
@@ -431,23 +451,14 @@ export async function handleOAuthCallback(
       ...granted.value,
     });
   } catch (error) {
+    await putBack?.().catch((cause) =>
+      log.warn('Could not put the old Authorization header of an MCP server back', {
+        namespace: 'mcp-oauth',
+        serverName,
+        error: errorMessage(cause),
+      }),
+    );
     return failed(`The sign-in could not be stored: ${errorMessage(error)}`);
-  }
-
-  try {
-    await removeStoredAuthorization({
-      name: serverName,
-      url: serverUrl,
-      projectPath: pending.projectPath,
-      claudeConfigDir: pending.claudeConfigDir,
-    });
-  } catch (error) {
-    // The sign-in works all the same: an agent is given the relay's address.
-    log.warn('Could not take the old Authorization header off an MCP server', {
-      namespace: 'mcp-oauth',
-      serverName,
-      error: errorMessage(error),
-    });
   }
   return { serverName, success: true };
 }

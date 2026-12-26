@@ -16,13 +16,15 @@ import {
 import type { McpConnectionRow } from '../../services/mcp-connections/store.js';
 
 function toSummary(row: McpConnectionRow): McpConnectionSummary {
-  const active = row.state === 'active';
+  const endsAt = row.refreshTokenEnc ? null : row.accessExpiresAt;
+  // One that cannot be renewed is over at its end, before an agent finds out.
+  const active = row.state === 'active' && !(endsAt && Date.parse(endsAt) <= Date.now());
   return {
     id: row.id,
     serverName: row.serverName,
     serverUrl: row.serverUrl,
     state: active ? 'active' : 'ended',
-    ...(active && !row.refreshTokenEnc && row.accessExpiresAt && { endsAt: row.accessExpiresAt }),
+    ...(active && endsAt && { endsAt }),
   };
 }
 

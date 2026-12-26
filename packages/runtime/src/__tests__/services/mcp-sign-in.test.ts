@@ -4,7 +4,7 @@
  * whole flow, against an authorization server on loopback.
  */
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,7 +50,11 @@ beforeEach(async () => {
         linear: server({ authorization: 'Bearer old', 'X-Team': 'a' }),
         notes: { ...elsewhere, headers: { Authorization: 'Bearer mine' } },
       },
-      projects: { [project]: { mcpServers: { linear: server({ Authorization: 'Bearer old' }) } } },
+      projects: {
+        [project]: {
+          mcpServers: { linear: server({ Authorization: 'Bearer old', 'X-Org': 'b' }) },
+        },
+      },
     }),
   );
 });
@@ -85,19 +89,19 @@ describe('the sign-in', () => {
     });
   });
 
-  test('takes only the old Authorization header of that server off the configuration', async () => {
+  test('takes only the old Authorization header of the project’s server off the configuration', async () => {
     await signIn();
     expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual({
       theme: 'dark',
       mcpServers: {
-        linear: server({ 'X-Team': 'a' }),
+        linear: server({ authorization: 'Bearer old', 'X-Team': 'a' }),
         notes: {
           type: 'http',
           url: 'https://other.test/mcp',
           headers: { Authorization: 'Bearer mine' },
         },
       },
-      projects: { [project]: { mcpServers: { linear: server() } } },
+      projects: { [project]: { mcpServers: { linear: server({ 'X-Org': 'b' }) } } },
     });
   });
 
@@ -121,9 +125,32 @@ describe('the sign-in', () => {
     ],
   ])('fails, and keeps the old header, when the server %s', async (_name, answer) => {
     request.mockImplementation(answer);
-    const before = await readFile(configFile, 'utf8');
+    const before = JSON.parse(await readFile(configFile, 'utf8'));
     expect((await signIn()).success).toBe(false);
-    expect(await readFile(configFile, 'utf8')).toBe(before);
+    expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(before);
+  });
+
+  test('fails, and stores nothing, when the old header cannot be removed', async () => {
+    const started = await startOAuthFlow('linear', fixture.mcpUrl, project, 'https://funny.test', {
+      projectId: 'p1',
+      claudeConfigDir: configDir,
+    });
+    await chmod(configFile, 0o400);
+    const result = await handleOAuthCallback('good-code', started._unsafeUnwrap().state);
+    await chmod(configFile, 0o600);
+    expect(result.success).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('is refused before any page opens for a server without https', async () => {
+    const started = await startOAuthFlow(
+      'linear',
+      'http://mcp.example.com/mcp',
+      project,
+      'https://funny.test',
+      { projectId: 'p1', claudeConfigDir: configDir },
+    );
+    expect(started._unsafeUnwrapErr().message).toContain('must use https');
   });
 });
 
@@ -136,7 +163,7 @@ describe('the sign-ins of a start', () => {
     request.mockResolvedValue({ connections: [connection] });
     const signIns = await loadSignedInServers(thread());
     expect(request).toHaveBeenCalledWith('data:list_mcp_connections', { threadId: 't1' });
-    expect(signIns?.entry(connection)).toEqual({
+    expect(signIns?.entry(connection, undefined)).toEqual({
       type: 'http',
       url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp-remote\/mc1$/),
       headers: { Authorization: expect.stringMatching(/^Bearer \S+$/) },

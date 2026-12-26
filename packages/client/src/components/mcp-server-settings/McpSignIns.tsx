@@ -57,12 +57,13 @@ export function McpSignOutButton({
 }: {
   projectId: string;
   connection: McpConnectionSummary;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const signOut = async () => {
     setBusy(true);
+    onError(null);
     const result = await signOutOfMcpServer(projectId, connection.id);
     if (result.isErr()) onError(result.error.message);
     setBusy(false);
@@ -90,7 +91,7 @@ export function OtherSignIns({
   projectId: string;
   connections: McpConnectionSummary[];
   agent: AgentProvider;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
 }) {
   const { t } = useTranslation();
   if (connections.length === 0) return null;

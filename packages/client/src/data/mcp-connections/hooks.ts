@@ -5,8 +5,13 @@ import { mcpConnectionsQuery } from './queries';
 
 const NONE: McpConnectionSummary[] = [];
 
-/** The caller's sign-ins to the project's MCP servers, by name; empty while loading or without a project. */
-export function useMcpConnections(projectId: string | undefined): McpConnectionSummary[] {
+/**
+ * The caller's sign-ins to the project's MCP servers, by name; empty while
+ * loading or without a project. `failed`: they could not be read, which is not
+ * the same as having none.
+ */
+export function useMcpConnections(projectId: string | undefined) {
   const query = { ...mcpConnectionsQuery(projectId ?? ''), enabled: projectId !== undefined };
-  return useDataQuery(query).data ?? NONE;
+  const { data, isError } = useDataQuery(query);
+  return { connections: data ?? NONE, failed: isError };
 }

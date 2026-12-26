@@ -64,6 +64,16 @@ describe('ShareThreadDialog', () => {
     );
   });
 
+  test.each([
+    ['local', true],
+    ['sandbox', false],
+  ] as const)('MCP sign-ins are named for a %s thread: %s', async (runtime, shown) => {
+    open(runtime);
+    fireEvent.click(await screen.findByTestId('share-level-steer'));
+    expect(screen.getByTestId('share-steer-secrets-warning')).toBeInTheDocument();
+    expect(screen.queryByTestId('share-steer-mcp-warning') !== null).toBe(shown);
+  });
+
   test('no secrets warning for a scratch thread', async () => {
     open('local', { isScratch: true, projectId: '' });
     fireEvent.click(await screen.findByTestId('share-level-steer'));

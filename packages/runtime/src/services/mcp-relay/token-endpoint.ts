@@ -5,6 +5,7 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
+import { mayCarryCredentials } from '@funny/shared/lib/network-address';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -39,12 +40,33 @@ export interface TokenError {
   message: string;
 }
 
+/** An OAuth error is a decision about this grant; anything else is an outage. */
+function failureOf(
+  status: number,
+  message: string,
+  refusal: z.infer<typeof refusalSchema> | undefined,
+): TokenError {
+  if (!refusal || status >= 500 || status === 429) return { kind: 'unreachable', message };
+  const { error, error_description } = refusal;
+  const detail = error_description ? ` (${error_description})` : '';
+  return { kind: 'refused', message: `${message}: ${error}${detail}` };
+}
+
+/** When a token ends; a time no date can hold counts as none stated. */
+function endOf(now: number, seconds: number | null | undefined): string | undefined {
+  const end = new Date(now + (seconds ?? NaN) * 1000);
+  return Number.isNaN(end.getTime()) ? undefined : end.toISOString();
+}
+
 export async function requestTokens(
   endpoint: string,
   params: Record<string, string | undefined>,
   fetchOut: OutboundFetch,
   now: () => number = Date.now,
 ): Promise<Result<GrantedTokens, TokenError>> {
+  if (!mayCarryCredentials(endpoint)) {
+    return err({ kind: 'refused', message: 'the token endpoint does not use https' });
+  }
   const body = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) if (value) body.set(name, value);
 
@@ -66,25 +88,16 @@ export async function requestTokens(
   }
 
   const status = `the authorization server answered ${response.status}`;
-  if (!response.ok) {
-    const refusal = refusalSchema.safeParse(answer);
-    // An OAuth error is a decision about this grant; anything else is an outage.
-    if (!refusal.success || response.status >= 500 || response.status === 429) {
-      return err({ kind: 'unreachable', message: status });
-    }
-    const { error, error_description } = refusal.data;
-    return err({
-      kind: 'refused',
-      message: `${status}: ${error}${error_description ? ` (${error_description})` : ''}`,
-    });
-  }
+  if (!response.ok)
+    return err(failureOf(response.status, status, refusalSchema.safeParse(answer).data));
   const tokens = tokensSchema.safeParse(answer);
   if (!tokens.success) return err({ kind: 'refused', message: `${status} without a token` });
   const { access_token, refresh_token, expires_in, scope } = tokens.data;
+  const expiresAt = endOf(now(), expires_in);
   return ok({
     accessToken: access_token,
     ...(refresh_token && { refreshToken: refresh_token }),
-    ...(expires_in && { expiresAt: new Date(now() + expires_in * 1000).toISOString() }),
+    ...(expiresAt && { expiresAt }),
     ...(scope && { scope }),
   });
 }

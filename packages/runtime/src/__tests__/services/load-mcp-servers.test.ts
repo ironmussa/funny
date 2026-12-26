@@ -135,6 +135,16 @@ describe('servers the owner signed in to', () => {
     });
   });
 
+  test('the relay is given the headers configured for the server', async () => {
+    const entry = mock(() => relayed);
+    listConfiguredClaudeMcpServers.mockReturnValue(okAsync([configured]));
+    await loadProjectMcpServers('t1', '/p', 'claude', {
+      cwd: WORKTREE,
+      signIns: { connections: [linear], entry },
+    });
+    expect(entry).toHaveBeenCalledWith(linear, configured.headers);
+  });
+
   test('Claude in the project directory gets it alone: the CLI loads the others', async () => {
     expect(await start('claude', [configured, stdioServer], '/p')).toEqual({ linear: relayed });
   });

@@ -12,6 +12,7 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
+import { mayCarryCredentials } from '@funny/shared/lib/network-address';
 import type { McpConnectionValue, McpTokenValue } from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -72,9 +73,6 @@ const storage = (cause: unknown): McpConnectionError => ({
 });
 const refusal = (message: string): McpConnectionError => ({ kind: 'refused', message });
 const stored = <T>(work: Promise<T>) => ResultAsync.fromPromise(work, storage);
-
-const isWebUrl = (value: string) =>
-  URL.canParse(value) && ['https:', 'http:'].includes(new URL(value).protocol);
 
 export function createMcpConnections(deps: McpConnectionsDeps) {
   const { store } = deps;
@@ -157,22 +155,28 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
       meta: { userId: row.userId, projectId: row.projectId, connectionId: row.id },
     });
 
-  async function endToken(row: McpConnectionRow, hash: string, why: string) {
-    if (await store.tokenEnded(row.id, hash)) ended(row, why);
-    return { status: 'ended' } as const;
+  /** End it; when it was renewed or replaced meanwhile, the caller asks again. */
+  async function endToken(
+    row: McpConnectionRow,
+    version: string,
+    why: string,
+  ): Promise<McpTokenValue> {
+    if (!(await store.tokenEnded(row.id, version))) return { status: 'wait' };
+    ended(row, why);
+    return { status: 'ended' };
   }
 
   /** Give the caller the renewal, or say what to do while another runner has it. */
   async function renewOrWait(
     row: McpConnectionRow,
-    hash: string,
+    version: string,
     refreshToken: string,
     /** The current token, while it still works. */
     token: string | undefined,
   ): Promise<McpTokenValue> {
     const { serverUrl } = row;
     const leaseId = newLeaseId();
-    if (await store.takeLease(row.id, hash, leaseId)) {
+    if (await store.takeLease(row.id, version, leaseId)) {
       const clientSecret = row.clientSecretEnc ? decrypt(row.clientSecretEnc) : null;
       return {
         status: 'renew',
@@ -191,7 +195,7 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     // Another runner is renewing, or could not a moment ago.
     if (token) return { status: 'token', serverUrl, token };
     const current = await store.get(row.id);
-    const failed = current?.accessTokenHash === hash && !current.leaseId;
+    const failed = current?.accessTokenEnc === version && !current.leaseId;
     return { status: failed ? 'unreachable' : 'wait' };
   }
 
@@ -199,24 +203,24 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     row: McpConnectionRow | null,
     request: McpTokenRequest,
   ): Promise<McpTokenValue> {
-    const hash = row?.accessTokenHash;
-    const token = row?.accessTokenEnc ? decrypt(row.accessTokenEnc) : null;
-    if (!row || row.state !== 'active' || !hash) return { status: 'ended' };
+    const version = row?.accessTokenEnc;
+    if (!row || row.state !== 'active' || !version) return { status: 'ended' };
     // Only a lost keyring gets here: the member signs in again.
-    if (!token) return endToken(row, hash, 'its stored token cannot be read');
+    const token = decrypt(version);
+    if (!token) return endToken(row, version, 'its stored token cannot be read');
 
-    const refused = request.refusedTokenHash === hash;
+    const refused = request.refusedTokenHash === row.accessTokenHash;
     const msLeft = row.accessExpiresAt ? Date.parse(row.accessExpiresAt) - now() : Infinity;
     const works = !refused && msLeft > 0;
     if (refused && request.renewed) {
-      return endToken(row, hash, 'the server refused a token that was just renewed');
+      return endToken(row, version, 'the server refused a token that was just renewed');
     }
     const refreshToken = row.refreshTokenEnc ? decrypt(row.refreshTokenEnc) : null;
     if (works && (msLeft > RENEW_BEFORE_MS || !refreshToken)) {
       return { status: 'token', serverUrl: row.serverUrl, token };
     }
-    if (!refreshToken) return endToken(row, hash, 'its token is over and cannot be renewed');
-    return renewOrWait(row, hash, refreshToken, works ? token : undefined);
+    if (!refreshToken) return endToken(row, version, 'its token is over and cannot be renewed');
+    return renewOrWait(row, version, refreshToken, works ? token : undefined);
   }
 
   async function settle(row: McpConnectionRow, result: McpRenewalResult): Promise<boolean> {
@@ -268,21 +272,33 @@ export function createMcpConnections(deps: McpConnectionsDeps) {
     ): ResultAsync<string, McpConnectionError> {
       const userId = asker.runnerOwnerId;
       const { projectId, serverName } = signIn;
-      if (!isWebUrl(signIn.serverUrl) || !isWebUrl(signIn.tokenEndpoint)) {
-        return errAsync({ kind: 'invalid', message: 'The sign-in names an invalid address' });
+      if (!mayCarryCredentials(signIn.serverUrl) || !mayCarryCredentials(signIn.tokenEndpoint)) {
+        return errAsync({ kind: 'invalid', message: 'The sign-in needs https addresses' });
       }
-      return requireSteer(userId, projectId)
-        .orElse((error) => refuse(asker, { projectId }, error))
-        .andThen(() => stored(store.signedIn(userId, signIn)))
-        .map((id) => {
-          audit({
-            action: 'mcp.signed_in',
-            actorId: userId,
-            detail: `Signed in to MCP server ${serverName}`,
-            meta: { projectId, connectionId: id, renewable: signIn.refreshToken !== null },
-          });
-          return id;
-        });
+      return (
+        requireSteer(userId, projectId)
+          .orElse((error) => refuse(asker, { projectId }, error))
+          .andThen(() => stored(store.signedIn(userId, signIn)))
+          // A member removed meanwhile: their rows were deleted before this one was written.
+          .andThen((id) =>
+            requireSteer(userId, projectId)
+              .map(() => id)
+              .orElse((error) =>
+                stored(store.signOut(userId, projectId, id)).andThen(() =>
+                  refuse(asker, { projectId }, error),
+                ),
+              ),
+          )
+          .map((id) => {
+            audit({
+              action: 'mcp.signed_in',
+              actorId: userId,
+              detail: `Signed in to MCP server ${serverName}`,
+              meta: { projectId, connectionId: id, renewable: signIn.refreshToken !== null },
+            });
+            return id;
+          })
+      );
     },
 
     /** The member's own sign-ins in the project, for their settings. */

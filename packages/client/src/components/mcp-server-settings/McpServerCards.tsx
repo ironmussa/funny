@@ -178,7 +178,7 @@ export function InstalledServerCard({
   projectId: string;
   /** The member's sign-in to it through funny, if any. */
   connection?: McpConnectionSummary;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
   onRemove: () => void;
   removing: boolean;
   onToggle: (disabled: boolean) => void;

@@ -421,7 +421,7 @@ export function useMcpServerSettings() {
     setServers,
   });
 
-  const connections = useMcpConnections(projectId);
+  const { connections, failed: connectionsFailed } = useMcpConnections(projectId);
   const recommendedLoadedRef = useRef(false);
   const oauth = useMcpOAuth({
     t,
@@ -458,6 +458,7 @@ export function useMcpServerSettings() {
     projectPath,
     projectId,
     connections,
+    connectionsFailed,
     servers,
     recommended,
     loading,

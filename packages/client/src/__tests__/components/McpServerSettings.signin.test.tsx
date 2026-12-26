@@ -8,6 +8,7 @@ const signOut = vi.fn();
 const NOTES = { name: 'notes', type: 'http', url: 'https://mcp.test/', status: 'needs_auth' };
 let servers: Array<Record<string, unknown>> = [NOTES];
 let connections: McpConnectionSummary[] = [];
+let listFails = false;
 
 mock.module('@/lib/api', () => ({
   api: {
@@ -18,7 +19,11 @@ mock.module('@/lib/api', () => ({
 }));
 
 mock.module('@/lib/api/mcp-connections', () => ({
-  mcpConnectionsApi: { list: () => okAsync(connections), signOut },
+  mcpConnectionsApi: {
+    list: () =>
+      listFails ? errAsync({ type: 'INTERNAL', message: 'offline' }) : okAsync(connections),
+    signOut,
+  },
 }));
 
 import { McpServerSettings } from '@/components/McpServerSettings';
@@ -35,6 +40,7 @@ describe('signing in to an MCP server', () => {
     replaceDataLayer(createDataLayer({ userId: 'user-1', orgId: null }));
     servers = [NOTES];
     connections = [];
+    listFails = false;
     signOut.mockReset();
     open.mockReset();
     open.mockReturnValue(null);
@@ -135,6 +141,17 @@ describe('signing in to an MCP server', () => {
     expect(await screen.findByTestId('mcp-other-sign-ins')).toHaveTextContent('https://old.test/');
   });
 
+  test('sign-ins that cannot be read say so, and are read again on request', async () => {
+    connections = [signedIn()];
+    listFails = true;
+    render(<McpServerSettings />);
+    const retry = await screen.findByTestId('mcp-sign-ins-retry', {}, { timeout: 5000 });
+    listFails = false;
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('mcp-sign-in-notes')).toHaveTextContent('Signed in');
+    expect(screen.queryByTestId('mcp-sign-ins-error')).toBeNull();
+  });
+
   test('signing out removes it, and a failure is shown', async () => {
     connections = [signedIn()];
     signOut.mockReturnValueOnce(errAsync({ type: 'INTERNAL', message: 'Could not sign out' }));
@@ -148,6 +165,7 @@ describe('signing in to an MCP server', () => {
     });
     fireEvent.click(screen.getByTestId('mcp-sign-out-notes'));
     expect(await screen.findByTestId('mcp-oauth-notes')).toBeInTheDocument();
+    expect(screen.queryByText('Could not sign out')).toBeNull();
     expect(signOut).toHaveBeenCalledWith('p1', 'mc1');
   });
 });

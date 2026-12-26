@@ -30,7 +30,8 @@ import {
   createMcpConnectionsClient,
   McpConnectionRefused,
 } from '../../services/mcp-relay/connections-client.js';
-import { createMcpRelay } from '../../services/mcp-relay/relay.js';
+import { createMcpRelay, relayedMcpServer } from '../../services/mcp-relay/relay.js';
+import { requestTokens } from '../../services/mcp-relay/token-endpoint.js';
 import { startMcpSignInFixture, type McpSignInFixture } from '../helpers/mcp-sign-in-fixture.js';
 
 type TokenRequest = Parameters<ReturnType<typeof createMcpConnectionsClient>['token']>[0];
@@ -181,6 +182,31 @@ describe('what goes through', () => {
     expect(headers['x-agent']).toBeUndefined();
   });
 
+  test('the other headers configured for the server go out too, and the agent never sees them', async () => {
+    const relay = createMcpRelay({
+      access: createMcpAccess({ connections, fetch, wait: () => Bun.sleep(5) }),
+      fetch,
+    });
+    const configured = {
+      'X-Team': 'a',
+      authorization: 'Bearer old',
+      Host: 'evil.test',
+      'X-Key': '${TEAM_KEY}',
+    };
+    const granted = relayedMcpServer('mc1', { threadId: 't1', userId: 'u1' }, configured);
+    mountAgentHttpRoute('/mcp-remote/', relay);
+    expect(Object.keys(granted.headers ?? {})).toEqual(['Authorization']);
+    await fetch(granted.url, {
+      method: 'POST',
+      headers: { ...granted.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/list' }),
+    });
+    const [{ headers }] = fixture.state.seen;
+    expect(headers).toMatchObject({ 'x-team': 'a', authorization: 'Bearer access-0' });
+    expect(headers.host).not.toBe('evil.test');
+    expect(headers['x-key']).toBeUndefined();
+  });
+
   test('of the answer, its type and the MCP headers come back', async () => {
     const { headers } = await call();
     expect(headers.get('content-type')).toBe('application/json');
@@ -297,6 +323,38 @@ describe('renewing', () => {
     row.ended = true;
     const body = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' });
     expect((await call({}, { body })).status).toBe(403);
+  });
+});
+
+describe('where a token may go', () => {
+  const neverFetch = async (): Promise<Response> => {
+    throw new Error('sent');
+  };
+
+  test('not to a server without https', async () => {
+    const access = async () =>
+      ({
+        status: 'token',
+        serverUrl: 'http://mcp.example.com/mcp',
+        token: 'x',
+        renewed: false,
+      }) as const;
+    const sent = spyOn({ neverFetch }, 'neverFetch');
+    mountAgentHttpRoute('/mcp-remote/', createMcpRelay({ access, fetch: sent }));
+    expect((await (await call()).json()).error.message).toContain('reach');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  test('not to a token endpoint without https', async () => {
+    const answer = await requestTokens('http://auth.example.com/token', {}, neverFetch);
+    expect(answer._unsafeUnwrapErr()).toMatchObject({ kind: 'refused' });
+  });
+
+  test('a lifetime no date can hold counts as none stated', async () => {
+    const answer = await requestTokens('https://auth.example.com/token', {}, async () =>
+      Response.json({ access_token: 'a', expires_in: 1e20 }),
+    );
+    expect(answer._unsafeUnwrap()).toEqual({ accessToken: 'a' });
   });
 });
 

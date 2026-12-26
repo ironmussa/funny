@@ -27,7 +27,7 @@ export async function loadSignedInServers(
     if (listed.length === 0) return undefined;
     return {
       connections: listed,
-      entry: ({ id }) => relayedMcpServer(id, { threadId, userId }),
+      entry: ({ id }, headers) => relayedMcpServer(id, { threadId, userId }, headers),
     };
   } catch (error) {
     log.warn('Could not list the MCP sign-ins of a thread', {

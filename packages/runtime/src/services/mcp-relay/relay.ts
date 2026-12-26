@@ -13,6 +13,7 @@
 
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
+import { mayCarryCredentials } from '@funny/shared/lib/network-address';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
@@ -22,6 +23,7 @@ import {
   agentContextFor,
   grantAgentHttpRoute,
   mountAgentHttpRoute,
+  upstreamHeadersFor,
   type HttpMcpServerEntry,
 } from '../agent-mcp-http.js';
 import { createMcpAccess, type GetMcpAccess, type McpAccess } from './access.js';
@@ -88,7 +90,9 @@ export function createMcpRelay(deps: McpRelayDeps) {
     body: ArrayBuffer | undefined,
     { serverUrl, token }: Extract<McpAccess, { status: 'token' }>,
   ): Promise<Response | null> {
-    const headers = mcpHeaders(req.headers, REQUEST_HEADERS);
+    if (!mayCarryCredentials(serverUrl)) return null;
+    const headers = new Headers(upstreamHeadersFor(req));
+    for (const [name, value] of mcpHeaders(req.headers, REQUEST_HEADERS)) headers.set(name, value);
     headers.set('authorization', `Bearer ${token}`);
     try {
       const init: BunFetchRequestInit = {
@@ -183,11 +187,33 @@ const relay = createMcpRelay({
   fetch: safeFetch,
 });
 
+/** Headers of a configured server that are not its own to set on a relayed request. */
+const NOT_CONFIGURABLE = new Set([
+  'authorization',
+  'connection',
+  'content-length',
+  'host',
+  'transfer-encoding',
+]);
+
+/**
+ * The other headers the member configured for the server (a tenant, a team).
+ * One that names a variable is left out: only the agent's CLI expands those.
+ */
+function configuredHeaders(headers: Record<string, string> = {}): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name, value]) => !NOT_CONFIGURABLE.has(name.toLowerCase()) && !value.includes('${'),
+    ),
+  );
+}
+
 /** The entry an agent's start gets for a sign-in: the relay's address and the thread's token. */
 export function relayedMcpServer(
   connectionId: string,
   ctx: { threadId: string; userId: string },
+  headers?: Record<string, string>,
 ): HttpMcpServerEntry {
   mountAgentHttpRoute(ROUTE_PREFIX, relay);
-  return grantAgentHttpRoute(`${ROUTE_PREFIX}${connectionId}`, ctx);
+  return grantAgentHttpRoute(`${ROUTE_PREFIX}${connectionId}`, ctx, configuredHeaders(headers));
 }

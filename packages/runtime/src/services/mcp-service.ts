@@ -133,35 +133,36 @@ function ensureProjectSettings(config: ClaudeConfig, projectPath: string): Claud
 }
 
 /**
- * Take the `Authorization` header off a server the member signed in to: funny
- * adds a fresh one to each request now, and an older sign-in wrote its token
- * here. Only the member's own file is changed, only for that address, and the
- * other headers stay.
+ * Take the `Authorization` header an older sign-in wrote off a server of this
+ * project: funny adds a fresh one to each request now. Only the project's own
+ * entry in the member's file is changed, for that address: a header of all
+ * projects is the member's, and the others still need it. The other headers
+ * stay. Returns how to put it back; null when there was none.
  */
 export async function removeStoredAuthorization(opts: {
   name: string;
   url: string;
   projectPath: string;
   claudeConfigDir?: string;
-}): Promise<boolean> {
-  const config = await readClaudeConfig(opts);
-  const settings = getProjectSettings(config, opts.projectPath);
-  let removed = false;
-  for (const servers of [config.mcpServers, settings.mcpServers]) {
-    const entry = servers?.[opts.name];
-    if (!entry?.headers || entry.url !== opts.url) continue;
-    const kept = Object.entries(entry.headers).filter(
-      ([header]) => header.toLowerCase() !== 'authorization',
-    );
-    if (kept.length === Object.keys(entry.headers).length) continue;
-    if (kept.length > 0) entry.headers = Object.fromEntries(kept);
-    else delete entry.headers;
-    removed = true;
-  }
-  if (!removed) return false;
-  await writeClaudeConfig(config, opts);
-  invalidateMcpListCache(opts.projectPath);
-  return true;
+}): Promise<(() => Promise<void>) | null> {
+  const change = async (
+    headersOf: (entry: ClaudeMcpServerEntry) => ClaudeMcpServerEntry['headers'],
+  ) => {
+    const config = await readClaudeConfig(opts);
+    const entry = getProjectSettings(config, opts.projectPath).mcpServers?.[opts.name];
+    if (!entry || entry.url !== opts.url) return;
+    entry.headers = headersOf(entry);
+    await writeClaudeConfig(config, opts);
+    invalidateMcpListCache(opts.projectPath);
+  };
+  const settings = getProjectSettings(await readClaudeConfig(opts), opts.projectPath);
+  const entry = settings.mcpServers?.[opts.name];
+  if (!entry?.headers || entry.url !== opts.url) return null;
+  const before = entry.headers;
+  const kept = Object.entries(before).filter(([name]) => name.toLowerCase() !== 'authorization');
+  if (kept.length === Object.keys(before).length) return null;
+  await change(() => (kept.length > 0 ? Object.fromEntries(kept) : undefined));
+  return () => change(() => before);
 }
 
 /** Read .mcp.json from the project root */

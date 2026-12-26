@@ -38,7 +38,12 @@ describe('MCP sign-ins over tRPC', () => {
         body: JSON.stringify({ projectId, id }),
       })
     ).status;
-  const signIn = async (userId: string, serverName: string, refreshToken: string | null) => {
+  const signIn = async (
+    userId: string,
+    serverName: string,
+    refreshToken: string | null,
+    expiresAt = '2027-01-01T00:00:00.000Z',
+  ) => {
     const { mcpConnectionsService } = await import('../../services/mcp-connections/service.js');
     const saved = await mcpConnectionsService.signedIn(
       { runnerId: 'r', runnerOwnerId: userId },
@@ -53,7 +58,7 @@ describe('MCP sign-ins over tRPC', () => {
         scope: null,
         accessToken: 'a-secret-access',
         refreshToken,
-        expiresAt: '2027-01-01T00:00:00.000Z',
+        expiresAt,
       },
     );
     return saved._unsafeUnwrap();
@@ -81,6 +86,15 @@ describe('MCP sign-ins over tRPC', () => {
     ]);
     expect(text).not.toContain('secret');
     expect((await list('mallory')).status).toBe(404);
+  });
+
+  test('one past its end shows as ended, unless it can be renewed', async () => {
+    const past = '2020-01-01T00:00:00.000Z';
+    await signIn('alice', 'linear', 'a-secret-refresh', past);
+    await signIn('alice', 'notion', null, past);
+    const { data } = await list('alice');
+    expect(data.map((c: { state: string }) => c.state)).toEqual(['active', 'ended']);
+    expect(data[1].endsAt).toBeUndefined();
   });
 
   test('signs the caller out of their own only', async () => {

@@ -105,7 +105,9 @@ export async function loadProjectMcpServers(
 
     return Object.fromEntries([
       ...enabledServers.map((srv) => [srv.name, toSdkEntry(srv)] as const),
-      ...signedIn.map((c) => [c.serverName, signIns!.entry(c)] as const),
+      ...signedIn.map(
+        (c) => [c.serverName, signIns!.entry(c, configuredFor(c, configured)?.headers)] as const,
+      ),
     ]);
   } catch (e) {
     log.warn('Error loading project MCP servers', {
@@ -120,11 +122,15 @@ export async function loadProjectMcpServers(
 /** The sign-ins a start may use, and the relay's entry for each. */
 export interface SignedInServers {
   connections: McpConnectionValue[];
-  entry: (connection: McpConnectionValue) => ProjectMcpServerEntry;
+  /** `headers`: the ones configured for the server, which the relay adds. */
+  entry: (connection: McpConnectionValue, headers: McpServer['headers']) => ProjectMcpServerEntry;
 }
 
 const sameAddress = (a: string, b: string | undefined) =>
   b !== undefined && URL.canParse(a) && URL.canParse(b) && new URL(a).href === new URL(b).href;
+
+const configuredFor = (connection: McpConnectionValue, configured: readonly McpServer[]) =>
+  configured.find(({ name }) => name === connection.serverName);
 
 /**
  * A server the member turned off stays off, and one whose configured address is
@@ -132,7 +138,7 @@ const sameAddress = (a: string, b: string | undefined) =>
  * replaced. A provider without a list of its own gets every sign-in.
  */
 function isUsable(connection: McpConnectionValue, configured: readonly McpServer[]): boolean {
-  const server = configured.find(({ name }) => name === connection.serverName);
+  const server = configuredFor(connection, configured);
   if (!server) return true;
   return !server.disabled && sameAddress(connection.serverUrl, server.url);
 }

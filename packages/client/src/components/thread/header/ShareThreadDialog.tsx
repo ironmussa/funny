@@ -24,7 +24,11 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { api } from '@/lib/api';
 import { threadsApi, type ShareLevel, type ThreadShareGrant } from '@/lib/api/threads';
 import { createClientLogger } from '@/lib/client-logger';
-import { steerReachesProjectSecrets, steerReachesRepository } from '@/lib/thread-variant';
+import {
+  steerReachesMcpSignIns,
+  steerReachesProjectSecrets,
+  steerReachesRepository,
+} from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { buildThreadPath } from '@/navigation/thread-paths';
@@ -256,6 +260,7 @@ function LevelPicker({
       <p className="text-muted-foreground text-compact mt-1.5">{LEVEL_HINT[level]}</p>
       <SteerRepositoryWarning level={level} />
       <SteerSecretsWarning level={level} />
+      <SteerMcpWarning level={level} />
     </div>
   );
 }
@@ -410,8 +415,20 @@ function SteerSecretsWarning({ level }: { level: ShareLevel }) {
   if (level !== 'steer' || !applies) return null;
   return (
     <p className="text-status-warning mt-1.5 text-xs" data-testid="share-steer-secrets-warning">
-      The agent of this thread starts with the project&apos;s secrets, your personal ones included,
-      and can use the MCP servers you signed in to. An editor can reach them through the agent.
+      The agent of this thread starts with the project&apos;s secrets, your personal ones included.
+      An editor can reach them through the agent.
+    </p>
+  );
+}
+
+/** Shown when choosing Editor: the owner's MCP sign-ins are the agent's to use (not in a sandbox). */
+function SteerMcpWarning({ level }: { level: ShareLevel }) {
+  const applies = useThreadSelector((t) => steerReachesMcpSignIns(t));
+  if (level !== 'steer' || !applies) return null;
+  return (
+    <p className="text-status-warning mt-1.5 text-xs" data-testid="share-steer-mcp-warning">
+      The agent of this thread can use the MCP servers you signed in to in this project. An editor
+      can use them as you through the agent.
     </p>
   );
 }

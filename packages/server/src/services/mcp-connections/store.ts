@@ -8,7 +8,9 @@
  * mcp-sign-in-for-every-agent, D4). The only writer of `mcp_connections`, but
  * for the deletes that follow a removed member or account. Every change of a
  * stored sign-in is a compare-and-set (docs/architecture/state-machines.md) on
- * its state and on the lease or the token it was decided on.
+ * its state and on the lease or the version it was decided on. The version is
+ * the encrypted access token: a new nonce makes it differ at each sign-in and
+ * renewal, also when the server gives the same token again.
  *
  * | From         | Event                                         | To        |
  * |--------------|-----------------------------------------------|-----------|
@@ -25,7 +27,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { and, asc, eq, isNull, lt, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 
 import { db } from '../../db/index.js';
 import { mcpConnections } from '../../db/schema.js';
@@ -113,7 +115,11 @@ export function createMcpConnectionStore(
         .orderBy(asc(t.serverName));
     },
 
-    /** The member signed in: it takes the place of their earlier sign-in to that server. */
+    /**
+     * The member signed in: it takes the place of their earlier sign-in to that
+     * server. One to another address gets a new id, so an agent that was given
+     * the earlier one is not moved to the new address.
+     */
     async signedIn(userId: string, signIn: McpSignIn): Promise<string> {
       const { projectId, serverName, clientSecret, refreshToken } = signIn;
       const at = stamp();
@@ -129,18 +135,23 @@ export function createMcpConnectionStore(
         refreshTokenEnc: refreshToken ? encrypt(refreshToken) : null,
         updatedAt: at,
       };
+      const id = newId();
+      const sameServer = sql<string>`CASE WHEN ${t.serverUrl} = ${row.serverUrl} THEN ${t.id} ELSE ${id} END`;
       const [saved] = await db
         .insert(t)
-        .values({ id: newId(), userId, projectId, serverName, createdAt: at, ...row })
-        .onConflictDoUpdate({ target: [t.userId, t.projectId, t.serverName], set: row })
+        .values({ id, userId, projectId, serverName, createdAt: at, ...row })
+        .onConflictDoUpdate({
+          target: [t.userId, t.projectId, t.serverName],
+          set: { ...row, id: sameServer },
+        })
         .returning({ id: t.id });
       return saved.id;
     },
 
-    /** Take the right to renew the token `hash` names; false while another runner has it. */
-    takeLease(id: string, hash: string, leaseId: string): Promise<boolean> {
+    /** Take the right to renew `version`; false while another runner has it, or it is past. */
+    takeLease(id: string, version: string, leaseId: string): Promise<boolean> {
       const free = or(isNull(t.leaseUntil), lt(t.leaseUntil, stamp()));
-      return change(and(eq(t.id, id), eq(t.accessTokenHash, hash), free), {
+      return change(and(eq(t.id, id), eq(t.accessTokenEnc, version), free), {
         leaseId,
         leaseUntil: stamp(LEASE_MS),
       });
@@ -163,9 +174,9 @@ export function createMcpConnectionStore(
       return change(held(id, leaseId), ended);
     },
 
-    /** The token `hash` names is of no more use; a sign-in renewed since is left alone. */
-    async tokenEnded(id: string, hash: string): Promise<boolean> {
-      return change(and(eq(t.id, id), eq(t.accessTokenHash, hash)), ended);
+    /** The token of `version` is of no more use; a sign-in renewed since is left alone. */
+    async tokenEnded(id: string, version: string): Promise<boolean> {
+      return change(and(eq(t.id, id), eq(t.accessTokenEnc, version)), ended);
     },
 
     /** Forget the member's own sign-in; the row that was there. */

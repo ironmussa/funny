@@ -57,7 +57,8 @@ Not tried: a tool call from Gemini, anything from Grok, a renewal, and a server 
 
 `mountAgentHttpRoute` gets a route `/mcp-remote/<connectionId>` on the loopback listener. It takes the thread's existing token, checks that the connection belongs to the thread's owner and project, and forwards the request to the connection's stored URL.
 
-- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Last-Event-ID` and every `Mcp-*` header, since newer protocol versions add some and servers require them) and sets `Authorization`. Nothing else of the agent's request goes out.
+- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Last-Event-ID` and every `Mcp-*` header, since newer protocol versions add some and servers require them) and sets `Authorization`. The other headers configured for the server (a tenant, a team) are added by the relay, which knows them from the agent's start; one whose value names a variable is left out, since only the agent's CLI expands it. Nothing else of the agent's request goes out.
+- Addresses: a token goes only to an `https` server or token endpoint, or to this machine (`mayCarryCredentials`), checked at the start of the sign-in, on the server and before each request.
 - Answers: status, body and the same MCP headers, streamed as they come. `Set-Cookie` and `WWW-Authenticate` are dropped, so that no agent starts a sign-in of its own against the relay.
 - The listener answers `404` to `/.well-known/oauth-*`, for the same reason.
 - `GET` and `DELETE` are forwarded too, and a `405` is passed on as it is.
@@ -81,7 +82,7 @@ At each start, `agent-tooling.ts` asks the server for the connections of the thr
 
 `mcp_connections`, unique by user, project and server name: the server's URL and `resource`, the token endpoint, the client id, the scope, the expiry, and the access token, the refresh token and the client secret encrypted with the keyring. Its `state` is `active` or `ended`; an ended one keeps no credential. A lease (`lease_id`, `lease_until`, 30 seconds) marks a renewal in progress. `lease_until` without `lease_id` marks one that just failed to reach the authorization server, so that nobody asks again for 15 seconds.
 
-The table takes the place of `mcp_oauth_tokens`, which was never written: the runner's service for it did nothing. Transitions are compare-and-set writes in one file, listed in `docs/architecture/state-machines.md`.
+The table takes the place of `mcp_oauth_tokens`, which was never written: the runner's service for it did nothing. A sign-in again to the same address keeps the row's id; one to another address gets a new id, so that an agent that was given the first is not moved to the second. Transitions are compare-and-set writes in one file, on the lease or on the encrypted access token, which differs at each write even when the server gives the same token again, listed in `docs/architecture/state-machines.md`.
 
 ### D5. The runner renews, the server decides who
 
@@ -101,7 +102,7 @@ The runner makes the request to the token endpoint, as it does at sign-in. The a
 
 ### D6. The sign-in
 
-The flow of today stays, with its server-bound `state`, its confirmation of foreign hosts and its callback, which works on a remote runner. It changes in three points: it registers with `grant_types: ['authorization_code', 'refresh_token']`, it stores the result with `save_mcp_connection`, and it no longer writes the header. If the user's Claude configuration has an `Authorization` header for that server, it is removed after the sign-in is stored; other headers stay.
+The flow of today stays, with its server-bound `state`, its confirmation of foreign hosts and its callback, which works on a remote runner. It changes in three points: it registers with `grant_types: ['authorization_code', 'refresh_token']`, it stores the result with `save_mcp_connection`, and it no longer writes the header. An `Authorization` header that an earlier sign-in wrote to the project's own entry for that server is removed before the sign-in is stored, so that a later sign-out leaves no older token; if it cannot be removed the sign-in fails, and it is put back if the sign-in cannot be stored. Other headers, and an entry for all projects, stay.
 
 A server that gives no refresh token works until its token expires. The settings say so.
 

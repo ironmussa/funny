@@ -40,6 +40,8 @@ export type {
   IssueListQuery,
   IssueTracker,
   MarkedIssue,
+  SubIssue,
+  SubIssues,
   TrackerIssue,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';

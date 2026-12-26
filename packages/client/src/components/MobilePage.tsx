@@ -130,9 +130,7 @@ function ChatScreen({
 }) {
   const { threadId, from } = view;
   // A grid link names no project: the loaded thread does, so Back opens its list.
-  const loadedProjectId = useThreadStore((s) =>
-    s.activeThread?.id === threadId ? s.activeThread.projectId : '',
-  );
+  const loadedProjectId = useThreadStore((s) => s.threadDataById[threadId]?.projectId ?? '');
   const projectId = view.projectId || loadedProjectId;
   const back = () => setView(projectId ? { screen: from, projectId } : { screen: 'projects' });
   return (

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
+import { internal } from '@funny/shared/errors';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -211,5 +212,161 @@ describe('useBranchUncommittedStats', () => {
 
     rerender({ threadId: 't3', repositoryKey: 'thread:t3' });
     expect(result.current.size).toBe(0);
+  });
+
+  describe('a notice that names branches', () => {
+    type Answer = { stats: BranchUncommittedStatsDTO[] };
+    const of = (branch: string, linesAdded: number): BranchUncommittedStatsDTO => ({
+      ...stats[0],
+      branch,
+      worktreePath: `/wt/${branch}`,
+      linesAdded,
+    });
+
+    /** The hook over requests that answer when told to, in any order. */
+    function open(mode: 'thread' | 'project' = 'project') {
+      const requests: {
+        id: string;
+        branches: readonly string[] | undefined;
+        answer: (...stats: BranchUncommittedStatsDTO[]) => Promise<void>;
+        fail: () => Promise<void>;
+      }[] = [];
+      const ask = (id: string, _signal?: AbortSignal, branches?: readonly string[]) => {
+        let resolve: (answer: Answer) => void = () => {};
+        let reject: (error: Error) => void = () => {};
+        const promise = new Promise<Answer>((onAnswer, onFail) => {
+          resolve = onAnswer;
+          reject = onFail;
+        });
+        requests.push({
+          id,
+          branches,
+          answer: (...answered) => act(async () => resolve({ stats: answered })),
+          fail: () => act(async () => reject(new Error('offline'))),
+        });
+        return ResultAsync.fromPromise(promise, (error) => internal(String(error)));
+      };
+      const byThread = spyOn(api, 'getBranchUncommittedStats').mockImplementation(ask);
+      const byProject = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(ask);
+      restore.push(
+        () => byThread.mockRestore(),
+        () => byProject.mockRestore(),
+      );
+      const { result, rerender } = renderHook(
+        (props) =>
+          useBranchUncommittedStats({
+            visible: true,
+            hasGitContext: true,
+            effectiveThreadId: mode === 'thread' ? props.id : undefined,
+            projectModeId: mode === 'thread' ? null : props.id,
+            repositoryKey: props.repositoryKey,
+            status: props.status,
+            summaries: onlyFeat,
+          }),
+        { initialProps: { id: 'v1', repositoryKey: 'r1', status: clean } },
+      );
+      return {
+        requests,
+        result,
+        rerender,
+        shown: () =>
+          Object.fromEntries(
+            [...result.current].map(([branch, { linesAdded }]) => [branch, linesAdded]),
+          ),
+        notice: (branches?: string[]) => act(() => notifyUncommittedStatsChanged('v1', branches)),
+      };
+    }
+
+    for (const mode of ['thread', 'project'] as const) {
+      test(`asks only for those and merges the answer (${mode})`, async () => {
+        const graph = open(mode);
+        await graph.requests[0].answer(of('feat', 2), of('done', 3), of('other', 4));
+        const other = graph.result.current.get('other');
+
+        graph.notice(['feat', 'done']);
+        expect(graph.requests.map(({ id, branches }) => [id, branches])).toEqual([
+          ['v1', undefined],
+          ['v1', ['feat', 'done']],
+        ]);
+        expect(graph.shown()).toEqual({ feat: 2, done: 3, other: 4 });
+        // `done` is not in the answer: its checkout is clean now.
+        await graph.requests[1].answer(of('feat', 9));
+        expect(graph.shown()).toEqual({ feat: 9, other: 4 });
+        expect(graph.result.current.get('other')).toBe(other);
+      });
+    }
+
+    test('keeps the same map when the numbers are the same', async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('feat', 2), of('other', 4));
+      const before = graph.result.current;
+      graph.notice(['feat']);
+      await graph.requests[1].answer(of('feat', 2));
+      expect(graph.result.current).toBe(before);
+    });
+
+    test('asks for every checkout when it names none', async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('feat', 2), of('other', 4));
+      graph.notice();
+      graph.notice([]);
+      expect(graph.requests.map((request) => request.branches)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      await graph.requests[2].answer(of('feat', 3));
+      expect(graph.shown()).toEqual({ feat: 3 });
+    });
+
+    test('a full answer asked for before it keeps the newer numbers', async () => {
+      const graph = open();
+      graph.notice(['feat', 'done']);
+      await graph.requests[1].answer(of('feat', 9));
+      expect(graph.shown()).toEqual({ feat: 9 });
+      await graph.requests[0].answer(of('feat', 2), of('done', 3), of('other', 4));
+      expect(graph.shown()).toEqual({ feat: 9, other: 4 });
+    });
+
+    test('a full answer asked for after it wins', async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('feat', 2));
+      graph.notice(['feat']);
+      graph.rerender({ id: 'v1', repositoryKey: 'r1', status: dirty });
+      expect(graph.requests[2].branches).toBeUndefined();
+      await graph.requests[2].answer(of('feat', 5), of('other', 4));
+      await graph.requests[1].answer(of('feat', 3));
+      expect(graph.shown()).toEqual({ feat: 5, other: 4 });
+    });
+
+    test('partial requests in flight together each keep their branches', async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('a', 1), of('b', 1), of('c', 1));
+      graph.notice(['a', 'b']);
+      graph.notice(['b', 'c']);
+      await graph.requests[2].answer(of('b', 3), of('c', 3));
+      await graph.requests[1].answer(of('a', 2), of('b', 2));
+      expect(graph.shown()).toEqual({ a: 2, b: 3, c: 3 });
+    });
+
+    test('a failed request drops only the numbers it asked for', async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('feat', 2), of('other', 4));
+      graph.notice(['feat']);
+      await graph.requests[1].fail();
+      expect(graph.shown()).toEqual({ other: 4 });
+    });
+
+    test("another repository's answer is never merged", async () => {
+      const graph = open();
+      await graph.requests[0].answer(of('feat', 2), of('other', 4));
+      graph.notice(['feat']);
+      graph.rerender({ id: 'v2', repositoryKey: 'r2', status: clean });
+      await graph.requests[1].answer(of('feat', 9));
+      expect(graph.shown()).toEqual({});
+      act(() => notifyUncommittedStatsChanged('v2', ['main']));
+      await graph.requests[3].answer(of('main', 1));
+      expect(graph.shown()).toEqual({ main: 1 });
+    });
   });
 });

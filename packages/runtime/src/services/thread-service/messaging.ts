@@ -151,7 +151,11 @@ type SendProject = Awaited<ReturnType<ReturnType<typeof getServices>['projects']
  */
 function requireCheckout(thread: SendThread): void {
   if (isWorktreeCheckoutMissing(thread)) {
-    throw new ThreadServiceError(worktreeMissingMessage(thread.worktreePath), 409);
+    throw new ThreadServiceError(
+      worktreeMissingMessage(thread.worktreePath),
+      409,
+      'worktree-missing',
+    );
   }
 }
 
@@ -298,7 +302,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
 /** The checkout the thread already has: scratch folder, worktree or project directory. */
 function threadCheckout(thread: SendThread, project: SendProject | null): string {
   const cwd = resolveThreadCwd(thread, project ? { path: project.path } : null);
-  if (cwd.isErr()) throw new ThreadServiceError(cwd.error.message, 400);
+  if (cwd.isErr()) throw new ThreadServiceError(cwd.error.message, 400, cwd.error.kind);
   return cwd.value;
 }
 

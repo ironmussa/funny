@@ -44,6 +44,14 @@ import { ciRunsOnQueueBranches, type WatchedFactory } from '../settings/index.js
 /** A member's verdict when the batch holds it for a person. */
 type HeldVerdict = Extract<MemberVerdict, { kind: 'held' }>;
 
+/**
+ * What a run its batch held stores as its reason, leader and members alike:
+ * the gate's reason kind when a gate held it (the board reads it), else the
+ * verdict's own sentence.
+ */
+export const heldFailureReason = (verdict: Pick<HeldVerdict, 'reason' | 'holdReason'>): string =>
+  verdict.holdReason ?? verdict.reason;
+
 export interface FactoryQueuePortDeps {
   batches: FactoryBatchesRepository;
   run(runId: string): Promise<FactoryRunView | null>;
@@ -353,14 +361,11 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
       await deps.record(member.runId, { metrics: withBatchStats(run.metrics, stats, flake) });
     },
 
-    /**
-     * A member may not merge now: its run waits for a person, with the gate's
-     * reason kind when the gate held it (the board reads it), else the reason.
-     */
+    /** A member may not merge now: its run waits for a person (`heldFailureReason`). */
     async recordHeld(member: QueueMember, verdict: Pick<HeldVerdict, 'reason' | 'holdReason'>) {
       await deps.record(member.runId, {
         state: 'waiting_human',
-        failureReason: verdict.holdReason ?? verdict.reason,
+        failureReason: heldFailureReason(verdict),
       });
     },
   };

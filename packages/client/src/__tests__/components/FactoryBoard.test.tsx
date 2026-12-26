@@ -1206,13 +1206,23 @@ describe('FactoryQueueView lane filter', () => {
     expect(screen.getByTestId('factory-view-run-a2')).toBeTruthy();
   });
 
-  // The lanes left the board for the "Lanes" tool dock: nothing above the columns.
+  // The lanes are in a popup of the header: nothing above the columns.
   test('the board shows no lane strip above the runs', async () => {
     mocks.queue = [queueRun('done', 'done')];
     mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
     await renderView();
     expect(screen.queryByTestId('factory-view-lane-p1:posthog')).toBeNull();
     expect(screen.queryByTestId('factory-lanes-pane')).toBeNull();
+  });
+
+  test("the header's button opens the lanes in a popup, and opening a lane's thread closes it", async () => {
+    mocks.lanes = [{ ...lane('p1', 'posthog'), syncState: 'resolving', syncThreadId: 'sync-1' }];
+    await renderView();
+    fireEvent.click(screen.getByTestId('factory-view-lanes-open'));
+    const dialog = await screen.findByTestId('factory-lanes-dialog');
+    fireEvent.click(within(dialog).getByTestId('factory-view-lane-sync-thread-p1:posthog'));
+    expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('/threads/sync-1'));
+    await waitFor(() => expect(screen.queryByTestId('factory-lanes-dialog')).toBeNull());
   });
 
   test('with more than eight lanes the menu gets a search field that narrows the options', async () => {
@@ -1237,7 +1247,7 @@ describe('FactoryQueueView lane filter', () => {
   });
 });
 
-// openspec factory-lanes D4: the "Lanes" tool dock lists every lane, with the actions on its branch.
+// openspec factory-lanes D4: the lanes list has every lane, with the actions on its branch.
 describe('FactoryLanesPane', () => {
   const lane = (projectId: string, name: string): FactoryQueueLane => ({
     projectId,
@@ -1754,6 +1764,13 @@ describe('FactoryBoard Delivery', () => {
     expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog');
   });
 
+  test("the card's lanes button opens the lanes popup", () => {
+    renderWithLanes(merged, [posthog()]);
+    fireEvent.click(screen.getByTestId('factory-lane-delivery-posthog-open-lanes'));
+    expect(useFactoryViewStore.getState().lanesOpen).toBe(true);
+    useFactoryViewStore.getState().setLanesOpen(false);
+  });
+
   test('a finish pull request already built after the last merged run offers no update', () => {
     renderWithLanes(merged, [posthog({ finishUpToDate: true })]);
     expect(screen.getByTestId('factory-lane-delivery-posthog')).toBeTruthy();
@@ -1774,7 +1791,7 @@ describe('FactoryBoard Delivery', () => {
     );
   });
 
-  test('no finish while a run of the lane is open, as in the lanes dock', () => {
+  test('no finish while a run of the lane is open, as in the lanes list', () => {
     renderWithLanes(merged, [posthog({ openRunCount: 1 })]);
     expect(screen.getByTestId('factory-lane-delivery-posthog')).toBeTruthy();
     expect(screen.queryByTestId('factory-lane-delivery-finish-posthog')).toBeNull();

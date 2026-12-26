@@ -333,7 +333,7 @@ export function closeWorkbenchPanel(panelId: string): void {
 }
 
 /**
- * A view without a workbench (a single view, a board with no thread open)
+ * A view without a workbench (a single view, the inbox, a board with no thread open)
  * hides it while it is on screen, without changing whether the workbench is shown, so
  * leaving it brings the tabs back as they were.
  */

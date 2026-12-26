@@ -37,7 +37,7 @@ The inbox, kanban and factory are **board views**: while no thread is open from 
 #### Scenario: Board view with no thread
 
 - **WHEN** the user opens the factory view with no thread
-- **THEN** the queue fills the navigator and the center, and its Factory lanes tool stays beside it
+- **THEN** the queue fills the navigator and the center, with no workbench, and its header has a button that opens the Factory lanes in a popup
 
 ### Requirement: Board views open threads the same way
 
@@ -51,12 +51,12 @@ Opening an item of a board view (an inbox entry, a kanban card, a factory run) S
 #### Scenario: Open an inbox entry
 
 - **WHEN** the user opens a thread from the inbox and reloads
-- **THEN** the inbox is on the left and the thread in the center
+- **THEN** the inbox is on the left and the thread in the center, with no workbench and no button for it
 
-#### Scenario: Same tools on every board view
+#### Scenario: Same tools on the kanban and the factory
 
-- **WHEN** the user opens a thread from the inbox, from the kanban board and from the factory queue and opens the launcher in each
-- **THEN** the launcher lists the same tools in the three, plus Factory lanes in the factory
+- **WHEN** the user opens a thread from the kanban board and from the factory queue and opens the launcher in each
+- **THEN** the launcher lists the same tools in both, plus Factory lanes in the factory
 
 ### Requirement: One catalog of tool docks
 
@@ -65,8 +65,9 @@ Every tool SHALL be declared once in a catalog with its id, icon, title, group, 
 | View          | Accepted tools                                                                                                                   |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | threads, grid | Changes, History, Stash, Worktrees, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal, Tests |
-| inbox, kanban | Changes, History, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal                          |
-| factory       | the inbox and kanban tools, and Factory lanes (open the first time the view is entered)                                          |
+| inbox         | Terminal (no workbench)                                                                                                          |
+| kanban        | Changes, History, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal                          |
+| factory       | the kanban tools, and Factory lanes (the board shows them in a popup)                                                            |
 
 #### Scenario: A dock the view does not accept
 
@@ -157,7 +158,7 @@ Each composed view SHALL keep its own state: where it was (the open thread and i
 #### Scenario: First visit to a view
 
 - **WHEN** the user enters the factory view for the first time
-- **THEN** its workbench opens with its default tool (Factory lanes) and no tool the view does not accept
+- **THEN** its board shows no workbench, and opening a thread from it shows no tool the view does not accept
 
 #### Scenario: A link wins over the saved state
 

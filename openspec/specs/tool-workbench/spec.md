@@ -79,7 +79,7 @@ Every tool SHALL be a singleton, except Terminal. Opening a singleton that is al
 
 ### Requirement: No tool rail; one workbench toggle
 
-The window SHALL NOT show a tool rail. A single toggle in the window's top-right corner, and a keyboard shortcut, SHALL show and hide the right workbench of a composed view. Hiding the workbench MUST keep its open tabs, and showing it again MUST restore them. A single view MUST NOT show the toggle or the workbench, and neither MUST the inbox or the kanban board while no thread is open from it; the factory's board keeps them for Factory lanes. The hidden tabs MUST come back with the next view that shows the workbench.
+The window SHALL NOT show a tool rail. A single toggle in the window's top-right corner, and a keyboard shortcut, SHALL show and hide the right workbench of a composed view. Hiding the workbench MUST keep its open tabs, and showing it again MUST restore them. A single view MUST NOT show the toggle or the workbench, and neither MUST the inbox, with or without a run open beside it, nor another board view (kanban, factory) while no thread is open from it. The factory's board SHALL open Factory lanes in a popup from its header. The hidden tabs MUST come back with the next view that shows the workbench.
 
 #### Scenario: Hide and show
 
@@ -88,8 +88,8 @@ The window SHALL NOT show a tool rail. A single toggle in the window's top-right
 
 #### Scenario: A board with no thread
 
-- **WHEN** the user opens the inbox or the kanban board with no thread open
-- **THEN** no workbench, no toggle and no tool shortcut is active, and opening a thread from the board shows them again
+- **WHEN** the user opens the inbox, the kanban board or the factory with no thread open
+- **THEN** no workbench, no toggle and no tool shortcut is active, and opening a thread from the kanban board or the factory shows them again
 
 #### Scenario: Show an empty workbench
 
@@ -131,7 +131,7 @@ The Terminal SHALL keep its bottom area, toggled with `Ctrl+\`` by default, and 
 
 ### Requirement: Each composed view remembers its tools
 
-Each composed view SHALL remember which tool tabs were open, their order and layout, the active tab and whether the workbench was shown, and restore them when the view is entered again and after a reload. A view MUST only open the tools it accepts; a remembered tool the view does not accept MUST be dropped. A view's default tools (Factory lanes in the factory view) MUST open the first time the view is entered, and closing one MUST be remembered. Saved layouts from before this change MUST be discarded once, giving the default layout.
+Each composed view SHALL remember which tool tabs were open, their order and layout, the active tab and whether the workbench was shown, and restore them when the view is entered again and after a reload. A view MUST only open the tools it accepts; a remembered tool the view does not accept MUST be dropped. A view's default tools, if it has any, MUST open the first time the view is entered, and closing one MUST be remembered. Saved layouts from before this change MUST be discarded once, giving the default layout.
 
 #### Scenario: Restore after reload
 
@@ -140,8 +140,8 @@ Each composed view SHALL remember which tool tabs were open, their order and lay
 
 #### Scenario: Default tool closed stays closed
 
-- **WHEN** the user closes Factory lanes in the factory view and enters the view again
-- **THEN** Factory lanes does not reopen
+- **WHEN** the user closes a view's default tool and enters the view again
+- **THEN** it does not reopen
 
 #### Scenario: Tool not accepted by the view
 

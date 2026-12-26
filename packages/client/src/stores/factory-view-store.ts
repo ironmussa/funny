@@ -28,6 +28,9 @@ interface FactoryViewState {
   hiddenColumns: string[];
   setColumnHidden: (column: string, hidden: boolean) => void;
   showAllColumns: () => void;
+  /** The lanes' popup over the board is open; not kept across visits. */
+  lanesOpen: boolean;
+  setLanesOpen: (open: boolean) => void;
 }
 
 export const useFactoryViewStore = create<FactoryViewState>()(
@@ -42,6 +45,8 @@ export const useFactoryViewStore = create<FactoryViewState>()(
           return { hiddenColumns: hidden ? [...rest, column] : rest };
         }),
       showAllColumns: () => set({ hiddenColumns: [] }),
+      lanesOpen: false,
+      setLanesOpen: (lanesOpen) => set({ lanesOpen }),
     }),
     {
       name: 'funny:factory-view-layout',

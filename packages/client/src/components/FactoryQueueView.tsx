@@ -25,6 +25,7 @@ import {
   useFactoryRunSelection,
 } from '@/components/factory-board/FactoryBulkActions';
 import { FactoryIncidentBanners } from '@/components/factory-board/FactoryHealthHeader';
+import { FactoryLanesButton } from '@/components/factory-board/FactoryLanesDialog';
 import { FactoryPhasesBoard } from '@/components/factory-board/FactoryPhasesBoard';
 import { FactoryQueueActions } from '@/components/factory-board/FactoryQueueActions';
 import { FactoryStepperList } from '@/components/factory-board/FactoryStepperList';
@@ -290,7 +291,12 @@ function FactoryQueueHeader({
             )}
           </>
         }
-        view={<FactoryRefreshButton />}
+        view={
+          <>
+            <FactoryLanesButton />
+            <FactoryRefreshButton />
+          </>
+        }
       />
       {running && <RunFactoryFlowDialog open onOpenChange={setRunning} projects={projects} />}
     </>

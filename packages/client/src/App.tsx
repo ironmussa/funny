@@ -339,9 +339,10 @@ function WorkbenchToolPanel({
 }
 
 /**
- * A view without a workbench now (`showsWorkbench`: a single view, or a board
- * with no thread open) hides it, and leaving it brings the tabs back. The tools a composed view does not accept are closed
- * by the view workspaces (`useViewWorkspaces`).
+ * A view without a workbench now (`showsWorkbench`: a single view, the inbox,
+ * or a board with no thread open) hides it, and leaving it brings the tabs
+ * back. The tools a composed view does not accept are closed by the view
+ * workspaces (`useViewWorkspaces`).
  */
 function useSuspendWorkbench(suspended: boolean) {
   useEffect(() => {

@@ -124,16 +124,16 @@ describe('the buttons', () => {
     expect(screen.queryByTestId('workbench-toggle')).toBeNull();
   });
 
-  test('a board that fills the window has neither', () => {
-    renderToggles('/kanban');
+  test.each(['/kanban', '/factory'])('the board of %s, filling the window, has neither', (path) => {
+    renderToggles(path);
     expect(screen.queryByTestId('navigator-toggle')).toBeNull();
     expect(screen.queryByTestId('workbench-toggle')).toBeNull();
   });
 
-  test("the factory's board keeps the right one, for its lanes", () => {
-    renderToggles('/factory');
-    expect(screen.queryByTestId('navigator-toggle')).toBeNull();
-    expect(screen.getByTestId('workbench-toggle')).toBeInTheDocument();
+  test('a run open beside the inbox keeps the left one and has no tools', () => {
+    renderToggles('/projects/p1/threads/t1?left=inbox');
+    expect(screen.getByTestId('navigator-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('workbench-toggle')).toBeNull();
   });
 });
 

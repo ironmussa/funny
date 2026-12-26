@@ -2,21 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'bun:test';
 
 import { DeliveryClass } from '@funny/shared/browser-v1/common';
 
-import { sendBrowserSessionRealtime, setBrowserSessionTransport } from './browser-session-realtime';
+import {
+  installBrowserSessionTransport,
+  sendBrowserSessionRealtime,
+} from './browser-session-realtime';
 
-afterEach(() => setBrowserSessionTransport(null));
+let release: (() => void) | undefined;
+afterEach(() => release?.());
 
 describe('browser session realtime transport', () => {
   it('rejects commands before connection, while disconnected, and after teardown', () => {
     const sendInteractive = vi.fn();
     let connected = false;
     expect(sendBrowserSessionRealtime('session', { case: 'heartbeat' })).toBe(false);
-    setBrowserSessionTransport({ connected: () => connected, sendInteractive });
+    release = installBrowserSessionTransport({ connected: () => connected, sendInteractive });
     expect(sendBrowserSessionRealtime('session', { case: 'heartbeat' })).toBe(false);
     expect(sendInteractive).not.toHaveBeenCalled();
     connected = true;
     expect(sendBrowserSessionRealtime('session', { case: 'heartbeat' })).toBe(true);
-    setBrowserSessionTransport(null);
+    release();
     expect(sendBrowserSessionRealtime('session', { case: 'heartbeat' })).toBe(false);
     expect(sendInteractive).toHaveBeenCalledTimes(1);
   });
@@ -24,10 +28,10 @@ describe('browser session realtime transport', () => {
   it('preserves per-session input ordinals when the connection is replaced', () => {
     const first = vi.fn();
     const second = vi.fn();
-    setBrowserSessionTransport({ connected: () => true, sendInteractive: first });
+    release = installBrowserSessionTransport({ connected: () => true, sendInteractive: first });
     sendBrowserSessionRealtime('input-a', { case: 'input', action: { kind: 'click' } });
-    setBrowserSessionTransport(null);
-    setBrowserSessionTransport({ connected: () => true, sendInteractive: second });
+    release();
+    release = installBrowserSessionTransport({ connected: () => true, sendInteractive: second });
     sendBrowserSessionRealtime('input-a', { case: 'input', action: { kind: 'click' } });
     sendBrowserSessionRealtime('input-b', { case: 'input', action: { kind: 'click' } });
     const ordinalOf = (call: any): bigint => call[0].payload.value.payload.value.inputOrdinal;
@@ -41,7 +45,7 @@ describe('browser session realtime transport', () => {
 
   it('keeps request metadata and negotiated delivery classes for commands', () => {
     const sendInteractive = vi.fn();
-    setBrowserSessionTransport({ connected: () => true, sendInteractive });
+    release = installBrowserSessionTransport({ connected: () => true, sendInteractive });
     sendBrowserSessionRealtime('inspect', {
       case: 'inspect',
       requestId: 'request-1',

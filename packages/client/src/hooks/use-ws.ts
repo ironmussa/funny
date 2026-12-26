@@ -29,7 +29,7 @@ import { parseRoute } from '@/hooks/route-parser';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { createClientLogger } from '@/lib/client-logger';
 import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
-import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
+import { installBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
 import { browserSessionEventFromV1 } from '@/lib/realtime/browser-session-v1-events';
 import { createInputOrdinals } from '@/lib/realtime/input-ordinals';
 import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest-frame-fetcher';
@@ -64,6 +64,7 @@ const wsLog = createClientLogger('ws');
 // (React StrictMode double-mounts effects in development).
 let activeSocket: Socket | null = null;
 let activeRealtimePort: SocketIoClientRealtimePort | null = null;
+let releaseBrowserTransport: (() => void) | null = null;
 let refCount = 0;
 // Tracks whether the socket has fired `connect` at least once this page
 // session. The on-connect thread resync recovers events missed *while
@@ -142,7 +143,7 @@ function connect() {
   notifyActiveWSChanged();
   const realtimePort = new SocketIoClientRealtimePort(socket);
   activeRealtimePort = realtimePort;
-  setBrowserSessionTransport({
+  releaseBrowserTransport = installBrowserSessionTransport({
     connected: () => socket.connected,
     sendInteractive: (message) => realtimePort.sendInteractive(message),
   });
@@ -385,7 +386,8 @@ function teardown() {
   remoteContainers.sync(new Set());
   disconnectAllRemote();
   clearWSDispatchState();
-  setBrowserSessionTransport(null);
+  releaseBrowserTransport?.();
+  releaseBrowserTransport = null;
   if (activeSocket) {
     activeRealtimePort?.stop();
     activeRealtimePort = null;

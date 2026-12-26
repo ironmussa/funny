@@ -152,7 +152,8 @@ export function RunTriage({ run }: { run: FactoryQueueRun }) {
       }
     >
       <TriageItems triage={triage} />
-      {triage.decision === 'ready' && <RunChangeKind run={run} />}
+      {/* `none`: triage gave no usable answer and the run went on without a contract. */}
+      {(triage.decision === 'ready' || triage.decision === 'none') && <RunChangeKind run={run} />}
     </DetailSection>
   );
 }

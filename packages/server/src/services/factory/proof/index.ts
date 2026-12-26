@@ -10,4 +10,5 @@ export {
   proofRecordOf,
   proveOnRunner,
   regressionTestRequired,
+  withRefusal,
 } from './factory-proof-runner.js';

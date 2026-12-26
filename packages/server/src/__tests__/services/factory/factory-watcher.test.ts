@@ -3604,6 +3604,29 @@ describe('factory operator controls', () => {
       });
     }
 
+    test('a new head that only changes tests of a behavior is not proved: a person is asked', async () => {
+      const factoryId = await enableFactory();
+      const run = await seedAutoMergeRun(factoryId);
+      const asked: string[] = [];
+      const { poll, github } = await watch({
+        issues: [],
+        github: {
+          head: { sha: 'sha-new', autoMerge: true },
+          changed: [edited('src/a.test.ts')],
+        },
+        proof: provingAs('pass', asked),
+      });
+      await poll.ticks[0]!();
+      const held = await eventuallyRun(run.id, (r) => r.regressionProof?.checkPublished === true);
+      expect(asked).toEqual([]);
+      expect(held).toMatchObject({
+        state: 'waiting_human',
+        failureReason: 'only tests changed',
+        regressionProof: { headSha: 'sha-new', verdict: 'fail', allowsMerge: false },
+      });
+      expect(github.checks).toMatchObject([{ headSha: 'sha-new', conclusion: 'failure' }]);
+    });
+
     test('a failing re-proof leaves a failing check and its finding on the run', async () => {
       const factoryId = await enableFactory();
       const run = await seedAutoMergeRun(factoryId);

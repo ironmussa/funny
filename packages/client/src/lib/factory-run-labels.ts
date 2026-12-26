@@ -784,7 +784,7 @@ const REASON_DETAIL = {
   'proof-impossible': (t) =>
     t(
       'factory.reasonDetail.proofImpossible',
-      "The issue asks for a change of behavior, but the pull request changes only tests, so they pass with and without it. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix.",
+      "The issue asks for a change of behavior, but the pull request changes only tests. The factory proves a fix by running its tests without the change, and here nothing else changed, so no proof was run. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix.",
     ),
   stacked: storedText,
   'merge-queue': storedText,

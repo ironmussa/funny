@@ -25,6 +25,7 @@ import {
   proofRecordOf,
   proveOnRunner,
   regressionTestRequired,
+  withRefusal,
   type ProofResultBody,
 } from '../../proof/index.js';
 import type { RegressionProofRecord } from '../../runs/index.js';
@@ -77,7 +78,7 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     if (!threadId) return proofUnavailable('no implementing thread.');
     const testRequired = regressionTestRequired(opts, issue.labels);
     const plan = await planProof(opts);
-    const reused = await reusedProof(testRequired, plan.kind);
+    const reused = await reusedProof(testRequired, plan);
     if (reused) return reused;
     if (plan.impossible) return proofImpossible(plan);
     const proved = await proveOnRunner(proof, threadId, opts, signal, { kind: plan.kind });
@@ -147,18 +148,18 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
    * head alone are no proof of a change of behavior. Null when there is none,
    * so the proof runs.
    */
-  async function reusedProof(
-    testRequired: boolean,
-    kind: FactoryChangeKind,
-  ): Promise<ActionResult | null> {
+  async function reusedProof(testRequired: boolean, plan: ProofPlan): Promise<ActionResult | null> {
     const held = heldProofRecord(
       state.lastProof?.record ?? run.stored.regressionProof,
       testRequired,
     );
-    if (!held || proofKind(held) !== kind || (await pullHeadSha()) !== held.headSha) return null;
+    if (!held || proofKind(held) !== plan.kind || (await pullHeadSha()) !== held.headSha)
+      return null;
     // The issue's labels may have changed since it was recorded: say what holds now.
-    const record = { ...held, allowsMerge: true };
-    if (!proofLetsMerge(held)) await run.write({ regressionProof: record });
+    const finding = withRefusal(held.finding, plan.refusal);
+    const record = { ...held, finding, allowsMerge: true };
+    if (!proofLetsMerge(held) || finding !== held.finding)
+      await run.write({ regressionProof: record });
     state.lastProof = {
       record,
       testRequired,

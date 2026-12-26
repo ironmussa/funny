@@ -1383,6 +1383,30 @@ describe('factory action provider: the proof of each kind of change', () => {
     expect(run.proofs()[0]).toMatchObject({ kind: 'behavior', verdict: 'fail' });
   });
 
+  test('a refused kind is explained when the strict proof passes, run now or reused', async () => {
+    const why = 'it changes src/a.ts';
+    const ran = proving({ kind: 'tests', files: withCode, result: { mode: 'regression' } });
+    expect((await ran.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(ran.proofs()[0]).toMatchObject({
+      kind: 'behavior',
+      verdict: 'pass',
+      finding: expect.stringContaining(why),
+    });
+    expect(ran.checks[0]!.summary).toContain(why);
+
+    const storedProof = {
+      headSha: 'sha-head',
+      verdict: 'pass' as const,
+      kind: 'behavior' as const,
+      allowsMerge: true,
+      ranAt: '2026-12-25T00:00:00.000Z',
+    };
+    const reused = proving({ kind: 'tests', files: withCode, storedProof });
+    expect((await reused.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(reused.asked).toEqual([]);
+    expect(reused.proofs()[0]).toMatchObject({ finding: expect.stringContaining(why) });
+  });
+
   test('a kind the flow does not allow runs the strict proof', async () => {
     const run = proving({ kind: 'cleanup', files: withCode });
     await run.provider.regressionProof!({ rules });

@@ -66,7 +66,7 @@ function testsRefusal(globs: ProofGlobs, change: PullRequestFiles): string | nul
 }
 
 function cleanupRefusal(change: PullRequestFiles): string | null {
-  return weakenedTests(change) ?? lintCleanupRefusals({ change })[0]?.text ?? null;
+  return weakenedTests(change) ?? lintCleanupRefusals({ change, everyCode: true })[0]?.text ?? null;
 }
 
 /** Why `kind` does not hold for the change; null when it does. */

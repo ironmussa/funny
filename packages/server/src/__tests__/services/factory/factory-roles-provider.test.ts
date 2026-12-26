@@ -2150,12 +2150,14 @@ describe('a run with a contract', () => {
 
   // Openspec factory-change-kinds: the reviewer covers what the proof did not show.
   test('the reviewer is told what the proof of the kind of change did not show', async () => {
-    const promptFor = async (kind?: 'tests' | 'cleanup') => {
+    const strict = 'The regression test would fail without the fix';
+    const earlier = 'That proof is of an earlier commit';
+    const promptFor = async (kind?: 'tests' | 'cleanup', headSha: string = SHA_A) => {
       const { provider, bodies } = reviewing({
         says: [[passOf(SHA_A, ['C0', 'C1'])]],
         triage,
         storedProof: {
-          headSha: SHA_A,
+          headSha,
           verdict: 'pass',
           ranAt: '2026-12-25T00:00:00.000Z',
           ...(kind && { kind }),
@@ -2164,9 +2166,20 @@ describe('a run with a contract', () => {
       await provider.review!({});
       return String(bodies[0]?.prompt);
     };
-    expect(await promptFor('tests')).toContain('Compare each changed assertion with the old one');
-    expect(await promptFor('cleanup')).toContain('no regression test was asked for');
-    expect(await promptFor()).not.toContain('This change was proved as');
+    const tests = await promptFor('tests');
+    expect(tests).toContain('Compare each changed assertion with the old one');
+    expect(tests).not.toContain(strict);
+    expect(tests).not.toContain(earlier);
+    // In the Spec axis, which a sub-agent gets as its whole brief.
+    expect(tests.indexOf('This change was proved as')).toBeGreaterThan(tests.indexOf('**Spec**'));
+    expect(tests.indexOf('This change was proved as')).toBeLessThan(tests.indexOf('**Defects**'));
+    const cleanup = await promptFor('cleanup');
+    expect(cleanup).toContain('no regression test was asked for');
+    expect(cleanup).not.toContain(strict);
+    const behavior = await promptFor();
+    expect(behavior).toContain(strict);
+    expect(behavior).not.toContain('This change was proved as');
+    expect(await promptFor('tests', 'b'.repeat(40))).toContain(earlier);
   });
 
   test('a risk hint of the contract makes the change high risk, whatever the review says', async () => {

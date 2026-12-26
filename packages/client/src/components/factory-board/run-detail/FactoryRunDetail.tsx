@@ -42,6 +42,7 @@ import {
   plainFactoryReason,
 } from '../run-dependencies';
 import { factoryRunWaitingText } from '../run-waiting';
+import { RunChangeKind } from './RunChangeKind';
 import { RunFindings } from './RunFindings';
 import { RunMergeCheck } from './RunMergeCheck';
 import { RunSpec, hasFactoryRunSpec } from './RunSpec';
@@ -255,7 +256,13 @@ function RunDetailTabContent({ run, tab }: { run: FactoryQueueRun; tab: RunDetai
     case 'spec':
       return <RunSpec run={run} />;
     case 'proof':
-      return run.regressionProof ? <RegressionProofDetails proof={run.regressionProof} /> : null;
+      return run.regressionProof ? (
+        <>
+          <RegressionProofDetails proof={run.regressionProof} />
+          {/* A flow without triage has no triage tab to say the kind in. */}
+          {!run.triage && <RunChangeKind run={run} />}
+        </>
+      ) : null;
     case 'reviews':
       return <RunReviews run={run} />;
     case 'risk':

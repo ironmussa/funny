@@ -143,8 +143,10 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     agent: (opts) => stageAgent('review', opts),
     contract: () => contractOf({ triage: triager.current() }),
     // What the proof ran as, not what was claimed: the reviewer covers what it did not show.
-    provedKind: () =>
-      (state.lastProof?.record ?? record.stored.regressionProof)?.kind ?? 'behavior',
+    proved: (sha) => {
+      const proof = state.lastProof?.record ?? record.stored.regressionProof;
+      return { kind: proof?.kind ?? 'behavior', ofThisCommit: proof?.headSha === sha };
+    },
     validation: () => record.stored.specValidation,
     spec: () => {
       const approved = record.stored.approvedSpec;

@@ -2572,7 +2572,7 @@
       "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar.",
       "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde.",
       "accountLimit": "La cuenta con la que corren los agentes de este factory llegó a su límite de uso mientras el agente trabajaba en este paso. La ejecución conserva su paso y su trabajo: el factory continúa el agente cuando el límite se reinicia, o cuando eliges Reanudar ahora.",
-      "proofImpossible": "El issue pide un cambio de comportamiento, pero el pull request solo cambia pruebas, así que pasan con él y sin él. Si el código está bien y solo fallaban sus pruebas, indica que solo cambian pruebas: la fábrica las ejecuta varias veces y continúa. El flujo del repositorio debe permitirlo (`change_kinds`). Si no, pide al agente el arreglo."
+      "proofImpossible": "El issue pide un cambio de comportamiento, pero el pull request solo cambia pruebas. La fábrica comprueba un arreglo ejecutando sus pruebas sin el cambio, y aquí no cambió nada más, así que no se ejecutó ninguna comprobación. Si el código está bien y solo fallaban sus pruebas, indica que solo cambian pruebas: la fábrica las ejecuta varias veces y continúa. El flujo del repositorio debe permitirlo (`change_kinds`). Si no, pide al agente el arreglo."
     },
     "approveMerge": "Aprobar y hacer merge",
     "lintCleanup": "Limpieza de lint",

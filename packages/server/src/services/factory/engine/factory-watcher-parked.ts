@@ -9,6 +9,7 @@
  */
 
 import {
+  FACTORY_RUN_REASON_TEXT,
   encodeFactoryRunReason,
   proofFailedOnHeadReason,
   runChangeKind,
@@ -33,6 +34,7 @@ import {
   proofRecordOf,
   proveOnRunner,
   regressionTestRequired,
+  withRefusal,
   type FactoryProofDeps,
 } from '../proof/index.js';
 import {
@@ -258,6 +260,19 @@ async function parkedTestRequired(
   return null;
 }
 
+/** What a proof the runner could not pass says, stored so the same head is not looked at again. */
+const PROOF_IMPOSSIBLE_FINDING =
+  'Only tests changed, so they cannot fail without the change and no regression proof was run';
+
+/** The record of a head whose proof cannot pass (`ProofPlan.impossible`): no proof is run. */
+const impossibleProofOf = (sha: string, refusal: string | null): RegressionProofRecord => ({
+  headSha: sha,
+  verdict: 'fail',
+  kind: 'behavior',
+  finding: withRefusal(PROOF_IMPOSSIBLE_FINDING, refusal),
+  ranAt: new Date().toISOString(),
+});
+
 /** Prove the target's head on the runner; null when there is no verdict of that commit. */
 async function proveParkedHead(
   w: FactoryWatcherContext,
@@ -274,6 +289,7 @@ async function proveParkedHead(
     target.config,
     files.isOk() ? files.value : null,
   );
+  if (plan.impossible) return impossibleProofOf(sha, plan.refusal);
   const proof = await proveOnRunner(proofDeps, target.threadId, target.config, signal, {
     kind: plan.kind,
     headSha: sha,
@@ -323,6 +339,9 @@ async function settleParkedProof(
 /** Why a parked run cannot merge after `proved`, the proof of its new head; null when it can. */
 function parkedFailureReason(target: ParkedProofTarget, proved: RegressionProofRecord) {
   if (proofAllowsMerge(proved, target.testRequired)) return null;
+  if (proved.finding?.startsWith(PROOF_IMPOSSIBLE_FINDING)) {
+    return FACTORY_RUN_REASON_TEXT['proof-impossible'];
+  }
   return encodeFactoryRunReason(proofFailedOnHeadReason(target.sha, proved.finding));
 }
 

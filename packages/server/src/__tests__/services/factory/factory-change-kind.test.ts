@@ -69,6 +69,18 @@ describe('what the proof of a change must show', () => {
       'src/a.ts',
     ],
     [
+      'a cleanup that adds a suppression to a story',
+      'cleanup',
+      [file('src/a.stories.tsx', ['+// @ts-nocheck'])],
+      'src/a.stories.tsx',
+    ],
+    [
+      'a cleanup that adds a suppression to a test',
+      'cleanup',
+      [codeEdit, file('src/a.test.ts', ['+// @ts-ignore', '+use(old);'])],
+      'src/a.test.ts',
+    ],
+    [
       'a cleanup that changes the type-check configuration',
       'cleanup',
       [codeEdit, file('tsconfig.json', ['-"strict": true', '+"strict": false'])],

@@ -356,7 +356,7 @@ function waitsOnProof(run: FactoryRunView, kind: FactoryChangeKind): boolean {
     case 'proof-failed-on-head':
       return true;
     case 'message':
-      return reason.text.startsWith('Regression proof failed');
+      return /^Regression proof (failed|unavailable)/.test(reason.text);
     default:
       return false;
   }
@@ -688,7 +688,7 @@ function recordChangeKind(
     .andThen((written) =>
       written
         ? okAsync<undefined, FactoryRunControlError>(undefined)
-        : refuse('The run has ended: there is nothing left to prove.'),
+        : refuse('The run is merging or has ended: its kind of change can no longer be set.'),
     );
 }
 

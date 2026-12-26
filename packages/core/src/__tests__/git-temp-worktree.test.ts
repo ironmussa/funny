@@ -114,8 +114,14 @@ describe('createTempWorktree', () => {
       createTempWorktree(repo.path, repo.baseCommit, 'head'),
       createTempWorktree(repo.path, repo.baseCommit, 'head'),
     ];
-    const paths = (await Promise.all(made)).map((result) => result._unsafeUnwrap());
-    expect(new Set(paths).size).toBe(2);
+    const results = await Promise.all(made);
+    const paths = results.flatMap((result) => (result.isOk() ? [result.value] : []));
+    try {
+      expect(results.every((result) => result.isOk())).toBe(true);
+      expect(new Set(paths).size).toBe(2);
+    } finally {
+      for (const path of new Set(paths)) await removeTempWorktree(repo.path, path);
+    }
   });
 
   test('refuses a ref starting with -', async () => {

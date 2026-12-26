@@ -222,6 +222,13 @@ describe('the kind of change', () => {
     );
   });
 
+  test('can be set when triage gave no usable answer', () => {
+    renderBody(queueRun({ state: 'waiting_ci', triage: { decision: 'none', at: triage.at } }));
+    expect(screen.getByTestId('factory-run-detail-change-kind-select')).toHaveTextContent(
+      'Behavior',
+    );
+  });
+
   test('cannot be changed while the run merges or after it ended', () => {
     for (const state of ['merging', 'merged'] as const) {
       const { unmount } = renderBody(queueRun({ state, triage }));

@@ -338,13 +338,14 @@ export function createFactoryRunsRepository(
 
     /**
      * Record the kind of change a member set on the run. Refused for a run
-     * that ended. Resolves whether it was written.
+     * that ended or is merging (its proof was already read). Resolves whether
+     * it was written.
      */
     setChangeKind(
       runId: string,
       word: FactoryMemberChangeKind,
     ): ResultAsync<boolean, FactoryRunsError> {
-      return writeLiveRun(runId, { changeKind: JSON.stringify(word) });
+      return writeLiveRun(runId, { changeKind: JSON.stringify(word) }, ['merging']);
     },
 
     /**

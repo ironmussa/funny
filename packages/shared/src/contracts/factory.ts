@@ -766,7 +766,7 @@ export const factoryRegressionProofSchema = z.object({
   /** The commit proved. */
   headSha: z.string(),
   verdict: z.enum(['pass', 'fail', 'skipped']),
-  /** Why it failed or was skipped. */
+  /** Why it failed or was skipped, and why the claimed kind of change did not hold, also on a pass. */
   finding: z.string().optional(),
   /**
    * The kind of change it was proved as. `tests` and `cleanup` ran only on the

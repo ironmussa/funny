@@ -122,16 +122,22 @@ export function withFreeSlot<T>(
   return ResultAsync.fromPromise(run, storage);
 }
 
-/** Write `changes` on a run that has not ended; resolves whether it was still live. */
+/** Write `changes` on a run that has not ended, nor is in one of `except`; resolves whether it was written. */
 export function writeLiveRun(
   runId: string,
   changes: Partial<Row>,
+  except: readonly FactoryRunState[] = [],
 ): ResultAsync<boolean, FactoryRunsError> {
   return ResultAsync.fromPromise(
     db
       .update(factoryRuns)
       .set(changes)
-      .where(and(eq(factoryRuns.id, runId), notInArray(factoryRuns.state, [...TERMINAL_STATES])))
+      .where(
+        and(
+          eq(factoryRuns.id, runId),
+          notInArray(factoryRuns.state, [...TERMINAL_STATES, ...except]),
+        ),
+      )
       .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
   ).map((rows) => {

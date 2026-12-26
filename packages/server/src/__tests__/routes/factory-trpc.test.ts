@@ -419,6 +419,24 @@ describe('factory over tRPC', () => {
       audits.mockRestore();
     });
 
+    test('a run whose proof could not run goes on too', async () => {
+      const run = await seededRun('waiting_human');
+      await updated(run.id, { failureReason: 'Regression proof unavailable: poll failed: x' });
+      expect(await kindOf(run.id, 'tests')).toMatchObject({
+        status: 200,
+        body: { state: 'queued' },
+      });
+    });
+
+    test('the write itself is refused once the run merges', async () => {
+      const { createFactoryRunsRepository } =
+        await import('../../services/factory/runs/factory-runs.js');
+      const run = await seededRun('merging');
+      const word = { kind: 'tests' as const, userId: 'alice', at: '2026-12-25T00:00:00.000Z' };
+      const written = await createFactoryRunsRepository().setChangeKind(run.id, word);
+      expect(written._unsafeUnwrap()).toBe(false);
+    });
+
     test('a run that waits for something else keeps waiting', async () => {
       const held = await heldRun();
       expect(await kindOf(held.id, 'cleanup')).toMatchObject({

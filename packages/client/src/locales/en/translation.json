@@ -2578,7 +2578,7 @@
       "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.",
       "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.",
       "accountLimit": "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now.",
-      "proofImpossible": "The issue asks for a change of behavior, but the pull request changes only tests, so they pass with and without it. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix."
+      "proofImpossible": "The issue asks for a change of behavior, but the pull request changes only tests. The factory proves a fix by running its tests without the change, and here nothing else changed, so no proof was run. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix."
     },
     "approveMerge": "Approve and merge",
     "lintCleanup": "Lint cleanup",

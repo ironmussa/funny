@@ -258,6 +258,15 @@ export function proofAllowsMerge(
   return result.verdict === 'skipped' && (!testRequired || result.kind === 'cleanup');
 }
 
+/** A proof's finding with why the claimed kind of change did not hold, also when the proof passed. */
+export function withRefusal(
+  finding: string | undefined,
+  refusal: string | null,
+): string | undefined {
+  if (!refusal || finding?.includes(refusal)) return finding;
+  return finding ? `${finding}. ${refusal}` : refusal;
+}
+
 /** What the run stores of a runner's result. */
 export function proofRecordOf(
   result: ProofResultBody,
@@ -270,7 +279,7 @@ export function proofRecordOf(
     headSha: result.headSha ?? '',
     verdict: result.verdict,
     kind: result.kind,
-    finding: refusal && finding ? `${finding}. ${refusal}` : finding,
+    finding: withRefusal(finding, refusal),
     files: result.files,
     commands: result.commands,
     baseSha: result.baseSha,
@@ -320,6 +329,8 @@ export function proofCheckOf(
   const allows = proofAllowsMerge(proof, testRequired);
   const title = proofCheckTitle(proof, allows);
   const lines = [proof.verdict === 'pass' ? passSummary(proof.kind) : (proof.finding ?? title)];
+  // A pass has a finding only when the kind of change it was claimed to be did not hold.
+  if (proof.verdict === 'pass' && proof.finding) lines.push('', proof.finding);
   if (proof.carriedFrom) {
     lines.push(
       '',

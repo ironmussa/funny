@@ -379,8 +379,17 @@ describe('joining a running proof', () => {
     expect(startProofJob('thread-modes', repo.path, request).id).toBe(strict.id);
     const headOnly = startProofJob('thread-modes', repo.path, { ...request, mode: 'head-only' });
     expect(headOnly.id).not.toBe(strict.id);
-    while (headOnly.state === 'running') await Bun.sleep(20);
-    expect(headOnly.result).toMatchObject({ verdict: 'pass', mode: 'head-only' });
+    // Two runs do not answer for five; five do for two.
+    const five = startProofJob('thread-modes', repo.path, {
+      ...request,
+      mode: 'head-only',
+      headRuns: 5,
+    });
+    expect(five.id).not.toBe(headOnly.id);
+    const two = { ...request, mode: 'head-only' as const, headRuns: 2 };
+    expect(startProofJob('thread-modes', repo.path, two).id).toBe(five.id);
+    while (five.state === 'running') await Bun.sleep(20);
+    expect(five.result).toMatchObject({ verdict: 'pass', mode: 'head-only' });
   });
 });
 

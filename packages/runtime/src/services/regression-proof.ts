@@ -120,6 +120,8 @@ export interface ProofJob {
   id: string;
   headSha: string;
   mode: ProofMode;
+  /** How many times its tests must pass on the head. */
+  headRuns: number;
   state: ProofJobState;
   result?: ProofResult;
   controller: AbortController;
@@ -539,14 +541,17 @@ export function startProofJob(
   request: ProofRequest,
 ): ProofJob {
   const mode = request.mode ?? 'regression';
+  const headRuns = request.headRuns ?? HEAD_RUNS;
   const existing = jobs.get(threadId);
   if (existing) {
-    // Join a proof of the same commit and mode that is still running; a finished
-    // one is never reused, so a retry always runs again.
+    // Join a proof of the same commit and mode that is still running and runs the
+    // tests at least as often; a finished one is never reused, so a retry always
+    // runs again.
     if (
       existing.state === 'running' &&
       existing.headSha === request.headSha &&
-      existing.mode === mode
+      existing.mode === mode &&
+      existing.headRuns >= headRuns
     ) {
       return existing;
     }
@@ -559,6 +564,7 @@ export function startProofJob(
     id: randomUUID(),
     headSha: request.headSha,
     mode,
+    headRuns,
     state: 'running',
     controller,
   };

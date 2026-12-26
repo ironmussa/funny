@@ -21,7 +21,9 @@ test('a dock tab is an outlined chip on the background of its column, the active
   const tab = css.match(/\.dv-tabs-container > \.dv-tab \{([\s\S]*?)\}/)?.[1];
   expect(tab).toContain('border: 1px solid hsl(var(--border));');
   const active = css.match(/> \.dv-tab\.dv-active-tab \{([\s\S]*?)\}/)?.[1];
-  expect(active).toContain('border-color: hsl(var(--foreground) / 0.5);');
+  expect(active).toContain(
+    'border-color: hsl(var(--dock-tab-active-border, var(--foreground) / 0.5));',
+  );
 });
 
 // Only Minimal painted its sides; the other themes left them on the thread's background.

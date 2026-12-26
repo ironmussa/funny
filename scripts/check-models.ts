@@ -124,14 +124,18 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/runners/scope-cache-bump.tla.ts',
-    expect: 'fail',
+    expect: 'pass',
     invariant: 'noStaleAllowServed',
-    status: 'open-issue',
-    issue: 679,
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/runner-scope.ts',
-        symbols: ['invalidateRunnerScope', 'currentRunnerPolicyVersion'],
+        symbols: [
+          'invalidateRunnerScope',
+          'syncRunnerPolicyVersion',
+          'currentRunnerPolicyVersion',
+          'localEpoch',
+        ],
       },
     ],
   },

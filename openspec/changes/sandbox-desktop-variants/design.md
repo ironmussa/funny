@@ -63,7 +63,7 @@ The sandbox part of the event check becomes a rule over the sandbox's stored var
 
 ### D6. Commands per operating system
 
-`runner-install-script.ts` keeps the Linux commands and a sibling module holds the Windows ones, behind one interface: install, start with an env file, stop, prepare the project's parent directory. `commandsFor(variant)` picks it from D1's table. InstaBox runs `exec` on Windows in Git Bash as an administrator, so the commands stay strings and the provider contract does not change.
+`runner-install-script.ts` keeps the Linux commands and a sibling module holds the Windows ones, behind one interface: install, start with an env file, prepare the project's parent directory (only Railway stops a runner by command, and it has no Windows). `runnerCommandsFor(variant)` picks it from D1's table. InstaBox runs `exec` on Windows in Git Bash as an administrator, so the commands stay strings and the provider contract does not change.
 
 On Windows the runner starts as a scheduled task in the logged-on desktop session, not as a service: a Windows service runs in a session without a desktop, where UI Automation finds no windows. The env file is readable by administrators and the runner's user only.
 
@@ -152,4 +152,19 @@ What the variant has to handle:
 
 In Notepad `agent-desktop` opened a menu with a plain click; typing needs `--headed`, as in Electron on Linux.
 
-Not checked: the thread's own connection to a remote server, and what a pause does to it.
+Not checked: the thread's own connection to a remote server.
+
+## Results of the `windows` variant (task 7.1, 2026-12-25)
+
+Three real threads on a local server (`dev:instance`), driven by Claude Opus 5.6.
+
+- The agent wrote a file with its Write tool, saw it from Git Bash, committed it, opened Notepad, typed in it and showed a capture. The Desktop panel listed each action with the capture after it, and said that live video is not available.
+- Ready to run: 122 s installed on the fly, 46 s from the template (one sample each).
+- After a full stop of the machine, its start took 18 s and the runner was back 14 s later, with the file and the commit in place.
+- Turning on the factory's sandbox with `windows` is refused.
+
+Found and fixed on the way:
+
+- Bun does not run Claude Code's install script on Windows, so the main package's `bin/claude.exe` is a text notice. The runner uses the platform package's executable, and the installer runs it once.
+- Defender makes `bun install` take 280 s instead of 33 s. The installer excludes funny's folder and Bun while it runs and removes the exclusion at the end.
+- Bun's `fetch` ends a request after 5 minutes, less than an install may take.

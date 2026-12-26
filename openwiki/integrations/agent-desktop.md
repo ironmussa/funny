@@ -47,7 +47,7 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 | `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                                                                                                                          |
 | `desktop-window-shot.ts`  | `desktop_screenshot` with `app` on Linux/macOS: one still of that app's window through the stream's capture helper. On Windows the tool calls `agent-desktop screenshot --app` instead (`desktop-tools.ts`). |
 
-In a sandbox of the `desktop` variant the same tools operate the sandbox's own virtual display, without the Preferences and with headed actions on (`sandbox-desktop.ts`, see [Sandbox variants](../operations/deployment-and-auth.md#sandbox-variants)).
+In a sandbox of the `desktop` variant the same tools operate the sandbox's own virtual display, without the Preferences and with headed actions on (`sandbox-desktop.ts`, see [Sandbox variants](../operations/deployment-and-auth.md#sandbox-variants)). A `windows` sandbox does the same on its signed-in desktop, without the live view: the panel shows the capture that follows each action.
 
 Tools (`mcp__funny_desktop__*`): `desktop_status`, `desktop_list_apps`, `desktop_list_windows`,
 `desktop_launch`, `desktop_snapshot`, `desktop_act` (click, fill, type, select, toggle, …, press),

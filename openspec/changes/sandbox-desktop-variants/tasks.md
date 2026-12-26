@@ -30,11 +30,11 @@
 
 ## 6. Windows sandbox
 
-- [ ] 6.1 Put the Linux commands behind one interface and add the Windows ones (install, start in the desktop session, stop, project directory); verified by tests that the Linux commands are unchanged and by a real install
-- [ ] 6.2 Declare `windows` on InstaBox with its template id and minimum memory, and show a refused plan as the thread's error; verified by provider tests
-- [ ] 6.3 Refuse read-only starts there, and the factory's sandbox with `windows`; verified by runtime and settings tests
-- [ ] 6.4 Show captures and the "no live video" text in the panel, name the Windows version in the picker, and update the docs; verified by component tests
+- [x] 6.1 Put the Linux commands behind one interface and add the Windows ones (install, start in the desktop session, project directory); verified by tests that the Linux commands are unchanged and by a real install
+- [x] 6.2 Declare `windows` on InstaBox with its template id and minimum memory, and show a refused plan as the thread's error; verified by provider tests
+- [x] 6.3 Refuse read-only starts there, and the factory's sandbox with `windows`; verified by runtime and settings tests
+- [x] 6.4 Show captures and the "no live video" text in the panel, name the Windows version in the picker, and update the docs; verified by component tests
 
 ## 7. Real test of `windows`
 
-- [ ] 7.1 A thread edits a file, runs git, opens a program, types in it and shows a capture; a second thread starts from the saved template; record times and cost
+- [x] 7.1 A thread edits a file, runs git, opens a program, types in it and shows a capture; a second thread starts from the saved template; record times and cost

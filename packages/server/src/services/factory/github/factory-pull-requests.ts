@@ -392,6 +392,25 @@ function readPullStates(
     .mapErr(callError);
 }
 
+/** A pull request's description (`FactoryPullRequests.body`). */
+function pullRequestBody(
+  githubFor: (pr: FactoryPullRequestRef, needs: AccessLevel) => RepoGithub,
+): NonNullable<FactoryPullRequests['body']> {
+  const path = (pr: FactoryPullRequestRef) => `/repos/${pr.repo}/pulls/${pr.number}`;
+  return {
+    read: (pr) =>
+      githubFor(pr, 'read')
+        .json<{ body: string | null }>(pr.repo, 'GET', path(pr))
+        .map((pull) => pull.body ?? '')
+        .mapErr(callError),
+    write: (pr, body) =>
+      githubFor(pr, 'write')
+        .json(pr.repo, 'PATCH', path(pr), { body })
+        .map(() => undefined)
+        .mapErr(callError),
+  };
+}
+
 /** GitHub's merge queue for a pull request, with the client `githubFor` builds for it. */
 function githubMergeQueue(
   githubFor: (pr: FactoryPullRequestRef, needs: AccessLevel) => RepoGithub,
@@ -556,6 +575,7 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Github
         .json(pr.repo, 'PATCH', `/repos/${pr.repo}/pulls/${pr.number}`, { base })
         .map(() => undefined)
         .mapErr((e): FactoryPullRequestError => ({ kind: 'github-error', message: e.message })),
+    body: pullRequestBody(repoGithubFor),
     integrationFor: (owner) =>
       hostLanding(
         createGithubIntegration(repoGithubFor({ ...owner, repo: '', number: 0 }, 'write')),

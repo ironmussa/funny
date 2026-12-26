@@ -177,4 +177,37 @@ describe('step capabilities built for a flow attempt', () => {
       build(deps, { sizeGateEnabled: false, maxLowRiskLines: 120 }).gates.policy,
     ).toMatchObject({ maxLowRiskLines: null });
   });
+
+  // Issue #787: `create_pr` adds the closing line the agent left out.
+  test("the pull request's body is read and written for the run's enabler", async () => {
+    const calls: unknown[] = [];
+    const { deps } = hostWith({
+      github: {
+        pullRequests: {
+          body: {
+            read: (pr: unknown) => {
+              calls.push(['read', pr]);
+              return okAsync('Fixed it.');
+            },
+            write: (pr: unknown, body: string) => {
+              calls.push(['write', pr, body]);
+              return okAsync(undefined);
+            },
+          },
+        },
+      },
+    } as never);
+    const { pullRequest } = build(deps);
+    // No pull request yet: nothing to read or write.
+    expect((await pullRequest.body?.read())?.isErr()).toBe(true);
+    pullRequest.found('https://github.com/o/r/pull/9');
+    expect((await pullRequest.body?.read())?.unwrapOr('')).toBe('Fixed it.');
+    expect((await pullRequest.body?.write('Fixed it.\n\nCloses #7'))?.isOk()).toBe(true);
+    const pr = { repo: 'o/r', number: 9, userId: 'alice', projectId: 'p1' };
+    expect(calls).toMatchObject([
+      ['read', pr],
+      ['write', pr, 'Fixed it.\n\nCloses #7'],
+    ]);
+    expect(build(hostWith().deps).pullRequest.body).toBeNull();
+  });
 });

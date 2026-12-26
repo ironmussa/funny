@@ -59,6 +59,7 @@ describe('step capabilities of a test host', () => {
     expect(caps.coordination.paths.hold).toBeNull();
     expect(caps.threads.lastError).toBeNull();
     expect(caps.pullRequest.retarget).toBeNull();
+    expect(caps.pullRequest.body).toBeNull();
     expect(caps.pullRequest.defaultBranch).toBeNull();
     expect(caps.coordination.stacking.blockerState).toBeNull();
   });
@@ -77,7 +78,11 @@ describe('step capabilities of a test host', () => {
       retarget: async () => ok(undefined),
       defaultBranch: () => okAsync('main'),
       blockerState: async () => 'merged',
-      github: { ...bareDeps().github, closeIssue: () => okAsync(undefined) },
+      github: {
+        ...bareDeps().github,
+        closeIssue: () => okAsync(undefined),
+        pullRequests: { body: {} } as never,
+      },
     };
     const caps = capabilitiesOfTestHost(deps);
     expect(caps.coordination.queue).not.toBeNull();
@@ -90,6 +95,7 @@ describe('step capabilities of a test host', () => {
     expect(caps.coordination.paths.hold).not.toBeNull();
     expect(caps.threads.lastError).not.toBeNull();
     expect(caps.pullRequest.retarget).not.toBeNull();
+    expect(caps.pullRequest.body).not.toBeNull();
     expect(caps.pullRequest.defaultBranch).not.toBeNull();
     expect(caps.coordination.stacking.blockerState).not.toBeNull();
   });

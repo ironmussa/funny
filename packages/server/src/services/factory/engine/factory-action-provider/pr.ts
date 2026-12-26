@@ -13,6 +13,7 @@ import type { ActionResult } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
+import { withClosingReference } from '../../host/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import { keptWorkReason, keptWorktreeLine, NO_CHANGE_LINE } from './shared.js';
@@ -128,6 +129,36 @@ export function createPullRequestStep(
   }
 
   /**
+   * The host closes the run's issue on merge only when the pull request's body
+   * says so, and the agent may leave the line out (issue #787): add it. A body
+   * that cannot be read or edited is logged and never stops the run.
+   */
+  async function closeIssueOnMerge(): Promise<void> {
+    const body = pullRequest.body;
+    if (scope.issueNumber === null || !body) return;
+    const said = { namespace: 'factory', runId: scope.runId, issue: scope.issueNumber };
+    const current = await body.read();
+    if (current.isErr()) {
+      log.warn("Issue factory could not read whether a pull request closes the run's issue", {
+        ...said,
+        error: current.error,
+      });
+      return;
+    }
+    const closing = withClosingReference(current.value, scope.repo, scope.issueNumber);
+    if (closing === null) return;
+    const edited = await body.write(closing);
+    if (edited.isErr()) {
+      log.warn("Issue factory could not make a pull request close the run's issue", {
+        ...said,
+        error: edited.error,
+      });
+      return;
+    }
+    log.info('Issue factory added the closing line a pull request lacked', said);
+  }
+
+  /**
    * The run's base is gone from GitHub (issue #604): it waits for a person
    * with that reason instead of retargeting its pull request at a branch that
    * does not exist. A retry after the factory's base was changed moves it to
@@ -162,7 +193,7 @@ export function createPullRequestStep(
     };
   }
 
-  /** The agent's pull request, pointed at the run's base. */
+  /** The agent's pull request, pointed at the run's base and closing its issue. */
   async function withPullRequest(pr: {
     url: string;
     number: number;
@@ -170,6 +201,7 @@ export function createPullRequestStep(
   }): Promise<ActionResult> {
     const misdirected = await retargetIfMisdirected(pr.baseRef);
     if (misdirected) return { ok: false, error: misdirected };
+    await closeIssueOnMerge();
     return { ok: true, output: pr.url, metadata: { number: pr.number } };
   }
 

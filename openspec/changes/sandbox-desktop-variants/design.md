@@ -100,3 +100,21 @@ Points 1, 2 and 4 must pass. If 3 fails, the design needs a path per sandbox and
 ## Migration Plan
 
 Archive `sandbox-variants`, then ship `desktop` (server first, then the runner), then the Windows trial. Rolling back needs no data change: `sandboxVariantOf` reads an unknown stored variant as `base`. A project set to a new variant then gets a `base` machine.
+
+## Results on Railway (task 4.1, 2026-12-25)
+
+Run against the provider directly, with no thread: Railway needs a server with a public URL.
+One sample each unless noted.
+
+| Step                                 | Time                              |
+| ------------------------------------ | --------------------------------- |
+| Machine running                      | 3 s                               |
+| Install on the fly                   | 143 s (display 80 s, runner 60 s) |
+| Build the template                   | 337 s and 355 s                   |
+| From the template to a ready display | 6.4 to 7.3 s (three starts)       |
+
+The disk holds 9.5 GB, Railway's base image included. About 1 GB of memory was in use with an
+Electron app open. In a machine of each kind the agent's tool typed, clicked and captured that app.
+
+The live video did not start at first: the image puts mise's Python before the system's, which is
+the one with `python3-gi`. With the system's Python the stream was live and its 80 frames decoded.

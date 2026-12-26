@@ -25,7 +25,7 @@ mock.module('react-i18next', () => ({
 }));
 
 import { FromFactoryChip, FromThreadChip } from '@/components/thread/FromThreadChip';
-import { UserMessageRenderer } from '@/components/thread/MemoizedMessageList.renderers';
+import { UserMessageRenderer } from '@/components/thread/message-list-renderers';
 
 describe('thread author marker', () => {
   test('round-trips a thread id and ignores any other author', () => {

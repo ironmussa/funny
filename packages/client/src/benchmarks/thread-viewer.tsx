@@ -17,7 +17,6 @@ import {
   type BrowserWorkloadObservation,
 } from '@/benchmarks/browser-benchmark-adapter';
 import { FrozenMessageList } from '@/components/thread/FrozenMessageList';
-import { MemoizedMessageList } from '@/components/thread/MemoizedMessageList';
 import { OffscreenRowSkippingContext } from '@/components/thread/offscreen-row-skipping-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThreadProvider } from '@/stores/thread-context';
@@ -25,10 +24,8 @@ import { ThreadProvider } from '@/stores/thread-context';
 import '../globals.css';
 import '../i18n/config';
 
-type Viewer = 'virtual' | 'frozen';
-
 export interface ThreadViewerProfile {
-  viewer: Viewer;
+  viewer: 'frozen';
   markdownRenderer: 'satteri';
   messageCount: number;
   initialRowCount: number;
@@ -54,12 +51,6 @@ function requiredElement(id: string): HTMLElement {
   const element = document.getElementById(id);
   if (!element) throw new Error(`Missing profiler element #${id}`);
   return element;
-}
-
-function getViewer(): Viewer {
-  return new URLSearchParams(window.location.search).get('viewer') === 'frozen'
-    ? 'frozen'
-    : 'virtual';
 }
 
 function percentile(values: number[], percentileValue: number): number {
@@ -96,7 +87,6 @@ function getInitialWindow(): number | null {
 const SKIPS_OFFSCREEN_ROWS = new URLSearchParams(window.location.search).get('grid') !== '1';
 
 function ThreadViewerFixture() {
-  const viewer = getViewer();
   const [hiddenOlder, setHiddenOlder] = useState(() => {
     const initial = getInitialWindow();
     return initial === null ? 0 : Math.max(0, FIXTURES.a.messages.length - initial);
@@ -250,13 +240,13 @@ function ThreadViewerFixture() {
       };
       const adapter = createBrowserBenchmarkAdapter({
         fixtureVersion: FIXTURES.fixtureVersion,
-        renderer: `react-dom-chromium/${viewer}`,
+        renderer: 'react-dom-chromium/frozen',
         featureInventory: FIXTURES.a.featureInventory,
         now: () => performance.now(),
         runWorkload,
       });
       const profile: ThreadViewerProfile = {
-        viewer,
+        viewer: 'frozen',
         markdownRenderer: 'satteri',
         messageCount: FIXTURES.a.messages.length,
         initialRowCount: visibleCount(),
@@ -280,7 +270,7 @@ function ThreadViewerFixture() {
       };
       window.funnyThreadProfile = profile;
       requiredElement('profile-status').textContent =
-        `Ready: ${viewer} viewer, Sätteri markdown, ${FIXTURES.a.messages.length} messages`;
+        `Ready: frozen viewer, Sätteri markdown, ${FIXTURES.a.messages.length} messages`;
     };
 
     const waitForSatteri = () => {
@@ -297,16 +287,7 @@ function ThreadViewerFixture() {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [viewer]);
-
-  const list =
-    viewer === 'frozen' ? (
-      <OffscreenRowSkippingContext.Provider value={SKIPS_OFFSCREEN_ROWS}>
-        <FrozenMessageList {...commonProps} />
-      </OffscreenRowSkippingContext.Provider>
-    ) : (
-      <MemoizedMessageList {...commonProps} />
-    );
+  }, []);
 
   return (
     <ThreadProvider threadId={fixture.threadId}>
@@ -317,7 +298,9 @@ function ThreadViewerFixture() {
           className="h-[720px] overflow-auto border border-solid border-current"
         >
           <div data-testid="benchmark-input-state">Input state revision {inputRevision}</div>
-          {list}
+          <OffscreenRowSkippingContext.Provider value={SKIPS_OFFSCREEN_ROWS}>
+            <FrozenMessageList {...commonProps} />
+          </OffscreenRowSkippingContext.Provider>
         </div>
       </TooltipProvider>
     </ThreadProvider>

@@ -1,6 +1,6 @@
 import type { RenderItem } from '@/lib/render-items';
 
-import type { VirtualRow } from './MemoizedMessageList.virtualRows';
+import type { VirtualRow } from './message-list-rows';
 
 /**
  * Whether two builds of a row show the same thing. The rows are rebuilt from

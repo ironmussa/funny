@@ -4,7 +4,7 @@ import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { act, fireEvent, render } from '@testing-library/react';
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 
-import { VIRTUAL_ROW_GAP_PX } from '@/components/thread/MemoizedMessageList.measurement';
+import { VIRTUAL_ROW_GAP_PX } from '@/components/thread/message-row-estimates';
 import {
   FIRST_BUFFER_ROWS,
   SCROLL_BUFFER_ROWS,

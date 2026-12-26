@@ -1,3 +1,9 @@
+> **Archived without merging its specs (2026-12-26, #782).** The virtual message
+> list this change describes was replaced by the frozen viewer
+> (`2026-11-20-frozen-thread-viewer`) and removed. The specs that hold today are
+> `openspec/specs/thread-scroll-navigation` and
+> `openspec/specs/frozen-message-rendering`.
+
 ## Why
 
 Long thread views currently avoid eager data loading, but they do not have true

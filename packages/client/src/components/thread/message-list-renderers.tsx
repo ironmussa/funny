@@ -5,7 +5,7 @@ import {
 } from '@funny/shared/contracts/code-tour';
 import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { type ComponentProps, type ReactNode, useContext, useMemo } from 'react';
+import { type ComponentProps, type ReactNode, useMemo } from 'react';
 
 import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
@@ -24,11 +24,10 @@ import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
 import { FactoryTimelineCardView } from './FactoryTimelineCards';
 import { FromFactoryChip, FromThreadChip } from './FromThreadChip';
-import { FrozenViewerContext } from './frozen-message-context';
 import { FrozenMessage } from './FrozenMessage';
 import { GitEventCard } from './GitEventCard';
-import type { MessageItem, VirtualRow } from './MemoizedMessageList.virtualRows';
-import { MessageContent, CopyButton } from './MessageContent';
+import type { MessageItem, VirtualRow } from './message-list-rows';
+import { CopyButton } from './MessageContent';
 import { SandboxErrorCard } from './SandboxErrorCard';
 import { SandboxRecoveredCard } from './SandboxRecoveredCard';
 import { UserMessageCard } from './UserMessageCard';
@@ -243,10 +242,6 @@ function NonUserItemRenderer({
 
 type UserMessageRendererProps = {
   item: MessageItem;
-  includeItemKey?: boolean;
-  includeUserObserver?: boolean;
-  /** Floating (sticky) copy: the hover footer takes no space until revealed. */
-  collapsedFooter?: boolean;
   onOpenLightbox: (images: { src: string; alt: string }[], index: number) => void;
   onFork?: (messageId: string) => void;
   onRewind?: (messageId: string) => void;
@@ -309,9 +304,6 @@ function UserMessageOrResume({
 
 export function UserMessageRenderer({
   item,
-  includeItemKey = true,
-  includeUserObserver = true,
-  collapsedFooter = false,
   onOpenLightbox,
   onFork,
   onRewind,
@@ -323,19 +315,13 @@ export function UserMessageRenderer({
 }: UserMessageRendererProps) {
   const msg = item.msg;
   return (
-    // The row gap alone would leave the answer too close to its prompt. The
-    // floating copy is not in the rows' flow and needs no space.
-    <div
-      className={cn('relative', !collapsedFooter && 'pb-2')}
-      {...(includeUserObserver ? { 'data-user-msg': msg.id } : {})}
-      {...(includeItemKey ? { 'data-item-key': msg.id } : {})}
-    >
+    // The row gap alone would leave the answer too close to its prompt.
+    <div className="relative pb-2" data-user-msg={msg.id} data-item-key={msg.id}>
       <UserMessageOrResume
         author={msg.author}
         resumeTestId={`auto-resume-${msg.id}`}
         data-testid={`user-message-${msg.id}`}
         content={msg.content}
-        collapsedFooter={collapsedFooter}
         automatic={msg.author === 'Claude Code'}
         images={msg.images}
         model={msg.model}
@@ -425,7 +411,7 @@ function TurnEndBar({
 }
 
 export type VirtualRowContentProps = ToolRendererCommonProps &
-  Omit<UserMessageRendererProps, 'item' | 'includeItemKey' | 'includeUserObserver'> & {
+  Omit<UserMessageRendererProps, 'item'> & {
     row: VirtualRow;
     threadId: string;
     changeSummaryRunning?: boolean;
@@ -497,7 +483,6 @@ export function VirtualRowContent({
 }
 
 function AssistantMessageItem({ item }: { item: MessageItem }) {
-  const frozenViewer = useContext(FrozenViewerContext) !== null;
   const msg = item.msg;
   // `contentVisibility:auto` was previously applied here for paint
   // virtualization. It broke a specific pattern: the server inserts
@@ -514,11 +499,7 @@ function AssistantMessageItem({ item }: { item: MessageItem }) {
           {/* Imported Claude Code transcripts once tagged replies with a synthetic author. */}
           {msg.author && msg.author !== 'Claude Code' && <AuthorAvatar author={msg.author} />}
           <div className="min-w-0 flex-1">
-            {frozenViewer ? (
-              <FrozenMessage content={msg.content.trim()} />
-            ) : (
-              <MessageContent content={msg.content.trim()} githubRefs />
-            )}
+            <FrozenMessage content={msg.content.trim()} />
           </div>
         </div>
       </div>

@@ -7,7 +7,6 @@ import {
   buildGroupedRenderItems,
   buildRenderItemIdIndexMap,
   clipEventsToMessageWindow,
-  findNearestPrecedingUserMessageItem,
   getItemKey,
   getItemTimestamp,
 } from '@/lib/render-items';
@@ -724,22 +723,6 @@ describe('buildRenderItemIdIndexMap', () => {
       wf2: 5,
     });
     expect(map.get('missing')).toBeUndefined();
-  });
-});
-
-describe('findNearestPrecedingUserMessageItem', () => {
-  test('returns the nearest user message before the requested index', () => {
-    const items: RenderItem[] = [
-      { type: 'message', msg: { id: 'u1', role: 'user' } },
-      { type: 'message', msg: { id: 'a1', role: 'assistant' } },
-      { type: 'toolcall', tc: { id: 'tc1' } },
-      { type: 'message', msg: { id: 'u2', role: 'user' } },
-      { type: 'message', msg: { id: 'a2', role: 'assistant' } },
-    ];
-
-    expect(findNearestPrecedingUserMessageItem(items, 3)?.msg.id).toBe('u1');
-    expect(findNearestPrecedingUserMessageItem(items, 5)?.msg.id).toBe('u2');
-    expect(findNearestPrecedingUserMessageItem(items, 0)).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { metric } from '@/lib/telemetry';
 import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread-scroll-position';
 
-import { type MemoizedMessageListHandle } from './MemoizedMessageList';
+import type { MessageListHandle } from './message-list-types';
 import {
   getDistanceFromBottom,
   LOAD_MORE_THRESHOLD_PX,
@@ -12,7 +12,7 @@ import {
   USER_SCROLL_INTENT_MS,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
-import { useVisibleMessageObserver } from './use-message-stream-scroll-effects';
+import { useVisibleMessageObserver } from './use-visible-message-observer';
 
 type UseFrozenScrollOptions = Pick<
   MessageStreamProps,
@@ -25,12 +25,10 @@ type UseFrozenScrollOptions = Pick<
 const SAVE_AFTER_SCROLL_MS = 150;
 
 /**
- * Scroll orchestration for the frozen viewer. Deliberately simpler than
- * `useMessageStreamScroll`: rows live in normal document flow, so native
- * `overflow-anchor` (set by the shell) keeps the scroll position stable during
- * prepends and streaming growth — there is no manual anchor compensation and no
- * post-switch settle window. This hook only adds what the browser cannot do on
- * its own:
+ * Scroll orchestration for the frozen viewer. Rows live in normal document
+ * flow, so native `overflow-anchor` (set by the shell) keeps the scroll position
+ * stable during prepends and streaming growth. This hook only adds what the
+ * browser cannot do on its own:
  *
  * - bidirectional infinite scroll via IntersectionObserver sentinels wired to
  *   the existing `hasMore` / `hasMoreAfter` windowed pagination (§6.3),
@@ -48,7 +46,7 @@ export function useFrozenScroll({
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   const contentStackRef = useRef<HTMLDivElement>(null);
   const scrollDownRef = useRef<HTMLDivElement>(null);
-  const messageListRef = useRef<MemoizedMessageListHandle>(null);
+  const messageListRef = useRef<MessageListHandle>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
 

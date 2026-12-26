@@ -1,11 +1,11 @@
 import type { InboxItem, RunTriageStatus } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
 
-/** The status the list shows: one triage status, or every run. */
+import type { InboxSort } from '@/stores/inbox-sort-store';
+
+/** The status the inbox lists: one triage status, or every run. */
 export type InboxStatus = RunTriageStatus | 'all';
 type FindingsValue = 'with' | 'without';
-
-export const DEFAULT_STATUS: InboxStatus = 'pending';
 
 /** How many runs carry each filter value, as the filter chips show it. */
 export type FilterCounts = Record<string, number>;
@@ -33,7 +33,7 @@ export function toggledSet(set: ReadonlySet<string>, value: string): Set<string>
   return next;
 }
 
-/** What the inbox list is narrowed by. An empty chip set means "any". */
+/** What the inbox search is narrowed by. An empty chip set means "any". */
 export interface InboxCriteria {
   status: InboxStatus;
   findings: ReadonlySet<string>;
@@ -41,7 +41,6 @@ export interface InboxCriteria {
   automations: ReadonlySet<string>;
   /** The trimmed search text; empty matches every run. */
   needle: string;
-  caseSensitive: boolean;
 }
 
 const inChips = (chips: ReadonlySet<string>, value: string) => chips.size === 0 || chips.has(value);
@@ -54,23 +53,32 @@ const matchesChips = (item: InboxItem, criteria: InboxCriteria) =>
   inChips(criteria.runStates, item.run.status) &&
   inChips(criteria.automations, item.automation.id);
 
-const matchesSearch = (item: InboxItem, needle: string, caseSensitive: boolean) =>
+const matchesSearch = (item: InboxItem, needle: string) =>
   !needle ||
-  includesSearchText(item.automation.name, needle, caseSensitive) ||
-  includesSearchText(item.thread?.title ?? '', needle, caseSensitive);
+  includesSearchText(item.automation.name, needle) ||
+  includesSearchText(item.thread?.title ?? '', needle);
 
 export const matchesInboxCriteria = (item: InboxItem, criteria: InboxCriteria) =>
   matchesStatus(item, criteria.status) &&
   matchesChips(item, criteria) &&
-  matchesSearch(item, criteria.needle, criteria.caseSensitive);
+  matchesSearch(item, criteria.needle);
 
-/** Whether anything but the search text narrows the list (what "reset" clears). */
-export function hasActiveInboxFilters(
-  projectFilter: ReadonlySet<string>,
-  status: InboxStatus,
-  chipSets: ReadonlySet<string>[],
-) {
-  if (projectFilter.size > 0) return true;
-  if (status !== DEFAULT_STATUS) return true;
-  return chipSets.some((chips) => chips.size > 0);
+/** `items`, which come most recent first, in the order of `sort`. */
+export function sortInbox(items: InboxItem[], sort: InboxSort): InboxItem[] {
+  if (sort === 'newest') return items;
+  if (sort === 'oldest') return items.toReversed();
+  return items.toSorted((a, b) => a.automation.name.localeCompare(b.automation.name));
+}
+
+/** Whether an inbox filter other than the search text narrows the list (what "reset" clears). */
+export function hasActiveInboxFilters(status: InboxStatus | null, chipSets: ReadonlySet<string>[]) {
+  return status !== null || chipSets.some((chips) => chips.size > 0);
+}
+
+/**
+ * The status listed when the user picked none: the inbox shows the runs still to
+ * review, and a search or another filter looks through every run.
+ */
+export function listedStatus(status: InboxStatus | null, narrowed: boolean): InboxStatus {
+  return status ?? (narrowed ? 'all' : 'pending');
 }

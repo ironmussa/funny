@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:
 
 import type { Automation } from '@funny/shared';
 import type { RepoAutomation } from '@funny/shared/contracts/automations';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
+import { MemoryRouter } from 'react-router-dom';
 
+import type { AutomationStatus } from '@/components/automation-settings/automation-filter';
 import { formFromRepoAutomation } from '@/components/automation-settings/automation-save';
 import { AutomationRow } from '@/components/automation-settings/AutomationRow';
 import { RepoAutomations } from '@/components/automation-settings/RepoAutomations';
@@ -13,7 +15,10 @@ import {
   SaveToRepositoryDialog,
   suggestedId,
 } from '@/components/automation-settings/SaveToRepositoryDialog';
+import { AutomationSettings } from '@/components/AutomationSettings';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { seedAutomations } from '@/data/automations/testing';
+import { buildProject, seedProjects } from '@/data/projects/testing';
 import { automationsApi } from '@/lib/api/automations';
 
 import { buildAutomation } from '../helpers/builders-lib';
@@ -48,6 +53,16 @@ afterEach(() => {
   resetTestDataLayer();
 });
 
+const rows = {
+  runsAutomationId: null,
+  runs: [],
+  triggeringIds: new Set<string>(),
+  onTrigger: () => {},
+  onViewRuns: () => {},
+  onOpenThread: () => {},
+  onCloseRuns: () => {},
+};
+
 async function show(automation: RepoAutomation, onDuplicate = mock()) {
   spies.push(
     spyOn(automationsApi, 'repository').mockReturnValue(
@@ -56,7 +71,7 @@ async function show(automation: RepoAutomation, onDuplicate = mock()) {
   );
   render(
     <TooltipProvider>
-      <RepoAutomations projectId="p1" onDuplicate={onDuplicate} />
+      <RepoAutomations projectId="p1" automations={[]} rows={rows} onDuplicate={onDuplicate} />
     </TooltipProvider>,
   );
   await screen.findByTestId(`repo-automation-${automation.id}`);
@@ -146,6 +161,110 @@ describe('RepoAutomations', () => {
   test('one that uses a skill offers no copy', async () => {
     await show(defined({ definition: { ...definition, skill: 'skills/dead-code' } }));
     expect(screen.queryByTestId('repo-automation-duplicate-dead-code')).toBeNull();
+  });
+});
+
+describe('the automations of a project', () => {
+  const mine = [
+    buildAutomation({ id: 'a1', name: 'Dead code', source: 'repo' }),
+    buildAutomation({ id: 'a2', name: 'Made in funny' }),
+  ];
+  const on = defined({
+    enabled: true,
+    owner: { name: 'Ana', isYou: true },
+    automationId: 'a1',
+    canTurnOff: true,
+  });
+
+  function showProject(repository: ReturnType<typeof automationsApi.repository>) {
+    seedAutomations({ automations: mine });
+    spies.push(
+      spyOn(automationsApi, 'listAutomations').mockReturnValue(okAsync(mine)),
+      spyOn(automationsApi, 'listAutomationRuns').mockReturnValue(okAsync([])),
+      spyOn(automationsApi, 'repository').mockReturnValue(repository),
+    );
+    render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <AutomationSettings projectId="p1" />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  test('one of the repository that is on is listed once, with its runs', async () => {
+    const trigger = spyOn(automationsApi, 'triggerAutomation').mockReturnValue(
+      okAsync({ ok: true, runId: 'r1' }),
+    );
+    spies.push(trigger);
+    showProject(okAsync({ checkedAt: new Date().toISOString(), automations: [on] }));
+    const row = await screen.findByTestId('repo-automation-dead-code');
+    expect(screen.getAllByText('Dead code')).toHaveLength(1);
+    expect(row).toHaveTextContent('Dead code');
+    expect(screen.getByText('Made in funny')).toBeInTheDocument();
+    fireEvent.click(within(row).getByTestId('automation-run-a1'));
+    await waitFor(() => expect(trigger).toHaveBeenCalledWith('a1'));
+    fireEvent.click(within(row).getByTestId('automation-history-a1'));
+    expect(await screen.findByText('No runs yet.')).toBeInTheDocument();
+  });
+
+  test('one whose check waits for approval keeps its history and cannot run', async () => {
+    showProject(okAsync({ automations: [{ ...on, awaitsApproval: true, approvedCheck: null }] }));
+    await screen.findByTestId('repo-automation-dead-code');
+    expect(screen.getByTestId('automation-history-a1')).toBeInTheDocument();
+    expect(screen.queryByTestId('automation-run-a1')).toBeNull();
+  });
+
+  test('they stay in the first list when the repository cannot be read', async () => {
+    showProject(errAsync({ type: 'BAD_REQUEST', message: 'no' }));
+    expect(await screen.findByTestId('automation-repo-badge-a1')).toBeInTheDocument();
+  });
+});
+
+describe('the automations of every project', () => {
+  const mine = [
+    buildAutomation({ id: 'a1', name: 'Dead code', source: 'repo' }),
+    buildAutomation({ id: 'a2', name: 'Made in funny' }),
+    buildAutomation({ id: 'a3', name: 'Paused one', enabled: false }),
+  ];
+  const on = defined({ enabled: true, owner: { name: 'Ana', isYou: true }, automationId: 'a1' });
+  const off = defined({
+    id: 'old-duplicates',
+    definition: { ...definition, id: 'old-duplicates', name: 'Old duplicates' },
+  });
+
+  const list = (status: AutomationStatus) => (
+    <MemoryRouter>
+      <TooltipProvider>
+        <AutomationSettings allProjects status={status} />
+      </TooltipProvider>
+    </MemoryRouter>
+  );
+
+  test('the ones of a repository that are off are listed, and the status narrows them', async () => {
+    seedProjects([buildProject({ id: 'p1', name: 'funny' })]);
+    seedAutomations({ automations: mine });
+    spies.push(
+      spyOn(automationsApi, 'listAutomations').mockReturnValue(okAsync(mine)),
+      spyOn(automationsApi, 'repository').mockReturnValue(okAsync({ automations: [on, off] })),
+    );
+    const { rerender } = render(list('all'));
+    expect(await screen.findByText('Old duplicates')).toBeInTheDocument();
+    expect(screen.getAllByText('Dead code')).toHaveLength(1);
+    expect(screen.getByTestId('automation-off-badge-a3')).toBeInTheDocument();
+    expect(screen.queryByTestId('automation-off-badge-a2')).toBeNull();
+
+    rerender(list('off'));
+    expect(screen.queryByText('Dead code')).toBeNull();
+    expect(screen.queryByText('Made in funny')).toBeNull();
+    expect(screen.getByText('Paused one')).toBeInTheDocument();
+    expect(screen.getByTestId('repo-automation-turn-on-old-duplicates')).toBeInTheDocument();
+
+    rerender(list('on'));
+    expect(screen.queryByText('Old duplicates')).toBeNull();
+    expect(screen.queryByText('Paused one')).toBeNull();
+    expect(screen.getByText('Dead code')).toBeInTheDocument();
+    expect(screen.getByText('Made in funny')).toBeInTheDocument();
   });
 });
 

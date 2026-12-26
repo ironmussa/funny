@@ -1,9 +1,16 @@
 import type { ActionJob, ActionJobLog, ActionRun, ActionRunsPage } from '@funny/shared';
 import { useMemo } from 'react';
 
-import { useDataLayer, useDataQuery } from '../hooks';
+import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { githubRateLimitQuery } from '../pull-requests/queries';
-import { actionJobLogQuery, actionJobsQuery, actionRunsQuery, activeRunsOfBranch } from './queries';
+import type { QueryStatusView } from '../query-client';
+import {
+  actionJobLogQuery,
+  actionJobsQuery,
+  actionRunsQuery,
+  activeRunsOf,
+  activeRunsOfBranch,
+} from './queries';
 
 /** Poll fast while a run is going, slowly otherwise; unchanged polls are free (ETag). */
 const ACTIVE_POLL_MS = 15_000;
@@ -59,6 +66,38 @@ export function useBranchActiveRuns(
     () => (branch ? activeRunsOfBranch(page, branch, pullRequest) : []),
     [page, branch, pullRequest],
   );
+}
+
+/** Polling of the app toolbar's count, over many projects: slower than an open Actions tab. */
+const COUNT_ACTIVE_POLL_MS = 30_000;
+const COUNT_IDLE_POLL_MS = 120_000;
+/** A repository whose runs cannot be read (no access, Actions off) is asked now and then. */
+const COUNT_ERROR_POLL_MS = 10 * 60_000;
+
+/**
+ * Every run of the projects' repositories that has not ended, oldest first.
+ * It reads the Actions tab's lists (`null` branch), so they share requests.
+ */
+export function useActiveRunsIn(projectIds: readonly string[]): ActionRun[] {
+  const rateLimited = useDataQuery(githubRateLimitQuery).data ?? false;
+  const results = useDataQueries(
+    projectIds.map((projectId) => {
+      const query = actionRunsQuery(projectId, null);
+      return {
+        ...query,
+        enabled: !rateLimited,
+        refetchInterval: ({ state }: QueryStatusView) => {
+          if (state.status === 'error') return COUNT_ERROR_POLL_MS;
+          // SAFETY: the state of `actionRunsQuery`, whose data is an ActionRunsPage.
+          const page = state.data as ActionRunsPage | undefined;
+          return activeRunsOf(page).length > 0 ? COUNT_ACTIVE_POLL_MS : COUNT_IDLE_POLL_MS;
+        },
+      };
+    }),
+  );
+  return results
+    .flatMap((result) => activeRunsOf(result.data))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
 /** A GitHub query's data, whether it is fetching, and its error message. */

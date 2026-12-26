@@ -81,20 +81,43 @@ export function ThreadRowCard({
             rows must not freeze the desktop app's browser each time. */}
         <BranchHoverCardContent anchor={rowRef} side="right" coversBrowser={false}>
           <TooltipsOff value={false}>
-            {/* A line between its parts, each of which may render nothing. */}
-            <div className="[&>*+*]:border-tooltip-border flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:pt-2">
-              <ThreadRowCardBody thread={thread} details={details} status={status} />
-              {gitStatus && (
-                <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={close} />
-              )}
-              <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
-              <ThreadBackgroundList threadId={thread.id} onOpened={close} />
-              <ThreadRowNotes thread={thread} gitStatus={gitStatus} />
-            </div>
+            <ThreadRowCardContent
+              thread={thread}
+              details={details}
+              gitStatus={gitStatus}
+              status={status}
+              onOpened={close}
+            />
           </TooltipsOff>
         </BranchHoverCardContent>
       </HoverCard>
     </TooltipsOff>
+  );
+}
+
+/** What the card holds, apart from how it opens: the stories show it open. */
+export function ThreadRowCardContent({
+  thread,
+  details,
+  gitStatus,
+  status,
+  onOpened,
+}: Pick<ThreadRowCardProps, 'thread' | 'details' | 'gitStatus' | 'status'> & {
+  /** Its pull request or a command's output was opened. */
+  onOpened: () => void;
+}) {
+  return (
+    // A line between its parts, each of which may render nothing. Its color
+    // comes from the text's: some themes' border colors are the same as the card's surface.
+    // One font and weight for the whole card (the powerline's medium looked darker than the pull
+    // request's line): only a command (`code`) keeps the monospace one.
+    <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&_.font-mono:not(code)]:font-sans [&_.font-mono:not(code)]:font-normal [&>*+*]:border-t [&>*+*]:pt-2">
+      <ThreadRowCardBody thread={thread} details={details} status={status} />
+      {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
+      <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
+      <ThreadBackgroundList threadId={thread.id} onOpened={onOpened} />
+      <ThreadRowNotes thread={thread} gitStatus={gitStatus} />
+    </div>
   );
 }
 
@@ -142,17 +165,20 @@ function ThreadRowCardBody({
       testId={`thread-row-details-${thread.id}`}
       status={status}
       branch={showsBranch ? (resolveThreadBranch(thread) ?? thread.baseBranch) : undefined}
-      powerline={
-        showsBranch && (
-          <ThreadPowerline
-            thread={thread}
-            projectName={details.projectName}
-            projectColor={details.projectColor}
-            sharedBranch
-            inTooltip
-            data-testid={`thread-row-powerline-${thread.id}`}
-          />
-        )
+      renderPowerline={
+        showsBranch
+          ? (buttons) => (
+              <ThreadPowerline
+                thread={thread}
+                projectName={details.projectName}
+                projectColor={details.projectColor}
+                sharedBranch
+                inTooltip
+                trailing={buttons}
+                data-testid={`thread-row-powerline-${thread.id}`}
+              />
+            )
+          : undefined
       }
     >
       {showsBranch && <ThreadRowGit thread={thread} gitStatus={details.gitStatus} />}

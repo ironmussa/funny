@@ -2,16 +2,19 @@ import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { isBottomPanelId } from '@/components/dockview/layout-ids';
 import { Button } from '@/components/ui/button';
 import { findTool, type ToolId } from '@/lib/tool-panels/registry';
+import { cn } from '@/lib/utils';
 
-import { toolOfPanelId } from './workbench-controller';
+import { isRightWorkbenchPanelId, toolOfPanelId } from './workbench-controller';
 
 /** The Dockview `tabComponent` id for workbench tool tabs (icon + title + close). */
 export const TOOL_TAB_COMPONENT = 'tool-tab';
 
 /**
- * Tab renderer for workbench tools (openspec `unified-tool-workbench`):
+ * The one tab renderer of the docks, workbench tools (openspec
+ * `unified-tool-workbench`) and terminals alike (the layout's default tab):
  * shows the tool's catalog icon beside its title and a close control that
  * appears while the pointer is over the tab (`data-tab-close`, globals.css).
  */
@@ -23,7 +26,9 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
     return () => sub.dispose();
   }, [api]);
 
-  const toolId = params?.toolId ?? toolOfPanelId(api.id)?.toolId;
+  const toolId = isBottomPanelId(api.id)
+    ? 'terminal'
+    : (params?.toolId ?? toolOfPanelId(api.id)?.toolId);
   const tool = toolId ? findTool(toolId) : undefined;
   const Icon = tool?.icon ?? Plus;
 
@@ -31,7 +36,10 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
     <div
       // `dv-funny-right-tab` marks the workbench's groups for globals.css (their
       // left border): Dockview renders the panels' content outside the group.
-      className="dv-funny-right-tab flex h-full items-center gap-1.5 select-none"
+      className={cn(
+        'flex h-full items-center gap-1.5 select-none',
+        isRightWorkbenchPanelId(api.id) && 'dv-funny-right-tab',
+      )}
       onAuxClick={(e) => {
         if (e.button === 1) {
           e.preventDefault();

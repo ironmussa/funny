@@ -86,7 +86,7 @@ const BOARD_TOOLS: readonly ToolId[] = THREAD_TOOLS.filter(
 /** On a board, Changes and History are the open thread's, never the local checkout's. */
 const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'history'];
 
-/** The factory alone has its lanes, and shows them from the start. */
+/** The factory alone has its lanes; its board shows them in a popup (`FactoryLanesDialog`). */
 const FACTORY_ONLY_TOOLS: readonly ToolId[] = ['lanes'];
 
 const NO_TOOLS: readonly ToolId[] = [];
@@ -108,7 +108,7 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
     kind: 'composed',
     id,
     tools: factory ? [...BOARD_TOOLS, ...FACTORY_ONLY_TOOLS] : BOARD_TOOLS,
-    defaultTools: factory ? FACTORY_ONLY_TOOLS : NO_TOOLS,
+    defaultTools: NO_TOOLS,
     threadTools: BOARD_THREAD_TOOLS,
     board,
     threadInPopup: factory || id === 'kanban',
@@ -161,6 +161,15 @@ export function showsNavigator(active: ActiveView): boolean {
 export function hasLeftPane(view: ActiveView): boolean {
   const popupBoard = view.def.kind === 'composed' && view.def.threadInPopup;
   return showsNavigator(view) && !view.boardFillsWindow && !popupBoard;
+}
+
+/**
+ * Whether the view shows the workbench and its toggle now. The workbench is
+ * about a thread: a board with no thread open from it has none. The inbox
+ * never has one: it is for reading runs, and its thread takes the whole width.
+ */
+export function showsWorkbench({ def, boardFillsWindow }: ActiveView): boolean {
+  return def.kind === 'composed' && def.id !== 'inbox' && !boardFillsWindow;
 }
 
 /**

@@ -37,11 +37,25 @@ The inbox, kanban and factory are **board views**: while no thread is open from 
 #### Scenario: Board view with no thread
 
 - **WHEN** the user opens the factory view with no thread
-- **THEN** the queue fills the navigator and the center, and the docks the view accepts stay around it
+- **THEN** the queue fills the navigator and the center, with no workbench, and its header has a button that opens the Factory lanes in a popup
 
 ### Requirement: Board views open threads the same way
 
-Opening an item of a board view (an inbox entry, a kanban card, a factory run) SHALL open its thread in the center and move the board view to the left column, through the URL, so back returns to the board view filling the window and a reload shows the same. The three board views SHALL accept the same tools, except Factory lanes, which only the factory accepts.
+Opening an item of a board view (an inbox entry, a kanban card, a factory run) SHALL open its thread in the center and move the board view to the left column, through the URL, so back returns to the board view filling the window and a reload shows the same. The kanban and the factory SHALL accept the same tools, except Factory lanes, which only the factory accepts. The inbox SHALL show no workbench: a run opened from it takes the rest of the window, and its ⋮ menu SHALL NOT offer the tools that would open there.
+
+The inbox SHALL always show a run beside it: entered with no thread in the URL, it SHALL open the most recent run it lists that has a thread, in place of the `/inbox` history entry, and fill the window only when it lists none. A thread already open SHALL stay when a newer run arrives or the order changes, and SHALL have no close button.
+
+The inbox SHALL list the runs pending review. Its header SHALL be like the thread list's: no title, count or filter, room for the button that hides it, and at the right the search, the sort (newest, oldest, automation; remembered on the device) and the list of automations. The line below the header SHALL hold the select-all checkbox and, while runs are selected, the bulk actions. The search SHALL be a popup of its header button, holding the text field and the filters (review status, run state, findings, automation); nothing of it SHALL show under the header. The inbox's own list SHALL show what it finds among the runs of every status in the project scope. Closing the popup SHALL keep the search, with its button highlighted while it narrows the list, and the popup SHALL offer to clear it. The automations SHALL open in a popup over the inbox like the thread search's, with their own search and project, each automation on one line; `/inbox/automations` SHALL open the inbox with that popup.
+
+#### Scenario: Search for a run already reviewed
+
+- **WHEN** the user opens the inbox's search and types the name of an automation whose runs were reviewed
+- **THEN** the inbox's list shows them in place of the pending ones, and clearing the search shows the pending ones again
+
+#### Scenario: Enter the inbox
+
+- **WHEN** the user opens the inbox from the app toolbar and it lists several runs
+- **THEN** the most recent one is open beside the list, and the browser's back button returns to the view the user came from
 
 #### Scenario: Open a run
 
@@ -51,12 +65,12 @@ Opening an item of a board view (an inbox entry, a kanban card, a factory run) S
 #### Scenario: Open an inbox entry
 
 - **WHEN** the user opens a thread from the inbox and reloads
-- **THEN** the inbox is on the left and the thread in the center
+- **THEN** the inbox is on the left and the thread in the center, with no workbench and no button for it
 
-#### Scenario: Same tools on every board view
+#### Scenario: Same tools on the kanban and the factory
 
-- **WHEN** the user opens a thread from the inbox, from the kanban board and from the factory queue and opens the launcher in each
-- **THEN** the launcher lists the same tools in the three, plus Factory lanes in the factory
+- **WHEN** the user opens a thread from the kanban board and from the factory queue and opens the launcher in each
+- **THEN** the launcher lists the same tools in both, plus Factory lanes in the factory
 
 ### Requirement: One catalog of tool docks
 
@@ -65,8 +79,9 @@ Every tool SHALL be declared once in a catalog with its id, icon, title, group, 
 | View          | Accepted tools                                                                                                                   |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | threads, grid | Changes, History, Stash, Worktrees, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal, Tests |
-| inbox, kanban | Changes, History, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal                          |
-| factory       | the inbox and kanban tools, and Factory lanes (open the first time the view is entered)                                          |
+| inbox         | Terminal (no workbench)                                                                                                          |
+| kanban        | Changes, History, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Terminal                          |
+| factory       | the kanban tools, and Factory lanes (the board shows them in a popup)                                                            |
 
 #### Scenario: A dock the view does not accept
 
@@ -82,10 +97,10 @@ Every tool SHALL be declared once in a catalog with its id, icon, title, group, 
 
 The window SHALL have an app toolbar, one row across its top, over the active view, in every view except the login, invitation and setup screens. Nothing SHALL hide it. Each button SHALL show its name in a tooltip. It SHALL hold:
 
-- **Left:** the organization (when the user has any), the views: threads, kanban, factory and, with exactly one project picked, workflows; then add project and new thread, which starts a thread the way the shown view does (a new grid column, the board's backlog) and from any other view opens the grid to start it.
-- **Right:** the project filter, the thread search, the automation inbox with its count while it has pending items or is open, the activity panel with its counts, a **More** menu with the other views (analytics, artifacts, code tours, and the inbox otherwise), and the user's avatar with its menu (preferences, project settings, keyboard shortcuts, logout).
+- **Left:** the organization (when the user has any), new thread and add project; the views: threads, kanban, factory, the automation inbox, with a dot while it has pending items, and, with exactly one project picked, workflows; then the project filter, the activity panel with a dot while something runs or failed (a failure wins), and a **More** menu with the other views (analytics, artifacts, code tours). The counts behind a dot SHALL be in its button's tooltip. New thread starts a thread the way the shown view does (a new grid column, the board's backlog) and from any other view opens the grid to start it.
+- **Right:** the live figures, then the user's avatar with its menu (preferences, project settings, keyboard shortcuts, logout). The live figures are the threads waiting for the user (shown only while there are any), the threads at work, the pull requests in GitHub's merge queue (shown only where a repository uses one) and the GitHub Actions runs that have not ended (shown only with a GitHub repository). They SHALL cover the picked projects, or every project when none is picked, count a repository once however many projects check it out, and each SHALL open the list behind it.
 
-A view's header SHALL NOT repeat the project filter. No other place SHALL carry the user menu or the preferences button.
+The thread list's header SHALL hold the thread search, the sort and, while a grid is shown, the grid's size, each with its own button. A view's header SHALL NOT repeat the project filter. No other place SHALL carry the user menu or the preferences button.
 
 #### Scenario: Switch view from the app toolbar
 
@@ -96,6 +111,11 @@ A view's header SHALL NOT repeat the project filter. No other place SHALL carry 
 
 - **WHEN** the user opens their menu, chooses Project settings and picks a project
 - **THEN** that project's settings open in a dialog, and the project filter does not change
+
+#### Scenario: Live figures follow the project filter
+
+- **WHEN** the user picks one project in the project filter
+- **THEN** the live figures count only that project's threads, queued pull requests and Actions runs
 
 #### Scenario: User menu
 
@@ -132,12 +152,17 @@ The column left of the main dock SHALL be the active view's navigator, and only 
 
 ### Requirement: Each composed view remembers its own state
 
-Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the app toolbar) enters that composed view with its saved state.
+Each composed view SHALL keep its own state: where it was (the open thread and its URL, for a board view the item opened from it) and its workbench (the open tools, their layout, the active tool and whether the workbench is shown, as described in `tool-workbench`). Leaving a view SHALL save that state. Entering a view from the view switcher SHALL restore the state it was left in, except the project filter: it is one for every view, so a view SHALL come back with the projects picked now, and SHALL NOT come back to a thread of a project they leave out. A link or URL that names a location or a tool (`?panel=`, a thread path) SHALL win over the saved state. The saved state SHALL survive a reload. A single view has no workbench and saves nothing; leaving it (its close button, or a view in the app toolbar) enters that composed view with its saved state.
 
 #### Scenario: Leave the factory and come back
 
 - **WHEN** the user has a run's thread open over the queue with Actions and a terminal open, switches to the threads view, and then back to the factory
 - **THEN** the factory shows the same run's thread over the queue, with Actions and the terminal open
+
+#### Scenario: The project filter is the same in every view
+
+- **WHEN** the user leaves the threads with one project picked, picks another in the inbox and goes back to the threads
+- **THEN** the threads are filtered by the project picked in the inbox
 
 #### Scenario: Each view keeps its own docks
 
@@ -152,7 +177,7 @@ Each composed view SHALL keep its own state: where it was (the open thread and i
 #### Scenario: First visit to a view
 
 - **WHEN** the user enters the factory view for the first time
-- **THEN** its workbench opens with its default tool (Factory lanes) and no tool the view does not accept
+- **THEN** its board shows no workbench, and opening a thread from it shows no tool the view does not accept
 
 #### Scenario: A link wins over the saved state
 

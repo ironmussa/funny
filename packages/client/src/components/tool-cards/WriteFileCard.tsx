@@ -161,7 +161,7 @@ export function WriteFileCard({
           onClick={() => setExpanded(!expanded)}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1.5 text-left text-sm">
+        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {!hideLabel && <ToolCardTitle>{t('tools.writeFile')}</ToolCardTitle>}
           <ToolCardChevron expanded={expanded} />
           {filePath && showsCallSummary({ running, expanded, hideLabel }) && (

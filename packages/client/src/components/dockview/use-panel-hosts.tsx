@@ -61,7 +61,7 @@ export function usePanelHosts(staticIds: readonly string[], dynamicIds: readonly
     return map;
   }, [dynamicIds, setHostRef, setHostVisible, staticIds]);
 
-  // Workbench tool tabs render their icon + title; other panels use dockview's default tab.
+  // The layout's default tab is the same component, so terminals get it too.
   const tabComponents = useMemo<Record<string, FunctionComponent<IDockviewPanelHeaderProps>>>(
     () => ({ [TOOL_TAB_COMPONENT]: WorkbenchToolTab }),
     [],

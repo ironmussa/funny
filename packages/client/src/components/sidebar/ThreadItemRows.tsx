@@ -9,15 +9,14 @@ import {
   Monitor,
   NotebookPen,
   Smartphone,
-  type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GitStatsChip } from '@/components/git/GitStatsChip';
+import { PlaceIcon } from '@/components/PlaceIcon';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
-import { ThreadPrChip } from '@/components/thread/ThreadPrChip';
 import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
@@ -39,6 +38,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
+import { ROW_TITLE, TITLE_LINE_HEIGHT } from './row-parts';
 import { hasPowerlineContent, showsGitState } from './thread-row-meta';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
@@ -108,8 +108,7 @@ export function ThreadItemTitleRow({
       projectId={thread.projectId || undefined}
       search={search}
       density="compact"
-      // The font and color of the messages' text (`.prose`), whatever the row's tone.
-      className="text-foreground font-[family-name:var(--font-reading,var(--font-sans))] text-sm leading-tight"
+      className={ROW_TITLE}
       badgeTestId={`thread-item-attachments-${thread.id}`}
     />
   );
@@ -118,7 +117,7 @@ export function ThreadItemTitleRow({
       className={cn(
         'flex min-w-0 items-center gap-1.5',
         // One line high whatever the icons: a row does not grow when one appears.
-        compact && 'h-[1.09375rem]',
+        compact && TITLE_LINE_HEIGHT,
         // The hover actions reach past the time, over the end of this line: the
         // title gives up that width, so the icons stay visible and clickable.
         compact &&
@@ -390,43 +389,18 @@ function ThreadPlaceIcon({ thread, projectName, markedProject, projectColor }: T
   const color = markedProject && (projectColor || colorFromName(markedProject));
   if (runsInSandbox(thread)) {
     const label = t('powerline.tooltipSandbox', { project: projectName });
-    return <PlaceIcon threadId={thread.id} icon={Cloud} label={label} color={color} />;
+    return (
+      <PlaceIcon testId={`thread-place-${thread.id}`} icon={Cloud} label={label} color={color} />
+    );
   }
   if (!markedProject) return null;
-  return <PlaceIcon threadId={thread.id} icon={Folder} label={markedProject} color={color} />;
-}
-
-function PlaceIcon({
-  threadId,
-  icon: Icon,
-  label,
-  color,
-}: {
-  threadId: string;
-  icon: LucideIcon;
-  label: string;
-  color?: string;
-}) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          data-testid={`thread-place-${threadId}`}
-          className={cn(
-            'flex shrink-0 items-center leading-none',
-            // Solid in its color, as the project's icon in the list's headers.
-            color
-              ? 'text-[color:var(--project-color)] [&>svg]:fill-current'
-              : 'text-muted-foreground',
-          )}
-          style={color ? { '--project-color': color } : undefined}
-        >
-          <Icon className="icon-xs" aria-hidden="true" />
-          <span className="sr-only">{label}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
+    <PlaceIcon
+      testId={`thread-place-${thread.id}`}
+      icon={Folder}
+      label={markedProject}
+      color={color}
+    />
   );
 }
 
@@ -517,29 +491,22 @@ function ThreadGitState({
 }: {
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
-  /** The PR as its icon alone: the row's card tells the rest. */
+  /** Icons without numbers: the row's card tells the rest. */
   compact?: boolean;
 }) {
   if (rowReportsMissingWorktree(thread, gitStatus)) {
     return <MissingWorktreeIcon threadId={thread.id} />;
   }
   if (!gitStatus) return null;
-  const prAlone = compact && !!gitStatus.prNumber;
-  const chip = (
+  return (
     <GitStatsChip
-      gitStatus={prAlone ? { ...gitStatus, prNumber: undefined } : gitStatus}
+      gitStatus={gitStatus}
       id={thread.id}
       testIdPrefix="thread-git"
       prTestId={`thread-pr-badge-${thread.id}`}
       projectId={thread.projectId || undefined}
+      iconsOnly={compact}
     />
-  );
-  if (!prAlone) return chip;
-  return (
-    <>
-      <ThreadPrChip thread={thread} gitStatus={gitStatus} />
-      {chip}
-    </>
   );
 }
 

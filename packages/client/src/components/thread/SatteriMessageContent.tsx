@@ -42,6 +42,8 @@ import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';
 
+import { IssueAnswerCard } from './IssueAnswerCard';
+
 type RenderedSegment =
   | { type: 'html'; html: string }
   | Exclude<SatteriMarkdownSegment, { type: 'html' }>;
@@ -507,6 +509,15 @@ function MarkdownIsland({
           githubRefs={githubRefs}
         />
       </div>
+    );
+  }
+
+  if (segment.type === 'issue-answer') {
+    return (
+      <IssueAnswerCard
+        answer={segment.answer}
+        renderBody={(body) => <SatteriMessageContent content={body} githubRefs={githubRefs} />}
+      />
     );
   }
 

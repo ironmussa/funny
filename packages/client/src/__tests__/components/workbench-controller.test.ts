@@ -8,6 +8,7 @@ import {
   enableWorkbench,
   openLauncher,
   setWorkbenchShown,
+  suspendWorkbench,
   toggleWorkbench,
   isToolOpen,
   openTool,
@@ -260,6 +261,22 @@ describe('launcher and visibility', () => {
     openTool('prs');
     expect(useWorkbenchStore.getState().shown).toBe(true);
     expect(f.shownCalls.at(-1)).toBe(true);
+  });
+
+  test('a view without a workbench keeps it hidden while its tools are restored', () => {
+    const f = fakeDock();
+    attachWorkbenchDock(f.dock);
+    openTool('changes');
+    setWorkbenchShown(false);
+    suspendWorkbench(true);
+    const before = f.shownCalls.length;
+    setWorkbenchShown(true);
+    openTool('prs');
+    expect(f.shownCalls.slice(before)).not.toContain(true);
+    // Leaving that view shows it, as it was restored.
+    suspendWorkbench(false);
+    expect(f.shownCalls.at(-1)).toBe(true);
+    expect(f.ids()).toEqual(['tool:changes', 'tool:prs']);
   });
 
   test('+ adds a New tab beside the open tools', () => {

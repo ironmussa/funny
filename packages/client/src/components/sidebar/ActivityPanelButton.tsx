@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -356,22 +356,21 @@ function PanelTabs() {
   );
 }
 
-/** What the trigger counts, after its icon: running work and failures. */
-function TriggerCounts({ running, failed }: { running: number; failed: number }) {
-  return (
-    <>
-      {running > 0 && (
-        <Badge variant="secondary" size="xs" data-testid="sidebar-activity-running-count">
-          {running}
-        </Badge>
-      )}
-      {failed > 0 && (
-        <Badge variant="destructive" size="xs" data-testid="sidebar-activity-failed-count">
-          {failed}
-        </Badge>
-      )}
-    </>
-  );
+/** The trigger's name with what is running and what failed: its dot shows only that there is some. */
+function triggerLabel(t: TFunction, running: number, failed: number): string {
+  return [
+    t('activity.title'),
+    running > 0 && t('activity.runningCount', { count: running }),
+    failed > 0 && t('activity.failedCount', { count: failed }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** One dot for the panel: a failure wins over running work. */
+function TriggerDot({ running, failed }: { running: number; failed: number }) {
+  if (running === 0 && failed === 0) return null;
+  return <ToolbarDot tone={failed > 0 ? 'failed' : 'running'} testId="sidebar-activity-dot" />;
 }
 
 /** The Activity tab: the user's activities, with retry, dismiss and clear. */
@@ -439,7 +438,8 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
  * Activity tab lists the operations the user started (clone, worktree setup,
  * git workflow) from the server's activity rows; the Jobs and Watchers tabs
  * list the agents' `funny_run_command` processes and `funny_watch` snoozes as
- * before. The button counts what is running and what failed.
+ * before. The button has a dot while something runs or
+ * failed, and its tooltip counts them.
  */
 export function ActivityPanelButton() {
   const { t } = useTranslation();
@@ -458,7 +458,7 @@ export function ActivityPanelButton() {
     [jobsById, watchersById],
   );
   const runningCount = counts.running + entries.filter((entry) => entry.active).length;
-  const label = t('activity.title');
+  const label = triggerLabel(t, runningCount, counts.failed);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -466,16 +466,17 @@ export function ActivityPanelButton() {
         <PopoverTrigger asChild>
           <Button
             variant={open ? 'pressed' : 'muted'}
-            size={runningCount > 0 || counts.failed > 0 ? 'sm' : 'icon-sm'}
+            size="icon-sm"
+            className="relative"
             aria-label={label}
             data-testid="sidebar-activity"
           >
             <ActivityIcon className="icon-base" />
-            <TriggerCounts running={runningCount} failed={counts.failed} />
+            <TriggerDot running={runningCount} failed={counts.failed} />
           </Button>
         </PopoverTrigger>
       </ToolbarTip>
-      <PopoverContent align="end" padding="xs" className="w-96" data-testid="activity-panel">
+      <PopoverContent align="start" padding="xs" className="w-96" data-testid="activity-panel">
         <Tabs
           value={tab}
           // SAFETY: value comes from the triggers in PanelTabs, whose values are only ActivityPanelTab entries.

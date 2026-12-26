@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { tryCheck, type EndedTrial } from '@/data/automations/check-trial';
 
 import { checkOf, defaultCheckForm, type CheckForm } from './automation-check-form';
@@ -87,8 +87,8 @@ function CheckEditor({
         <Textarea
           id="automation-check-command"
           mono
-          className="min-h-16 resize-y"
-          placeholder="bunx knip --reporter compact"
+          className="min-h-24 resize-y"
+          placeholder="bun scripts/my-check.ts"
           data-testid="automation-check-command"
           value={check.command}
           onChange={(e) => change({ command: e.target.value })}
@@ -141,7 +141,7 @@ function CheckEditor({
   );
 }
 
-/** The automation's check: off, or a command whose new findings start the agent. */
+/** When the agent starts: every time, or only for the new findings of a script (the check). */
 export function CheckFields({
   check,
   projectId,
@@ -155,20 +155,30 @@ export function CheckFields({
   const { t } = useTranslation();
   return (
     <section className="space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <label htmlFor="automation-check-enabled" className="settings-label">
-            {t('automationCheck.title')}
-          </label>
-          <p className="text-muted-foreground text-xs">{t('automationCheck.description')}</p>
-        </div>
-        <Switch
-          id="automation-check-enabled"
-          data-testid="automation-check-enabled"
-          checked={check !== null}
-          onCheckedChange={(on) => onChange(on ? defaultCheckForm : null)}
-        />
-      </div>
+      <fieldset>
+        <legend className="settings-label">{t('automationCheck.start')}</legend>
+        <ToggleGroup
+          size="sm"
+          segmented
+          className="w-fit"
+          value={[check ? 'script' : 'always']}
+          onValueChange={([start]) => {
+            // Clicking the pressed item would clear it; one stays selected.
+            if (start === 'always') onChange(null);
+            else if (start === 'script') onChange(check ?? defaultCheckForm);
+          }}
+        >
+          <ToggleGroupItem value="always" data-testid="automation-check-disabled">
+            {t('automationCheck.always')}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="script" data-testid="automation-check-enabled">
+            {t('automationCheck.onFindings')}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <p className="text-muted-foreground mt-1 text-xs">
+          {t(`automationCheck.${check ? 'onFindingsHint' : 'alwaysHint'}`)}
+        </p>
+      </fieldset>
       {/* Another project's trial says nothing of this one: start over with it. */}
       {check && (
         <CheckEditor key={projectId} check={check} projectId={projectId} onChange={onChange} />

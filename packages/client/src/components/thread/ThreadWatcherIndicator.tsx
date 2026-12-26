@@ -3,6 +3,8 @@ import { AlarmClock, SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
+import { ActivityLine } from '@/components/thread/ActivityLine';
+import { formatElapsed } from '@/components/thread/ThreadActionRunsIndicator';
 import { badgeVariants } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useThreadJobsById, useThreadWatchersById } from '@/data/background/hooks';
@@ -11,7 +13,6 @@ import { openJobLogTerminal } from '@/lib/open-terminal-tab';
 import { isScratch } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import {
-  formatClock,
   formatCountdown,
   selectActiveWatchersForThread,
   selectRunningJobsForThread,
@@ -126,15 +127,13 @@ function WatchersList({ watchers, testId }: { watchers: Watcher[]; testId: strin
     <div className="flex max-w-sm flex-col gap-1 text-xs" data-testid={testId}>
       <span className="font-medium">{watchersLabel(watchers.length)}</span>
       {watchers.map((watcher) => (
-        <div
-          key={watcher.id}
-          className="flex flex-col gap-0.5"
-          data-testid={`thread-watcher-${watcher.id}`}
-        >
-          <span className="truncate">{watcher.label}</span>
-          <span className="text-2xs opacity-70">
-            next wake {formatCountdown(watcher.nextWakeAt, now)}
-          </span>
+        <div key={watcher.id} data-testid={`thread-watcher-${watcher.id}`}>
+          <ActivityLine
+            icon={<AlarmClock className="size-3.5 shrink-0" aria-hidden="true" />}
+            state={`next wake ${formatCountdown(watcher.nextWakeAt, now)}`}
+          >
+            {watcher.label}
+          </ActivityLine>
         </div>
       ))}
     </div>
@@ -190,16 +189,16 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
 }
 
 /**
- * What each running job is: its label (or command), the command, pid and start
- * time. A click on a job opens its output in the terminal panel.
+ * What each running job is: its label (or command), the command and how long it
+ * has run. A click on a job opens its output in the terminal panel.
  */
 function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => void }) {
+  const now = useSecondTick();
   return (
     <div className="flex max-w-sm flex-col gap-1 text-xs">
       <span className="font-medium">
         {jobs.length} background job{jobs.length === 1 ? '' : 's'} running
       </span>
-      <span className="text-2xs opacity-70">Click a job to open its output in the terminal</span>
       {jobs.map((job) => (
         <button
           type="button"
@@ -208,13 +207,18 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
           className="hover:bg-accent focus-visible:bg-accent -mx-1.5 flex flex-col gap-0.5 rounded px-1.5 py-1 text-left"
           data-testid={`thread-job-tooltip-${job.id}`}
         >
-          {job.label && <span className="truncate">{job.label}</span>}
-          <code className="text-2xs line-clamp-2 font-mono break-all opacity-80">
-            {job.command}
-          </code>
-          <span className="text-2xs opacity-70">
-            {job.pid !== null && `pid ${job.pid} · `}started {formatClock(job.startedAt)}
-          </span>
+          <ActivityLine
+            icon={<SquareTerminal className="size-3.5 shrink-0" aria-hidden="true" />}
+            state={`Running · ${formatElapsed(now - Date.parse(job.startedAt))}`}
+          >
+            {job.label || <code className="font-mono text-xs">{job.command}</code>}
+          </ActivityLine>
+          {job.label && (
+            // Under the label, past the icon.
+            <code className="text-muted-foreground line-clamp-2 pl-5 font-mono text-xs break-all">
+              {job.command}
+            </code>
+          )}
         </button>
       ))}
     </div>

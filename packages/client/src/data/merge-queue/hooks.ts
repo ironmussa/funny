@@ -1,7 +1,8 @@
-import type { MergeQueueView } from '@funny/shared';
+import type { MergeQueueEntry, MergeQueueView } from '@funny/shared';
 
-import { useDataLayer, useDataQuery } from '../hooks';
+import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { githubRateLimitQuery } from '../pull-requests/queries';
+import type { QueryStatusView } from '../query-client';
 import { mergeQueueQuery } from './queries';
 
 /** Poll often while something is queued, slowly while the queue is empty. */
@@ -37,5 +38,39 @@ export function useMergeQueue(
     loading: query.isFetching,
     error: query.error ? query.error.message : null,
     rateLimited,
+  };
+}
+
+/** A repository with no merge queue, or whose queue cannot be read, is asked now and then. */
+const NO_QUEUE_POLL_MS = 10 * 60_000;
+
+export interface MergeQueuesRead {
+  /** Some of the repositories merge through a queue. */
+  enabled: boolean;
+  /** The queued pull requests, one repository after the other, each in merge order. */
+  entries: MergeQueueEntry[];
+}
+
+/**
+ * The merge queues of the projects' default branches together, for the app
+ * toolbar's count. It reads the Merge queue tool's query, so they share requests.
+ */
+export function useMergeQueuesIn(projectIds: readonly string[]): MergeQueuesRead {
+  const rateLimited = useDataQuery(githubRateLimitQuery).data ?? false;
+  const results = useDataQueries(
+    projectIds.map((projectId) => ({
+      ...mergeQueueQuery(projectId, null),
+      enabled: !rateLimited,
+      refetchInterval: ({ state }: QueryStatusView) => {
+        // SAFETY: the state of `mergeQueueQuery`, whose data is a MergeQueueView.
+        const queue = state.data as MergeQueueView | undefined;
+        if (state.status === 'error' || queue?.enabled === false) return NO_QUEUE_POLL_MS;
+        return queue && queue.entries.length > 0 ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+      },
+    })),
+  );
+  return {
+    enabled: results.some((result) => result.data?.enabled),
+    entries: results.flatMap((result) => result.data?.entries ?? []),
   };
 }

@@ -29,6 +29,7 @@ import {
 } from '@/hooks/use-view-workspaces';
 import { viewDef } from '@/lib/views/registry';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useViewWorkspacesStore } from '@/stores/view-workspaces';
 import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
@@ -191,6 +192,16 @@ describe('switcherDestination', () => {
       .getState()
       .save('factory', { location: '/scratch/t1?left=factory', tools: [] });
     expect(switcherDestination(viewDef('factory'), '/factory')).toBe('/factory');
+  });
+
+  test('a view comes back with the projects picked now, not the ones it was left with', () => {
+    useViewWorkspacesStore
+      .getState()
+      .save('grid', { location: '/threads?projects=old', tools: [] });
+    useSidebarProjectStore.getState().setProjectIds(['new']);
+    expect(switcherDestination(viewDef('grid'), '/threads')).toBe('/threads?projects=new');
+    useSidebarProjectStore.getState().setProjectIds([]);
+    expect(switcherDestination(viewDef('grid'), '/threads')).toBe('/threads');
   });
 
   test('with nothing saved, the view opens at its own route', () => {

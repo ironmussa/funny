@@ -20,6 +20,7 @@ import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/v
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { useProjectReorder } from '@/hooks/use-project-reorder';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
+import { useProjectOrderStore } from '@/stores/project-order-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadGroupsStore, type ThreadGroupId } from '@/stores/thread-groups-store';
@@ -117,6 +119,7 @@ function useListedThreads(
   const projects = useProjects();
   const sort = useActivitySortStore((s) => s.sort);
   const limit = useSettingsStore((s) => s.projectThreadsLimit);
+  const order = useProjectOrderStore((s) => s.order);
 
   const partial = usePartlyLoadedProjects(loadedThreads);
 
@@ -153,12 +156,13 @@ function useListedThreads(
         (projectId) => projectMap.get(projectId)?.name ?? projectId,
         limit,
         shown,
+        order,
       ).map((group) => ({
         ...group,
         threads: group.threads.map(enrich),
       })),
     };
-  }, [loadedThreads, projects, sort, variant, limit, shown, _t]);
+  }, [loadedThreads, projects, sort, variant, limit, shown, order, _t]);
   return useMemo(() => ({ ...listed, partial }), [listed, partial]);
 }
 
@@ -339,7 +343,7 @@ function ActivitySection(props: {
           {t('sidebar.noThreads')}
         </p>
       )}
-      <div className="space-y-3">
+      <div className="space-y-0.5">
         {props.groups.map((group) => {
           const [first] = group.threads;
           if (!first) return null;
@@ -425,6 +429,7 @@ function ThreadGroup({
  * A project's accordion in Activity: its threads under its folder and name, so
  * the rows need not repeat it. The folder is open while the threads show. The
  * scratch threads are one more, under their icon and with no project menu.
+ * A project is dragged by its header to another place (`useProjectReorder`).
  */
 function ProjectThreads(props: {
   id: string;
@@ -441,42 +446,58 @@ function ProjectThreads(props: {
   const scratch = props.id === SCRATCH_GROUP_ID;
   const FolderIcon = isExpanded ? FolderOpen : Folder;
   const Icon = scratch ? NotebookPen : FolderIcon;
+  const { groupRef, headerRef, isDragging, edge } = useProjectReorder(props.id, !scratch);
   return (
-    <Collapsible
-      open={isExpanded}
-      onOpenChange={(open) => setCollapsed(groupId, !open)}
-      className="min-w-0"
-    >
-      <div className="group/project text-muted-foreground hover:bg-accent/50 hover:text-foreground flex min-w-0 items-center rounded-md">
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            data-testid={`sidebar-project-toggle-${props.id}`}
-            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left select-none"
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                'shrink-0',
-                props.color && 'text-[color:var(--project-color)]',
-                // Filled solid, the open folder looks like the closed one: its flap needs the outline.
-                props.color &&
-                  (isExpanded && !scratch ? '[&>svg]:fill-current/25' : '[&>svg]:fill-current'),
-              )}
-              style={props.color ? { '--project-color': props.color } : undefined}
+    <div ref={groupRef} className={cn('relative min-w-0', isDragging && 'opacity-50')}>
+      {edge && (
+        <div
+          aria-hidden="true"
+          data-testid={`sidebar-project-drop-${props.id}`}
+          className={cn(
+            'bg-primary pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full',
+            edge === 'top' ? '-top-0.5' : '-bottom-0.5',
+          )}
+        />
+      )}
+      <Collapsible
+        open={isExpanded}
+        onOpenChange={(open) => setCollapsed(groupId, !open)}
+        className="min-w-0"
+      >
+        <div
+          ref={headerRef}
+          className="group/project text-muted-foreground hover:bg-accent/50 hover:text-foreground flex min-w-0 items-center rounded-md"
+        >
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              data-testid={`sidebar-project-toggle-${props.id}`}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left select-none"
             >
-              <Icon className="icon-sm" />
-            </span>
-            <h3 className="truncate text-xs font-semibold">{props.name}</h3>
-            {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
-          </button>
-        </CollapsibleTrigger>
-        {!scratch && <ProjectGroupMenu projectId={props.id} onDelete={props.onDelete} />}
-      </div>
-      <CollapsibleContent data-testid={`sidebar-project-list-${props.id}`}>
-        <div className="space-y-0.5">{props.children}</div>
-      </CollapsibleContent>
-    </Collapsible>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'shrink-0',
+                  props.color && 'text-[color:var(--project-color)]',
+                  // Filled solid, the open folder looks like the closed one: its flap needs the outline.
+                  props.color &&
+                    (isExpanded && !scratch ? '[&>svg]:fill-current/25' : '[&>svg]:fill-current'),
+                )}
+                style={props.color ? { '--project-color': props.color } : undefined}
+              >
+                <Icon className="icon-sm" />
+              </span>
+              <h3 className="truncate text-xs font-semibold">{props.name}</h3>
+              {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
+            </button>
+          </CollapsibleTrigger>
+          {!scratch && <ProjectGroupMenu projectId={props.id} onDelete={props.onDelete} />}
+        </div>
+        <CollapsibleContent data-testid={`sidebar-project-list-${props.id}`}>
+          <div className="space-y-0.5 pb-1.5 pl-3">{props.children}</div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   );
 }
 

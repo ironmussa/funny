@@ -130,8 +130,6 @@ export function GeneralSettings() {
             </ProjectSettingRow>
             <ProjectRedirectChecksSetting project={selectedProject} onSave={saveProject} />
             <ProjectDefaultModelSetting project={selectedProject} onSave={saveProject} />
-            <ProjectThreadModeSetting projectId={selectedProject.id} />
-            <ProjectWorktreeCleanupSetting projectId={selectedProject.id} />
             <ProjectSettingRow
               settingId="project-general.permission-mode"
               title={t('settings.projectDefaultPermission', 'Default Permission Mode')}
@@ -152,6 +150,8 @@ export function GeneralSettings() {
                 ]}
               />
             </ProjectSettingRow>
+            <ProjectThreadModeSetting projectId={selectedProject.id} />
+            <ProjectWorktreeCleanupSetting projectId={selectedProject.id} />
             <ProjectSettingRow
               settingId="project-general.default-branch"
               title={t('settings.projectDefaultBranch', 'Default Branch')}

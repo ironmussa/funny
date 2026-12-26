@@ -324,7 +324,14 @@ describe('automations tRPC procedures', () => {
 
     test('responses are the contract types, not raw rows', async () => {
       seedAutomation(t.db, { id: 'a1', projectId: 'p1', userId: 'user-1', enabled: 1 });
-      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1', title: 'Nightly' });
+      seedThread(t.db, {
+        id: 't1',
+        projectId: 'p1',
+        userId: 'user-1',
+        title: 'Nightly',
+        status: 'waiting',
+        completedAt: '2026-11-26T10:04:59.000Z',
+      });
       seedAutomationRun(t.db, {
         id: 'r1',
         automationId: 'a1',
@@ -347,7 +354,9 @@ describe('automations tRPC procedures', () => {
         id: 't1',
         projectId: 'p1',
         title: 'Nightly',
+        status: 'waiting',
         isScratch: false,
+        completedAt: '2026-11-26T10:04:59.000Z',
       });
     });
   });

@@ -28,7 +28,12 @@ import { createClientLogger } from '@/lib/client-logger';
 import { focusedThreadId } from '@/lib/thread-focus';
 import { TOOLS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { type ActiveView, hasLeftPane, type ViewDef, viewAcceptsTool } from '@/lib/views/registry';
+import {
+  type ActiveView,
+  hasLeftPane,
+  showsWorkbench,
+  viewAcceptsTool,
+} from '@/lib/views/registry';
 import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
@@ -187,14 +192,14 @@ function startNewScratchThread(e: KeyboardEvent, ctx: ShortcutContext): void {
 type UIState = ReturnType<typeof useUIStore.getState>;
 
 /** Alt+key toggles: one per tool with an `altKey` in the tool catalog, plus share. */
-const PANEL_TOGGLES = new Map<string, (ui: UIState, view: ViewDef) => void>([
-  ...TOOLS.flatMap((tool): Array<[string, (ui: UIState, view: ViewDef) => void]> =>
+const PANEL_TOGGLES = new Map<string, (ui: UIState, view: ActiveView) => void>([
+  ...TOOLS.flatMap((tool): Array<[string, (ui: UIState, view: ActiveView) => void]> =>
     tool.altKey
       ? [
           [
             tool.altKey,
             (_ui, view) => {
-              if (!viewAcceptsTool(view, tool.id)) return;
+              if (!showsWorkbench(view) || !viewAcceptsTool(view.def, tool.id)) return;
               log.info(`shortcut.toggle_${tool.id}`);
               toggleTool(tool.id);
             },
@@ -219,7 +224,7 @@ const PANEL_TOGGLES = new Map<string, (ui: UIState, view: ViewDef) => void>([
 function togglePanel(e: KeyboardEvent, ctx: ShortcutContext): void {
   const ui = useUIStore.getState();
   consume(e);
-  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui, ctx.getActiveView().def);
+  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui, ctx.getActiveView());
 }
 
 function openThreadSearch(e: KeyboardEvent): void {
@@ -390,11 +395,13 @@ const SHORTCUTS: readonly Shortcut[] = [
     },
   },
   {
-    // Ctrl+Alt+B shows or hides the right workbench (openspec `unified-tool-workbench`).
+    // Ctrl+Alt+B shows or hides the right workbench (openspec `unified-tool-workbench`), in the
+    // views that show one.
     name: 'workbench-toggle',
     matches: isWorkbenchToggleKey,
-    run: (e) => {
+    run: (e, ctx) => {
       consume(e);
+      if (!showsWorkbench(ctx.getActiveView())) return;
       log.info('shortcut.toggle_workbench');
       toggleWorkbench();
     },

@@ -11,6 +11,7 @@ import { projectRoleQuery } from '@/data/projects/role';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { getDataLayer } from '@/data/runtime';
 import { buildThread, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
+import { useProjectOrderStore } from '@/stores/project-order-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
@@ -83,8 +84,18 @@ mock.module('@/hooks/use-minute-tick', () => ({
   useMinuteTick: () => {},
 }));
 
+interface DropTarget {
+  element: Element;
+  canDrop: (args: { source: { data: object } }) => boolean;
+  onDrop: (args: { self: { data: object }; source: { data: object } }) => void;
+}
+const dropTargets: DropTarget[] = [];
 mock.module('@atlaskit/pragmatic-drag-and-drop/element/adapter', () => ({
   draggable: vi.fn(() => () => {}),
+  dropTargetForElements: vi.fn((target: DropTarget) => {
+    dropTargets.push(target);
+    return () => {};
+  }),
 }));
 
 function getVisibleThreadRows() {
@@ -290,6 +301,24 @@ describe('ThreadList', () => {
       expect(screen.getByTestId('sidebar-project-list-p1')).toContainElement(
         screen.getByTestId('thread-item-a-new'),
       );
+    });
+
+    test('a project dropped below another stays there', () => {
+      dropTargets.length = 0;
+      seed({ p1: [local('a', 1)], p2: [local('b', 2, { projectId: 'p2' })] });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      const headers = () =>
+        screen.getAllByTestId(/^sidebar-project-toggle-/).map((header) => header.textContent);
+      const other = dropTargets.find(({ element }) =>
+        element.contains(screen.getByTestId('sidebar-project-toggle-p2')),
+      )!;
+      const source = { data: { type: 'sidebar-project', projectId: 'p1' } };
+      expect(other.canDrop({ source })).toBe(true);
+      expect(other.canDrop({ source: { data: { type: 'grid-thread' } } })).toBe(false);
+      act(() => other.onDrop({ self: { data: {} }, source }));
+      expect(headers()).toEqual(['Other', 'My Project']);
+      expect(localStorage.getItem('funny:project-order')).toBe('p2,p1');
+      act(() => useProjectOrderStore.getState().setOrder([]));
     });
 
     test('a row does not repeat its project; its tooltip names the project and its own branch', async () => {

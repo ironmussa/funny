@@ -21,7 +21,9 @@ test('a dock tab is an outlined chip on the background of its column, the active
   const tab = css.match(/\.dv-tabs-container > \.dv-tab \{([\s\S]*?)\}/)?.[1];
   expect(tab).toContain('border: 1px solid hsl(var(--border));');
   const active = css.match(/> \.dv-tab\.dv-active-tab \{([\s\S]*?)\}/)?.[1];
-  expect(active).toContain('border-color: hsl(var(--foreground) / 0.5);');
+  expect(active).toContain(
+    'border-color: hsl(var(--dock-tab-active-border, var(--foreground) / 0.5));',
+  );
 });
 
 // Only Minimal painted its sides; the other themes left them on the thread's background.
@@ -32,4 +34,13 @@ test("the workbench has the sidebar's gray in every theme", () => {
     /^ {2}\.dockview-theme-funny \.dv-groupview:has\(\.dv-funny-right-tab\) \{([\s\S]*?)\}/m,
   )?.[1];
   expect(group).toContain('--dv-group-view-background-color: hsl(var(--sidebar-background));');
+});
+
+// The terminal's bar was 34px with 24px tabs beside the workbench's 40px and 28px.
+test("the terminal's tab bar has the height and text of the other docks", () => {
+  expect(css.match(/--dv-tabs-and-actions-container-height:/g)).toHaveLength(1);
+  expect(css.match(/--dv-tab-font-size:/g)).toHaveLength(1);
+  const bottomRules = [...css.matchAll(/\[data-bottom-group\][^{}]*\{([^}]*)\}/g)].map((m) => m[1]);
+  expect(bottomRules.length).toBeGreaterThan(0);
+  for (const rule of bottomRules) expect(rule).not.toMatch(/height|font-size/);
 });

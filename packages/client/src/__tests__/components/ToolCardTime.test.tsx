@@ -39,3 +39,28 @@ describe("a tool card's time", () => {
     expect(screen.getByTestId('tool-call-group-time')).not.toHaveClass('opacity-0');
   });
 });
+
+describe("a tool card's header", () => {
+  test('its name, its command and its time have one gray', () => {
+    const { rerender } = renderWithProviders(
+      <BashCard parsed={{ command: 'ls' }} running displayTime="6m" />,
+    );
+    const tone = ['text-muted-foreground/75', 'group-hover/tool-header:text-muted-foreground'];
+    for (const text of ['Run Command', 'ls', '6m']) {
+      expect(screen.getByText(text)).toHaveClass(...tone);
+      expect(screen.getByText(text)).not.toHaveClass('text-muted-foreground');
+    }
+
+    rerender(
+      <ToolGroupFrame
+        label="Run Command"
+        count={2}
+        summary="pwd"
+        running
+        expanded={false}
+        onToggle={() => {}}
+      />,
+    );
+    expect(screen.getByText('pwd')).toHaveClass(...tone);
+  });
+});

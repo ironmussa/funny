@@ -15,22 +15,17 @@ import { PROVIDERS } from '@/lib/providers';
 import type { CheckForm } from './automation-check-form';
 import type { IssuesForm } from './automation-issues-form';
 
-export const SCHEDULE_PRESETS: { value: string; label: string }[] = [
-  { value: '*/15 * * * *', label: 'Every 15 min' },
-  { value: '*/30 * * * *', label: 'Every 30 min' },
-  { value: '0 * * * *', label: 'Every hour' },
-  { value: '0 */2 * * *', label: 'Every 2 hours' },
-  { value: '0 */6 * * *', label: 'Every 6 hours' },
-  { value: '0 */12 * * *', label: 'Every 12 hours' },
-  { value: '0 9 * * *', label: 'Daily at 9am' },
-  { value: '0 9 * * 1', label: 'Weekly (Mon 9am)' },
+/** The schedules the form offers, worded by `scheduleLabel`. */
+export const SCHEDULE_PRESETS: readonly string[] = [
+  '*/15 * * * *',
+  '*/30 * * * *',
+  '0 * * * *',
+  '0 */2 * * *',
+  '0 */6 * * *',
+  '0 */12 * * *',
+  '0 9 * * *',
+  '0 9 * * 1',
 ];
-
-/** Find a friendly label for a cron expression, or show the raw expression */
-export function getScheduleLabel(cron: string): string {
-  const preset = SCHEDULE_PRESETS.find((p) => p.value === cron);
-  return preset?.label ?? cron;
-}
 
 /**
  * The providers the form offers: the ones funny can hold to read-only. An

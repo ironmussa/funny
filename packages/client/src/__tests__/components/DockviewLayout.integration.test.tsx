@@ -251,3 +251,30 @@ test("the workbench's group, and no other, carries the mark of its left border",
   expect(marked).toHaveLength(1);
   expect(marked[0]).toHaveTextContent('Changes');
 }, 20_000);
+
+test('a terminal tab is the same tab as a workbench tool, with the same close button', async () => {
+  // Regression: terminals had Dockview's own tab, whose X was larger and had no icon beside the title.
+  const closed: string[] = [];
+  render(
+    <DockviewLayout
+      left={<div>Sidebar</div>}
+      center={<div>Thread content</div>}
+      workbench={GIT_WORKBENCH}
+      bottomTabs={[{ id: 'a', title: 'Terminal a', content: <div>shell</div> }]}
+      activeBottomTab="a"
+      bottomPaneOpen
+      onBottomTabClose={(id) => closed.push(id)}
+    />,
+  );
+  expect(await screen.findByText('Terminal a', {}, WAIT)).toBeVisible();
+  openTool('changes');
+  const toolClose = await screen.findByTestId('workbench-tab-close-tool:changes', {}, WAIT);
+  const terminalClose = screen.getByTestId('workbench-tab-close-bottom:a');
+  expect(terminalClose.className).toBe(toolClose.className);
+  expect(terminalClose.innerHTML).toBe(toolClose.innerHTML);
+  // The terminal's group is not marked as the workbench's.
+  expect(terminalClose.closest('.dv-funny-right-tab')).toBeNull();
+
+  fireEvent.click(terminalClose);
+  await waitFor(() => expect(closed).toEqual(['a']), WAIT);
+}, 20_000);

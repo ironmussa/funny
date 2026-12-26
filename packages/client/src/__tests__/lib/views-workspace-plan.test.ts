@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { viewDef } from '@/lib/views/registry';
+import { type ViewDef, viewDef } from '@/lib/views/registry';
 import {
   locationBelongsToView,
   planViewEntry,
@@ -8,22 +8,26 @@ import {
   type ViewEntry,
 } from '@/lib/views/workspace-plan';
 
+/** The factory with a default tool (no view of the app has one now). */
+const WITH_DEFAULT = { ...viewDef('factory'), defaultTools: ['lanes'] } as ViewDef;
+
 const entry = (patch: Partial<ViewEntry>): ViewEntry => ({
   from: viewDef('threads'),
-  to: viewDef('factory'),
+  to: WITH_DEFAULT,
   saved: undefined,
   fromSwitcher: true,
   atHome: true,
   location: '/factory',
   open: [],
+  pickedProjectIds: [],
   ...patch,
 });
 
-/** The factory's default tools, already shown: a workspace saved after a first visit. */
+/** The default tools, already shown: a workspace saved after a first visit. */
 const SHOWN = ['lanes'] as const;
 
 describe('planViewEntry', () => {
-  describe("the factory's lanes open by default", () => {
+  describe('a default tool opens', () => {
     test('on a first visit, from the switcher or a link', () => {
       expect(planViewEntry(entry({})).openTools).toEqual(['lanes']);
       expect(planViewEntry(entry({ fromSwitcher: false })).openTools).toEqual(['lanes']);
@@ -99,7 +103,12 @@ describe('planViewEntry', () => {
     // The switcher navigated there already (restoredLocation): the entry does not move again.
     expect(plan.navigateTo).toBeUndefined();
     expect(
-      restoredLocation(viewDef('threads'), { location: '/projects/p/threads/t', tools: [] }, '/'),
+      restoredLocation(
+        viewDef('threads'),
+        { location: '/projects/p/threads/t', tools: [] },
+        '/',
+        [],
+      ),
     ).toBe('/projects/p/threads/t');
   });
 
@@ -176,7 +185,7 @@ describe('planViewEntry', () => {
     const factory = viewDef('factory');
 
     test('a board saved for every project does not undo the picked project', () => {
-      expect(restoredLocation(factory, saved('/factory'), '/projects/p/factory')).toBeNull();
+      expect(restoredLocation(factory, saved('/factory'), '/projects/p/factory', [])).toBeNull();
     });
 
     test('a thread of another project is not restored over the picked project', () => {
@@ -185,6 +194,7 @@ describe('planViewEntry', () => {
           factory,
           saved('/projects/q/threads/t?left=factory'),
           '/projects/p/factory',
+          [],
         ),
       ).toBeNull();
     });
@@ -195,18 +205,40 @@ describe('planViewEntry', () => {
           factory,
           saved('/projects/p/threads/t?left=factory'),
           '/projects/p/factory',
+          [],
         ),
       ).toBeNull();
     });
 
     test('a board saved for one project does not narrow every project', () => {
-      expect(restoredLocation(factory, saved('/projects/p/factory'), '/factory')).toBeNull();
+      expect(restoredLocation(factory, saved('/projects/p/factory'), '/factory', [])).toBeNull();
     });
 
     test('a board saved for the same projects comes back with its query', () => {
       expect(
-        restoredLocation(factory, saved('/factory?projects=p&run=r1'), '/factory?projects=p'),
+        restoredLocation(factory, saved('/factory?projects=p&run=r1'), '/factory?projects=p', []),
       ).toBe('/factory?projects=p&run=r1');
+    });
+
+    // Regression: the filter changed in the inbox went back to the older one on
+    // returning to the threads, whose saved URL still named it.
+    test('the threads and the grid come back with the projects picked now', () => {
+      const grid = viewDef('grid');
+      const left = saved('/threads?thread=t1&projects=p');
+      expect(restoredLocation(grid, left, '/threads', ['q'])).toBe('/threads?thread=t1&projects=q');
+      expect(restoredLocation(grid, left, '/threads', [])).toBe('/threads?thread=t1');
+      expect(restoredLocation(grid, left, '/threads?projects=r', ['q'])).toBe(
+        '/threads?thread=t1&projects=r',
+      );
+    });
+
+    test('a thread of a project the pick leaves out does not come back', () => {
+      const threads = viewDef('threads');
+      const left = saved('/projects/p/threads/t?projects=p');
+      expect(restoredLocation(threads, left, '/', ['q'])).toBeNull();
+      expect(restoredLocation(threads, left, '/', ['p', 'q'])).toBe(
+        '/projects/p/threads/t?projects=p%2Cq',
+      );
     });
 
     test('the docks come back even when the location does not', () => {

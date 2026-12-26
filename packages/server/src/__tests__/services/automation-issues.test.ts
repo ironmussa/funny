@@ -271,7 +271,14 @@ describe('the issues of an automation', () => {
     expect(await lastRun()).toMatchObject({
       status: 'completed',
       summary: 'Issues opened: #2.',
-      issues: [{ number: 2, url: 'https://github.com/o/r/issues/2', findings: 4 }],
+      issues: [
+        {
+          number: 2,
+          url: 'https://github.com/o/r/issues/2',
+          findings: 4,
+          findingIds: expect.arrayContaining(['a', 'b', 'c', 'd'].map(id)),
+        },
+      ],
     });
     expect(recorded.map(({ userId, input }) => [userId, input.issueNumber])).toEqual([
       ['alice', 1],
@@ -323,7 +330,7 @@ describe('the issues of an automation', () => {
     expect(tracker.issues.size).toBe(0);
     expect(await lastRun()).toMatchObject({
       status: 'completed',
-      dismissed: [{ finding: 'a', reason: 'used by a script' }],
+      dismissed: [{ id: id('a'), finding: 'a', reason: 'used by a script' }],
     });
     expect(await check('a')).toBe(false);
     // Also when it goes and comes back.

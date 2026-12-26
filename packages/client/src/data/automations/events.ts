@@ -78,7 +78,10 @@ export function handleRunCompleted(
   }
 
   const inbox = getInboxData(layer);
-  if (inbox.patch(data.runId, (row) => ({ ...row, run: { ...row.run, ...done } }))) return;
+  if (inbox.patch(data.runId, (row) => ({ ...row, run: { ...row.run, ...done } }))) {
+    if (inbox.getSynced(data.runId)?.automation.issues) void loadInbox(layer);
+    return;
+  }
   // Its check found nothing new: there is nothing to review.
   if (data.status === 'completed' && !data.threadId) return;
   showInInbox(run, layer);

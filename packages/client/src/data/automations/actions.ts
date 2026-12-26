@@ -120,11 +120,10 @@ export function triggerAutomation(
     .mapErr((error) => toastError('errors.automationTriggerFailed', error));
 }
 
-/** Mark an inbox run reviewed or dismissed (or back to pending). */
-export function triageRun(
+function writeTriage(
   runId: string,
   triageStatus: RunTriageStatus,
-  layer: DataLayer = getDataLayer(),
+  layer: DataLayer,
 ): ResultAsync<unknown, DomainError> {
   const inbox = getInboxData(layer);
   if (!inbox.collection.has(runId)) return missing('Run', runId);
@@ -144,16 +143,48 @@ export function triageRun(
   });
 }
 
+/** Say what happened to the runs: a triaged run leaves the inbox's list. */
+function toastTriaged(triageStatus: RunTriageStatus, count: number): void {
+  if (count === 0) return;
+  clientComposition.platform.effects.emit({
+    type: 'toast',
+    level: 'success',
+    message: i18n.t(`toast.automationRunsTriaged.${triageStatus}`, { count }),
+  });
+}
+
+/** Mark an inbox run reviewed or dismissed (or back to pending).
+ *  A toast confirms it once the server accepted it. */
+export function triageRun(
+  runId: string,
+  triageStatus: RunTriageStatus,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<unknown, DomainError> {
+  return writeTriage(runId, triageStatus, layer).map((done) => {
+    toastTriaged(triageStatus, 1);
+    return done;
+  });
+}
+
 /** Triage several inbox runs at once (the inbox's selection). Each run is
- *  its own optimistic write, so one failure rolls back only that run. */
+ *  its own optimistic write, so one failure rolls back only that run. One
+ *  toast counts the runs that were changed. */
 export function triageRuns(
   runIds: readonly string[],
   triageStatus: RunTriageStatus,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<unknown[], DomainError[]> {
   return ResultAsync.combineWithAllErrors(
-    runIds.map((runId) => triageRun(runId, triageStatus, layer)),
-  );
+    runIds.map((runId) => writeTriage(runId, triageStatus, layer)),
+  )
+    .map((done) => {
+      toastTriaged(triageStatus, done.length);
+      return done;
+    })
+    .mapErr((errors) => {
+      toastTriaged(triageStatus, runIds.length - errors.length);
+      return errors;
+    });
 }
 
 /** Have the server read the repository now. */

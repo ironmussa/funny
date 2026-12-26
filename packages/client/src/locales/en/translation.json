@@ -17,6 +17,20 @@
     "openFolder": "Open folder",
     "openOnGithub": "Open on GitHub"
   },
+  "liveStats": {
+    "label": "What is going on now",
+    "waiting_one": "{{count}} thread waiting for you",
+    "waiting_other": "{{count}} threads waiting for you",
+    "running_one": "{{count}} thread running",
+    "running_other": "{{count}} threads running",
+    "queue_one": "{{count}} pull request in the merge queue",
+    "queue_other": "{{count}} pull requests in the merge queue",
+    "actions_one": "{{count}} GitHub Actions run in progress or queued",
+    "actions_other": "{{count}} GitHub Actions runs in progress or queued",
+    "runRunning": "Running",
+    "runQueued": "Queued",
+    "noProject": "No project"
+  },
   "sidebar": {
     "views": "Views",
     "more": "More",

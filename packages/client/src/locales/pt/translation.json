@@ -17,6 +17,20 @@
     "openFolder": "Abrir pasta",
     "openOnGithub": "Abrir no GitHub"
   },
+  "liveStats": {
+    "label": "O que está acontecendo agora",
+    "waiting_one": "{{count}} thread esperando você",
+    "waiting_other": "{{count}} threads esperando você",
+    "running_one": "{{count}} thread em execução",
+    "running_other": "{{count}} threads em execução",
+    "queue_one": "{{count}} pull request na fila de merge",
+    "queue_other": "{{count}} pull requests na fila de merge",
+    "actions_one": "{{count}} execução do GitHub Actions em andamento ou na fila",
+    "actions_other": "{{count}} execuções do GitHub Actions em andamento ou na fila",
+    "runRunning": "Em andamento",
+    "runQueued": "Na fila",
+    "noProject": "Sem projeto"
+  },
   "sidebar": {
     "views": "Visualizações",
     "more": "Mais",

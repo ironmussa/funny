@@ -18,6 +18,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LiveStats } from '@/components/app-toolbar/LiveStats';
 import { NewThreadButton } from '@/components/app-toolbar/NewThreadButton';
 import { ProjectSettingsDialog } from '@/components/app-toolbar/ProjectSettingsDialog';
 import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
@@ -263,8 +264,9 @@ function UserMenu() {
  * The app toolbar (openspec `composed-views`): one row across the top of the
  * window in every view. Every tool is on the left: the organization, new thread
  * and add project, the views, then the project filter (also Ctrl+K), the
- * activity panel and the less used views in a "More" menu. Only the user is at the right end, whose menu
- * opens the preferences and a project's settings. It is the same in every view,
+ * activity panel and the less used views in a "More" menu. At the right end are what is
+ * going on now (`LiveStats`) and the user, whose menu opens the preferences and a
+ * project's settings. It is the same in every view,
  * and nothing hides it. Its test ids keep the `app-sidebar-` prefix of the
  * column of icons it replaced.
  */
@@ -297,7 +299,8 @@ export function AppToolbar() {
         <ActivityPanelButton />
         <MoreViewsMenu />
       </div>
-      <div className="ml-auto flex items-center">
+      <div className="ml-auto flex items-center gap-1">
+        <LiveStats />
         <UserMenu />
       </div>
       <KeyboardShortcutsDialog />

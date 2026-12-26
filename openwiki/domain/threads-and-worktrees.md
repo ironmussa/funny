@@ -59,7 +59,7 @@ A backlog worktree thread has no worktree until it first starts, from the board 
   - The histograms `worktree.prepare.duration` and `worktree.setup.step.duration` are in ms.
   - Summarize them with `bun scripts/analyze-worktree-setup.ts`.
 
-Remote creation and registration are not atomic. If the registry write fails after the runner succeeds, the request returns `502 Thread creation failed` and is not retried. The use case is `makeCreateThread` (public API in `modules/threads/index.ts`). Production wiring is `composeCreateThread` in `modules/threads/composition.ts`. See the [architecture overview](../architecture/overview.md#server-feature-module-pilot-modulesthreads).
+Remote creation and registration are not atomic. If the registry write fails after the runner succeeds, the request returns `502 Thread creation failed` and is not retried. The use case is `makeCreateThread` (internal to the module, defined in `modules/threads/application/create-thread.ts`). Production wiring is `composeCreateThread` in `modules/threads/composition.ts`. See the [architecture overview](../architecture/overview.md#server-feature-module-pilot-modulesthreads).
 
 ### A worktree whose checkout is gone
 

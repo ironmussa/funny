@@ -32,6 +32,8 @@ function setup(
     project?: { path: string } | { refused: 403 } | null;
     refusal?: { code: string; message: string };
     provisionError?: ProvisionError;
+    /** The request itself is refused: nothing joins the line. */
+    enqueueError?: ProvisionError;
     messageFails?: boolean;
     projectSandbox?: { connectionId: string; sizeId: string; variant: SandboxVariant } | null;
     thread?: RetryableSandboxThread | null;
@@ -72,6 +74,7 @@ function setup(
         repoUrl: 'https://github.com/acme/app.git',
         // A line with a free place: the gate starts it at once.
         enqueue: async (messages, options) => {
+          if (opts.enqueueError) return err(opts.enqueueError);
           line.push({ threadId: req.threadId, fromPerson: options?.fromPerson });
           const entry = queueEntry(req, messages);
           await (opts.provisionError
@@ -364,6 +367,26 @@ describe('sandbox thread creation', () => {
         },
       ],
     ]);
+  });
+
+  test('a request that lost to another one leaves its message there and fails nothing', async () => {
+    const { launcher, failed, left } = setup({
+      enqueueError: { kind: 'already-provisioned', message: 'another request started one' },
+    });
+    await (await launcher.create('alice', payload))._unsafeUnwrap().started;
+    expect(failed).toEqual([]);
+    expect(left).toEqual([
+      ['t-new', 'alice', { message: expect.objectContaining({ content: 'Fix the login bug' }) }],
+    ]);
+  });
+
+  test('a request that could not be recorded marks the thread failed', async () => {
+    const { launcher, failed, left } = setup({
+      enqueueError: { kind: 'storage', message: 'disk full' },
+    });
+    await (await launcher.create('alice', payload))._unsafeUnwrap().started;
+    expect(failed).toEqual([['t-new', expect.objectContaining({ kind: 'storage' })]]);
+    expect(left).toEqual([]);
   });
 
   test('a rejected first message marks the thread failed', async () => {

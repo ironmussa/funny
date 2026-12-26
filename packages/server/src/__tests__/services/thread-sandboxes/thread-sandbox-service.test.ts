@@ -9,7 +9,7 @@ import {
 import { createFakeSandboxProvider, type FakeSandboxProvider } from '@funny/sandbox/providers/fake';
 import { expectOk } from '@funny/sandbox/testing';
 import { REVERSE_LINK_LOOPBACK_PORT } from '@funny/shared/reverse-link';
-import { nextSandboxState } from '@funny/shared/sandbox-machine';
+import { ACTIVE_SANDBOX_STATES, nextSandboxState } from '@funny/shared/sandbox-machine';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
 
 import { hashLlmProxyToken } from '../../../services/llm-proxy/llm-proxy-tokens.js';
@@ -22,7 +22,7 @@ import type {
   ThreadSandboxRow,
   ThreadSandboxStore,
 } from '../../../services/thread-sandboxes/thread-sandbox-store.js';
-import { sandboxStateOf } from '../../helpers/builders-services.js';
+import { buildThreadSandboxRow, sandboxStateOf } from '../../helpers/builders-services.js';
 
 const build = expectOk(resolveRunnerBuild({ FUNNY_BUILD_COMMIT: 'c'.repeat(40) }));
 
@@ -31,20 +31,32 @@ function memoryStore(): ThreadSandboxStore & { rows: Map<string, ThreadSandboxRo
   return {
     rows,
     get: (threadId) => okAsync(rows.get(threadId) ?? null),
-    put: (row) => {
+    // Same rule as the SQL store: only the inactive generation that was read is replaced.
+    put: (row, replaces = null) => {
+      const stored = rows.get(row.threadId);
+      if (
+        stored &&
+        (stored.generation !== replaces || ACTIVE_SANDBOX_STATES.has(sandboxStateOf(stored.state)))
+      ) {
+        return okAsync(false);
+      }
       rows.set(row.threadId, { ...row });
-      return okAsync(undefined);
+      return okAsync(true);
     },
-    update: (threadId, patch) => {
+    update: (threadId, patch, generation) => {
       const row = rows.get(threadId);
-      if (row) rows.set(threadId, { ...row, ...patch });
-      return okAsync(undefined);
+      if (!row || (generation !== undefined && row.generation !== generation)) {
+        return okAsync(false);
+      }
+      rows.set(threadId, { ...row, ...patch });
+      return okAsync(true);
     },
     noteUse: () => okAsync(undefined),
     // Same rule as the SQL store: only states that accept the event move.
-    transition: (threadId, event, patch = {}) => {
+    transition: (threadId, event, patch = {}, guard = {}) => {
       const row = rows.get(threadId);
-      const next = row ? nextSandboxState(sandboxStateOf(row.state), event) : null;
+      const own = guard.generation === undefined || row?.generation === guard.generation;
+      const next = row && own ? nextSandboxState(sandboxStateOf(row.state), event) : null;
       if (!row || !next) {
         return okAsync({ applied: false, current: row ? sandboxStateOf(row.state) : null });
       }
@@ -79,6 +91,7 @@ interface Setup {
   checkouts: Array<{ threadId: string; path: string; repoUrl: string; branch?: string }>;
   provider: FakeSandboxProvider;
   store: ReturnType<typeof memoryStore>;
+  deps: Parameters<typeof createThreadSandboxService>[0];
   service: ReturnType<typeof ungated>;
   issued: string[];
   /** Revocations and machine destructions, in order. */
@@ -133,7 +146,7 @@ function setup(
     provider.commands.some((c) =>
       /funny-runner-control restart|-File '.*control\.ps1'/.test(c.command),
     );
-  const service = ungated({
+  const deps: Setup['deps'] = {
     connections: {
       providerFor: (userId, id) =>
         userId === 'alice' && id === 'conn-1'
@@ -181,8 +194,9 @@ function setup(
         return result;
       },
     },
-  });
-  return { provider, store, service, issued, checkouts, order, activities };
+  };
+  const service = ungated(deps);
+  return { provider, store, deps, service, issued, checkouts, order, activities };
 }
 
 const input = { userId: 'alice', threadId: 't-1', connectionId: 'conn-1' };
@@ -902,5 +916,134 @@ describe('resilience: transient retries, release, abandon, recover', () => {
 
     store.rows.set('t-1', { ...store.rows.get('t-1')!, state: 'stopping' });
     expect(expectOk(await service.recover('t-1'))).toBe('stopped');
+  });
+});
+
+describe('requests that race for one thread (#681)', () => {
+  /** The row a newer request left while another attempt was still running. */
+  const winner = (over: Partial<ThreadSandboxRow> = {}) =>
+    buildThreadSandboxRow({
+      threadId: 't-1',
+      userId: 'alice',
+      state: 'provisioning',
+      generation: 1,
+      sandboxId: 'winner-box',
+      llmTokenHash: 'winner-hash',
+      ...over,
+    });
+
+  /** `store.get` answers only once `count` callers have read, so all of them saw the same row. */
+  function readTogether(store: ReturnType<typeof memoryStore>, count: number) {
+    const read = store.get;
+    const { promise: allRead, resolve } = Promise.withResolvers<void>();
+    let reads = 0;
+    store.get = (threadId) =>
+      read(threadId).andThen((row) => {
+        reads += 1;
+        if (reads === count) resolve();
+        return ResultAsync.fromSafePromise(allRead.then(() => row));
+      });
+  }
+
+  test.each([
+    ['a failed thread', winner({ state: 'failed', generation: 0, sandboxId: null }), 1],
+    ['a thread with no sandbox yet', null, 0],
+  ])('two enqueues that both read %s: one is recorded', async (_what, stored, generation) => {
+    const { store, service, order } = setup({ templates: [build.version] });
+    if (stored) store.rows.set('t-1', stored);
+    readTogether(store, 2);
+    const results = await Promise.all([
+      service.enqueue(input),
+      service.enqueue({ ...input, sizeId: 'small' }),
+    ]);
+
+    const won = results.filter((result) => result.isOk());
+    expect(won).toHaveLength(1);
+    const lost = results.flatMap((result) => (result.isErr() ? [result.error.kind] : []));
+    expect(lost).toEqual(['already-provisioned']);
+    expect(store.rows.get('t-1')).toEqual(expectOk(won[0]!));
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'queued', generation });
+    // The loser ends nobody's access: the runner it would cut off is the winner's.
+    expect(order).toEqual(['revoke t-1']);
+  });
+
+  /** Runs a whole attempt that `supersede` replaces right after `at` happened in the provider. */
+  async function supersededAttempt(
+    at: 'create' | 'exec',
+    opts: Parameters<typeof setup>[0] = { templates: [build.version] },
+  ) {
+    const world = setup(opts);
+    const { provider, store, service, order } = world;
+    const created: string[] = [];
+    const supersede = <T>(result: T): T => {
+      order.length = 0;
+      store.rows.set('t-1', winner());
+      return result;
+    };
+    const { create, exec } = provider;
+    provider.create = (request) =>
+      create(request).map((handle) => {
+        created.push(handle.sandboxId);
+        return at === 'create' ? supersede(handle) : handle;
+      });
+    if (at === 'exec') provider.exec = (...args) => exec(...args).map(supersede);
+    const result = await service.provision(input);
+    return { ...world, created, result };
+  }
+
+  test('an attempt superseded before it stored its machine destroys that machine', async () => {
+    const { provider, store, order, created, result } = await supersededAttempt('create');
+    expect(result.isErr() && result.error.kind).toBe('conflict');
+    expect(created).toHaveLength(1);
+    expect(provider.sandboxes.size).toBe(0);
+    expect(store.rows.get('t-1')).toEqual(winner());
+    // Its runners are the winner's now.
+    expect(order).toEqual(['destroy']);
+  });
+
+  test.each([
+    ['installing', []],
+    ['connecting', [build.version]],
+  ])('an attempt superseded while %s changes nothing of the winner', async (_step, templates) => {
+    const { provider, store, order, result } = await supersededAttempt('exec', { templates });
+    expect(result.isErr() && result.error.kind).toBe('conflict');
+    expect(provider.sandboxes.size).toBe(0);
+    expect(store.rows.get('t-1')).toEqual(winner());
+    expect(order).toEqual(['destroy']);
+  });
+
+  test('a superseded attempt the provider refuses does not put the winner back in line', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    provider.create = () => {
+      store.rows.set('t-1', winner());
+      return errAsync({ kind: 'full', message: 'no room' });
+    };
+    const result = await service.provision(input);
+    expect(result.isErr() && result.error.kind).toBe('refused');
+    expect(store.rows.get('t-1')).toEqual(winner());
+  });
+
+  test('a release that ends after a retry does not forget the new machine', async () => {
+    const { provider, store, service } = setup({ templates: [build.version] });
+    store.rows.set('t-1', winner({ state: 'failed', generation: 0, sandboxId: 'old-box' }));
+    provider.destroy = () => {
+      store.rows.set('t-1', winner());
+      return okAsync(undefined);
+    };
+    expect(expectOk(await service.release('t-1'))).toBe(true);
+    expect(store.rows.get('t-1')).toEqual(winner());
+  });
+
+  test('a request whose earlier runners cannot be revoked fails instead of waiting for ever', async () => {
+    const { deps, store } = setup({ templates: [build.version] });
+    const service = createThreadSandboxService({
+      ...deps,
+      revokeRunners: async () => {
+        throw new Error('database is locked');
+      },
+    });
+    const result = await service.enqueue(input);
+    expect(result.isErr() && result.error.kind).toBe('storage');
+    expect(store.rows.get('t-1')?.state).toBe('failed');
   });
 });

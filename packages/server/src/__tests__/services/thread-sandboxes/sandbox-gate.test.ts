@@ -13,7 +13,7 @@ import {
 } from '@funny/sandbox/providers/fake';
 import { expectOk } from '@funny/sandbox/testing';
 import { eq } from 'drizzle-orm';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db, setConnection } from '../../../db/index.js';
 import {
@@ -285,6 +285,38 @@ describe('claiming a place', () => {
     const all = [...one.delivered, ...two.delivered];
     expect(all.sort()).toEqual(Array.from({ length: 8 }, (_, i) => `t${i}`));
     expect(one.provider.sandboxes.size).toBe(8);
+  });
+
+  test('a start replaced by a retry leaves the retry its machine and its message', async () => {
+    await connect(null);
+    const w = world({}, { agentsFinish: false });
+    await w.ask('a', {}, { message: { content: 'first' } });
+    // Another server stops the thread and retries it while its machine is being made.
+    const { create } = w.provider;
+    w.provider.create = (request) => {
+      w.provider.create = create;
+      return create(request).andThen((handle) =>
+        ResultAsync.fromSafePromise(
+          (async () => {
+            expectOk(await sandboxQueueStore.take('a'));
+            await sqlThreadSandboxStore.transition('a', 'FAIL', { error: 'stopped' });
+            const retry = { userId: OWNER, threadId: 'a', connectionId: CONN };
+            expectOk(await w.service.enqueue(retry));
+            const payload = { message: { content: 'again' } };
+            expectOk(await sandboxQueueStore.enqueue({ ...retry, kind: 'create', payload }));
+            return handle;
+          })(),
+        ),
+      );
+    };
+    await w.run(60_000);
+
+    expect(w.failed).toEqual([]);
+    expect(w.bodies).toEqual([{ threadId: 'a', contents: ['again'] }]);
+    const row = expectOk(await sqlThreadSandboxStore.get('a'));
+    expect(row).toMatchObject({ state: 'running', generation: 1 });
+    // The machine of the replaced start is gone; the row names the only one left.
+    expect([...w.provider.sandboxes.keys()]).toEqual([row!.sandboxId!]);
   });
 
   test("a connection's machines do not count against another's", async () => {

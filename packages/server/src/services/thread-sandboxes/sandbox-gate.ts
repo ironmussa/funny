@@ -15,6 +15,7 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
+import { ACTIVE_SANDBOX_STATES, type SandboxState } from '@funny/shared/sandbox-machine';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
@@ -135,6 +136,16 @@ function createEntryRunner(
     if (held.isErr()) complain('Could not hold a sandbox connection', connectionId, held.error);
   }
 
+  /**
+   * Whether the thread has a sandbox after its start failed: the start leaves its
+   * own row `failed`, so a live one belongs to a request that replaced it.
+   */
+  async function replacedMeanwhile(threadId: string): Promise<boolean> {
+    const row = await deps.store.get(threadId);
+    // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
+    return row.isOk() && ACTIVE_SANDBOX_STATES.has(row.value?.state as SandboxState);
+  }
+
   async function runEntry(entry: SandboxQueueEntry): Promise<void> {
     const { threadId, connectionId } = entry;
     const result: StartResult =
@@ -148,6 +159,8 @@ function createEntryRunner(
     if (result.isOk()) return deliver(threadId);
     const { error } = result;
     if (error.kind === 'refused') return refusedStart(connectionId, error);
+    // What is in line now is the other request's: its own start takes it.
+    if (entry.kind === 'create' && (await replacedMeanwhile(threadId))) return;
     await withTaken(threadId, (taken) => {
       if (entry.kind === 'wake' && isGone(error)) return deps.starter.replace(taken);
       return deps.starter.fail(taken, entry.kind === 'create' ? 'setup' : 'wake', error);

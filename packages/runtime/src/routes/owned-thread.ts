@@ -5,6 +5,7 @@
  */
 
 import type { DomainError } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import type { Context } from 'hono';
 import { err } from 'neverthrow';
 import type { z } from 'zod';
@@ -69,7 +70,7 @@ export async function withProjectAndBody<T>(
   const project = await lookup;
   if ('denied' in project) return resultToResponse(c, err(project.denied));
   if ('status' in project) return answerRefusal(c, project);
-  const parsed = validate(schema, await c.req.json().catch(() => ({})));
+  const parsed = validate(schema, await c.req.json<JsonValue>().catch(() => ({})));
   if (parsed.isErr()) return resultToResponse(c, parsed);
   return handle(project.projectPath, parsed.value);
 }

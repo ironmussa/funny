@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { GIT_CHANGES_ICON, GIT_UNPUSHED_ICON } from '@/lib/git-icons';
+import type { Translate } from '@/lib/translate';
 import type { RunnerStatus } from '@/stores/runner-status-store';
 
 /**
@@ -124,11 +125,7 @@ export const stageConfig: Record<
   archived: { icon: Archive, className: 'text-muted-foreground', labelKey: 'kanban.archived' },
 };
 
-export function timeAgo(
-  dateStr: string | number,
-  t: (key: string, opts?: any) => string,
-  now = Date.now(),
-): string {
+export function timeAgo(dateStr: string | number, t: Translate, now = Date.now()): string {
   const ms = new Date(dateStr).getTime();
   if (isNaN(ms)) return String(dateStr);
   const seconds = Math.floor((now - ms) / 1000);
@@ -150,7 +147,7 @@ export function isThreadRunning(thread: Pick<Thread, 'status'>): boolean {
  */
 export function threadListTime(
   thread: Pick<Thread, 'status' | 'completedAt' | 'createdAt'>,
-  t: (key: string, opts?: any) => string,
+  t: Translate,
   now = Date.now(),
 ): string | undefined {
   if (isThreadRunning(thread)) return undefined;
@@ -158,10 +155,7 @@ export function threadListTime(
 }
 
 /** A whole number of elapsed minutes as minutes, hours, days or months. */
-export function elapsedMinutesLabel(
-  minutes: number,
-  t: (key: string, opts?: any) => string,
-): string {
+export function elapsedMinutesLabel(minutes: number, t: Translate): string {
   if (minutes < 60) return t('time.minutes', { count: minutes });
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return t('time.hours', { count: hours });
@@ -237,7 +231,7 @@ const MODEL_ID_TO_KEY = new Map<string, string>(
   } satisfies Record<string, string>),
 );
 
-export function resolveModelLabel(modelId: string, t: (key: string, opts?: any) => string): string {
+export function resolveModelLabel(modelId: string, t: Translate): string {
   const key = MODEL_ID_TO_KEY.get(modelId) ?? modelId;
   return t(`thread.model.${key}`, { defaultValue: modelId });
 }

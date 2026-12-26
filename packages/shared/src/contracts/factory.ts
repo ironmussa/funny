@@ -750,9 +750,11 @@ export function implementingThreadOf(
  */
 export const factoryStepOverrideSchema = factoryAgentChoiceSchema;
 
-/** Overrides by step id (`<node>`, `<node>.before_retry`). */
+const STEP_ID = /^\S(?:.*\S)?$/;
+
+/** Overrides by step id (`<node>`, `<node>.before_retry`): spaces around one are refused, not trimmed. */
 export const factoryStepOverridesSchema = z
-  .record(z.string().trim().min(1).max(128), factoryStepOverrideSchema)
+  .record(z.string().max(128).regex(STEP_ID), factoryStepOverrideSchema)
   .refine((overrides) => Object.keys(overrides).length <= 50, 'At most 50 step overrides');
 
 export type FactoryStepOverride = z.infer<typeof factoryStepOverrideSchema>;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { type CloneGroup, judgeDuplicates, writtenLines } from '../fallow-dupes';
+import { type CloneGroup, cloneGroups, judgeDuplicates, writtenLines } from '../fallow-dupes';
 
 const A = 'packages/runtime/src/lib/telemetry.ts';
 const B = 'packages/server/src/lib/telemetry.ts';
@@ -103,4 +103,15 @@ describe('writtenLines', () => {
     const copied = writtenLines([...move, ...file('other.ts', '+')].join('\n'));
     expect(copied.get('other.ts')?.size).toBe(2);
   });
+});
+
+test('the clone groups are read from the findings of the report', () => {
+  const clone = group([A, B], 20);
+  const at = { path: A, line: 1 };
+  expect(
+    cloneGroups([
+      { rule: 'code-duplication', location: at, details: clone },
+      { rule: 'something-else', location: at, details: group([A], 3) },
+    ]),
+  ).toEqual([clone]);
 });

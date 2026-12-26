@@ -1,3 +1,4 @@
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -57,7 +58,7 @@ projectCommandsRoutes.post('/:id/commands', async (c) => {
     c.get('organizationId') ?? undefined,
   );
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createCommandSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { label, command } = parsed.value;
@@ -76,7 +77,7 @@ projectCommandsRoutes.put('/:id/commands/:cmdId', async (c) => {
     c.get('organizationId') ?? undefined,
   );
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createCommandSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { label, command, port, portEnvVar } = parsed.value;
@@ -122,7 +123,7 @@ projectCommandsRoutes.post('/:id/commands/:cmdId/start', requireAdmin, async (c)
 
   let options: import('../../services/command-runner.js').RestartOptions | undefined;
   let threadId: string | undefined;
-  const raw = await c.req.json().catch(() => ({}));
+  const raw = await c.req.json<JsonValue>().catch(() => ({}));
   const parsed = validate(startCommandBodySchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const body = parsed.value;

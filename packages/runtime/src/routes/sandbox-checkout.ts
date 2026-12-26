@@ -10,6 +10,7 @@
 import { normalize } from 'path';
 
 import { badRequest, forbidden, type DomainError } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
@@ -90,7 +91,7 @@ export const sandboxCheckoutRoutes = new Hono<HonoEnv>();
 sandboxCheckoutRoutes.post('/:id/sandbox/checkout', async (c) => {
   const userId = c.get('userId');
   const threadId = c.req.param('id');
-  const parsed = validate(checkoutSchema, await c.req.json().catch(() => null));
+  const parsed = validate(checkoutSchema, await c.req.json<JsonValue>().catch(() => null));
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
   const target = await checkoutTarget(threadId, userId, c.get('organizationId'), parsed.value.path);

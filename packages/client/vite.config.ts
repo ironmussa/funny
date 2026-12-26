@@ -198,9 +198,9 @@ export default defineConfig(({ mode }) => {
         // binding is deliberately installed in this browser-only workspace.
         // Explicitly anchor the bare binding import here; otherwise Vite starts
         // resolution from Sätteri's root-level package directory and misses it.
-        '@bruits/satteri-wasm32-wasi': resolve(
+        '@bruits/satteri-wasm32-wasip1': resolve(
           __dirname,
-          './node_modules/@bruits/satteri-wasm32-wasi',
+          './node_modules/@bruits/satteri-wasm32-wasip1',
         ),
       },
     },

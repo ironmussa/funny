@@ -19,16 +19,17 @@ const MODULE_PRIVATE_TYPES = [
 ];
 
 interface FallowReport {
-  unused_types: { path: string; export_name: string }[];
+  findings: { details: { path: string; export_name: string } }[];
 }
 
-describe('fallow dead-code --unused-types', () => {
+describe('fallow dead-code --only-rules unused-type', () => {
   test('does not report the types used only inside their own module', () => {
     const run = Bun.spawnSync(
       [
         join(ROOT, 'node_modules', '.bin', 'fallow'),
         'dead-code',
-        '--unused-types',
+        '--only-rules',
+        'unused-type',
         '--format',
         'json',
         '--quiet',
@@ -37,7 +38,7 @@ describe('fallow dead-code --unused-types', () => {
     );
     // Throws when fallow did not run or gave no list, so that cannot pass.
     const report: FallowReport = JSON.parse(run.stdout.toString());
-    const reported = report.unused_types.map((type) => `${type.path}:${type.export_name}`);
+    const reported = report.findings.map(({ details }) => `${details.path}:${details.export_name}`);
     expect(reported.filter((type) => MODULE_PRIVATE_TYPES.includes(type))).toEqual([]);
   }, 120_000);
 });

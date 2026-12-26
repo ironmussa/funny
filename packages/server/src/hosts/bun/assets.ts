@@ -7,8 +7,8 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
 
+import { serveStatic } from '@hono/bun';
 import type { Hono } from 'hono';
-import { serveStatic } from 'hono/bun';
 
 import { extensionAssetContentType, resolveExtensionAsset } from '../../lib/extensions.js';
 import { log } from '../../lib/logger.js';

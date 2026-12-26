@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { detectTestStack } from '@funny/core';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono, type Context } from 'hono';
 import type { z } from 'zod';
 
@@ -107,7 +108,7 @@ function withSetupBody<T>(
   return withFactorySetupThread(c, async (thread) => {
     const wt = requireSetupWorktree(thread);
     if ('status' in wt) return answerRefusal(c, wt);
-    const parsed = validate(schema, await c.req.json().catch(() => ({})));
+    const parsed = validate(schema, await c.req.json<JsonValue>().catch(() => ({})));
     if (parsed.isErr()) return resultToResponse(c, parsed);
     return handle(thread, wt.worktreePath, parsed.value);
   });

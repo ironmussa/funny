@@ -4,6 +4,13 @@
 
 const FALLOW = './node_modules/.bin/fallow';
 
+/** An entry of a report's `findings`; `Details` is the part of its `details` the caller reads. */
+export interface FallowFinding<Details = unknown> {
+  rule: string;
+  location: { path: string; line?: number };
+  details: Details;
+}
+
 /** The report of `fallow <args>`; `Report` is the part of it the caller reads. */
 export function fallowReport<Report>(args: string[]): Report {
   const run = Bun.spawnSync([FALLOW, ...args, '--quiet', '--format', 'json'], {

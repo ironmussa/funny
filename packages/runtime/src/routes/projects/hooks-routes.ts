@@ -1,3 +1,4 @@
+import type { JsonValue } from '@funny/shared/json';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
@@ -41,7 +42,7 @@ projectHooksRoutes.post('/:id/hooks/accept', async (c) => {
   const projectResult = await requestedProject(c);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const parsed = validate(acceptHooksSchema, await c.req.json());
+  const parsed = validate(acceptHooksSchema, await c.req.json<JsonValue>());
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const accepted = ph.acceptShownHookFile(
     projectResult.value.path,
@@ -57,7 +58,7 @@ projectHooksRoutes.post('/:id/hooks', async (c) => {
   const projectResult = await requestedProject(c);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createHookSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -71,7 +72,7 @@ projectHooksRoutes.put('/:id/hooks/reorder', async (c) => {
   const projectResult = await requestedProject(c);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(reorderHooksSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -90,7 +91,7 @@ projectHooksRoutes.put('/:id/hooks/:hookType/:index', async (c) => {
   const hookType = c.req.param('hookType') as import('@funny/shared').HookType;
   const index = parseInt(c.req.param('index'), 10);
 
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(updateHookSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

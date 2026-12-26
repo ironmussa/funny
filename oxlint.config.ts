@@ -326,15 +326,6 @@ const existing = {
         'no-unused-vars': 'off',
       },
     },
-    {
-      // Vendored napi-rs WASI glue (see its THIRD_PARTY.md): not ours to edit.
-      files: ['packages/client/vendor/satteri-wasm32-wasi/**'],
-      rules: {
-        'no-eval': 'off',
-        'no-underscore-dangle': 'off',
-        'no-unused-vars': 'off',
-      },
-    },
   ],
   // packages/evflow/plugin/bundle.cjs is `bun build` output (evflow `build:plugin`).
   ignorePatterns: [
@@ -342,6 +333,8 @@ const existing = {
     'node_modules/',
     '.funny-worktrees/',
     'packages/evflow/plugin/bundle.cjs',
+    // Generated napi-rs loader, vendored (see its THIRD_PARTY.md): not ours to edit.
+    'packages/client/vendor/satteri-wasm32-wasip1/**',
     // Agent tooling (skills, hooks) and the vendored anti-slop plugin.
     '.cursor/**',
     '.claude/**',

@@ -9,6 +9,7 @@
  */
 
 import { automationCheck } from '@funny/shared/contracts/automations';
+import type { JsonValue } from '@funny/shared/json';
 import { type Context, Hono } from 'hono';
 
 import { type CheckOwner, runCheck, startCheckJob } from '../../services/automation-checks.js';
@@ -32,7 +33,7 @@ const ownerOf = (c: Context<HonoEnv>, projectId: string): CheckOwner => ({
 projectAutomationCheckRoutes.post('/:id/automation-checks', async (c) => {
   const project = await requestProject(c);
   if (project.isErr()) return resultToResponse(c, project);
-  const check = validate(automationCheck, await c.req.json().catch(() => ({})));
+  const check = validate(automationCheck, await c.req.json<JsonValue>().catch(() => ({})));
   if (check.isErr()) return resultToResponse(c, check);
 
   const { id: projectId, path: projectPath } = project.value;

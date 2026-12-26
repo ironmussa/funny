@@ -18,3 +18,19 @@ When `runs_in` of an automation that is on changes in the repository, in either 
 
 - **WHEN** funny is updated and an approved automation has no `runs_in`
 - **THEN** it goes on running without a new approval
+
+## MODIFIED Requirements
+
+### Requirement: A changed check command waits for approval
+
+When the check command of an automation that is on changes in the repository, the system SHALL start no run, scheduled or manual, until the member who has it on approves the new command. A change of any other field SHALL apply without approval, except `runs_in` (see "A changed place waits for approval").
+
+#### Scenario: The command changes
+
+- **WHEN** a merged change replaces the check command
+- **THEN** no run starts, and its owner is shown the old and the new command to approve
+
+#### Scenario: The prompt changes
+
+- **WHEN** a merged change replaces only the prompt
+- **THEN** the next run uses it

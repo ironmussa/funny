@@ -59,14 +59,24 @@ function toolUse(
   };
 }
 
-function toolResult(toolUseId: string, content: string, isError?: boolean): CLIMessage {
+type ResultArgs = [toolUseId: string, content: string, isError?: boolean];
+
+/** One user message with a tool_result per entry, in order. */
+function toolResults(...results: ResultArgs[]): CLIMessage {
   return {
     type: 'user',
     message: {
-      content: [{ type: 'tool_result', tool_use_id: toolUseId, content, is_error: isError }],
+      content: results.map(([tool_use_id, content, is_error]) => ({
+        type: 'tool_result' as const,
+        tool_use_id,
+        content,
+        is_error,
+      })),
     },
   };
 }
+
+const toolResult = (...result: ResultArgs): CLIMessage => toolResults(result);
 
 const DENIAL = 'Claude requested permissions to use Bash';
 
@@ -164,6 +174,76 @@ describe('AgentMessageHandler — tool call round trips', () => {
       toolName: 'Bash',
       toolUseId: 'tu-w',
     });
+  });
+
+  test.each([
+    ['the thread still waits for the user', 'AskUserQuestion', 'any text', 'question', null],
+    ['the SDK prompt of a question', 'AskUserQuestion', 'Answer questions?', undefined, null],
+    ['the SDK prompt of a plan', 'ExitPlanMode', ' Exit plan mode?\n', undefined, null],
+    ['the user already answered', 'ExitPlanMode', 'late text', undefined, 'the answer'],
+  ] as const)(
+    'an automatic denial is neither saved nor emitted: %s',
+    async (_what, tool, output, pending, stored) => {
+      const { state, tm, handler, emitted } = setup();
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-ask', tool));
+      if (!pending) state.pendingUserInput.delete(THREAD_ID);
+      tm.getToolCall.mockResolvedValue({ name: tool, output: stored });
+
+      await handler.handle(THREAD_ID, toolResult('tu-ask', output));
+
+      expect(tm.updateToolCallOutput).not.toHaveBeenCalled();
+      expect(emitted.some((event) => event.type === 'agent:tool_output')).toBe(false);
+      expect(state.pendingUserInput.get(THREAD_ID)).toBe(pending);
+    },
+  );
+
+  test('every result of one message is saved and emitted, in order', async () => {
+    const { tm, handler, emitted } = setup();
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Read'));
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-2', 'Grep'));
+    const [first, second] = await Promise.all(tm.insertToolCall.mock.results.map((r) => r.value));
+
+    await handler.handle(THREAD_ID, toolResults(['tu-1', 'one'], ['tu-2', 'two']));
+
+    expect(tm.updateToolCallOutput.mock.calls as unknown[]).toEqual([
+      [first, 'one'],
+      [second, 'two'],
+    ]);
+    expect(
+      emitted.filter((event) => event.type === 'agent:tool_output').map((event) => event.data),
+    ).toEqual([
+      { toolCallId: first, output: 'one' },
+      { toolCallId: second, output: 'two' },
+    ]);
+  });
+
+  test('a denied tool that can change files does not report the checkout changed', async () => {
+    const { handler } = setup();
+    const changed: string[] = [];
+    const listener = (event: { toolName: string }) => changed.push(event.toolName);
+    threadEventBus.on('git:changed', listener);
+    try {
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'rm x' }));
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-2', 'Edit'));
+      await handler.handle(THREAD_ID, toolResults(['tu-1', DENIAL, true], ['tu-2', 'ok']));
+    } finally {
+      threadEventBus.off('git:changed', listener);
+    }
+    expect(changed).toEqual(['Edit']);
+  });
+
+  test.each([
+    ['a new call', 'tu-2'],
+    ['the denied call itself', 'tu-1'],
+  ])('a later result clears the pending request: %s', async (_what, laterId) => {
+    const { state, handler } = setup();
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'rm x' }));
+    await handler.handle(THREAD_ID, toolResult('tu-1', DENIAL, true));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(true);
+
+    await handler.handle(THREAD_ID, toolUse('cli-2', laterId, 'Bash', { command: 'ls' }));
+    await handler.handle(THREAD_ID, toolResult(laterId, 'ok'));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(false);
   });
 
   test('a confirmEdit tool call alone shows no card: the provider names the request it waits on', async () => {

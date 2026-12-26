@@ -31,6 +31,7 @@ import {
   factoryStageAgentsSchema,
 } from './factory-stage-agents.js';
 import type { FactoryStageAgents, FactoryStageAgentView } from './factory-stage-agents.js';
+import type { FactoryUnlinkedBlockers } from './factory-unlinked-blockers.js';
 
 export * from './factory-spec.js';
 export * from './factory-change-kind.js';
@@ -601,6 +602,11 @@ export interface FactoryRun {
   queueOrder: number | null;
   /** Why a `requested` run is not admitted yet, or null. */
   waitReason: FactoryWaitReason | null;
+  /**
+   * The issues its issue names as blockers only in its text; a notice, kept
+   * after admission. Null before it was looked at, absent from older servers.
+   */
+  unlinkedBlockers?: FactoryUnlinkedBlockers | null;
   /** The flow's step names in order, once its flow started; empty before (and on older runs). */
   flowSteps: string[];
   /** Why the run failed (the flow's error), or null. As stored: read `reason` instead. */

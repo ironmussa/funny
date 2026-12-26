@@ -58,8 +58,12 @@ interface Script {
   closed?: number[];
   pullRequests?: number[];
   missing?: number[];
+  /** Whether a batch read of these issues fails whole. */
+  unreadableReads?: (numbers: readonly number[]) => boolean;
   /** Creation dates (an issue absent here was created on 2026-01-01). */
   created?: Record<number, string>;
+  /** What each issue's text says (an issue absent here has none). */
+  bodies?: Record<number, string>;
   blockers?: Record<number, IssueBlocker[] | 'unreadable'>;
   /** The tracker has no dependencies between issues (`dependencies: null`). */
   noDependencies?: boolean;
@@ -125,10 +129,14 @@ function fakeGithub(script: Script = {}): FakeGithub {
         state: script.closed?.includes(number) ? ('closed' as const) : ('open' as const),
         pullRequest: script.pullRequests?.includes(number) ?? false,
         createdAt: script.created?.[number] ?? '2026-01-01T00:00:00Z',
+        body: script.bodies?.[number] ?? '',
       });
     },
     getIssues: (reader, numbers) => {
       port.issueReads.push([...numbers]);
+      if (script.unreadableReads?.(numbers)) {
+        return errAsync({ kind: 'transient' as const, message: 'GitHub answered 502' });
+      }
       return ResultAsync.fromSafePromise(
         Promise.all(numbers.map(async (n) => ({ n, read: await port.getIssue(reader, n) }))),
       ).map((all) => new Map(all.flatMap(({ n, read }) => (read.isOk() ? [[n, read.value]] : []))));
@@ -1320,6 +1328,218 @@ describe('blocked issues', () => {
     const answer = (await queue.blockers(factoryId, [2]))._unsafeUnwrap();
 
     expect(answer).toEqual([{ issue: 2, blockers: [{ issue: 1, inFactory: false }] }]);
+  });
+});
+
+/** An issue text whose `## Blocked by` section names `references`. */
+const blockedBy = (references: string) => `Fix it.\n\n## Blocked by\n\n${references}\n`;
+
+// Issue #798: blockers written in the text and missing from the relation.
+describe('blockers named only in the text', () => {
+  /** What the run of `issue` says is named and not linked. */
+  const unlinkedOf = async (factoryId: string, issue: number) =>
+    (await runFor(factoryId, issue)).unlinkedBlockers?.unlinked;
+
+  test('an open issue the section names and the relation lacks is on the admitted run', async () => {
+    const { factoryId, queue, launcher, tick } = await setUp({
+      script: { bodies: { 2: blockedBy('- #5\n- #6, and #5 again') } },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(launcher.issues()).toEqual([2]);
+    const run = await runFor(factoryId, 2);
+    expect(run.state).not.toBe('requested');
+    expect(run.unlinkedBlockers?.unlinked).toEqual([5, 6]);
+  });
+
+  test('only open issues of the repository that the relation lacks are named', async () => {
+    const { factoryId, queue, tick } = await setUp({
+      maxConcurrent: 2,
+      script: {
+        bodies: {
+          2: [
+            'Seen after #20.',
+            '## Blocked by',
+            '- #2 itself, #3 closed, #4 linked, #7 linked and closed, #8 a pull request',
+            '- other/lib#21 and `#22`',
+            '```',
+            '#23',
+            '```',
+            '- #5',
+            '## Notes',
+            'See #24.',
+          ].join('\n'),
+          // Nothing left to name.
+          9: blockedBy('#3 and #4'),
+        },
+        closed: [3, 7],
+        pullRequests: [8],
+        blockers: { 2: [blocker(4, false), blocker(7, false)], 9: [blocker(4, false)] },
+      },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2, 9], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(await unlinkedOf(factoryId, 2)).toEqual([5]);
+    expect(await unlinkedOf(factoryId, 9)).toEqual([]);
+  });
+
+  test('a run that waits for a slot says it too', async () => {
+    const { factoryId, queue, tick } = await setUp({
+      maxConcurrent: 1,
+      script: { bodies: { 3: blockedBy('#5') } },
+    });
+    await queue.submit(factoryId, { issueNumbers: [1], flowName: 'issue-to-merge' });
+    await tick();
+    await queue.submit(factoryId, { issueNumbers: [3], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(await runFor(factoryId, 3)).toMatchObject({
+      state: 'requested',
+      waitReason: null,
+      unlinkedBlockers: { unlinked: [5] },
+    });
+  });
+
+  test('a tracker without dependencies gives no notice', async () => {
+    const { factoryId, queue, tick, github } = await setUp({
+      script: { noDependencies: true, bodies: { 2: blockedBy('#5') } },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect((await runFor(factoryId, 2)).unlinkedBlockers).toBeNull();
+    expect(github.issueReads.flat()).not.toContain(5);
+  });
+
+  test('a named issue that cannot be read is left out, and the run starts', async () => {
+    const { factoryId, queue, launcher, tick } = await setUp({
+      script: { bodies: { 2: blockedBy('#5 #6') }, missing: [5] },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(launcher.issues()).toEqual([2]);
+    expect(await unlinkedOf(factoryId, 2)).toEqual([6]);
+  });
+
+  test('a failed read of every named issue holds nothing, and is tried again', async () => {
+    let fails = true;
+    const { factoryId, queue, launcher, tick } = await setUp({
+      script: {
+        bodies: { 2: blockedBy('#5') },
+        unreadableReads: (numbers) => fails && numbers.includes(5),
+      },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+    expect(launcher.issues()).toEqual([2]);
+    expect(await runFor(factoryId, 2)).toMatchObject({
+      failureReason: null,
+      unlinkedBlockers: null,
+    });
+
+    fails = false;
+    await tick();
+    expect(await unlinkedOf(factoryId, 2)).toEqual([5]);
+  });
+
+  test('an unreadable relation claims nothing', async () => {
+    const { factoryId, queue, tick } = await setUp({
+      script: { bodies: { 2: blockedBy('#5') }, blockers: { 2: 'unreadable' } },
+    });
+    await queue.submit(factoryId, { issueNumbers: [2], flowName: 'issue-to-merge' });
+
+    await tick();
+
+    expect(await runFor(factoryId, 2)).toMatchObject({
+      waitReason: { kind: 'blockers-unreadable' },
+      unlinkedBlockers: null,
+    });
+  });
+
+  test('named issues are read together, once while the section stays the same', async () => {
+    const script: Script = {
+      bodies: { 7: blockedBy('#5 #6'), 8: blockedBy('#6 #4') },
+      blockers: { 7: [blocker(1)], 8: [blocker(1)] },
+    };
+    const { factoryId, queue, github, tick } = await setUp({ script, maxConcurrent: 2 });
+    await queue.submit(factoryId, { issueNumbers: [7, 8], flowName: 'issue-to-merge' });
+    const reads = () => github.issueReads.map((batch) => [...batch].sort((a, b) => a - b));
+
+    await tick();
+    await tick();
+    expect(reads()).toEqual([
+      [7, 8],
+      [4, 5, 6],
+      [7, 8],
+    ]);
+
+    // The section changed: it is looked at again.
+    script.bodies![8] = blockedBy('#3');
+    await tick();
+    expect(reads().slice(3)).toEqual([[7, 8], [3]]);
+    expect(await unlinkedOf(factoryId, 8)).toEqual([3]);
+  });
+
+  test('an issue linked meanwhile leaves the notice of a queued run', async () => {
+    const script: Script = {
+      bodies: { 7: blockedBy('#5 #6') },
+      blockers: { 7: [blocker(1)] },
+    };
+    const { factoryId, queue, tick } = await setUp({ script });
+    await queue.submit(factoryId, { issueNumbers: [7], flowName: 'issue-to-merge' });
+    await tick();
+    expect(await unlinkedOf(factoryId, 7)).toEqual([5, 6]);
+
+    script.blockers = { 7: [blocker(1), blocker(5)] };
+    await tick();
+
+    expect(await unlinkedOf(factoryId, 7)).toEqual([6]);
+  });
+
+  test('the same queue is admitted the same way with and without the section', async () => {
+    const admitted = async (bodies: Record<number, string>) => {
+      const { factoryId, queue, launcher, tick } = await setUp({
+        maxConcurrent: 2,
+        script: { bodies, blockers: { 2: [blocker(1)] } },
+      });
+      await queue.submit(factoryId, { issueNumbers: [2, 3, 4, 5], flowName: 'issue-to-merge' });
+      await tick();
+      const runs = (await runsOf(factoryId)).sort((a, b) => a.issueNumber! - b.issueNumber!);
+      const outcome = {
+        order: launcher.issues(),
+        runs: runs.map((run) => [
+          run.issueNumber,
+          run.state === 'requested',
+          run.waitReason,
+          run.queueOrder,
+        ]),
+      };
+      return { outcome, noticed: runs.map((run) => run.unlinkedBlockers?.unlinked) };
+    };
+
+    // #3 names a queued issue behind it, #4 one in front, #5 waits for a slot.
+    const withSection = await admitted({
+      2: blockedBy('#9'),
+      3: blockedBy('#5'),
+      4: blockedBy('#3'),
+      5: blockedBy('#2'),
+    });
+    stopFactoryWatcher();
+    testDb.sqlite.exec('DELETE FROM factory_runs');
+    const without = await admitted({});
+
+    expect(withSection.noticed).toEqual([[9], [5], [3], [2]]);
+    expect(withSection.outcome).toEqual(without.outcome);
+    expect(without.outcome.order).toEqual([3, 4]);
   });
 });
 

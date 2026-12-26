@@ -97,6 +97,23 @@ that acts on it. An issue missing from the answer is unknown, never closed or an
 looked at again on the next tick. A new step that needs the head takes the tick's `TickReads`; one
 that needs several issues calls `readIssuesNow`, never `getIssue` in a loop.
 
+**Blockers named only in the text** (issue #798). The factory waits only for the tracker's
+"blocked by" relation. When the `## Blocked by` section of a run's issue names issues that are
+open, in the same repository and not in that relation, the run stores them
+(`factory_runs.unlinked_blockers`: `named`, what the section names, and `unlinked`, what the notice
+shows) and the run's detail panel lists them (`RunUnlinkedBlockers`), before and after admission.
+It is **only a notice**: anyone may have written the text, so it never creates a relation, holds a
+run or changes its order, and no gate reads it. `namedBlockers` (`admission/factory-named-blockers.ts`,
+pure) finds the references: only in that section (level 2, up to the next heading of level 1 or 2),
+not in code or HTML comments, at most 50 per issue. `engine/factory-unlinked-blockers.ts` runs after
+the tick's admission has acted on every verdict. The text comes with the tick's batch read of the
+queued issues (`getIssues` carries `body`), and the named issues are read in one more batch, only
+for a run not looked at yet or whose section names other issues than before. A notice is therefore
+as of that look: a named issue that closes later stays in it, and one linked later leaves it when
+admission next reads the relation of the queued run. A named issue that cannot be read is left out;
+when the batch or the relation cannot be read, nothing is claimed and the next tick tries again. A
+tracker without dependencies (`dependencies: null`) gives no notice.
+
 ## Change events (openspec factory-change-events)
 
 Every factory row write the browser shows (runs state, findings, gates, approval requests) emits a
@@ -194,7 +211,8 @@ for high risk offers the approval, never a retry.
    tick's GitHub reads cannot push the factory over `maxConcurrent` (#328). An issue whose blockers are unfinished is skipped,
    with its `wait_reason` recorded, and the next one is tried. A blocker is finished when its
    issue is closed or it has a merged run in this factory; an unreadable blocker list blocks for
-   that tick. A partial unique index (migration 098) allows one non-terminal run per issue, so a
+   that tick. Only the tracker's own relation counts: blockers written in the issue's text hold
+   nothing, and the run says so (see "Blockers named only in the text"). A partial unique index (migration 098) allows one non-terminal run per issue, so a
    queued issue cannot be sent or labelled into a second run.
    **Preparing** (openspec `worktree-setup-queue`): before its implement agent a worktree run
    moves to `preparing`, in flight but holding no slot (`slot` in `FACTORY_RUN_STATES`; slots are

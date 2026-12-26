@@ -14,7 +14,7 @@ export {
   blockedByHostLimit,
   nextBlockedCiStep,
 } from './blocked-ci.js';
-export { withClosingReference } from './closing-reference.js';
+export { withClosingReference, withoutCodeSpans } from './closing-reference.js';
 export type {
   BranchCommit,
   CodeHost,

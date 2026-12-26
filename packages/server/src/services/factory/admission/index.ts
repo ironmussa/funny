@@ -22,6 +22,7 @@ export {
   stackTarget,
 } from './factory-admission-holds.js';
 export { inCycle, sameWaitReason, waitReasonFor } from './factory-dependencies.js';
+export { namedBlockers } from './factory-named-blockers.js';
 export {
   labelledQueueChanges,
   labelledRunsOutOfAutomaticMode,

@@ -3084,6 +3084,10 @@
     }
   },
   "factoryRunDetail": {
+    "unlinkedBlockers": {
+      "title": "Bloqueos sin enlazar",
+      "text": "Estos issues se nombran en el texto del issue, en \"Blocked by\", pero no están enlazados como bloqueos: {{issues}}. La fábrica no los espera."
+    },
     "triageTab": "Triage",
     "proofTab": "Prueba",
     "reviewsTab": "Reviews",

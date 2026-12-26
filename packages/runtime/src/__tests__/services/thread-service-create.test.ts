@@ -35,6 +35,7 @@ const mocks = (() => ({
   },
   startAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   getCurrentBranch: vi.fn(),
+  defaultBranchHead: vi.fn(),
   createWorktree: vi.fn(),
   removeWorktree: vi.fn(),
   removeBranch: vi.fn(),
@@ -141,7 +142,13 @@ mock.module('../../services/thread-service/shell-escape.js', () => {
   };
 });
 
+mock.module('../../services/default-branch-head.js', () => ({
+  defaultBranchHead: mocks.defaultBranchHead,
+}));
+mock.module('../../services/git-service.js', () => ({ resolveIdentity: async () => undefined }));
+
 mock.module('@funny/core/git', () => ({
+  getDefaultBranch: () => okAsync('main'),
   getCurrentBranch: mocks.getCurrentBranch,
   createWorktree: mocks.createWorktree,
   removeWorktree: mocks.removeWorktree,
@@ -1153,6 +1160,39 @@ describe('createAndStartThread', () => {
       );
     });
 
+    test('from the default branch: its commit as fetched now, the whole tree', async () => {
+      mocks.defaultBranchHead.mockResolvedValue(ok({ branch: 'main', commit: 'c0ffee' }));
+      mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
+      mocks.setupWorktree.mockResolvedValue(
+        ok({ postCreateErrors: [], cancelled: false, attempts: 1 }),
+      );
+      await createAndStartThread({ ...worktree, prompt: 'Look', fromDefaultBranch: true });
+      await waitFor(() => expect(mocks.createWorktree).toHaveBeenCalled());
+      const [, , base, , options] = mocks.createWorktree.mock.calls[0] as any[];
+      expect([base, options.fromRemote, options.sparseExclude]).toEqual([
+        'c0ffee',
+        false,
+        undefined,
+      ]);
+      expect(mocks.tm.createThread).toHaveBeenCalledWith(
+        expect.objectContaining({ baseBranch: 'main' }),
+      );
+    });
+
+    test('a default branch that cannot be fetched fails the thread, saying why', async () => {
+      mocks.defaultBranchHead.mockResolvedValue(err('the repository could not be fetched'));
+      await createAndStartThread({ ...worktree, prompt: 'Look', fromDefaultBranch: true });
+      await waitFor(() =>
+        expect(mocks.tm.updateThread).toHaveBeenCalledWith('fixed-thread-id', { status: 'failed' }),
+      );
+      expect(mocks.createWorktree).not.toHaveBeenCalled();
+      expect(mocks.threadEvents.saveThreadEvent).toHaveBeenCalledWith(
+        'fixed-thread-id',
+        'worktree:created',
+        expect.objectContaining({ ok: false, error: 'the repository could not be fetched' }),
+      );
+    });
+
     test('the setup is told to stop when the thread was deleted meanwhile', async () => {
       mocks.createWorktree.mockResolvedValue(ok('/projects/my-app/.worktrees/feature'));
       mocks.setupWorktree.mockResolvedValue(
@@ -1235,7 +1275,9 @@ describe('createAndStartThread', () => {
       steps: [{ label: 'Creating worktree', status: 'completed' }],
     });
     // The stored card is sent before the live one goes away.
-    const types = mocked(wsBroker.emitToUser).mock.calls.map((call: any[]) => call[1].type);
+    const sent = () => mocked(wsBroker.emitToUser).mock.calls.map((call: any[]) => call[1].type);
+    await waitFor(() => expect(sent()).toContain('worktree:setup_complete'));
+    const types = sent();
     expect(types.indexOf('thread:event')).toBeLessThan(types.indexOf('worktree:setup_complete'));
   });
 

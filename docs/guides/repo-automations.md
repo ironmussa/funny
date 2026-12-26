@@ -2,7 +2,7 @@
 
 An automation is a prompt that runs on a schedule. One you make in funny is yours. One the repository defines is a file on the **default branch**: the team reviews it in a pull request, and any member can run it.
 
-A file runs nothing by itself. It runs while **one member has it on**, with that member's account and on that member's machine.
+A file runs nothing by itself. It runs while **one member has it on**, with that member's account and on that member's machine, in a worktree of its own.
 
 ## Example
 
@@ -34,9 +34,20 @@ issues:
 | `skill`                       | The folder of a skill in the repository, which the agent follows.                                         |
 | `check`                       | A command that runs first. The agent starts only when it prints a finding (a line) that is new.           |
 | `issues`                      | Turns findings into issues. Needs a `check`. `mode` is `grouped` (sub-issues of one issue) or `separate`. |
+| `runs_in`                     | Where each run works. Only `worktree` for now, which is also the default.                                 |
 | `provider`, `model`, `effort` | The agent. Without them, funny's defaults. With a check or a skill, the provider is `claude` or `codex`.  |
 
 An unknown field is refused, so a typo is not silently ignored. A folder holds at most 50 files of 32 KB.
+
+## Where a run works
+
+Each run gets a new worktree of the remote's default branch, fetched at that moment. The project's setup commands run in it, then the check, then the agent, all on the same commit. Your own checkout is neither read nor changed.
+
+The worktree and its branch are removed when the run ends. If the agent never started (the check found nothing new, or failed), the run's thread is deleted too, and the run stays in the history. If it did, the thread stays and you can read it; to go on working there, use the notice it shows to continue in a new worktree.
+
+If the branch cannot be fetched or the setup fails, the run fails and says why. It never falls back to your checkout.
+
+**Try the check** runs once on your machine in a temporary worktree, and stores nothing.
 
 ## Turning one on
 

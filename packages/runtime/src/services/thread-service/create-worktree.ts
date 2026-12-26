@@ -7,11 +7,14 @@
  */
 /** New-worktree threads: created in `setting_up`, the worktree and agent start in the background. */
 
-import { getCurrentBranch } from '@funny/core/git';
+import { getCurrentBranch, getDefaultBranch } from '@funny/core/git';
+import { ok, type Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
 import { startAgent } from '../agent-runner-control.js';
+import { defaultBranchHead } from '../default-branch-head.js';
+import { resolveIdentity } from '../git-service.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { cleanupWorkspace } from '../workspace-cleanup.js';
@@ -43,6 +46,9 @@ import { prepareWorktreeWithSetup } from './worktree-preparation.js';
  * review pane) however many it had.
  */
 async function worktreeBaseBranch(ctx: ProjectThreadContext): Promise<string | undefined> {
+  if (ctx.params.fromDefaultBranch) {
+    return (await getDefaultBranch(ctx.projectPath)).unwrapOr(null) ?? undefined;
+  }
   if (ctx.resolvedBaseBranch) return ctx.resolvedBaseBranch;
   const current = await getCurrentBranch(ctx.projectPath);
   if (current.isErr()) return undefined;
@@ -135,6 +141,24 @@ export async function createNewWorktreeThread(baseCtx: ProjectThreadContext) {
   return thread;
 }
 
+/** Where the worktree starts: the caller's base, or the default branch's commit as fetched now. */
+async function worktreeStart(
+  ctx: ProjectThreadContext,
+): Promise<Result<{ baseBranch?: string; baseFromRemote: boolean }, string>> {
+  const { params, projectId, projectPath, resolvedBaseBranch } = ctx;
+  if (params.fromDefaultBranch) {
+    const identity = await resolveIdentity(params.userId, projectId);
+    const head = await defaultBranchHead(projectPath, identity);
+    return head.map(({ commit }) => ({ baseBranch: commit, baseFromRemote: false }));
+  }
+  return ok({
+    baseBranch: resolvedBaseBranch,
+    // Only with a base the caller named: the checkout's current branch
+    // (the default base) may not exist on the remote at all.
+    baseFromRemote: Boolean(params.baseFromRemote && params.baseBranch?.trim()),
+  });
+}
+
 async function setupWorktreeAndStartAgent(
   ctx: ProjectThreadContext,
   { name: branchName, reuse }: WorktreeBranch,
@@ -142,14 +166,24 @@ async function setupWorktreeAndStartAgent(
   const { params, threadId, projectPath } = ctx;
   const steps = worktreeStepLog();
   try {
+    const fail = async (error: string) => {
+      await recordWorktreeCreated(params.userId, threadId, {
+        ok: false,
+        branch: branchName,
+        baseBranch: ctx.resolvedBaseBranch,
+        steps: steps.list(),
+        error,
+      });
+      await markThreadFailed(params.userId, threadId);
+    };
+    const start = await worktreeStart(ctx);
+    if (start.isErr()) return await fail(start.error);
     const wtResult = await prepareWorktreeWithSetup({
       projectPath,
       branchName,
       reuseExistingBranch: reuse,
-      baseBranch: ctx.resolvedBaseBranch,
-      // Only with a base the caller named: the checkout's current branch
-      // (the default base) may not exist on the remote at all.
-      baseFromRemote: Boolean(params.baseFromRemote && params.baseBranch?.trim()),
+      ...start.value,
+      fullCheckout: params.fromDefaultBranch,
       userId: params.userId,
       threadId,
       flow: 'create',
@@ -158,17 +192,7 @@ async function setupWorktreeAndStartAgent(
       // A thread deleted while its setup waits for a queue place runs nothing.
       isCancelled: async () => !(await tm.getThread(threadId)),
     });
-    if (wtResult.isErr()) {
-      await recordWorktreeCreated(params.userId, threadId, {
-        ok: false,
-        branch: branchName,
-        baseBranch: ctx.resolvedBaseBranch,
-        steps: steps.list(),
-        error: wtResult.error.message,
-      });
-      await markThreadFailed(params.userId, threadId);
-      return;
-    }
+    if (wtResult.isErr()) return await fail(wtResult.error.message);
     const { path: wtPath, setupErrors } = wtResult.value;
 
     // The worktree path is only saved by markWorktreeReady, so a thread deleted

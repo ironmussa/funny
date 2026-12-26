@@ -58,6 +58,8 @@ export const WORKSPACE_CLEANUP_REASONS = [
   'factory-retried',
   'factory-setup',
   'review-finished',
+  // The run of an automation ended: its agent only read (openspec automation-workspace).
+  'automation-ended',
   'manual',
   'setup-undone',
   // The storage cleanup's rules (openspec `storage-cleanup`).

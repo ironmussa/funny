@@ -8,18 +8,18 @@
 
 ## 2. A run in a worktree
 
-- [ ] 2.1 Runner: a held thread created with an explicit title keeps it at its first message. Verify with a messaging test.
-- [ ] 2.2 Runner: the check job runs in a thread's workspace and reports its commit; the trial keeps the temporary worktree. Verify with a test on a real repository.
-- [ ] 2.3 Server: a run without a check starts in a worktree of the remote's default branch. Verify with scheduler tests.
-- [ ] 2.4 Server: a checked run creates its thread held, waits for the workspace, runs the check there and sends the first message with the findings. The prompt no longer mentions `git show`. Verify each branch of the diagram in design D2 with a test.
+- [x] 2.1 Runner: a held thread created with an explicit title keeps it at its first message. Verify with a messaging test.
+- [x] 2.2 Runner: the check job runs in a thread's workspace and reports its commit; the trial keeps the temporary worktree. Verify with a test on a real repository.
+- [x] 2.3 Server: a run without a check starts in a worktree of the remote's default branch. Verify with scheduler tests.
+- [x] 2.4 Server: a checked run creates its thread held, waits for the workspace, runs the check there and sends the first message with the findings. The prompt no longer mentions `git show`. Verify each branch of the diagram in design D2 with a test.
 
 ## 3. Cleanup
 
-- [ ] 3.1 A run whose agent never started is ended, unlinked, and then its thread and workspace are deleted. Verify that the run is still in the history.
-- [ ] 3.2 A run whose agent started loses its workspace when it ends, not before the second request for its answer. Verify both.
-- [ ] 3.3 The hourly sweep retries what was not removed, and covers a check lost with its server. Verify with the runner offline, then back.
-- [ ] 3.4 A message in the thread of an ended run shows the removed-worktree notice and does not use the main checkout. Verify with a runtime test.
-- [ ] 3.5 Guide, state-machines page and openwiki for groups 1-3. Verify that the guide's example file passes the schema.
+- [x] 3.1 A run whose agent never started is ended, unlinked, and then its thread and workspace are deleted. Verify that the run is still in the history.
+- [x] 3.2 A run whose agent started loses its workspace when it ends, not before the second request for its answer. Verify both.
+- [x] 3.3 The hourly sweep retries what was not removed, and covers a check lost with its server. Verify with the runner offline, then back.
+- [x] 3.4 A message in the thread of an ended run shows the removed-worktree notice and does not use the main checkout. Verify with a runtime test.
+- [x] 3.5 Guide, state-machines page and openwiki for groups 1-3. Verify that the guide's example file passes the schema.
 - [ ] 3.6 On a `dev:instance`, run one automation with something new and one with nothing new. Verify that no worktree or branch is left, and that the main checkout did not change.
 
 ## 4. A run in a sandbox

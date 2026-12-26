@@ -310,6 +310,12 @@ export const createThreadSchema = z
      */
     baseFromRemote: z.boolean().optional(),
     /**
+     * Start a new worktree from the head of the remote's default branch as it
+     * is now, whole (no `worktree.exclude`): the thread fails when it cannot
+     * be fetched. In place of `baseBranch`. An automation's runs send it.
+     */
+    fromDefaultBranch: z.boolean().optional(),
+    /**
      * The worktree must be on `branch`: when another worktree has it checked
      * out, the thread is refused (409) instead of put on a branch named from
      * its title. The issue factory sends it: each later step is refused on any

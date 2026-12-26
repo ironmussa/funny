@@ -1,6 +1,7 @@
 /**
- * The checks of a project's automations on this runner (openspec
- * repo-automations, D3).
+ * The trial of an automation's check on this runner (openspec
+ * repo-automations, D3), in a temporary worktree. A run's check is in
+ * `routes/thread-automation-checks.ts`.
  *
  * POST   /api/projects/:id/automation-checks          start one, answers `{ jobId }`
  * GET    /api/projects/:id/automation-checks/:jobId   where it stands
@@ -8,23 +9,25 @@
  */
 
 import { automationCheck } from '@funny/shared/contracts/automations';
-import { notFound } from '@funny/shared/errors';
 import { type Context, Hono } from 'hono';
-import { err } from 'neverthrow';
 
-import { cancelCheckJob, readCheckJob, startCheckJob } from '../../services/automation-checks.js';
+import { type CheckOwner, runCheck, startCheckJob } from '../../services/automation-checks.js';
 import { resolveIdentity } from '../../services/git-service.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { requireProject } from '../../utils/route-helpers.js';
 import { validate } from '../../validation/schemas.js';
+import { answerCheck, answerCheckStop } from '../check-answers.js';
 
 export const projectAutomationCheckRoutes = new Hono<HonoEnv>();
 
 const requestProject = (c: Context<HonoEnv>) =>
   requireProject(c.req.param('id') ?? '', c.get('userId'), c.get('organizationId') ?? undefined);
 
-const noSuchCheck = () => err(notFound('Check not found'));
+const ownerOf = (c: Context<HonoEnv>, projectId: string): CheckOwner => ({
+  scope: `project:${projectId}`,
+  userId: c.get('userId'),
+});
 
 projectAutomationCheckRoutes.post('/:id/automation-checks', async (c) => {
   const project = await requestProject(c);
@@ -32,26 +35,22 @@ projectAutomationCheckRoutes.post('/:id/automation-checks', async (c) => {
   const check = validate(automationCheck, await c.req.json().catch(() => ({})));
   if (check.isErr()) return resultToResponse(c, check);
 
-  const userId = c.get('userId');
   const { id: projectId, path: projectPath } = project.value;
-  const identity = await resolveIdentity(userId, projectId);
-  const jobId = startCheckJob({ projectId, userId }, { projectPath, check: check.value, identity });
+  const identity = await resolveIdentity(c.get('userId'), projectId);
+  const jobId = startCheckJob(ownerOf(c, projectId), (signal) =>
+    runCheck({ projectPath, check: check.value, identity }, signal),
+  );
   return c.json({ jobId }, 202);
 });
 
 projectAutomationCheckRoutes.get('/:id/automation-checks/:jobId', async (c) => {
   const project = await requestProject(c);
   if (project.isErr()) return resultToResponse(c, project);
-  const owner = { projectId: project.value.id, userId: c.get('userId') };
-  const job = readCheckJob(owner, c.req.param('jobId'));
-  return job ? c.json(job) : resultToResponse(c, noSuchCheck());
+  return answerCheck(c, ownerOf(c, project.value.id));
 });
 
 projectAutomationCheckRoutes.delete('/:id/automation-checks/:jobId', async (c) => {
   const project = await requestProject(c);
   if (project.isErr()) return resultToResponse(c, project);
-  const owner = { projectId: project.value.id, userId: c.get('userId') };
-  return cancelCheckJob(owner, c.req.param('jobId'))
-    ? c.json({ ok: true })
-    : resultToResponse(c, noSuchCheck());
+  return answerCheckStop(c, ownerOf(c, project.value.id));
 });

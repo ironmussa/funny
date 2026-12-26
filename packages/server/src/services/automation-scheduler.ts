@@ -36,15 +36,17 @@ import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
 import { type CheckedAgentStart, startCheckedRun } from './automation-check-run.js';
 import { storedCheck } from './automation-checks-stored.js';
-import { liveIssueDeps, setIssueRunnerPorts } from './automation-issues-live.js';
+import { liveIssueDeps } from './automation-issues-live.js';
 import type { AutomationIssuesDeps } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
+import { setRunRunnerPorts } from './automation-runner-ports.js';
 import {
   completeRunIfThreadEnded,
   endOverdueAnswers,
   endRun,
   resumeOpeningRuns,
 } from './automation-runs.js';
+import { clearEndedWorkspaces } from './automation-workspace.js';
 import { relayToUser } from './browser-events.js';
 import { READ_ONLY_SHELL_RULE } from './factory/role-runner/index.js';
 import { awaitsApproval, skillConfig, type StoredSkill } from './repo-automations/definition.js';
@@ -54,6 +56,8 @@ import {
   type StartThreadError,
 } from './runner-thread-launcher.js';
 import { occurrenceTaken } from './schedules.js';
+import { postThreadFollowUp } from './thread-follow-ups.js';
+import { sandboxWaker } from './thread-sandboxes/sandbox-lifecycle.js';
 import { mayStartWork } from './work-access.js';
 
 type Automation = typeof schema.automations.$inferSelect;
@@ -133,7 +137,7 @@ const now = () => (deps?.now ?? (() => new Date()))();
 export async function startAutomationScheduler(d: AutomationSchedulerDeps): Promise<void> {
   stopAutomationScheduler();
   deps = d;
-  setIssueRunnerPorts(d.ports);
+  setRunRunnerPorts(d.ports);
   await failStaleRuns();
   sweep = (d.startSweep ?? startIntervalSweep)(sweepStaleRuns);
   const enabled = (await automationRepo.listAutomations()).filter((a) => a.enabled);
@@ -388,7 +392,7 @@ async function recordSkip(
 
 export interface StartedRun {
   runId: string;
-  /** Absent when the run starts with a check: it has no thread yet, and may never have one. */
+  /** Absent when the run starts with a check: its thread may go with it. */
   threadId?: string;
   /** With a check: settles when it ended, and never rejects. */
   finished?: Promise<void>;
@@ -426,8 +430,8 @@ async function turnOff(automation: Automation): Promise<StartThreadError> {
  */
 function withSkill(
   automation: Automation,
-  { prompt = automation.prompt, roleInputs }: Partial<CheckedAgentStart>,
   skill: StoredSkill | null,
+  { prompt = automation.prompt, roleInputs }: Partial<CheckedAgentStart> = {},
 ): Partial<CheckedAgentStart> & { prompt: string } {
   if (!skill) return { prompt, roleInputs };
   const others = Object.keys(skill.files).filter((name) => name !== 'skill.md');
@@ -455,29 +459,30 @@ function notApproved(automation: Automation): StartThreadError | null {
 }
 
 /**
- * Start the thread of a run on the owner's runner. After a check it is a
- * read-only thread whose findings come as role inputs: its shell is the
+ * Create the thread of a run on the owner's runner, in a new worktree of the
+ * remote's default branch (openspec automation-workspace, D2). `held`: its
+ * agent waits for a first message, which brings the findings of a check as
+ * role inputs. A thread that gets role inputs is read-only: its shell is the
  * read-only sandbox, so it is not denied.
  */
-async function launchAgent(
+async function createRunThread(
   host: AutomationSchedulerDeps,
   automation: Automation,
-  checked: Partial<CheckedAgentStart>,
+  start: Partial<CheckedAgentStart> & { prompt: string },
+  held: boolean,
 ): Promise<Result<string, StartThreadError>> {
-  const skill = skillConfig(automation.skillConfig);
-  if (skill.isErr()) {
-    const message = `its skill cannot be read (${skill.error})`;
-    return err({ kind: 'runner-error', status: 500, message });
-  }
-  const { prompt, roleInputs } = withSkill(automation, checked, skill.value);
-  const readOnly = !!roleInputs || automationRunsReadOnly(automation.provider);
+  const { prompt, roleInputs } = start;
+  const inSandbox = held || !!roleInputs;
+  const readOnly = inSandbox || automationRunsReadOnly(automation.provider);
   const launched = await (host.launch ?? startThreadOnRunner)(
     {
       userId: automation.userId,
       body: {
         projectId: automation.projectId,
         title: `[Auto] ${automation.name} - ${now().toLocaleDateString()}`,
-        mode: 'local',
+        mode: 'worktree',
+        fromDefaultBranch: true,
+        ...(held ? { holdAgent: true } : null),
         source: 'automation',
         provider: automation.provider,
         model: automation.model,
@@ -486,7 +491,7 @@ async function launchAgent(
         permissionMode: automation.permissionMode,
         prompt,
         disallowedTools: AUTOMATION_DISALLOWED_TOOLS.filter(
-          (tool) => !roleInputs || tool !== 'Bash',
+          (tool) => !inSandbox || tool !== 'Bash',
         ),
         // Codex applies no tool list: its read-only profile holds the run.
         ...(readOnly ? { readOnly: true } : null),
@@ -530,9 +535,19 @@ export async function runAutomation(
     const message = `its check cannot be read (${check.error}): save it again`;
     return err(await refuseRun(automation, runId, { kind: 'runner-error', status: 500, message }));
   }
-  if (check.value) return runChecked(automation, check.value, runId);
+  const skill = skillConfig(automation.skillConfig);
+  if (skill.isErr()) {
+    const message = `its skill cannot be read (${skill.error})`;
+    return err(await refuseRun(automation, runId, { kind: 'runner-error', status: 500, message }));
+  }
+  if (check.value) return runChecked(automation, check.value, skill.value, runId);
 
-  const launched = await launchAgent(deps, automation, {});
+  const launched = await createRunThread(
+    deps,
+    automation,
+    withSkill(automation, skill.value),
+    false,
+  );
   if (launched.isErr()) return err(await refuseRun(automation, runId, launched.error));
   const threadId = launched.value;
 
@@ -574,6 +589,7 @@ export async function runAutomation(
 async function runChecked(
   automation: Automation,
   check: AutomationCheck,
+  skill: StoredSkill | null,
   runId: string,
 ): Promise<Result<StartedRun, StartThreadError>> {
   if (!deps) {
@@ -592,7 +608,19 @@ async function runChecked(
       signal: stopping.signal,
       pollMs: host.checkPollMs,
       issues: host.issues ?? liveIssueDeps,
-      launch: (start) => launchAgent(host, automation, start),
+      prepare: () => createRunThread(host, automation, { prompt: automation.prompt }, true),
+      startAgent: async (threadId, start) => {
+        const { prompt: content, roleInputs } = withSkill(automation, skill, start);
+        const effort = automation.effort ?? undefined;
+        const sent = await postThreadFollowUp(
+          host.ports,
+          automation.userId,
+          threadId,
+          { content, roleInputs, effort },
+          sandboxWaker(),
+        );
+        return sent.mapErr(({ message }) => message);
+      },
     },
     automation,
     check,
@@ -642,6 +670,7 @@ function sweepStaleRuns(): Promise<void> {
     failStaleRuns()
       .then(() => resumeOpeningRuns(deps?.issues))
       .then(() => endOverdueAnswers(deps?.issues))
+      .then(() => clearEndedWorkspaces(now()))
       .then(pruneOccurrenceClaims),
     'Stale automation run sweep failed',
   );
@@ -700,10 +729,15 @@ async function failStaleRuns(): Promise<void> {
   let failed = 0;
   for (const run of stale) {
     // The sweep also runs while browsers are open: the owner's are told.
-    const ended = await endRun({ id: run.automationId, userId: run.userId }, run, 'failed', {
-      summary: run.status === 'checking' ? LOST_CHECK_SUMMARY : STALE_RUN_SUMMARY,
-      at,
-    });
+    const automation = { id: run.automationId, userId: run.userId };
+    // The agent of a run that was checking never started: its thread goes.
+    const lostCheck = run.status === 'checking';
+    const ended = await endRun(
+      automation,
+      { id: run.id, threadId: lostCheck ? null : run.threadId },
+      'failed',
+      { summary: lostCheck ? LOST_CHECK_SUMMARY : STALE_RUN_SUMMARY, at },
+    );
     if (ended) failed++;
   }
   if (failed) {

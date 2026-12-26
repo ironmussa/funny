@@ -27,13 +27,12 @@ import {
   startAutomationScheduler,
   stopAutomationScheduler,
 } from '../../services/automation-scheduler.js';
+import { workspacesSettled } from '../../services/automation-workspace.js';
 import type { HostCallError } from '../../services/factory/host/index.js';
-import type { RunnerRequest, RunnerResponse } from '../../services/runner-ports.js';
 import { resetRunnerScopeCache } from '../../services/runner-scope.js';
-import type { StartThreadInput } from '../../services/runner-thread-launcher.js';
 import { automationsPort } from '../../trpc/ports/automations.js';
-import { launchedThread } from '../helpers/builders-services.js';
-import { FakeRunnerPresencePort, FakeRunnerRequestPort } from '../helpers/runner-port-fakes.js';
+import { AutomationRunner } from '../helpers/automation-runner.js';
+import { FakeRunnerPresencePort } from '../helpers/runner-port-fakes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   seedAutomation,
@@ -41,23 +40,10 @@ import {
   seedProject,
   seedRunner,
   seedRunnerProjectAssignment,
-  seedThread,
   seedUser,
 } from '../helpers/test-db.js';
 
 process.env.RUNNER_AUTH_SECRET = 'test-secret';
-
-/** A runner whose check prints `lines`. */
-class CheckRunner extends FakeRunnerRequestPort {
-  lines: string[] = [];
-
-  override async request(runnerId: string, request: RunnerRequest): Promise<RunnerResponse> {
-    await super.request(runnerId, request);
-    const result = { ok: true, commit: 'c0ffee', branch: 'main', lines: this.lines };
-    const body = request.method === 'POST' ? { jobId: 'job-1' } : { state: 'done', result };
-    return { status: 200, headers: {}, body: JSON.stringify(body), bodyEncoding: 'utf8' };
-  }
-}
 
 interface FakeIssue {
   title: string;
@@ -145,9 +131,9 @@ const issue = (title: string, ...lines: string[]) => ({
 
 describe('the issues of an automation', () => {
   let t: TestApp;
-  let runner: CheckRunner;
+  let runner: AutomationRunner;
+  let lines: string[];
   let tracker: FakeTracker;
-  let launches: StartThreadInput[];
   let recorded: Parameters<AutomationIssuesDeps['record']>[0][];
   let clock: Date;
   let mayWork: boolean;
@@ -172,17 +158,17 @@ describe('the issues of an automation', () => {
       .run();
 
   /** One run whose check prints `lines`, until its agent started (or did not). */
-  async function check(...lines: string[]) {
-    runner.lines = lines;
+  async function check(...found: string[]) {
+    lines = found;
     clock = new Date(clock.getTime() + 60_000);
-    const before = launches.length;
+    const before = runner.starts.length;
     await (await runAutomation(automation()))._unsafeUnwrap().finished;
-    return launches.length > before;
+    return runner.starts.length > before;
   }
 
   /** The run's agent ends with this reply. */
   async function answer(text: string) {
-    const threadId = `t-${launches.length}`;
+    const { threadId } = runner.starts.at(-1)!;
     clock = new Date(clock.getTime() + 1000);
     t.db
       .insert(schema.messages)
@@ -194,6 +180,8 @@ describe('the issues of an automation', () => {
         timestamp: clock.toISOString(),
       })
       .run();
+    // The status is stored before the run hears of it.
+    runner.finish(threadId);
     await onAutomationThreadTerminal(threadId, 'completed', deps);
   }
 
@@ -208,12 +196,7 @@ describe('the issues of an automation', () => {
       now: () => clock,
       checkPollMs: 1,
       issues: deps,
-      launch: async (input) => {
-        launches.push(input);
-        const threadId = `t-${launches.length}`;
-        seedThread(t.db, { id: threadId, projectId: 'p1', userId: 'alice', status: 'running' });
-        return launchedThread(threadId);
-      },
+      launch: (input) => runner.launch(input),
     });
   let presence: FakeRunnerPresencePort;
 
@@ -224,10 +207,11 @@ describe('the issues of an automation', () => {
   beforeEach(async () => {
     t.cleanup();
     resetRunnerScopeCache();
-    runner = new CheckRunner();
+    runner = new AutomationRunner(t);
+    lines = [];
+    runner.check = () => ({ ok: true, commit: 'c0ffee', branch: 'main', lines });
     presence = new FakeRunnerPresencePort();
     tracker = new FakeTracker();
-    launches = [];
     recorded = [];
     mayWork = true;
     asked = [];
@@ -272,7 +256,7 @@ describe('the issues of an automation', () => {
 
   test('several findings with one fix are one issue, under the permanent one', async () => {
     await check('a', 'b', 'c', 'd');
-    const { prompt, roleInputs } = launches[0]!.body;
+    const { content: prompt, roleInputs } = runner.starts[0]!;
     expect(String(prompt)).toContain('Propose at most 5');
     expect(Object(roleInputs)['findings.md']).toStartWith(`[${id('a')}] a\n`);
     await answer(reply({ issues: [issue('Remove them', 'a', 'b', 'c', 'd')] }));
@@ -388,16 +372,21 @@ describe('the issues of an automation', () => {
 
   test('an answer with a broken escape is asked for again, and its issue is opened', async () => {
     await check('a');
-    expect(String(launches[0]!.body.prompt)).toContain('every backslash twice (`\\\\`)');
+    expect(runner.starts[0]!.content).toContain('every backslash twice (`\\\\`)');
     await answer(BAD_ESCAPE);
     expect(asked[0]).toContain('not valid JSON');
     expect(asked[0]).toContain('every backslash twice (`\\\\`)');
     // The first end told again says nothing new.
     await onAutomationThreadTerminal('t-1', 'completed', deps);
     expect((await lastRun()).status).toBe('running');
+    // The agent still works there.
+    await workspacesSettled();
+    expect(runner.removed).toEqual([]);
 
     await answer(reply({ issues: [issue('A', 'a')] }));
     expect(tracker.titles()).toEqual(['A']);
+    await workspacesSettled();
+    expect(runner.removed).toEqual(['/worktrees/t-1']);
     expect(await lastRun()).toMatchObject({ status: 'completed', summary: 'Issues opened: #2.' });
     expect(failuresShown()).toEqual([]);
   });
@@ -482,8 +471,8 @@ describe('the issues of an automation', () => {
     });
     tracker.issues.get(2)!.state = 'closed';
     expect(await check('a', 'b', 'c')).toBe(true);
-    expect(String(launches.at(-1)!.body.prompt)).toContain('Propose at most 1');
-    expect(Object(launches.at(-1)!.body.roleInputs)['findings.md']).toBe(`[${id('c')}] c\n`);
+    expect(runner.starts.at(-1)!.content).toContain('Propose at most 1');
+    expect(runner.starts.at(-1)!.roleInputs['findings.md']).toBe(`[${id('c')}] c\n`);
   });
 
   test('at most 10 issues in one run; what is left out comes back', async () => {
@@ -494,7 +483,7 @@ describe('the issues of an automation', () => {
     expect(tracker.issues.size).toBe(10);
     expect((await lastRun()).summary).toContain('Findings left for a later run: 2.');
     await check(...lines);
-    const given = String(Object(launches.at(-1)!.body.roleInputs)['findings.md']);
+    const given = runner.starts.at(-1)!.roleInputs['findings.md']!;
     expect(given.trim().split('\n')).toHaveLength(2);
   });
 

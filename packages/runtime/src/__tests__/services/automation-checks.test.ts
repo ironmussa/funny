@@ -3,7 +3,7 @@
  * a finding, what makes it fail, and what it must not touch or know.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,8 +14,10 @@ import { automationCheck } from '@funny/shared/contracts/automations';
 
 import {
   cancelCheckJob,
+  type CheckOwner,
   readCheckJob,
   runCheck,
+  runThreadCheck,
   startCheckJob,
 } from '../../services/automation-checks.js';
 
@@ -157,11 +159,34 @@ describe('automation check', () => {
     }
   });
 
+  test("a run's check works in its thread's workspace and names its commit", async () => {
+    const projectPath = repo();
+    const path = join(tempDir('funny-check-workspace-'), 'w');
+    git(projectPath, 'worktree', 'add', '-q', '-b', 'auto', path, 'origin/main');
+    const request = {
+      projectPath,
+      check: automationCheck.parse({ command: 'cat todo.txt; pwd; touch left-behind' }),
+      workspace: { path, branch: 'main' },
+    };
+    const { signal } = new AbortController();
+    expect(await runThreadCheck(request, signal)).toEqual({
+      ok: true,
+      branch: 'main',
+      commit: git(projectPath, 'rev-parse', 'origin/main'),
+      lines: ['one', 'two', realpathSync(path)],
+    });
+    // No other worktree was made, and the workspace is not reset.
+    expect(git(projectPath, 'worktree', 'list').split('\n')).toHaveLength(2);
+    expect(git(path, 'status', '--porcelain')).toBe('?? left-behind');
+  });
+
   test('a cancelled job is killed, its checkout removed, and it is gone', async () => {
     const projectPath = repo();
-    const owner = { projectId: 'p1', userId: 'alice' };
+    const owner: CheckOwner = { scope: 'project:p1', userId: 'alice' };
     const definition = automationCheck.parse({ command: 'touch started; sleep 60' });
-    const id = startCheckJob(owner, { projectPath, check: definition });
+    const id = startCheckJob(owner, (signal) =>
+      runCheck({ projectPath, check: definition }, signal),
+    );
     expect(readCheckJob(owner, id)).toEqual({ state: 'running' });
     expect(readCheckJob({ ...owner, userId: 'bob' }, id)).toBeNull();
     expect(cancelCheckJob({ ...owner, userId: 'bob' }, id)).toBe(false);
@@ -176,9 +201,11 @@ describe('automation check', () => {
   });
 
   test('a finished job answers its result', async () => {
-    const owner = { projectId: 'p1', userId: 'alice' };
+    const owner: CheckOwner = { scope: 'project:p1', userId: 'alice' };
     const definition = automationCheck.parse({ command: 'cat todo.txt' });
-    const id = startCheckJob(owner, { projectPath: repo(), check: definition });
+    const id = startCheckJob(owner, (signal) =>
+      runCheck({ projectPath: repo(), check: definition }, signal),
+    );
     let answer = readCheckJob(owner, id);
     for (let i = 0; i < 200 && answer?.state === 'running'; i++) {
       await sleep(50);

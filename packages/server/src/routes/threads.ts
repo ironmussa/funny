@@ -50,19 +50,14 @@ import {
   type ForkVariant,
   type RunnerJson,
 } from '../modules/threads/index.js';
-import { forgetThreadOwnership } from '../services/data-ownership.js';
 import { noteOwnerFollowUp } from '../services/factory/engine/index.js';
 import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
 import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-thread.js';
+import { deleteThreadFromServer } from '../services/thread-deletion.js';
 import * as threadEventRepo from '../services/thread-event-repository.js';
-import { forgetThreadMessages } from '../services/thread-messages/index.js';
-import * as threadRegistry from '../services/thread-registry.js';
 import { cancelWaitingSandbox } from '../services/thread-sandboxes/sandbox-cancel.js';
-import {
-  destroyThreadSandbox,
-  sandboxIsLost,
-} from '../services/thread-sandboxes/sandbox-lifecycle.js';
+import { sandboxIsLost } from '../services/thread-sandboxes/sandbox-lifecycle.js';
 import { sandboxThreadLauncherFor } from '../services/thread-sandboxes/sandbox-thread-wiring.js';
 import { retrySandboxThreadSchema } from '../services/thread-sandboxes/sandbox-thread.js';
 import {
@@ -784,20 +779,7 @@ threadRoutes.delete('/:id', requireThreadOwner, async (c) => {
   // Read before the row goes: the runner cannot look a deleted thread up.
   const workspace = workspaceToRemoveOnDelete(thread);
 
-  await threadRepo.deleteThread(threadId);
-  await forgetThreadMessages(threadId);
-  forgetThreadOwnership(threadId);
-  await threadRegistry.unregisterThread(threadId);
-  runnerResolver.uncacheThread(threadId);
-
-  // A sandbox thread's machine goes with it (thread-sandboxes). Provider calls
-  // take seconds, so the answer does not wait for them.
-  void destroyThreadSandbox(threadId);
-  // Its secret requests take no answer, and an untaken value is wiped
-  // (agent-secret-requests).
-  void import('../services/secret-requests/index.js').then(({ secretRequests }) =>
-    secretRequests().cancelForThread(threadId),
-  );
+  await deleteThreadFromServer(threadId);
 
   // The thread's workspace on its runner, after the answer (track-funny-actions,
   // design D8): the owner's runner only; a runner that cannot be reached is

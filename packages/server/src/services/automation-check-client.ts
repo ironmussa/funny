@@ -1,7 +1,9 @@
 /**
  * An automation's check on its owner's runner: start it, read where it stands,
- * stop it (openspec repo-automations, D3). The runner is chosen as for the
- * run's thread, by the project, and is never another user's.
+ * stop it. A run's check works in the workspace of the run's thread (openspec
+ * automation-workspace, D3); a trial names the project, and its runner makes a
+ * temporary checkout. The runner is the thread's or the project's, never
+ * another user's.
  *
  * @domain subdomain: Automation
  * @domain type: infrastructure-adapter
@@ -24,10 +26,7 @@ import {
 } from './runner-request.js';
 import type { RunnerPorts } from './runner-thread-launcher.js';
 
-export interface CheckTarget {
-  userId: string;
-  projectId: string;
-}
+export type CheckTarget = { userId: string } & ({ threadId: string } | { projectId: string });
 
 /** `unreachable`: the runner did not answer now and may later; the check may go on there. */
 export interface CheckCallError {
@@ -35,9 +34,13 @@ export interface CheckCallError {
   message: string;
 }
 
-const pathOf = (projectId: string, jobId?: string) =>
-  `/api/projects/${encodeURIComponent(projectId)}/automation-checks` +
-  (jobId ? `/${encodeURIComponent(jobId)}` : '');
+const pathOf = (target: CheckTarget, jobId?: string) => {
+  const about =
+    'threadId' in target
+      ? `threads/${encodeURIComponent(target.threadId)}`
+      : `projects/${encodeURIComponent(target.projectId)}`;
+  return `/api/${about}/automation-checks${jobId ? `/${encodeURIComponent(jobId)}` : ''}`;
+};
 
 const callError = (message: string): CheckCallError =>
   message.startsWith(RUNNER_UNAVAILABLE_PREFIX)
@@ -50,7 +53,7 @@ export async function startCheck(
   target: CheckTarget,
   check: AutomationCheck,
 ): Promise<Result<string, CheckCallError>> {
-  const sent = await requestRunner(ports, target.userId, 'POST', pathOf(target.projectId), check);
+  const sent = await requestRunner(ports, target.userId, 'POST', pathOf(target), check);
   return sent
     .andThen((reply) =>
       // A route the runner does not have answers 404 without a reason.
@@ -68,7 +71,7 @@ export async function readCheck(
   target: CheckTarget,
   jobId: string,
 ): Promise<Result<CheckJobAnswer, CheckCallError>> {
-  const path = pathOf(target.projectId, jobId);
+  const path = pathOf(target, jobId);
   const sent = await requestRunner(ports, target.userId, 'GET', path, null);
   return sent
     .andThen((reply) =>
@@ -85,5 +88,5 @@ export async function cancelCheck(
   target: CheckTarget,
   jobId: string,
 ): Promise<void> {
-  await requestRunner(ports, target.userId, 'DELETE', pathOf(target.projectId, jobId), null);
+  await requestRunner(ports, target.userId, 'DELETE', pathOf(target, jobId), null);
 }

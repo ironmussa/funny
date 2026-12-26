@@ -1516,6 +1516,50 @@ describe('gitRoutes (mounted)', () => {
     });
   });
 
+  test('the stats notice names every branch that changed since the last one', async () => {
+    let changed: (branch: string) => void = () => {};
+    mocks.getBranchUncommittedStats.mockImplementation(
+      (_cwd: string, _branches: string[], options: { onChanged: typeof changed }) => {
+        changed = options.onChanged;
+        return okAsync([]);
+      },
+    );
+    const emit = vi.spyOn(wsBroker, 'emitToUser').mockImplementation(() => {});
+    const app = makeApp();
+    const url = '/api/git/project/p1/branch-uncommitted-stats';
+    await app.request(url);
+    vi.useFakeTimers();
+    try {
+      changed('feat/x');
+      vi.advanceTimersByTime(1_000);
+      // Another request of the same view, while the notice is pending.
+      await app.request(`${url}?branch=other`);
+      changed('other');
+      changed('feat/x');
+      vi.advanceTimersByTime(999);
+      expect(emit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      const notice = (branches: string[]): Parameters<typeof wsBroker.emitToUser> => [
+        'user-1',
+        {
+          type: 'git:refs-updated',
+          threadId: '',
+          data: { projectId: 'p1', changed: ['uncommitted-stats'], branches },
+        },
+      ];
+      expect(emit.mock.calls).toEqual([notice(['feat/x', 'other'])]);
+
+      // The next window starts empty.
+      changed('later');
+      vi.advanceTimersByTime(2_000);
+      expect(emit.mock.calls.slice(1)).toEqual([notice(['later'])]);
+    } finally {
+      vi.useRealTimers();
+      emit.mockRestore();
+      mocks.getBranchUncommittedStats.mockReset();
+    }
+  });
+
   test('GET /api/git/project/:projectId/graph-log returns work-tree errors', async () => {
     mocks.gitRead.mockResolvedValueOnce({
       exitCode: 128,

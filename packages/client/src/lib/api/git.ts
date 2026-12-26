@@ -171,6 +171,12 @@ export interface BranchUncommittedStatsDTO {
   linesDeleted: number;
 }
 
+/** The query that limits an answer to `branches`: one parameter each, or nothing. */
+function branchesQuery(branches: readonly string[] | undefined): string {
+  if (!branches?.length) return '';
+  return `?${new URLSearchParams(branches.map((branch) => ['branch', branch]))}`;
+}
+
 /** Shared envelope for every (flat or graph) log endpoint. */
 interface LogResponse<E extends GitLogEntryDTO> {
   entries: E[];
@@ -345,11 +351,16 @@ export const gitApi = {
       `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
       { signal },
     ),
-  /** The uncommitted lines of each checked-out branch. */
-  getBranchUncommittedStats: (threadId: string, signal?: AbortSignal) =>
-    request<{ stats: BranchUncommittedStatsDTO[] }>(`/git/${threadId}/branch-uncommitted-stats`, {
-      signal,
-    }),
+  /** The uncommitted lines of each checked-out branch, or only of `branches`. */
+  getBranchUncommittedStats: (
+    threadId: string,
+    signal?: AbortSignal,
+    branches?: readonly string[],
+  ) =>
+    request<{ stats: BranchUncommittedStatsDTO[] }>(
+      `/git/${threadId}/branch-uncommitted-stats${branchesQuery(branches)}`,
+      { signal },
+    ),
   getBranchUncommittedFiles: (threadId: string, branch: string, signal?: AbortSignal) =>
     request<DiffSummaryResponse>(
       `/git/${threadId}/branch-uncommitted/files?branch=${encodeURIComponent(branch)}`,
@@ -703,9 +714,13 @@ export const gitApi = {
       `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus, refs).slice(1)}`,
       { signal },
     ),
-  projectBranchUncommittedStats: (projectId: string, signal?: AbortSignal) =>
+  projectBranchUncommittedStats: (
+    projectId: string,
+    signal?: AbortSignal,
+    branches?: readonly string[],
+  ) =>
     request<{ stats: BranchUncommittedStatsDTO[] }>(
-      `/git/project/${projectId}/branch-uncommitted-stats`,
+      `/git/project/${projectId}/branch-uncommitted-stats${branchesQuery(branches)}`,
       { signal },
     ),
   projectBranchUncommittedFiles: (projectId: string, branch: string, signal?: AbortSignal) =>

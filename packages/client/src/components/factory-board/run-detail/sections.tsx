@@ -25,6 +25,7 @@ import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 
 import { ApprovalGapNote } from '../ApprovalGapNote';
+import { RunChangeKind } from './RunChangeKind';
 import { type FactoryRunThreadRole, factoryRunThreadLinks } from './thread-links';
 
 const short = (sha: string) => sha.slice(0, 7);
@@ -151,6 +152,7 @@ export function RunTriage({ run }: { run: FactoryQueueRun }) {
       }
     >
       <TriageItems triage={triage} />
+      {triage.decision === 'ready' && <RunChangeKind run={run} />}
     </DetailSection>
   );
 }

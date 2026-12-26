@@ -95,6 +95,7 @@ mock.module('@/data/factory/actions', () => ({
     mocks.syncLane(...args);
     return okAsync({ outcome: 'retried' });
   },
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: (...args: unknown[]) => {
     mocks.markDone(...args);

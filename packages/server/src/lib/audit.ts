@@ -47,6 +47,7 @@ type AuditAction =
   | 'factory.spec_approved'
   | 'factory.spec_reopened'
   | 'factory.lint_cleanup_marked'
+  | 'factory.change_kind_set'
   | 'factory.run_marked_done'
   | 'factory.run_put_on_hold'
   | 'factory.run_released'

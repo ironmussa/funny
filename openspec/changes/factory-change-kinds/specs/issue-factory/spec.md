@@ -28,7 +28,7 @@ For each head commit the system SHALL check the contract's kind against the pull
 list, without an agent. `tests` SHALL hold only when the list was read whole, every changed file
 matches a proof rule or a support glob, at least one matches a proof rule, and the
 weakened-tests check found nothing. `cleanup` SHALL hold only when the list was read whole, every
-changed code file has a readable diff, the weakened-tests check found nothing, and the change
+changed code file that adds lines has a readable diff, the weakened-tests check found nothing, and the change
 adds no lint or type-check suppression and does not change their configuration. A kind that does
 not hold SHALL be treated as `behavior`, and the proof's finding SHALL say why. A kind SHALL NOT
 lower the risk class of a change or replace its review or its checks.
@@ -70,8 +70,8 @@ that the tests catch a bug. A proof SHALL be reused only for the kind it was mad
 
 ### Requirement: A proof that cannot pass is not attempted
 
-When a change is proved as `behavior` and every file it changes is one the proof would copy onto
-the base commit, the system SHALL NOT run the proof or send the change back to the implementer.
+When a change is proved as `behavior` and it only adds or edits files the proof would copy
+onto the base commit, a test among them, the system SHALL NOT run the proof or send the change back to the implementer.
 The run SHALL wait for a person with a reason that says that only tests changed.
 
 #### Scenario: Only tests changed for a bug
@@ -81,8 +81,8 @@ The run SHALL wait for a person with a reason that says that only tests changed.
 
 ### Requirement: A member corrects the kind of a run
 
-A member with `steer` on the project SHALL be able to set the kind of a run that has not ended,
-and it SHALL take the place of triage's. The system SHALL record who set it and SHALL check it
+A member with `steer` on the project SHALL be able to set the kind of a run that has not ended
+and is not merging, and it SHALL take the place of triage's. The system SHALL record who set it and SHALL check it
 against the change like triage's. A run that waits on its proof SHALL then prove its head again.
 No agent tool SHALL offer this.
 

@@ -40,6 +40,7 @@ mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: () => okAsync(null),
   approveFactorySpec: (...args: unknown[]) => mocks.approveSpec(...args),
   reopenFactorySpec: () => okAsync(null),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   declineFactoryApprovalRequest: (...args: unknown[]) => mocks.decline(...args),

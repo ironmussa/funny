@@ -223,6 +223,8 @@ const failOf = (sha: string, severity = 'high') =>
   });
 
 interface ReviewScript {
+  /** The proof the run holds of the commit. */
+  storedProof?: ProviderDeps['storedProof'];
   /** SHA_B merges a commit of the base into SHA_A. */
   mergedBase?: boolean;
   /** The pull request's head commit, read on each look. */
@@ -288,6 +290,7 @@ function reviewing(script: ReviewScript) {
     {
       reviews: script.reviews,
       triage: script.triage,
+      storedProof: script.storedProof,
       admittedAt: '2026-11-22T00:00:00.000Z',
       launch: async (body) => {
         bodies.push(body);
@@ -2143,6 +2146,27 @@ describe('a run with a contract', () => {
     expect(prompt).toContain('- C1: Negative numbers are summed');
     expect(prompt).toContain('https://github.com/o/r/issues/7');
     expect(prompt).not.toContain('IMPLEMENTER-PRIVATE-NOTES');
+  });
+
+  // Openspec factory-change-kinds: the reviewer covers what the proof did not show.
+  test('the reviewer is told what the proof of the kind of change did not show', async () => {
+    const promptFor = async (kind?: 'tests' | 'cleanup') => {
+      const { provider, bodies } = reviewing({
+        says: [[passOf(SHA_A, ['C0', 'C1'])]],
+        triage,
+        storedProof: {
+          headSha: SHA_A,
+          verdict: 'pass',
+          ranAt: '2026-12-25T00:00:00.000Z',
+          ...(kind && { kind }),
+        },
+      });
+      await provider.review!({});
+      return String(bodies[0]?.prompt);
+    };
+    expect(await promptFor('tests')).toContain('Compare each changed assertion with the old one');
+    expect(await promptFor('cleanup')).toContain('no regression test was asked for');
+    expect(await promptFor()).not.toContain('This change was proved as');
   });
 
   test('a risk hint of the contract makes the change high risk, whatever the review says', async () => {

@@ -4,7 +4,8 @@
  */
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
-import { EMPTY_FACTORY_RUN_METRICS } from '@funny/shared/contracts/factory';
+import type { PullRequestFile } from '@funny/core/github-app';
+import { EMPTY_FACTORY_RUN_METRICS, type FactoryChangeKind } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 import { err, errAsync, ok, okAsync, type Result, type ResultAsync } from 'neverthrow';
 
@@ -1240,6 +1241,207 @@ describe('factory action provider proof counters (task 4.7)', () => {
     });
     await provider.createPr({ cwd: '', title: 'Fix it' });
     expect(events()).toEqual(['no_change']);
+  });
+});
+
+// Openspec factory-change-kinds: what is proved depends on the kind of change.
+describe('factory action provider: the proof of each kind of change', () => {
+  const rules = [{ globs: ['**/*.test.ts'], command: 'bun test {{files}}' }];
+  const opts: RegressionProofOpts = { rules, changeKinds: ['tests', 'cleanup'] };
+  const changed = (path: string): PullRequestFile => ({
+    path,
+    status: 'modified',
+    additions: 1,
+    deletions: 1,
+    patch: '@@ -1 +1 @@\n-const a = 1;\n+const a = 2;',
+  });
+  const onlyTest = [changed('src/a.test.ts')];
+  const withCode = [changed('src/a.test.ts'), changed('src/a.ts')];
+
+  function proving(script: {
+    kind?: FactoryChangeKind;
+    files?: PullRequestFile[];
+    result?: Record<string, unknown>;
+    storedProof?: StepTestHost['storedProof'];
+  }) {
+    const asked: Record<string, unknown>[] = [];
+    const recorded: Record<string, unknown>[] = [];
+    const gates: unknown[] = [];
+    const checks: FactoryProofCheck[] = [];
+    const merges: unknown[] = [];
+    let kind = script.kind ?? 'behavior';
+    const github = defaultGithub();
+    const { provider } = providerWith({
+      threadIds: ['t1'],
+      prUrl: 'https://github.com/o/r/pull/9',
+      changeKind: async () => kind,
+      storedProof: script.storedProof,
+      proof: {
+        startProof: async (_threadId, body) => {
+          asked.push(body);
+          return ok({ proofId: `p${asked.length}`, state: 'running' });
+        },
+        pollProof: async () =>
+          ok({
+            state: 'done',
+            result: {
+              verdict: 'pass',
+              headSha: 'sha-head',
+              mode: asked.at(-1)?.mode ?? 'regression',
+              ...script.result,
+            },
+          }),
+      },
+      record: async (update) => {
+        recorded.push({ ...update });
+      },
+      gateDecided: async (decision) => {
+        gates.push(decision);
+      },
+      github: {
+        ...github,
+        pullRequests: {
+          ...github.pullRequests,
+          changedFiles: () => okAsync({ files: script.files ?? onlyTest, truncated: false }),
+          publishProofCheck: (_pr: unknown, check: FactoryProofCheck) => {
+            checks.push(check);
+            return okAsync(undefined);
+          },
+          merge: (_pr: unknown, options?: FactoryMergeOptions) => {
+            merges.push(options);
+            return okAsync({
+              kind: 'merged' as const,
+              method: 'squash' as const,
+              branchDeleted: false,
+            });
+          },
+        },
+      },
+    });
+    return {
+      provider,
+      asked,
+      recorded,
+      gates,
+      checks,
+      merges,
+      proofs: () => recorded.flatMap((update) => update.regressionProof ?? []),
+      setKind: (next: FactoryChangeKind) => {
+        kind = next;
+      },
+    };
+  }
+
+  test('a change to tests runs them five times on the head, and says no more than that', async () => {
+    const run = proving({ kind: 'tests' });
+    expect((await run.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(run.asked).toMatchObject([{ mode: 'head-only', headRuns: 5 }]);
+    expect(run.proofs()[0]).toMatchObject({ kind: 'tests', verdict: 'pass' });
+    expect(run.checks[0]).toMatchObject({
+      conclusion: 'success',
+      title: 'Only tests changed: they pass 5 times',
+    });
+    expect(run.checks[0]!.summary).toContain('does not show that they catch a bug');
+    expect(run.gates).toContainEqual(
+      expect.objectContaining({ gate: 'regression_proof', outcome: 'pass', reason: 'tests' }),
+    );
+  });
+
+  test('a cleanup without a changed test is skipped, and may merge', async () => {
+    const run = proving({
+      kind: 'cleanup',
+      files: [changed('src/a.ts')],
+      result: { verdict: 'skipped' },
+    });
+    expect((await run.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(run.asked).toMatchObject([{ mode: 'head-only', headRuns: 2 }]);
+    expect(run.checks[0]).toMatchObject({
+      conclusion: 'success',
+      title: 'Cleanup: no regression test needed',
+    });
+    expect((await run.provider.merge({ regressionProof: opts })).ok).toBe(true);
+    expect(run.merges).toHaveLength(1);
+  });
+
+  test('a change of behavior without a test still fails', async () => {
+    const run = proving({ files: [changed('src/a.ts')], result: { verdict: 'skipped' } });
+    expect((await run.provider.regressionProof!(opts)).ok).toBe(false);
+    expect(run.asked[0]).not.toHaveProperty('mode');
+  });
+
+  test('a kind the files do not support runs the strict proof, and its finding says why', async () => {
+    const run = proving({
+      kind: 'tests',
+      files: withCode,
+      result: { verdict: 'fail', failureKind: 'test', finding: 'The tests pass on the base' },
+    });
+    const result = await run.provider.regressionProof!(opts);
+    expect(run.asked[0]).not.toHaveProperty('mode');
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('The tests pass on the base');
+    expect(result.error).toContain('it changes src/a.ts');
+    expect(run.proofs()[0]).toMatchObject({ kind: 'behavior', verdict: 'fail' });
+  });
+
+  test('a kind the flow does not allow runs the strict proof', async () => {
+    const run = proving({ kind: 'cleanup', files: withCode });
+    await run.provider.regressionProof!({ rules });
+    expect(run.asked[0]).not.toHaveProperty('mode');
+    expect(run.proofs()[0]).toMatchObject({ kind: 'behavior' });
+  });
+
+  test('an older runner that names no mode ran the strict proof', async () => {
+    const run = proving({ kind: 'tests', result: { mode: undefined } });
+    await run.provider.regressionProof!(opts);
+    expect(run.proofs()[0]).toMatchObject({ kind: 'behavior' });
+    expect(run.checks[0]!.title).toBe('The changed tests catch the bug');
+  });
+
+  test('only tests changed for a behavior: the runner is not asked and the run waits', async () => {
+    const run = proving({});
+    const result = await run.provider.regressionProof!(opts);
+    expect(result).toMatchObject({
+      ok: false,
+      metadata: { outcome: 'held', reason: 'only tests changed' },
+    });
+    // The flows' retry reads this prefix: it must not send the implementer back.
+    expect(result.error).not.toContain('Regression proof failed');
+    expect(run.asked).toEqual([]);
+    expect(run.recorded).toContainEqual({
+      state: 'waiting_human',
+      failureReason: 'only tests changed',
+    });
+    expect(run.gates).toContainEqual({
+      gate: 'regression_proof',
+      headSha: 'sha-head',
+      outcome: 'hold',
+      reason: 'only tests changed',
+    });
+  });
+
+  test('a stored proof is reused for its kind only', async () => {
+    const storedProof = {
+      headSha: 'sha-head',
+      verdict: 'pass' as const,
+      kind: 'tests' as const,
+      ranAt: '2026-12-25T00:00:00.000Z',
+    };
+    const same = proving({ kind: 'tests', storedProof });
+    expect((await same.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(same.asked).toEqual([]);
+
+    const other = proving({ kind: 'cleanup', storedProof });
+    expect((await other.provider.regressionProof!(opts)).ok).toBe(true);
+    expect(other.asked).toHaveLength(1);
+  });
+
+  test('a kind corrected to behavior before the merge is proved again there', async () => {
+    const run = proving({ kind: 'cleanup', files: withCode });
+    await run.provider.regressionProof!(opts);
+    run.setKind('behavior');
+    await run.provider.merge({ regressionProof: opts });
+    expect(run.asked).toHaveLength(2);
+    expect(run.asked[1]).not.toHaveProperty('mode');
   });
 });
 

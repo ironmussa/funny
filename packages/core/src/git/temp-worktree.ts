@@ -7,6 +7,7 @@
  * reads commits from a repository the implementing agent can write.
  */
 
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -38,7 +39,9 @@ export function createTempWorktree(
   return ResultAsync.fromPromise(
     (async () => {
       const base = getWorktreeBasePath(projectPath);
-      const name = `${TEMP_WORKTREE_PREFIX}${Date.now()}${suffix ? `-${suffix}` : ''}`;
+      // Two proofs of a project can start in the same millisecond.
+      const unique = `${Date.now()}-${randomUUID().slice(0, 8)}`;
+      const name = `${TEMP_WORKTREE_PREFIX}${unique}${suffix ? `-${suffix}` : ''}`;
       const worktreePath = resolve(base, name);
 
       if (existsSync(worktreePath)) {

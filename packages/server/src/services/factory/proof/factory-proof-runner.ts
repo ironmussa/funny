@@ -16,6 +16,7 @@ import { sleep as interruptibleSleep } from '@funny/shared/async';
 // What a run stores of a proof is the contract's shape (`RegressionProofRecord` in `runs`).
 import {
   factoryRegressionProofSchema,
+  type FactoryChangeKind,
   type FactoryRegressionProof as RegressionProofRecord,
 } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
@@ -67,14 +68,57 @@ const PROOF_RESULT = factoryRegressionProofSchema
   })
   .extend({
     failureKind: z.enum(['test', 'environment']).optional(),
+    /** The mode the runner ran; absent from a runner older than the modes. */
+    mode: z.enum(['regression', 'head-only']).optional(),
     headSha: z.string().optional(),
   });
-export type ProofResultBody = z.infer<typeof PROOF_RESULT>;
+/** A runner's result, with the kind of change it proves. */
+export type ProofResultBody = z.infer<typeof PROOF_RESULT> & { kind: FactoryChangeKind };
+
+/** How many times the tests of a kind proved on the head alone must pass there. */
+const HEAD_ONLY_RUNS = {
+  // Two runs show little about a change whose purpose is usually stability.
+  tests: 5,
+  cleanup: 2,
+} satisfies Record<Exclude<FactoryChangeKind, 'behavior'>, number>;
 
 export type ProofRun =
   | { kind: 'result'; result: ProofResultBody }
   /** It could not run or be read: no verdict. */
   | { kind: 'unavailable'; why: string };
+
+/** What a caller proves, besides the flow's own options. */
+interface ProofSubject {
+  /** The kind of change to prove (openspec factory-change-kinds, D3). */
+  kind?: FactoryChangeKind;
+  /** Prove this commit instead of the checkout's HEAD (a head pushed from elsewhere). */
+  headSha?: string;
+  /** Let the runner fetch `headSha` when its checkout lacks it: only for a sandbox thread. */
+  fetchHead?: boolean;
+}
+
+/** The job the runner is asked for. */
+function proofJobBody(
+  opts: RegressionProofOpts,
+  timeoutMs: number,
+  { kind = 'behavior', headSha, fetchHead = false }: ProofSubject,
+): RegressionProofJobBody {
+  const body: RegressionProofJobBody = {
+    rules: opts.rules ?? [],
+    supportGlobs: opts.supportGlobs ?? [],
+    setupCommand: opts.setupCommand,
+    timeoutMs,
+  };
+  if (headSha) {
+    body.headSha = headSha;
+    body.fetchHead = fetchHead;
+  }
+  if (kind !== 'behavior') {
+    body.mode = 'head-only';
+    body.headRuns = HEAD_ONLY_RUNS[kind];
+  }
+  return body;
+}
 
 /**
  * Run the proof of `threadId`'s checkout on its runner and wait for it. The
@@ -86,28 +130,16 @@ export async function proveOnRunner(
   threadId: string,
   opts: RegressionProofOpts,
   signal: AbortSignal,
-  /** Prove this commit instead of the checkout's HEAD (a head pushed from elsewhere). */
-  headSha?: string,
-  /** Let the runner fetch `headSha` when its checkout lacks it: only for a sandbox thread. */
-  fetchHead = false,
+  subject: ProofSubject = {},
 ): Promise<ProofRun> {
   const timeoutMs = opts.timeoutMs ?? 600_000;
-  const body: RegressionProofJobBody = {
-    rules: opts.rules ?? [],
-    supportGlobs: opts.supportGlobs ?? [],
-    setupCommand: opts.setupCommand,
-    timeoutMs,
-  };
-  if (headSha) {
-    body.headSha = headSha;
-    body.fetchHead = fetchHead;
-  }
-
+  const body = proofJobBody(opts, timeoutMs, subject);
   const started = await proof.startProof(threadId, body);
   if (started.isErr()) return unavailable(`could not start: ${started.error}`);
   const job: PolledJob = {
     threadId,
     body,
+    kind: subject.kind ?? 'behavior',
     proofId: started.value.proofId,
     restarted: false,
     offlineSince: null,
@@ -136,6 +168,7 @@ const unavailable = (why: string): ProofRun => ({ kind: 'unavailable', why });
 interface PolledJob {
   threadId: string;
   body: RegressionProofJobBody;
+  kind: FactoryChangeKind;
   proofId: string;
   /** It was started again once already. */
   restarted: boolean;
@@ -168,10 +201,19 @@ async function pollProofJob(
   return {
     kind: 'done',
     run: parsed.success
-      ? { kind: 'result', result: parsed.data }
+      ? { kind: 'result', result: { ...parsed.data, kind: provedKind(parsed.data, job.kind) } }
       : unavailable('the runner sent no readable result.'),
   };
 }
+
+/**
+ * The kind a result proves: the one asked for, unless the runner is older than
+ * the modes and ran the strict proof instead.
+ */
+const provedKind = (
+  result: Pick<z.infer<typeof PROOF_RESULT>, 'mode'>,
+  asked: FactoryChangeKind,
+): FactoryChangeKind => (result.mode === 'head-only' ? asked : 'behavior');
 
 /** The runner lost the job (it restarted): start it once more; any other error ends the wait. */
 async function restartLostJob(
@@ -204,20 +246,31 @@ export function regressionTestRequired(
   return requireTest === 'always';
 }
 
-/** Whether a verdict lets the run merge: a pass, or a skip when no test is required. */
+/**
+ * Whether a verdict lets the run merge: a pass, or a skip when no test is
+ * required (the issue's labels, or a cleanup, which changes no behavior).
+ */
 export function proofAllowsMerge(
-  result: Pick<ProofResultBody, 'verdict'>,
+  result: Pick<RegressionProofRecord, 'verdict' | 'kind'>,
   testRequired: boolean,
 ): boolean {
-  return result.verdict === 'pass' || (result.verdict === 'skipped' && !testRequired);
+  if (result.verdict === 'pass') return true;
+  return result.verdict === 'skipped' && (!testRequired || result.kind === 'cleanup');
 }
 
 /** What the run stores of a runner's result. */
-export function proofRecordOf(result: ProofResultBody, ranAt = new Date()): RegressionProofRecord {
+export function proofRecordOf(
+  result: ProofResultBody,
+  /** Why the claimed kind of change did not hold, when it did not. */
+  refusal: string | null = null,
+  ranAt = new Date(),
+): RegressionProofRecord {
+  const finding = result.finding ?? (result.verdict === 'fail' ? 'failed' : undefined);
   return {
     headSha: result.headSha ?? '',
     verdict: result.verdict,
-    finding: result.finding,
+    kind: result.kind,
+    finding: refusal && finding ? `${finding}. ${refusal}` : finding,
     files: result.files,
     commands: result.commands,
     baseSha: result.baseSha,
@@ -236,9 +289,24 @@ function fenced(text: string): string {
   return `${fence}\n${text}\n${fence}`;
 }
 
-function proofCheckTitle(verdict: RegressionProofRecord['verdict'], allows: boolean): string {
-  if (verdict === 'pass') return 'The changed tests catch the bug';
-  if (verdict === 'fail') return 'Regression proof failed';
+function passTitle(kind: RegressionProofRecord['kind']): string {
+  if (kind === 'tests') return `Only tests changed: they pass ${HEAD_ONLY_RUNS.tests} times`;
+  if (kind === 'cleanup') return 'Cleanup: the changed tests pass, no regression test needed';
+  return 'The changed tests catch the bug';
+}
+
+/** What a pass showed, in one sentence: for `tests` and `cleanup`, nothing about a bug. */
+function passSummary(kind: RegressionProofRecord['kind']): string {
+  if (kind === 'tests' || kind === 'cleanup') {
+    return `The changed tests pass on this commit ${HEAD_ONLY_RUNS[kind]} times. They were not run without the change: this does not show that they catch a bug.`;
+  }
+  return 'The changed tests pass on this commit (twice) and fail by an assertion on the commit the pull request branched from.';
+}
+
+function proofCheckTitle(proof: RegressionProofRecord, allows: boolean): string {
+  if (proof.verdict === 'pass') return passTitle(proof.kind);
+  if (proof.verdict === 'fail') return 'Regression proof failed';
+  if (proof.kind === 'cleanup') return 'Cleanup: no regression test needed';
   return allows
     ? 'No regression test changed (none required)'
     : 'No regression test was added, but this issue needs one';
@@ -250,12 +318,8 @@ export function proofCheckOf(
   testRequired: boolean,
 ): FactoryProofCheck {
   const allows = proofAllowsMerge(proof, testRequired);
-  const title = proofCheckTitle(proof.verdict, allows);
-  const lines = [
-    proof.verdict === 'pass'
-      ? 'The changed tests pass on this commit (twice) and fail by an assertion on the commit the pull request branched from.'
-      : (proof.finding ?? title),
-  ];
+  const title = proofCheckTitle(proof, allows);
+  const lines = [proof.verdict === 'pass' ? passSummary(proof.kind) : (proof.finding ?? title)];
   if (proof.carriedFrom) {
     lines.push(
       '',
@@ -268,7 +332,9 @@ export function proofCheckOf(
   if (proof.outputTail) {
     lines.push(
       '',
-      proof.verdict === 'pass' ? '**Output without the fix**' : '**Output**',
+      proof.verdict === 'pass' && (proof.kind ?? 'behavior') === 'behavior'
+        ? '**Output without the fix**'
+        : '**Output**',
       fenced(proof.outputTail),
     );
   }

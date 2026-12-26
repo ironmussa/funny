@@ -3,6 +3,7 @@ import {
   factoryRegressionProofSchema,
   factoryReviewVerdictSchema,
   factoryMergeApprovalSchema,
+  factoryMemberChangeKindSchema,
   factoryRiskWaiverSchema,
   factoryRunHoldSchema,
   factoryRiskSchema,
@@ -16,6 +17,7 @@ import {
   type FactoryAutoMerge,
   type FactoryFlowSource,
   type FactoryMergeApproval,
+  type FactoryMemberChangeKind,
   type FactoryRiskWaiver,
   type FactoryRunHold,
   type FactoryRegressionProof,
@@ -450,6 +452,8 @@ export interface FactoryRunView {
   mergeApproval: FactoryMergeApproval | null;
   /** A member's statement that the run is a lint cleanup, or null. */
   riskWaiver: FactoryRiskWaiver | null;
+  /** The kind of change a member set, in place of triage's, or null. */
+  changeKind: FactoryMemberChangeKind | null;
   /** Why the run is (or last was) on hold, or null. */
   hold: FactoryRunHold | null;
   /** The options each agent step ran with, in the order the steps started. */
@@ -541,6 +545,7 @@ const queueAndFlowOf = (row: Row) => ({
   stackedOn: parseStackedOn(row.stackedOn ?? null),
   mergeApproval: parseMergeApproval(row.mergeApproval ?? null),
   riskWaiver: parseRiskWaiver(row.riskWaiver ?? null),
+  changeKind: parseChangeKind(row.changeKind ?? null),
   hold: parseHold(row.hold ?? null),
 });
 
@@ -562,6 +567,13 @@ export function parseMergeApproval(raw: string | null): FactoryMergeApproval | n
 function parseRiskWaiver(raw: string | null): FactoryRiskWaiver | null {
   if (!raw) return null;
   const parsed = parseStoredJson(factoryRiskWaiverSchema, raw, 'factory_runs.risk_waiver');
+  return parsed.ok ? parsed.value : null;
+}
+
+/** The kind a member set, or null (none, or no longer readable: triage's counts). */
+function parseChangeKind(raw: string | null): FactoryMemberChangeKind | null {
+  if (!raw) return null;
+  const parsed = parseStoredJson(factoryMemberChangeKindSchema, raw, 'factory_runs.change_kind');
   return parsed.ok ? parsed.value : null;
 }
 
@@ -880,6 +892,7 @@ export function newRunRow(
     stackedOn: null,
     mergeApproval: null,
     riskWaiver: null,
+    changeKind: null,
     hold: null,
     roleThreads: null,
     spec: null,

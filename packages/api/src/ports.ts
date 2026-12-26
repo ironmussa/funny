@@ -70,6 +70,7 @@ import type {
 } from '@funny/shared/contracts/code-tour';
 import type { CreateDesignBody } from '@funny/shared/contracts/designs';
 import type {
+  FactoryChangeKind,
   FactoryFlowDefinition,
   FactoryFlowOption,
   FactoryFlowSetupView,
@@ -733,6 +734,17 @@ export interface FactoryPort {
     projectId: string,
     runId: string,
     lintCleanup: boolean,
+  ): PortResult<FactoryRun>;
+  /**
+   * Say what kind of change a run of the caller's factory is, in place of
+   * triage: it decides what its regression proof runs. A run that waits on its
+   * proof goes back in flight. Audited.
+   */
+  setChangeKind(
+    userId: string,
+    projectId: string,
+    runId: string,
+    kind: FactoryChangeKind,
   ): PortResult<FactoryRun>;
   /**
    * The requests agents made that the caller approve a held merge, newest

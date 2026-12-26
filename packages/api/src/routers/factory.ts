@@ -8,6 +8,7 @@ import {
   factoryApproveSpecInput,
   factoryHoldRunInput,
   factoryLaneInput,
+  factoryChangeKindInput,
   factoryLintCleanupInput,
   factoryProjectInput,
   factoryRetryRunInput,
@@ -257,6 +258,15 @@ export const factoryRouter = router({
           input.runId,
           input.lintCleanup,
         ),
+      ),
+    ),
+  // What kind of change a run is (openspec factory-change-kinds, D5). A
+  // member's session only: no agent tool offers it.
+  setChangeKind: projectProcedure('steer', CONTROL_FORBIDDEN)
+    .input(factoryChangeKindInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(
+        await ctx.ports.factory.setChangeKind(ctx.userId, input.projectId, input.runId, input.kind),
       ),
     ),
   // What agents asked the caller to approve (openspec factory-agent-tools). A

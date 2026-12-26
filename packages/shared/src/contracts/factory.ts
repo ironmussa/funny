@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 
+import type { FactoryMemberChangeKind } from './factory-change-kind.js';
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
 import type { FactoryMergeCheck } from './factory-outcomes.js';
 import type { FactoryRunBranchProblem } from './factory-run-branch-flow.js';
@@ -19,6 +20,7 @@ import {
   factoryChecklistAnswerSchema,
   factoryCommitSpecPathSchema,
   contractOf,
+  factoryChangeKindSchema,
   type FactoryContract,
   type FactoryTriage,
   type FactoryRunSpec,
@@ -31,6 +33,7 @@ import {
 import type { FactoryStageAgents, FactoryStageAgentView } from './factory-stage-agents.js';
 
 export * from './factory-spec.js';
+export * from './factory-change-kind.js';
 export * from './factory-run-vocabulary.js';
 export * from './factory-run-branch-flow.js';
 export * from './factory-stage-agents.js';
@@ -649,6 +652,8 @@ export interface FactoryRun {
   mergeApproval: FactoryMergeApproval | null;
   /** A member's statement that the run is a lint cleanup, or null. */
   riskWaiver: FactoryRiskWaiver | null;
+  /** The kind of change a member set, in place of triage's (`runChangeKind`), or null. */
+  changeKind: FactoryMemberChangeKind | null;
   /** The spec stage (openspec factory-spec-stage): its thread, latest result and approval; null without one. */
   spec: FactoryRunSpec | null;
   /** Why the run is on hold (`on_hold`), or null. Kept from its last hold otherwise. */
@@ -763,6 +768,11 @@ export const factoryRegressionProofSchema = z.object({
   verdict: z.enum(['pass', 'fail', 'skipped']),
   /** Why it failed or was skipped. */
   finding: z.string().optional(),
+  /**
+   * The kind of change it was proved as. `tests` and `cleanup` ran only on the
+   * head: they do not show that the tests catch a bug. Absent: `behavior`.
+   */
+  kind: factoryChangeKindSchema.optional(),
   /** The changed test files that ran. */
   files: z.array(z.string()).optional(),
   /** The commands that ran them. */

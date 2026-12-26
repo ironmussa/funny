@@ -613,6 +613,11 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
         'factory.reason.needsInfo',
         'Asked on the issue: it starts again when the issue changes',
       );
+    case 'proof-impossible':
+      return t(
+        'factory.reason.proofImpossible',
+        'Only tests changed, so its regression proof cannot run',
+      );
     case 'no-verdict':
       return t('factory.reason.noVerdict', 'The review gave no verdict');
     case 'not-pushed':
@@ -775,6 +780,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.gateTimedOut',
       'Nobody answered this gate within its time limit, so the run stopped. Retry it to open the gate again.',
+    ),
+  'proof-impossible': (t) =>
+    t(
+      'factory.reasonDetail.proofImpossible',
+      "The issue asks for a change of behavior, but the pull request changes only tests, so they pass with and without it. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix.",
     ),
   stacked: storedText,
   'merge-queue': storedText,

@@ -388,6 +388,53 @@ describe('factory over tRPC', () => {
     });
   });
 
+  // Openspec factory-change-kinds, D5: a member corrects what triage named.
+  describe('setting the kind of change of a run', () => {
+    const kindOf = async (runId: string, kind: string, userId = 'alice') =>
+      mutate(userId, 'setChangeKind', { projectId: 'p1', runId, kind });
+    const updated = async (runId: string, input: Record<string, unknown>) => {
+      const { createFactoryRunsRepository } =
+        await import('../../services/factory/runs/factory-runs.js');
+      return (await createFactoryRunsRepository().update(runId, input))._unsafeUnwrap();
+    };
+
+    test('a run whose proof was impossible goes on; a viewer may not, and it is audited', async () => {
+      const audits = spyOn(auditModule, 'audit');
+      const run = await seededRun('waiting_human');
+      await updated(run.id, { failureReason: 'only tests changed' });
+      seedProjectMember(t.db, { projectId: 'p1', userId: 'vic', role: 'viewer' });
+      expect((await kindOf(run.id, 'tests', 'vic')).status).toBe(403);
+      expect((await kindOf(run.id, 'docs')).status).toBe(400);
+      expect(await kindOf(run.id, 'tests')).toMatchObject({
+        status: 200,
+        body: { state: 'queued', changeKind: { kind: 'tests', userId: 'alice' } },
+      });
+      expect(audits.mock.calls.map(([entry]) => entry)).toContainEqual(
+        expect.objectContaining({
+          action: 'factory.change_kind_set',
+          actorId: 'alice',
+          meta: expect.objectContaining({ runId: run.id, kind: 'tests' }),
+        }),
+      );
+      audits.mockRestore();
+    });
+
+    test('a run that waits for something else keeps waiting', async () => {
+      const held = await heldRun();
+      expect(await kindOf(held.id, 'cleanup')).toMatchObject({
+        status: 200,
+        body: { state: 'waiting_human', changeKind: { kind: 'cleanup' } },
+      });
+    });
+
+    test('a run that merges, or ended, is refused', async () => {
+      for (const state of ['merging', 'merged'] as const) {
+        const run = await seededRun(state);
+        expect((await kindOf(run.id, 'tests')).status).toBe(409);
+      }
+    });
+  });
+
   // The agent found nothing to change; the member agrees and clears the run.
   test('a run that ended with no change is marked as done by a member with steer, and only that run', async () => {
     const idle = await seededRun('no_change');

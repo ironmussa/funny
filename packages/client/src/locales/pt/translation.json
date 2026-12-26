@@ -2505,7 +2505,8 @@
       "passSummary": "Os testes alterados passam neste commit e falham sem a correção.",
       "files": "Testes",
       "evidence": "Comandos e a falha sem a correção",
-      "details": "Comandos e saída"
+      "details": "Comandos e saída",
+      "headOnlySummary": "Os testes alterados passam todas as vezes neste commit. Eles não foram executados sem a mudança, então isso não mostra que detectam um erro."
     },
     "noChange": {
       "title": "O agente não fez nenhuma alteração",
@@ -2526,7 +2527,8 @@
       "rewritten": "Sem merge: a branch foi reescrita",
       "notPushed": "Fez commit, mas nunca fez push: sem pull request",
       "prComments": "Sem merge: o pull request tem comentários a tratar",
-      "runnerInterrupted": "Aguardando o runner retomar o agente"
+      "runnerInterrupted": "Aguardando o runner retomar o agente",
+      "proofImpossible": "Só mudaram testes, então a prova de regressão não pode ser feita"
     },
     "reasonDetail": {
       "highRisk": "Este factory só faz merge sozinho de mudanças de risco baixo, e esta é de risco alto: {{reasons}}. Revise o pull request e faça o merge você, ou mude \"Merge automático\" para \"Todos\" nas configurações do factory.",
@@ -2538,7 +2540,8 @@
       "baseMoving": "O GitHub recusou o merge várias vezes porque a branch base ou o pull request continuavam mudando. Tente a execução de novo quando a branch estiver parada.",
       "prComments": "Os revisores comentaram no pull request depois da última vez que o factory o olhou. O factory está lendo os comentários: responde às perguntas e envia as mudanças pedidas ao implementador, que envia um novo commit que é verificado e revisado de novo.",
       "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar.",
-      "accountLimit": "A conta que executa os agentes deste factory atingiu o limite de uso enquanto o agente trabalhava nesta etapa. A execução mantém a etapa e o trabalho: o factory continua o agente quando o limite reiniciar, ou quando você escolher Retomar agora."
+      "accountLimit": "A conta que executa os agentes deste factory atingiu o limite de uso enquanto o agente trabalhava nesta etapa. A execução mantém a etapa e o trabalho: o factory continua o agente quando o limite reiniciar, ou quando você escolher Retomar agora.",
+      "proofImpossible": "A issue pede uma mudança de comportamento, mas o pull request só muda testes, então eles passam com e sem ele. Se o código está certo e só os testes estavam errados, indique que só mudam testes: a fábrica os executa várias vezes e continua. O fluxo do repositório precisa permitir isso (`change_kinds`). Caso contrário, peça a correção ao agente."
     },
     "approveMerge": "Aprovar e fazer merge",
     "lintCleanup": "Limpeza de lint",
@@ -2668,7 +2671,8 @@
       "stoppedCount_one": "{{count}} execução parada",
       "stoppedCount_other": "{{count}} execuções paradas",
       "triggerRemoved": "Agendamento removido",
-      "triggerSaved": "Agendamento salvo"
+      "triggerSaved": "Agendamento salvo",
+      "changeKind": "Tipo de mudança salvo"
     },
     "accountLimit": {
       "title": "Factory pausado: {{limit}}",
@@ -2676,7 +2680,8 @@
       "probing": "O factory está verificando se o limite foi liberado: uma execução está continuando.",
       "resume": "Retomar agora",
       "resumed": "Factory retomado"
-    }
+    },
+    "testsOnly": "Só mudam testes"
   },
   "projectSecrets": {
     "title": "Segredos",
@@ -3054,7 +3059,18 @@
     "branches": "Branches",
     "baseBranch": "Base",
     "headBranch": "Origem",
-    "prBase": "Base do pull request"
+    "prBase": "Base do pull request",
+    "changeKind": {
+      "title": "Tipo de mudança",
+      "behavior": "Comportamento",
+      "tests": "Só testes",
+      "cleanup": "Limpeza",
+      "behaviorProof": "Os testes devem falhar sem a mudança.",
+      "testsProof": "Os testes devem passar 5 vezes. Se mudar qualquer outra coisa, ou o fluxo não permitir este tipo, é provado como comportamento.",
+      "cleanupProof": "Não precisa de teste de regressão. Se enfraquecer um teste ou adicionar uma supressão de lint, ou o fluxo não permitir este tipo, é provado como comportamento.",
+      "byMember": "Definido por um membro",
+      "byTriage": "Indicado pela triagem"
+    }
   },
   "factorySpec": {
     "title": "Especificação",

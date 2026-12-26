@@ -14,6 +14,7 @@ interface FailureCardMocks {
   control: Mock<(...args: any[]) => any>;
   approve: Mock<(...args: any[]) => any>;
   lintCleanup: Mock<(...args: any[]) => any>;
+  changeKind: Mock<(...args: any[]) => any>;
 }
 
 const mocks = ((): FailureCardMocks => ({
@@ -22,6 +23,7 @@ const mocks = ((): FailureCardMocks => ({
   control: vi.fn(),
   approve: vi.fn(),
   lintCleanup: vi.fn(),
+  changeKind: vi.fn(),
 }))();
 
 mock.module('@/data/factory/hooks', () => ({ useFactoryRunForThread: () => mocks.run }));
@@ -30,6 +32,7 @@ mock.module('@/data/projects/hooks', () => ({ useCanSteerProject: () => true }))
 mock.module('@/data/factory/actions', () => ({
   controlFactoryRun: (...args: unknown[]) => mocks.control(...args),
   approveFactoryMerge: (...args: unknown[]) => mocks.approve(...args),
+  setFactoryRunChangeKind: (...args: unknown[]) => mocks.changeKind(...args),
   setFactoryRunLintCleanup: (...args: unknown[]) => mocks.lintCleanup(...args),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   // A retry goes through retryFactoryRun (it may ask to discard unsaved work).
@@ -248,6 +251,20 @@ describe('FactoryRunFailureCard', () => {
     });
     expect(screen.getByTestId('factory-run-failure-retry')).toBeInTheDocument();
     expect(screen.queryByTestId('factory-run-failure-approve-merge')).not.toBeInTheDocument();
+  });
+
+  // Openspec factory-change-kinds: no agent can make this proof pass.
+  test('a run whose proof is impossible lets the member say that only tests change', () => {
+    mocks.changeKind.mockReturnValue(okAsync(null));
+    mocks.run = buildFactoryRun({
+      id: 'r1',
+      state: 'waiting_human',
+      threadIds: ['t1'],
+      failureReason: 'only tests changed',
+    });
+    render(<FactoryRunFailureCard threadId="t1" agentRunning={false} />);
+    fireEvent.click(screen.getByTestId('factory-run-failure-tests-only'));
+    expect(mocks.changeKind).toHaveBeenCalledWith('p1', 'r1', 'tests');
   });
 
   test('a failed run without a known step still shows its error', () => {

@@ -11,6 +11,7 @@ import { implementingThreadOf } from '@funny/shared/contracts/factory';
 import {
   Archive,
   Check,
+  FlaskConical,
   GitPullRequestClosed,
   MoreVertical,
   Pause,
@@ -178,6 +179,7 @@ const ACTION_ICON: Record<FactoryRunActionId, typeof Check> = {
   'close-replaced-pr': GitPullRequestClosed,
   'lint-cleanup': Sparkles,
   'lint-cleanup-off': Sparkles,
+  'tests-only': FlaskConical,
   'mark-done': Archive,
   hold: Pause,
   release: Play,

@@ -40,6 +40,7 @@ import {
   isCodeSmell,
   factoryReviewResultSchema,
   reviewAllowsMerge,
+  type FactoryChangeKind,
   type FactoryReviewResult,
   type FactoryContract,
   type FactoryReviewFinding,
@@ -114,6 +115,8 @@ interface ReviewPromptInput {
   issue?: FactoryIssueText | null;
   /** The run's contract (what the change must do), when triage wrote one. */
   contract?: FactoryContract | null;
+  /** The kind of change the commit was proved as; `behavior` when absent. */
+  provedKind?: FactoryChangeKind;
   /** The validation checklist of the run's approved spec (openspec factory-spec-stage); empty without one. */
   validation?: readonly string[];
   /** Whether the reviewer gets the approved spec as a role input. */
@@ -369,11 +372,30 @@ function withUnmetFindings(result: FactoryReviewResult): FactoryReviewResult {
   };
 }
 
+/** What a change that fixes no behavior asks of the implementing agent (openspec factory-change-kinds, D6). */
+const IMPLEMENTER_KIND = {
+  tests:
+    'Kind of change: tests only. Change only test files, and leave each test at least as strict as it was. No regression test that fails without the change is asked for: the factory runs the tests you changed several times on your commit, and they must pass every time. If the fix turns out to need a change in the code, make it and add a regression test for it.',
+  cleanup:
+    'Kind of change: cleanup. Nothing a user or a caller can see may change. No regression test is asked for: do not add a test that only asserts that something is gone. If the work turns out to need a change in behavior, make it and add a regression test for it.',
+} satisfies Record<Exclude<FactoryChangeKind, 'behavior'>, string>;
+
+/** What the proof of the change did not show, for the reviewer to cover. */
+const REVIEWER_KIND = {
+  tests:
+    'This change was proved as a change to tests only: the changed tests pass several times on this commit, and nothing showed that they still catch what they caught before. Compare each changed assertion with the old one. One that is weaker, or that no longer reaches the case it was written for, is a `high` finding. Check that the cause of the problem is fixed, not hidden by a longer wait or a retry.',
+  cleanup:
+    'This change was proved as a cleanup, so no regression test was asked for and none is missing. Look for anything a user or a caller could notice: a removed export or option that is still used, a different default, order, error or timing. Anything like that is a `high` finding.',
+} satisfies Record<Exclude<FactoryChangeKind, 'behavior'>, string>;
+
 /**
  * The contract as the implementing agent and the reviewer read it; `numbered`
  * gives each criterion the id the reviewer answers it by.
  */
-export function contractText(contract: FactoryContract, numbered = false): string {
+export function contractText(
+  contract: FactoryContract,
+  { numbered = false, kind = 'behavior' }: { numbered?: boolean; kind?: FactoryChangeKind } = {},
+): string {
   const criterion = (line: string, index: number) =>
     numbered ? `- ${contractCriterionId(index)}: ${line}` : `- ${line}`;
   const parts = [
@@ -386,6 +408,7 @@ export function contractText(contract: FactoryContract, numbered = false): strin
     contract.riskHints.length > 0
       ? ['Risks to watch:', ...contract.riskHints.map((hint) => `- ${hint}`)].join('\n')
       : null,
+    kind === 'behavior' ? null : IMPLEMENTER_KIND[kind],
   ];
   return parts.filter(Boolean).join('\n\n');
 }
@@ -408,8 +431,12 @@ function whatItMustDo(input: ReviewPromptInput): string[] {
       ? [
           '',
           'The change must meet this contract, written from the issue before the work started:',
-          contractText(input.contract, !input.integration),
+          contractText(input.contract, { numbered: !input.integration }),
         ]
+      : []),
+    // An integration review judges only what the merge settled.
+    ...(input.provedKind && input.provedKind !== 'behavior' && !input.integration
+      ? ['', REVIEWER_KIND[input.provedKind]]
       : []),
   ];
 }
@@ -524,6 +551,8 @@ export interface FactoryReviewerDeps {
   issueText?(): Promise<FactoryIssueText | null>;
   /** The run's contract now, when triage wrote one: the reviewer judges against it. */
   contract?(): FactoryContract | null;
+  /** The kind of change the run's stored proof was made for (openspec factory-change-kinds). */
+  provedKind(): FactoryChangeKind;
   /** The validation checklist of the run's approved spec; empty (or absent) without one. */
   validation?(): readonly string[];
   /** The run's approved spec as Markdown; null (or absent) without one. */
@@ -696,6 +725,7 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       issueNumber: scope.issueNumber,
       issueUrl: deps.issueUrl,
       contract: deps.contract?.() ?? null,
+      provedKind: deps.provedKind(),
       validation: deps.validation?.() ?? [],
       branch: scope.branch,
       otherPullRequests: (await deps.otherPullRequests?.()) ?? [],

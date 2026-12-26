@@ -807,6 +807,10 @@ export const startRegressionProofSchema = z.object({
   timeoutMs: z.number().int().positive().default(600_000),
   /** Fetch `headSha` when the checkout does not have it (only for a sandbox thread). */
   fetchHead: z.boolean().default(false),
+  /** `head-only`: the changed tests must pass on the head; the base is not checked out. */
+  mode: z.enum(['regression', 'head-only']).default('regression'),
+  /** How many times the changed tests must pass on the head. */
+  headRuns: z.number().int().min(1).max(10).optional(),
 });
 
 /** A branch name a git command may take as an argument (never an option). */

@@ -38,6 +38,7 @@ mock.module('@/data/projects/hooks', () => ({ useCanSteerProject: () => mocks.ca
 mock.module('@/data/factory/actions', () => ({
   controlFactoryRun: () => okAsync(null),
   approveFactoryMerge: (...args: unknown[]) => mocks.approve(...args),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   declineFactoryApprovalRequest: (...args: unknown[]) => mocks.decline(...args),

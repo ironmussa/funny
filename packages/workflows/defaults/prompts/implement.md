@@ -52,8 +52,9 @@ How to work:
 - **If the issue asks you to verify or measure first**, do it and report
   the result. If the issue's claim does not hold, push nothing, explain
   why in your final message, and stop.
-- Add or update a **regression test** that fails without the fix and
-  passes with it. Write it before the code: one case at a time, see it
+- Unless a kind of change named above needs none, add or
+  update a **regression test** that fails without the fix and passes
+  with it. Write it before the code: one case at a time, see it
   fail for the right reason, then write what makes it pass. Take the
   expected values from the issue or a worked example, never from the
   output of the code under test. The factory checks the test: it runs the

@@ -163,6 +163,8 @@ export const factoryRuns = sqliteTable('factory_runs', {
   mergeApproval: text('merge_approval'),
   /** JSON `FactoryRiskWaiver`: a member marked the run as a lint cleanup; null otherwise. */
   riskWaiver: text('risk_waiver'),
+  /** JSON `FactoryMemberChangeKind`: the kind of change a member set on the run; null otherwise. */
+  changeKind: text('change_kind'),
   // Who put the run on hold, why, when and from which state (JSON, `FactoryRunHold`).
   hold: text('hold'),
   /** JSON array of the role threads (triage, review) the run started (`FactoryRoleThread[]`). */

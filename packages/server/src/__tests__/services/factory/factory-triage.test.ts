@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import type { FactoryTriage } from '@funny/shared/contracts/factory';
+import type { FactoryChangeKind, FactoryTriage } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import {
@@ -83,6 +83,9 @@ interface Script {
   close?: 'fails' | 'absent';
   /** The run's flow has a `spec` step (openspec factory-spec-node). */
   specStep?: boolean;
+  /** The kinds of change the flow allows, and the run's kind (openspec factory-change-kinds). */
+  changeKinds?: ProviderDeps['flowChangeKinds'];
+  changeKind?: FactoryChangeKind;
   /** The validation checklist of the run's approved spec (it has one). */
   specValidation?: string[];
   /** The triage thread ends `failed` instead of completing. */
@@ -122,6 +125,8 @@ function triaging(script: Script) {
     launchStartedAt: null,
     triage: script.stored ?? null,
     specStep: script.specStep ?? false,
+    flowChangeKinds: script.changeKinds,
+    changeKind: async () => script.changeKind ?? 'behavior',
     specValidation: script.specValidation ?? [],
     startSpec: async (agent) => {
       specsStarted.push(agent);
@@ -463,6 +468,38 @@ describe('the triage step', () => {
     expect(issue).toContain('Negative numbers break sum()');
     expect(issue).toContain('## Comment by carol');
     expect(recorded).toContainEqual({ state: 'triaging' });
+  });
+
+  // Openspec factory-change-kinds, D6.
+  test('the kind of change is asked for only when the flow allows one', async () => {
+    const off = triaging({ says: [READY] });
+    await off.provider.triage!({});
+    expect(String(off.bodies[0]?.prompt)).not.toContain('changeKind');
+
+    const on = triaging({ says: [READY], changeKinds: ['tests'] });
+    await on.provider.triage!({});
+    const prompt = String(on.bodies[0]?.prompt);
+    expect(prompt).toContain('Set `changeKind` to the kind of change');
+    expect(prompt).toContain('"changeKind": "behavior"');
+    expect(prompt).toContain('answer `behavior` when in doubt');
+    expect(prompt).toContain('`tests`: only tests change');
+    expect(prompt).not.toContain('`cleanup`:');
+  });
+
+  test('the implementer is told the kind of change, when the flow allows it', async () => {
+    const contractFor = async (over: Partial<Script>) => {
+      const result = await triaging({ says: [READY], ...over }).provider.triage!({});
+      return String(result.metadata?.contract);
+    };
+    const changeKinds = ['tests', 'cleanup'] as const;
+    expect(await contractFor({ changeKinds, changeKind: 'tests' })).toContain(
+      'Kind of change: tests only.',
+    );
+    expect(await contractFor({ changeKinds, changeKind: 'cleanup' })).toContain(
+      'do not add a test that only asserts that something is gone',
+    );
+    expect(await contractFor({ changeKinds })).not.toContain('Kind of change');
+    expect(await contractFor({ changeKind: 'tests' })).not.toContain('Kind of change');
   });
 
   // The run named its triage thread only in its answer, so the board could not

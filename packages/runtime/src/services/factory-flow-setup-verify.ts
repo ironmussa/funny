@@ -30,15 +30,11 @@ import {
   removeTempWorktree,
 } from '@funny/core/git';
 import { postCreateCommands, readProjectConfig } from '@funny/core/ports';
+import { matchesGlobList } from '@funny/shared/regression-proof-globs';
 import { pruneRegressionProofRules } from '@funny/workflows';
 
 import { log } from '../lib/logger.js';
-import {
-  fillCommand,
-  inconclusiveBaseFailure,
-  matchesGlobList,
-  type ProofRule,
-} from './regression-proof.js';
+import { fillCommand, inconclusiveBaseFailure, type ProofRule } from './regression-proof.js';
 import { type RunOutcome, runShellCommand, sweepLeftoverCheckouts } from './temp-checkouts.js';
 
 const ns = 'factory-flow-setup-verify';

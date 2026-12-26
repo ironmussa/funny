@@ -108,6 +108,16 @@ describe('createTempWorktree', () => {
     expect(existsSync(worktreePath)).toBe(false);
   });
 
+  test('two worktrees with the same label made at once do not collide', async () => {
+    const repo = sourceRepo();
+    const made = [
+      createTempWorktree(repo.path, repo.baseCommit, 'head'),
+      createTempWorktree(repo.path, repo.baseCommit, 'head'),
+    ];
+    const paths = (await Promise.all(made)).map((result) => result._unsafeUnwrap());
+    expect(new Set(paths).size).toBe(2);
+  });
+
   test('refuses a ref starting with -', async () => {
     const repo = sourceRepo();
     const result = await createTempWorktree(repo.path, '--evil');

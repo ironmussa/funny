@@ -33,16 +33,16 @@ Alternative: use issue labels. Rejected: they are the author's words, and nothin
 
 ### D2. The check is a pure function over the pull request's files
 
-`effectiveChangeKind({ kind, change, findings, proofGlobs })` in `test-guard` answers `{ kind, refusals }`. It runs for each head commit, on the same file list the risk class reads.
+`proofPlanOf(claimed, globs, change)` in `test-guard` answers `{ kind, refusal, impossible }`. It runs for each head commit, on the same file list the risk class reads.
 
-| Claimed   | It holds when all are true                                                                                                                                                                               |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests`   | the file list is whole; every file matches a proof rule or a support glob; at least one matches a rule; `checkTestWeakening` found nothing                                                               |
-| `cleanup` | the file list is whole; every code file has a readable diff; `checkTestWeakening` found nothing; no suppression is added and no lint or type configuration changes (the checks of `lintCleanupRefusals`) |
+| Claimed   | It holds when all are true                                                                                                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tests`   | the file list is whole; every file matches a proof rule or a support glob; at least one matches a rule; `checkTestWeakening` found nothing                                                                               |
+| `cleanup` | the file list is whole; every code file that adds lines has a readable diff; `checkTestWeakening` found nothing; no suppression is added and no lint or type configuration changes (the checks of `lintCleanupRefusals`) |
 
 `tests` uses the flow's own globs and not `isTestFile`, which also accepts any file under a folder named `test` or `specs`.
 
-A refused kind becomes `behavior`. The proof's finding then says why, for example: `triage took this as a change to tests only, but it changes src/a.ts`. The implementer can take that file out or write a regression test.
+A refused kind becomes `behavior`. The proof's finding then says why, for example: `This was taken as a change to tests only, but it changes src/a.ts.`. The implementer can take that file out or write a regression test.
 
 A cleanup that deletes the tests of the code it deletes is refused by this rule, since a removed test is a weakening. It then waits for a person, as it does today.
 
@@ -61,7 +61,7 @@ The check on GitHub says what was shown and no more: `Only tests changed: they p
 
 ### D4. An impossible proof stops at once
 
-When the kind is `behavior` and every changed file is a test or support file, the base with those files copied in is the head. The proof cannot pass, so the step does not run it. It fails with an error the flow's `should_retry` does not match, and the run waits for a person with the reason `proof-impossible`.
+When the kind is `behavior` and the change only adds or edits test and support files (a removed or renamed file is not copied, so then the proof runs), the base with those files copied in is the head. The proof cannot pass, so the step does not run it. It fails with an error the flow's `should_retry` does not match, and the run waits for a person with the reason `proof-impossible`.
 
 The files that are copied decide this, so it is exact: one changed file outside those globs and the proof runs as today.
 
@@ -69,7 +69,7 @@ The files that are copied decide this, so it is exact: one changed file outside 
 
 `factory.setChangeKind` (needs `steer`, audited) stores the member's kind on the run. It takes the place of triage's, and D2 checks it all the same: a member cannot declare "tests only" a change that touches code. A run waiting with `proof-impossible` or a failed proof goes on from its proof step.
 
-Agents get no tool for it, like merge approvals.
+It is refused while the run merges: its proof was already read there. Agents get no tool for it, like merge approvals.
 
 ### D6. What the agents are told
 

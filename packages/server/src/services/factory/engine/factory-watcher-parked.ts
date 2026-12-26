@@ -8,7 +8,11 @@
  * @domain layer: application
  */
 
-import { encodeFactoryRunReason, proofFailedOnHeadReason } from '@funny/shared/contracts/factory';
+import {
+  encodeFactoryRunReason,
+  proofFailedOnHeadReason,
+  runChangeKind,
+} from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
@@ -39,6 +43,7 @@ import {
   type RegressionProofRecord,
 } from '../runs/index.js';
 import { type WatchedFactory } from '../settings/index.js';
+import { proofPlanOf } from '../test-guard/index.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
   cleanupMergedFor,
@@ -263,14 +268,17 @@ async function proveParkedHead(
   const { run, sha } = target;
   // A head this checkout lacks was pushed by someone else: fetched and run only in a sandbox.
   const fetchHead = await (w.deps.runsPushedCommits ?? runsPushedCommits)(target.threadId);
-  const proof = await proveOnRunner(
-    proofDeps,
-    target.threadId,
+  const files = await w.deps.github.pullRequests.changedFiles(target.pr);
+  const plan = proofPlanOf(
+    runChangeKind(run).kind,
     target.config,
-    signal,
-    sha,
-    fetchHead,
+    files.isOk() ? files.value : null,
   );
+  const proof = await proveOnRunner(proofDeps, target.threadId, target.config, signal, {
+    kind: plan.kind,
+    headSha: sha,
+    fetchHead,
+  });
   // A verdict of another commit (or of none) says nothing about this head.
   const why =
     proof.kind === 'unavailable'
@@ -287,7 +295,7 @@ async function proveParkedHead(
     });
     return null;
   }
-  return proofRecordOf(proof.result);
+  return proofRecordOf(proof.result, plan.refusal);
 }
 
 /**

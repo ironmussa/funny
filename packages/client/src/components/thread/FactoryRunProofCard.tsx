@@ -48,6 +48,10 @@ const VERDICT_STYLE = {
   skipped: { Icon: ShieldMinus, tone: 'text-muted-foreground', badge: 'outline' },
 } as const;
 
+/** Proved as a kind of change whose tests are not run without the change. */
+const provedOnHeadOnly = (proof: FactoryRegressionProof): boolean =>
+  proof.kind === 'tests' || proof.kind === 'cleanup';
+
 /** One proof, shown in the run's thread. */
 export function RegressionProofDetails({
   proof,
@@ -59,6 +63,7 @@ export function RegressionProofDetails({
 }) {
   const { t } = useTranslation();
   const style = VERDICT_STYLE[proof.verdict];
+  const onHeadOnly = provedOnHeadOnly(proof);
   const verdict = {
     pass: t('factory.proof.pass', 'Passed'),
     fail: t('factory.proof.fail', 'Failed'),
@@ -77,6 +82,13 @@ export function RegressionProofDetails({
         <Badge size="xs" variant={style.badge} data-testid="factory-run-proof-verdict">
           {verdict}
         </Badge>
+        {onHeadOnly && (
+          <span className="text-muted-foreground" data-testid="factory-run-proof-kind">
+            {proof.kind === 'tests'
+              ? t('factoryRunDetail.changeKind.tests', 'Tests only')
+              : t('factoryRunDetail.changeKind.cleanup', 'Cleanup')}
+          </span>
+        )}
         <WithTooltip label={proof.headSha} variant="mono">
           <span className="text-muted-foreground ml-auto font-mono">
             {proof.headSha.slice(0, 7)}
@@ -86,10 +98,15 @@ export function RegressionProofDetails({
 
       {proof.verdict === 'pass' && (
         <p className="text-muted-foreground" data-testid="factory-run-proof-summary">
-          {t(
-            'factory.proof.passSummary',
-            'The changed tests pass on this commit and fail without the fix.',
-          )}
+          {onHeadOnly
+            ? t(
+                'factory.proof.headOnlySummary',
+                'The changed tests pass every time on this commit. They were not run without the change, so this does not show that they catch a bug.',
+              )
+            : t(
+                'factory.proof.passSummary',
+                'The changed tests pass on this commit and fail without the fix.',
+              )}
         </p>
       )}
       {proof.finding && (
@@ -175,7 +192,7 @@ function ProofEvidence({ proof }: { proof: FactoryRegressionProof }) {
           data-testid="factory-run-proof-details-toggle"
         >
           <ChevronRight className="icon-xs transition-transform group-data-[state=open]:rotate-90" />
-          {proof.verdict === 'pass'
+          {proof.verdict === 'pass' && !provedOnHeadOnly(proof)
             ? t('factory.proof.evidence', 'Commands and the failure without the fix')
             : t('factory.proof.details', 'Commands and output')}
         </button>

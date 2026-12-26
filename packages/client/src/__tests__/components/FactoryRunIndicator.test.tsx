@@ -24,6 +24,7 @@ mock.module('@/data/factory/hooks', () => ({ useFactoryRunForThread: () => mocks
 mock.module('@/data/projects/hooks', () => ({ useCanSteerProject: () => mocks.canSteer }));
 mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: () => okAsync(null),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   controlFactoryRun: (...args: unknown[]) => mocks.control(...args),

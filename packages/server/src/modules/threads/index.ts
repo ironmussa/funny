@@ -2,12 +2,14 @@
  * Public API of the server `threads` module (pilot: thread creation and fork).
  *
  * Entry points:
- *  - `makeCreateThread(ports)`: the transport-independent creation use case.
- *  - `makeForkThread(ports)`: the transport-independent fork use case, for
- *    both the `fork` and `fork-and-rewind` variants.
- *  - `normalizeCreationRequest(payload)`: pure scratch/project normalization.
  *  - `composeCreateThread(env)` / `composeForkThread(env)` in
- *    `./composition.ts`: production wiring. Only bootstrap/route code imports them.
+ *    `./composition.ts`: the way in to both use cases, with production wiring.
+ *    The fork covers both the `fork` and `fork-and-rewind` variants. Only
+ *    bootstrap/route code imports them.
+ *  - This file: the types, authenticated ids and ownership proofs callers need.
+ *
+ * The use case factories in `application/` and the payload normalization in
+ * `domain/` are internal.
  *
  * Layering (enforced by `scripts/fitness/check-module-boundaries.ts`):
  *  - `domain/`: pure types and rules. No I/O and no framework imports.
@@ -40,10 +42,9 @@
  * `routes/threads.ts` and do not depend on this module. This is not full CQRS.
  */
 
-export { normalizeCreationRequest, type CreationPayload } from './domain/creation-target.js';
+export type { CreationPayload } from './domain/creation-target.js';
 export { authenticatedUserId, authorizedThreadId } from './domain/ids.js';
-export { makeCreateThread } from './application/create-thread.js';
-export { makeForkThread, type ForkThread } from './application/fork-thread.js';
+export type { ForkThread } from './application/fork-thread.js';
 export type { ActorContext, CreationIntent, ForkVariant, RunnerJson } from './application/ports.js';
 
 export { withForkInputs, type OwnershipForkSource } from './domain/fork-input.js';

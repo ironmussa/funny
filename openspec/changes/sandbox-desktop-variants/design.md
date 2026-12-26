@@ -118,3 +118,25 @@ Electron app open. In a machine of each kind the agent's tool typed, clicked and
 
 The live video did not start at first: the image puts mise's Python before the system's, which is
 the one with `python3-gi`. With the system's Python the stream was live and its 80 frames decoded.
+
+## Results on Windows (task 5.1, 2026-12-25)
+
+InstaBox `windows` (Server 2025, 4 vCPU / 8 GiB), one full run of `spikes/windows-sandbox/run.ts`.
+
+| Question                   | Result                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| 1. Runner                  | Yes. Connected in 14 s and held for the 120 s of the check, through a local server             |
+| 2. Desktop                 | Yes from a scheduled task (session 1): windows, tree and capture. None from `exec` (session 0) |
+| 3. One checkout path       | Yes, once `C:/home` is mounted on `/home` in Git Bash's `/etc/fstab`                           |
+| 4. Claude Code             | Open. 2.1.354 installs and answers its version; no turn was run (no credential)                |
+| 5. Machine from a snapshot | Yes: stop 16 s, save 4 s, start 28 s; the desktop works and the runner connected in 34 s       |
+
+The machine starts in 26 s. Bun and funny take 255 s, so the template matters here.
+
+What the variant has to handle:
+
+- `agent-desktop` needs the Visual C++ runtime, which Windows Server does not bring. Without it the program exits with 127 and no message. It installs in 3 s.
+- InstaBox sets `MSYS2_ARG_CONV_EXCL=*` for the commands it runs. Git Bash then passes `/c/…` to git untranslated, and git clones into `C:\c\…`.
+- A machine name is unique in the account.
+
+Not checked: typing and clicking in an app, the thread's own connection to a remote server, and what a pause does to it.

@@ -19,6 +19,7 @@
  * `--claude-credential ANTHROPIC_API_KEY` (or CLAUDE_CODE_OAUTH_TOKEN); it is
  * then sent to the trial's machine. Without it only the version is checked.
  *
+ * `--machine <id>` uses a Windows machine that is already on, and leaves it.
  * The machines and the snapshot are deleted at the end, on Ctrl+C, and on a
  * failure; InstaBox also deletes each machine by itself after two hours.
  */
@@ -103,7 +104,9 @@ class InstaBox {
   }
 
   async create(source: { templateId: string } | { snapshotId: string }): Promise<string> {
-    const body = { name: 'funny-windows-trial', deleteAfterSeconds: DELETE_AFTER_SECONDS };
+    // Two machines may not share a name.
+    const name = `funny-windows-trial-${randomUUID().slice(0, 8)}`;
+    const body = { name, deleteAfterSeconds: DELETE_AFTER_SECONDS };
     const reply = await this.call('POST', '/v1/machines', { ...body, ...source });
     const { machineId } = createdSchema.parse(reply);
     this.created.push(`/v1/machines/${machineId}`);
@@ -114,8 +117,12 @@ class InstaBox {
     return machineSchema.parse(await this.call('GET', `/v1/machines/${id}`));
   }
 
+  /**
+   * InstaBox turns off Git Bash's translation of `/c/…` arguments for a command
+   * it runs, so git would clone into `C:\\c\\…`. A shell of the user's has it on.
+   */
   async exec(id: string, cmd: string, timeoutSeconds = 120) {
-    const body = { cmd, timeoutSeconds, noHistory: true };
+    const body = { cmd: `unset MSYS2_ARG_CONV_EXCL; ${cmd}`, timeoutSeconds, noHistory: true };
     return execSchema.parse(await this.call('POST', `/v1/machines/${id}/exec`, body));
   }
 
@@ -257,6 +264,15 @@ async function installBun(box: InstaBox, id: string) {
   return must(box, id, `${found}; echo "$B" > ${DIR}/bun-path; "$B" --version`);
 }
 
+/** agent-desktop needs it and Windows Server does not bring it: without it, exit 127 and no message. */
+const installVisualCpp = (box: InstaBox, id: string) =>
+  must(
+    box,
+    id,
+    `curl -fsSL -o ${DIR}/vc.exe https://aka.ms/vs/17/release/vc_redist.x64.exe && MSYS2_ARG_CONV_EXCL='*' ${DIR}/vc.exe /install /quiet /norestart && ls /c/Windows/System32/vcruntime140.dll`,
+    300,
+  );
+
 async function installFunny(box: InstaBox, id: string, ref: string) {
   const checkout = `${DIR}/funny`;
   await must(
@@ -391,13 +407,14 @@ const asked = async (work: ReturnType<typeof guest>) => {
 async function trial(box: InstaBox, results: Map<string, Step>) {
   let id = '';
   const started = await step(results, 'start from the windows template', async () => {
-    id = await box.create({ templateId: 'windows' });
+    id = option('--machine') ?? (await box.create({ templateId: 'windows' }));
     await waitRunning(box, id);
     return plain(describeMachine(box, id));
   });
   if (!started) return;
   const ready = await step(results, 'install Bun and funny', async () => {
     await upload(box, id);
+    await installVisualCpp(box, id);
     const bun = await installBun(box, id);
     const commit = await installFunny(box, id, option('--ref') ?? 'master');
     return { ok: true, detail: { bun, commit } };

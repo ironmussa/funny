@@ -50,7 +50,7 @@ export function MarkdownBody({
     return <span className="text-muted-foreground italic">(empty)</span>;
   }
   return (
-    // The thread's message size (`MemoizedMessageList.renderers.tsx`): a body reads like the conversation.
+    // The thread's message size (`message-list-renderers.tsx`): a body reads like the conversation.
     <div className={cn(markdownProseClassName, 'text-sm leading-relaxed')}>
       <Suspense fallback={<pre className="text-xs whitespace-pre-wrap">{trimmed}</pre>}>
         <LazyMarkdown content={trimmed} />

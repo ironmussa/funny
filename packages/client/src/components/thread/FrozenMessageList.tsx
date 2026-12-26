@@ -26,17 +26,12 @@ import {
   useGroupedRenderItems,
   useListFontConfig,
   usePretextWarmup,
-} from './MemoizedMessageList.hooks';
-import { createRowEstimateCache } from './MemoizedMessageList.measurement';
+} from './message-list-hooks';
 import {
   UserMessageRenderer,
   VirtualRowContent,
   type VirtualRowContentProps,
-} from './MemoizedMessageList.renderers';
-import type {
-  MemoizedMessageListProps,
-  MessageListScrollAnchor,
-} from './MemoizedMessageList.types';
+} from './message-list-renderers';
 import {
   buildItemIndexMap,
   buildRowKeyIndexMap,
@@ -44,7 +39,9 @@ import {
   getRowSectionId,
   type MessageItem,
   type VirtualRow,
-} from './MemoizedMessageList.virtualRows';
+} from './message-list-rows';
+import type { MessageListProps, MessageListScrollAnchor } from './message-list-types';
+import { createRowEstimateCache } from './message-row-estimates';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
 import { useVirtualWindow, type VirtualWindow } from './use-virtual-window';
@@ -339,7 +336,7 @@ function useFrozenListScroll({
   rowIndexByKey,
   rowIndexOfItem,
 }: {
-  scrollRef: MemoizedMessageListProps['scrollRef'];
+  scrollRef: MessageListProps['scrollRef'];
   containerRef: RefObject<HTMLDivElement | null>;
   virtualWindow: VirtualWindow;
   rowIndexByKey: ReadonlyMap<string, number>;
@@ -491,7 +488,7 @@ function useFrozenRowModel({
   threadId,
   sessionChanges,
 }: Pick<
-  MemoizedMessageListProps,
+  MessageListProps,
   'messages' | 'threadEvents' | 'compactionEvents' | 'threadStatus' | 'threadId' | 'sessionChanges'
 >) {
   const groupedItems = useGroupedRenderItems(
@@ -556,7 +553,7 @@ function useFrozenRowEstimates(
 }
 
 /** The value of `FrozenViewerContext`: the scroll root and its shared near-observer. */
-function useFrozenViewerValue(scrollRef: MemoizedMessageListProps['scrollRef']) {
+function useFrozenViewerValue(scrollRef: MessageListProps['scrollRef']) {
   // Created on the first message that asks, in an effect: the scroll viewport
   // element exists by then, and a ref is not read during render.
   const nearObserverRef = useRef<ObserveNear | null>(null);
@@ -574,8 +571,8 @@ function useFrozenViewerValue(scrollRef: MemoizedMessageListProps['scrollRef']) 
 
 /** The list's imperative handle. */
 function useFrozenListHandle(
-  ref: MemoizedMessageListProps['ref'],
-  scrollRef: MemoizedMessageListProps['scrollRef'],
+  ref: MessageListProps['ref'],
+  scrollRef: MessageListProps['scrollRef'],
   scroll: ReturnType<typeof useFrozenListScroll>,
   rowIndexOfItem: (id: string) => number | undefined,
 ) {
@@ -690,7 +687,7 @@ function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLast
 export const FrozenMessageList = memo(function FrozenMessageList({
   ref,
   ...props
-}: MemoizedMessageListProps) {
+}: MessageListProps) {
   const { scrollRef } = props;
   const pendingToolCalls = usePendingToolCallIds(props.messages, props.threadStatus);
   const model = useFrozenRowModel(props);

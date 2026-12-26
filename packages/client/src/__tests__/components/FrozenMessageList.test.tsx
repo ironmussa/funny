@@ -13,7 +13,7 @@ import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { fireEvent, render } from '@testing-library/react';
 import { createRef, useCallback, useRef, type RefObject } from 'react';
 
-import type { MemoizedMessageListHandle } from '@/components/thread/MemoizedMessageList.types';
+import type { MessageListHandle } from '@/components/thread/message-list-types';
 import { useTurnEndHover } from '@/components/thread/use-turn-end-hover';
 import { ROWS_MOUNTED_WITHOUT_VIEWPORT } from '@/components/thread/use-virtual-window';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -98,7 +98,7 @@ function Harness({
   leadingUserMessage,
   viewportHeight = SHOWS_A_SHORT_THREAD,
 }: {
-  handleRef: RefObject<MemoizedMessageListHandle | null>;
+  handleRef: RefObject<MessageListHandle | null>;
   messages?: any[];
   lastUserMessage?: any;
   leadingUserMessage?: any;
@@ -231,7 +231,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('enables browser offscreen skipping from the initial in-flow render', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { getByTestId, container } = render(<Harness handleRef={handleRef} />);
 
     const list = getByTestId('frozen-message-list');
@@ -300,7 +300,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('expandToItem scrolls to a loaded row (§6.6)', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);
 
     // Any loaded row is mounted in the frozen list, so its data-item-key is
@@ -316,7 +316,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('keeps every loaded row text in the DOM for find-in-page (§6.8)', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);
 
     // The very first message (far from the bottom) must still be present in the
@@ -325,7 +325,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('stamps user rows with a section id and pins them sticky (§6.7)', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);
     const userRows = container.querySelectorAll<HTMLElement>('[data-section-msg-id]');
     expect(userRows.length).toBeGreaterThan(0);
@@ -351,7 +351,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('groups rows into per-section containers headed by each user message (§6.7)', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);
     const sections = container.querySelectorAll('[data-frozen-section]');
     const userRows = container.querySelectorAll('[data-section-msg-id]');
@@ -361,7 +361,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('keeps the latest user question visible when it is outside the loaded window', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const lastUserMessage = {
       id: 'latest-user',
       role: 'user',
@@ -412,7 +412,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('keeps the latest question when it is the leading context of a newer page', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const lastUserMessage = {
       id: 'latest-user',
       role: 'user',
@@ -441,7 +441,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('exposes the message-list handle contract without throwing', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     render(<Harness handleRef={handleRef} />);
     const handle = handleRef.current!;
     expect(handle).toBeTruthy();
@@ -493,7 +493,7 @@ describe('FrozenMessageList', () => {
   });
 
   test('anchors to the first visible row, not to the stuck section header', () => {
-    const handleRef = createRef<MemoizedMessageListHandle>();
+    const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);
     const viewport = container.querySelector('.overflow-auto')!;
     placeAt(viewport, 100, 700);
@@ -526,7 +526,7 @@ describe('FrozenMessageList', () => {
     test('only the last rows are mounted; one spacer stands in for the earlier ones', () => {
       const { container } = render(
         <Harness
-          handleRef={createRef<MemoizedMessageListHandle>()}
+          handleRef={createRef<MessageListHandle>()}
           messages={long.messages}
           viewportHeight={0}
         />,
@@ -562,7 +562,7 @@ describe('FrozenMessageList', () => {
       const { container } = render(
         <OffscreenRowSkippingContext.Provider value={false}>
           <Harness
-            handleRef={createRef<MemoizedMessageListHandle>()}
+            handleRef={createRef<MessageListHandle>()}
             messages={long.messages}
             viewportHeight={0}
           />
@@ -580,7 +580,7 @@ describe('FrozenMessageList', () => {
     });
 
     test('a short thread is rendered whole', () => {
-      const { container } = render(<Harness handleRef={createRef<MemoizedMessageListHandle>()} />);
+      const { container } = render(<Harness handleRef={createRef<MessageListHandle>()} />);
 
       expect(container.querySelector('[data-unmounted-rows]')).toBeNull();
     });

@@ -2,11 +2,8 @@ import { type RefObject, useCallback, useImperativeHandle, useMemo } from 'react
 
 import { clipEventsToMessageWindow } from '@/lib/render-items';
 
-import { EMPTY_MESSAGES } from './MemoizedMessageList.constants';
-import type {
-  MemoizedMessageListHandle,
-  MemoizedMessageListProps,
-} from './MemoizedMessageList.types';
+import { EMPTY_MESSAGES } from './message-list-constants';
+import type { MessageListHandle, MessageListProps } from './message-list-types';
 import type { MessageStreamProps } from './message-stream-types';
 
 const EMPTY_SNAPSHOT_MAP = new Map<string, number>();
@@ -15,7 +12,7 @@ const EMPTY_KNOWN_IDS = new Set<string>();
 const noopLightbox = (_images: { src: string; alt: string }[], _index: number) => {};
 
 interface StreamScrollRefs {
-  messageListRef: RefObject<MemoizedMessageListHandle | null>;
+  messageListRef: RefObject<MessageListHandle | null>;
   scrollViewportRef: RefObject<HTMLDivElement | null>;
   scrollToBottom: () => void;
 }
@@ -99,7 +96,7 @@ export function useMessageStreamList(props: MessageStreamProps, scroll: StreamSc
     [listMessages, threadEvents, compactionEvents, hasOlder, hasNewer],
   );
 
-  const listProps: MemoizedMessageListProps = {
+  const listProps: MessageListProps = {
     ref: messageListRef,
     messages: listMessages,
     leadingUserMessage,

@@ -26,7 +26,7 @@ import { FactoryTimelineCardView } from './FactoryTimelineCards';
 import { FromFactoryChip, FromThreadChip } from './FromThreadChip';
 import { FrozenMessage } from './FrozenMessage';
 import { GitEventCard } from './GitEventCard';
-import type { MessageItem, VirtualRow } from './MemoizedMessageList.virtualRows';
+import type { MessageItem, VirtualRow } from './message-list-rows';
 import { CopyButton } from './MessageContent';
 import { SandboxErrorCard } from './SandboxErrorCard';
 import { SandboxRecoveredCard } from './SandboxRecoveredCard';

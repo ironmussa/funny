@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { metric } from '@/lib/telemetry';
 import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread-scroll-position';
 
-import type { MemoizedMessageListHandle } from './MemoizedMessageList.types';
+import type { MessageListHandle } from './message-list-types';
 import {
   getDistanceFromBottom,
   LOAD_MORE_THRESHOLD_PX,
@@ -46,7 +46,7 @@ export function useFrozenScroll({
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   const contentStackRef = useRef<HTMLDivElement>(null);
   const scrollDownRef = useRef<HTMLDivElement>(null);
-  const messageListRef = useRef<MemoizedMessageListHandle>(null);
+  const messageListRef = useRef<MessageListHandle>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
 

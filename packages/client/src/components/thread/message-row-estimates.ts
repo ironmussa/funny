@@ -5,7 +5,7 @@ import { analyzeMarkdown } from '@/lib/markdown-to-plaintext';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import type { RenderItem } from '@/lib/render-items';
 
-import type { MessageItem, VirtualRow } from './MemoizedMessageList.virtualRows';
+import type { MessageItem, VirtualRow } from './message-list-rows';
 
 // Close to the gap inside a run of tool cards, so text and cards keep one
 // rhythm. The rows that close a turn add their own space below.

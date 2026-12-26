@@ -6,7 +6,7 @@ import { screen } from '@testing-library/react';
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
 
-const { VirtualRowContent } = await import('@/components/thread/MemoizedMessageList.renderers');
+const { VirtualRowContent } = await import('@/components/thread/message-list-renderers');
 const { getThreadsData } = await import('@/data/threads/store');
 const { buildThread, buildThreadWithMessages } = await import('@/data/threads/testing');
 const { useThreadStore } = await import('@/stores/thread-store');

@@ -1,10 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  createRowEstimateCache,
-  type FontConfig,
-} from '@/components/thread/MemoizedMessageList.measurement';
-import type { VirtualRow } from '@/components/thread/MemoizedMessageList.virtualRows';
+import type { VirtualRow } from '@/components/thread/message-list-rows';
+import { createRowEstimateCache, type FontConfig } from '@/components/thread/message-row-estimates';
 
 describe('createRowEstimateCache', () => {
   const fonts: FontConfig = {

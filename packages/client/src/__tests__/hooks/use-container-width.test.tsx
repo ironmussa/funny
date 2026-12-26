@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
 import { act, render } from '@testing-library/react';
 import { useRef } from 'react';
 
-import { useContainerWidth } from '@/components/thread/MemoizedMessageList.hooks';
+import { useContainerWidth } from '@/components/thread/message-list-hooks';
 
 function WidthProbe({ initialWidth }: { initialWidth: number }) {
   const ref = useRef<HTMLDivElement>(null);

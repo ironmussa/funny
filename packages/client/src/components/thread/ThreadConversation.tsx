@@ -13,7 +13,7 @@ import { PromptInput } from '@/components/PromptInput';
 import { RenderProfiler } from '@/components/RenderProfiler';
 import { useRunningThreadJobs } from '@/components/thread/CommandWaiting';
 import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
-import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
+import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { MissingWorktreeGate } from '@/components/thread/MissingWorktreeNotice';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';

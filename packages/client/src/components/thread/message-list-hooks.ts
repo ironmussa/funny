@@ -22,7 +22,7 @@ import {
 } from '@/stores/settings-store';
 import type { CompactionEvent } from '@/stores/thread-store';
 
-import type { FontConfig } from './MemoizedMessageList.measurement';
+import type { FontConfig } from './message-row-estimates';
 
 /** What `useListFontConfig` returns. */
 interface ListFontConfig {

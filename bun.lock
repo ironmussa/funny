@@ -405,10 +405,6 @@
         "react": ">=19",
       },
     },
-    "packages/remote-connector": {
-      "name": "@funny/remote-connector",
-      "version": "0.1.0",
-    },
     "packages/reviewbot": {
       "name": "@funny/reviewbot",
       "version": "0.1.0",
@@ -554,14 +550,12 @@
         "effect": "4.1.4",
         "nanoid": "^5.1.5",
         "pg": "^8.20.0",
-        "semver": "^7.7.3",
         "xstate": "^5.32.1",
         "zod": "^4.6.6",
       },
       "devDependencies": {
         "@types/bun": "^1.4.0",
         "@types/pg": "^8.18.0",
-        "@types/semver": "^7.7.1",
       },
     },
     "packages/test-kit": {
@@ -1055,8 +1049,6 @@
     "@funny/pipelines": ["@funny/pipelines@workspace:packages/pipelines"],
 
     "@funny/plugin-sdk": ["@funny/plugin-sdk@workspace:packages/plugin-sdk"],
-
-    "@funny/remote-connector": ["@funny/remote-connector@workspace:packages/remote-connector"],
 
     "@funny/reviewbot": ["@funny/reviewbot@workspace:packages/reviewbot"],
 
@@ -1943,8 +1935,6 @@
     "@types/responselike": ["@types/responselike@1.0.3", "", { "dependencies": { "@types/node": "*" } }, "sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw=="],
 
     "@types/retry": ["@types/retry@0.12.0", "", {}, "sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA=="],
-
-    "@types/semver": ["@types/semver@7.8.0", "", {}, "sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ=="],
 
     "@types/tough-cookie": ["@types/tough-cookie@4.0.5", "", {}, "sha512-/Ad8+nIOV7Rl++6f1BdKxFSMgmoqEoYbHRpPcx3JEfv8VRsQe9Z4mCXeJBzxs7mbHY/XOZZuXlRNfhpVPbs6ZA=="],
 

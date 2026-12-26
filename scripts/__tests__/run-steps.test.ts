@@ -10,7 +10,7 @@ import { stepsOf, taskFor } from '../task-steps';
 
 describe('task steps', () => {
   const scripts = {
-    lint: 'oxlint . && bun run fitness:layering && bun run --cwd packages/remote-connector lint',
+    lint: 'oxlint . && bun run fitness:layering && bun run --cwd packages/native-git lint',
     typecheck: 'bun scripts/fitness/check-typecheck.ts && bun run typecheck:proofs',
     build: 'bun run --cwd packages/client build && bun run --cwd packages/server build',
   };
@@ -19,7 +19,7 @@ describe('task steps', () => {
     expect(stepsOf(scripts.lint)).toEqual([
       { id: 'oxlint .', name: 'oxlint .' },
       { id: 'bun run fitness:layering', name: 'fitness:layering' },
-      { id: 'bun run --cwd packages/remote-connector lint', name: 'remote-connector:lint' },
+      { id: 'bun run --cwd packages/native-git lint', name: 'native-git:lint' },
     ]);
   });
 
@@ -32,7 +32,7 @@ describe('task steps', () => {
     expect(taskFor('verify', scripts)?.steps.map((step) => step.name)).toEqual([
       'oxlint .',
       'fitness:layering',
-      'remote-connector:lint',
+      'native-git:lint',
       'check-typecheck',
       'typecheck:proofs',
       'run-tests',
@@ -82,7 +82,7 @@ describe('createStepParser', () => {
       'error[E0425]: cannot find value `x` in this scope',
       '  --> src/main.rs:4:13',
       'warning: unused import',
-      'error: could not compile `remote-connector` (bin) due to 1 previous error',
+      'error: could not compile `native-git` (bin) due to 1 previous error',
     ]);
     expect(report).toMatchObject({ errors: 1, warnings: 1 });
     expect(issues[0]).toMatchObject({ file: 'src/main.rs', line: 4, column: 13 });

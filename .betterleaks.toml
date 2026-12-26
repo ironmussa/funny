@@ -24,8 +24,7 @@ filter = '''
         `(^|/)packages/server/src/lib/password-policy\.ts$`,
         `(^|/)packages/client/src/components/AcceptInvitePage\.tsx$`,
         `(^|/)packages/shared/src/activities/kinds\.ts$`,
-        `(^|/)packages/shared/src/db/adapters/pg\.ts$`,
-        `(^|/)packages/remote-connector/rust/src/core/execution\.rs$`
+        `(^|/)packages/shared/src/db/adapters/pg\.ts$`
     ])
 )
 ||

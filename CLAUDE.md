@@ -321,8 +321,7 @@ A member's sign-in to a project's remote MCP server is kept and renewed by funny
 **Use `bun` for type checking, not `tsc`.** Bun includes a TypeScript type checker (`bun check`).
 
 ```bash
-# The whole repository (baseline diff + proofs; remote-connector's Rust is checked
-# only when it changes: .github/workflows/remote-connector.yml)
+# The whole repository (baseline diff + proofs)
 bun run typecheck
 
 # One project

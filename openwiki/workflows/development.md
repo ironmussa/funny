@@ -32,7 +32,7 @@ Workspace typecheck and client build scripts use Bun 1.5.0 or newer. Type checks
 bun run typecheck
 ```
 
-This runs `scripts/fitness/check-typecheck.ts`, which invokes `bun check` for each configured project, followed by the remote connector’s Rust check and the server proof typecheck. The TypeScript fitness check is a **baseline-diff** check: it compares current type errors against a committed baseline (`.fitness/typecheck-baseline.txt`) so pre-existing debt doesn't block CI while new violations do. Use `bun run typecheck:refresh` only when you've deliberately reduced (never increased) the baseline.
+This runs `scripts/fitness/check-typecheck.ts`, which invokes `bun check` for each configured project, followed by the server proof typecheck. The TypeScript fitness check is a **baseline-diff** check: it compares current type errors against a committed baseline (`.fitness/typecheck-baseline.txt`) so pre-existing debt doesn't block CI while new violations do. Use `bun run typecheck:refresh` only when you've deliberately reduced (never increased) the baseline.
 
 ## Lint, format, and architecture guardrails
 

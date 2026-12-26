@@ -41,7 +41,6 @@
     "./browser-delivery-policy": "./src/browser-delivery-policy.ts",
     "./runner-v2/*": "./src/generated/runner-v2/runner/v2/*_pb.ts",
     "./browser-v1/*": "./src/generated/browser-v1/browser/v1/*_pb.ts",
-    "./remote-connector-protocol": "./src/remote-connector-protocol.ts",
     "./socket-events": "./src/socket-events.ts",
     "./types/workflows": "./src/types/workflows.ts",
     "./auth/roles": "./src/auth/roles.ts",
@@ -117,13 +116,11 @@
     "effect": "4.1.4",
     "nanoid": "^5.1.5",
     "pg": "^8.20.0",
-    "semver": "^7.7.3",
     "xstate": "^5.32.1",
     "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/bun": "^1.4.0",
-    "@types/pg": "^8.18.0",
-    "@types/semver": "^7.7.1"
+    "@types/pg": "^8.18.0"
   }
 }

@@ -1,3 +1,6 @@
+> **Abandoned on 2026-12-26.** Only the protocol and the Rust service were built (14 of 34 tasks); nothing in funny
+> ever used them, and both were removed. The specs of this change were never applied to `openspec/specs`.
+
 ## Why
 
 Agents running through Funny currently need a user to enter SSH passwords in an interactive prompt when they operate on a remote host. Supplying those passwords in a chat, shell command, environment variable, or repository file leaks them to the agent, logs, and/or processes that are not intended to hold credentials.

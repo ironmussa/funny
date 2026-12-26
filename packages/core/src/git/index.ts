@@ -54,6 +54,8 @@ export {
   type RepositoryChange,
   type RepositoryWatch,
 } from './repository-monitor.js';
+export { movedBranches } from './moved-branches.js';
+export { reuseCommittedSummaries, type BranchPair } from './committed-summary-cache.js';
 export { baseBranchRefs, getGraphRefsFingerprint, getRefFingerprint } from './ref-fingerprint.js';
 
 export { toDomainError } from './errors.js';

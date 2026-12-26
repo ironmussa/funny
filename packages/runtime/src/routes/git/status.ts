@@ -11,7 +11,9 @@ import {
   getStatusSummary,
   getCommittedBranchSummary,
   getCurrentBranch,
+  reuseCommittedSummaries,
   deriveGitSyncState,
+  type BranchPair,
   type BranchPRInfo,
 } from '@funny/core/git';
 import type { GitStatusInfo } from '@funny/shared';
@@ -201,16 +203,12 @@ async function localThreadStatuses(
     else backgroundThreads.push(thread);
   }
 
-  const { byKey, unassigned } = groupByBranchPair(backgroundThreads);
+  const { byPair, unassigned } = groupByBranchPair(backgroundThreads);
   const [active, background] = await Promise.all([
     activeThreadStatuses(projectPath, projectId, activeThreads, statusSpan, userId),
-    Promise.all(
-      Array.from(byKey.values()).map((threads) =>
-        committedBranchStatuses(projectPath, projectId, threads, statusSpan),
-      ),
-    ),
+    committedBranchStatuses(projectPath, projectId, byPair, statusSpan),
   ]);
-  return [...active, ...background.flat(), ...unassigned.map(cleanStatus)];
+  return [...active, ...background, ...unassigned.map(cleanStatus)];
 }
 
 async function currentBranchOf(
@@ -228,24 +226,29 @@ async function currentBranchOf(
   return result.isOk() ? result.value : null;
 }
 
+interface BranchPairThreads extends BranchPair {
+  threads: ProjectThread[];
+}
+
 /**
  * Background threads grouped by unique (baseBranch, branch). Threads without a
  * branch or baseBranch are `unassigned` and reported with zero stats.
  */
 function groupByBranchPair(threads: ProjectThread[]) {
-  const byKey = new Map<string, ProjectThread[]>();
+  const byKey = new Map<string, BranchPairThreads>();
   const unassigned: ProjectThread[] = [];
   for (const thread of threads) {
-    if (!thread.branch || !thread.baseBranch) {
+    const { baseBranch, branch } = thread;
+    if (!branch || !baseBranch) {
       unassigned.push(thread);
       continue;
     }
-    const key = `${thread.baseBranch}..${thread.branch}`;
+    const key = `${baseBranch}..${branch}`;
     const group = byKey.get(key);
-    if (group) group.push(thread);
-    else byKey.set(key, [thread]);
+    if (group) group.threads.push(thread);
+    else byKey.set(key, { baseBranch, branch, threads: [thread] });
   }
-  return { byKey, unassigned };
+  return { byPair: [...byKey.values()], unassigned };
 }
 
 /** One summary shared by every thread of a group; a failed summary yields null per thread. */
@@ -292,30 +295,32 @@ async function activeThreadStatuses(
   return sharedSummaryStatuses(summaryResult, activeThreads);
 }
 
-// Background group: committed-only diff shared by threads on one (baseBranch, branch).
+// Background groups: committed-only diff shared by the threads on one
+// (baseBranch, branch). A summary whose commits did not move is reused, so the
+// span is one computation, not one answer.
 async function committedBranchStatuses(
   projectPath: string,
   projectId: string,
-  threads: ProjectThread[],
+  groups: BranchPairThreads[],
   statusSpan: StatusSpan,
 ): Promise<Array<PromiseSettledResult<any>>> {
-  const rep = threads[0];
-  const span = startSpan('git.committed_branch_summary', {
-    traceId: statusSpan.traceId,
-    parentSpanId: statusSpan.spanId,
-    attributes: {
-      projectId,
-      baseBranch: rep.baseBranch!,
-      branch: rep.branch!,
-      threadCount: threads.length,
+  const summaries = await reuseCommittedSummaries(
+    projectPath,
+    groups,
+    async ({ baseBranch, branch, threads }, onPartial) => {
+      const span = startSpan('git.committed_branch_summary', {
+        traceId: statusSpan.traceId,
+        parentSpanId: statusSpan.spanId,
+        attributes: { projectId, baseBranch, branch, threadCount: threads.length },
+      });
+      const result = await getCommittedBranchSummary(projectPath, baseBranch, branch, {
+        onPartial,
+      });
+      span.end(result.isOk() ? 'ok' : 'error', result.isErr() ? result.error.message : undefined);
+      return result;
     },
-  });
-  const summaryResult = await getCommittedBranchSummary(projectPath, rep.baseBranch!, rep.branch!);
-  span.end(
-    summaryResult.isOk() ? 'ok' : 'error',
-    summaryResult.isErr() ? summaryResult.error.message : undefined,
   );
-  return sharedSummaryStatuses(summaryResult, threads);
+  return groups.flatMap(({ threads }, i) => sharedSummaryStatuses(summaries[i], threads));
 }
 
 function cleanStatus(t: ProjectThread): PromiseSettledResult<any> {

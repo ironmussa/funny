@@ -7,8 +7,6 @@
  * meant to avoid.
  */
 
-import { createHash } from 'crypto';
-
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync, errAsync } from 'neverthrow';
 
@@ -39,7 +37,8 @@ const GRAPH_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
 /**
  * A string that changes when anything the commit graph draws moves: any branch,
  * remote-tracking branch, tag or stash of the repository, or what is checked
- * out in `cwd`. Unlike {@link getRefFingerprint} it is not about one thread.
+ * out in `cwd`. Unlike {@link getRefFingerprint} it is not about one thread. It
+ * is the ref list itself, not a hash: `movedBranches` compares two of them.
  */
 export function getGraphRefsFingerprint(cwd: string): ResultAsync<string, DomainError> {
   const read = Promise.all([
@@ -49,7 +48,5 @@ export function getGraphRefsFingerprint(cwd: string): ResultAsync<string, Domain
   ]);
   return ResultAsync.fromPromise(read, (error) =>
     internal(error instanceof Error ? error.message : String(error)),
-  ).map(([refs, head]) =>
-    createHash('sha1').update(`${head.stdout}\n${refs.stdout}`).digest('hex'),
-  );
+  ).map(([refs, head]) => `${head.stdout.trim()}\n${refs.stdout}`);
 }

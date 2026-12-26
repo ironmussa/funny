@@ -1,0 +1,180 @@
+/**
+ * The committed summary of each (base, branch) pair, kept while every commit it
+ * was counted from stays where it was. The bulk git status asks for all the
+ * listed branches each time any ref of the project moves, and most of them did
+ * not. The refs are read at most twice per request, never once per branch.
+ */
+
+import { stat } from 'fs/promises';
+
+import { internal, type DomainError } from '@funny/shared/errors';
+import { ok, ResultAsync, type Result } from 'neverthrow';
+
+import { gitRead } from './process.js';
+import type { GitStatusSummary } from './status.js';
+
+export interface BranchPair {
+  baseBranch: string;
+  branch: string;
+}
+
+interface KeptSummary {
+  key: string;
+  summary: GitStatusSummary;
+}
+
+/** Repositories remembered, and pairs of each; the one kept longest goes first. */
+const MAX_REPOSITORIES = 100;
+const MAX_PAIRS_PER_REPOSITORY = 2_000;
+
+/** By repository path, then by pair: only the last summary of a pair is kept. */
+const repositories = new Map<string, Map<string, KeptSummary>>();
+
+function setBounded<V>(map: Map<string, V>, key: string, value: V, limit: number): void {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size <= limit) return;
+  for (const oldest of map.keys()) {
+    map.delete(oldest);
+    return;
+  }
+}
+
+function keptSummariesOf(repoCwd: string): Map<string, KeptSummary> {
+  const kept = repositories.get(repoCwd) ?? new Map<string, KeptSummary>();
+  setBounded(repositories, repoCwd, kept, MAX_REPOSITORIES);
+  return kept;
+}
+
+/** Where every branch, remote-tracking branch and tag of a repository is. */
+interface RefTips {
+  /** Full ref name → object id. */
+  tips: Map<string, string>;
+  /** Local branch (full name) → the full name of its configured upstream. */
+  upstreams: Map<string, string>;
+  /** The commits on any remote, which the unpushed count leaves out. */
+  remoteTips: string;
+  /** Changes when a shallow clone gets more history without a ref moving. */
+  shallow: string;
+}
+
+/** `refs/stash` too: git resolves the name `stash` to it before a branch. */
+const READ_REFS = ['refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'];
+
+async function shallowVersion(repoCwd: string): Promise<string> {
+  const { stdout } = await gitRead(
+    ['rev-parse', '--path-format=absolute', '--git-path', 'shallow'],
+    { cwd: repoCwd },
+  );
+  const file = await stat(stdout.trim()).catch(() => null);
+  return file ? `${file.mtimeMs}:${file.size}` : '';
+}
+
+function readRefTips(repoCwd: string): ResultAsync<RefTips, DomainError> {
+  const read = Promise.all([
+    gitRead(['for-each-ref', '--format=%(refname) %(objectname) %(upstream)', ...READ_REFS], {
+      cwd: repoCwd,
+    }),
+    shallowVersion(repoCwd),
+  ]);
+  return ResultAsync.fromPromise(read, (error) => internal(String(error))).map(
+    ([refs, shallow]) => {
+      const tips = new Map<string, string>();
+      const upstreams = new Map<string, string>();
+      const remote = new Set<string>();
+      for (const line of refs.stdout.split('\n')) {
+        const [name, tip, upstream] = line.split(' ');
+        if (!name || !tip) continue;
+        tips.set(name, tip);
+        if (upstream) upstreams.set(name, upstream);
+        if (name.startsWith('refs/remotes/')) remote.add(tip);
+      }
+      return { tips, upstreams, remoteTips: [...remote].sort().join(','), shallow };
+    },
+  );
+}
+
+/** The ref git reads for a short name, in git's own order (gitrevisions), with its commit. */
+function resolveRef({ tips }: RefTips, name: string): string | undefined {
+  // `HEAD` and the like are not among the refs read; a full id is itself.
+  if (/^[A-Z_]*HEAD$/.test(name) || /^[0-9a-f]{40,64}$/.test(name)) return undefined;
+  const ref = [
+    name,
+    `refs/${name}`,
+    `refs/tags/${name}`,
+    `refs/heads/${name}`,
+    `refs/remotes/${name}`,
+    `refs/remotes/${name}/HEAD`,
+  ].find((candidate) => tips.has(candidate));
+  return ref && `${ref}=${tips.get(ref)}`;
+}
+
+/**
+ * Everything the summary of a pair is counted from. Undefined when a name is
+ * not a ref that was read (a deleted branch, a bare commit): such a summary is
+ * computed every time.
+ */
+function summaryKey(refs: RefTips, { baseBranch, branch }: BranchPair): string | undefined {
+  const base = resolveRef(refs, baseBranch);
+  const tip = resolveRef(refs, branch);
+  if (!base || !tip) return undefined;
+  // The native module compares with origin's branch of the same name, the CLI
+  // with the configured upstream. Only a branch with one of them is counted
+  // against the remotes, so another branch's push leaves the rest alone.
+  const upstream = refs.upstreams.get(`refs/heads/${branch}`);
+  const remotes = [`refs/remotes/origin/${branch}`, upstream].map(
+    (ref) => ref && refs.tips.get(ref) && `${ref}=${refs.tips.get(ref)}`,
+  );
+  const excluded = remotes.some(Boolean) ? refs.remoteTips : '';
+  return [base, tip, ...remotes, excluded, refs.shallow].join('\n');
+}
+
+/**
+ * The committed summaries of `pairs`, in their order: the kept one while the
+ * commits it depends on have not moved, else what `compute` answers. `compute`
+ * calls `onPartial` when a part of its answer could not be read; neither that
+ * answer nor a failure is kept.
+ */
+export async function reuseCommittedSummaries<Pair extends BranchPair>(
+  repoCwd: string,
+  pairs: readonly Pair[],
+  compute: (
+    pair: Pair,
+    onPartial: () => void,
+  ) => PromiseLike<Result<GitStatusSummary, DomainError>>,
+): Promise<Array<Result<GitStatusSummary, DomainError>>> {
+  if (pairs.length === 0) return [];
+  const kept = keptSummariesOf(repoCwd);
+  const before = await readRefTips(repoCwd);
+  const computed: Array<KeptSummary & { pair: BranchPair }> = [];
+
+  const summaries = await Promise.all(
+    pairs.map(async (pair) => {
+      const key = before.isOk() ? summaryKey(before.value, pair) : undefined;
+      const known = kept.get(pairName(pair));
+      if (key !== undefined && known?.key === key) return ok(known.summary);
+      let partial = false;
+      const result = await compute(pair, () => {
+        partial = true;
+      });
+      if (key !== undefined && !partial && result.isOk()) {
+        computed.push({ key, summary: result.value, pair });
+      }
+      return result;
+    }),
+  );
+  if (computed.length === 0) return summaries;
+
+  // A ref that moved meanwhile may already be in the summary: under the old
+  // commits' key it would come back if the ref ever did (an undone commit).
+  const after = await readRefTips(repoCwd);
+  if (after.isErr()) return summaries;
+  for (const { pair, key, summary } of computed) {
+    if (summaryKey(after.value, pair) !== key) continue;
+    setBounded(kept, pairName(pair), { key, summary }, MAX_PAIRS_PER_REPOSITORY);
+  }
+  return summaries;
+}
+
+/** No ref name has a space. */
+const pairName = ({ baseBranch, branch }: BranchPair) => `${baseBranch} ${branch}`;

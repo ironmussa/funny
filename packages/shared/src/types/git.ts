@@ -106,6 +106,15 @@ export interface WSGitRefsUpdatedData {
    * to ask for again. Absent from an older runner: any of them may have.
    */
   branches?: string[];
+  /**
+   * With `history` about a project: the local branches that were created, moved
+   * or deleted, so only the threads on them or based on them need their status
+   * read again (none when empty: a tag, a stash). Absent when any thread may be
+   * affected: a remote-tracking ref moved (it changes the unpushed count of
+   * every pushed branch), the project checkout changed branch, the runner had
+   * no earlier ref list to compare with, or it is an older runner.
+   */
+  movedBranches?: string[];
 }
 
 /** A view whose server-side cached value went stale and was recomputed. */

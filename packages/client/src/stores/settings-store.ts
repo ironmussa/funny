@@ -110,12 +110,8 @@ export const EDITOR_FONT_SIZE_PX: Record<FontSize, number> = {
   large: 13,
 };
 
-/** Terminal font size (px) — used for xterm terminals and exposed as `--terminal-font-size`. */
-export const TERMINAL_FONT_SIZE_PX: Record<FontSize, number> = {
-  small: 12,
-  default: 13,
-  large: 15,
-};
+/** Terminal font size (px): the editor's. Used for xterm and exposed as `--terminal-font-size`. */
+export const TERMINAL_FONT_SIZE_PX = EDITOR_FONT_SIZE_PX;
 
 /**
  * The chips (branch, label, PR, git stats, powerline chips, everywhere: sidebars,
@@ -144,9 +140,8 @@ export const PROSE_LINE_HEIGHT_PX: Record<FontSize, number> = {
 };
 
 /**
- * Diff font size (px) — independent scale exposed as `--diff-font-size` so
- * diffs, Monaco editors (`EDITOR_FONT_SIZE_PX`), and terminals
- * (`TERMINAL_FONT_SIZE_PX`) can each be tuned separately.
+ * Diff font size (px) — exposed as `--diff-font-size`, with the same values as
+ * the Monaco editor (`EDITOR_FONT_SIZE_PX`).
  */
 export const DIFF_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 11,

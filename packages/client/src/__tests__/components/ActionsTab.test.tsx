@@ -397,11 +397,20 @@ describe('ActionsTab', () => {
     renderTab();
     await flushAsyncUpdates();
 
+    const chevron = screen
+      .getByTestId('actions-run-toggle-2')
+      .querySelector('.lucide-chevron-right');
+    expect(chevron).not.toHaveClass('rotate-90');
     fireEvent.click(screen.getByTestId('actions-run-toggle-2'));
+    expect(chevron).toHaveClass('rotate-90');
     await flushAsyncUpdates();
 
     expect(api.githubActionJobs).toHaveBeenCalledWith('project-1', 2);
-    // A failed job opens on all its steps; the failed one is marked.
+    // Only the jobs show at first, a failed one closed too.
+    expect(screen.getByTestId('actions-job-toggle-70')).toBeInTheDocument();
+    expect(screen.queryByTestId('actions-job-70-step-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('actions-job-toggle-70'));
+    // The failed step is marked.
     expect(screen.getByTestId('actions-job-70-step-1').textContent).toContain('Set up job');
     const failedStep = screen.getByTestId('actions-job-70-step-2');
     expect(failedStep.textContent).toContain('Run tests');

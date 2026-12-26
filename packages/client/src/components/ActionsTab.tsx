@@ -485,14 +485,20 @@ function RunRow({
     <Collapsible open={open} onOpenChange={setOpen} data-testid={`actions-run-${run.id}`}>
       <div className={listRowClassName}>
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          {/* The icon and title expand the run; the lines below hold links. */}
+          {/* The chevron, icon and title expand the run; the lines below hold links. */}
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex min-w-0 shrink-0 items-start pt-1"
+              className="flex shrink-0 items-start gap-1 pt-1"
               aria-label={run.display_title}
               data-testid={`actions-run-toggle-${run.id}`}
             >
+              <ChevronRight
+                className={cn(
+                  'icon-sm text-muted-foreground shrink-0 transition-transform',
+                  open && 'rotate-90',
+                )}
+              />
               <CheckIcon check={run} />
             </button>
           </CollapsibleTrigger>
@@ -687,7 +693,7 @@ function RunJobs({
   if (!jobs) {
     return (
       <div
-        className="text-muted-foreground px-9 pb-2 text-xs"
+        className="text-muted-foreground pr-3 pb-2 pl-7 text-xs"
         data-testid={`actions-jobs-${run.id}`}
       >
         {error ?? (loading ? t('review.actions.loadingJobs', 'Loading jobs…') : null)}
@@ -704,20 +710,20 @@ function RunJobs({
 }
 
 /**
- * A job and its steps. A failed or unfinished job opens on its steps; a click
- * on its line opens or closes them. A failed job also offers the end of its log.
+ * A job and its steps. Every job starts closed, a failed one too: a run has many
+ * jobs, and their icons already say which failed. A click on its line opens it. A failed job also offers the end of its log.
  */
 function JobRow({ projectId, job }: { projectId: string; job: ActionJob }) {
   const { t } = useTranslation();
   const failed = isFailed(job);
-  const [open, setOpen] = useState(() => failed || job.status !== 'completed');
+  const [open, setOpen] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const duration = jobDurationMs(job);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <div className="flex flex-col text-xs" data-testid={`actions-job-${job.id}`}>
-        <div className="flex items-center gap-2 py-1 pr-3 pl-5">
+        <div className="flex items-center gap-2 py-1 pr-3 pl-7">
           <CollapsibleTrigger asChild>
             <button
               type="button"
@@ -772,7 +778,7 @@ function JobStepRow({ jobId, step }: { jobId: number; step: ActionStep }) {
   return (
     <div
       className={cn(
-        'flex items-center gap-2 py-0.5 pr-3 pl-14',
+        'flex items-center gap-2 py-0.5 pr-3 pl-16',
         failed ? 'text-foreground' : 'text-muted-foreground',
       )}
       data-testid={`actions-job-${jobId}-step-${step.number}`}
@@ -803,13 +809,13 @@ function JobLog({ projectId, jobId }: { projectId: string; jobId: number }) {
   const html = useMemo(() => (log ? logConverter.toHtml(log.lines.join('\n')) : ''), [log]);
   if (!log) {
     return (
-      <div className="text-muted-foreground py-1 pr-3 pl-14">
+      <div className="text-muted-foreground py-1 pr-3 pl-12">
         {error ?? (loading ? t('review.actions.loadingLog', 'Loading log…') : null)}
       </div>
     );
   }
   return (
-    <div className="py-1 pr-3 pl-9">
+    <div className="py-1 pr-3 pl-12">
       {log.truncated && (
         <div className="text-muted-foreground pb-1">
           {t('review.actions.logTruncated', 'Showing the last lines up to the error')}

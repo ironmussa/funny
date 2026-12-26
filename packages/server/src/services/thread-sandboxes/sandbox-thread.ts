@@ -468,6 +468,22 @@ async function reportFailure(
   await deps.markFailed(threadId, failure);
 }
 
+/**
+ * A request for a sandbox that did not join the line. One that lost to another
+ * request (a retry on another server) is no failure of the thread, which is
+ * getting its machine: what it brought waits with that machine instead.
+ */
+async function requestNotQueued(
+  deps: Pick<SandboxThreadDeps, 'leaveMessage'>,
+  { threadId, userId }: { threadId: string; userId: string },
+  { message, others }: Pick<SandboxQueuePayload, 'message' | 'others'>,
+  error: ProvisionError,
+): Promise<Result<void, ProvisionError>> {
+  if (error.kind !== 'already-provisioned') return err(error);
+  if (!message && !others) return ok(undefined);
+  return deps.leaveMessage(threadId, userId, { message, others });
+}
+
 /** What waits with an entry, in the order the agent gets it. */
 const messagesOf = ({ payload }: SandboxQueueEntry): SandboxMessageBody[] => [
   ...(payload.message ? [payload.message] : []),
@@ -502,7 +518,9 @@ function createSandboxStarter(deps: SandboxThreadDeps): SandboxStarter {
       { message, others, newSession: true },
       { fromPerson: entry.rank === SANDBOX_RANKS.person },
     );
-    return queued.mapErr((error) => error.message);
+    if (queued.isOk()) return ok(undefined);
+    const settled = await requestNotQueued(deps, entry, payload, queued.error);
+    return settled.mapErr((error) => error.message);
   }
 
   return {
@@ -582,15 +600,18 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
 
   /** Put the thread in line for its machine; its messages go to the agent once it is up. */
   async function joinLine(
-    threadId: string,
+    thread: { threadId: string; userId: string },
     launch: PreparedSandboxLaunch,
     messages: Omit<SandboxQueuePayload, 'launch'>,
     options?: { fromPerson: boolean },
   ): Promise<void> {
+    const { threadId } = thread;
     try {
       const queued = await launch.enqueue(messages, options);
-      if (queued.isErr()) {
-        await reportFailure(deps, threadId, sandboxErrorEventData('setup', queued.error));
+      if (queued.isOk()) return;
+      const settled = await requestNotQueued(deps, thread, messages, queued.error);
+      if (settled.isErr()) {
+        await reportFailure(deps, threadId, sandboxErrorEventData('setup', settled.error));
       }
     } catch (error) {
       log.error('Sandbox thread launch crashed', {
@@ -686,7 +707,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       ? { ...parsed.data, savedMessageId }
       : { ...parsed.data };
     const started = joinLine(
-      threadId,
+      { threadId, userId },
       launch.value,
       { message: body, newSession: true },
       { fromPerson: true },
@@ -738,7 +759,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
     await deps.markSettingUp(threadId);
     metric('thread_sandboxes.threads_retried', 1, { unit: '1' });
     const message = retryMessageBody(parsed.data, initialPrompt, initialImages);
-    const started = joinLine(threadId, launch.value, { message }, { fromPerson: true });
+    const started = joinLine({ threadId, userId }, launch.value, { message }, { fromPerson: true });
     return ok({ thread: await deps.loadThread(threadId), started });
   }
 
@@ -826,7 +847,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       const createdAt = now();
       await deps.insertThread(newSandboxThreadRow(threadId, userId, input, createdAt, parent));
       if (input.holdAgent) {
-        const held = joinLine(threadId, launch.value, { held: true });
+        const held = joinLine({ threadId, userId }, launch.value, { held: true });
         await held;
         return ok({ thread: await deps.loadThread(threadId), started: held });
       }
@@ -843,7 +864,7 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       });
       if (savedMessageId) body.savedMessageId = savedMessageId;
 
-      const started = joinLine(threadId, launch.value, { message: body });
+      const started = joinLine({ threadId, userId }, launch.value, { message: body });
       // In line before the caller hears of the thread, so a restart does not lose it.
       await started;
       return ok({ thread: await deps.loadThread(threadId), started });

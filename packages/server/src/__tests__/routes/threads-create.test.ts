@@ -26,7 +26,7 @@ import { z } from 'zod';
 import * as runnerManager from '../../services/runner-manager.js';
 import type { RunnerRequest, RunnerResponse } from '../../services/runner-ports.js';
 import * as runnerResolver from '../../services/runner-resolver.js';
-import { resetRunnerScopeCache } from '../../services/runner-scope.js';
+import { currentRunnerPolicyVersion, resetRunnerScopeCache } from '../../services/runner-scope.js';
 import * as threadRegistry from '../../services/thread-registry.js';
 import { buildProjectRunnerMatch, runnerRequestJson } from '../helpers/builders-routes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -195,7 +195,12 @@ describe('Thread creation — characterization', () => {
       expect(headers[SIGNATURE_HEADER]).toBeTruthy();
       expect(runnerManager.findRunnerForProject).toHaveBeenCalledWith('p1', 'user-1');
       expect(registerThread.mock.calls[0][0].userId).toBe('user-1');
-      expect(runnerResolver.cacheThreadRunner).toHaveBeenCalledWith('t-new', 'user-1', 'runner-1');
+      expect(runnerResolver.cacheThreadRunner).toHaveBeenCalledWith(
+        't-new',
+        'user-1',
+        'runner-1',
+        currentRunnerPolicyVersion(),
+      );
     });
 
     test('org headers are forwarded when present', async () => {
@@ -490,7 +495,12 @@ describe('Thread creation — characterization', () => {
       expect(res.status).toBe(201);
       expect(await res.json()).toEqual({ thread: { id: 'nested' } });
       expect(registerThread.mock.calls[0][0].id).toBe('nested');
-      expect(runnerResolver.cacheThreadRunner).toHaveBeenCalledWith('nested', 'user-1', 'runner-1');
+      expect(runnerResolver.cacheThreadRunner).toHaveBeenCalledWith(
+        'nested',
+        'user-1',
+        'runner-1',
+        currentRunnerPolicyVersion(),
+      );
     });
 
     test('missing id → 201 with body, no registration or cache', async () => {

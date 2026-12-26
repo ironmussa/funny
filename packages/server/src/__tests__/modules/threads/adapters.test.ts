@@ -38,7 +38,12 @@ import { RunnerGrpcSessionRegistry } from '../../../services/grpc/session-regist
 import { runnerAccess } from '../../../services/runner-access/index.js';
 import type { RunnerRequest, RunnerRequestPort } from '../../../services/runner-ports.js';
 import * as runnerResolver from '../../../services/runner-resolver.js';
-import { resetRunnerScopeCache } from '../../../services/runner-scope.js';
+import {
+  currentRunnerPolicyVersion,
+  resetRunnerScopeCache,
+  setRunnerRole,
+  syncRunnerPolicyVersion,
+} from '../../../services/runner-scope.js';
 import {
   createTestDb,
   seedProject,
@@ -54,7 +59,11 @@ const bob: ActorContext = { userId: authenticatedUserId('bob') };
 const sharedProject: CreationTarget = { kind: 'project', projectId: 'p-shared' };
 const scratch: CreationTarget = { kind: 'scratch', mode: 'local' };
 
-const okRunner = (id: string) => ({ ok: true as const, runnerId: resolvedRunnerId(id) });
+const okRunner = (id: string, policyVersion = currentRunnerPolicyVersion()) => ({
+  ok: true as const,
+  runnerId: resolvedRunnerId(id),
+  policyVersion,
+});
 const noRunner = { ok: false as const, reason: 'general-runner-offline' as const };
 const deps = (requests?: RunnerRequestPort) => ({ presence, requests, access: runnerAccess });
 
@@ -111,6 +120,23 @@ describe('runner resolution adapter (real resolver, two users)', () => {
     const adapter = createRunnerResolutionAdapter(deps());
     expect(await adapter.resolve(alice, scratch, 'normal')).toEqual(noRunner);
     expect(await adapter.resolve(bob, scratch, 'normal')).toEqual(okRunner('r-bob'));
+  });
+
+  test('the route carries the policy version from before the runner was selected', async () => {
+    runner('r-alice', 'alice');
+    runner('r-other', 'alice');
+    const before = await syncRunnerPolicyVersion();
+    // The policy changes while the runner is being selected.
+    const isAvailable = presence.isAvailable.bind(presence);
+    spyOn(presence, 'isAvailable').mockImplementationOnce(async (runnerId) => {
+      await setRunnerRole('r-other', 'dedicated');
+      return isAvailable(runnerId);
+    });
+
+    const route = await createRunnerResolutionAdapter(deps()).resolve(alice, scratch, 'normal');
+
+    expect(currentRunnerPolicyVersion()).toBeGreaterThan(before);
+    expect(route).toEqual(okRunner('r-alice', before));
   });
 });
 
@@ -221,7 +247,7 @@ describe('registry and cache adapters (real thread registry)', () => {
   function useCaseWith(runnerId: string, thread: RunnerJson) {
     return makeCreateThread({
       projects: { refusalToStart: async () => null },
-      runners: { resolve: async () => okRunner(runnerId) },
+      runners: { resolve: async () => okRunner(runnerId, 7) },
       remote: { create: async () => ({ ok: true, thread }) },
       registry: threadRegistryAdapter,
       routingCache: threadRoutingCacheAdapter,
@@ -254,7 +280,7 @@ describe('registry and cache adapters (real thread registry)', () => {
       branch: 'rt/b',
       isScratch: 0,
     });
-    expect(cache).toHaveBeenCalledWith('t1', 'alice', 'r-alice');
+    expect(cache).toHaveBeenCalledWith('t1', 'alice', 'r-alice', 7);
   });
 
   test('registers nested thread ids and scratch metadata', async () => {

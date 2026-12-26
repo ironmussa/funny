@@ -394,16 +394,20 @@ export function describeResolutionFailure(reason: RunnerResolutionFailure): Reso
 }
 
 /**
- * Cache a thread → runner mapping (called when threads are created).
+ * Cache a thread → runner mapping (called when threads are created or forked).
+ *
+ * `policyVersion` is the one `syncRunnerPolicyVersion` returned before the
+ * runner was selected and certified, never the current one: the runner's
+ * answer is awaited in between, and a policy changed meanwhile must leave this
+ * route out of date (#678).
  */
-export function cacheThreadRunner(threadId: string, userId: string, runnerId: string): void {
-  rememberThreadRunner({
-    threadId,
-    userId,
-    runnerId,
-    // Called right after the route was certified, which synced the version.
-    policyVersion: currentRunnerPolicyVersion(),
-  });
+export function cacheThreadRunner(
+  threadId: string,
+  userId: string,
+  runnerId: string,
+  policyVersion: number,
+): void {
+  rememberThreadRunner({ threadId, userId, runnerId, policyVersion });
 }
 
 /**

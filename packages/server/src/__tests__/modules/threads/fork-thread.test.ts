@@ -43,7 +43,7 @@ function fakes(opts: FakeOptions = {}) {
     projectId: string | null;
   }> = [];
   const registrations: ThreadRegistration[] = [];
-  const cached: Array<[string, string, string]> = [];
+  const cached: Array<[string, string, string, number]> = [];
 
   const ports: ForkThreadPorts = {
     runners: {
@@ -53,7 +53,7 @@ function fakes(opts: FakeOptions = {}) {
         if (opts.resolveError) throw opts.resolveError;
         const id = opts.runnerId === undefined ? 'runner-1' : opts.runnerId;
         return id
-          ? { ok: true, runnerId: resolvedRunnerId(id) }
+          ? { ok: true, runnerId: resolvedRunnerId(id), policyVersion: 7 }
           : { ok: false, reason: 'general-runner-offline' };
       },
     },
@@ -73,10 +73,10 @@ function fakes(opts: FakeOptions = {}) {
       },
     },
     routingCache: {
-      remember(threadId, userId, runnerId) {
+      remember(threadId, userId, runnerId, policyVersion) {
         effects.push('cache');
         if (opts.cacheError) throw opts.cacheError;
-        cached.push([threadId, userId, runnerId]);
+        cached.push([threadId, userId, runnerId, policyVersion]);
       },
     },
   };
@@ -120,7 +120,7 @@ describe('forkThread use case', () => {
     expect(f.remoteCalls).toEqual([
       { runnerId: 'runner-1', variant, sourceId: 't-source', body: '{"a":1}', projectId: 'p1' },
     ]);
-    expect(f.cached).toEqual([['t-new', 'user-1', 'runner-1']]);
+    expect(f.cached).toEqual([['t-new', 'user-1', 'runner-1', 7]]);
   });
 
   test('the raw body is handed to the remote port untouched', async () => {

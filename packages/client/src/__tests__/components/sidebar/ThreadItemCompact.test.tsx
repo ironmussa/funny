@@ -153,7 +153,10 @@ describe('compact ThreadItem', () => {
       { mode: 'worktree', branch: 'feat/x', baseBranch: 'main', worktreePath: '/wt/feat-x' },
       { gitStatus: status() },
     );
-    expect(screen.getByTestId('thread-git-sync-t1')).toHaveTextContent('3');
+    // The count is for screen readers only.
+    expect(screen.getByTestId('thread-git-sync-t1').querySelector('.sr-only')).toHaveTextContent(
+      '3',
+    );
     expect(row()).not.toHaveTextContent('feat/x');
     expect(row().childElementCount).toBe(1);
   });

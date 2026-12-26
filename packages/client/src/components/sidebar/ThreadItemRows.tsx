@@ -17,7 +17,6 @@ import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { PlaceIcon } from '@/components/PlaceIcon';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
-import { ThreadPrChip } from '@/components/thread/ThreadPrChip';
 import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
@@ -492,29 +491,22 @@ function ThreadGitState({
 }: {
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
-  /** The PR as its icon alone: the row's card tells the rest. */
+  /** Icons without numbers: the row's card tells the rest. */
   compact?: boolean;
 }) {
   if (rowReportsMissingWorktree(thread, gitStatus)) {
     return <MissingWorktreeIcon threadId={thread.id} />;
   }
   if (!gitStatus) return null;
-  const prAlone = compact && !!gitStatus.prNumber;
-  const chip = (
+  return (
     <GitStatsChip
-      gitStatus={prAlone ? { ...gitStatus, prNumber: undefined } : gitStatus}
+      gitStatus={gitStatus}
       id={thread.id}
       testIdPrefix="thread-git"
       prTestId={`thread-pr-badge-${thread.id}`}
       projectId={thread.projectId || undefined}
+      iconsOnly={compact}
     />
-  );
-  if (!prAlone) return chip;
-  return (
-    <>
-      <ThreadPrChip thread={thread} gitStatus={gitStatus} />
-      {chip}
-    </>
   );
 }
 

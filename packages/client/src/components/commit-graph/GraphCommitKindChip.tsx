@@ -2,9 +2,10 @@ import { GitMerge, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
-import { LabelBadge } from '@/components/ui/label-badge';
+import { GIT_STAT_CHIP_CLASS } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { githubPullRequestUrl } from '@/lib/github-url';
+import { cn } from '@/lib/utils';
 
 /** Squashed commits listed in the tooltip before it says how many more there are. */
 const MAX_LISTED_COMMITS = 12;
@@ -14,12 +15,16 @@ export function graphCommitTitle(entry: GraphEntry): string {
   return entry.squash?.title ?? entry.message;
 }
 
+/** The commit came in as a squash merge or a merge commit. */
+export function hasCommitKind(entry: GraphEntry): boolean {
+  return !!entry.squash || entry.parentHashes.length >= 2;
+}
+
 /**
  * How a commit came in, next to its title: the pull request a GitHub squash
  * merge came from (with how many commits it joined), or a `merge` chip for a
- * commit with two or more parents. A plain commit shows nothing. Both are
- * outlined on a light theme: they repeat on most rows, and a colored fill would
- * compete with the branch chips.
+ * commit with two or more parents. It has no badge of its own: the row's chip
+ * group (`GitStatGroup`) draws it. Only for a commit with a kind (`hasCommitKind`).
  */
 export function GraphCommitKindChip({
   entry,
@@ -38,19 +43,14 @@ export function GraphCommitKindChip({
       />
     );
   }
-  if (entry.parentHashes.length < 2) return null;
+  if (!hasCommitKind(entry)) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <LabelBadge
-          tone="neutral"
-          grayOnLight
-          className="shrink-0"
-          data-testid={`graph-commit-merge-${entry.shortHash}`}
-        >
+        <span className={GIT_STAT_CHIP_CLASS} data-testid={`graph-commit-merge-${entry.shortHash}`}>
           <GitMerge className="icon-chip" aria-hidden />
           {t('graph.mergeCommit', 'merge')}
-        </LabelBadge>
+        </span>
       </TooltipTrigger>
       <TooltipContent side="top">
         {t('graph.mergeCommitTooltip', 'Merge commit of {{count}} parents', {
@@ -75,16 +75,16 @@ function SquashChip({
   const url = githubBrowseBaseUrl ? githubPullRequestUrl(githubBrowseBaseUrl, pullRequest) : null;
   const listed = commits.slice(0, MAX_LISTED_COMMITS);
   const chip = (
-    <LabelBadge
-      tone="info"
-      grayOnLight
-      interactive={!!url}
-      className="shrink-0"
+    <span
+      className={cn(GIT_STAT_CHIP_CLASS, url && 'hover:underline')}
       data-testid={`graph-commit-squash-${shortHash}`}
     >
-      <Layers className="icon-chip" aria-hidden />#{pullRequest}
-      {commits.length > 1 && <span className="opacity-70">· {commits.length}</span>}
-    </LabelBadge>
+      <Layers className="icon-chip" aria-hidden />
+      <span className="font-mono">#{pullRequest}</span>
+      {commits.length > 1 && (
+        <span className="text-muted-foreground font-mono">· {commits.length}</span>
+      )}
+    </span>
   );
   return (
     <Tooltip>
@@ -94,7 +94,7 @@ function SquashChip({
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0"
+            className="focus-ring-outset shrink-0 rounded-sm"
             // Open the pull request without selecting the row.
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}

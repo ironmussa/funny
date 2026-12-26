@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
-import { prTooltipLabel } from '@/components/PRBadge';
-import { badgeVariants } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
 import { PR_STATE_ICON, PR_STATE_TEXT_CLASS, type PRState } from '@/lib/git-icons';
@@ -16,29 +14,6 @@ import { openGitHubItem } from '@/stores/github-item-viewer-store';
 interface ThreadPrProps {
   thread: Thread;
   gitStatus: GitStatusInfo;
-}
-
-/**
- * The pull request of a compact thread row: its state's icon alone, in the
- * state's color. The row's card tells the rest (`ThreadPrSummary`).
- */
-export function ThreadPrChip({ thread, gitStatus }: ThreadPrProps) {
-  const { t } = useTranslation();
-  const { prNumber, prState = 'OPEN' } = gitStatus;
-  if (!prNumber) return null;
-  const Icon = PR_STATE_ICON[prState];
-  return (
-    <span
-      className={cn(
-        badgeVariants({ variant: 'chip', size: 'stat-group' }),
-        PR_STATE_TEXT_CLASS[prState],
-      )}
-      data-testid={`thread-pr-badge-${thread.id}`}
-    >
-      <Icon className="icon-xs" aria-hidden="true" />
-      <span className="sr-only">{prTooltipLabel(t, prState, prNumber)}</span>
-    </span>
-  );
 }
 
 function detailState(detail: PRDetail): PRState {

@@ -24,11 +24,6 @@ export type LabelBadgeProps = HTMLAttributes<HTMLSpanElement> & {
   interactive?: boolean;
   /** An interactive chip that is currently on (its filter is applied): a steady ring. */
   active?: boolean;
-  /**
-   * The outlined chip of the git stats on a light theme, where a color repeated on
-   * most rows is too heavy; a dark theme keeps the color.
-   */
-  grayOnLight?: boolean;
 } & (
     | {
         /** Hex color (with or without `#`), e.g. a GitHub label color. Pastelized for the fill. */
@@ -53,7 +48,6 @@ export function LabelBadge({
   tone,
   interactive,
   active,
-  grayOnLight,
   className,
   style,
   ...props
@@ -76,8 +70,6 @@ export function LabelBadge({
         interactive && 'hover:ring-ring/60 cursor-pointer transition-shadow hover:ring-1',
         active && 'ring-ring ring-1',
         'bg-[color:var(--label-bg)] text-[color:var(--label-fg)]',
-        grayOnLight &&
-          'light-theme:border-border light-theme:bg-transparent light-theme:text-secondary-foreground',
         className,
       )}
       style={{ '--label-bg': bg, '--label-fg': contrastText(bg), ...style }}

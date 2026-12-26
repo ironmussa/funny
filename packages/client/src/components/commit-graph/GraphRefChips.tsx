@@ -233,7 +233,7 @@ function branchChipStatusMeta(
 
   // The badge only says what neither the ref icon nor the row's sync widget
   // says. How many commits are not pushed / not pulled is the row's widget
-  // (`GraphCommitSyncMarkers`, drawn beside the chip), so ahead, behind, local
+  // (`graphCommitSyncStats`, drawn beside the chip), so ahead, behind, local
   // only and a folded synced pair show nothing here and diverged shows only
   // its icon. A lone remote's "remote only" is its cloud-down icon.
   switch (summary.state) {

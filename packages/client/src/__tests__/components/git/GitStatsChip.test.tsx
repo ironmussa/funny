@@ -23,9 +23,15 @@ function status(overrides: Partial<GitStatusInfo> = {}): GitStatusInfo {
   };
 }
 
-function renderChip(gitStatus: GitStatusInfo) {
+function renderChip(gitStatus: GitStatusInfo, iconsOnly = false) {
   return renderWithProviders(
-    <GitStatsChip gitStatus={gitStatus} id="t-1" testIdPrefix="card-git" prTestId="card-pr" />,
+    <GitStatsChip
+      gitStatus={gitStatus}
+      id="t-1"
+      testIdPrefix="card-git"
+      prTestId="card-pr"
+      iconsOnly={iconsOnly}
+    />,
   );
 }
 
@@ -50,6 +56,24 @@ describe('GitStatsChip', () => {
 
     const sync = screen.getByTestId('card-git-sync-t-1');
     expect(sync.className).toContain('text-git-icon-unpushed');
+  });
+
+  test('iconsOnly: the same chip with each stat as its icon, no visible number nor link', () => {
+    renderChip(
+      status({
+        prNumber: 42,
+        prUrl: 'https://github.com/o/r/pull/42',
+        dirtyFileCount: 5,
+        unpushedCommitCount: 3,
+      }),
+      true,
+    );
+
+    const chip = screen.getByTestId('card-git-stats-t-1');
+    expect(chip.querySelectorAll('svg')).toHaveLength(3);
+    expect(chip.querySelector('a, button')).toBeNull();
+    for (const hidden of chip.querySelectorAll('.sr-only')) hidden.remove();
+    expect(chip).toHaveTextContent(/^$/);
   });
 
   test('renders nothing without a PR or pending work', () => {

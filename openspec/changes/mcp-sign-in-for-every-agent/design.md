@@ -15,7 +15,26 @@ Tried on 2026-12-25 with local servers, Claude Code 2.1.332 and throwaway config
 | A server given at start has the name of one in the user, local or `.mcp.json` configuration | The given one is used in the three cases, and the configured one is never contacted |
 | A fixed header with an expired token (funny today)                                          | `failed`; Claude Code tries nothing else                                            |
 
-Not tried: Gemini, Grok, Codex or pi through a relay, and any real server.
+Tried on 2026-12-25 with Linear's MCP server: one sign-in with the `read` scope, and a throwaway relay on loopback that added the `Authorization` header. No agent had a token.
+
+| Agent               | How it was started                  | Listed the 55 tools | Called a tool                                                                          |
+| ------------------- | ----------------------------------- | ------------------- | -------------------------------------------------------------------------------------- |
+| Claude Code 2.1.332 | its CLI                             | yes                 | yes                                                                                    |
+| Codex 0.162.1       | `codex exec`                        | yes                 | yes (it chose another read tool than the one asked for)                                |
+| Antigravity 1.6.3   | ACP, as funny does                  | yes                 | yes, after its ACP permission request                                                  |
+| pi                  | funny's `connectMcpTools`, no model | yes                 | yes                                                                                    |
+| Gemini CLI 0.70.0   | its CLI; ACP refused the session    | yes (CLI)           | no: Google no longer serves this client to individual accounts, so its model never ran |
+| Grok                | not installed                       | not tried           | not tried                                                                              |
+
+What the relay needs, from the same runs:
+
+- Claude Code and Antigravity speak protocol `2026-07-28`: they start with `server/discover` instead of `initialize`, and send `Mcp-Method` and `Mcp-Name`. Linear answers `400` when `Mcp-Method` is missing.
+- Codex, Gemini and pi start with `initialize`. Linear gives no `Mcp-Session-Id`, and answers `GET` with `405`; Gemini and pi send that `GET` and go on.
+- Linear answers in JSON or as an event stream, depending on the protocol version.
+- Antigravity asks the relay for `/.well-known/oauth-protected-resource`, with and without the path. A `404` lets it go on without a sign-in.
+- The access token lasts about 24 hours, and a refresh token comes with it. Renewal was not tried.
+
+Not tried: a tool call from Gemini, anything from Grok, a renewal, and a server other than Linear.
 
 ## Goals / Non-Goals
 
@@ -38,8 +57,10 @@ Not tried: Gemini, Grok, Codex or pi through a relay, and any real server.
 
 `mountAgentHttpRoute` gets a route `/mcp-remote/<connectionId>` on the loopback listener. It takes the thread's existing token, checks that the connection belongs to the thread's owner and project, and forwards the request to the connection's stored URL.
 
-- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Mcp-Session-Id`, `MCP-Protocol-Version`, `Last-Event-ID`) and sets `Authorization`. Nothing else of the agent's request goes out.
+- Requests: it passes the body and the MCP headers (`Accept`, `Content-Type`, `Last-Event-ID` and every `Mcp-*` header, since newer protocol versions add some and servers require them) and sets `Authorization`. Nothing else of the agent's request goes out.
 - Answers: status, body and the same MCP headers, streamed as they come. `Set-Cookie` and `WWW-Authenticate` are dropped, so that no agent starts a sign-in of its own against the relay.
+- The listener answers `404` to `/.well-known/oauth-*`, for the same reason.
+- `GET` and `DELETE` are forwarded too, and a `405` is passed on as it is.
 - A `401` from the server renews the token and repeats the request once. A second `401` ends the connection, and the agent gets an error that says to sign in again in funny.
 - Requests go through `safeFetch`, as the sign-in does today, and are never redirected.
 
@@ -96,4 +117,4 @@ Deploy the server first, then the runners. An older runner signs in as today. A 
 
 ## Open Questions
 
-- Does a real server behave like the local ones? Task 1.1 answers it before the rest is built.
+- Does Linear's refresh token work only once? Task 5.2 answers it; the lease of D5 assumes that it does.

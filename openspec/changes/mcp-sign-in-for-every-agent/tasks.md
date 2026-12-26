@@ -2,8 +2,9 @@
 
 ## 1. A first path, end to end
 
-- [ ] 1.1 With a throwaway relay and one real server the user signs in to, verify that Claude, Codex, Gemini and Grok each list its tools and call one; write what each needs in the design before going on
-- [ ] 1.2 Write a local MCP and authorization server as a test fixture: short access tokens, refresh tokens that work once, streamed answers
+- [x] 1.1 With a throwaway relay and one real server the user signs in to, verify that Claude, Codex, Antigravity and pi each list its tools and call one; write what each needs in the design before going on
+- [ ] 1.2 The same for Gemini, with an account its CLI accepts, and Grok, where it is installed
+- [ ] 1.3 Write a local MCP and authorization server as a test fixture: short access tokens, refresh tokens that work once, streamed answers, and protocol `2026-07-28` with its required `Mcp-Method` header
 
 ## 2. Storage
 
@@ -13,7 +14,7 @@
 
 ## 3. The relay
 
-- [ ] 3.1 The route and its forwarding (D2); verify headers in both directions, a streamed answer, a redirect, and a thread of another project
+- [ ] 3.1 The route and its forwarding (D2); verify headers in both directions (`Mcp-Method` and `Mcp-Name` among them), a `404` for `/.well-known/oauth-*`, a streamed answer, a redirect, and a thread of another project
 - [ ] 3.2 Renewal before expiry and after a `401`; verify against the fixture with four agents at once that no refresh token is used twice, and that a refused renewal ends the connection
 - [ ] 3.3 Metrics for requests, renewals and ended connections, without names or URLs as attributes
 
@@ -26,5 +27,5 @@
 ## 5. Checks
 
 - [ ] 5.1 Update `openwiki/architecture/agent-execution.md`, `CLAUDE.md` and `docs/architecture/state-machines.md`; run `bun run lint`, `bun run typecheck` and the shared, server, runtime and client suites
-- [ ] 5.2 On an isolated instance, sign in once to a real server and use it from Claude, Codex, Gemini and Grok, then again after the access token expired, with one agent running throughout
+- [ ] 5.2 On an isolated instance, sign in once to a real server and use it from Claude, Codex, Antigravity, pi, Gemini and Grok, then again after the access token expired, with one agent running throughout
 - [ ] 5.3 Repeat the sign-in with a runner on another machine

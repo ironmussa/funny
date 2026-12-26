@@ -29,10 +29,11 @@ export interface BranchUncommittedStats extends UncommittedStats {
 export interface BranchUncommittedStatsOptions {
   /**
    * Serve each checkout's last stats at once and scan it again in the
-   * background, calling this for a checkout whose stats changed. Only for
-   * callers that ask again when told; without it every checkout is scanned.
+   * background, calling this with the branch of a checkout whose stats changed.
+   * Only for callers that ask again when told; without it every checkout is
+   * scanned.
    */
-  onChanged?: () => void;
+  onChanged?: (branch: string) => void;
 }
 
 /**
@@ -91,7 +92,11 @@ export function getBranchUncommittedStats(
             const isCurrent = isSameCheckoutPath(entry.path, cwd);
             // The caller's own spelling of its checkout: funny's writes there,
             // which drop the cached stats, name it that way (a symlink).
-            const stats = await uncommittedStatsOf(isCurrent ? cwd : entry.path, options);
+            const stats = await uncommittedStatsOf(
+              isCurrent ? cwd : entry.path,
+              entry.branch,
+              options,
+            );
             if (stats.isErr()) return null;
             const { filesChanged, linesAdded, linesDeleted } = stats.value;
             if (filesChanged === 0 && linesAdded === 0 && linesDeleted === 0) return null;
@@ -112,13 +117,14 @@ export function getBranchUncommittedStats(
 
 function uncommittedStatsOf(
   checkout: string,
+  branch: string,
   { onChanged }: BranchUncommittedStatsOptions,
 ): ResultAsync<UncommittedStats, DomainError> {
   if (!onChanged) return scanUncommittedStats(checkout);
   return new ResultAsync(
     uncommittedStatsCache.get(checkout, {
       lookup: async () => scanUncommittedStats(checkout),
-      onChanged,
+      onChanged: () => onChanged(branch),
       version: getGitWriteGeneration(checkout),
     }),
   );

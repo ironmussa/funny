@@ -35,7 +35,7 @@ export function handleGitRefsUpdated(threadId: string, data: WSGitRefsUpdatedDat
   // has changed: refetch only the views named in `changed`.
   const changed = data.changed;
   if (changed && !changed.includes('status')) {
-    refetchChangedGitViews(threadId, data.projectId, changed);
+    refetchChangedGitViews(threadId, data, changed);
     return;
   }
   refetchGitStatusAfterRefsMoved(data.projectId);
@@ -43,7 +43,7 @@ export function handleGitRefsUpdated(threadId: string, data: WSGitRefsUpdatedDat
 
 function refetchChangedGitViews(
   threadId: string,
-  projectId: string,
+  { projectId, branches }: WSGitRefsUpdatedData,
   changed: readonly GitRefsUpdatedChange[],
 ): void {
   // Thread-mode panes key on the thread id, project-mode panes on the project id.
@@ -54,7 +54,9 @@ function refetchChangedGitViews(
     // About one thread it is a pull request badge; about the project, a ref moved.
     if (!threadId) refreshListedStatuses(projectId);
   }
-  if (changed.includes('uncommitted-stats')) notifyUncommittedStatsChanged(threadId || projectId);
+  if (changed.includes('uncommitted-stats')) {
+    notifyUncommittedStatsChanged(threadId || projectId, branches);
+  }
 }
 
 /** Between two reads of one project's listed statuses: agents commit in bursts. */

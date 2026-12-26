@@ -57,6 +57,20 @@ describe('API Client', () => {
     expect(headers.get('X-Funny-Thread-Id')).toBe('t-box');
   });
 
+  test('the uncommitted stats of named branches are asked for with one encoded parameter each', async () => {
+    mockFetch.mockImplementation(async () => mockJsonResponse({ stats: [] }));
+    const names = ['feat/a&b=c', 'x+y#1'];
+    await api.getBranchUncommittedStats('t1', undefined, names);
+    await api.projectBranchUncommittedStats('p1', undefined, names);
+    await api.projectBranchUncommittedStats('p1');
+    const urls = mockFetch.mock.calls.map(([url]) => new URL(url, 'http://funny.test'));
+    expect(urls.map((url) => [url.pathname, url.searchParams.getAll('branch'), url.hash])).toEqual([
+      ['/api/git/t1/branch-uncommitted-stats', names, ''],
+      ['/api/git/project/p1/branch-uncommitted-stats', names, ''],
+      ['/api/git/project/p1/branch-uncommitted-stats', [], ''],
+    ]);
+  });
+
   describe('Projects', () => {
     test('listProjects is the projects.list tRPC query; null means personal', async () => {
       mockFetch.mockResolvedValueOnce(

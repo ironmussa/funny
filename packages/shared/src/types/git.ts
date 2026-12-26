@@ -101,6 +101,11 @@ export interface WSGitRefsUpdatedData {
    * the remote-tracking refs moved, so every git status view refetches.
    */
   changed?: GitRefsUpdatedChange[];
+  /**
+   * With `uncommitted-stats`: the branches whose stats changed, the only ones
+   * to ask for again. Absent from an older runner: any of them may have.
+   */
+  branches?: string[];
 }
 
 /** A view whose server-side cached value went stale and was recomputed. */

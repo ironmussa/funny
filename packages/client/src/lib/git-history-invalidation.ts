@@ -16,13 +16,13 @@
 /** The key of a change that may concern any graph: events were missed. */
 export const EVERY_GIT_HISTORY = '*';
 
-type Listener = (key: string) => void;
-
-function createSignal() {
+/** `Detail` says more about the change, for the listeners that can use it. */
+function createSignal<Detail extends unknown[] = []>() {
+  type Listener = (key: string, ...detail: Detail) => void;
   const listeners = new Set<Listener>();
   return {
-    notify(key: string): void {
-      for (const listener of listeners) listener(key);
+    notify(key: string, ...detail: Detail): void {
+      for (const listener of listeners) listener(key, ...detail);
     },
     subscribe(listener: Listener): () => void {
       listeners.add(listener);
@@ -34,7 +34,8 @@ function createSignal() {
 }
 
 const history = createSignal();
-const uncommittedStats = createSignal();
+/** With the branches that changed; without them, any may have. */
+const uncommittedStats = createSignal<[branches?: readonly string[]]>();
 
 export const notifyGitHistoryChanged = history.notify;
 export const subscribeGitHistoryChanged = history.subscribe;

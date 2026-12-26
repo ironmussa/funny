@@ -192,8 +192,10 @@ describe('the issues of an automation', () => {
       status: 'completed',
       triageStatus: 'pending',
       startedAt: '2026-12-01T00:00:00.000Z',
-      issues: [{ number: 12, url: 'https://github.com/o/r/issues/12', findings: 4 }],
-      dismissed: [{ finding: 'dead b.ts', reason: 'used by a script' }],
+      issues: [
+        { number: 12, url: 'https://github.com/o/r/issues/12', findings: 4, findingIds: [] },
+      ],
+      dismissed: [{ id: 'f1', finding: 'dead b.ts', reason: 'used by a script' }],
     };
     render(<RunDecisions run={run} />);
     const link = screen.getByTestId('automation-run-issue-12');

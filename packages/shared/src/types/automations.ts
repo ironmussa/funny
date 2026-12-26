@@ -50,6 +50,8 @@ export interface AutomationRunIssue {
   number: number;
   url: string;
   findings: number;
+  /** The short ids its agent named those findings by. */
+  findingIds: string[];
 }
 
 export interface AutomationRun {
@@ -65,7 +67,7 @@ export interface AutomationRun {
   /** The issues opened for its findings, with how many each one covers. */
   issues?: AutomationRunIssue[];
   /** The findings its agent said need nothing, and why. */
-  dismissed?: { finding: string; reason: string }[];
+  dismissed?: { id: string; finding: string; reason: string }[];
   startedAt: string;
   completedAt?: string;
 }

@@ -89,6 +89,17 @@ export function useAutomationRuns(automationId: string | null | undefined): Auto
   }, [rows, data]);
 }
 
+/** The automation run that started a thread; `undefined` when none did, or the inbox is not loaded. */
+export function useThreadAutomationRun(threadId: string | undefined): AutomationRun | undefined {
+  const data = getInboxData(useDataLayer());
+  const id = threadId ?? '';
+  const { data: rows } = useLiveQuery({
+    queryKey: liveQueryKey('automations:useThreadAutomationRun', data.collection, id),
+    query: (q) => q.from({ item: data.collection }).where(({ item }) => eq(item.run.threadId, id)),
+  });
+  return rows?.[0] && data.fromRow(rows[0]).run;
+}
+
 /** The inbox, most recent first, and how many finished items await triage. */
 export function useAutomationInbox(): { inbox: InboxRow[]; pendingCount: number } {
   const data = getInboxData(useDataLayer());

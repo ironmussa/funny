@@ -48,6 +48,9 @@ export function openIssueLimit({ mode, max_open }: AutomationIssues): number | n
   return max_open ?? (mode === 'grouped' ? DEFAULT_MAX_OPEN_ISSUES : null);
 }
 
+/** GitHub takes 65,536 characters; funny's own lines need some of them. */
+const MAX_ISSUE_BODY_CHARS = 60_000;
+
 /**
  * Where the runs of an automation work (openspec automation-workspace, D1): a
  * new worktree on its owner's machine, or a new sandbox of theirs.
@@ -55,6 +58,30 @@ export function openIssueLimit({ mode, max_open }: AutomationIssues): number | n
 export const automationPlace = z.enum(['worktree', 'sandbox']);
 export type AutomationPlace = z.output<typeof automationPlace>;
 export const DEFAULT_AUTOMATION_PLACE: AutomationPlace = 'worktree';
+
+const shortFindingId = z.string().min(1).max(100);
+
+/**
+ * What an automation's agent answers about its findings, in the last json block
+ * of its final message: the server opens the issues, and the conversation shows
+ * the block as a card. A finding is named by its short id.
+ */
+export const automationIssueAnswer = z.object({
+  issues: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(256),
+        body: z.string().trim().min(1).max(MAX_ISSUE_BODY_CHARS),
+        findings: z.array(shortFindingId).min(1),
+      }),
+    )
+    .default([]),
+  dismissed: z
+    .array(z.object({ finding: shortFindingId, reason: z.string().trim().min(1) }))
+    .default([]),
+});
+
+export type AutomationIssueAnswer = z.output<typeof automationIssueAnswer>;
 
 /** The folder of a repository whose files each define an automation (D1, D8). */
 export const REPO_AUTOMATIONS_DIR = '.funny/automations';

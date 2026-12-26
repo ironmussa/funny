@@ -220,6 +220,22 @@ describe('inbox', () => {
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });
 
+  test('a run of an automation that opens issues reloads the inbox, which has their numbers', () => {
+    const opening = {
+      ...item(run('r1')),
+      automation: automation('a1', { issues: { mode: 'grouped' } }),
+    };
+    seedAutomations({ inbox: [opening] });
+    handleRunCompleted({
+      automationId: 'a1',
+      runId: 'r1',
+      threadId: 't1',
+      status: 'completed',
+      hasFindings: true,
+    });
+    expect(api.getAutomationInbox).toHaveBeenCalledTimes(1);
+  });
+
   test('without the automation or thread cached, a completed run reloads the inbox', () => {
     api.getAutomationInbox.mockReturnValue(okAsync([]));
     handleRunCompleted({

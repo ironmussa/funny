@@ -20,7 +20,7 @@
 - [x] 3.3 The hourly sweep retries what was not removed, and covers a check lost with its server. Verify with the runner offline, then back.
 - [x] 3.4 A message in the thread of an ended run shows the removed-worktree notice and does not use the main checkout. Verify with a runtime test.
 - [x] 3.5 Guide, state-machines page and openwiki for groups 1-3. Verify that the guide's example file passes the schema.
-- [ ] 3.6 On a `dev:instance`, run one automation with something new and one with nothing new. Verify that no worktree or branch is left, and that the main checkout did not change.
+- [x] 3.6 On a `dev:instance`, run one automation with something new and one with nothing new. Verify that no worktree or branch is left, and that the main checkout did not change.
 
 ## 4. A run in a sandbox
 

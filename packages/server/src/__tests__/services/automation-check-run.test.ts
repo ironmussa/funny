@@ -199,6 +199,14 @@ describe('an automation with a check', () => {
     });
   });
 
+  test('only the branch made for the run is deleted, not one its check switched to', async () => {
+    results = [good('a')];
+    await run();
+    t.db.update(schema.threads).set({ branch: 'main' }).run();
+    await endAgent('t-1', 'completed');
+    expect(runner.deletedBranches).toEqual(['auto/t-1']);
+  });
+
   test('a worktree another thread works in too stays', async () => {
     results = [good('a')];
     await run();

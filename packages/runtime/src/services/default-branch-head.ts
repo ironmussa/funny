@@ -19,6 +19,28 @@ export interface DefaultBranchHead {
   commit: string;
 }
 
+const fetching = new Map<string, Promise<boolean>>();
+
+async function fetchNow(projectPath: string, identity?: GitIdentityOptions): Promise<boolean> {
+  const attempt = async () => (await fetchRemote(projectPath, identity)).unwrapOr(false);
+  // Git refuses to move a ref another fetch (the agent's, the member's) moved
+  // meanwhile. A second one finds it moved: nothing else is tried again.
+  return (await attempt()) || attempt();
+}
+
+/**
+ * Fetch the repository. Two fetches of it at once fail each other, and the
+ * automations of a project often start at the same minute: they share one.
+ */
+function fetchShared(projectPath: string, identity?: GitIdentityOptions): Promise<boolean> {
+  const key = JSON.stringify([projectPath, identity?.githubToken ?? null]);
+  const running = fetching.get(key);
+  if (running) return running;
+  const fetched = fetchNow(projectPath, identity).finally(() => fetching.delete(key));
+  fetching.set(key, fetched);
+  return fetched;
+}
+
 /** The head, or why it is not known. Without a remote, the local default branch's. */
 export async function defaultBranchHead(
   projectPath: string,
@@ -26,9 +48,8 @@ export async function defaultBranchHead(
 ): Promise<Result<DefaultBranchHead, string>> {
   const remote = await getRemoteUrl(projectPath);
   const hasRemote = remote.isOk() && !!remote.value;
-  if (hasRemote) {
-    const fetched = await fetchRemote(projectPath, identity);
-    if (fetched.isErr() || !fetched.value) return err('the repository could not be fetched');
+  if (hasRemote && !(await fetchShared(projectPath, identity))) {
+    return err('the repository could not be fetched');
   }
   const detected = await getDefaultBranch(projectPath);
   const branch = detected.isOk() ? detected.value : null;

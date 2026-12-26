@@ -86,6 +86,8 @@ Two different ends:
 - The run is ended first. Then its workspace is removed, the run is unlinked (`thread_id = null`), and only then its thread is deleted, or the cascade would delete the run. Until the workspace is gone the run keeps naming its thread, so the sweep can find it.
 - "After its agent started" means when the run is `completed` or `failed`, not when the thread first stops: the agent may be asked once more for a valid answer.
 - The worktree and its branch are removed through `requestThreadWorkspaceCleanup`. The agent is read-only, so there is no work to lose; what the check left is discarded. This does not follow the member's setting "delete worktrees with deleted threads": the member did not make this worktree.
+- The branch deleted is the one funny made for the run, read from the thread's `worktree:created` card. The branch on the thread's row follows its checkout, and a check may switch it to a branch of the member.
+- The fetch of the default branch is shared by the runs of a project that start together: two fetches of one repository fail each other.
 - The thread keeps its path and branch, so a later message shows funny's existing notice for a removed worktree and never falls back to the main checkout.
 - A sandbox is destroyed, not stopped, with the state from which a later message opens a new machine.
 - `workspace_cleared_at` on the run records that it is done. The hourly sweep retries ended runs without it for 14 days, so a runner that was offline or a server that restarted leaves nothing for good. The migration marks existing runs as cleared: they had no workspace.

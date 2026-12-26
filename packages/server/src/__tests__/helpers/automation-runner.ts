@@ -12,7 +12,7 @@ import type { StartThreadInput } from '../../services/runner-thread-launcher.js'
 import { launchedThread, type LaunchResult } from './builders-services.js';
 import { FakeRunnerRequestPort } from './runner-port-fakes.js';
 import type { TestApp } from './test-app.js';
-import { seedMessage, seedThread } from './test-db.js';
+import { seedMessage, seedThread, seedThreadEvent } from './test-db.js';
 
 /** The first message of a held agent, as the runner gets it. */
 export interface FirstMessage {
@@ -36,6 +36,8 @@ export class AutomationRunner extends FakeRunnerRequestPort {
   readonly checks: unknown[] = [];
   /** The worktrees removed. */
   readonly removed: string[] = [];
+  /** The branches deleted with them. */
+  readonly deletedBranches: string[] = [];
   /** What the next check gives. */
   check: () => CheckResult = () => ({ ok: true, commit: 'c0ffee', branch: 'main', lines: [] });
   /** How a held thread comes out of its preparation. */
@@ -63,6 +65,11 @@ export class AutomationRunner extends FakeRunnerRequestPort {
       .set({ mode: 'worktree', branch: `auto/${id}`, worktreePath: `/worktrees/${id}` })
       .where(eq(schema.threads.id, id))
       .run();
+    seedThreadEvent(this.t.db, {
+      threadId: id,
+      eventType: 'worktree:created',
+      data: JSON.stringify({ ok: true, branch: `auto/${id}` }),
+    });
     if (!held) this.addPrompt(id);
     return launchedThread(id);
   };
@@ -91,6 +98,7 @@ export class AutomationRunner extends FakeRunnerRequestPort {
     if (request.path === '/api/worktrees') {
       if (this.keepsWorktrees) return answer(500, { error: 'busy' });
       this.removed.push(body.worktreePath);
+      if (body.deleteBranch) this.deletedBranches.push(body.branchName);
       return answer(200, { ok: true });
     }
     return answer(404, { error: `unexpected ${request.path}` });

@@ -47,10 +47,10 @@ const threadRow = (id: string): Promise<ThreadRow | undefined> =>
 
 // ── Preparing ────────────────────────────────────────────────────
 
-const preparation = z.object({ error: z.string().optional() });
+const preparation = z.object({ error: z.string().optional(), branch: z.string().optional() });
 
-/** Why the runner could not prepare the thread's worktree, as its card says. */
-async function preparationError(threadId: string): Promise<string> {
+/** What the runner said when it prepared the thread's worktree, or could not. */
+async function preparationOf(threadId: string): Promise<z.infer<typeof preparation>> {
   const { threadEvents: events } = schema;
   const row = await dbGet<{ data: string }>(
     db
@@ -61,7 +61,11 @@ async function preparationError(threadId: string): Promise<string> {
       .limit(1),
   );
   const parsed = row && parseStoredJson(preparation, row.data, 'worktree card');
-  return (parsed?.ok && parsed.value.error) || 'its worktree could not be prepared';
+  return parsed?.ok ? parsed.value : {};
+}
+
+async function preparationError(threadId: string): Promise<string> {
+  return (await preparationOf(threadId)).error || 'its worktree could not be prepared';
 }
 
 export interface WorkspaceWait {
@@ -96,6 +100,17 @@ export async function waitForWorkspace(
 
 /** A run whose workspace could not be removed in this time is left alone. */
 const CLEAR_ATTEMPTS_MS = 14 * 24 * 60 * 60_000;
+
+/**
+ * The thread's worktree, with the branch funny made for it. The branch its row
+ * names follows the checkout: a check that switched to a branch of the member
+ * must not have that one deleted.
+ */
+async function runWorkspace(thread: ThreadRow): Promise<ThreadWorkspace | null> {
+  const workspace = workspaceToRemoveOnDelete(toThread(thread));
+  if (!workspace) return null;
+  return { ...workspace, branch: (await preparationOf(thread.id)).branch ?? null };
+}
 
 /** Remove `workspace` unless another thread (a fork) works in it too. Whether it is done. */
 async function removeWorkspace(
@@ -139,7 +154,7 @@ async function discardThread(
   unlink: () => Promise<void>,
 ): Promise<void> {
   // One still being prepared has no path yet: its runner undoes it when the thread is gone.
-  const workspace = workspaceToRemoveOnDelete(toThread(thread));
+  const workspace = await runWorkspace(thread);
   if (!(await removeWorkspace(ports, thread.userId, workspace))) return;
   await unlink();
   await deleteThreadFromServer(thread.id);
@@ -162,8 +177,7 @@ async function clearRun(ports: RunnerPorts, runId: string): Promise<void> {
     return discardThread(ports, thread, () => cleared({ threadId: null }));
   }
   if (isThreadInUse(thread.status)) return;
-  const workspace = workspaceToRemoveOnDelete(toThread(thread));
-  if (await removeWorkspace(ports, thread.userId, workspace)) await cleared();
+  if (await removeWorkspace(ports, thread.userId, await runWorkspace(thread))) await cleared();
 }
 
 const removals = new Set<Promise<void>>();

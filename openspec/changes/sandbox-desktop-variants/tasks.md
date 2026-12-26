@@ -20,13 +20,13 @@
 
 ## 4. Real test of `desktop`
 
-- [ ] 4.1 On Railway and on InstaBox: a thread opens an Electron app, types and clicks, and the panel shows live video; record start times on the fly and from the template, and the template's size
+- [ ] 4.1 On Railway and on InstaBox: a thread opens an Electron app, types and clicks, and the panel shows live video; record start times on the fly and from the template, and the template's size (InstaBox done; on Railway only without a thread)
 - [ ] 4.2 A factory run in a `desktop` sandbox uses the tools in its implement step, and its reviewer is not offered them
 
 ## 5. Windows trial (decides groups 6 and 7)
 
 - [x] 5.1 Write a script for one InstaBox `windows` machine that runs the five checks of design D7 and deletes the machine; verified by its written results added to design.md
-- [ ] 5.2 Decide with the user from those results: go on, change the checkout path design, or close the change with `desktop` alone
+- [x] 5.2 Decide with the user from those results: go on, change the checkout path design, or close the change with `desktop` alone. Decided 2026-12-25: go on
 
 ## 6. Windows sandbox
 

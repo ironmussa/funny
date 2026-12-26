@@ -119,6 +119,17 @@ Electron app open. In a machine of each kind the agent's tool typed, clicked and
 The live video did not start at first: the image puts mise's Python before the system's, which is
 the one with `python3-gi`. With the system's Python the stream was live and its 80 frames decoded.
 
+## Results on InstaBox (task 4.1, 2026-12-25)
+
+Two real threads on a local server (`dev:instance`), driven by Claude Opus 5.6.
+
+- The agent installed Electron, typed, clicked and showed a capture with funny's desktop tools.
+- The Desktop panel showed the sandbox's screen 0.8 s after Start, with the agent's cursor and the list of its actions.
+- Ready to run: 69 s installed on the fly, 55 s from the template (one sample each). The template was saved 109 s after its build started.
+- `desktop_list_windows` does not see a program without accessibility (`xmessage`); the capture does.
+
+A thread on Railway is still open: it needs a server with a public URL.
+
 ## Results on Windows (task 5.1, 2026-12-25)
 
 InstaBox `windows` (Server 2025, 4 vCPU / 8 GiB), one full run of `spikes/windows-sandbox/run.ts`.

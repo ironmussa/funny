@@ -119,7 +119,7 @@ export function permanentIssueText(automation: Pick<Automation, 'id' | 'name'>):
     title: harmlessText(`Automation: ${automation.name}`).slice(0, 256),
     text: [
       `The issues that the automation "${harmlessText(automation.name)}" opens are sub-issues of this one.`,
-      'The work is in them: the issue factory does not take this issue. If it is closed, funny opens it again with the next finding.',
+      'The work is in them: the issue factory does not take this issue. funny closes this issue when all its sub-issues are closed, and opens it again with the next finding.',
     ].join('\n\n'),
     marker: permanentMarker(automation.id),
   };

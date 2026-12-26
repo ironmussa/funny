@@ -43,7 +43,7 @@ import {
 import { getAutomation, updateAutomationRow } from './automation-repository.js';
 import type { FactoryRepoReader, HostCallError, IssueTracker } from './factory/host/index.js';
 
-type Automation = typeof schema.automations.$inferSelect;
+export type Automation = typeof schema.automations.$inferSelect;
 
 const ns = 'automation';
 const LIST_PAGE = 100;
@@ -55,7 +55,13 @@ const CLOCK_SPARE_MS = 5 * 60_000;
 /** The host members opening issues needs. */
 export type AutomationIssueHost = Pick<
   IssueHost,
-  'resolveRepo' | 'listIssues' | 'getIssue' | 'createIssue' | 'commentOnIssue' | 'reopenIssue'
+  | 'resolveRepo'
+  | 'listIssues'
+  | 'getIssue'
+  | 'createIssue'
+  | 'commentOnIssue'
+  | 'closeIssue'
+  | 'reopenIssue'
 > &
   Pick<IssueTracker, 'subIssues' | 'markedIssues'>;
 
@@ -66,13 +72,18 @@ export interface AutomationIssuesDeps {
   mayWork: (userId: string, projectId: string) => Promise<boolean>;
   ownerName: (userId: string) => Promise<string>;
   record: (write: IssueWriteRecord) => Promise<void>;
+  /** Record that the automation's permanent issue was closed: nothing under it is open. */
+  recordClose: (
+    automation: Pick<Automation, 'id' | 'name' | 'userId' | 'projectId'>,
+    issueNumber: number,
+  ) => Promise<void>;
   /** Send the owner's thread a follow-up, which runs its agent again. */
   askAgent: (userId: string, threadId: string, content: string) => Promise<Result<void, string>>;
   now?: () => Date;
 }
 
 /** The automation's repository, as its owner reaches it. */
-interface Repository {
+export interface Repository {
   deps: AutomationIssuesDeps;
   automation: Automation;
   host: AutomationIssueHost;
@@ -81,11 +92,14 @@ interface Repository {
   reader: FactoryRepoReader;
 }
 
-const failed = (error: HostCallError): string => hostFailure(error).message;
+export const hostFailed = (error: HostCallError): string => hostFailure(error).message;
+/** GitHub answers 410 for a deleted issue, 404 for one that never was. */
+export const isGone = ({ kind }: HostCallError): boolean =>
+  kind === 'not-found' || kind === 'invalid';
 const nowIso = ({ now }: AutomationIssuesDeps): string => (now?.() ?? new Date()).toISOString();
 const earlier = (at: string): string => new Date(Date.parse(at) - CLOCK_SPARE_MS).toISOString();
 
-async function reach(
+export async function reach(
   deps: AutomationIssuesDeps,
   automation: Automation,
 ): Promise<Result<Repository, string>> {
@@ -111,7 +125,7 @@ async function recoverLostIssues(repository: Repository): Promise<Result<void, s
   const [since] = lost.flatMap(({ issueAskedAt }) => issueAskedAt ?? []).sort();
   if (!since) return ok(undefined);
   const found = await marked(reader, issueMarkerPrefix(automation.id), earlier(since));
-  if (found.isErr()) return err(failed(found.error));
+  if (found.isErr()) return err(hostFailed(found.error));
   for (const issue of found.value) {
     const ids = new Set(markedFindings(automation.id, issue.body));
     const keys = lost.flatMap(({ key }) => (ids.has(findingId(key)) ? [key] : []));
@@ -137,7 +151,7 @@ async function openIssuesOf({
   let cursor: string | undefined;
   for (let page = 0; own.size > 0 && page < LIST_PAGES_MAX; page++) {
     const listed = await host.listIssues(reader, { state: 'open', limit: LIST_PAGE, cursor });
-    if (listed.isErr()) return err(failed(listed.error));
+    if (listed.isErr()) return err(hostFailed(listed.error));
     for (const { number } of listed.value.issues) if (own.has(number)) open.add(number);
     if (!listed.value.nextCursor) break;
     cursor = listed.value.nextCursor;
@@ -182,14 +196,11 @@ async function storedPermanentIssue(
 ): Promise<Result<number | null, string>> {
   const found = await host.getIssue(reader, number);
   if (found.isErr()) {
-    // GitHub answers 410 for a deleted issue, 404 for one that never was.
-    return found.error.kind === 'not-found' || found.error.kind === 'invalid'
-      ? ok(null)
-      : err(failed(found.error));
+    return isGone(found.error) ? ok(null) : err(hostFailed(found.error));
   }
   if (found.value.state !== 'closed') return ok(number);
   const reopened = await host.reopenIssue(reader, number);
-  return reopened.isErr() ? err(failed(reopened.error)) : ok(number);
+  return reopened.isErr() ? err(hostFailed(reopened.error)) : ok(number);
 }
 
 /** Open one issue as the automation's owner, and record it in their activities. */
@@ -205,7 +216,7 @@ async function create(
     body: `${withAttribution(issue.text, name, 'Opened')}\n\n${issue.marker}`,
     ...(issues.label && { labels: [issues.label] }),
   });
-  const error = created.isErr() ? failed(created.error) : undefined;
+  const error = created.isErr() ? hostFailed(created.error) : undefined;
   await deps.record({
     kind: 'agent.issue_create',
     userId: automation.userId,
@@ -215,7 +226,7 @@ async function create(
     input: created.isOk() ? { issueNumber: created.value.number } : {},
     ...(error !== undefined && { error }),
   });
-  return created.mapErr(failed);
+  return created.mapErr(hostFailed);
 }
 
 /** The permanent issue that already exists: the stored one, or one whose number was lost. */
@@ -228,7 +239,7 @@ async function knownPermanentIssue(
   if (row.permanentIssueAskedAt === null) return ok(null);
   const marker = permanentMarker(automation.id);
   const lost = await marked(reader, marker, earlier(row.permanentIssueAskedAt));
-  if (lost.isErr()) return err(failed(lost.error));
+  if (lost.isErr()) return err(hostFailed(lost.error));
   const number = lost.value[0]?.number;
   if (number === undefined) return ok(null);
   await updateAutomationRow(automation.id, { permanentIssue: number });
@@ -258,15 +269,42 @@ async function permanentIssue(
 }
 
 /**
- * Hang an issue from the permanent one, or leave its link there when it cannot
- * be a sub-issue. The issue exists either way, so a failure is only logged.
+ * Automations whose permanent issue may be closed and should not be, for the
+ * next sweep to look at: funny asked to `close` it and does not know yet that
+ * nothing under it is open, or a run could not `reopen` it.
  */
-async function hang(
-  { automation, host, reader }: Repository,
-  issue: { number: number },
-): Promise<void> {
+export const unsettledCloses = new Map<string, 'close' | 'reopen'>();
+
+/**
+ * Hang an issue from the permanent one, which is open when this ends: the sweep
+ * may have closed it since the run saw it open (`automation-permanent-close.ts`).
+ */
+async function hang(repository: Repository, issue: { number: number }): Promise<void> {
+  const { automation } = repository;
   const parent = (await getAutomation(automation.id))?.permanentIssue;
   if (!parent) return;
+  await link(repository, parent, issue);
+  // After the link: a sweep that closes later sees the new sub-issue.
+  const open = await storedPermanentIssue(repository, parent);
+  if (open.isOk()) return;
+  unsettledCloses.set(automation.id, 'reopen');
+  log.warn('The permanent issue of an automation could not be kept open', {
+    namespace: ns,
+    automationId: automation.id,
+    issue: parent,
+    error: open.error,
+  });
+}
+
+/**
+ * Make an issue a sub-issue of `parent`, or leave its link there when it cannot
+ * be one. The issue exists either way, so a failure is only logged.
+ */
+async function link(
+  { automation, host, reader }: Repository,
+  parent: number,
+  issue: { number: number },
+): Promise<void> {
   const added = await host.subIssues?.add(reader, parent, issue.number);
   if (added?.isOk()) return;
   const said = await host.commentOnIssue(reader, parent, `#${issue.number}`);

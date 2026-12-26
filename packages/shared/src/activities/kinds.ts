@@ -463,6 +463,14 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({ automationId: z.string().max(128), runningSince: z.string().max(64) }),
   },
+  // The permanent issue of an automation, closed once all its sub-issues were.
+  'automation.close_parent': {
+    scope: 'project',
+    // It closes an issue on GitHub; the next finding opens it again.
+    destructive: false,
+    record: 'always',
+    input: z.object({ automationId: z.string().max(128), issueNumber: z.number().int() }),
+  },
   // project-orchestrator-tools: an agent's write to an issue of its project's
   // repository, as the thread's owner. The thread names who asked; the bounds
   // per thread and hour are counted from these rows.

@@ -98,6 +98,21 @@ export async function recordOccurrenceClaim(
   return rows.length > 0;
 }
 
+/**
+ * Take the closing of the automation's permanent issue for the sweep that
+ * started at `sweptAt` (ISO). False when another server process took it in the
+ * same hour, the sweep's period: that one closes the issue and records it. A
+ * claim of the same table, whose key no occurrence has.
+ */
+export function claimPermanentClose(
+  automationId: string,
+  issueNumber: number,
+  sweptAt: string,
+): Promise<boolean> {
+  const hour = sweptAt.slice(0, 'YYYY-MM-DDTHH'.length);
+  return recordOccurrenceClaim(automationId, `close-issue:${issueNumber}@${hour}`, sweptAt);
+}
+
 /** Delete occurrence claims taken before `cutoffIso`. */
 export async function pruneOccurrenceClaims(cutoffIso: string): Promise<void> {
   await dbRun(

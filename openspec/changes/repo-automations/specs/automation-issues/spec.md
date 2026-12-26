@@ -35,12 +35,27 @@ An automation with a check MAY open issues, grouped or separate. The agent SHALL
 
 ### Requirement: Grouped issues hang from one permanent issue
 
-In grouped mode the system SHALL keep one permanent issue per automation and open each new issue as its sub-issue. It SHALL reopen the permanent issue if it was closed. The permanent issue SHALL NOT be accepted by the issue factory.
+In grouped mode the system SHALL keep one permanent issue per automation and open each new issue as its sub-issue. It SHALL reopen the permanent issue if it was closed. Every hour it SHALL close, as completed and as the automation's owner, each open permanent issue that has at least one sub-issue and whose sub-issues are all closed for any reason, also when the automation is off or the project has no issue factory, and record it once in the owner's activities. It SHALL NOT close one whose sub-issues could not all be read, and a close SHALL NOT leave the permanent issue closed while a run hangs a new issue from it. The permanent issue SHALL NOT be accepted by the issue factory.
 
 #### Scenario: Second night
 
 - **WHEN** a grouped automation opens an issue on a later run
 - **THEN** it is a sub-issue of the same permanent issue
+
+#### Scenario: Everything under it is closed
+
+- **WHEN** the last open sub-issue of a permanent issue is closed
+- **THEN** the next hourly sweep closes the permanent issue, and the next finding opens the same one again
+
+#### Scenario: Sub-issues that cannot all be read
+
+- **WHEN** a page of the sub-issues cannot be read
+- **THEN** the permanent issue stays open and is looked at again in the next sweep
+
+#### Scenario: Closed while a run opens an issue
+
+- **WHEN** the sweep closes the permanent issue between a run's check that it is open and the hanging of its new issue
+- **THEN** the permanent issue ends open
 
 #### Scenario: Sending the permanent issue to the factory
 

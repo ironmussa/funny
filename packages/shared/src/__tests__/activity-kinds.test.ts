@@ -134,6 +134,7 @@ describe('parseActivityInput for the new kinds', () => {
       fields: ['schedule'],
     },
     'automation.save_to_repository': { automationId: 'a1', path: '.funny/automations/a.yaml' },
+    'automation.close_parent': { automationId: 'a1', issueNumber: 735 },
     'automation.skipped': { automationId: 'a1', runningSince: '2026-11-22T10:00:00.000Z' },
     'github.write': { action: 'pr-merge', prNumber: 7, repo: 'o/r' },
     'git.destructive': { action: 'discard', paths: ['a.ts', 'b.ts'] },

@@ -44,6 +44,7 @@ import type { MessageListProps, MessageListScrollAnchor } from './message-list-t
 import { createRowEstimateCache } from './message-row-estimates';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
+import { dropEdgeFadesOffscreen } from './row-edge-fades';
 import { useVirtualWindow, type VirtualWindow } from './use-virtual-window';
 
 /**
@@ -211,9 +212,20 @@ function FrozenRow({ estimate, index, measureRef, ...content }: FrozenRowProps) 
   const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
     ? { '--frozen-row-estimate': `${estimate}px` }
     : undefined;
+  const rowRef = useCallback(
+    (element: HTMLDivElement) => {
+      measureRef(element);
+      const stop = dropEdgeFadesOffscreen(element);
+      return () => {
+        stop();
+        measureRef(null);
+      };
+    },
+    [measureRef],
+  );
   return (
     <div
-      ref={measureRef}
+      ref={rowRef}
       data-index={index}
       data-virtual-row-key={row.key}
       data-turn-section={getRowSectionId(row)}

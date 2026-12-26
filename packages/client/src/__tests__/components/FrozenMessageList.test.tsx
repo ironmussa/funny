@@ -177,7 +177,7 @@ function placeAt(el: Element, top: number, bottom: number) {
 }
 
 class NoopIntersectionObserver {
-  observe() {}
+  observe(_target?: Element) {}
   unobserve() {}
   disconnect() {}
 }
@@ -268,6 +268,34 @@ describe('FrozenMessageList', () => {
     rows.forEach((row) => {
       expect(row).not.toHaveClass('[content-visibility:auto]');
     });
+  });
+
+  test('a mounted row has no edge fades while it is off screen', () => {
+    const reports = new Map<Element, (isIntersecting: boolean) => void>();
+    stubGlobal(
+      'IntersectionObserver',
+      class extends NoopIntersectionObserver {
+        constructor(
+          private readonly callback: (
+            entries: { target: Element; isIntersecting: boolean }[],
+          ) => void,
+        ) {
+          super();
+        }
+        override observe(target?: Element) {
+          if (target)
+            reports.set(target, (isIntersecting) => this.callback([{ target, isIntersecting }]));
+        }
+      },
+    );
+    const ref = createRef<MessageListHandle>();
+    const { container } = render(<Harness handleRef={ref} />);
+    const row = container.querySelector('[data-virtual-row-key]')!;
+
+    reports.get(row)?.(false);
+    expect(row).toHaveAttribute('data-edge-fades-off');
+    reports.get(row)?.(true);
+    expect(row).not.toHaveAttribute('data-edge-fades-off');
   });
 
   test('in a grid column a sticky user row has no paint layer of its own', () => {

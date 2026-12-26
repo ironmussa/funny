@@ -95,6 +95,8 @@
     animation-timeline: scroll(self inline), scroll(self block);
   }
 
+  /* A message row off screen has no fades: see `thread/row-edge-fades.ts`. */
+  [data-edge-fades-off] :is(.scroll-fade-x, .scroll-fade-y, .scroll-fade-xy),
   .scroll-fade-none {
     -webkit-mask-image: none;
     mask-image: none;

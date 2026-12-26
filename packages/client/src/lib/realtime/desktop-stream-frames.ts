@@ -3,7 +3,7 @@ import type { WSDesktopStreamFrameData } from '@funny/shared';
 import { createClientLogger } from '@/lib/client-logger';
 import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest-frame-fetcher';
 import { createWebCodecsStreamVideo } from '@/lib/realtime/stream-video';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { isDesktopShown, useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 /**
  * Video frames of the live desktop stream go to the decoder
@@ -24,7 +24,7 @@ const RESOURCE_PREFIX = '/api/browser-v1/resources/';
 /** Metadata of references not fetched yet; skipped ones fall off the oldest end. */
 const MAX_WAITING = 8;
 
-type FrameMeta = Pick<WSDesktopStreamFrameData, 'seq' | 'width' | 'height' | 'at'>;
+type FrameMeta = Pick<WSDesktopStreamFrameData, 'seq' | 'width' | 'height' | 'at' | 'threadId'>;
 
 const metaByUrl = new Map<string, FrameMeta>();
 const metaBySrc = new Map<string, FrameMeta>();
@@ -43,11 +43,13 @@ const fetcher = createLatestFrameFetcher({
   deliver: (_key, src) => {
     const meta = metaBySrc.get(src);
     metaBySrc.delete(src);
-    if (!meta) {
+    // Fetched while the panel moved to another desktop: not this one's picture.
+    if (!meta || !isDesktopShown(meta.threadId)) {
       URL.revokeObjectURL(src);
       return;
     }
-    useDesktopPanelStore.getState().applyStreamFrame({ src, ...meta });
+    const { seq, width, height, at } = meta;
+    useDesktopPanelStore.getState().applyStreamFrame({ src, seq, width, height, at });
   },
   onError: (error, lost) =>
     log.warn('desktop stream frame unavailable', {
@@ -56,14 +58,19 @@ const fetcher = createLatestFrameFetcher({
     }),
 });
 
-/** A stream frame arrived from the server: a video frame inline, or a JPEG's reference. */
+/**
+ * A stream frame arrived from the server: a video frame inline, or a JPEG's
+ * reference. One of a desktop the panel does not show is dropped.
+ */
 export function pushDesktopStreamFrame(data: WSDesktopStreamFrameData): void {
+  if (!isDesktopShown(data.threadId)) return;
   if (data.codec === 'h264') {
     desktopStreamVideo.push(data);
     return;
   }
   if (!data.url?.startsWith(RESOURCE_PREFIX)) return;
-  metaByUrl.set(data.url, { seq: data.seq, width: data.width, height: data.height, at: data.at });
+  const { seq, width, height, at, threadId } = data;
+  metaByUrl.set(data.url, { seq, width, height, at, threadId });
   while (metaByUrl.size > MAX_WAITING) {
     const oldest = metaByUrl.keys().next().value;
     if (oldest === undefined) break;

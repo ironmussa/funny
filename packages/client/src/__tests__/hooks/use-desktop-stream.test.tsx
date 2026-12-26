@@ -6,13 +6,15 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import { act, renderHook } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
-const desktopStream = vi.fn(() => okAsync({ state: 'starting' }));
+type Answer = ResultAsync<{ state: string; reason?: string }, { message: string }>;
+const desktopStream = vi.fn((): Answer => okAsync({ state: 'starting' }));
 mock.module('@/lib/api/system', () => ({ systemApi: { desktopStream } }));
-mock.module('@/data/profile/hooks', () => ({
-  useProfile: () => ({ desktopToolsEnabled: true, desktopFramesEnabled: true }),
-}));
+let profile = { desktopToolsEnabled: true, desktopFramesEnabled: true };
+mock.module('@/data/profile/hooks', () => ({ useProfile: () => profile }));
+let sandboxDesktop = 'available';
+mock.module('@/data/runner/hooks', () => ({ useSandboxDesktop: () => sandboxDesktop }));
 
 import { useDesktopStream } from '@/hooks/use-desktop-stream';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
@@ -21,6 +23,10 @@ import { useStreamQualityStore } from '@/stores/stream-quality-store';
 describe('useDesktopStream', () => {
   beforeEach(() => {
     desktopStream.mockClear();
+    desktopStream.mockImplementation(() => okAsync({ state: 'starting' }));
+    profile = { desktopToolsEnabled: true, desktopFramesEnabled: true };
+    sandboxDesktop = 'available';
+    useDesktopPanelStore.getState().showDesktop(null);
     useDesktopPanelStore.setState({ streamSource: 'screen' });
     useStreamQualityStore.setState({
       quality: { browser: 'auto', desktop: 'auto', device: 'auto' },
@@ -100,5 +106,45 @@ describe('useDesktopStream', () => {
       expect.objectContaining({ source: 'window', pick: true }),
     );
     unmount();
+  });
+
+  describe('of a sandbox thread', () => {
+    test('is asked of that sandbox, whole screen, whatever the preferences say', () => {
+      profile = { desktopToolsEnabled: false, desktopFramesEnabled: false };
+      // The user's own desktop follows one window: not the sandbox's business.
+      useDesktopPanelStore.setState({ streamSource: 'window', streamApp: 'gedit' });
+      const { result, unmount } = renderHook(() => useDesktopStream('t1'));
+      expect(result.current).toMatchObject({ allowed: true, source: 'screen', app: null });
+
+      act(() => result.current.setPaused(false));
+      expect(desktopStream.mock.calls).toEqual([
+        ['start', { video: expect.any(Boolean), quality: 'auto', threadId: 't1' }],
+      ] as never);
+      unmount();
+      expect(desktopStream).toHaveBeenLastCalledWith('stop', { threadId: 't1' });
+      expect(useDesktopPanelStore.getState().streamSource).toBe('window');
+    });
+
+    test('is not offered while it has no desktop or does not answer', () => {
+      for (const state of ['loading', 'none', 'unreachable']) {
+        sandboxDesktop = state;
+        const { result, unmount } = renderHook(() => useDesktopStream('t1'));
+        expect(result.current).toMatchObject({ allowed: false, sandbox: state });
+        unmount();
+      }
+      expect(desktopStream).not.toHaveBeenCalled();
+    });
+
+    test('a sandbox that went to sleep ends the live view instead of leaving its last picture', async () => {
+      const { result, unmount } = renderHook(() => useDesktopStream('t1'));
+      act(() => useDesktopPanelStore.getState().applyStreamVideo({ width: 1280, height: 800 }));
+      desktopStream.mockImplementation(() => errAsync({ message: 'offline' }));
+      await act(async () => result.current.setPaused(false));
+      expect(useDesktopPanelStore.getState().stream).toMatchObject({
+        state: 'unavailable',
+        video: null,
+      });
+      unmount();
+    });
   });
 });

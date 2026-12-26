@@ -108,13 +108,21 @@ export function threadContextHeaders(): Record<string, string> {
   return threadId ? { [THREAD_CONTEXT_HEADER]: threadId } : {};
 }
 
-/** `request` for the open thread's workspace (see `THREAD_CONTEXT_HEADER`). */
-export function requestInThread<T>(path: string, init?: RequestInit): ResultAsync<T, DomainError> {
-  const context = threadContextHeaders();
-  if (!context[THREAD_CONTEXT_HEADER]) return request<T>(path, init);
+/** `request` that runs where this thread runs (see `THREAD_CONTEXT_HEADER`); null: no thread. */
+export function requestForThread<T>(
+  threadId: string | null | undefined,
+  path: string,
+  init?: RequestInit,
+): ResultAsync<T, DomainError> {
+  if (!threadId) return request<T>(path, init);
   const headers = new Headers(init?.headers);
-  headers.set(THREAD_CONTEXT_HEADER, context[THREAD_CONTEXT_HEADER]);
+  headers.set(THREAD_CONTEXT_HEADER, threadId);
   return request<T>(path, { ...init, headers });
+}
+
+/** `request` for the open thread's workspace. */
+export function requestInThread<T>(path: string, init?: RequestInit): ResultAsync<T, DomainError> {
+  return requestForThread<T>(threadContextSource(), path, init);
 }
 
 /**

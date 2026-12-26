@@ -18,7 +18,7 @@ import {
 import { createClientLogger } from '@/lib/client-logger';
 
 import type { DataLayer } from '../data-layer';
-import { unwrapResult } from '../query-client';
+import { unwrapResult, type QueryStatusView } from '../query-client';
 import { getDataLayer } from '../runtime';
 
 /**
@@ -99,6 +99,19 @@ export const desktopAvailabilityQuery = {
     unwrapResult(systemApi.desktopAvailability()).catch(warnAndRethrow('desktop availability')),
   staleTime: 60_000,
 };
+
+/** While a sandbox does not answer (it sleeps or starts), ask again this often. */
+const SANDBOX_DESKTOP_RETRY_MS = 15_000;
+
+/** Whether a sandbox thread's machine has a desktop; fails while the machine does not answer. */
+export const sandboxDesktopQuery = (threadId: string) => ({
+  queryKey: ['desktop-availability', threadId] as const,
+  queryFn: (): Promise<DesktopAvailability> =>
+    unwrapResult(systemApi.desktopAvailability(threadId)),
+  staleTime: 60_000,
+  refetchInterval: (query: QueryStatusView) =>
+    query.state.status === 'error' ? SANDBOX_DESKTOP_RETRY_MS : false,
+});
 
 // ── Sandbox connections (change thread-sandboxes) ───────────
 

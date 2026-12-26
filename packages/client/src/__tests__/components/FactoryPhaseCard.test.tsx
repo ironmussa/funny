@@ -5,6 +5,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { FactoryStepperList } from '@/components/factory-board/FactoryStepperList';
+import { factoryRunDependencies } from '@/components/factory-board/run-dependencies';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildFactoryRun } from '@/data/factory/testing';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -38,6 +39,7 @@ function renderBoard(runs: FactoryQueueRun[]) {
         projectNameById={new Map([['p1', 'acme/app']])}
         now={Date.UTC(2026, 11, 10)}
         onSelect={() => {}}
+        dependencies={factoryRunDependencies(runs)}
       />
     </TooltipProvider>,
   );
@@ -74,6 +76,39 @@ describe('the phases board cards', () => {
     const row = screen.getByTestId('factory-stepper-row-stacked');
     expect(row).toHaveTextContent('Waiting for #772 to merge');
     expect(row.querySelector('.animate-pulse')).toBeNull();
+  });
+
+  test('a card names the issues its run waits on, and the ones it holds up', () => {
+    const blocker = { kind: 'blocker', issue: 772 } as const;
+    renderBoard([
+      run('stuck', { issueNumber: 772, state: 'waiting_human', currentStep: 'pull-request' }),
+      run('stacked', { issueNumber: 796, state: 'waiting_ci', activeWait: blocker }),
+      run('busy', { issueNumber: 679, state: 'working', completedAt: null }),
+      run('queued', {
+        issueNumber: 680,
+        state: 'requested',
+        waitReason: { kind: 'paths-overlap', blockers: [679] },
+      }),
+    ]);
+    const note = (id: string) => screen.getByTestId(`factory-phases-deps-${id}`);
+    expect(note('queued')).toHaveTextContent('Waiting for #679');
+    expect(note('busy')).toHaveTextContent('Holds up #680');
+    expect(note('stacked')).toHaveTextContent('Stuck behind #772');
+    expect(note('stuck')).toHaveTextContent('Blocks #796');
+  });
+
+  test('a run stacked on one that still moves names it once, in its chip', () => {
+    renderBoard([
+      run('base', { issueNumber: 782, state: 'reviewing', completedAt: null }),
+      run('stacked', {
+        issueNumber: 724,
+        state: 'waiting_ci',
+        activeWait: { kind: 'blocker', issue: 782 },
+      }),
+    ]);
+    expect(screen.getByTestId('factory-phases-attention-stacked')).toHaveTextContent('#782');
+    expect(screen.queryByTestId('factory-phases-deps-stacked')).toBeNull();
+    expect(screen.getByTestId('factory-phases-deps-base')).toHaveTextContent('Holds up #724');
   });
 
   test('Stopped mixes needs-you and on-hold runs, the latest first', () => {

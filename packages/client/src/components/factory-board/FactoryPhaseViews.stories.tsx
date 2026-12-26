@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { FactoryBoard } from '@/components/factory-board/FactoryBoard';
 import { FactoryPhasesBoard } from '@/components/factory-board/FactoryPhasesBoard';
 import { FactoryStepperList } from '@/components/factory-board/FactoryStepperList';
+import { factoryRunDependencies } from '@/components/factory-board/run-dependencies';
 import { buildFactoryRun } from '@/data/factory/testing';
 import type { FactoryQueueRun, FactoryRun } from '@/lib/api/factory';
 
@@ -134,6 +135,45 @@ export const PhasesBoard: StoryObj = {
     await userEvent.click(canvas.getByTestId('factory-phases-filter-stopped-waiting'));
     await expect(stopped.queryByTestId(`factory-phases-attention-${failedCi.id}`)).toBeNull();
   },
+};
+
+const HELD: FactoryQueueRun[] = [
+  run('waiting_human', 'Name the cause of a failed proof', 8, {
+    issueNumber: 772,
+    currentStep: 'pull-request',
+    prUrl: PR(802),
+    failureReason: 'create_pr[pull-request] failed: GitHub answered 422',
+  }),
+  run('waiting_ci', "Close an automation's permanent issue once its sub-issues are closed", 7, {
+    issueNumber: 796,
+    currentStep: 'ci',
+    prUrl: PR(805),
+    activeWait: { kind: 'blocker', issue: 772 },
+  }),
+  run('reviewing', 'Remove the virtual message list', 1, {
+    issueNumber: 782,
+    currentStep: 'review',
+    prUrl: PR(801),
+  }),
+  run('waiting_ci', 'Archive 18 completed openspec changes', 8, {
+    issueNumber: 724,
+    currentStep: 'ci',
+    prUrl: PR(804),
+    activeWait: { kind: 'blocker', issue: 782 },
+  }),
+  run('requested', 'Cache the policy version', 6, {
+    issueNumber: 680,
+    waitReason: { kind: 'paths-overlap', blockers: [782] },
+  }),
+];
+
+/** Runs that wait on other issues, and the runs that hold them up. */
+export const HeldRuns: StoryObj = {
+  render: () => (
+    <div className="flex h-screen flex-col">
+      <FactoryPhasesBoard {...common} runs={HELD} dependencies={factoryRunDependencies(HELD)} />
+    </div>
+  ),
 };
 
 export const StepperList: StoryObj = {

@@ -5,8 +5,9 @@
  * how long it has been where it is (the menu on hover). Then the issue's title,
  * up to two lines, the link to the run's last thread (its live status). A
  * stopped run (the Stopped column) adds a line with Needs you or what it waits for, and
- * where and why it stopped, with an icon whose tooltip tells the whole reason;
- * the action that moves the run on (approve, retry, release) goes last.
+ * where and why it stopped, with an icon whose tooltip tells the whole reason,
+ * and a run that waits on other issues or holds them up adds a line that names
+ * them; the action that moves the run on (approve, retry, release) goes last.
  * The rest of the card opens the run's panel; the run's other threads are in
  * the menu, its branches in the panel.
  */
@@ -47,10 +48,12 @@ import {
   runThreadMenuItems,
   withThreadItems,
 } from './FactoryRunCard';
+import { FactoryRunDependencyNote } from './FactoryRunDependencyNote';
 import { FactoryRunIssueChip } from './FactoryRunIssueChip';
 import { FactoryRunStopIcon } from './FactoryRunProblemIcon';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
 import { FactoryRunTitleLink } from './FactoryRunThreadLinks';
+import { type FactoryRunDependencyLookup, NO_FACTORY_RUN_DEPENDENCIES } from './run-dependencies';
 import {
   type FactoryRunAttention,
   type FactoryRunPlacement,
@@ -90,6 +93,8 @@ interface Props extends FactoryRunSelectionProps {
   projectName: string;
   /** Opens the run's detail panel. */
   onSelect: (run: FactoryQueueRun) => void;
+  /** How the listed runs hold each other back. */
+  dependencies?: FactoryRunDependencyLookup;
   /** The newer run of the same issue that replaced this one, if any. */
   replacedBy?: FactoryRunReplacement | null;
 }
@@ -204,6 +209,7 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
   place,
   projectName,
   onSelect,
+  dependencies = NO_FACTORY_RUN_DEPENDENCIES,
   replacedBy,
   selected,
   selecting,
@@ -279,6 +285,13 @@ export const FactoryPhaseCard = memo(function FactoryPhaseCard({
           {factoryRunCardTitle(t, run, thread?.title)}
         </FactoryRunTitleLink>
         <StoppedChips run={run} place={place} />
+        <FactoryRunDependencyNote
+          compact
+          run={run}
+          dependencies={dependencies}
+          onSelect={onSelect}
+          testIdPrefix={`factory-phases-deps-${run.id}`}
+        />
         <FactoryRunCardButtons run={run} actions={actions} stopped={place.attention !== 'moving'} />
       </div>
       {/* Beside the card, never inside: a portal's clicks would bubble to the card. */}

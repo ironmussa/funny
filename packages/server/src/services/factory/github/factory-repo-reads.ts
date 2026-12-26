@@ -15,6 +15,7 @@ import { IMMUTABLE_READ } from '@funny/core/github-api';
 import {
   createRepoCheckOps,
   issueBlockers,
+  issueStates,
   type GithubCallError,
   type IssueBlocker,
   type RepoGithub,
@@ -54,38 +55,12 @@ export interface RepoIssue {
 
 export interface FactoryRepoReadCache {
   defaultBranches: Map<string, { value: string; expiresAt: number }>;
-  defaultBranchInflight: Map<string, ResultAsync<string, GithubCallError>>;
 }
 
 const DEFAULT_BRANCH_CACHE_TTL_MS = 10 * 60_000;
 
 /** A full commit SHA: what it holds never changes, unlike a branch's. */
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
-
-/** The names of directory `path`'s entries of type `kind` on the default branch; empty when absent. */
-function listDefaultBranchDir(
-  github: RepoGithub,
-  repo: string,
-  path: string,
-  kind: 'file' | 'dir',
-): ResultAsync<string[], GithubCallError> {
-  return github.json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`).andThen((meta) =>
-    github
-      .json<Array<{ name: string; type: string }>>(
-        repo,
-        'GET',
-        `/repos/${repo}/contents/${path}?ref=${encodeURIComponent(meta.default_branch)}`,
-      )
-      .map((entries) =>
-        Array.isArray(entries) ? entries.filter((e) => e.type === kind).map((e) => e.name) : [],
-      )
-      .orElse((error) =>
-        error.status === 404
-          ? okAsync<string[], GithubCallError>([])
-          : errAsync<string[], GithubCallError>(error),
-      ),
-  );
-}
 
 /**
  * `targetBranch`: the branch the factory merges into when its enabler chose
@@ -99,39 +74,23 @@ export function createFactoryRepoReads(
   targetBranch: () => Promise<string | null> = async () => null,
   cache?: FactoryRepoReadCache,
 ) {
+  /**
+   * The default branch's name, kept for 10 minutes: a renamed one is seen that
+   * late. Only a name that was read is kept or shared, never one reader's
+   * failure (the gateway joins calls made together with one token).
+   */
   const repoDefaultBranch = (): ResultAsync<string, GithubCallError> => {
-    if (cache) {
-      const cached = cache.defaultBranches.get(repo);
-      if (cached && cached.expiresAt > Date.now()) {
-        return okAsync<string, GithubCallError>(cached.value);
-      }
-      const inflight = cache.defaultBranchInflight.get(repo);
-      if (inflight) return inflight;
-    }
-
-    const req = github
+    const cached = cache?.defaultBranches.get(repo);
+    if (cached && cached.expiresAt > Date.now()) return okAsync(cached.value);
+    return github
       .json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`)
-      .map((meta) => {
-        if (cache) {
-          cache.defaultBranches.set(repo, {
-            value: meta.default_branch,
-            expiresAt: Date.now() + DEFAULT_BRANCH_CACHE_TTL_MS,
-          });
-        }
-        return meta.default_branch;
+      .map(({ default_branch: value }) => {
+        cache?.defaultBranches.set(repo, {
+          value,
+          expiresAt: Date.now() + DEFAULT_BRANCH_CACHE_TTL_MS,
+        });
+        return value;
       });
-
-    if (cache) {
-      cache.defaultBranchInflight.set(repo, req);
-      const clear = () => {
-        if (cache.defaultBranchInflight.get(repo) === req) {
-          cache.defaultBranchInflight.delete(repo);
-        }
-      };
-      void req.then(clear, clear);
-    }
-
-    return req;
   };
 
   /** The branch the factory merges into: the configured one, else the repository's default. */
@@ -187,6 +146,11 @@ export function createFactoryRepoReads(
           updatedAt: raw.updated_at,
           labels: labelNames(raw.labels),
         }));
+    },
+
+    /** Many issues in one request per 50; a number GitHub cannot read is left out. */
+    getIssues(numbers: readonly number[]): ResultAsync<Map<number, RepoIssue>, GithubCallError> {
+      return issueStates(github, repo, numbers);
     },
 
     ...createDurabilityReads(repo, github),
@@ -350,20 +314,36 @@ export function createFactoryRepoReads(
       path: string,
       kind: 'file' | 'dir' = 'file',
     ): ResultAsync<string[], GithubCallError> {
-      return listDefaultBranchDir(github, repo, path, kind);
+      return repoDefaultBranch().andThen((branch) =>
+        github
+          .json<Array<{ name: string; type: string }>>(
+            repo,
+            'GET',
+            `/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`,
+          )
+          .map((entries) =>
+            Array.isArray(entries) ? entries.filter((e) => e.type === kind).map((e) => e.name) : [],
+          )
+          .orElse((error) =>
+            error.status === 404
+              ? okAsync<string[], GithubCallError>([])
+              : errAsync<string[], GithubCallError>(error),
+          ),
+      );
     },
 
     /**
      * The default branch and the commit it is at now. A flow and its prompt
      * files are read at that commit, so they come from one version of the
-     * branch even while it moves. The two questions go out together (`HEAD` is
-     * the default branch's commit): the factory settings wait on this.
+     * branch even while it moves. The commit is asked every time (`HEAD` is the
+     * default branch's), together with the branch's name when that is not known
+     * (`repoDefaultBranch`): the factory settings wait on this.
      */
     defaultBranchHead(): ResultAsync<{ branch: string; sha: string }, GithubCallError> {
       return ResultAsync.combine([
-        github.json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`),
+        repoDefaultBranch(),
         github.json<{ sha: string }>(repo, 'GET', `/repos/${repo}/commits/HEAD`),
-      ]).map(([meta, commit]) => ({ branch: meta.default_branch, sha: commit.sha }));
+      ]).map(([branch, commit]) => ({ branch, sha: commit.sha }));
     },
 
     readFileAt,
@@ -373,9 +353,7 @@ export function createFactoryRepoReads(
      * always the default branch's, never the run's or a pull request's.
      */
     readDefaultBranchFile(path: string): ResultAsync<string | null, GithubCallError> {
-      return github
-        .json<{ default_branch: string }>(repo, 'GET', `/repos/${repo}`)
-        .andThen((meta) => readFileAt(path, meta.default_branch));
+      return repoDefaultBranch().andThen((branch) => readFileAt(path, branch));
     },
 
     /**

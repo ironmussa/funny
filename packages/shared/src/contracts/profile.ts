@@ -1,5 +1,5 @@
 /**
- * `/api/profile` input schemas (served over tRPC, `@funny/api` `profile` router).
+ * `/api/profile` input schemas (the `@funny/api` `profile` router and REST).
  * `updateProfileBody` is `UpdateProfileRequest` as a schema; unknown keys are
  * dropped, as the REST route always ignored them.
  */

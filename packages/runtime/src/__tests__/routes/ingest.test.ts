@@ -115,6 +115,65 @@ describe('Ingest Routes', () => {
     expect(body.error).toContain('data must be an object');
   });
 
+  const postWebhook = (body: string, secret = TEST_SECRET) =>
+    app.request('/ingest/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Webhook-Secret': secret },
+      body,
+    });
+
+  // Regression (#751): a malformed body used to answer 500 or reach the mapper.
+  test.each([
+    ['invalid JSON', '{not json'],
+    ['null', 'null'],
+    ['an array', '[]'],
+    [
+      'an event_type that is not text',
+      '{"event_type":5,"request_id":"r","timestamp":"t","data":{}}',
+    ],
+    [
+      'a request_id that is not text',
+      '{"event_type":"e","request_id":{},"timestamp":"t","data":{}}',
+    ],
+    [
+      'metadata that is not an object',
+      '{"event_type":"e","request_id":"r","timestamp":"t","data":{},"metadata":"m"}',
+    ],
+  ])('POST /ingest/webhook answers 400 to %s', async (_name, body) => {
+    expect((await postWebhook(body)).status).toBe(400);
+    expect(mockHandleIngestEvent).not.toHaveBeenCalled();
+    // The secret is still checked before the body is read.
+    expect((await postWebhook(body, 'wrong')).status).toBe(401);
+  });
+
+  test('POST /ingest/webhook passes data and metadata on unchanged', async () => {
+    const event = {
+      event_type: 'pipeline.cli_message',
+      request_id: 'req-123',
+      thread_id: 'thread-1',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      data: { cli_message: { type: 'assistant', content: [{ n: 1, x: null }] }, cost: 0.5 },
+      metadata: { projectId: 'p1', nested: { deep: [true] } },
+    };
+    expect((await postWebhook(JSON.stringify(event))).status).toBe(200);
+    expect(mockHandleIngestEvent).toHaveBeenCalledWith(event);
+  });
+
+  test.each(['"data":null', '"data":[]', '"metadata":{}'])(
+    'POST /ingest/webhook says that data must be an object when the event has %s',
+    async (rest) => {
+      const res = await postWebhook(`{"event_type":"e","request_id":"r","timestamp":"t",${rest}}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Invalid event: data must be an object' });
+    },
+  );
+
+  test('POST /ingest/webhook skips a system event whatever its data', async () => {
+    const res = await postWebhook('{"event_type":"director.activated","timestamp":"t"}');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ok', skipped: true });
+  });
+
   test('POST /ingest/webhook returns 500 when handler throws', async () => {
     mockHandleIngestEvent.mockImplementation(() => {
       throw new Error('Processing failed');

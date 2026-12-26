@@ -12,8 +12,10 @@ import { basename, dirname, join, normalize, resolve, sep } from 'path';
 import { getBlame, getFileHistory, getWorktreeBasePaths } from '@funny/core/git';
 import { MEDIA_SIG_PARAMS, verifyMediaUrl } from '@funny/shared/auth/media-url-signature';
 import { badRequest, internal, notFound } from '@funny/shared/errors';
+import { requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono, type Context } from 'hono';
 import { ResultAsync, err } from 'neverthrow';
+import { z } from 'zod';
 
 import { getRunnerMediaKey } from '../lib/runner-keys.js';
 import { getServices } from '../services/service-registry.js';
@@ -21,6 +23,7 @@ import { tmpAssetsDirName } from '../services/thread-context.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resolveClaudeHomeConfigScope } from '../utils/claude-config-paths.js';
 import { resultToResponse } from '../utils/result-response.js';
+import { parseJsonBody } from '../validation/request.js';
 
 const app = new Hono<HonoEnv>();
 
@@ -287,21 +290,21 @@ app.get('/history', (c) =>
   withCanonicalFile(c, async (canonical) => resultToResponse(c, await getFileHistory(canonical))),
 );
 
+const writeFileBody = z.object({
+  path: requiredText('path is required'),
+  // An empty content is a valid one: it empties the file.
+  content: z.string({ error: 'content is required' }),
+});
+
 /**
  * Write file contents
  * POST /api/files/write
  * Body: { path: string, content: string }
  */
 app.post('/write', async (c) => {
-  const body = await c.req.json<{ path?: string; content?: string }>();
-  const { path: filePath, content } = body;
-
-  if (!filePath) {
-    return c.json({ error: 'path is required' }, 400);
-  }
-  if (content === undefined) {
-    return c.json({ error: 'content is required' }, 400);
-  }
+  const parsed = await parseJsonBody(c, writeFileBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { path: filePath, content } = parsed.value;
 
   const userId = c.get('userId');
   const scope = await resolveProjectScope(filePath, userId);

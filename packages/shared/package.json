@@ -105,6 +105,7 @@
     "./lib/value-guards": "./src/lib/value-guards.ts",
     "./lib/telemetry-helpers": "./src/lib/telemetry-helpers.ts",
     "./lib/log-format": "./src/lib/log-format.ts",
+    "./validation/body-helpers": "./src/validation/body-helpers.ts",
     "./validation/query-helpers": "./src/validation/query-helpers.ts"
   },
   "scripts": {

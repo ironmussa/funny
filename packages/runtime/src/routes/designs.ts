@@ -5,7 +5,9 @@
  * DB CRUD is handled by the server package.
  */
 
+import { requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono } from 'hono';
+import { z } from 'zod';
 
 import {
   createDesignDirectory,
@@ -15,10 +17,13 @@ import {
 import type { HonoEnv } from '../types/hono-env.js';
 import { resultToResponse } from '../utils/result-response.js';
 import { requireProject } from '../utils/route-helpers.js';
+import { parseJsonBody } from '../validation/request.js';
 
 // ── Project-scoped routes (mounted at /api/projects) ────────────
 
 export const designProjectRoutes = new Hono<HonoEnv>();
+
+const createDirectoryBody = z.object({ designId: requiredText('Design id is required') });
 
 // POST /api/projects/:id/designs/directory — create design directory on disk
 designProjectRoutes.post('/:id/designs/directory', async (c) => {
@@ -30,7 +35,9 @@ designProjectRoutes.post('/:id/designs/directory', async (c) => {
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
   const project = projectResult.value;
 
-  const { designId } = await c.req.json<{ designId: string }>();
+  const parsed = await parseJsonBody(c, createDirectoryBody);
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { designId } = parsed.value;
   const idResult = validateDesignId(designId);
   if (idResult.isErr()) return c.json({ error: idResult.error }, 400);
 

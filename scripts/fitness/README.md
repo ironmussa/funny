@@ -10,7 +10,7 @@ Automated checks that guard the architectural properties called out in `ARCHITEC
 | `check-circular.ts`                   | No file-level circular imports within `core/src`, `runtime/src`, `server/src`, `client/src`.                                                                                                                                                                                                                                        |
 | `check-file-size.ts`                  | No source file over 1500 lines, except files on the explicit waiver list (each with a decomposition target).                                                                                                                                                                                                                        |
 | `check-file-growth.ts`                | No file already over 1500 lines may grow by more than 100 net lines in a single PR. Compares HEAD against `origin/master` (or `$BASE_REF`).                                                                                                                                                                                         |
-| `check-boundary-validation.ts`        | No NEW unvalidated Hono `c.req.json()` request-body reads in `packages/server/src/routes` or `packages/runtime/src/routes`. Existing route debt is frozen in `.fitness/boundary-validation-baseline.txt`; new body reads must pass through a Zod validator such as `validate(schema, raw)` / `schema.safeParse(raw)`.               |
+| `check-boundary-validation.ts`        | No unvalidated Hono request-body read, `c.req.json()` or `c.req.json<T>()` (a type argument checks nothing at run time), in `packages/server/src/routes` or `packages/runtime/src/routes`. Every body read must pass through a Zod validator such as `parseJsonBody(c, schema)` / `schema.safeParse(raw)`; the baseline is empty.   |
 | `check-query-boundary-validation.ts`  | No NEW typed Hono `c.req.query()` reads in route files without `parseQuery(c, schema)`. The check only targets number, boolean, enum/cast, and list coercions; plain string query reads are intentionally out of scope. Existing debt is frozen in `.fitness/query-boundary-validation-baseline.txt`.                               |
 | `check-socket-boundary-validation.ts` | No NEW inbound Socket.IO payload handlers in server socket services or the runtime team client without a nearby Zod parse signal. Existing socket debt is frozen in `.fitness/socket-boundary-validation-baseline.txt`.                                                                                                             |
 | `check-json-boundary-validation.ts`   | No NEW direct `JSON.parse` calls in server/runtime/shared/core/memory source without explicit baseline refresh. New persisted or external JSON consumers should use `parseStoredJson` or `parseExternalPayload`.                                                                                                                    |
@@ -33,14 +33,14 @@ Goal is for the baseline to shrink over time. PR reviewers should reject baselin
 
 ## Refreshing the boundary validation baseline
 
-When migrating route handlers to Zod validation, the baseline should shrink. If a new unvalidated body read is truly intentional temporary debt, refresh the boundary baseline:
+The baseline is empty and should stay so. If a new unvalidated body read is truly intentional temporary debt, refresh the boundary baseline:
 
 ```bash
 bun run fitness:boundary-validation:refresh
 git add .fitness/boundary-validation-baseline.txt
 ```
 
-Prefer adding a Zod schema and validating the parsed body near the `c.req.json()` call. Accepted patterns are:
+Prefer adding a Zod schema and validating the parsed body near the `c.req.json()` or `c.req.json<T>()` call. Accepted patterns are:
 
 - `parseJsonBody(c, schema)` for new route code.
 - `validate(schema, raw)` after assigning `raw = await c.req.json()`.
@@ -48,7 +48,7 @@ Prefer adding a Zod schema and validating the parsed body near the `c.req.json()
 
 The body checker intentionally focuses on HTTP JSON request bodies. Query params, Socket.IO payloads, persisted JSON, and external provider responses are separate boundary checks.
 
-The checker has fixture coverage for duplicate occurrences, accepted validation patterns, and new-debt detection:
+The checker has fixture coverage for duplicate occurrences, typed reads (on one line and on several), accepted validation patterns, and new-debt detection:
 
 ```bash
 bun run fitness:boundary-validation:test

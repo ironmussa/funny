@@ -28,6 +28,18 @@ export const liveIssueDeps: AutomationIssuesDeps = {
     const sent = await postThreadFollowUp(ports, userId, threadId, { content }, sandboxWaker());
     return sent.mapErr(({ message }) => message);
   },
+  recordClose: ({ id, name, userId, projectId }, issueNumber) =>
+    recordServerActivity(
+      {
+        kind: 'automation.close_parent',
+        userId,
+        projectId,
+        title: `Closed issue #${issueNumber} of the automation "${name.slice(0, 80)}": its sub-issues are closed`,
+        input: { automationId: id, issueNumber },
+        origin: 'system',
+      },
+      { ok: true },
+    ),
   record: ({ error, ...write }) =>
     recordServerActivity(
       { ...write, origin: 'implicit' },

@@ -38,6 +38,7 @@ import { type CheckedAgentStart, startCheckedRun } from './automation-check-run.
 import { storedCheck } from './automation-checks-stored.js';
 import { liveIssueDeps } from './automation-issues-live.js';
 import type { AutomationIssuesDeps } from './automation-issues.js';
+import { closeFinishedPermanentIssues } from './automation-permanent-close.js';
 import * as automationRepo from './automation-repository.js';
 import { setRunRunnerPorts } from './automation-runner-ports.js';
 import {
@@ -695,7 +696,8 @@ function sweepStaleRuns(): Promise<void> {
       .then(() => resumeOpeningRuns(deps?.issues))
       .then(() => endOverdueAnswers(deps?.issues))
       .then(() => clearEndedWorkspaces(now()))
-      .then(pruneOccurrenceClaims),
+      .then(pruneOccurrenceClaims)
+      .then(() => closeFinishedPermanentIssues(deps?.issues ?? liveIssueDeps, now())),
     'Stale automation run sweep failed',
   );
 }

@@ -14,13 +14,20 @@ import {
   addIssueBlocker,
   addSubIssue,
   removeIssueBlocker,
+  subIssuesOf,
   type GithubCallError,
   type RepoGithub,
 } from '@funny/core/github-app';
 import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import { isString } from '../../../lib/value-guards.js';
-import type { IssueAuthorRole, IssueListPage, IssueListQuery, MarkedIssue } from '../host/index.js';
+import type {
+  IssueAuthorRole,
+  IssueListPage,
+  IssueListQuery,
+  MarkedIssue,
+  SubIssue,
+} from '../host/index.js';
 
 /** Label names from GitHub's issue payload, which lists labels as objects or strings. */
 export function labelNames(labels: Array<string | { name?: string }> | undefined): string[] {
@@ -178,6 +185,11 @@ export function createFactoryIssueWrites(repo: string, github: RepoGithub) {
     /** Issue `child` is a sub-issue of `parent` from now on. */
     addSubIssue(parent: number, child: number): ResultAsync<void, GithubCallError> {
       return addSubIssue(github, repo, parent, child);
+    },
+
+    /** Every sub-issue of `parent`, or an error when they could not all be read. */
+    subIssues(parent: number): ResultAsync<SubIssue[], GithubCallError> {
+      return subIssuesOf(github, repo, parent);
     },
 
     /** Issue `blocker` blocks `issueNumber` from now on. */

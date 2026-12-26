@@ -204,6 +204,7 @@ export function createFactoryGithub(
     },
     subIssues: {
       add: (reader, parent, child) => hostResult(reads(reader).addSubIssue(parent, child)),
+      list: (reader, parent) => hostResult(reads(reader).subIssues(parent)),
     },
     markedIssues: (reader, marker, since) => hostResult(reads(reader).markedIssues(marker, since)),
     listIssues: (reader, query) => hostResult(reads(reader).listIssues(query)),

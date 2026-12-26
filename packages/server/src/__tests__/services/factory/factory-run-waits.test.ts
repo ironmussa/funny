@@ -135,6 +135,30 @@ describe('what a run waits for, in the run lists', () => {
     expect(cleared?.activeWait).toBeNull();
   });
 
+  test('a run whose CI reads GitHub refuses waits for GitHub, with the reset time (#771)', async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const started = (
+      await runs.start({
+        factoryId,
+        issueNumber: 771,
+        threadIds: ['t'],
+        state: 'waiting_ci',
+        currentStep: 'wait_ci',
+      })
+    )._unsafeUnwrap();
+    const wait = {
+      kind: 'github' as const,
+      cause: 'rate-limited' as const,
+      resetAt: '2026-12-16T04:00:00.000Z',
+    };
+    (await runs.update(started.id, { mergeWait: wait }))._unsafeUnwrap();
+    expect((await listed(factoryId))[0]?.activeWait).toEqual(wait);
+
+    (await runs.update(started.id, { mergeWait: null }))._unsafeUnwrap();
+    expect((await listed(factoryId))[0]?.activeWait).toBeNull();
+  });
+
   test("a merging run in GitHub's merge queue carries its position", async () => {
     const factoryId = await factoryFor('alice', 'p1');
     const id = await atMerge(factoryId, 591, 'merging');

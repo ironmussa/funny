@@ -12,6 +12,7 @@ import {
   createFactoryCiActions,
   MERGE_PENDING_TIMEOUT_MS,
   NO_CHECKS_GRACE_MS,
+  type CiUnreadable,
 } from '../../../services/factory/github/factory-ci-actions.js';
 import type {
   FactoryMergeOutcome,
@@ -79,6 +80,7 @@ const actionsFor = (
   extra: {
     markMerged?: () => Promise<void>;
     onPending?: (checks: string[]) => Promise<void>;
+    onUnreadable?: (failure: CiUnreadable | null) => Promise<void>;
   } = {},
 ) => {
   const c = clock();
@@ -262,6 +264,179 @@ describe('wait_ci', () => {
       sleep: async () => controller.abort(),
     });
     expect(await actions.waitCi()).toMatchObject({ ok: false, error: 'The run was stopped.' });
+  });
+});
+
+// Issue #771: one refused read among many looks used to park the run for a person.
+describe('wait_ci when GitHub refuses or fails a read', () => {
+  const RESET = '2026-12-16T04:00:00.000Z';
+  const rateLimited: FactoryPullRequestError = {
+    kind: 'github-error',
+    failure: 'rate-limited',
+    message: 'GitHub answered 403 to GET /repos/o/r/commits/abc/check-runs?per_page=100',
+    detail: 'API rate limit exceeded for installation ID 1.',
+    resetAt: RESET,
+  };
+  const transient: FactoryPullRequestError = {
+    kind: 'github-error',
+    failure: 'transient',
+    message: 'GitHub answered 502 to GET /repos/o/r/pulls/7',
+  };
+  const forbidden = (detail?: string): FactoryPullRequestError => ({
+    kind: 'github-error',
+    failure: 'forbidden',
+    message: 'GitHub answered 403 to GET /repos/o/r/commits/abc/check-runs',
+    detail,
+  });
+  /** The built-in flow's `should_retry` starts a fix agent for these texts. */
+  const expectNoFixAgent = (error: string | undefined) => {
+    expect(error).not.toContain('Failing checks');
+    expect(error).not.toContain('conflicts with its base');
+  };
+
+  test.each([
+    ['a rate limit', rateLimited],
+    ['a 5xx or no answer', transient],
+  ])('%s is looked at again, and a later green look ends the step green', async (_name, error) => {
+    const { prs, polls } = scripted([{ kind: 'pending' }, error, { kind: 'green' }]);
+    const result = await actionsFor(prs).waitCi({ intervalMs: 1000 });
+    expect(result).toMatchObject({ ok: true, output: 'green' });
+    expect(polls()).toBe(3);
+  });
+
+  test('a rate limit that outlasts the timeout names the limit and its reset time', async () => {
+    const { prs, polls } = scripted([{ kind: 'pending' }, rateLimited]);
+    const result = await actionsFor(prs).waitCi({ timeoutMs: 5000, intervalMs: 1000 });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("GitHub's API rate limit");
+    expect(result.error).toContain('2026-12-16 04:00 UTC');
+    expect(result.error).not.toContain('The checks did not finish');
+    expectNoFixAgent(result.error);
+    // No verdict on the code: neither a CI round nor a decision of the CI gate.
+    expect(result.metadata).toEqual({ kind: 'github-error' });
+    expect(polls()).toBeGreaterThan(2);
+  });
+
+  test('a rate limit without a reset time is named without one', async () => {
+    const { prs } = scripted([{ ...rateLimited, resetAt: undefined }]);
+    const result = await actionsFor(prs).waitCi({ timeoutMs: 5000, intervalMs: 1000 });
+    expect(result.error).toContain("GitHub's API rate limit");
+    expect(result.error).not.toContain('resets');
+  });
+
+  test('last looks that failed transiently are named in the timeout reason', async () => {
+    const { prs } = scripted([{ kind: 'pending' }, transient]);
+    const result = await actionsFor(prs).waitCi({ timeoutMs: 5000, intervalMs: 1000 });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('GitHub answered 502 to GET /repos/o/r/pulls/7');
+    expect(result.error).not.toContain('The checks did not finish');
+    expectNoFixAgent(result.error);
+  });
+
+  test('a failed look before a pending one leaves the ordinary timeout reason', async () => {
+    const { prs } = scripted([rateLimited, { kind: 'pending' }]);
+    const result = await actionsFor(prs).waitCi({ timeoutMs: 5000, intervalMs: 1000 });
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'The checks did not finish within 5 s.',
+      metadata: { verdict: 'timeout' },
+    });
+  });
+
+  test("a 403 that is not a rate limit ends the step at once with GitHub's explanation", async () => {
+    const { prs, polls } = scripted([forbidden('Repository access blocked'), { kind: 'green' }]);
+    const result = await actionsFor(prs).waitCi({ intervalMs: 1000 });
+    expect(result).toMatchObject({ ok: false, metadata: { kind: 'github-error' } });
+    expect(result.error).toContain('GitHub answered 403 to GET /repos/o/r/commits/abc/check-runs ');
+    expect(result.error).toContain('Repository access blocked');
+    expect(result.error).not.toContain('permissions');
+    expectNoFixAgent(result.error);
+    expect(polls()).toBe(1);
+  });
+
+  test('a missing permission tells the member to check those of the GitHub App', async () => {
+    const { prs } = scripted([forbidden('Resource not accessible by integration')]);
+    const result = await actionsFor(prs).waitCi();
+    expect(result.error).toContain('Resource not accessible by integration');
+    expect(result.error).toContain("Check the GitHub App's permissions on o/r");
+  });
+
+  test('a token that could not be minted ends the step at once, its message unchanged', async () => {
+    const { prs, polls } = scripted([
+      { kind: 'github-error', failure: 'no-access', message: 'GitHub could not mint a token' },
+      { kind: 'green' },
+    ]);
+    const result = await actionsFor(prs).waitCi({ intervalMs: 1000 });
+    expect(result).toMatchObject({ ok: false, error: 'GitHub could not mint a token' });
+    expect(polls()).toBe(1);
+  });
+
+  test('time GitHub could not be read does not count as time without checks', async () => {
+    const { prs, polls } = scripted([
+      transient,
+      { kind: 'none' },
+      transient,
+      { kind: 'none' },
+      { kind: 'green' },
+    ]);
+    const result = await actionsFor(prs).waitCi({ intervalMs: NO_CHECKS_GRACE_MS });
+    // A look without checks after a failed one is pending, not "no CI".
+    expect(result).toMatchObject({ ok: true, output: 'green' });
+    expect(polls()).toBe(5);
+  });
+
+  test('stopping the run ends the wait at once', async () => {
+    const controller = new AbortController();
+    const { prs, polls } = scripted([rateLimited]);
+    const actions = createFactoryCiActions({
+      prs,
+      pullRequest: () => pr,
+      signal: controller.signal,
+      sleep: async () => controller.abort(),
+    });
+    expect(await actions.waitCi()).toMatchObject({ ok: false, error: 'The run was stopped.' });
+    expect(polls()).toBe(1);
+  });
+
+  test('each failed look is reported, and cleared at the next readable one or the end', async () => {
+    const seen: Array<CiUnreadable | null> = [];
+    const onUnreadable = async (failure: CiUnreadable | null) => {
+      seen.push(failure);
+    };
+    const recovered = scripted([rateLimited, transient, { kind: 'pending' }, { kind: 'green' }]);
+    await actionsFor(recovered.prs, { onUnreadable }).waitCi({ intervalMs: 1000 });
+    expect(seen).toEqual([
+      { cause: 'rate-limited', resetAt: RESET },
+      { cause: 'transient', resetAt: null },
+      null,
+    ]);
+
+    seen.length = 0;
+    const never = scripted([transient]);
+    await actionsFor(never.prs, { onUnreadable }).waitCi({ timeoutMs: 1000, intervalMs: 1000 });
+    expect(seen.at(-1)).toBeNull();
+  });
+
+  test('the wait of a merge tolerates the same failures, and merges only on green', async () => {
+    const pending = { kind: 'not-green', ci: { kind: 'pending' } } as const;
+    const merged = { kind: 'merged', method: 'squash', branchDeleted: false } as const;
+    const { prs, merges } = scripted(
+      [rateLimited, transient, { kind: 'green' }],
+      [pending, merged],
+    );
+    expect(await actionsFor(prs).merge()).toMatchObject({ ok: true, output: 'merged' });
+    expect(merges).toHaveLength(2);
+    expect(merges[1]).toMatchObject({ allowNoChecks: undefined });
+  });
+
+  test('a merge whose wait GitHub refused until its time limit says so and merges nothing', async () => {
+    const c = clock();
+    const { prs, merges } = scripted([rateLimited], { kind: 'not-green', ci: { kind: 'pending' } });
+    const result = await createFactoryCiActions({ prs, pullRequest: () => pr, ...c }).merge();
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("GitHub's API rate limit");
+    expect(merges).toHaveLength(1);
+    expect(c.now()).toBeLessThanOrEqual(MERGE_PENDING_TIMEOUT_MS);
   });
 });
 

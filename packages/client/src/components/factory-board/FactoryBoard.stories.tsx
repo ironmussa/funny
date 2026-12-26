@@ -380,3 +380,14 @@ export const InMergeQueue = waitStory(
   atMerge(595, 'merging', { kind: 'merge-queue', position: 2 }),
   "In GitHub's merge queue · #2",
 );
+
+/** At `wait_ci`, and GitHub does not answer the reads of its checks (issue #771). */
+export const WaitingForGithub = waitStory(
+  run('waiting_ci', {
+    issueNumber: 771,
+    currentStep: 'ci',
+    prUrl: PR(788),
+    activeWait: { kind: 'github', cause: 'transient', resetAt: null },
+  }),
+  'Waiting for GitHub',
+);

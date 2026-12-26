@@ -2438,6 +2438,10 @@
       "mergeQueue": "Na fila de merge do GitHub",
       "mergeQueueAt": "Na fila de merge do GitHub · #{{position}}",
       "mergeQueueDetail": "O GitHub testa a mudança na base atual e faz o merge quando chegar a vez.",
+      "waitingGithub": "Aguardando o GitHub",
+      "waitingGithubUntil": "Aguardando o GitHub até {{time}}",
+      "waitingGithubRateLimit": "O limite da API do GitHub se esgotou, então não é possível ler os checks. A fábrica consulta de novo sozinha.",
+      "waitingGithubFailed": "O GitHub não respondeu à última consulta dos checks. A fábrica consulta de novo sozinha.",
       "approve": "Aprovar",
       "needsApprovalLane": "A revisão passou, mas a mudança é de alto risco. Aguarda a faixa de merge; quando a tiver, aguarda a aprovação de um membro.",
       "needsApprovalLaneBehind": "A revisão passou, mas a mudança é de alto risco. Aguarda a faixa de merge (atrás de #{{issue}}); quando a tiver, aguarda a aprovação de um membro."

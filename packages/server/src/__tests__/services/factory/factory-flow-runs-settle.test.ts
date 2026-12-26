@@ -28,6 +28,12 @@ nodes:
       require_regression_proof: false
 `;
 
+/** The same flow with its CI wait before the merge. */
+const CI_THEN_MERGE_YAML = MERGE_ONLY_YAML.replace(
+  'nodes:\n  - id: merge\n',
+  'nodes:\n  - id: ci\n    wait_ci: {}\n  - id: merge\n    depends_on: [ci]\n',
+);
+
 // SAFETY: the merge-only flow calls only the methods below; the rest of the port is never reached.
 const github: FactoryGithubPort = {
   defaultBranch: () => okAsync('main'),
@@ -99,6 +105,7 @@ async function runToEnd(
   githubPort: FactoryGithubPort,
   job: Awaited<ReturnType<typeof seedRun>>['job'],
   notified: string[],
+  yaml = MERGE_ONLY_YAML,
 ) {
   const flowRuns = createFactoryFlowRuns({
     runs,
@@ -114,7 +121,7 @@ async function runToEnd(
         'merge-only',
         {
           readDefaultBranchFile: async (path) =>
-            path === '.funny/workflows/merge-only.yml' ? okAsync(MERGE_ONLY_YAML) : okAsync(null),
+            path === '.funny/workflows/merge-only.yml' ? okAsync(yaml) : okAsync(null),
         },
         context,
       ),
@@ -150,6 +157,25 @@ describe('a flow run ends by its stored run', () => {
     expect(run?.state).toBe('waiting_human');
     expect(run?.currentStep).toBe('merge');
     expect(notified).toHaveLength(1);
+  });
+
+  test('a step entered again drops the wait an earlier attempt left recorded (#771)', async () => {
+    const { runs, job } = await seedRun();
+    // A server stopped while the run waited: nothing cleared its record.
+    (await runs.update(job.run.id, { mergeWait: { kind: 'queue', position: 1 } }))._unsafeUnwrap();
+    // SAFETY: as `github` above.
+    const red: FactoryGithubPort = {
+      ...github,
+      pullRequests: {
+        ...github.pullRequests,
+        ciState: () => okAsync({ kind: 'failing' as const, checks: [] }),
+      },
+    } as never;
+    await runToEnd(runs, red, job, [], CI_THEN_MERGE_YAML);
+
+    const run = (await runs.get(job.run.id))._unsafeUnwrap();
+    expect(run?.currentStep).toBe('ci');
+    expect(run?.mergeWait).toBeNull();
   });
 
   test('a run that cannot be read when its flow ends writes nothing', async () => {

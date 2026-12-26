@@ -114,7 +114,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
   });
   /**
-   * Record where the merge waits, for the board (openspec factory-run-waits).
+   * Record where the merge waits, or that a CI read waits for GitHub, for the
+   * board (openspec factory-run-waits).
    * Written each time, so the row is the only copy (a look every interval).
    */
   const noteMergeWait = (wait: FactoryMergeWait | null): Promise<void> =>
@@ -133,6 +134,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     markMerged: () => record.write({ state: 'merged', currentStep: null }),
     onPending: (checks) =>
       mergeAwaitsChecks ? noteMergeWait({ kind: 'ci', pendingChecks: checks }) : Promise.resolve(),
+    // In `wait_ci` as in the merge: neither its state nor the checks say it waits for GitHub.
+    onUnreadable: (failure) => noteMergeWait(failure && { kind: 'github', ...failure }),
   });
   /** `wait` with the merge's checks watched: their pending looks recorded, the record cleared after. */
   async function watchingMergeChecks<T>(wait: () => Promise<T>): Promise<T> {

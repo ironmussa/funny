@@ -48,6 +48,9 @@
 - [x] 5.4 `unarchived-specs` (`scripts/unarchived-specs.ts`: changes with every task done and not archived). Verify that it lists the ones known today.
 - [x] 5.5 `outdated-packages` (`scripts/outdated-packages.ts`: one finding a month, one issue, since they are updated together). Vulnerabilities stay with Dependabot and `security.yml`.
 - [x] 5.6 `old-duplicates`, `complex-files`, `uncovered-code`, `old-suppressions` and `disabled-tests`, one a week each (`scripts/<id>.ts`, over fallow, `bun lint` and `git blame`). Verify each check twice in a clean clone with equal findings.
+- [x] 5.7 `slow-operations`, `repeated-work`, `memory-growth` and `telemetry-gaps`, one a week each, over the member's own Abbacchio. Verify as in 5.6.
+- [x] 5.8 `bundle-size` (a build of the client in memory) and `slow-ci` (the merge queue's runs, with gh), one a week each. Verify as in 5.6.
+- [x] 5.9 `undeployed-work` (every day; the deployed commit read from the public client), `factory-failures` (the member's own database, read-only), `abandoned-branches` and `old-issues` (with gh), one a week each. They only propose issues. Verify as in 5.6.
 
 ## 6. Integration
 

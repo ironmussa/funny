@@ -23,6 +23,7 @@ import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 import { APPEARANCE_ENTRIES } from './settings-index-appearance';
 import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
 import { FACTORY_MERGE_ENTRIES } from './settings-index-factory-merge';
+import { MCP_SERVER_ENTRIES } from './settings-index-mcp-server';
 import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
@@ -558,28 +559,7 @@ const ENTRIES = [
   },
 
   // ── Project › MCP server ──────────────────────────────────────────────
-  {
-    id: 'mcp-server.installed',
-    scope: 'project',
-    page: 'mcp-server',
-    kind: 'section',
-    title: 'mcp.installedServers',
-  },
-  {
-    id: 'mcp-server.other-sign-ins',
-    scope: 'project',
-    page: 'mcp-server',
-    kind: 'section',
-    title: 'mcp.otherSignIns',
-    description: 'mcp.otherSignInsDescription',
-  },
-  {
-    id: 'mcp-server.recommended',
-    scope: 'project',
-    page: 'mcp-server',
-    kind: 'section',
-    title: 'mcp.recommendedServers',
-  },
+  ...MCP_SERVER_ENTRIES,
 
   // ── Project › Pipelines ───────────────────────────────────────────────
   {

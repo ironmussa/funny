@@ -450,7 +450,7 @@ function notApproved(automation: Automation): StartThreadError | null {
   });
   if (automation.enabled !== 1) return refused('It is off: turn it on first');
   return awaitsApproval(automation)
-    ? refused('Its check changed in the repository: approve the new one first')
+    ? refused('Its check or its place changed in the repository: approve it first')
     : null;
 }
 

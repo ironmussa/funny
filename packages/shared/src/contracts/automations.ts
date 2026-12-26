@@ -48,6 +48,14 @@ export function openIssueLimit({ mode, max_open }: AutomationIssues): number | n
   return max_open ?? (mode === 'grouped' ? DEFAULT_MAX_OPEN_ISSUES : null);
 }
 
+/**
+ * Where the runs of an automation work (openspec automation-workspace, D1): a
+ * new worktree on its owner's machine, or a new sandbox of theirs.
+ */
+export const automationPlace = z.enum(['worktree', 'sandbox']);
+export type AutomationPlace = z.output<typeof automationPlace>;
+export const DEFAULT_AUTOMATION_PLACE: AutomationPlace = 'worktree';
+
 /** The folder of a repository whose files each define an automation (D1, D8). */
 export const REPO_AUTOMATIONS_DIR = '.funny/automations';
 
@@ -85,6 +93,7 @@ export const repoAutomationFile = z
     skill: repoPath.optional(),
     check: automationCheck.optional(),
     issues: automationIssues.optional(),
+    runs_in: automationPlace.optional(),
     provider: z.string().min(1).max(50).optional(),
     model: z.string().min(1).max(200).optional(),
     effort: z.string().min(1).max(50).optional(),
@@ -112,17 +121,19 @@ export interface RepoAutomation {
   removed: boolean;
   /** Absent while the file has never been valid. */
   definition?: Omit<RepoAutomationFile, 'prompt' | 'prompt_file'> & { prompt: string };
-  /** Names the check shown: turning on, or approving, sends it back. */
+  /** Names the check and the place shown: turning on, or approving, sends it back. */
   checkVersion: string;
   enabled: boolean;
   /** Who has it on, or had it on last. */
   owner?: { name: string; isYou: boolean };
   /** The caller's automation: absent unless they are the owner. */
   automationId?: string;
-  /** It is on, but its check changed: it does not run until its owner approves it. */
+  /** It is on, but its check or its place changed: it does not run until its owner approves it. */
   awaitsApproval: boolean;
   /** The check its owner approved last, when it awaits approval; null: it had none. */
   approvedCheck?: AutomationCheck | null;
+  /** Where its owner approved last that it runs, when it awaits approval. */
+  approvedPlace?: AutomationPlace;
   /** Whether the caller may turn it off. */
   canTurnOff: boolean;
 }
@@ -158,6 +169,7 @@ export const createAutomationBody = z.object({
   permissionMode: z.string().optional(),
   check: automationCheck.optional(),
   issues: automationIssues.optional(),
+  runsIn: automationPlace.optional(),
 });
 
 // Security C1: strict allow-list. Ownership (`userId`), identity (`id`) and
@@ -182,6 +194,7 @@ export const updateAutomationBody = z
     check: automationCheck.nullable().optional(),
     // null: its findings open no issue.
     issues: automationIssues.nullable().optional(),
+    runsIn: automationPlace.optional(),
   })
   .strict();
 

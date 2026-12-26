@@ -3836,6 +3836,19 @@ const migrations: Migration[] = [
       await ctx().addColumn('automation_runs', 'refused_reply_id', 'TEXT');
     },
   },
+  {
+    // openspec automation-workspace: where a run works, and whether that is gone.
+    name: '202612260517_automation_workspace',
+    async up() {
+      await ctx().addColumn('automations', 'runs_in', 'TEXT NOT NULL', "'worktree'");
+      await ctx().addColumn('automation_runs', 'workspace_cleared_at', 'TEXT');
+      // Until now a run had no workspace of its own: there is nothing to remove.
+      await ctx().exec(sql`
+        UPDATE automation_runs SET workspace_cleared_at = started_at
+        WHERE workspace_cleared_at IS NULL
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

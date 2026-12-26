@@ -29,6 +29,7 @@ function makeAutomation(overrides: Partial<Automation> = {}): Automation {
     mode: 'local',
     permissionMode: 'autoEdit',
     maxRunHistory: 10,
+    runsIn: 'worktree',
     enabled: true,
     lastRunAt: new Date(Date.now() - 6 * 60 * 60_000).toISOString(),
     createdAt: new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString(),

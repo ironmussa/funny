@@ -31,6 +31,7 @@ export function buildAutomation(overrides: Partial<Automation> = {}): Automation
     permissionMode: 'autoEdit',
     enabled: true,
     maxRunHistory: 20,
+    runsIn: 'worktree',
     source: 'ui',
     createdAt: 'now',
     updatedAt: 'now',

@@ -45,7 +45,9 @@ async function adopt(automation: AutomationRow, row: RepoAutomationRow): Promise
     pendingDefinitionId: null,
     pendingPullRequest: null,
     // It ran this one until now: another in the merged file has to be approved.
-    approvedCheck: check.isOk() ? approvalOf(check.value) : null,
+    approvedCheck: check.isOk()
+      ? approvalOf({ check: check.value, runsIn: automation.runsIn })
+      : null,
   };
   const held = { userId: automation.userId, pendingDefinitionId: row.definitionId ?? undefined };
   const adopted = await updateWhile(automation.id, held, updates);
@@ -99,7 +101,10 @@ async function takeVersion(
       origin: 'system',
     },
     waits
-      ? { ok: false, error: 'Its check changed: it does not run until you approve the new one' }
+      ? {
+          ok: false,
+          error: 'What you approved changed: it does not run until you approve it again',
+        }
       : { ok: true },
   );
 }

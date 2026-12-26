@@ -2,9 +2,9 @@
 
 ## 1. The setting
 
-- [ ] 1.1 Migration (UTC-minute name) with `automations.runs_in` and `automation_runs.workspace_cleared_at`, existing runs marked as cleared, both dialects. Verify with the migration tests.
-- [ ] 1.2 `runs_in` in the file schema and in the create and update inputs, stored and returned, and written by "Save to the repository". Until 4.4 only `worktree` is accepted. Verify with contract and port tests.
-- [ ] 1.3 Approval covers `runs_in` in both directions, and old approvals stay valid. Verify with a test that uses an approval stored before this change.
+- [x] 1.1 Migration (UTC-minute name) with `automations.runs_in` and `automation_runs.workspace_cleared_at`, existing runs marked as cleared, both dialects. Verify with the migration tests.
+- [x] 1.2 `runs_in` in the file schema and in the create and update inputs, stored and returned, and written by "Save to the repository". Until 4.4 only `worktree` is accepted. Verify with contract and port tests.
+- [x] 1.3 Approval covers `runs_in` in both directions, and old approvals stay valid. Verify with a test that uses an approval stored before this change.
 
 ## 2. A run in a worktree
 

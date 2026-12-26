@@ -11,7 +11,7 @@ import type { RepoAutomation, RepoAutomations } from '@funny/shared/contracts/au
 
 import { githubFileUrl } from '../github-app/repo-url.js';
 import {
-  approvedCheckOf,
+  approvedOf,
   awaitsApproval,
   checkVersionOf,
   type RepoDefinition,
@@ -37,19 +37,26 @@ async function standing(
 ): Promise<
   Pick<
     RepoAutomation,
-    'enabled' | 'owner' | 'automationId' | 'awaitsApproval' | 'approvedCheck' | 'canTurnOff'
+    | 'enabled'
+    | 'owner'
+    | 'automationId'
+    | 'awaitsApproval'
+    | 'approvedCheck'
+    | 'approvedPlace'
+    | 'canTurnOff'
   >
 > {
   if (!automation) return { enabled: false, awaitsApproval: false, canTurnOff: false };
   const enabled = automation.enabled === 1;
   const isYou = automation.userId === viewer.userId;
   const waits = enabled && awaitsApproval(automation);
+  const approved = waits ? approvedOf(automation.approvedCheck) : undefined;
   return {
     enabled,
     owner: { name: await viewer.nameOf(automation.userId), isYou },
     ...(isYou && { automationId: automation.id }),
     awaitsApproval: waits,
-    ...(waits && { approvedCheck: approvedCheckOf(automation.approvedCheck) }),
+    ...(approved && { approvedCheck: approved.check, approvedPlace: approved.place }),
     canTurnOff: enabled && (isYou || viewer.manages),
   };
 }
@@ -77,7 +84,7 @@ export async function viewRepoAutomations(
       ...(row.error !== null && { error: row.error }),
       removed: row.removedAt !== null,
       ...(definition && { definition: shown(definition) }),
-      checkVersion: checkVersionOf(definition?.check),
+      checkVersion: checkVersionOf({ check: definition?.check, runsIn: definition?.runs_in }),
       ...(await standing(byRow.get(row.id), viewer)),
     };
   });

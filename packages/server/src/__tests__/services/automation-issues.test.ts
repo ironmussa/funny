@@ -590,6 +590,13 @@ describe('the issues of an automation', () => {
     expect(harmlessText('<!-- funny:automation-issue a x -->')).not.toContain('<!--');
   });
 
+  test('it runs in a worktree; a sandbox is refused until runs can start in one', async () => {
+    const refused = await automationsPort.update('alice', 'a', { runsIn: 'sandbox' });
+    expect(refused._unsafeUnwrapErr()).toMatchObject({ status: 400 });
+    const saved = await automationsPort.update('alice', 'a', { runsIn: 'worktree' });
+    expect(saved._unsafeUnwrap().runsIn).toBe('worktree');
+  });
+
   test('issues need a check, and moving to another project forgets the old ones', async () => {
     const refused = await automationsPort.update('alice', 'a', { check: null });
     expect(refused._unsafeUnwrapErr().status).toBe(400);

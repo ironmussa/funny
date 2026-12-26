@@ -23,6 +23,7 @@ export function buildAutomation(overrides: Partial<Automation> = {}): Automation
     permissionMode: 'plan',
     enabled: true,
     maxRunHistory: 20,
+    runsIn: 'worktree',
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
     ...overrides,

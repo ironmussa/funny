@@ -45,6 +45,7 @@ const sampleAutomation: Automation = {
   baseBranch: 'main',
   enabled: true,
   maxRunHistory: 20,
+  runsIn: 'worktree',
   lastRunAt: '2026-11-25T09:00:00Z',
   nextRunAt: '2026-11-26T09:00:00Z',
   createdAt: '2026-11-01T00:00:00Z',

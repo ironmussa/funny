@@ -4,6 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import {
   approvalOf,
+  approvedOf,
+  awaitsApproval,
   changedFields,
   checkVersionOf,
   columnsOf,
@@ -105,6 +107,8 @@ describe("an automation's file", () => {
     ['an absolute skill', `${small}skill: /etc\n`, 'skill', 'a'],
     ['issues without a check', `${small}issues: { mode: grouped }\n`, 'need a check', 'a'],
     ['a provider funny cannot hold', `${small}provider: antigravity\n`, 'read-only', 'a'],
+    ['a sandbox, for now', `${small}runs_in: sandbox\n`, 'sandbox yet', 'a'],
+    ['the main checkout', `${small}runs_in: local\n`, 'runs_in', 'a'],
     ['a skill where no thread is read-only', `${small}skill: s\nprovider: pi\n`, 'pi', 'a'],
   ])('%s is refused, and says whose file it is', (_name, text, reason, id) => {
     const refused = parseRepoFile(text)._unsafeUnwrapErr();
@@ -169,15 +173,45 @@ describe('versions', () => {
 
   test('an approval covers the command, its exit codes and its time, not their order', () => {
     const same = { ...check, findings_exit_codes: [0, 1, 1] };
-    expect(approvalOf(same)).toBe(approvalOf(check));
+    expect(approvalOf({ check: same })).toBe(approvalOf({ check }));
     for (const other of [
       { ...check, command: 'd' },
       { ...check, timeout_minutes: 11 },
       { ...check, findings_exit_codes: [0] },
       undefined,
     ]) {
-      expect(checkVersionOf(other)).not.toBe(checkVersionOf(check));
+      expect(checkVersionOf({ check: other })).not.toBe(checkVersionOf({ check }));
     }
+  });
+});
+
+describe('where an automation runs is approved with its check', () => {
+  const check = { command: 'c', findings_exit_codes: [0], timeout_minutes: 10 };
+  const waits = (approvedCheck: string | null, runsIn: string, checkConfig: string | null) =>
+    awaitsApproval({ source: 'repo', checkConfig, runsIn, approvedCheck });
+  // As they were stored before there was a place to choose.
+  const old = '{"command":"c","findings_exit_codes":[0],"timeout_minutes":10}';
+
+  test.each([
+    ['a check', old, JSON.stringify(check)],
+    ['no check', 'null', null],
+  ])('an old approval of %s stands for a worktree only', (_name, approval, config) => {
+    expect(waits(approval, 'worktree', config)).toBe(false);
+    expect(waits(approval, 'sandbox', config)).toBe(true);
+  });
+
+  test.each([check, null])('leaving a sandbox waits too', (of) => {
+    const approval = approvalOf({ check: of, runsIn: 'sandbox' });
+    const config = of && JSON.stringify(of);
+    expect(waits(approval, 'sandbox', config)).toBe(false);
+    expect(waits(approval, 'worktree', config)).toBe(true);
+    expect(approvedOf(approval)).toEqual({ check: of, place: 'sandbox' });
+  });
+
+  test('what was approved before is read back', () => {
+    expect(approvedOf(old)).toEqual({ check, place: 'worktree' });
+    expect(approvedOf('null')).toEqual({ check: null, place: 'worktree' });
+    expect(approvedOf(null)).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@
  * @domain layer: domain
  */
 
+import type { AutomationPlace } from '@funny/shared/contracts/automations';
 import { AUTOMATION_PROVIDERS, READ_ONLY_PROVIDERS } from '@funny/shared/models';
 
 import { scheduleProblem } from './schedules.js';
@@ -38,4 +39,11 @@ export function providerRefusal(provider: string, givenFiles: boolean): string |
     `An automation with a check or a skill runs its agent in a read-only thread, which ` +
     `${provider} does not have. Use ${READ_ONLY_PROVIDERS.join(' or ')}.`
   );
+}
+
+/** A place whose runs could not start is refused on save. */
+export function placeRefusal(runsIn: AutomationPlace | undefined): string | null {
+  return runsIn === 'sandbox'
+    ? 'Automations cannot run in a sandbox yet: use a worktree, or leave runs_in out.'
+    : null;
 }

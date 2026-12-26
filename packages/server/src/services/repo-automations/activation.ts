@@ -13,6 +13,7 @@
  */
 
 import { failure, type ApiFailure } from '@funny/api';
+import { DEFAULT_AUTOMATION_PLACE } from '@funny/shared/contracts/automations';
 import { DEFAULT_PERMISSION_MODE, DEFAULT_THREAD_MODE } from '@funny/shared/models';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
@@ -55,8 +56,8 @@ function available(
   if (row.removedAt !== null) return refusal(409, `${row.path} is no longer in the repository`);
   const definition = storedDefinition(row.definition);
   if (!definition) return refusal(409, `${row.path} is not valid: ${row.error ?? 'read it again'}`);
-  if (checkVersionOf(definition.check) !== checkVersion) {
-    return refusal(409, 'Its check changed since you opened it: look at it again');
+  if (checkVersionOf({ check: definition.check, runsIn: definition.runs_in }) !== checkVersion) {
+    return refusal(409, 'What it runs changed since you opened it: look at it again');
   }
   return ok(definition);
 }
@@ -128,11 +129,11 @@ export async function turnOn(
   const row = found.value;
   const usable = available(row, checkVersion);
   if (usable.isErr()) return err(usable.error);
-  const { check } = usable.value;
+  const { check, runs_in: runsIn } = usable.value;
   const given = await giveTo(deps, userId, row, {
     ...columnsOf(usable.value),
     ...versionColumns(row),
-    approvedCheck: approvalOf(check),
+    approvedCheck: approvalOf({ check, runsIn }),
     enabled: 1,
     userId,
   });
@@ -142,7 +143,12 @@ export async function turnOn(
     action: 'automation.check_approved',
     actorId: userId,
     detail: check?.command ?? 'no check',
-    meta: { automationId: given.value, projectId: row.projectId, path: row.path },
+    meta: {
+      automationId: given.value,
+      projectId: row.projectId,
+      path: row.path,
+      runsIn: runsIn ?? DEFAULT_AUTOMATION_PLACE,
+    },
   });
   return ok(given.value);
 }

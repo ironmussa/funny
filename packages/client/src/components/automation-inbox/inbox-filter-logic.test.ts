@@ -44,6 +44,7 @@ function item(overrides: {
       permissionMode: 'autoEdit',
       enabled: true,
       maxRunHistory: 10,
+      runsIn: 'worktree',
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     },

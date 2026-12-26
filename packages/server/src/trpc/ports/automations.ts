@@ -21,7 +21,13 @@ import type {
   PermissionMode,
   ThreadMode,
 } from '@funny/shared';
-import { automationCheck, type UpdateAutomationRequest } from '@funny/shared/contracts/automations';
+import {
+  automationCheck,
+  automationPlace,
+  type AutomationPlace,
+  DEFAULT_AUTOMATION_PLACE,
+  type UpdateAutomationRequest,
+} from '@funny/shared/contracts/automations';
 import {
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
@@ -44,7 +50,7 @@ import {
 import { findingsOf } from '../../services/automation-findings.js';
 import { storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
-import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
+import { placeRefusal, providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
 import {
   automationRunnerPorts,
   rescheduleAutomation,
@@ -92,6 +98,7 @@ function toAutomation(row: AutomationRow): Automation {
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
     issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
+    runsIn: automationPlace.catch(DEFAULT_AUTOMATION_PLACE).parse(row.runsIn),
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
     lastRunAt: row.lastRunAt ?? undefined,
@@ -210,11 +217,13 @@ function fieldsRefusal(fields: {
   provider?: string;
   check: boolean;
   issues: boolean;
+  runsIn?: AutomationPlace;
 }): ApiFailure | null {
-  const { schedule, provider, check, issues } = fields;
+  const { schedule, provider, check, issues, runsIn } = fields;
   const message =
     (schedule === undefined ? null : scheduleRefusal(schedule)) ??
     (provider ? providerRefusal(provider, check) : null) ??
+    placeRefusal(runsIn) ??
     issuesWithoutCheck(issues, check);
   return message === null ? null : failure(400, message, message);
 }
@@ -225,7 +234,13 @@ function updateRefusal(existing: AutomationRow, data: UpdateAutomationRequest) {
   const issues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
   // A provider that was accepted before is asked about only when a check needs it.
   const provider = data.provider ?? (check ? existing.provider : undefined);
-  return fieldsRefusal({ schedule: data.schedule, provider, check, issues });
+  return fieldsRefusal({
+    schedule: data.schedule,
+    provider,
+    check,
+    issues,
+    runsIn: data.runsIn,
+  });
 }
 
 /** The one change an automation of the repository takes here (openspec repo-automations, D10). */
@@ -338,8 +353,14 @@ export const automationsPort: AutomationsPort = {
     const allowed = await requireSteerableProject(userId, data.projectId);
     if (allowed.isErr()) return err(allowed.error);
     const provider = data.provider || DEFAULT_PROVIDER;
-    const { schedule, check, issues } = data;
-    const refused = fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues });
+    const { schedule, check, issues, runsIn } = data;
+    const refused = fieldsRefusal({
+      schedule,
+      provider,
+      check: !!check,
+      issues: !!issues,
+      runsIn,
+    });
     if (refused) return err(refused);
 
     const id = nanoid();
@@ -359,6 +380,7 @@ export const automationsPort: AutomationsPort = {
       baseBranch: null,
       checkConfig: data.check ? JSON.stringify(data.check) : null,
       issuesConfig: data.issues ? JSON.stringify(data.issues) : null,
+      runsIn: runsIn ?? DEFAULT_AUTOMATION_PLACE,
       enabled: 1,
       maxRunHistory: 20,
       createdAt: now,

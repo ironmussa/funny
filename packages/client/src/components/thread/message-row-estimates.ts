@@ -137,19 +137,27 @@ function threadEventHeight(type: string): number {
   return type === 'sandbox:error' || type === 'automation:failed' ? 80 : 32;
 }
 
-function estimateItemHeight(item: RenderItem, containerWidth = 0, fonts?: FontConfig): number {
+/** Items whose card has one height, whatever it shows. */
+const FIXED_ITEM_HEIGHT_PX: Partial<Record<RenderItem['type'], number>> = {
+  toolcall: TOOL_CARD_PX,
+  'toolcall-group': TOOL_CARD_PX,
+  'compaction-event': 32,
+  'workflow-event-group': 32,
+};
+
+type FactoryCardItem = Extract<RenderItem, { type: 'factory-card' }>;
+
+function factoryCardHeight(kind: FactoryCardItem['card']['kind']): number {
+  if (kind === 'approval-request') return 180;
+  return kind === 'proof' ? 140 : 100;
+}
+
+function estimateItemHeight(item: RenderItem, containerWidth: number, fonts: FontConfig): number {
   if (item.type === 'message') return estimateMessageHeight(item, containerWidth, fonts);
-  if (item.type === 'toolcall') return TOOL_CARD_PX;
-  if (item.type === 'toolcall-group') return TOOL_CARD_PX;
   if (item.type === 'toolcall-run') return (TOOL_CARD_PX + TOOL_RUN_GAP_PX) * item.items.length;
   if (item.type === 'thread-event') return threadEventHeight(item.event.type);
-  if (item.type === 'compaction-event') return 32;
-  if (item.type === 'workflow-event-group') return 32;
-  if (item.type === 'factory-card') {
-    if (item.card.kind === 'approval-request') return 180;
-    return item.card.kind === 'proof' ? 140 : 100;
-  }
-  return 60;
+  if (item.type === 'factory-card') return factoryCardHeight(item.card.kind);
+  return FIXED_ITEM_HEIGHT_PX[item.type] ?? 60;
 }
 
 function estimateVirtualRowHeight(

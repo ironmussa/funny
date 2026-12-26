@@ -89,7 +89,7 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
+  extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({
   className,
@@ -103,7 +103,8 @@ function Badge({
   ...props
 }: BadgeProps) {
   return (
-    <div
+    // A span: a chip also sits inside a sentence.
+    <span
       data-slot="badge"
       className={cn(
         badgeVariants({ variant, size, weight, mono, corners, caps, removable }),

@@ -230,6 +230,8 @@ interface FileChipProps {
   title?: string;
   variant?: ChipVariant;
   size?: ChipSize;
+  /** Break a long path over lines instead of leaving the box: a chip that names a whole path. */
+  wrap?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -241,6 +243,7 @@ export function FileChip({
   title,
   variant,
   size,
+  wrap = false,
   className,
   'data-testid': testId = 'file-chip',
 }: FileChipProps) {
@@ -251,7 +254,7 @@ export function FileChip({
       variant={variant}
       size={size}
       title={title}
-      className={className}
+      className={cn(wrap && 'mx-0 leading-snug break-all whitespace-normal', className)}
       data-testid={testId}
     />
   );

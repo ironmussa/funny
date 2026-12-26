@@ -60,6 +60,13 @@ describe('child env scrubbing', () => {
     expect(buildChildEnv({ FUNNY_DATA_DIR: '/data' }, parent).FUNNY_DATA_DIR).toBe('/data');
   });
 
+  test("a deployed runner's NODE_ENV=production does not reach a child, unless given on purpose", () => {
+    const parent = { ...PARENT, NODE_ENV: 'production' };
+    expect(buildChildEnv({}, parent).NODE_ENV).toBeUndefined();
+    expect(buildChildEnv({ NODE_ENV: 'production' }, parent).NODE_ENV).toBe('production');
+    expect(buildChildEnv({}, { ...PARENT, NODE_ENV: 'test' }).NODE_ENV).toBe('test');
+  });
+
   test('defaults to scrubbing the real process.env', () => {
     const prev = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'leak-me';

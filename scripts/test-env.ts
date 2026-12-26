@@ -26,10 +26,17 @@ const GIT_LOCAL_ENV_VARS = [
   'GIT_COMMON_DIR',
 ] as const;
 
-/** A copy of `env` without the variables that pin git to a repository. */
+/**
+ * What a deployed runner sets for its own process and its agents inherit. With
+ * `NODE_ENV=production` React loads its production build, which has no `act`,
+ * and every component test fails; `bun test` sets `test` when it is absent.
+ */
+const HOST_ENV_VARS = ['NODE_ENV'] as const;
+
+/** A copy of `env` without the variables that pin git to a repository or describe the host's deployment. */
 export function testSuiteEnv(env: Record<string, string | undefined>) {
   const result: Record<string, string> = {};
-  const drop = new Set<string>(GIT_LOCAL_ENV_VARS);
+  const drop = new Set<string>([...GIT_LOCAL_ENV_VARS, ...HOST_ENV_VARS]);
   for (const [key, value] of Object.entries(env)) {
     if (
       value === undefined ||

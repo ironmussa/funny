@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 
 import type { EffortLevel, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { isSensitiveEnvVar, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
+import { isFunnyOwnEnv, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 
 import type { CLIMessage, ClaudeProcessOptions } from './types.js';
 
@@ -204,7 +204,7 @@ export function claudeSpawnEnv(
     ...env
   } = scrubSensitiveEnv(sdkEnv);
   for (const [name, value] of Object.entries(delivered ?? {})) {
-    if (value !== undefined && isSensitiveEnvVar(name)) env[name] = value;
+    if (value !== undefined && isFunnyOwnEnv(name, value)) env[name] = value;
   }
   return env;
 }

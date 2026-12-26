@@ -34,10 +34,20 @@ if [ "$(id -u)" = 0 ]; then
     touch "$ownership_marker"
     chown funny:funny "$ownership_marker"
   fi
+  # Debian installs fd as `fdfind`; agents and their instructions call it `fd`.
+  if command -v fdfind >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
+    ln -sf "$(command -v fdfind)" /usr/local/bin/fd
+  fi
   # setpriv preserves provider and runner environment variables and forwards signals.
   exec setpriv --reuid=funny --regid=funny --init-groups \
     env HOME="$runner_home" USER=funny LOGNAME=funny sh "$0" "$@"
 fi
+
+# The image's node and bun are mise shims, which read the version files and the
+# mise.toml of the project they run in. mise trusts none of them, so it warned on
+# every command, and a project with a mise.toml had no node at all. They are
+# ignored, not trusted: a trusted mise.toml runs the commands a branch puts in it.
+export MISE_IGNORED_CONFIG_PATHS="${MISE_IGNORED_CONFIG_PATHS:-$FUNNY_DATA_DIR}"
 
 mkdir -p "$FUNNY_DATA_DIR"
 rm -f "$FUNNY_DATA_DIR/pty-daemon.pid" "$FUNNY_DATA_DIR/pty.sock"

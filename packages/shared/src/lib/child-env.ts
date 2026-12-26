@@ -56,13 +56,24 @@ export function isSensitiveEnvVar(name: string): boolean {
   return SENSITIVE.has(name.toUpperCase());
 }
 
-/** Return a copy of `env` with every sensitive variable removed. */
+/**
+ * True when a child must not inherit this variable of funny's own process: its
+ * secrets, and the `NODE_ENV=production` of a deployed runner. That one describes
+ * funny, not the project a command works on: with it, installs leave out the
+ * development dependencies and React loads its production build in tests. Other
+ * values stay (`test` tells funny's own processes they run under a test).
+ */
+export function isFunnyOwnEnv(name: string, value: string | undefined): boolean {
+  return isSensitiveEnvVar(name) || (name === 'NODE_ENV' && value === 'production');
+}
+
+/** Return a copy of `env` without what belongs to funny's own process ({@link isFunnyOwnEnv}). */
 export function scrubSensitiveEnv<T extends Record<string, string | undefined>>(env: T): T {
   const out: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(env)) {
-    if (!isSensitiveEnvVar(key)) out[key] = value;
+    if (!isFunnyOwnEnv(key, value)) out[key] = value;
   }
-  // SAFETY: `out` holds env's own entries minus the sensitive names; callers pass
+  // SAFETY: `out` holds env's own entries minus funny's own; callers pass
   // process-environment maps whose declared keys are not secrets, so the shape of T holds.
   return out as T;
 }

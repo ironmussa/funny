@@ -15,6 +15,10 @@ The current runner startup script prepares the volume and, when launched as root
 
 The script starts the runtime under `tini` (installed by `railpack.json`), which reaps orphaned processes. Without it bun is PID 1 and reaps none: git detaches its maintenance after each commit and fetch, and the zombies fill the container's process limit (`/sys/fs/cgroup/pids.max`) until nothing can start. To count them: `ps -eo stat,comm | grep -c '^Z'`. A restart clears them.
 
+`railpack.json` also installs the tools agents call in any project (`curl`, `fd`, `gh`, `jq`, `python3`, `ps`, `ss`): they run without root and cannot install packages. Add a missing one there. Agents, terminals and commands do not inherit the runner's `NODE_ENV=production` (`isFunnyOwnEnv`, `packages/shared/src/lib/child-env.ts`).
+
+The script tells mise to ignore the configuration files under the data directory (`MISE_IGNORED_CONFIG_PATHS`): a project uses the image's Node and Bun, whatever its `.nvmrc` or `mise.toml` says. Do not trust that directory instead: a trusted `mise.toml` runs the commands a branch puts in it.
+
 ## Installing OpenSpec or another npm CLI
 
 A thread's directory is the user's project or scratch workspace, not Funny's source tree. A directory containing only `.git` has no application yet, but this says nothing about whether Node/npm are installed on the runner. Global CLI installation does **not** require `package.json` or `npm init`.

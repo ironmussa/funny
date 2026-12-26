@@ -5,6 +5,13 @@
       "...",
       "git",
       "ripgrep",
+      "curl",
+      "fd-find",
+      "gh",
+      "iproute2",
+      "jq",
+      "procps",
+      "python3",
       "passwd",
       "util-linux",
       "bubblewrap",
@@ -28,6 +35,7 @@
       "libxcomposite1",
       "libxdamage1",
       "libxkbcommon0",
+      "libxkbcommon-x11-0",
       "libxrandr2"
     ]
   }

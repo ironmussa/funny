@@ -6,7 +6,7 @@ docker run --rm -i -v "$repo_dir:/repo:ro" node:22-bookworm sh -s <<'CONTAINER'
 set -eu
 mkdir -p /app/scripts /app/packages/runtime /data
 cp /repo/scripts/start-railway-runner.sh /app/scripts/
-apt-get update -qq && apt-get install -y -qq tini >/dev/null
+apt-get update -qq && apt-get install -y -qq tini fd-find >/dev/null
 printf 'persistent-state' > /data/runner-credentials.json
 touch /data/pty-daemon.pid /data/pty.sock
 cat > /usr/local/bin/bun <<'BUN'
@@ -23,6 +23,8 @@ test ! -e /data/pty.sock
 test "$PWD" = /app/packages/runtime
 test "$1 $2" = 'run start'
 test "$RUNNER_TEST_ENV" = preserved
+test "$MISE_IGNORED_CONFIG_PATHS" = /data
+fd --version
 # An orphan is reaped, not left as a zombie of PID 1.
 orphan=$(sh -c 'sleep 0.2 >/dev/null & echo $!')
 sleep 1

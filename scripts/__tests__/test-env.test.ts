@@ -103,4 +103,8 @@ describe('testSuiteEnv', () => {
     });
     expect(env).toEqual({ PATH: '/bin', GIT_EDITOR: 'true' });
   });
+
+  test("drops a deployed runner's NODE_ENV, so React keeps its development build", () => {
+    expect(testSuiteEnv({ PATH: '/bin', NODE_ENV: 'production' })).toEqual({ PATH: '/bin' });
+  });
 });

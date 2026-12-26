@@ -30,6 +30,12 @@ describe('claudeSpawnEnv', () => {
     expect(env).toEqual({ HOME: '/home/u', RAILWAY_API_TOKEN: 'user-token' });
   });
 
+  test("drops the runner's NODE_ENV=production, and keeps the project's own", () => {
+    const sdkEnv = { NODE_ENV: 'production', HOME: '/home/u' };
+    expect(claudeSpawnEnv(sdkEnv, {})).toEqual({ HOME: '/home/u' });
+    expect(claudeSpawnEnv(sdkEnv, { NODE_ENV: 'production' })).toEqual(sdkEnv);
+  });
+
   test('drops the nested-session markers, delivered or not', () => {
     const env = claudeSpawnEnv(
       { CLAUDECODE: '1', CLAUDE_CODE_ENTRY_POINT: 'cli', HOME: '/home/u' },

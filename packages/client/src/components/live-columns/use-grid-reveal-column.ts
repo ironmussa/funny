@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
-import { glideGridTo } from './grid-glide';
+import { glideGridTo, holdDuringUserScroll } from './grid-glide';
 import { useGridColumnFocus } from './grid-thread-opener';
 
 /**
@@ -92,6 +92,11 @@ export function useGridRevealColumn(
   const prevColumnIdsRef = useRef(columnIds);
   const prevSelectedRef = useRef(selectedThreadId);
   const prevFocusNonceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container) return holdDuringUserScroll(container);
+  }, []);
 
   useEffect(() => {
     const target = columnToReveal({

@@ -76,6 +76,14 @@ describe('createRowEstimateCache', () => {
     expect(estimate(1, WIDE)).toBeGreaterThan(estimate(0, WIDE));
   });
 
+  test('a collapsed user card counts its clamped lines, its padding and its hover footer', () => {
+    const content = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n');
+
+    expect(createRowEstimateCache().estimate(messageRow({ content }), 0, fonts, 'layout')).toBe(
+      146,
+    );
+  });
+
   test('keeps a row estimate from one render to the next', () => {
     const cache = createRowEstimateCache();
     const first = cache.estimate(userRow(), NARROW, fonts, 'layout');

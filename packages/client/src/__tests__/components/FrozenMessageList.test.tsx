@@ -456,6 +456,28 @@ describe('FrozenMessageList', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
+  test('assistant text has no card around it and no timestamp', () => {
+    const { container } = render(<Harness handleRef={createRef()} />);
+
+    const texts = container.querySelectorAll('[data-testid^="assistant-message-"]');
+    expect(texts.length).toBeGreaterThan(0);
+    texts.forEach((text) => {
+      expect(text.textContent).not.toBe('');
+      expect(text).not.toHaveClass('rounded-lg', 'border', 'bg-card', 'shadow-sm');
+      expect(text.querySelector('.thread-timestamp')).toBeNull();
+    });
+  });
+
+  test('clicking a user card scrolls to its row', () => {
+    const { container } = render(<Harness handleRef={createRef()} />);
+    const row = expectInstance(container.querySelector('[data-section-msg-id]'), HTMLElement);
+    const scrollIntoView = vi.spyOn(row, 'scrollIntoView');
+
+    fireEvent.click(row.querySelector('[data-testid^="user-message-"]')!);
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
   test('a streamed chunk re-renders the row that changed, not the whole thread', () => {
     const fx = makeLongThread({ messageCount: 10, seed: 5, toolCallRatio: 1 });
     const { rerender } = render(<StableHarness messages={fx.messages} />);

@@ -954,6 +954,30 @@ describe('sendMessage — idle/backlog regression', () => {
     );
   });
 
+  test("the held thread of an automation's run keeps its title at its first message", async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-run',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'idle',
+      stage: 'in_progress',
+      source: 'automation',
+      title: '[Auto] Dead code',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: null,
+      worktreePath: null,
+      initialPrompt: 'group them',
+    });
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [], hasMore: false });
+    const content = 'group them\n\nA check ran before you';
+    const result = await sendMessage({ threadId: 't-run', userId: 'u-1', content });
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith('t-run', { initialPrompt: content });
+    expect(mocks.generateThreadTitle).not.toHaveBeenCalled();
+  });
+
   test('handles non-idle threads without calling getThreadMessages for draft detection', async () => {
     mocks.tm.getThread.mockResolvedValue({
       id: 't-running',

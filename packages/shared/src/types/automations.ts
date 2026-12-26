@@ -1,4 +1,8 @@
-import type { AutomationCheck, AutomationIssues } from '../contracts/automations.js';
+import type {
+  AutomationCheck,
+  AutomationIssues,
+  AutomationPlace,
+} from '../contracts/automations.js';
 import type { AgentModel } from '../models.js';
 import type { AgentProvider, EffortLevel, PermissionMode, ThreadMode } from '../primitives.js';
 import type { AutomationSource } from './funny-config.js';
@@ -28,6 +32,8 @@ export interface Automation {
   check?: AutomationCheck;
   /** The issues its findings open; absent: none. */
   issues?: AutomationIssues;
+  /** Where its runs work. */
+  runsIn: AutomationPlace;
   enabled: boolean;
   maxRunHistory: number;
   lastRunAt?: string;

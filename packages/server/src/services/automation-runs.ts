@@ -30,6 +30,7 @@ import {
   type RunIssuesOutcome,
 } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
+import { clearRunWorkspace } from './automation-workspace.js';
 import { relayToUser } from './browser-events.js';
 import { saveThreadEvent } from './thread-event-repository.js';
 
@@ -40,7 +41,8 @@ const SUMMARY_MAX_CHARS = 500;
  * A completed run whose agent ran has findings to review and has handled the
  * ones it was given (unless `decided`: their issues say which); one that ended after its check has none, and does not
  * wait for review. A failure is also said in the run's thread, unless the
- * thread itself failed (`shownByThread`) and says why.
+ * thread itself failed (`shownByThread`) and says why. `run.threadId` is null
+ * when its agent never started, though its thread may exist: that one is removed.
  */
 export async function endRun(
   automation: { id: string; userId: string },
@@ -68,6 +70,7 @@ export async function endRun(
     threadId: run.threadId ?? '',
     data: { automationId: automation.id, runId: run.id, status, hasFindings, summary },
   });
+  void clearRunWorkspace(run.id);
   return true;
 }
 

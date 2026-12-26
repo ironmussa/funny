@@ -833,6 +833,24 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     expect(expectOk(await service.release('t-1'))).toBe(false);
   });
 
+  test('retire destroys a live machine and leaves the thread replaceable', async () => {
+    const { fake, service, store, failing } = resilientSetup();
+    expectOk(await service.provision(input));
+    failing.destroy = 99;
+    expect((await service.retire('t-1')).isErr()).toBe(true);
+    // Out of use at once, and still known, so the next try frees it.
+    expect(store.rows.get('t-1')).toMatchObject({
+      state: 'lost',
+      sandboxId: expect.any(String),
+    });
+    failing.destroy = 0;
+    expect(expectOk(await service.retire('t-1'))).toBe(true);
+    expect(fake.sandboxes.size).toBe(0);
+    expect(store.rows.get('t-1')).toMatchObject({ state: 'lost', sandboxId: null });
+    expect(expectOk(await service.retire('t-1'))).toBe(false);
+    expect(expectOk(await service.retire('t-none'))).toBe(false);
+  });
+
   test('a live sandbox is never released', async () => {
     const { fake, service } = resilientSetup();
     expectOk(await service.provision(input));

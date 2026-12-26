@@ -6,8 +6,9 @@
 import {
   AUTOMATION_RUN_WRITTEN_FROM,
   type AutomationRunState,
+  OPEN_AUTOMATION_RUN_STATES,
 } from '@funny/shared/automation-run-machine';
-import { eq, and, desc, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { eq, and, asc, desc, gt, inArray, isNotNull, isNull, lt, notInArray } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -163,6 +164,62 @@ export async function transitionRun(
       .returning({ id: runs.id }),
   );
   return rows.length > 0;
+}
+
+/** Give a run that is still checking the thread it works in. False when it ended meanwhile. */
+export async function attachThread(id: string, threadId: string): Promise<boolean> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ id: string }>(
+    db
+      .update(runs)
+      .set({ threadId })
+      .where(and(eq(runs.id, id), eq(runs.status, 'checking')))
+      .returning({ id: runs.id }),
+  );
+  return rows.length > 0;
+}
+
+/** Ended runs whose workspace is not known to be gone. */
+const uncleaned = () =>
+  and(
+    isNull(schema.automationRuns.workspaceClearedAt),
+    notInArray(schema.automationRuns.status, [...OPEN_AUTOMATION_RUN_STATES]),
+  );
+
+export async function uncleanedRun(id: string) {
+  const { automationRuns: runs } = schema;
+  return dbGet<{ threadId: string | null }>(
+    db
+      .select({ threadId: runs.threadId })
+      .from(runs)
+      .where(and(eq(runs.id, id), uncleaned())),
+  );
+}
+
+/** Those that started after `since` (ISO), oldest first. */
+export async function uncleanedRuns(since: string): Promise<string[]> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ id: string }>(
+    db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(uncleaned(), gt(runs.startedAt, since)))
+      .orderBy(asc(runs.startedAt)),
+  );
+  return rows.map(({ id }) => id);
+}
+
+export async function markWorkspaceCleared(
+  id: string,
+  change: { threadId?: null } = {},
+): Promise<void> {
+  const workspaceClearedAt = new Date().toISOString();
+  await dbRun(
+    db
+      .update(schema.automationRuns)
+      .set({ ...change, workspaceClearedAt })
+      .where(eq(schema.automationRuns.id, id)),
+  );
 }
 
 export async function getRunByThreadId(threadId: string) {

@@ -13,6 +13,9 @@ import { createHash } from 'node:crypto';
 import {
   automationCheck,
   type AutomationCheck,
+  automationPlace,
+  type AutomationPlace,
+  DEFAULT_AUTOMATION_PLACE,
   repoAutomationFile,
   type RepoAutomationFile,
   repoAutomationId,
@@ -27,7 +30,7 @@ import { z } from 'zod';
 
 import type * as schema from '../../db/schema.js';
 import { storedCheck } from '../automation-checks-stored.js';
-import { providerRefusal, scheduleRefusal } from '../automation-rules.js';
+import { placeRefusal, providerRefusal, scheduleRefusal } from '../automation-rules.js';
 
 /** The Markdown of a skill, by the name of the role input that carries it. */
 const storedSkill = z.object({
@@ -45,6 +48,7 @@ const repoDefinition = z.object({
   skill: storedSkill.optional(),
   check: automationCheck.optional(),
   issues: repoAutomationFile.shape.issues,
+  runs_in: repoAutomationFile.shape.runs_in,
   provider: z.string().optional(),
   model: z.string().optional(),
   effort: z.string().optional(),
@@ -89,8 +93,11 @@ export function parseRepoFile(text: string): Result<RepoAutomationFile, InvalidF
       .join('; ');
     return err({ id, message });
   }
-  const { schedule, provider = DEFAULT_PROVIDER, check, skill } = parsed.data;
-  const refusal = scheduleRefusal(schedule) ?? providerRefusal(provider, !!check || !!skill);
+  const { schedule, provider = DEFAULT_PROVIDER, check, skill, runs_in } = parsed.data;
+  const refusal =
+    scheduleRefusal(schedule) ??
+    providerRefusal(provider, !!check || !!skill) ??
+    placeRefusal(runs_in, provider);
   return refusal ? err({ id, message: refusal }) : ok(parsed.data);
 }
 
@@ -150,11 +157,12 @@ export function columnsOf(definition: RepoDefinition) {
     effort: definition.effort ?? null,
     checkConfig: check ? JSON.stringify(check) : null,
     issuesConfig: issues ? JSON.stringify(issues) : null,
+    runsIn: definition.runs_in ?? DEFAULT_AUTOMATION_PLACE,
     skillConfig: skill ? JSON.stringify(skill) : null,
   } satisfies Partial<typeof schema.automations.$inferInsert>;
 }
 
-type DefinedColumns = ReturnType<typeof columnsOf>;
+type DefinedColumns = Omit<ReturnType<typeof columnsOf>, 'runsIn'> & { runsIn: string };
 
 /** What its owner is told changed, by column: the names of the file's fields. */
 const FIELD_NAMES: Record<keyof DefinedColumns, string> = {
@@ -166,6 +174,7 @@ const FIELD_NAMES: Record<keyof DefinedColumns, string> = {
   effort: 'effort',
   checkConfig: 'check',
   issuesConfig: 'issues',
+  runsIn: 'runs_in',
   skillConfig: 'skill',
 };
 
@@ -173,7 +182,10 @@ const FIELD_NAMES: Record<keyof DefinedColumns, string> = {
 function comparable(columns: DefinedColumns, column: keyof DefinedColumns): string | null {
   const value = columns[column];
   if (column !== 'checkConfig') return value?.trim() ?? null;
-  return storedCheck(value).match(approvalOf, () => value);
+  return storedCheck(value).match(
+    (check) => approvalOf({ check }),
+    () => value,
+  );
 }
 
 /** The fields of the file in which `next` differs from what an automation has. */
@@ -185,47 +197,69 @@ export function changedFields(current: DefinedColumns, next: DefinedColumns): st
     .map((column) => FIELD_NAMES[column]);
 }
 
+/** What its owner approves (D11; openspec automation-workspace, D7). */
+export interface Approved {
+  check?: AutomationCheck | null;
+  /** Absent: a worktree. */
+  runsIn?: string;
+}
+
 /**
- * A check in one spelling: what its owner approves, stored whole so that the
- * old command can be shown beside a new one (D11). 'null' stands for no check.
+ * A check and its place in one spelling: what its owner approves, stored whole
+ * so that the old command can be shown beside a new one (D11). 'null' stands
+ * for no check. The place is only written when it is not a worktree, so an
+ * approval from before there was a choice stands for one.
  */
-export function approvalOf(check: AutomationCheck | null | undefined): string {
-  if (!check) return 'null';
+export function approvalOf({ check, runsIn = DEFAULT_AUTOMATION_PLACE }: Approved): string {
+  const place = runsIn === DEFAULT_AUTOMATION_PLACE ? null : { runs_in: runsIn };
+  if (!check) return JSON.stringify(place);
   const codes = [...new Set(check.findings_exit_codes)].sort((a, b) => a - b);
   return JSON.stringify({
     command: check.command,
     findings_exit_codes: codes,
     timeout_minutes: check.timeout_minutes,
+    ...place,
   });
 }
 
 /**
- * Whether an automation of the repository has a check its owner did not
- * approve (D11): no run starts then.
+ * Whether an automation of the repository has a check or a place its owner did
+ * not approve (D11): no run starts then.
  */
 export function awaitsApproval({
   source,
   checkConfig,
+  runsIn,
   approvedCheck,
 }: Pick<
   typeof schema.automations.$inferSelect,
-  'source' | 'checkConfig' | 'approvedCheck'
+  'source' | 'checkConfig' | 'runsIn' | 'approvedCheck'
 >): boolean {
   if (source !== 'repo') return false;
   const check = storedCheck(checkConfig);
-  return check.isErr() || approvalOf(check.value) !== approvedCheck;
+  return check.isErr() || approvalOf({ check: check.value, runsIn }) !== approvedCheck;
 }
 
-/** Names a check on the way to the browser and back. */
-export const checkVersionOf = (check: AutomationCheck | null | undefined): string =>
-  hash(approvalOf(check));
+/** Names a check and its place on the way to the browser and back. */
+export const checkVersionOf = (approved: Approved): string => hash(approvalOf(approved));
 
-/** The check an approval stored: null for none, undefined when it was never given. */
-export function approvedCheckOf(approval: string | null): AutomationCheck | null | undefined {
+const storedPlace = z.object({ runs_in: automationPlace.default(DEFAULT_AUTOMATION_PLACE) });
+const storedApproval = z.union([
+  automationCheck.extend(storedPlace.shape),
+  storedPlace.strict(),
+  z.null(),
+]);
+
+/** What an approval stored (a null check: it had none); undefined when it was never given. */
+export function approvedOf(
+  approval: string | null,
+): { check: AutomationCheck | null; place: AutomationPlace } | undefined {
   if (approval === null) return undefined;
-  if (approval === 'null') return null;
-  const parsed = parseStoredJson(automationCheck, approval, 'approved check');
-  return parsed.ok ? parsed.value : undefined;
+  const parsed = parseStoredJson(storedApproval, approval, 'approval');
+  if (!parsed.ok) return undefined;
+  if (!parsed.value) return { check: null, place: DEFAULT_AUTOMATION_PLACE };
+  const { runs_in: place, ...check } = parsed.value;
+  return { check: 'command' in check ? check : null, place };
 }
 
 /** The text of the file that defines an automation, as a member saves one (D12). */

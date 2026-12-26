@@ -53,6 +53,8 @@ export interface CreateAndStartThreadParams {
   baseBranch?: string;
   /** Start a new worktree from `origin/<baseBranch>` (fetched first), not the local branch. */
   baseFromRemote?: boolean;
+  /** Start a new worktree from the remote's default branch, fetched now, or fail. */
+  fromDefaultBranch?: boolean;
   /** Refuse (409) instead of falling back to a generated branch when `branch` is held elsewhere. */
   requireBranch?: boolean;
   /** A failed setup fails the thread instead of starting its agent. */

@@ -678,6 +678,9 @@ export const AUTOMATION_DISALLOWED_TOOLS: readonly string[] = [
   'NotebookEdit',
 ];
 
+/** Providers whose agent can run in a sandbox: the ones its LLM proxy holds a credential for. */
+export const SANDBOX_AGENT_PROVIDERS: readonly string[] = ['claude'];
+
 /**
  * Providers an automation can run on: the ones that apply
  * `AUTOMATION_DISALLOWED_TOOLS`, and Codex, whose run is a read-only thread

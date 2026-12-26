@@ -21,7 +21,12 @@ import type {
   PermissionMode,
   ThreadMode,
 } from '@funny/shared';
-import { automationCheck, type UpdateAutomationRequest } from '@funny/shared/contracts/automations';
+import {
+  automationCheck,
+  automationPlace,
+  DEFAULT_AUTOMATION_PLACE,
+  type UpdateAutomationRequest,
+} from '@funny/shared/contracts/automations';
 import {
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
@@ -45,6 +50,7 @@ import { findingsOf } from '../../services/automation-findings.js';
 import { storedIssues } from '../../services/automation-issue-answer.js';
 import type { AutomationRowUpdate } from '../../services/automation-repository.js';
 import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
+import { type PlacedAutomation, sandboxRefusal } from '../../services/automation-sandbox.js';
 import {
   automationRunnerPorts,
   rescheduleAutomation,
@@ -92,6 +98,7 @@ function toAutomation(row: AutomationRow): Automation {
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
     issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
+    runsIn: automationPlace.catch(DEFAULT_AUTOMATION_PLACE).parse(row.runsIn),
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
     lastRunAt: row.lastRunAt ?? undefined,
@@ -228,6 +235,23 @@ function updateRefusal(existing: AutomationRow, data: UpdateAutomationRequest) {
   return fieldsRefusal({ schedule: data.schedule, provider, check, issues });
 }
 
+const placeFailure = async (automation: PlacedAutomation): Promise<ApiFailure | null> => {
+  const message = await sandboxRefusal(automation);
+  return message === null ? null : failure(400, message, message);
+};
+
+/** Asked only when the update names what its place depends on, so any other change can be saved. */
+async function updatedPlaceFailure(existing: AutomationRow, data: UpdateAutomationRequest) {
+  const { runsIn, provider, projectId } = data;
+  if ((runsIn ?? provider ?? projectId) === undefined) return null;
+  return placeFailure({
+    userId: existing.userId,
+    projectId: projectId ?? existing.projectId,
+    provider: provider ?? existing.provider,
+    runsIn: runsIn ?? existing.runsIn,
+  });
+}
+
 /** The one change an automation of the repository takes here (openspec repo-automations, D10). */
 const onlyTurnsOff = ({ enabled, ...fields }: UpdateAutomationRequest) =>
   enabled === false && Object.values(fields).every((value) => value === undefined);
@@ -338,8 +362,10 @@ export const automationsPort: AutomationsPort = {
     const allowed = await requireSteerableProject(userId, data.projectId);
     if (allowed.isErr()) return err(allowed.error);
     const provider = data.provider || DEFAULT_PROVIDER;
-    const { schedule, check, issues } = data;
-    const refused = fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues });
+    const { schedule, check, issues, runsIn } = data;
+    const refused =
+      fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues }) ??
+      (await placeFailure({ userId, projectId: data.projectId, provider, runsIn }));
     if (refused) return err(refused);
 
     const id = nanoid();
@@ -359,6 +385,7 @@ export const automationsPort: AutomationsPort = {
       baseBranch: null,
       checkConfig: data.check ? JSON.stringify(data.check) : null,
       issuesConfig: data.issues ? JSON.stringify(data.issues) : null,
+      runsIn: runsIn ?? DEFAULT_AUTOMATION_PLACE,
       enabled: 1,
       maxRunHistory: 20,
       createdAt: now,
@@ -376,7 +403,7 @@ export const automationsPort: AutomationsPort = {
 
     const movable = await requireMoveToProject(userId, existing.projectId, data.projectId);
     if (movable.isErr()) return err(movable.error);
-    const refused = updateRefusal(existing, data);
+    const refused = updateRefusal(existing, data) ?? (await updatedPlaceFailure(existing, data));
     if (refused) return err(refused);
 
     const updates = buildAutomationUpdates(data);

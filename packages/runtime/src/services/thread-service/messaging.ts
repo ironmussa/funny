@@ -526,7 +526,8 @@ async function promoteIdleThread(
   if (thread.stage !== 'in_progress') stageUpdates.stage = 'in_progress';
   // An image-only message keeps the title the thread was created with.
   if (!isFork && params.content && params.content !== thread.initialPrompt) {
-    stageUpdates.title = params.content.slice(0, 200);
+    // A run's thread is named by its automation; its first message carries the findings.
+    if (thread.source !== 'automation') stageUpdates.title = params.content.slice(0, 200);
     stageUpdates.initialPrompt = params.content;
   }
   if (Object.keys(stageUpdates).length > 0) await tm.updateThread(params.threadId, stageUpdates);

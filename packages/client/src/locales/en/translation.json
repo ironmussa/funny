@@ -3145,7 +3145,7 @@
     "title": "Check",
     "description": "A command that looks for problems first. The agent starts only when it finds something new, and reads the findings in a read-only thread.",
     "command": "Command",
-    "commandHint": "Each line it prints is a finding. It runs with your user on your runner, in a clean copy of the default branch, without the credentials in the runner's environment.",
+    "commandHint": "Each line it prints is a finding. It runs in a clean copy of the default branch, in the place chosen below, without the credentials in the runner's environment.",
     "exitCodes": "Exit codes that mean it worked",
     "exitCodesHint": "Many tools exit with 1 when they find something: \"0, 1\".",
     "timeout": "Time limit (minutes)",
@@ -3155,6 +3155,15 @@
     "more_other": "and {{count}} more",
     "trying": "Trying…",
     "try": "Try the check"
+  },
+  "automationPlace": {
+    "title": "Runs in",
+    "worktree": "Worktree",
+    "sandbox": "Sandbox",
+    "worktreeHint": "Each run works in a new worktree of the default branch on your machine, which is removed when it ends. The agent only reads.",
+    "sandboxHint": "Each run starts a new machine with your sandbox settings for this project, and destroys it when it ends. You pay for it on every run, also when the check finds nothing new. The agent only reads.",
+    "trialHint": "\"Try the check\" still runs on your machine.",
+    "unsupported": "A sandbox cannot run this provider: choose Claude, or a worktree."
   },
   "repoAutomations": {
     "title": "In the repository",
@@ -3180,8 +3189,8 @@
     "delete": "Delete with its history",
     "dialog": {
       "turnOn": "Turn on \"{{name}}\"",
-      "approve": "Approve the new check of \"{{name}}\"",
-      "runsAs": "It runs with your account, on your machine. No one else can have it on meanwhile.",
+      "approve": "Approve the change to \"{{name}}\"",
+      "runsAs": "It runs with your account. No one else can have it on meanwhile.",
       "schedule": "Schedule",
       "prompt": "Prompt",
       "skill": "Skill",
@@ -3192,7 +3201,8 @@
       "hadNone": "It had no check.",
       "covers": "You approve this command line, not the scripts it runs or the project's setup. Those come from the default branch and can change without asking you again.",
       "confirmOn": "Turn on",
-      "confirmApprove": "Approve"
+      "confirmApprove": "Approve",
+      "placeChanged": "{{now}} (approved before: {{before}})"
     },
     "save": {
       "action": "Save to the repository",

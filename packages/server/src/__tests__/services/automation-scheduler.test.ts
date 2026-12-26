@@ -757,11 +757,13 @@ describe('automation scheduler', () => {
       expect(launcher.calls[0].body).toMatchObject({
         projectId: 'p1',
         source: 'automation',
-        mode: 'local',
+        mode: 'worktree',
+        fromDefaultBranch: true,
         prompt: 'look',
         disallowedTools: ['Edit', 'Write', 'Bash', 'NotebookEdit'],
       });
       expect(launcher.calls[0].body).not.toHaveProperty('readOnly');
+      expect(launcher.calls[0].body).not.toHaveProperty('holdAgent');
     });
 
     test('a Codex run is a read-only thread: Codex applies no list of denied tools', async () => {

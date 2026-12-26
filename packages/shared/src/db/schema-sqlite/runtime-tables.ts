@@ -317,6 +317,8 @@ export const automations = sqliteTable(
     checkConfig: text('check_config'),
     // JSON of an `AutomationIssues`; null: its findings open no issue.
     issuesConfig: text('issues_config'),
+    // Where its runs work: an `AutomationPlace`.
+    runsIn: text('runs_in').notNull().default('worktree'),
     // The issue every grouped one hangs from, and when it was last asked for: a
     // server that stopped before storing its number looks for it from then on.
     permanentIssue: integer('permanent_issue'),
@@ -329,7 +331,7 @@ export const automations = sqliteTable(
     source: text('source').notNull().default('ui'),
     // The definition a member turned on: one automation per definition.
     repoAutomationId: text('repo_automation_id'),
-    // The check its owner approved, as JSON: a run starts only with that one.
+    // The check and place its owner approved, as JSON: a run starts only with those.
     approvedCheck: text('approved_check'),
     // JSON of a `StoredSkill`: the skill's files, as of `definition_commit`.
     skillConfig: text('skill_config'),
@@ -363,6 +365,8 @@ export const automationRuns = sqliteTable('automation_runs', {
   // The agent's reply that was not valid ('' when it had none): it is asked
   // again only while this is null, so once.
   refusedReplyId: text('refused_reply_id'),
+  // When the worktree or sandbox made for the run was removed: null while there may be one.
+  workspaceClearedAt: text('workspace_cleared_at'),
   // The version of its repository definition that it follows.
   definitionVersion: text('definition_version'),
   definitionCommit: text('definition_commit'),

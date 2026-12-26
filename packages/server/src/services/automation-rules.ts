@@ -7,7 +7,11 @@
  * @domain layer: domain
  */
 
-import { AUTOMATION_PROVIDERS, READ_ONLY_PROVIDERS } from '@funny/shared/models';
+import {
+  AUTOMATION_PROVIDERS,
+  READ_ONLY_PROVIDERS,
+  SANDBOX_AGENT_PROVIDERS,
+} from '@funny/shared/models';
 
 import { scheduleProblem } from './schedules.js';
 
@@ -37,5 +41,14 @@ export function providerRefusal(provider: string, givenFiles: boolean): string |
   return (
     `An automation with a check or a skill runs its agent in a read-only thread, which ` +
     `${provider} does not have. Use ${READ_ONLY_PROVIDERS.join(' or ')}.`
+  );
+}
+
+/** A provider that cannot run in the place is refused: a run never moves to another one. */
+export function placeRefusal(runsIn: string | undefined, provider: string): string | null {
+  if (runsIn !== 'sandbox' || SANDBOX_AGENT_PROVIDERS.includes(provider)) return null;
+  return (
+    `A sandbox cannot run ${provider}. Use ${SANDBOX_AGENT_PROVIDERS.join(', ')}, ` +
+    'or run the automation in a worktree.'
   );
 }

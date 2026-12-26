@@ -18,16 +18,9 @@ import { err, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../../lib/logger.js';
-import {
-  requestRunner,
-  RUNNER_UNAVAILABLE_PREFIX,
-  runnerAnswer,
-  type RunnerReply,
-} from '../../runner-request.js';
+import { requestRunner, runnerAnswer, type RunnerReply } from '../../runner-request.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
-import { noteSandboxUse, wakeSandboxForWork } from '../../thread-sandboxes/sandbox-use.js';
-
-const SANDBOX_ASLEEP = `${RUNNER_UNAVAILABLE_PREFIX}thread-sandbox-unavailable`;
+import { requestThreadRunner } from '../../thread-sandboxes/sandbox-use.js';
 
 /** The runner's `POST /api/threads/:id/regression-proof` body (its `startRegressionProofSchema`). */
 export type RegressionProofJobBody = z.input<typeof startRegressionProofSchema>;
@@ -45,11 +38,8 @@ export type RunnerJobBody = RegressionProofJobBody | FactoryStepJobBody | LaneCo
 const threadOfPath = (path: string): string | null =>
   /^\/api\/threads\/([^/]+)\//.exec(path)?.[1] ?? null;
 
-/**
- * `requestRunner` for work on a thread's machine: a sandbox that sleeps is woken first
- * (waiting for a free machine if it must), and one that works counts as used.
- */
-async function sendWork(
+/** `requestRunner`, on the thread's machine when the job is about one (`requestThreadRunner`). */
+function sendWork(
   ports: RunnerPorts,
   userId: string,
   method: 'GET' | 'POST',
@@ -57,13 +47,9 @@ async function sendWork(
   body: RunnerJobBody | null,
 ): Promise<Result<RunnerReply, string>> {
   const threadId = threadOfPath(path);
-  if (threadId) await noteSandboxUse(threadId);
-  const sent = await requestRunner(ports, userId, method, path, body);
-  const asleep = sent.isErr() && sent.error === SANDBOX_ASLEEP;
-  if (!threadId || method !== 'POST' || !asleep) return sent;
-  return (await wakeSandboxForWork(threadId, userId))
-    ? requestRunner(ports, userId, method, path, body)
-    : sent;
+  return threadId
+    ? requestThreadRunner(ports, { userId, threadId }, method, path, body)
+    : requestRunner(ports, userId, method, path, body);
 }
 
 /** Start a job at `path` (POST); the runner's answer as `schema` says. */

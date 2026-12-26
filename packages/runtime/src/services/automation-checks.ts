@@ -1,22 +1,15 @@
 /**
- * An automation's check: a command that looks for problems, run in a clean
- * temporary checkout of the head of the default branch (openspec
- * repo-automations, D2-D3). Each non-empty line it prints is a finding; the
- * server decides which ones are new. The user's own checkout is not read, and
- * the command's environment holds no secret.
+ * An automation's check: a command that looks for problems in a clean checkout
+ * of the head of the default branch: the workspace of its run's thread
+ * (openspec automation-workspace, D3), or a temporary worktree when a member
+ * tries it (openspec repo-automations, D2-D3). Each non-empty line it prints is
+ * a finding; the server decides which ones are new. The user's own checkout is
+ * not read, and the command's environment holds no secret.
  */
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  execute,
-  fetchRemote,
-  getDefaultBranch,
-  getRemoteUrl,
-  gitRead,
-  type GitIdentityOptions,
-  SHELL,
-} from '@funny/core/git';
+import { execute, gitRead, type GitIdentityOptions, SHELL } from '@funny/core/git';
 import {
   CHECKS_QUEUE,
   commandQueues,
@@ -36,6 +29,7 @@ import type { AutomationCheck } from '@funny/shared/contracts/automations';
 
 import { log } from '../lib/logger.js';
 import { recordHistogram } from '../lib/telemetry.js';
+import { defaultBranchHead } from './default-branch-head.js';
 import { secretEnvNames } from './factory-steps.js';
 import { sweepLeftoverCheckouts, TempCheckouts } from './temp-checkouts.js';
 
@@ -46,9 +40,14 @@ const REASON_TAIL = 400;
 /** A finished job is kept this long for the server to read it. */
 const FINISHED_JOB_MS = 30 * MINUTE_MS;
 
-interface CheckJob {
-  projectId: string;
+/** Whose check it is, and what it is about: only the same two find it again. */
+export interface CheckOwner {
   userId: string;
+  /** `project:<id>` for a trial, `thread:<id>` for a run's. */
+  scope: `project:${string}` | `thread:${string}`;
+}
+
+interface CheckJob extends CheckOwner {
   controller: AbortController;
   result?: CheckResult;
   finishedAt?: number;
@@ -61,31 +60,15 @@ export interface CheckRequest {
   identity?: GitIdentityOptions;
 }
 
-const refused = (reason: string): CheckResult => ({ ok: false, reason });
-
-/** The head of the default branch, as the remote has it now; or why it is not known. */
-async function defaultBranchHead(
-  request: CheckRequest,
-): Promise<{ branch: string; commit: string } | { reason: string }> {
-  const { projectPath, identity } = request;
-  const remote = await getRemoteUrl(projectPath);
-  const hasRemote = remote.isOk() && !!remote.value;
-  if (hasRemote) {
-    // An old default branch would show as gone what is still there.
-    const fetched = await fetchRemote(projectPath, identity);
-    if (fetched.isErr() || !fetched.value) return { reason: 'the repository could not be fetched' };
-  }
-  const detected = await getDefaultBranch(projectPath);
-  const branch = detected.isOk() ? detected.value : null;
-  if (!branch) return { reason: 'the default branch is not known' };
-  const ref = hasRemote ? `refs/remotes/origin/${branch}` : `refs/heads/${branch}`;
-  const head = await gitRead(['rev-parse', '--verify', `${ref}^{commit}`], {
-    cwd: projectPath,
-    reject: false,
-  });
-  if (head.exitCode !== 0) return { reason: `the default branch ${branch} has no commit here` };
-  return { branch, commit: head.stdout.trim() };
+/** A check in the workspace of a run's thread, which is ready. */
+export interface ThreadCheckRequest {
+  projectPath: string;
+  check: AutomationCheck;
+  /** The thread's checkout, and the branch whose head it was made from. */
+  workspace: { path: string; branch: string };
 }
+
+const refused = (reason: string): CheckResult => ({ ok: false, reason });
 
 /**
  * The command as `bash` gets it: the variables that hold a secret are dropped
@@ -141,7 +124,7 @@ async function runCommand(
 
 /** Wait for a place in the project's checks queue, then run the command. */
 async function runInQueue(
-  request: CheckRequest,
+  request: Pick<CheckRequest, 'projectPath' | 'check'>,
   cwd: string,
   signal: AbortSignal,
   waitMs: number,
@@ -165,11 +148,12 @@ async function runInQueue(
   }
 }
 
-/** Run a check from the fetch to its findings. The temporary checkout is always removed. */
+/** Run a check on trial, from the fetch to its findings. The temporary checkout is always removed. */
 export async function runCheck(request: CheckRequest, signal: AbortSignal): Promise<CheckResult> {
   await sweepLeftoverCheckouts(request.projectPath);
-  const head = await defaultBranchHead(request);
-  if ('reason' in head) return refused(head.reason);
+  const found = await defaultBranchHead(request.projectPath, request.identity);
+  if (found.isErr()) return refused(found.error);
+  const head = found.value;
   const checkouts = new TempCheckouts(
     request.projectPath,
     signal,
@@ -194,6 +178,24 @@ export async function runCheck(request: CheckRequest, signal: AbortSignal): Prom
   }
 }
 
+/** Run a check where its thread lives. What the command leaves there stays: the agent is told. */
+export async function runThreadCheck(
+  request: ThreadCheckRequest,
+  signal: AbortSignal,
+): Promise<CheckResult> {
+  const { path, branch } = request.workspace;
+  const head = await gitRead(['rev-parse', '--verify', 'HEAD^{commit}'], {
+    cwd: path,
+    reject: false,
+  });
+  if (head.exitCode !== 0) return refused('its workspace has no commit');
+  const waitMs = CHECK_PREPARATION_MINUTES * MINUTE_MS;
+  const ran = await runInQueue(request, path, signal, waitMs);
+  return 'reason' in ran
+    ? refused(ran.reason)
+    : { ok: true, commit: head.stdout.trim(), branch, lines: ran.lines };
+}
+
 // ── Job registry ──────────────────────────────────────────────
 
 const jobs = new Map<string, CheckJob>();
@@ -206,19 +208,19 @@ function forgetOldJobs(now: number): void {
 
 /** Start a check and answer its job's id; the server polls it. */
 export function startCheckJob(
-  owner: { projectId: string; userId: string },
-  request: CheckRequest,
+  owner: CheckOwner,
+  run: (signal: AbortSignal) => Promise<CheckResult>,
 ): string {
   const startedAt = Date.now();
   forgetOldJobs(startedAt);
   const id = randomUUID();
   const job: CheckJob = { ...owner, controller: new AbortController() };
   jobs.set(id, job);
-  void runCheck(request, job.controller.signal)
+  void run(job.controller.signal)
     .catch((error) => {
       log.error('Automation check failed unexpectedly', {
         namespace: ns,
-        projectId: owner.projectId,
+        scope: owner.scope,
         error: String(error),
       });
       return refused('the check could not run on the runner');
@@ -233,7 +235,7 @@ export function startCheckJob(
       });
       log.info('Automation check finished', {
         namespace: ns,
-        projectId: owner.projectId,
+        scope: owner.scope,
         ok: result.ok,
         findings: result.ok ? result.lines.length : undefined,
         reason: result.ok ? undefined : result.reason,
@@ -243,23 +245,20 @@ export function startCheckJob(
   return id;
 }
 
-/** A job of this user and project; another's is not found. */
-function ownJob(owner: { projectId: string; userId: string }, id: string): CheckJob | null {
+/** A job of this user and scope; another's is not found. */
+function ownJob(owner: CheckOwner, id: string): CheckJob | null {
   const job = jobs.get(id);
-  return job && job.projectId === owner.projectId && job.userId === owner.userId ? job : null;
+  return job && job.scope === owner.scope && job.userId === owner.userId ? job : null;
 }
 
-export function readCheckJob(
-  owner: { projectId: string; userId: string },
-  id: string,
-): CheckJobAnswer | null {
+export function readCheckJob(owner: CheckOwner, id: string): CheckJobAnswer | null {
   const job = ownJob(owner, id);
   if (!job) return null;
   return job.result ? { state: 'done', result: job.result } : { state: 'running' };
 }
 
 /** Stop a check (its processes are killed); whether there was one. */
-export function cancelCheckJob(owner: { projectId: string; userId: string }, id: string): boolean {
+export function cancelCheckJob(owner: CheckOwner, id: string): boolean {
   const job = ownJob(owner, id);
   if (!job) return false;
   job.controller.abort();

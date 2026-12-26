@@ -78,6 +78,7 @@ const automation: Automation = {
   mode: 'local',
   permissionMode: 'autoEdit',
   maxRunHistory: 10,
+  runsIn: 'worktree',
   enabled: true,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',

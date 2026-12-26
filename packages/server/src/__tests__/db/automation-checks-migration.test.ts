@@ -153,4 +153,30 @@ describe('202612242114_automation_checks migration', () => {
       db.run(sql`UPDATE automations SET repo_automation_id = 'd' WHERE id = 'a2'`),
     ).toThrow();
   });
+
+  test('workspace: what exists runs in a worktree, and its runs left nothing to remove', async () => {
+    const { initDatabase, db } = await import('../../db/index.js');
+    await initDatabase({ sqlitePath: ':memory:' });
+    const { autoMigrate } = await import('../../db/migrate.js');
+    await autoMigrate();
+    db.run(sql`ALTER TABLE automations DROP COLUMN runs_in`);
+    db.run(sql`ALTER TABLE automation_runs DROP COLUMN workspace_cleared_at`);
+    db.run(sql`
+      INSERT INTO projects (id, name, path, user_id, created_at)
+      VALUES ('p1', 'Project', '/p1', 'u1', '2026-01-01')
+    `);
+    db.run(sql`
+      INSERT INTO automations (id, project_id, user_id, name, prompt, schedule, created_at, updated_at)
+      VALUES ('a1', 'p1', 'u1', 'Nightly', 'look', '0 3 * * *', '2026-01-01', '2026-01-01')
+    `);
+    db.run(sql`
+      INSERT INTO automation_runs (id, automation_id, started_at) VALUES ('r1', 'a1', '2026-01-01')
+    `);
+    db.run(sql`DELETE FROM _migrations WHERE name = '202612260517_automation_workspace'`);
+    await autoMigrate();
+    expect(db.all(sql`SELECT runs_in FROM automations`)).toEqual([{ runs_in: 'worktree' }]);
+    expect(db.all(sql`SELECT workspace_cleared_at FROM automation_runs`)).toEqual([
+      { workspace_cleared_at: '2026-01-01' },
+    ]);
+  });
 });

@@ -196,6 +196,30 @@ describe('emitGitStatusForThread', () => {
     expect(ctx.updateThread).toHaveBeenCalledWith('t-wt', { branch: 'funny/ui-polish' });
   });
 
+  test("an event from before the worktree was ready does not give the thread the project's branch", async () => {
+    mocked(getCurrentBranch).mockImplementation((cwd: string) =>
+      okAsync(cwd === '/wt/t-1' ? 'feature' : 'main'),
+    );
+    const ctx = makeCtx({
+      getThread: vi.fn(async () => ({
+        id: 't-1',
+        projectId: 'p-1',
+        userId: 'u-1',
+        mode: 'worktree',
+        branch: 'feature',
+        worktreePath: '/wt/t-1',
+        baseBranch: 'main',
+        mergedAt: null,
+      })),
+    });
+    await emitGitStatusForThread(
+      { threadId: 't-1', userId: 'u-1', worktreePath: null, cwd: '/repo' },
+      ctx,
+    );
+    expect(ctx.updateThread).not.toHaveBeenCalled();
+    expect(ctx.getGitStatusSummary).toHaveBeenCalledWith('/wt/t-1', 'main', '/repo');
+  });
+
   test('a detached HEAD in a worktree keeps the stored branch', async () => {
     mocked(getCurrentBranch).mockResolvedValue(ok('HEAD'));
     const ctx = makeCtx({ getThread: vi.fn(async () => worktreeThread) });

@@ -72,7 +72,7 @@ An automation's sandbox takes the last rank in the queue (with new factory runs)
 
 ### D5. The first message of a held thread
 
-A held thread replaces its title when its first message differs from the creation prompt, and here it always differs (it carries the findings' instructions). A thread created held with an explicit title keeps it. The role inputs (findings and skill) go with that message, which read-only threads already accept.
+A held thread replaces its title when its first message differs from the creation prompt, and here it always differs (it carries the findings' instructions). A thread whose source is an automation keeps the title it was created with. The role inputs (findings and skill) go with that message, which read-only threads already accept.
 
 ### D6. Deleting and cleaning up
 
@@ -83,12 +83,14 @@ Two different ends:
 | before its agent started (nothing new, check failed, workspace failed, limit of issues reached) | deleted             | removed   |
 | after its agent started                                                                         | kept, for the inbox | removed   |
 
-- The run is ended and unlinked (`thread_id = null`) **before** its thread is deleted, or the cascade would delete the run.
+- The run is ended first. Then its workspace is removed, the run is unlinked (`thread_id = null`), and only then its thread is deleted, or the cascade would delete the run. Until the workspace is gone the run keeps naming its thread, so the sweep can find it.
 - "After its agent started" means when the run is `completed` or `failed`, not when the thread first stops: the agent may be asked once more for a valid answer.
 - The worktree and its branch are removed through `requestThreadWorkspaceCleanup`. The agent is read-only, so there is no work to lose; what the check left is discarded. This does not follow the member's setting "delete worktrees with deleted threads": the member did not make this worktree.
+- The branch deleted is the one funny made for the run, read from the thread's `worktree:created` card. The branch on the thread's row follows its checkout, and a check may switch it to a branch of the member.
+- The fetch of the default branch is shared by the runs of a project that start together: two fetches of one repository fail each other.
 - The thread keeps its path and branch, so a later message shows funny's existing notice for a removed worktree and never falls back to the main checkout.
 - A sandbox is destroyed, not stopped, with the state from which a later message opens a new machine.
-- `workspace_cleared_at` on the run records that it is done. The hourly sweep retries ended runs without it, so a runner that was offline or a server that restarted leaves nothing for good. The migration marks existing runs as cleared: they had no workspace.
+- `workspace_cleared_at` on the run records that it is done. The hourly sweep retries ended runs without it for 14 days, so a runner that was offline or a server that restarted leaves nothing for good. The migration marks existing runs as cleared: they had no workspace.
 
 A server that stops during a check still loses it: the sweep ends the run after its deadline, and now also deletes its thread.
 

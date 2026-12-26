@@ -6,7 +6,7 @@ import { createAutomation, updateAutomation } from '@/data/automations/actions';
 import { normalizeEffort } from '@/lib/providers';
 
 import { checkFormOf, checkOf } from './automation-check-form';
-import { defaultForm, type FormState } from './automation-form';
+import { canRunIn, defaultForm, type FormState } from './automation-form';
 import { issuesFormOf, issuesOf } from './automation-issues-form';
 
 /** The dialog's form for an automation being edited. */
@@ -21,6 +21,7 @@ export function formFromAutomation(a: Automation): FormState {
     permissionMode: a.permissionMode,
     check: a.check ? checkFormOf(a.check) : null,
     issues: a.issues ? issuesFormOf(a.issues) : null,
+    runsIn: a.runsIn,
   };
 }
 
@@ -42,6 +43,7 @@ export function formFromRepoAutomation(
     effort: normalizeEffort(model, provider, definition.effort),
     check: check ? checkFormOf(check) : null,
     issues: issues ? issuesFormOf(issues) : null,
+    runsIn: definition.runs_in ?? defaultForm.runsIn,
   };
 }
 
@@ -51,6 +53,7 @@ const savedIssues = ({ check, issues }: FormState) => (check && issues ? issuesO
 /** A form can be saved once it has a name, a prompt and, with a check, a valid one. */
 export function isFormComplete(form: FormState): boolean {
   if (!form.name.trim() || !form.prompt.trim()) return false;
+  if (!canRunIn(form.runsIn, form.provider)) return false;
   if (!form.check) return true;
   return checkOf(form.check) !== null && (!form.issues || issuesOf(form.issues) !== null);
 }
@@ -64,6 +67,7 @@ function fieldsOf(form: FormState) {
     model: form.model,
     effort: form.effort || null,
     permissionMode: form.permissionMode,
+    runsIn: form.runsIn,
   };
 }
 

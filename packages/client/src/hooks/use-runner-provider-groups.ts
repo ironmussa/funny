@@ -1,3 +1,4 @@
+import { SANDBOX_AGENT_PROVIDERS } from '@funny/shared/models';
 import { GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { useMemo } from 'react';
 
@@ -72,12 +73,6 @@ export function applyRunnerProviderGroups(
 }
 
 /**
- * Providers a sandbox agent can use: the server's LLM proxy holds a credential
- * only for these (thread-sandboxes). Keep in sync with the proxy adapters.
- */
-const SANDBOX_PROVIDERS = new Set(['claude']);
-
-/**
  * Picker groups for a thread that runs in a sandbox. The user's own runners do
  * not matter there: supported providers are enabled even with every runner
  * offline, and the rest are greyed out as not available in sandboxes yet.
@@ -86,7 +81,7 @@ export function applySandboxModelGroups<
   G extends Pick<ModelGroup, 'provider' | 'models' | 'disabled' | 'disabledReason'>,
 >(groups: G[]): G[] {
   return groups.map((g) => {
-    const supported = SANDBOX_PROVIDERS.has(g.provider);
+    const supported = SANDBOX_AGENT_PROVIDERS.includes(g.provider);
     return {
       ...g,
       disabled: !supported,

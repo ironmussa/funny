@@ -38,6 +38,8 @@ export interface PrepareWorktreeParams {
   baseBranch?: string;
   /** Start from `origin/<baseBranch>`, fetched first (see `createWorktree`). */
   baseFromRemote?: boolean;
+  /** Check the whole tree out, whatever the project's `worktree.exclude` says. */
+  fullCheckout?: boolean;
   /** Check out `branchName` when it exists already (see `createWorktree`). */
   reuseExistingBranch?: boolean;
   /** Create the worktree at this folder (see `createWorktree`): a restore keeps the thread's path. */
@@ -167,7 +169,7 @@ async function runPreparation(
             reuseExistingBranch,
             fromRemote: params.baseFromRemote,
             worktreePath: params.worktreePath,
-            sparseExclude: worktreeSparseExclude(projectPath),
+            sparseExclude: params.fullCheckout ? undefined : worktreeSparseExclude(projectPath),
           }),
         );
     if (created.isErr()) {

@@ -485,7 +485,8 @@ async function startIssueFactory(
   const { resolveFactoryHost } = await import('../../services/factory/engine/index.js');
   const { instrumentGithubFetch } = await import('../../lib/github-fetch-telemetry.js');
   const { factoryBaseBranchOf } = await import('../../services/factory/settings/index.js');
-  const { factorySandboxLauncher } = await import('../../services/factory/engine/index.js');
+  const { sandboxServerLauncher } =
+    await import('../../services/thread-sandboxes/sandbox-server-launch.js');
   const { reconcileFactoryFlowSetups } = await import('../../services/factory/engine/index.js');
   const { createFactoryRunControl } = await import('../../services/factory/engine/index.js');
   const { sandboxRunnerBuildUnavailable } =
@@ -501,7 +502,7 @@ async function startIssueFactory(
       baseBranchOf: factoryBaseBranchOf,
       fetch: instrumentGithubFetch(),
     }),
-    launchSandbox: factorySandboxLauncher(ports, browserEvents),
+    launchSandbox: sandboxServerLauncher(ports, browserEvents),
     sandboxUnavailable: sandboxRunnerBuildUnavailable,
     browserEvents,
     reconcileFlowSetups: reconcileFactoryFlowSetups,

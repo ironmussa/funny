@@ -70,11 +70,15 @@ export async function emitGitStatusForThread(
   },
   ctx: HandlerServiceContext,
 ): Promise<void> {
-  const effectiveCwd = opts.worktreePath ?? opts.cwd;
-  if (!effectiveCwd) return;
+  if (!opts.worktreePath && !opts.cwd) return;
 
   const thread = await ctx.getThread(opts.threadId);
   if (!thread) return;
+
+  // The worktree the thread has now: an event from before it had one names the
+  // project's folder, whose branch is not the thread's.
+  const effectiveCwd = thread.worktreePath ?? opts.worktreePath ?? opts.cwd;
+  if (!effectiveCwd) return;
 
   const project = await ctx.getProject(thread.projectId);
   if (!project) return;

@@ -23,7 +23,7 @@ export const SANDBOX_RANKS = {
   runStep: 12,
   /** A thread an agent started, or messaged. */
   crew: 20,
-  /** An issue nobody worked on yet. */
+  /** An issue nobody worked on yet, or an automation's run: nobody waits for it. */
   newRun: 30,
 } as const;
 
@@ -46,11 +46,13 @@ export function rankOfCreate(thread: RankedThread): number {
     if (role === null && thread.title.startsWith(IMPLEMENTER_PREFIX)) return SANDBOX_RANKS.newRun;
     return SANDBOX_RANKS.runStep;
   }
+  if (thread.source === 'automation') return SANDBOX_RANKS.newRun;
   return thread.source === 'agent-spawn' ? SANDBOX_RANKS.crew : SANDBOX_RANKS.person;
 }
 
 /** The place in line of a wake the server asked for; a person's is `person`. */
 export function rankOfServerWake(thread: RankedThread): number {
+  if (thread.source === 'automation') return SANDBOX_RANKS.newRun;
   return thread.source === 'factory' ? SANDBOX_RANKS.runFollowUp : SANDBOX_RANKS.crew;
 }
 

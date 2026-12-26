@@ -2,6 +2,7 @@
 export { onPolicyChanged, runNow, startStorageCleanup, stopStorageCleanup } from './scheduler.js';
 export {
   getLastReport,
+  threadsUsingWorktree,
   getPolicy,
   getProjectOverride,
   savePolicy,

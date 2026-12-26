@@ -107,6 +107,9 @@ function setup(
     markReady: async (id, { newSession }) => {
       events.push(newSession ? `ready-new-session:${id}` : `ready:${id}`);
     },
+    markHeld: async (id) => {
+      events.push(`held:${id}`);
+    },
     markFailed: async (id, reason) => {
       failed.push([id, reason]);
     },
@@ -141,7 +144,7 @@ const payload = {
 };
 
 describe('sandbox thread creation', () => {
-  test("a thread is marked as the web composer's unless the issue factory started it", async () => {
+  test("a thread is marked as the web composer's unless the server's own work or an agent started it", async () => {
     const web = setup();
     expectOkCreate(await web.launcher.create('alice', payload));
     expect(web.inserted[0]!.source).toBe('web');
@@ -163,7 +166,7 @@ describe('sandbox thread creation', () => {
     expect(claimed.inserted[0]!.parentThreadId).toBeUndefined();
 
     const forged = setup();
-    const refused = await forged.launcher.create('alice', { ...payload, source: 'automation' });
+    const refused = await forged.launcher.create('alice', { ...payload, source: 'agent-spawn' });
     expect(refused.isErr()).toBe(true);
   });
 
@@ -372,6 +375,58 @@ describe('sandbox thread creation', () => {
         { phase: 'start', message: 'The agent could not be started: message failed (500)' },
       ],
     ]);
+  });
+});
+
+describe('a sandbox whose agent is held', () => {
+  const held = { ...payload, source: 'automation', readOnly: true, holdAgent: true };
+
+  test('is prepared without a message, and its thread then waits for the first one', async () => {
+    const { launcher, inserted, recorded, messages, events } = setup();
+    expectOkCreate(await launcher.create('alice', held));
+    expect(inserted[0]).toMatchObject({
+      source: 'automation',
+      readOnly: 1,
+      status: 'setting_up',
+      initialPrompt: held.prompt,
+    });
+    expect(recorded).toEqual([]);
+    expect(messages).toEqual([]);
+    expect(events).toEqual(['held:t-new']);
+  });
+
+  test('a message that came before its machine was up starts the agent', async () => {
+    const { launcher, messages, events } = setup();
+    const request = {
+      userId: 'alice',
+      threadId: 't-new',
+      projectId: 'p1',
+      projectPath: '/app',
+      connectionId: 'conn-1',
+    };
+    await launcher.starter.deliver(
+      queueEntry(request, { held: true, message: { content: 'start' } }),
+    );
+    expect(messages.map(({ body }) => body.content)).toEqual(['start']);
+    expect(events).not.toContain('held:t-new');
+  });
+
+  test('a line it cannot join fails the thread', async () => {
+    const { launcher, failed } = setup({
+      thread: { projectId: 'p1', runtime: 'sandbox', status: 'setting_up' },
+    });
+    const entry = queueEntry(
+      {
+        userId: 'alice',
+        threadId: 't-failed',
+        projectId: 'p1',
+        projectPath: '/app',
+        connectionId: 'conn-1',
+      },
+      { held: true },
+    );
+    await launcher.starter.fail(entry, 'setup', { kind: 'storage', message: 'no machine' });
+    expect(failed.map(([id]) => id)).toEqual(['t-failed']);
   });
 });
 

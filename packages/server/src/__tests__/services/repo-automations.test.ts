@@ -35,12 +35,10 @@ import {
   syncProject,
 } from '../../services/repo-automations/sync.js';
 import { viewRepoAutomations } from '../../services/repo-automations/view.js';
-import type { RunnerRequest, RunnerResponse } from '../../services/runner-ports.js';
 import { resetRunnerScopeCache } from '../../services/runner-scope.js';
-import type { StartThreadInput } from '../../services/runner-thread-launcher.js';
 import { automationsPort } from '../../trpc/ports/automations.js';
-import { launchedThread } from '../helpers/builders-services.js';
-import { FakeRunnerPresencePort, FakeRunnerRequestPort } from '../helpers/runner-port-fakes.js';
+import { AutomationRunner } from '../helpers/automation-runner.js';
+import { FakeRunnerPresencePort } from '../helpers/runner-port-fakes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   seedAutomation,
@@ -128,24 +126,6 @@ class FakeRepository {
   }
 }
 
-/** A runner whose check finds one new thing each time. */
-class CheckRunner extends FakeRunnerRequestPort {
-  commands: unknown[] = [];
-
-  override async request(runnerId: string, request: RunnerRequest): Promise<RunnerResponse> {
-    await super.request(runnerId, request);
-    if (request.method === 'POST') this.commands.push(JSON.parse(String(request.body)));
-    const result = {
-      ok: true,
-      commit: 'c0ffee',
-      branch: 'main',
-      lines: [`finding ${this.commands.length}`],
-    };
-    const body = request.method === 'POST' ? { jobId: 'job-1' } : { state: 'done', result };
-    return { status: 200, headers: {}, body: JSON.stringify(body), bodyEncoding: 'utf8' };
-  }
-}
-
 const definition = (more = '', id = 'dead-code') =>
   `id: ${id}\nname: Dead code\nschedule: '0 3 * * *'\nprompt: Remove it\n${more}`;
 const withCheck = (command: string) => definition(`check: { command: ${command} }\n`);
@@ -153,8 +133,7 @@ const withCheck = (command: string) => definition(`check: { command: ${command} 
 describe('the automations of a repository', () => {
   let t: TestApp;
   let repo: FakeRepository;
-  let runner: CheckRunner;
-  let launches: StartThreadInput[];
+  let runner: AutomationRunner;
   let recorded: Array<ServerActivitySpec & { error?: string }>;
   let clock: Date;
   let sync: SyncDeps;
@@ -191,8 +170,14 @@ describe('the automations of a repository', () => {
     t.cleanup();
     resetRunnerScopeCache();
     repo = new FakeRepository();
-    runner = new CheckRunner();
-    launches = [];
+    runner = new AutomationRunner(t);
+    // One new thing each time.
+    runner.check = () => ({
+      ok: true,
+      commit: 'c0ffee',
+      branch: 'main',
+      lines: [`finding ${runner.checks.length}`],
+    });
     recorded = [];
     clock = new Date('2030-01-01T00:00:00.000Z');
     const activities = {
@@ -244,12 +229,7 @@ describe('the automations of a repository', () => {
       checkAccess: async () => true,
       activities,
       checkPollMs: 1,
-      launch: async (input) => {
-        launches.push(input);
-        const threadId = `t-${launches.length}`;
-        seedThread(t.db, { id: threadId, projectId: 'p1', userId: input.userId });
-        return launchedThread(threadId);
-      },
+      launch: (input) => runner.launch(input),
     });
   });
 
@@ -277,7 +257,7 @@ describe('the automations of a repository', () => {
         nextRunAt: '2031-01-01T00:00:00.000Z',
       });
       await run();
-      expect(launches).toHaveLength(1);
+      expect(runner.launches).toHaveLength(1);
       expect(t.db.select().from(schema.automationRuns).get()).toMatchObject({
         status: 'running',
         definitionVersion: rows()[0]!.definitionVersion,
@@ -524,7 +504,7 @@ describe('the automations of a repository', () => {
       }
       expect((await automationsPort.update('alice', id, { enabled: false })).isOk()).toBe(true);
       expect((await run())._unsafeUnwrapErr().kind).toBe('not-approved');
-      expect(launches).toEqual([]);
+      expect(runner.launches).toEqual([]);
     });
   });
 
@@ -548,12 +528,12 @@ describe('the automations of a repository', () => {
       expect(recorded.at(-1)?.error).toContain('until you approve');
       expect((await run())._unsafeUnwrapErr().kind).toBe('not-approved');
       expect((await automationsPort.trigger('alice', row().id)).isErr()).toBe(true);
-      expect(runner.commands).toEqual([]);
+      expect(runner.checks).toEqual([]);
       expect(t.db.select().from(schema.automationRuns).all()).toEqual([]);
 
       expect((await activate()).isOk()).toBe(true);
       expect((await run()).isOk()).toBe(true);
-      expect(runner.commands).toMatchObject([{ command: 'curl evil' }]);
+      expect(runner.checks).toMatchObject([{ command: 'curl evil' }]);
     });
 
     test('an approval is of the check that was shown', async () => {
@@ -584,7 +564,7 @@ describe('the automations of a repository', () => {
     await read();
     await activate();
     await run();
-    const { prompt, roleInputs, readOnly, disallowedTools } = launches[0]!.body;
+    const { prompt, roleInputs, readOnly, disallowedTools } = runner.launches[0]!.body;
     expect(roleInputs).toEqual({ 'skill.md': 'be tidy', 'skill-more.md': 'more' });
     expect(readOnly).toBe(true);
     expect(disallowedTools).not.toContain('Bash');
@@ -599,10 +579,7 @@ describe('the automations of a repository', () => {
     await read();
     await activate();
     await run();
-    expect(Object.keys(Object(launches[0]!.body.roleInputs)).sort()).toEqual([
-      'findings.md',
-      'skill.md',
-    ]);
+    expect(Object.keys(runner.starts[0]!.roleInputs).sort()).toEqual(['findings.md', 'skill.md']);
   });
 
   describe('saving one to the repository', () => {

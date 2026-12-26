@@ -9,7 +9,11 @@
  */
 
 import { failure, type ApiFailure } from '@funny/api';
-import { REPO_AUTOMATIONS_DIR, repoAutomationFile } from '@funny/shared/contracts/automations';
+import {
+  DEFAULT_AUTOMATION_PLACE,
+  REPO_AUTOMATIONS_DIR,
+  repoAutomationFile,
+} from '@funny/shared/contracts/automations';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -44,6 +48,7 @@ function fileOf(automation: store.AutomationRow, definitionId: string): Result<s
     schedule: automation.schedule,
     ...(check && { check }),
     ...(issues && { issues }),
+    ...(automation.runsIn !== DEFAULT_AUTOMATION_PLACE && { runs_in: automation.runsIn }),
     provider,
     model: automation.model,
     ...(effort !== null && { effort }),

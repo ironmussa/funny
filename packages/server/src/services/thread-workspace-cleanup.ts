@@ -43,6 +43,8 @@ export interface ThreadWorkspaceCleanupRequest {
   deleteBranch: boolean;
   reason: WorkspaceCleanupReason;
   origin?: ActivityOrigin;
+  /** The caller asks again later: a runner that cannot be reached now is not a failure to show. */
+  willRetry?: boolean;
 }
 
 function basename(path: string): string {
@@ -76,7 +78,7 @@ export async function requestThreadWorkspaceCleanup(
 
   // Unless the runner says it recorded the failed cleanup, the server does:
   // an unreachable runner, or one that refused before the cleanup ran.
-  if (!sent.error.activityRecorded) {
+  if (!sent.error.activityRecorded && !request.willRetry) {
     await recordServerActivity(
       {
         kind: 'workspace.cleanup',
@@ -153,6 +155,8 @@ export async function clearThreadWorkspace(threadId: string): Promise<void> {
 /** Statuses in which a thread's agent or setup may still use its worktree. */
 const ACTIVE_STATUSES = new Set(['running', 'waiting', 'pending', 'setting_up']);
 
+export const isThreadInUse = (status: string): boolean => ACTIVE_STATUSES.has(status);
+
 /**
  * The thread's workspace to remove when it is archived (design D8), or null:
  * only an idle worktree thread funny created on a local runner. A sandbox is
@@ -165,7 +169,7 @@ type WorkspaceThread = Pick<
 > & { worktreePath?: string | null; branch?: string | null };
 
 export function workspaceToRemoveOnArchive(thread: WorkspaceThread): ThreadWorkspace | null {
-  if (ACTIVE_STATUSES.has(thread.status)) return null;
+  if (isThreadInUse(thread.status)) return null;
   return workspaceToRemoveOnDelete(thread);
 }
 

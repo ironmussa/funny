@@ -105,7 +105,7 @@ a universal GPUIX performance claim.
 
 - **WHEN** all paired scenarios are valid and feature-equivalent
 - **THEN** a default `go` verdict SHALL require GPUIX scroll p95 at or below 16.67 milliseconds,
-  thread-switch median no more than 10 percent slower than the virtual React DOM viewer, fewer than
+  thread-switch median no more than 10 percent slower than the React DOM viewer, fewer than
   1 percent of measured interaction samples beyond 16.67 milliseconds, no retained-memory growth
   above 5 percent after the repeated-navigation workload, and at least a 20 percent improvement in
   either process-tree resident memory or input-to-present p95

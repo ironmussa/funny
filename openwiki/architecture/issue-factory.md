@@ -230,7 +230,11 @@ for high risk offers the approval, never a retry.
    the factory's setting, and a run from before migration 137 has none recorded and follows the
    setting. Flows and prompts are still read from the repository's default branch. `create_pr`
    retargets a pull request the agent opened against another branch (`retargetIfMisdirected`),
-   and stops the run when it cannot. If the branch exists already (a retried
+   and stops the run when it cannot. It also makes sure the pull request closes the run's issue
+   (`closeIssueOnMerge`): the agent writes `Closes #N` from the prompt, and when the body has no
+   closing reference to the issue (`withClosingReference`, `host/closing-reference.ts`; a bare
+   mention, another issue or a line inside code does not count) the step appends one and keeps the
+   rest. A body GitHub does not let it read or edit is logged and never stops the run. If the branch exists already (a retried
    run), the worktree checks it out and the agent goes on from the earlier attempt
    (`worktreeBranchName`, `createWorktree`'s `reuseExistingBranch`); only when another worktree
    still holds it does the runner fall back to a name from the title. The factory sends

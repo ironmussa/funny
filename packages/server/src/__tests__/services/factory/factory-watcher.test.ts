@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
-import type { CiState, IssueBlocker, PullRequestFile } from '@funny/core/github-app';
+import {
+  createRepoGithub,
+  type CiState,
+  type IssueBlocker,
+  type PullRequestFile,
+} from '@funny/core/github-app';
 /**
  * Issue factory watcher: scheduling, admission (dedup + concurrency), running
  * the factory's flow as the enabler (agent step → pull request → CI → merge),
@@ -39,6 +44,7 @@ import type {
   FactoryProofCheck,
   FactoryReplacedBy,
 } from '../../../services/factory/github/factory-pull-requests.js';
+import { createFactoryRepoReads } from '../../../services/factory/github/factory-repo-reads.js';
 import { prNumberOf } from '../../../services/factory/host/index.js';
 import { createFactoryLanesRepository } from '../../../services/factory/lanes/factory-lanes.js';
 import { roleOfThreadTitle } from '../../../services/factory/role-runner/index.js';
@@ -56,6 +62,7 @@ import {
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
 import {
+  fakeFetch,
   launchedThread,
   passingProof,
   present,
@@ -346,6 +353,11 @@ function fakeGithub(
             updatedAt: script.updated?.[number] ?? '2026-01-01T00:00:00Z',
             labels: script.labels?.[number],
           }),
+    // Through `port.getIssue`, so a test that replaces it changes both.
+    getIssues: (reader, numbers) =>
+      ResultAsync.fromSafePromise(
+        Promise.all(numbers.map(async (n) => ({ n, read: await port.getIssue(reader, n) }))),
+      ).map((all) => new Map(all.flatMap(({ n, read }) => (read.isOk() ? [[n, read.value]] : [])))),
     dependencies: {
       blockers: (_reader: unknown, number: number) => {
         const blockers = script.blockers?.[number] ?? [];
@@ -5179,5 +5191,314 @@ describe('a base branch missing on GitHub', () => {
     expect(retried._unsafeUnwrap().baseBranch).toBe('develop');
     const merged = await eventually(factoryId, (r) => r.state === 'merged');
     expect(merged.baseBranch).toBe('develop');
+  });
+});
+
+// Issue #777: every tick asked for the default branch's head twice or more, and
+// for each issue it waits on with a request of its own.
+describe('what a tick asks GitHub (issue #777)', () => {
+  /** The repository as GitHub has it now; a test changes it between ticks. */
+  interface Remote {
+    sha: string;
+    headFails?: boolean;
+    closed: number[];
+    updated: Record<number, string>;
+    missing: number[];
+    files: Record<string, string>;
+  }
+
+  const issueOf = (remote: Remote, number: number) => ({
+    number,
+    title: `Issue ${number}`,
+    state: remote.closed.includes(number) ? 'closed' : 'open',
+    created: '2026-01-01T00:00:00Z',
+    updated: remote.updated[number] ?? '2026-01-01T00:00:00Z',
+  });
+
+  /** GitHub's REST and GraphQL answers for `remote`, over HTTP, with each request recorded. */
+  function remoteFetch(remote: Remote, requests: string[]) {
+    return fakeFetch(async (url, init) => {
+      const path = url.replace('https://api.github.com', '');
+      requests.push(`${init?.method ?? 'GET'} ${path}`);
+      if (path === '/repos/o/r') return Response.json({ default_branch: 'main' });
+      if (path === '/repos/o/r/commits/HEAD') {
+        return remote.headFails
+          ? new Response('bad gateway', { status: 502 })
+          : Response.json({ sha: remote.sha });
+      }
+      const one = /^\/repos\/o\/r\/issues\/(\d+)$/.exec(path);
+      if (one) {
+        const issue = issueOf(remote, Number(one[1]));
+        if (remote.missing.includes(issue.number)) return new Response('', { status: 404 });
+        return Response.json({
+          ...issue,
+          html_url: `u/${issue.number}`,
+          created_at: issue.created,
+          updated_at: issue.updated,
+          labels: [],
+        });
+      }
+      if (path !== '/graphql') return new Response('not found', { status: 404 });
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      const numbers = [...query.matchAll(/issueOrPullRequest\(number: (\d+)\)/g)].map((m) =>
+        Number(m[1]),
+      );
+      const answers = numbers.map((number) => {
+        const issue = issueOf(remote, number);
+        return [
+          `issue${number}`,
+          remote.missing.includes(number)
+            ? null
+            : {
+                kind: 'Issue',
+                number,
+                title: issue.title,
+                url: `u/${number}`,
+                state: issue.state.toUpperCase(),
+                createdAt: issue.created,
+                updatedAt: issue.updated,
+                labels: { nodes: [] },
+              },
+        ];
+      });
+      return Response.json({ data: { repository: Object.fromEntries(answers) } });
+    });
+  }
+
+  /** A watcher whose head and issue reads go over HTTP to `remote`. */
+  async function watchRemote(over: Partial<Remote> = {}, script: GithubScript = {}) {
+    const remote: Remote = {
+      sha: 'a'.repeat(40),
+      closed: [],
+      updated: {},
+      missing: [],
+      files: {},
+      ...over,
+    };
+    const requests: string[] = [];
+    const reads = createFactoryRepoReads(
+      'o/r',
+      createRepoGithub({
+        tokenFor: () => okAsync('tok'),
+        fetch: remoteFetch(remote, requests),
+      }),
+      async () => null,
+      { defaultBranches: new Map() },
+    );
+    const failed = (error: { message: string }) => ({
+      kind: 'transient' as const,
+      message: error.message,
+    });
+    const github = fakeGithub('o/r', [], script);
+    const readFiles: string[] = [];
+    github.defaultBranchHead = () => reads.defaultBranchHead().mapErr(failed);
+    github.getIssue = (_reader, number) => reads.getIssue(number).mapErr(failed);
+    github.getIssues = (_reader, numbers) => reads.getIssues(numbers).mapErr(failed);
+    github.readFileAt = (_reader, path, ref) => {
+      readFiles.push(`${path}@${ref}`);
+      return okAsync({ ...proofReadyFlowFiles(), ...remote.files }[path] ?? null);
+    };
+    // The host can integrate, so the tick looks at the base for early integration.
+    github.pullRequests.integrationFor = () =>
+      ({
+        changedPaths: () => okAsync([]),
+        pullRequestMergeability: () => okAsync({ mergeable: true, headSha: 'h' }),
+        // SAFETY: early integration only asks these two of the landing host.
+      }) as never;
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github,
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+      notify: async () => undefined,
+    });
+    /** One tick, and what it asked GitHub. */
+    const tick = async () => {
+      requests.length = 0;
+      await poll.ticks[0]!();
+      return [...requests];
+    };
+    return { remote, github, tick, readFiles, launcher };
+  }
+
+  const runs = () => createFactoryRunsRepository();
+  const OPEN_BLOCKER: IssueBlocker = { number: 99, repo: 'o/r', open: true };
+  const ASKED_AT = '2026-06-01T00:00:00Z';
+
+  async function seedWaiting(factoryId: string, issueNumber: number) {
+    const run = (
+      await runs().start({
+        factoryId,
+        issueNumber,
+        threadIds: [],
+        state: 'needs_info',
+        source: 'manual',
+      })
+    )._unsafeUnwrap();
+    await runs().update(run.id, {
+      triage: { decision: 'needs_info', at: ASKED_AT, items: ['Which one?'] },
+    });
+    return run.id;
+  }
+
+  async function seedSplit(factoryId: string, issueNumber: number, parts: number[]) {
+    const run = (
+      await runs().start({ factoryId, issueNumber, threadIds: [], state: 'done' })
+    )._unsafeUnwrap();
+    await runs().update(run.id, {
+      triage: { decision: 'too_big', at: ASKED_AT, items: [], splitInto: parts },
+    });
+    return run.id;
+  }
+
+  const stateOf = async (runId: string) => (await runs().get(runId))._unsafeUnwrap()!.state;
+  const heads = (asked: string[]) =>
+    asked.filter((request) => request === 'GET /repos/o/r/commits/HEAD').length;
+
+  test("a tick with nothing to do asks for the default branch's head once, and the next one again", async () => {
+    await enableFactory();
+    const { tick } = await watchRemote();
+
+    expect(heads(await tick())).toBe(1);
+    const second = await tick();
+    expect(second).toEqual(['GET /repos/o/r/commits/HEAD']);
+  });
+
+  test('admission shares the head: a queued issue adds no read of it in the tick', async () => {
+    const factoryId = await enableFactory({ mode: 'manual' });
+    // Blocked, so its flow is read for its proof rules and no run starts.
+    const { tick, readFiles } = await watchRemote({}, { blockers: { 5: [OPEN_BLOCKER] } });
+    await runs().enqueue({ factoryId, issueNumbers: [5], flowName: 'issue-to-merge' });
+
+    expect(heads(await tick())).toBe(1);
+    expect(readFiles).toContain(`.funny/workflows/issue-to-merge.yaml@${'a'.repeat(40)}`);
+  });
+
+  test('a head that could not be read is asked again on the next tick', async () => {
+    await enableFactory();
+    const { remote, tick, readFiles } = await watchRemote({ headFails: true });
+    expect(heads(await tick())).toBe(1);
+    expect(readFiles).toEqual([]);
+
+    remote.headFails = false;
+    expect(heads(await tick())).toBe(1);
+    expect(readFiles).toEqual([`.funny/factory.yaml@${'a'.repeat(40)}`]);
+  });
+
+  test('a change of .funny/factory.yaml is noticed on the next tick', async () => {
+    await enableFactory();
+    const { remote, tick } = await watchRemote();
+    const blocked = async () =>
+      (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap()?.blockedReason;
+    await tick();
+    expect(await blocked()).toBeNull();
+
+    remote.sha = 'b'.repeat(40);
+    remote.files = { '.funny/factory.yaml': 'no_such_setting: 1\n' };
+    await tick();
+    expect(await blocked()).toContain('Invalid .funny/factory.yaml');
+  });
+
+  test('the requests of a tick do not grow with the issues it waits on', async () => {
+    const factoryId = await enableFactory({ mode: 'manual' });
+    const blockers: Record<number, IssueBlocker[]> = {};
+    const { tick } = await watchRemote({}, { blockers });
+    /** One more of each: a run waiting for information, a split issue, a queued issue. */
+    const seedOneOfEach = async (n: number) => {
+      await seedWaiting(factoryId, 100 + n);
+      await seedSplit(factoryId, 200 + n, [300 + n, 400 + n]);
+      blockers[500 + n] = [OPEN_BLOCKER];
+      await runs().enqueue({ factoryId, issueNumbers: [500 + n], flowName: 'issue-to-merge' });
+    };
+    await seedOneOfEach(1);
+    await tick();
+    const withOne = await tick();
+    for (const n of [2, 3, 4, 5]) await seedOneOfEach(n);
+    const withFive = await tick();
+
+    expect(withFive.filter((request) => /\/issues\/\d+$/.test(request))).toEqual([]);
+    expect(withFive).toHaveLength(withOne.length);
+  });
+
+  test('runs to resume read their issues in one request', async () => {
+    const factoryId = await enableFactory({ maxConcurrent: 3 });
+    for (const issueNumber of [1, 2, 3]) {
+      await runs().start({ factoryId, issueNumber, threadIds: [], state: 'queued' });
+    }
+    // An unreadable issue holds only its own run.
+    const { tick, launcher } = await watchRemote({ missing: [2] });
+
+    const asked = await tick();
+    await eventually(factoryId, () => launcher.calls.length === 2);
+
+    expect(asked.filter((request) => /\/issues\/\d+$/.test(request))).toEqual([]);
+    expect(launcher.calls.map((call) => call.body.title).sort()).toEqual([
+      '[Factory] #1 Issue 1',
+      '[Factory] #3 Issue 3',
+    ]);
+  });
+
+  test('an answered and a closed issue are noticed on the next tick, a missing one is left waiting', async () => {
+    // A paused queue: what leaves `needs_info` stays `requested` for the test to see.
+    const factoryId = await enableFactory({ maxConcurrent: 1, mode: 'manual' });
+    await runs().start({ factoryId, issueNumber: 50, threadIds: ['t-x'], state: 'working' });
+    const [answered, closed, missing, quiet] = [
+      await seedWaiting(factoryId, 1),
+      await seedWaiting(factoryId, 2),
+      await seedWaiting(factoryId, 3),
+      await seedWaiting(factoryId, 4),
+    ];
+    const { remote, tick } = await watchRemote();
+    await tick();
+    for (const id of [answered, closed, missing, quiet]) {
+      expect(await stateOf(id)).toBe('needs_info');
+    }
+
+    remote.updated = { 1: '2026-07-01T00:00:00Z', 3: '2026-07-01T00:00:00Z' };
+    remote.closed = [2];
+    remote.missing = [3];
+    await tick();
+    expect(await stateOf(answered)).toBe('requested');
+    expect(await stateOf(closed)).toBe('requested');
+    expect(await stateOf(missing)).toBe('needs_info');
+    expect(await stateOf(quiet)).toBe('needs_info');
+
+    remote.missing = [];
+    await tick();
+    expect(await stateOf(missing)).toBe('requested');
+  });
+
+  test('the last part of a split issue closes it on the next tick', async () => {
+    const factoryId = await enableFactory();
+    await seedSplit(factoryId, 20, [21, 22]);
+    const { remote, github, tick } = await watchRemote({ closed: [21] });
+    await tick();
+    expect(github.closedIssues).toEqual([]);
+
+    remote.closed = [21, 22];
+    await tick();
+    expect(github.closedIssues).toEqual([20]);
+  });
+
+  test('a queued issue closed since the last tick is dropped, an unreadable one stays', async () => {
+    const factoryId = await enableFactory({ mode: 'manual' });
+    const open = [OPEN_BLOCKER];
+    const { remote, tick, launcher } = await watchRemote({}, { blockers: { 5: open, 6: open } });
+    const { queued } = (
+      await runs().enqueue({ factoryId, issueNumbers: [5, 6], flowName: 'issue-to-merge' })
+    )._unsafeUnwrap();
+    await tick();
+    expect(await stateOf(queued[0]!.id)).toBe('requested');
+
+    remote.closed = [5, 6];
+    remote.missing = [6];
+    await tick();
+    expect(await stateOf(queued[0]!.id)).toBe('stopped');
+    expect(await stateOf(queued[1]!.id)).toBe('requested');
+    expect(launcher.calls).toEqual([]);
   });
 });

@@ -144,10 +144,7 @@ export function createFactoryGithub(
   const RESOLVE_REPO_TTL_MS = 10 * 60_000;
   const resolveRepoCache = new Map<string, { value: string; expiresAt: number }>();
   const resolveRepoInflight = new Map<string, Promise<string | null>>();
-  const repoReadCache: FactoryRepoReadCache = {
-    defaultBranches: new Map(),
-    defaultBranchInflight: new Map(),
-  };
+  const repoReadCache: FactoryRepoReadCache = { defaultBranches: new Map() };
 
   /** Reads on the enabler's behalf: the App token for the repo, capped by their access. */
   const reads = (reader: FactoryRepoReader) =>
@@ -197,6 +194,7 @@ export function createFactoryGithub(
     },
 
     getIssue: (reader, issueNumber) => hostResult(reads(reader).getIssue(issueNumber)),
+    getIssues: (reader, numbers) => hostResult(reads(reader).getIssues(numbers)),
     dependencies: {
       blockers: (reader, issueNumber) => hostResult(reads(reader).blockers(issueNumber)),
       addBlocker: (reader, issueNumber, blocker) =>

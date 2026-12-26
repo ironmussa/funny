@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 import type { IssueBlocker } from '@funny/core/github-app';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import {
   createFactoryQueue,
@@ -83,6 +83,8 @@ type FakeGithub = FactoryGithubPort & {
   opened: Array<{ ownerId: string; title: string; body: string }>;
   /** Labels taken off issues. */
   unlabelled: number[];
+  /** The issues of each batch read (`getIssues`). */
+  issueReads: number[][];
 };
 
 function fakeGithub(script: Script = {}): FakeGithub {
@@ -90,6 +92,7 @@ function fakeGithub(script: Script = {}): FakeGithub {
     merges: 0,
     opened: [],
     unlabelled: [],
+    issueReads: [],
     createIssue: (reader, issue) => {
       port.opened.push({ ownerId: reader.ownerId, ...issue });
       return okAsync({ number: 77, url: 'https://github.com/o/r/issues/77' });
@@ -123,6 +126,12 @@ function fakeGithub(script: Script = {}): FakeGithub {
         pullRequest: script.pullRequests?.includes(number) ?? false,
         createdAt: script.created?.[number] ?? '2026-01-01T00:00:00Z',
       });
+    },
+    getIssues: (reader, numbers) => {
+      port.issueReads.push([...numbers]);
+      return ResultAsync.fromSafePromise(
+        Promise.all(numbers.map(async (n) => ({ n, read: await port.getIssue(reader, n) }))),
+      ).map((all) => new Map(all.flatMap(({ n, read }) => (read.isOk() ? [[n, read.value]] : []))));
     },
     dependencies: script.noDependencies
       ? null
@@ -1049,6 +1058,21 @@ describe('the queue', () => {
 
     expect(await runFor(factoryId, 7)).toMatchObject({ state: 'requested', waitReason: null });
     expect(launcher.issues()).toEqual([8]);
+  });
+
+  // Issue #777: each queued issue cost a request of its own on every tick.
+  test('the queued issues are read together, again on each tick', async () => {
+    const script: Script = { blockers: { 7: [blocker(1)], 8: [blocker(1)], 9: [blocker(1)] } };
+    const { factoryId, queue, github, tick } = await setUp({ script });
+    await queue.submit(factoryId, { issueNumbers: [7, 8, 9], flowName: 'issue-to-merge' });
+
+    await tick();
+    await tick();
+
+    expect(github.issueReads).toEqual([
+      [7, 8, 9],
+      [7, 8, 9],
+    ]);
   });
 
   test('a queued issue closed while still blocked also leaves the queue', async () => {

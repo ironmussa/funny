@@ -139,7 +139,7 @@ function threadEventHeight(type: string): number {
   if (type === 'worktree:created') return 140;
   if (type === 'code_tour:updated') return 72;
   if (type === 'sandbox:recovered') return 60;
-  return type === 'sandbox:error' ? 80 : 32;
+  return type === 'sandbox:error' || type === 'automation:failed' ? 80 : 32;
 }
 
 export function estimateItemHeight(

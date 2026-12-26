@@ -3,11 +3,11 @@
  * D7), against the real scheduler, database and store. The check, the agent's
  * thread and the issue host are fakes.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import type { AutomationIssues } from '@funny/shared/contracts/automations';
 import { eq } from 'drizzle-orm';
-import { errAsync, okAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, type Result } from 'neverthrow';
 
 import * as schema from '../../db/schema.js';
 import { findingsOf } from '../../services/automation-findings.js';
@@ -20,6 +20,7 @@ import type {
   AutomationIssueHost,
   AutomationIssuesDeps,
 } from '../../services/automation-issues.js';
+import * as automationRepo from '../../services/automation-repository.js';
 import { onAutomationThreadTerminal } from '../../services/automation-runs.js';
 import {
   runAutomation,
@@ -36,6 +37,7 @@ import { FakeRunnerPresencePort, FakeRunnerRequestPort } from '../helpers/runner
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   seedAutomation,
+  seedMessage,
   seedProject,
   seedRunner,
   seedRunnerProjectAssignment,
@@ -149,6 +151,8 @@ describe('the issues of an automation', () => {
   let recorded: Parameters<AutomationIssuesDeps['record']>[0][];
   let clock: Date;
   let mayWork: boolean;
+  let asked: string[];
+  let askResult: Result<void, string>;
   let deps: AutomationIssuesDeps;
   let sweep: () => Promise<void>;
 
@@ -179,10 +183,11 @@ describe('the issues of an automation', () => {
   /** The run's agent ends with this reply. */
   async function answer(text: string) {
     const threadId = `t-${launches.length}`;
+    clock = new Date(clock.getTime() + 1000);
     t.db
       .insert(schema.messages)
       .values({
-        id: `m-${threadId}`,
+        id: `m-${threadId}-${clock.getTime()}`,
         threadId,
         role: 'assistant',
         content: text,
@@ -225,12 +230,18 @@ describe('the issues of an automation', () => {
     launches = [];
     recorded = [];
     mayWork = true;
+    asked = [];
+    askResult = ok(undefined);
     clock = new Date('2030-01-01T00:00:00.000Z');
     deps = {
       host: () => tracker.host(),
       mayWork: async () => mayWork,
       ownerName: async () => 'Alice',
       record: async (write) => void recorded.push(write),
+      askAgent: async (_userId, _threadId, content) => {
+        asked.push(content);
+        return askResult;
+      },
       now: () => clock,
     };
     seedUser(t.db, 'alice');
@@ -355,10 +366,109 @@ describe('the issues of an automation', () => {
   ])('an answer that is not valid (%s) fails the run and opens nothing', async (_what, text) => {
     await check('a');
     await answer(text);
+    // Asked once more, and once only.
+    expect([(await lastRun()).status, asked.length]).toEqual(['running', 1]);
+    await answer(text);
+    expect(asked).toHaveLength(1);
     expect(tracker.issues.size).toBe(0);
     expect((await lastRun()).status).toBe('failed');
     // The findings are given again.
     expect(await check('a')).toBe(true);
+  });
+
+  const failuresShown = () =>
+    t.db
+      .select()
+      .from(schema.threadEvents)
+      .all()
+      .flatMap(({ eventType, data }) => (eventType === 'automation:failed' ? [data] : []));
+
+  /** As an agent wrote it: `\\303` is not an escape JSON has. */
+  const BAD_ESCAPE = reply({ issues: [issue('A', 'a')] }).replace('Fix A', 'Prints \\303 twice');
+
+  test('an answer with a broken escape is asked for again, and its issue is opened', async () => {
+    await check('a');
+    expect(String(launches[0]!.body.prompt)).toContain('every backslash twice (`\\\\`)');
+    await answer(BAD_ESCAPE);
+    expect(asked[0]).toContain('not valid JSON');
+    expect(asked[0]).toContain('every backslash twice (`\\\\`)');
+    // The first end told again says nothing new.
+    await onAutomationThreadTerminal('t-1', 'completed', deps);
+    expect((await lastRun()).status).toBe('running');
+
+    await answer(reply({ issues: [issue('A', 'a')] }));
+    expect(tracker.titles()).toEqual(['A']);
+    expect(await lastRun()).toMatchObject({ status: 'completed', summary: 'Issues opened: #2.' });
+    expect(failuresShown()).toEqual([]);
+  });
+
+  test('two ends told at once ask the agent again only once', async () => {
+    await check('a');
+    const { getAutomation } = automationRepo;
+    // The second end read the run before the first one refused its answer.
+    const late = spyOn(automationRepo, 'getAutomation').mockImplementationOnce(async (id) => {
+      await answer(BAD_ESCAPE);
+      return getAutomation(id);
+    });
+    await onAutomationThreadTerminal('t-1', 'completed', deps);
+    late.mockRestore();
+    expect(asked).toHaveLength(1);
+    expect((await lastRun()).status).toBe('running');
+  });
+
+  test('a run that fails with its answer says why in its thread', async () => {
+    await check('a');
+    askResult = err('the runner is offline');
+    await answer(BAD_ESCAPE);
+    const { status, summary } = await lastRun();
+    expect(status).toBe('failed');
+    expect(summary).toContain('not valid JSON');
+    expect(summary).toContain('It could not be asked again: the runner is offline.');
+    expect(failuresShown()).toEqual([JSON.stringify({ message: summary })]);
+  });
+
+  test('an agent that is stopped when asked again fails the run', async () => {
+    await check('a');
+    await answer(BAD_ESCAPE);
+    await onAutomationThreadTerminal('t-1', 'stopped', deps);
+    expect(await lastRun()).toMatchObject({ status: 'failed' });
+    expect((await lastRun()).summary).toContain('ended stopped when asked again');
+  });
+
+  test.each([
+    ['before the agent was asked', false],
+    ['before it heard the new answer', true],
+  ])('a server that stops %s: the sweep settles the run', async (_when, answered) => {
+    await check('a');
+    const live = deps;
+    // The process is gone: the request never returns.
+    let reached = () => {};
+    const asking = new Promise<void>((resolve) => (reached = resolve));
+    deps = {
+      ...deps,
+      askAgent: () => {
+        reached();
+        return new Promise<never>(() => {});
+      },
+    };
+    void answer(BAD_ESCAPE);
+    await asking;
+    deps = live;
+    t.db.update(schema.threads).set({ status: 'completed' }).run();
+    if (answered) {
+      seedMessage(t.db, {
+        threadId: 't-1',
+        role: 'assistant',
+        content: reply({ issues: [issue('A', 'a')] }),
+        timestamp: new Date(clock.getTime() + 1000).toISOString(),
+      });
+    }
+    await sweep();
+    expect((await lastRun()).status).toBe('running');
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    await sweep();
+    expect((await lastRun()).status).toBe(answered ? 'completed' : 'failed');
+    expect([tracker.titles(), asked]).toEqual([answered ? ['A'] : [], []]);
   });
 
   test('without room no agent starts, the run says so, and the findings wait', async () => {

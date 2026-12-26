@@ -14,7 +14,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { parseRoleResult } from './factory/role-runner/index.js';
+import { parseRoleResult, reemitPrompt } from './factory/role-runner/index.js';
 
 /** The most issues one run opens, in any mode. */
 export const ISSUES_PER_RUN = 10;
@@ -52,12 +52,21 @@ export function storedIssues(raw: string | null): Result<AutomationIssues | null
 /** How a finding is named to the agent, and in an issue's marker. */
 export const findingId = (key: string): string => key.slice(0, 12);
 
+/** Bodies quote code, whose backslashes (`\303`, `\d`) are not valid JSON as they are. */
+const BACKSLASH_RULE =
+  'Inside a JSON string write every backslash twice (`\\\\`) and every line break as `\\n`.';
+
+/** What the agent is told when its answer could not be read. */
+export const answerAgainPrompt = (problem: string): string =>
+  `${reemitPrompt(problem)}\n${BACKSLASH_RULE}`;
+
 /** What the agent of a run that opens issues is told to answer. */
 export function issueInstruction(room: number): string {
   return [
     `Each item starts with its id in brackets. Do not open issues yourself: propose them, and funny opens them. The task above decides what one issue covers: when it asks for an issue per item, file, module or the like, propose each one apart. When it does not say, one issue may cover several items that one change fixes. Propose at most ${room}: when there are more, propose the first ${room} and leave the other items out of your answer, never join them to fit. Dismiss an item only when it is a false positive or needs no work: it is not shown again. An item you leave out comes back in a later run.`,
     'End your last message with ONE fenced json block in this format, and nothing after it:',
     '```json\n{"issues":[{"title":"…","body":"…","findings":["<id>"]}],"dismissed":[{"finding":"<id>","reason":"…"}]}\n```',
+    BACKSLASH_RULE,
     'Write each body in Markdown for someone who has not seen the check: what is wrong, where, and how to know it is fixed.',
   ].join('\n\n');
 }

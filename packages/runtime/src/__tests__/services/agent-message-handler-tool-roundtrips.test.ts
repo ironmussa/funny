@@ -13,14 +13,20 @@ import { buildThreadRecord, createThreadManagerFake } from '../helpers/builders.
 
 const THREAD_ID = 'thread-roundtrips';
 
-function setup() {
+function setup(thread: Parameters<typeof buildThreadRecord>[0] = {}) {
   const state = new AgentStateTracker();
   state.threadUserIds.set(THREAD_ID, 'user-1');
   let ids = 0;
   const tm = {
     ...createThreadManagerFake(),
     getThread: vi.fn(async () =>
-      buildThreadRecord({ id: THREAD_ID, userId: 'user-1', projectId: 'p1', status: 'running' }),
+      buildThreadRecord({
+        id: THREAD_ID,
+        userId: 'user-1',
+        projectId: 'p1',
+        status: 'running',
+        ...thread,
+      }),
     ),
     updateThread: vi.fn(async () => undefined),
     insertMessage: vi.fn(async () => `msg-${++ids}`),
@@ -53,12 +59,16 @@ function toolUse(
   };
 }
 
-function toolResult(toolUseId: string, content: string): CLIMessage {
+function toolResult(toolUseId: string, content: string, isError?: boolean): CLIMessage {
   return {
     type: 'user',
-    message: { content: [{ type: 'tool_result', tool_use_id: toolUseId, content }] },
+    message: {
+      content: [{ type: 'tool_result', tool_use_id: toolUseId, content, is_error: isError }],
+    },
   };
 }
+
+const DENIAL = 'Claude requested permissions to use Bash';
 
 describe('AgentMessageHandler — tool call round trips', () => {
   test('a new tool call skips the DB duplicate lookup and the result skips the tool-call fetch', async () => {
@@ -126,6 +136,20 @@ describe('AgentMessageHandler — tool call round trips', () => {
     expect(changed).toEqual([`${THREAD_ID}:Edit`, `${THREAD_ID}:Bash`]);
   });
 
+  // An automation's thread waited forever after its agent searched the source for these words.
+  test.each([
+    ['Claude, a command that worked', { provider: 'claude' }, false, false],
+    ['Claude, a tool that reports no error field', { provider: 'claude' }, undefined, false],
+    ['Claude, a denied call', { provider: 'claude' }, true, true],
+    ['a read-only thread, a failed command', { provider: 'claude', readOnly: 1 }, true, false],
+    ['a provider that marks no error', { provider: 'codex' }, undefined, true],
+  ])('words of a denial in a result: %s', async (_what, thread, isError, waits) => {
+    const { state, handler } = setup(thread);
+    await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-1', 'Bash', { command: 'rg denied' }));
+    await handler.handle(THREAD_ID, toolResult('tu-1', DENIAL, isError));
+    expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(waits);
+  });
+
   test('a permission denial on a known tool fetches the input it needs', async () => {
     const { state, tm, handler } = setup();
 
@@ -133,7 +157,7 @@ describe('AgentMessageHandler — tool call round trips', () => {
     const id = await tm.insertToolCall.mock.results[0].value;
     tm.getToolCall.mockResolvedValueOnce({ name: 'Bash', input: '{"command":"rm x"}' });
 
-    await handler.handle(THREAD_ID, toolResult('tu-w', 'Claude requested permissions to use Bash'));
+    await handler.handle(THREAD_ID, toolResult('tu-w', DENIAL, true));
 
     expect(tm.getToolCall).toHaveBeenCalledWith(id);
     expect(state.pendingPermissionRequest.get(THREAD_ID)).toMatchObject({

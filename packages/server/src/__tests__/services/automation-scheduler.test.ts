@@ -908,10 +908,23 @@ describe('automation scheduler', () => {
         status: 'failed',
         summary: 'No completion was reported for this run',
       });
-      // An open browser learns the run finished without a reload.
-      expect(relayed).toHaveBeenCalledTimes(1);
+      // An open browser learns the run finished, and why, without a reload.
+      expect(relayed.mock.calls.map(([, event]) => event.type)).toEqual([
+        'thread:event',
+        'automation:run_completed',
+      ]);
       expect(relayed.mock.calls[0][0]).toBe('alice');
       expect(relayed.mock.calls[0][1]).toMatchObject({
+        threadId: 'lost',
+        data: {
+          event: {
+            type: 'automation:failed',
+            data: JSON.stringify({ message: 'No completion was reported for this run' }),
+          },
+        },
+      });
+      expect(relayed.mock.calls[1][0]).toBe('alice');
+      expect(relayed.mock.calls[1][1]).toMatchObject({
         type: 'automation:run_completed',
         threadId: 'lost',
         data: { automationId: 'a', runId: 'r-lost', hasFindings: false },
@@ -919,7 +932,7 @@ describe('automation scheduler', () => {
 
       // A run already failed is left alone (and not announced twice).
       await sweep!();
-      expect(relayed).toHaveBeenCalledTimes(1);
+      expect(relayed).toHaveBeenCalledTimes(2);
       relayed.mockRestore();
 
       stopAutomationScheduler();

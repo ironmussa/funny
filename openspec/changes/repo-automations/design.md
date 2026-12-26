@@ -82,7 +82,7 @@ This replaces the separate weekly sweep considered earlier: the backlog moves on
 
 Its findings reach the agent as `roleInputs`, never in the prompt: they contain text from the repository or from production. `roleInputs` needs a read-only thread, which also means no MCP server, no network and no secrets. So an automation with a check runs only on `claude` or `codex`, and saving it on another provider is refused.
 
-With issues on, the prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once, and one left out is given again in a later run. An invalid answer fails the run. With issues off there is no block: the last reply is the run's summary, as today.
+With issues on, the prompt tells the agent to end with a JSON block: `issues: [{ title, body, findings }]` and `dismissed: [{ finding, reason }]`. The server validates it; each finding given may appear once, and one left out is given again in a later run. An invalid answer is asked for once more on the same thread; a second one fails the run. With issues off there is no block: the last reply is the run's summary, as today.
 
 ### D7. The server opens the issues
 

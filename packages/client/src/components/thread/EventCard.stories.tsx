@@ -8,6 +8,7 @@ import { WorktreeCreatedCard } from '@/components/worktree/WorktreeCreatedCard';
 import { ThreadProvider } from '@/stores/thread-context';
 
 import { AgentInterruptedCard, AgentResultCard } from './AgentStatusCards';
+import { AutomationFailedCard } from './AutomationFailedCard';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
 import { EventCard } from './EventCard';
@@ -40,6 +41,17 @@ const COMMIT: ThreadEvent = {
   createdAt: NOW,
 };
 
+const AUTOMATION_FAILED: ThreadEvent = {
+  id: 'event-2',
+  threadId: 'thread-1',
+  type: 'automation:failed',
+  data: JSON.stringify({
+    message:
+      "No issue was opened: the agent's answer is not valid (the json block is not valid JSON).",
+  }),
+  createdAt: NOW,
+};
+
 /** The conversation's event cards together, to compare their frame, height and text. */
 export const Together: Story = {
   render: () => (
@@ -52,6 +64,7 @@ export const Together: Story = {
         ]}
       />
       <GitEventCard event={COMMIT} />
+      <AutomationFailedCard event={AUTOMATION_FAILED} />
       <AgentResultCard status="failed" cost={0} duration={61000} completedAt={NOW} />
       <AgentInterruptedCard />
       <WaitingActions onSend={() => {}} />

@@ -556,6 +556,8 @@ function isStandaloneTimelineEvent(event: ThreadEvent): boolean {
     // Sandbox / provider failures (thread-sandboxes) render as error cards.
     event.type === 'sandbox:error' ||
     event.type === 'sandbox:recovered' ||
+    // Why the thread's automation run failed.
+    event.type === 'automation:failed' ||
     // The worktree a new worktree thread was given (or the live setup card).
     event.type === 'worktree:created' ||
     // A code tour created or updated for this thread.

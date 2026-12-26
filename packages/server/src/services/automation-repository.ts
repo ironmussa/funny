@@ -7,7 +7,7 @@ import {
   AUTOMATION_RUN_WRITTEN_FROM,
   type AutomationRunState,
 } from '@funny/shared/automation-run-machine';
-import { eq, and, desc, inArray, isNull, lt } from 'drizzle-orm';
+import { eq, and, desc, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -138,20 +138,29 @@ export async function createRun(data: {
 /**
  * Move a run to `to`, as a compare-and-set from the states the machine allows
  * (`automation-run-machine`). False when the run is in none of them (another
- * completion or the stale sweep got there first): nothing is written.
+ * completion or the stale sweep got there first): nothing is written. With
+ * `refusedReplyId`, also false when the run refused another reply meanwhile:
+ * it is then `running` again, for a new answer.
  */
 export async function transitionRun(
   id: string,
   to: AutomationRunState,
   updates: Omit<AutomationRunUpdate, 'status'>,
+  read?: { refusedReplyId: string | null },
 ): Promise<boolean> {
+  const { automationRuns: runs } = schema;
   const from = [...AUTOMATION_RUN_WRITTEN_FROM[to]];
+  const sameReply =
+    read &&
+    (read.refusedReplyId === null
+      ? isNull(runs.refusedReplyId)
+      : eq(runs.refusedReplyId, read.refusedReplyId));
   const rows = await dbAll<{ id: string }>(
     db
-      .update(schema.automationRuns)
+      .update(runs)
       .set({ ...updates, status: to })
-      .where(and(eq(schema.automationRuns.id, id), inArray(schema.automationRuns.status, from)))
-      .returning({ id: schema.automationRuns.id }),
+      .where(and(eq(runs.id, id), inArray(runs.status, from), sameReply))
+      .returning({ id: runs.id }),
   );
   return rows.length > 0;
 }
@@ -173,7 +182,25 @@ export async function lostOpeningRuns(now: string) {
   );
 }
 
-/** Take such a run over from the `lost` deadline to `next`. False when another process did. */
+/** The threads of the runs asked for their answer again whose deadline passed by `now` (ISO). */
+export async function overdueAnswers(now: string): Promise<string[]> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ threadId: string | null }>(
+    db
+      .select({ threadId: runs.threadId })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.status, 'running'),
+          isNotNull(runs.refusedReplyId),
+          lt(runs.checkDeadlineAt, now),
+        ),
+      ),
+  );
+  return rows.flatMap(({ threadId }) => threadId ?? []);
+}
+
+/** Take a run of `lostOpeningRuns` over from the `lost` deadline to `next`. False when another process did. */
 export async function takeOverOpening(id: string, lost: string, next: string): Promise<boolean> {
   const { automationRuns: runs } = schema;
   const rows = await dbAll<{ id: string }>(

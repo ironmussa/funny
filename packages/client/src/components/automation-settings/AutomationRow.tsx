@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RunStateDot, runStateLabel } from '@/components/automation-inbox/RunStateDot';
+import { useRunShownState } from '@/components/automation-inbox/use-run-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/tooltip';
@@ -39,8 +40,22 @@ function ViewRunButton({
   );
 }
 
-export function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
+/** When a run started and its state. */
+function RunStarted({ run }: { run: AutomationRun }) {
   const { t } = useTranslation();
+  const state = useRunShownState(run);
+  return (
+    <>
+      <RunStateDot state={state} className="size-1.5" />
+      <span className="text-muted-foreground truncate">
+        {new Date(run.startedAt).toLocaleString()}
+      </span>
+      <span className="text-muted-foreground/70">{runStateLabel(t, state)}</span>
+    </>
+  );
+}
+
+export function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
   return (
     <div className="ml-4 space-y-1">
       {runs.length === 0 ? (
@@ -53,11 +68,7 @@ export function AutomationRunHistory({ runs, onOpenThread, onClose }: Automation
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <RunStateDot state={run.status} className="size-1.5" />
-                <span className="text-muted-foreground truncate">
-                  {new Date(run.startedAt).toLocaleString()}
-                </span>
-                <span className="text-muted-foreground/70">{runStateLabel(t, run.status)}</span>
+                <RunStarted run={run} />
                 {/* No agent ran: what the check said is all there is to see. */}
                 {!run.threadId && run.summary && (
                   <WithTooltip label={run.summary}>

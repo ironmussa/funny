@@ -21,6 +21,7 @@ function makeItem(
   hours: number,
   status: AutomationRun['status'] = 'completed',
   completedAt?: string,
+  threadStatus: Thread['status'] = 'completed',
 ): InboxItem {
   return {
     automation: {
@@ -48,12 +49,19 @@ function makeItem(
       hasFindings: false,
       startedAt: hoursAgo(hours),
     },
-    thread: { id: `thread-${id}`, projectId: 'proj-1', title: TITLE, completedAt },
+    thread: {
+      id: `thread-${id}`,
+      projectId: 'proj-1',
+      title: TITLE,
+      status: threadStatus,
+      completedAt,
+    },
   };
 }
 
 const ITEMS = [
-  makeItem('a', 0.1, 'running'),
+  makeItem('a', 0.1, 'running', undefined, 'running'),
+  makeItem('w', 1, 'running', undefined, 'waiting'),
   makeItem('b', 2),
   makeItem('c', 26, 'completed', hoursAgo(26)),
   makeItem('d', 50, 'failed'),
@@ -84,6 +92,7 @@ function makeThread(id: string, hours: number, overrides: Partial<Thread> = {}):
 /** Threads in the same states as the runs. */
 const THREADS = [
   makeThread('t-a', 0.1, { status: 'running' }),
+  makeThread('t-w', 1, { status: 'waiting' }),
   makeThread('t-b', 2),
   makeThread('t-c', 26, { completedAt: hoursAgo(26) }),
   makeThread('t-d', 50, { status: 'failed' }),
@@ -120,7 +129,7 @@ function InboxBesideThreads() {
             key={thread.id}
             thread={thread}
             projectPath=""
-            isSelected={i === 1}
+            isSelected={i === 2}
             compact="without-project"
             onSelect={noop}
             onArchive={noop}

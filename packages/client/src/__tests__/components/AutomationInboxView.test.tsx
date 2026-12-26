@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, mock } from 'bun:test';
 
-import type { Automation, InboxItem } from '@funny/shared';
+import type { Automation, InboxItem, InboxThread } from '@funny/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
 import { api } from '@/lib/api';
 import { gitApi } from '@/lib/api/git';
@@ -221,7 +222,7 @@ function inboxItem(id: string, triageStatus: InboxItem['run']['triageStatus']): 
       completedAt: '2026-11-26T10:05:00.000Z',
     },
     automation,
-    thread: { id: `thread-${id}`, projectId: 'proj-1', title: `Thread ${id}` },
+    thread: { id: `thread-${id}`, projectId: 'proj-1', title: `Thread ${id}`, status: 'completed' },
   };
 }
 
@@ -310,6 +311,44 @@ describe('AutomationInboxView — run list', () => {
     } finally {
       useThreadReadStore.setState({ readAt });
     }
+  });
+
+  test('a run whose thread waits for the user shows as waiting, not as working', () => {
+    const running = (id: string, status: InboxThread['status']): InboxItem => {
+      const item = inboxItem(id, 'pending');
+      return {
+        ...item,
+        run: { ...item.run, status: 'running', completedAt: undefined },
+        thread: { ...item.thread!, status },
+      };
+    };
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        running('run-read', 'waiting'),
+        running('run-blocked', 'running'),
+        running('run-approved', 'waiting'),
+      ],
+    });
+    // The live row is newer than the thread's copy in the inbox.
+    seedThreadIndex({
+      threadsById: {
+        'thread-run-blocked': buildThread({ id: 'thread-run-blocked', status: 'waiting' }),
+        'thread-run-approved': buildThread({ id: 'thread-run-approved', status: 'running' }),
+      },
+    });
+    // The list, without opening the latest run.
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+    const dot = (id: string) =>
+      screen.getByTestId(`inbox-row-rest-${id}`).querySelector<HTMLElement>('[data-state]')?.dataset
+        .state;
+
+    expect(dot('run-read')).toBe('waiting');
+    expect(dot('run-blocked')).toBe('waiting');
+    expect(dot('run-approved')).toBe('running');
+    expect(screen.getByTestId('inbox-row-open-run-blocked')).toHaveAccessibleDescription(
+      /^Waiting/,
+    );
   });
 
   test('a run that failed before its agent shows why, and opens nothing', () => {
@@ -533,7 +572,7 @@ describe('AutomationInboxView — run list', () => {
     const itemFor = (id: string, projectId: string): InboxItem => ({
       ...inboxItem(id, 'pending'),
       automation: { ...automation, id: `auto-${projectId}`, projectId },
-      thread: { id: `thread-${id}`, projectId, title: `Thread ${id}` },
+      thread: { id: `thread-${id}`, projectId, title: `Thread ${id}`, status: 'completed' },
     });
     seedAutomations({
       automations: [

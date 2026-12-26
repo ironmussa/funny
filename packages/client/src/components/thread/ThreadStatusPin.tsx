@@ -142,7 +142,7 @@ export function ThreadRowStatusGlyph({
 }
 
 /** The same dot for a row that is not a thread's (an automation run of the inbox). */
-export function RowStatusDot({ status }: { status: 'running' | 'failed' | 'unread' }) {
+export function RowStatusDot({ status }: { status: 'running' | 'waiting' | 'failed' | 'unread' }) {
   return (
     <span aria-hidden="true" className="flex items-center justify-center" data-state={status}>
       {status === 'unread' ? (

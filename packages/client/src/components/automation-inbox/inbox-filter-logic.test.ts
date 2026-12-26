@@ -50,7 +50,12 @@ function item(overrides: {
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     },
-    thread: { id: 't1', projectId: 'p1', title: overrides.title ?? 'Check the build' },
+    thread: {
+      id: 't1',
+      projectId: 'p1',
+      title: overrides.title ?? 'Check the build',
+      status: 'completed',
+    },
   };
 }
 

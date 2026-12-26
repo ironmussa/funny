@@ -160,6 +160,8 @@ function toInboxThread(row: ThreadRow): InboxThread {
     id: row.id,
     projectId: row.projectId ?? '',
     title: row.title,
+    // SAFETY: threads.status only holds ThreadStatus values.
+    status: row.status as InboxThread['status'],
     isScratch: row.isScratch === 1,
     completedAt: row.completedAt ?? undefined,
   };

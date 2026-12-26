@@ -77,7 +77,10 @@ export type { CreateAutomationRequest, UpdateAutomationRequest } from '../contra
  * The thread fields an inbox item carries: enough to list it and open it, and
  * when it ended, which says whether the user has read it (the run ends after it).
  */
-export type InboxThread = Pick<Thread, 'id' | 'projectId' | 'title' | 'isScratch' | 'completedAt'>;
+export type InboxThread = Pick<
+  Thread,
+  'id' | 'projectId' | 'title' | 'status' | 'isScratch' | 'completedAt'
+>;
 
 export interface InboxItem {
   run: AutomationRun;

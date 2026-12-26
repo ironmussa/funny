@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
 import { runStateLabel } from './RunStateDot';
+import { type RunShownState, useRunShownState } from './use-run-state';
 
 /** When the run arrived: day and minute (the year too when it is not this
  *  one), so two runs a few minutes apart read differently. */
@@ -81,30 +82,33 @@ function RowActions({ runId, status }: { runId: string; status: RunTriageStatus 
   );
 }
 
-type RowStatus = 'running' | 'failed' | 'unread';
+type RowStatus = 'running' | 'waiting' | 'failed' | 'unread';
 
 /**
  * What the row shows in place of its time, as a thread row does
- * (`useThreadStatusRest`): a run that works or failed, or one that ended and
+ * (`useThreadStatusRest`): a run that works, waits
+ * for the user or failed, or one that ended and
  * whose thread was not opened since. None for a run that was read.
  */
-function useRunRowStatus({ run, thread }: InboxItem): RowStatus | null {
+function useRunRowStatus({ thread }: InboxItem, state: RunShownState): RowStatus | null {
   const unread = useThreadReadStore(
     (s) => !!thread && isThreadUnread(s.readAt, thread.id, thread.completedAt),
   );
-  if (run.status === 'running' || run.status === 'checking') return 'running';
-  if (run.status === 'failed') return 'failed';
+  if (state === 'waiting' || state === 'failed') return state;
+  if (state === 'running' || state === 'checking') return 'running';
   return unread ? 'unread' : null;
 }
 
 /** The row's status, or how long ago the run arrived. */
 function RunRest({
   run,
+  state,
   status,
   descriptionId,
   now,
 }: {
   run: InboxItem['run'];
+  state: RunShownState;
   status: RowStatus | null;
   descriptionId: string;
   now: number;
@@ -112,8 +116,7 @@ function RunRest({
   const { t } = useTranslation();
   const when = run.completedAt ?? run.startedAt;
   const time = when ? timeAgo(when, t, now) : '';
-  const label =
-    status === 'unread' ? t('thread.status.unread', 'Unread') : runStateLabel(t, run.status);
+  const label = status === 'unread' ? t('thread.status.unread', 'Unread') : runStateLabel(t, state);
   return (
     <RowRestSlot
       glyph={status && <RowStatusDot status={status} />}
@@ -128,12 +131,14 @@ function RunRest({
 /** The row's name, which opens the run's thread, with the full details in its tooltip. */
 function RowMain({
   item: { run, automation, thread },
+  state,
   search,
   rowRef,
   describedBy,
   onOpen,
 }: {
   item: InboxItem;
+  state: RunShownState;
   search: string;
   rowRef: RefObject<HTMLDivElement | null>;
   /** The element that says the row's status, when it shows one. */
@@ -147,7 +152,7 @@ function RowMain({
       <HighlightText text={automation.name} query={search} />
     </span>
   );
-  const details = [runStateLabel(t, run.status), when && formatArrival(when, i18n.language)]
+  const details = [runStateLabel(t, state), when && formatArrival(when, i18n.language)]
     .filter(Boolean)
     .join(' · ');
 
@@ -220,9 +225,12 @@ export function InboxRunRow({
   const { t } = useTranslation();
   const { run, automation } = item;
   const rowRef = useRef<HTMLDivElement>(null);
-  const status = useRunRowStatus(item);
+  const state = useRunShownState(run, item.thread);
+  const status = useRunRowStatus(item, state);
   const descriptionId = useId();
-  const rest = <RunRest run={run} status={status} descriptionId={descriptionId} now={now} />;
+  const rest = (
+    <RunRest run={run} state={state} status={status} descriptionId={descriptionId} now={now} />
+  );
 
   return (
     <div
@@ -250,6 +258,7 @@ export function InboxRunRow({
 
       <RowMain
         item={item}
+        state={state}
         search={search}
         rowRef={rowRef}
         describedBy={status ? descriptionId : undefined}

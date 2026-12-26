@@ -329,6 +329,7 @@ describe('automations tRPC procedures', () => {
         projectId: 'p1',
         userId: 'user-1',
         title: 'Nightly',
+        status: 'waiting',
         completedAt: '2026-11-26T10:04:59.000Z',
       });
       seedAutomationRun(t.db, {
@@ -353,6 +354,7 @@ describe('automations tRPC procedures', () => {
         id: 't1',
         projectId: 'p1',
         title: 'Nightly',
+        status: 'waiting',
         isScratch: false,
         completedAt: '2026-11-26T10:04:59.000Z',
       });

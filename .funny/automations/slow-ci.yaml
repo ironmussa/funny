@@ -1,0 +1,32 @@
+# What a merge waits for in CI, from the runs of the merge queue. Tests that fail at times are the work of flaky-tests.
+# It reads GitHub with the gh sign-in of the member who has it on.
+# How these files work: docs/guides/repo-automations.md
+id: slow-ci
+name: Slow tests and CI
+schedule: '30 5 * * 6' # Saturdays at 05:30
+model: opus-5.6
+prompt: |
+  The findings come from the runs of the merge queue on GitHub's machines. There are three kinds:
+  - `slower-ci-job:<workflow>:<job>`: its usual time (the median) in the last week is well above that of the three weeks before;
+  - `slow-ci-job:<workflow>:<job>`: it usually takes five minutes or more, whether or not that changed;
+  - `slow-test:<job>:<test>`: a test that took five seconds or more in each of the last three runs. `fastestSeconds` is the best.
+  `steps` has the steps of a job that added most time, or that take most, now (`seconds`) and before (`secondsBefore`).
+
+  For a job, read its file in `.github/workflows/` and look in the recent commits for what changed in those steps: the
+  workflow, the dependencies, a cache's key, or many new tests.
+  For a test, read it and say what it waits for: a real clock, a process, a build, a large fixture, or the work itself.
+  Dismiss one only when you can show that the time is the work the test is for and it cannot be smaller, or when you can
+  name the commit of this branch that fixed it. When you are in doubt, propose it.
+
+  Propose one issue per job, and one for the slow tests of each job.
+  Write facts first: the figures as given, and the file and lines that take the time.
+  Put the cause and the fix under "Hypothesis, not confirmed", with what points to them and what you did not check.
+  Whoever takes the issue decides them.
+  Skipping a test, or checking less, is not a fix.
+check:
+  command: bun scripts/slow-ci.ts
+  timeout_minutes: 5
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

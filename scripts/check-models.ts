@@ -23,7 +23,7 @@ interface ModelSpec {
   path: string;
   expect: 'pass' | 'fail';
   invariant: string;
-  status: 'verified' | 'fixed-in-666' | 'open-issue';
+  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'open-issue';
   issue?: number;
   codeRefs: readonly CodeRef[];
 }
@@ -255,12 +255,31 @@ const MODELS: readonly ModelSpec[] = [
     path: 'formal/threads/sandbox-put.tla.ts',
     expect: 'fail',
     invariant: 'noLeakedMachine',
-    status: 'open-issue',
-    issue: 681,
+    status: 'fixed-in-681',
     codeRefs: [
       {
         file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-service.ts',
-        symbols: ['nextGeneration', 'provision'],
+        symbols: ['createEnqueue', 'replaceableRow', 'acquireMachine'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-store.ts',
+        symbols: ['onConflictDoUpdate', 'ofGeneration'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/sandbox-put-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noLeakedMachine',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-service.ts',
+        symbols: ['createEnqueue', 'replaceableRow', 'acquireMachine'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-store.ts',
+        symbols: ['onConflictDoUpdate', 'ofGeneration'],
       },
     ],
   },

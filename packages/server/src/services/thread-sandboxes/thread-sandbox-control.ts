@@ -128,8 +128,9 @@ export function sandboxOps(
 
   const get = (threadId: string) => fromResult(() => deps.store.get(threadId).mapErr(storageError));
 
-  const update = (threadId: string, patch: ThreadSandboxPatch) =>
-    fromResult(() => deps.store.update(threadId, patch).mapErr(storageError));
+  /** Yields whether a row matched (`ThreadSandboxStore.update`). */
+  const update = (threadId: string, patch: ThreadSandboxPatch, generation?: number) =>
+    fromResult(() => deps.store.update(threadId, patch, generation).mapErr(storageError));
 
   /** Apply a machine event; refuse (fail) when the row's state does not accept it. */
   const transition = (
@@ -150,8 +151,36 @@ export function sandboxOps(
     );
 
   /** Best-effort event on the way out of a failed operation: never fails. */
-  const settle = (threadId: string, event: SandboxEventType, patch?: ThreadSandboxPatch) =>
-    Effect.ignore(transition(threadId, event, patch));
+  const settle = (
+    threadId: string,
+    event: SandboxEventType,
+    patch?: ThreadSandboxPatch,
+    guard?: TransitionGuard,
+  ) => Effect.ignore(transition(threadId, event, patch, guard));
+
+  /**
+   * The writes of one provisioning attempt: they touch the thread's row only
+   * while it is of the attempt's generation, and `update` and `transition` fail
+   * once a newer request replaced it.
+   */
+  const attempt = ({
+    threadId,
+    generation,
+  }: Pick<ThreadSandboxRow, 'threadId' | 'generation'>) => ({
+    update: (patch: ThreadSandboxPatch) =>
+      Effect.flatMap(update(threadId, patch, generation), (applied) =>
+        applied
+          ? Effect.void
+          : Effect.fail<ProvisionError>({
+              kind: 'conflict',
+              message: 'the sandbox was removed or replaced by a newer request',
+            }),
+      ),
+    transition: (event: SandboxEventType, patch?: ThreadSandboxPatch) =>
+      transition(threadId, event, patch, { generation }),
+    settle: (event: SandboxEventType, patch?: ThreadSandboxPatch) =>
+      settle(threadId, event, patch, { generation }),
+  });
 
   const providerFor = (row: ThreadSandboxRow) =>
     Effect.map(
@@ -176,7 +205,33 @@ export function sandboxOps(
       return { row, provider, handle };
     });
 
-  return { get, update, transition, settle, providerFor, loadMachine, call, startCall };
+  /** Destroy a machine; one the provider no longer knows counts as destroyed. */
+  const destroyMachine = (row: ThreadSandboxRow, sandboxId: string) =>
+    Effect.gen(function* () {
+      const provider = yield* providerFor(row);
+      yield* call(() =>
+        provider
+          .destroy({ providerId: provider.id, sandboxId })
+          .orElse((e) =>
+            e.kind === 'not-found' || e.kind === 'expired'
+              ? okAsync<void, SandboxError>(undefined)
+              : errAsync<void, SandboxError>(e),
+          ),
+      );
+    });
+
+  return {
+    get,
+    update,
+    transition,
+    settle,
+    attempt,
+    providerFor,
+    loadMachine,
+    destroyMachine,
+    call,
+    startCall,
+  };
 }
 
 /** A provider call as an Effect failing with a `ProvisionError`. */
@@ -288,6 +343,28 @@ const LOST_STATUS = { state: 'lost', providerState: 'not found' } satisfies Sand
 
 const failedStatusMessage = (status: SandboxStatus) =>
   `sandbox ${status.detail ?? status.providerState}`;
+
+/**
+ * Destroy the machine of a dead row, end the jobs that ran on it, and forget it
+ * — unless a newer request replaced the row meanwhile: its machine is another.
+ */
+export const freeDeadMachine = (
+  deps: Pick<ThreadSandboxControlDeps, 'endThreadJobs'>,
+  ops: ReturnType<typeof sandboxOps>,
+  row: ThreadSandboxRow,
+  sandboxId: string,
+) =>
+  Effect.gen(function* () {
+    yield* ops.destroyMachine(row, sandboxId);
+    const endJobs = deps.endThreadJobs;
+    if (endJobs) {
+      yield* Effect.tryPromise({
+        try: () => endJobs(row.threadId),
+        catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
+      });
+    }
+    yield* ops.update(row.threadId, { sandboxId: null, runnerId: null }, row.generation);
+  });
 
 export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
   const ops = sandboxOps(deps);
@@ -424,21 +501,6 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       return true;
     });
 
-  /** Destroy a machine; one the provider no longer knows counts as destroyed. */
-  const destroyMachine = (row: ThreadSandboxRow, sandboxId: string) =>
-    Effect.gen(function* () {
-      const provider = yield* ops.providerFor(row);
-      yield* ops.call(() =>
-        provider
-          .destroy({ providerId: provider.id, sandboxId })
-          .orElse((e) =>
-            e.kind === 'not-found' || e.kind === 'expired'
-              ? okAsync<void, SandboxError>(undefined)
-              : errAsync<void, SandboxError>(e),
-          ),
-      );
-    });
-
   /**
    * Tear down the thread's sandbox for good (thread deleted): revoke its
    * runners, destroy the machine and drop the row. The runners go first: the
@@ -454,7 +516,7 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       yield* Effect.onExit(
         Effect.gen(function* () {
           yield* revokeRunners(deps, threadId);
-          if (row.sandboxId) yield* destroyMachine(row, row.sandboxId);
+          if (row.sandboxId) yield* ops.destroyMachine(row, row.sandboxId);
           yield* fromResult(() => deps.store.remove(threadId).mapErr(storageError));
         }),
         (exit) =>
@@ -481,18 +543,10 @@ export function createThreadSandboxControl(deps: ThreadSandboxControlDeps) {
       if (!row || !RELEASABLE_STATES.has(row.state as ThreadSandboxState)) return false;
       yield* revokeRunners(deps, threadId);
       if (!row.sandboxId) {
-        if (row.runnerId) yield* ops.update(threadId, { runnerId: null });
+        if (row.runnerId) yield* ops.update(threadId, { runnerId: null }, row.generation);
         return false;
       }
-      yield* destroyMachine(row, row.sandboxId);
-      const endJobs = deps.endThreadJobs;
-      if (endJobs) {
-        yield* Effect.tryPromise({
-          try: () => endJobs(threadId),
-          catch: (e): ProvisionError => ({ kind: 'storage', message: String(e) }),
-        });
-      }
-      yield* ops.update(threadId, { sandboxId: null, runnerId: null });
+      yield* freeDeadMachine(deps, ops, row, row.sandboxId);
       return true;
     });
 

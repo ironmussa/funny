@@ -105,7 +105,7 @@ export function createMergeStep(
       error:
         current.kind === 'failed'
           ? `GitHub's merge queue removed the pull request, and it could not be brought up to date: ${current.error}`
-          : "GitHub's merge queue removed the pull request, though its checks pass on the current base.",
+          : "GitHub's merge queue removed the pull request, though its checks pass on the current base. A test that fails only sometimes can cause this: see the queue's failed check on the pull request, then retry.",
     };
   }
 

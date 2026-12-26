@@ -53,6 +53,11 @@ When a run's thread reaches a terminal status (completed, failed, stopped, or in
 - **WHEN** a run's thread ends with status failed, stopped, or interrupted
 - **THEN** the run is marked failed with its completion time and remains visible in the automation's run history
 
+#### Scenario: An interrupted run is continued
+
+- **WHEN** a run failed because its runner stopped, and its owner's follow-up makes the thread complete
+- **THEN** the run is completed from that reply as if it had not been interrupted, its issues included
+
 #### Scenario: Owner is offline when the run finishes
 
 - **WHEN** a run's thread finishes while the owner has no browser connected

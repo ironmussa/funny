@@ -677,6 +677,50 @@ describe('the issues of an automation', () => {
     expect(failuresShown()).toEqual([]);
   });
 
+  test('an interrupted run its owner continues opens its issues once, in its worktree', async () => {
+    await check('a');
+    runner.finish('t-1', 'interrupted');
+    await onAutomationThreadTerminal('t-1', 'interrupted', deps);
+    await workspacesSettled();
+    expect(await lastRun()).toMatchObject({ status: 'failed' });
+    expect(runner.removed).toEqual([]);
+
+    await answer(reply({ issues: [issue('A', 'a')] }));
+    await onAutomationThreadTerminal('t-1', 'completed', deps);
+    await workspacesSettled();
+    expect(tracker.titles()).toEqual(['A']);
+    expect(await lastRun()).toMatchObject({ status: 'completed', summary: 'Issues opened: #2.' });
+    expect(runner.removed).toEqual(['/worktrees/t-1']);
+  });
+
+  test('an interrupted run continued after a later one opened its issues opens none', async () => {
+    await check('a');
+    runner.finish('t-1', 'interrupted');
+    await onAutomationThreadTerminal('t-1', 'interrupted', deps);
+    await check('a');
+    await answer(reply({ issues: [issue('A', 'a')] }));
+
+    seedMessage(t.db, {
+      threadId: 't-1',
+      role: 'assistant',
+      content: reply({ issues: [issue('Again', 'a')] }),
+    });
+    await onAutomationThreadTerminal('t-1', 'completed', deps);
+    expect(tracker.titles()).toEqual(['A']);
+  });
+
+  test('the worktree of an interrupted run nobody continued goes after three days', async () => {
+    await check('a');
+    runner.finish('t-1', 'interrupted');
+    await onAutomationThreadTerminal('t-1', 'interrupted', deps);
+    clock = new Date(clock.getTime() + 2 * 24 * 60 * 60_000);
+    await sweep();
+    expect(runner.removed).toEqual([]);
+    clock = new Date(clock.getTime() + 2 * 24 * 60 * 60_000);
+    await sweep();
+    expect(runner.removed).toEqual(['/worktrees/t-1']);
+  });
+
   test('two ends told at once ask the agent again only once', async () => {
     await check('a');
     const { getAutomation } = automationRepo;

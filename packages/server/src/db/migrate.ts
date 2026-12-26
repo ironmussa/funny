@@ -3856,6 +3856,13 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'unlinked_blockers', 'TEXT');
     },
   },
+  {
+    // A run cut off by its runner's restart goes on when its owner continues the thread.
+    name: '202612261914_automation_run_interrupted',
+    async up() {
+      await ctx().addColumn('automation_runs', 'interrupted_at', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

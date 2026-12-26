@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import webpush from 'web-push';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
-import { pushSubscriptions, threads } from '../db/schema.js';
+import { projects, pushSubscriptions, threads } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
 import type { BrowserEvent } from './runner-ports.js';
@@ -89,6 +89,16 @@ export async function sendPush(
   return sent;
 }
 
+/** A thread's title can be a whole prompt: a phone shows two lines, and a push holds about 4 KB. */
+const MAX_LABEL_CHARS = 120;
+
+function pushLabel(text: string | null | undefined): string {
+  const chars = Array.from((text ?? '').replace(/\s+/g, ' ').trim());
+  return chars.length > MAX_LABEL_CHARS
+    ? chars.slice(0, MAX_LABEL_CHARS - 1).join('') + '…'
+    : chars.join('');
+}
+
 export async function pushAgentResult(userId: string, event: BrowserEvent) {
   if (!pushConfig() || event.type !== 'agent:result' || !isString(event.threadId)) return;
   // SAFETY: data is read only as `data?.status` and compared by includes() with string
@@ -112,9 +122,16 @@ export async function pushAgentResult(userId: string, event: BrowserEvent) {
   // A click opens the thread in the grid view (`/threads?thread=<id>`, the
   // client's `gridThreadPath`), never the single thread view.
   const url = `/threads?thread=${encodeURIComponent(thread.id)}`;
+  const project = thread.projectId
+    ? await dbGet<{ name: string }>(
+        db.select({ name: projects.name }).from(projects).where(eq(projects.id, thread.projectId)),
+      )
+    : undefined;
+  const outcome = data?.status === 'completed' ? 'Agent finished' : 'Agent failed';
+  const projectName = pushLabel(project?.name);
   await sendPush(userId, {
-    title: 'funny',
-    body: data?.status === 'completed' ? 'Agent finished' : 'Agent failed',
+    title: pushLabel(thread.title) || 'funny',
+    body: projectName ? `${projectName} · ${outcome}` : outcome,
     url,
     tag: `agent-result-${thread.id}`,
   });

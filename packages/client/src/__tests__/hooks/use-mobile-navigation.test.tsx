@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { focusedThreadId } from '@/lib/thread-focus';
+import { focusedThreadId, isGridShown } from '@/lib/thread-focus';
 import { getNavigate } from '@/stores/thread-store-internals';
 
 mock.module('@/hooks/use-org-auto-switch', () => ({ useOrgAutoSwitch: () => {} }));
@@ -34,6 +34,9 @@ describe('mobile URL navigation', () => {
     ['/projects/p1?view=settings', 'settings'],
     ['/projects/p1/settings/general', 'settings'],
     ['/scratch/t1', 'chat'],
+    ['/threads?thread=t1', 'chat'],
+    ['/acme/threads?thread=t1', 'chat'],
+    ['/threads', 'projects'],
     ['/', 'projects'],
     ['/?view=preferences', 'preferences'],
     ['/acme/preferences/sandboxes', 'preferences'],
@@ -41,6 +44,13 @@ describe('mobile URL navigation', () => {
     const { result } = setup(route);
     expect<unknown>(result.current.view.screen).toBe(screen);
     expect(result.current.location.pathname + result.current.location.search).toBe(route);
+  });
+
+  test('a grid link (a notification) opens its thread', () => {
+    const { result } = setup('/threads?thread=t1');
+    expect(result.current.view).toMatchObject({ screen: 'chat', threadId: 't1' });
+    expect(focusedThreadId()).toBe('t1');
+    expect(isGridShown()).toBe(false);
   });
 
   test('updates the URL, preserves the org, and follows back and forward', async () => {

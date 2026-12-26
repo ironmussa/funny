@@ -3,6 +3,23 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
+// Without this, a page opened before the worker stays uncontrolled, and the
+// browser refuses to navigate it from a notification's click.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+/** Show `url` in `client`; false when the browser refuses. */
+async function showInWindow(client, url) {
+  try {
+    if (client.url !== url) await client.navigate(url);
+    await client.focus();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url || '/', self.location.origin);
@@ -11,12 +28,8 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const client = windows.find((window) => window.url === url.href) ?? windows[0];
-      if (client) {
-        if (client.url !== url.href) await client.navigate(url.href);
-        await client.focus();
-      } else {
-        await self.clients.openWindow(url.href);
-      }
+      if (client && (await showInWindow(client, url.href))) return;
+      await self.clients.openWindow(url.href);
     })(),
   );
 });

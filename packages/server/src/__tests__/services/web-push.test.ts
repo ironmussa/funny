@@ -4,7 +4,7 @@ import webpush from 'web-push';
 
 import { setConnection } from '../../db/index.js';
 import { log } from '../../lib/logger.js';
-import { createTestDb, seedThread } from '../helpers/test-db.js';
+import { createTestDb, seedProject, seedThread } from '../helpers/test-db.js';
 
 const testDb = createTestDb();
 const { sqlite, db } = testDb;
@@ -130,6 +130,39 @@ test('completed scratch threads send without connected browsers; other users and
   expect(send).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(send.mock.calls[0][1]))).toMatchObject({
     url: '/threads?thread=scratch-1',
+    body: 'Agent finished',
+  });
+});
+
+test('a result names its thread and its project', async () => {
+  const send = spyOn(webpush, 'sendNotification').mockResolvedValue({
+    statusCode: 201,
+    body: '',
+    headers: {},
+  });
+  seedProject(db, { id: 'push-project', name: 'Acme', userId: 'alice' });
+  seedThread(db, { id: 'named', projectId: 'push-project', userId: 'alice', title: 'Fix login' });
+  seedThread(db, {
+    id: 'long',
+    projectId: 'push-project',
+    userId: 'alice',
+    title: 'Read\nthis ' + '😀'.repeat(5000),
+  });
+  seedThread(db, { id: 'untitled', projectId: null, isScratch: 1, userId: 'alice', title: ' ' });
+  await saveSubscription('alice', input);
+  const pushed = async (threadId: string, status: string) => {
+    await pushAgentResult('alice', { type: 'agent:result', threadId, data: { status } });
+    return JSON.parse(String(send.mock.calls.at(-1)?.[1]));
+  };
+  expect(await pushed('named', 'completed')).toMatchObject({
+    title: 'Fix login',
+    body: 'Acme · Agent finished',
+  });
+  expect(await pushed('named', 'failed')).toMatchObject({ body: 'Acme · Agent failed' });
+  // A title can be a whole prompt; the payload has a size limit.
+  expect((await pushed('long', 'completed')).title).toBe('Read this ' + '😀'.repeat(109) + '…');
+  expect(await pushed('untitled', 'completed')).toMatchObject({
+    title: 'funny',
     body: 'Agent finished',
   });
 });

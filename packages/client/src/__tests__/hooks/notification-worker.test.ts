@@ -4,14 +4,18 @@ import { runInNewContext } from 'node:vm';
 
 const source = readFileSync('public/notification-sw.js', 'utf8');
 
-function setup(url: string) {
+function setup(url: string, windows = 1) {
   const handlers = new Map<string, (event: any) => void>();
   const client = {
     url: 'https://funny.test/',
     navigate: vi.fn().mockResolvedValue(undefined),
     focus: vi.fn().mockResolvedValue(undefined),
   };
-  const clients = { matchAll: vi.fn().mockResolvedValue([client]), openWindow: vi.fn() };
+  const clients = {
+    matchAll: vi.fn().mockResolvedValue(windows ? [client] : []),
+    openWindow: vi.fn().mockResolvedValue(null),
+    claim: vi.fn().mockResolvedValue(undefined),
+  };
   runInNewContext(source, {
     URL,
     self: {
@@ -23,7 +27,7 @@ function setup(url: string) {
   });
   const event = { notification: { close: vi.fn(), data: { url } }, waitUntil: vi.fn() };
   handlers.get('notificationclick')!(event);
-  return { client, clients, event };
+  return { client, clients, event, handlers };
 }
 
 describe('notification click', () => {
@@ -33,6 +37,28 @@ describe('notification click', () => {
     expect(event.notification.close).toHaveBeenCalled();
     expect(client.navigate).toHaveBeenCalledWith('https://funny.test/acme/projects/p1/threads/t1');
     expect(client.focus).toHaveBeenCalled();
+  });
+
+  test('opens a window when no page is open', async () => {
+    const { clients, event } = setup('/threads?thread=t1', 0);
+    await event.waitUntil.mock.calls[0][0];
+    expect(clients.openWindow).toHaveBeenCalledWith('https://funny.test/threads?thread=t1');
+  });
+
+  // The browser refuses to navigate a page this worker does not control.
+  test('opens a window when the open page cannot be navigated', async () => {
+    const { client, clients, event } = setup('/threads?thread=t1');
+    client.navigate.mockRejectedValue(new TypeError('not the active service worker'));
+    await event.waitUntil.mock.calls[0][0];
+    expect(clients.openWindow).toHaveBeenCalledWith('https://funny.test/threads?thread=t1');
+  });
+
+  test('takes control of the pages already open when it activates', async () => {
+    const { clients, handlers } = setup('/');
+    const event = { waitUntil: vi.fn() };
+    handlers.get('activate')!(event);
+    await event.waitUntil.mock.calls[0][0];
+    expect(clients.claim).toHaveBeenCalled();
   });
 
   test('rejects destinations outside this application', () => {

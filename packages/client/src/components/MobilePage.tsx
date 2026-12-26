@@ -15,6 +15,7 @@ import { useWS } from '@/hooks/use-ws';
 import { TOAST_DURATION } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
 import { ThreadProvider } from '@/stores/thread-context';
+import { useThreadStore } from '@/stores/thread-store';
 
 const AddProjectView = lazy(() =>
   import('@/components/AddProjectView').then((m) => ({ default: m.AddProjectView })),
@@ -127,7 +128,12 @@ function ChatScreen({
   view: Extract<MobileView, { screen: 'chat' }>;
   setView: MobileNavigation['setView'];
 }) {
-  const { projectId, threadId, from } = view;
+  const { threadId, from } = view;
+  // A grid link names no project: the loaded thread does, so Back opens its list.
+  const loadedProjectId = useThreadStore((s) =>
+    s.activeThread?.id === threadId ? s.activeThread.projectId : '',
+  );
+  const projectId = view.projectId || loadedProjectId;
   const back = () => setView(projectId ? { screen: from, projectId } : { screen: 'projects' });
   return (
     <ThreadProvider threadId={threadId}>

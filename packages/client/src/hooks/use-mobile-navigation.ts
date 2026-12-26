@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { parseRoute } from '@/hooks/route-parser';
 import { useOrgAutoSwitch } from '@/hooks/use-org-auto-switch';
+import { gridThreadOf } from '@/lib/grid-url';
 import { setThreadRoute } from '@/lib/thread-focus';
 import { setAppNavigate } from '@/stores/thread-store';
 
@@ -78,7 +79,11 @@ function routeOfView(view: MobileView, params: URLSearchParams): string {
 export function useMobileNavigation(ready: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
-  const parsed = parseRoute(location.pathname);
+  const route = parseRoute(location.pathname);
+  // There is no grid on a phone: a grid link (`/threads?thread=<id>`, what a
+  // notification opens) shows its thread's chat.
+  const gridThreadId = route.liveColumns ? gridThreadOf(location.search) : null;
+  const parsed = gridThreadId ? { ...route, threadId: gridThreadId, liveColumns: false } : route;
   const params = new URLSearchParams(location.search);
   const view = viewOfRoute(parsed, params);
 

@@ -22,8 +22,9 @@ prompt: |
   Put what to delete, or to connect again, under "Hypothesis, not confirmed", with what you did not check.
   Whoever takes the issue decides it.
 check:
-  # Without the line number: code that only moves is not a new finding.
-  command: ./node_modules/.bin/fallow dead-code --quiet --format compact | sed -E 's/:[0-9]+:/:/'
+  # Import cycles are a report of their own. Without the line number: code that only moves is not a new finding.
+  command: |
+    { ./node_modules/.bin/fallow dead-code --quiet --format compact; ./node_modules/.bin/fallow architecture --quiet --format compact; } | sed -E 's/:[0-9]+:/:/'
   findings_exit_codes: [0, 1]
   timeout_minutes: 10
 issues:

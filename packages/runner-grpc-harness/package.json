@@ -15,6 +15,6 @@
     "@grpc/proto-loader": "0.8.1"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0"
+    "@types/bun": "^1.5.0"
   }
 }

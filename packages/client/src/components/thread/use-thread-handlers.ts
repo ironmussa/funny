@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { buildSendMessagePayload, type SendMessageOpts } from '@/lib/send-message-payload';
 import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
+import type { Translate } from '@/lib/translate';
 import { whilePending } from '@/lib/while-pending';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
 import type { ThreadCore } from '@/stores/thread-context';
@@ -228,7 +229,7 @@ function applyQueuedCount(threadId: string, responseQueuedCount: number | undefi
 export function reportSendFailure(
   err: { type: string; message: string },
   threadId: string,
-  t: (key: string, opts?: { [option: string]: string | number }) => string,
+  t: Translate,
   /** False when this send did not mark the thread running (it was already running). */
   undoOptimisticRun = true,
 ): void {
@@ -244,7 +245,7 @@ export function handleSendResult(
   result: Awaited<ReturnType<typeof api.sendMessage>>,
   threadId: string,
   options: { rollbackOnQueue: boolean },
-  t: (key: string, opts?: { [option: string]: string | number }) => string,
+  t: Translate,
 ) {
   if (result.isErr()) {
     reportSendFailure(result.error, threadId, t, options.rollbackOnQueue);

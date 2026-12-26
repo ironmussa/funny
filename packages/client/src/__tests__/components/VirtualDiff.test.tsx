@@ -55,10 +55,10 @@ describe('VirtualDiff', () => {
     // and is painted with antialiased edges: a dark line between two +/- rows.
     // jsdom has no layout: give elements a size so the virtualizer mounts rows.
     const proto = HTMLElement.prototype;
-    const height = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
-    const width = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
-    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 400 });
-    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get: () => 800 });
+    const height = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+    const width = Object.getOwnPropertyDescriptor(proto, 'clientWidth');
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 800 });
     try {
       render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="unified" />);
       await flushAsyncUpdates();
@@ -70,8 +70,8 @@ describe('VirtualDiff', () => {
         expect(row.className).not.toMatch(/translate/);
       }
     } finally {
-      if (height) Object.defineProperty(proto, 'offsetHeight', height);
-      if (width) Object.defineProperty(proto, 'offsetWidth', width);
+      if (height) Object.defineProperty(proto, 'clientHeight', height);
+      if (width) Object.defineProperty(proto, 'clientWidth', width);
     }
   });
 

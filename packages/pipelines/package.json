@@ -15,12 +15,12 @@
   },
   "dependencies": {
     "@funny/shared": "workspace:*",
-    "effect": "4.1.4",
-    "jsonata": "^2.1.0",
+    "effect": "4.2.2",
+    "jsonata": "^2.3.3",
     "mustache": "^4.2.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0",
+    "@types/bun": "^1.5.0",
     "@types/mustache": "^4.2.6"
   }
 }

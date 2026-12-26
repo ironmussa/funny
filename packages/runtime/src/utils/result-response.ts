@@ -45,8 +45,8 @@ export function resultToResponse<T>(
   c: Context,
   result: Result<T, DomainError>,
   successStatus: ContentfulStatusCode = 200,
-) {
-  return result.match(
+): Response {
+  return result.match<Response>(
     (value) => c.json(value, successStatus),
     (error) => {
       const body: ErrorResponseBody = { error: error.message };

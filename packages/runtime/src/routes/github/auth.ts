@@ -1,3 +1,4 @@
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 
 import { getServices } from '../../services/service-registry.js';
@@ -97,7 +98,7 @@ authRoutes.post('/oauth/poll', async (c) => {
   }
 
   const userId = c.get('userId');
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(githubPollSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

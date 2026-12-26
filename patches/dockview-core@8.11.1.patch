@@ -1,8 +1,8 @@
 diff --git a/dist/package/main.cjs.js b/dist/package/main.cjs.js
-index 955c4a7ed678ed8868c1ce1ce64d294edef1407c..d37543a06d5b8934791a1c740e1ae8705c0ad51e 100644
+index aec3d9a2bff3c0835908b1381281aba3f5f398ba..999c523cd46028b8fe0d7c7d121a9599633e6d3b 100644
 --- a/dist/package/main.cjs.js
 +++ b/dist/package/main.cjs.js
-@@ -1277,6 +1277,9 @@ var Splitview = class {
+@@ -1752,6 +1752,9 @@ var Splitview = class {
  			if (i < this.viewItems.length - 1) {
  				const newSize = view.visible ? offset + size - sashWidth / 2 + this.margin / 2 : offset;
  				const sash = this.sashes[i];
@@ -13,10 +13,10 @@ index 955c4a7ed678ed8868c1ce1ce64d294edef1407c..d37543a06d5b8934791a1c740e1ae870
  				if (this._orientation === "VERTICAL") setSashPosition(sash, `0px`, `${newSize}px`);
  			}
 diff --git a/dist/package/main.esm.mjs b/dist/package/main.esm.mjs
-index 5f825d0c0c5cdfb5423f14d7d6ab14d3db923caa..aa1257ccc7acab318f4297608e6cf27e1d188138 100644
+index 25e482ba83cc4db478f8311346a5d9ecf084186d..dcb835422735582d62cf774e370236825541df87 100644
 --- a/dist/package/main.esm.mjs
 +++ b/dist/package/main.esm.mjs
-@@ -1275,6 +1275,9 @@ var Splitview = class {
+@@ -1750,6 +1750,9 @@ var Splitview = class {
  			if (i < this.viewItems.length - 1) {
  				const newSize = view.visible ? offset + size - sashWidth / 2 + this.margin / 2 : offset;
  				const sash = this.sashes[i];

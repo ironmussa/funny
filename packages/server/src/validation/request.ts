@@ -43,8 +43,9 @@ interface QueryValues {
 }
 
 function queryValues(c: Context): QueryValues {
-  const values: QueryValues = { ...c.req.query() };
+  const values: QueryValues = {};
   for (const [key, allValues] of Object.entries(c.req.queries())) {
+    if (!allValues) continue;
     if (allValues.length > 1) values[key] = allValues;
     else if (allValues[0] !== undefined) values[key] = allValues[0];
   }

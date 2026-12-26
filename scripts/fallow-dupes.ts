@@ -20,6 +20,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+import type { FallowFinding } from './lib/fallow-report';
+
 export const MAX_COPIED_LINES = 20;
 
 /** Copies nobody has to extract: tests, stories, fixtures and generated files. */
@@ -29,7 +31,7 @@ export const NOT_PRODUCT_CODE =
 /** Files that repeat each other by design: every table exists in both dialects. */
 const MIRRORS = [/^packages\/shared\/src\/db\/schema(\.sqlite|\.pg|-sqlite\/[^/]+)\.ts$/];
 
-/** A clone group of `fallow audit --format json` (the fields read here). */
+/** The details of a `code-duplication` finding of fallow's JSON (the fields read here). */
 export interface CloneGroup {
   fingerprint: string;
   line_count: number;
@@ -37,8 +39,13 @@ export interface CloneGroup {
   instances: { file: string; start_line: number; end_line: number }[];
 }
 
+/** The clone groups among the findings of a duplication report. */
+export function cloneGroups(findings: readonly FallowFinding<CloneGroup>[]): CloneGroup[] {
+  return findings.flatMap(({ rule, details }) => (rule === 'code-duplication' ? [details] : []));
+}
+
 interface AuditReport {
-  duplication?: { clone_groups?: CloneGroup[] };
+  duplication?: { findings?: FallowFinding<CloneGroup>[] };
 }
 
 /** The lines a change writes, by file (numbers in the new version). */
@@ -193,13 +200,16 @@ function main(args: string[]): number {
   }
   const audit = run(
     './node_modules/.bin/fallow',
-    ['audit', '--only', 'dupes', '--format', 'json', '--quiet', mode, value],
+    ['audit', '--only-analyses', 'duplication', '--format', 'json', '--quiet', mode, value],
     [0, 1],
   );
   const report: AuditReport = JSON.parse(audit);
-  const groups = report.duplication?.clone_groups;
-  if (!groups) throw new CheckError('the report of fallow audit has no duplication.clone_groups');
-  const { blocking, warnings } = judgeDuplicates(groups, writtenLines(readDiff(mode, value)));
+  const findings = report.duplication?.findings;
+  if (!findings) throw new CheckError('the report of fallow audit has no duplication.findings');
+  const { blocking, warnings } = judgeDuplicates(
+    cloneGroups(findings),
+    writtenLines(readDiff(mode, value)),
+  );
 
   if (warnings.length > 0) {
     console.error('fallow-dupes: new duplicated code (a warning, it does not block):');

@@ -26,8 +26,8 @@ import { existsSync } from 'fs';
 import { join, resolve } from 'path';
 
 import { standaloneAssetPath } from '@funny/shared/lib/standalone-assets';
+import { serveStatic } from '@hono/bun';
 import { Hono } from 'hono';
-import { serveStatic } from 'hono/bun';
 
 import { initRuntime } from './app/init-runtime.js';
 import { registerRoutes } from './app/register-routes.js';

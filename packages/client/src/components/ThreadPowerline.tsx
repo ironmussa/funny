@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/powerline-bar';
 import { colorFromName } from '@/components/ui/project-chip';
 import { hasOwnCheckout, isDoneThread, runsInSandbox } from '@/lib/thread-variant';
+import type { Translate } from '@/lib/translate';
 import { cn, resolveThreadBranch } from '@/lib/utils';
 
 export interface ThreadPowerlineProps {
@@ -216,8 +217,6 @@ function PowerlineDim({
   );
 }
 
-type Translate = (key: string, values?: Record<string, string>) => string;
-
 /** Project, then the branch or the worktree's branch, each when it applies. */
 function threadSegments(p: {
   projectName?: string;
@@ -319,7 +318,7 @@ function projectSegment(p: {
   renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
   iconColor: string;
-  t: (key: string, values?: Record<string, string>) => string;
+  t: Translate;
 }): PowerlineSegmentData {
   const localLabel = p.projectTooltip || p.projectName;
   return {
@@ -341,7 +340,7 @@ function worktreeSegmentTooltip(p: {
   branch: string;
   base: string;
   path: string;
-  t: (key: string, values?: Record<string, string>) => string;
+  t: Translate;
 }): string {
   const head = p.t('powerline.tooltipWorktree', { branch: p.branch });
   const from = p.base ? ` ${p.t('powerline.tooltipFromBase', { branch: p.base })}` : '';

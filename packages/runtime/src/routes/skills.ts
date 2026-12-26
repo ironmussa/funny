@@ -7,6 +7,7 @@
  */
 
 import type { ResourcePhase } from '@funny/shared';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 
 import { resolveAgentResources } from '../services/agent-resources/resolver.js';
@@ -102,7 +103,7 @@ app.get('/', async (c) => {
 
 // Install a skill
 app.post('/', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(addSkillSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

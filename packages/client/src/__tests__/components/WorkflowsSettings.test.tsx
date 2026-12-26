@@ -6,6 +6,7 @@ import type {
 } from '@funny/shared/types/workflows';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
+import { ThemeProvider } from 'next-themes';
 import * as React from 'react';
 
 const apiMocks = (() => ({
@@ -54,11 +55,13 @@ mock.module('@xyflow/react', () => {
     ReactFlow: ({
       nodes,
       children,
+      forceColorMode,
     }: {
       nodes: Array<{ id: string; data: { label: string } }>;
+      forceColorMode?: string;
       children: React.ReactNode;
     }) => (
-      <div data-testid="workflow-graph">
+      <div data-testid="workflow-graph" data-color-mode={forceColorMode}>
         {nodes.map((node) => (
           <button key={node.id}>{node.data.label}</button>
         ))}
@@ -175,6 +178,19 @@ describe('WorkflowsSettings', () => {
         expect.stringContaining('name: fusion'),
       );
     });
+  });
+
+  // React Flow follows the operating system's color scheme unless it is told one.
+  test.each([
+    ['one-dark', 'dark'],
+    ['sunrise', 'light'],
+  ])('draws the graph in the color mode of the %s theme', async (theme, mode) => {
+    render(
+      <ThemeProvider attribute="class" storageKey={`test-${theme}`} defaultTheme={theme}>
+        <WorkflowsSettings />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByTestId('workflow-graph')).toHaveAttribute('data-color-mode', mode);
   });
 
   test('blocks save when diagnostics are present', async () => {

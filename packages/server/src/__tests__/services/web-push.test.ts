@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 import { setConnection } from '../../db/index.js';
 import { log } from '../../lib/logger.js';

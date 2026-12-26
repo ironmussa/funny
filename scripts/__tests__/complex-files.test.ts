@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { type ComplexFunction, complexFindings } from '../complex-files';
+import { type ComplexFunction, complexFindings, complexFunctions } from '../complex-files';
 
 const PATH = 'packages/server/src/a.ts';
 const fn = (cognitive: number, path = PATH, line = 10): ComplexFunction => ({
@@ -42,4 +42,20 @@ describe('the complex files that change often', () => {
     );
     expect(ids).toEqual([`complex-file:${other}`, `complex-file:${PATH}`]);
   });
+});
+
+test('a function over two limits is counted once, and other rules are left out', () => {
+  const finding = (rule: string, details: ComplexFunction) => ({
+    rule,
+    location: { path: details.path, line: details.line },
+    details,
+  });
+  expect(
+    complexFunctions([
+      finding('high-cognitive-complexity', fn(30)),
+      finding('high-crap-score', fn(30)),
+      finding('high-cyclomatic-complexity', fn(16)),
+      finding('untested-export', fn(20)),
+    ]),
+  ).toEqual([fn(30), fn(16)]);
 });

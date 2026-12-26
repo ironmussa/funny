@@ -6,7 +6,7 @@ import { createDockview, type DockviewApi } from 'dockview-react';
  * A closed dock is hidden, not removed (`dock-visibility.ts`). Unpatched,
  * dockview put a hidden view's sash at the grid's left edge, enabled, on top
  * of the left sidebar's sash: dragging "the sidebar" moved the center | right
- * sash instead. `patches/dockview-core@8.3.1.patch` hides every sash that
+ * sash instead. `patches/dockview-core@8.11.1.patch` hides every sash that
  * does not separate two visible views.
  */
 function layoutWithHiddenDock(): { api: DockviewApi; root: HTMLElement } {

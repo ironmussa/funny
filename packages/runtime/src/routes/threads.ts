@@ -13,6 +13,7 @@
 import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
 import type { DomainError } from '@funny/shared/errors';
 import { badRequest, conflict, forbidden, internal, notFound } from '@funny/shared/errors';
+import { isJsonObject, type JsonValue } from '@funny/shared/json';
 import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { Hono, type Context } from 'hono';
 import { err } from 'neverthrow';
@@ -168,7 +169,7 @@ function handleServiceError(c: any, cause: unknown) {
 
 // POST /api/threads/idle
 threadRoutes.post('/idle', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createIdleThreadSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -181,7 +182,7 @@ threadRoutes.post('/idle', async (c) => {
 
 // POST /api/threads
 threadRoutes.post('/', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createThreadSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -204,7 +205,7 @@ threadRoutes.post('/', async (c) => {
 // POST /api/threads/:id/message
 threadRoutes.post('/:id/message', async (c) => {
   const id = c.req.param('id');
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(sendMessageSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -265,7 +266,7 @@ threadRoutes.post('/:id/message', async (c) => {
 // thread's working directory so the agent can read it on demand.
 threadRoutes.post('/:id/upload', async (c) => {
   const id = c.req.param('id');
-  const raw = await c.req.json().catch(() => ({}));
+  const raw = await c.req.json<JsonValue>().catch(() => ({}));
   const parsed = validate(uploadFileSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -407,7 +408,7 @@ threadRoutes.post('/:id/worktree/continue', (c) =>
 threadRoutes.post('/:id/approve-tool', async (c) => {
   const id = c.req.param('id');
   const userId = c.get('userId');
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(approveToolSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -433,8 +434,11 @@ threadRoutes.post('/:id/permission-requests/:requestId/respond', async (c) => {
   const id = c.req.param('id');
   const requestId = c.req.param('requestId');
   const userId = c.get('userId');
-  const raw = await c.req.json().catch(() => ({}));
-  const parsed = validate(respondPermissionRequestSchema, { ...raw, requestId });
+  const raw = await c.req.json<JsonValue>().catch(() => ({}));
+  const parsed = validate(
+    respondPermissionRequestSchema,
+    isJsonObject(raw) ? { ...raw, requestId } : { requestId },
+  );
   if (parsed.isErr()) return resultToResponse(c, parsed);
 
   try {
@@ -457,7 +461,7 @@ threadRoutes.patch('/:id/tool-calls/:toolCallId', (c) =>
   withThread(c, async () => {
     const toolCallId = c.req.param('toolCallId');
 
-    const raw = await c.req.json();
+    const raw = await c.req.json<JsonValue>();
     const parsed = validate(updateToolCallOutputSchema, raw);
     if (parsed.isErr()) return resultToResponse(c, parsed);
 
@@ -514,7 +518,7 @@ threadRoutes.patch('/:id/queue/:messageId', async (c) => {
   const id = c.req.param('id');
   const messageId = c.req.param('messageId');
   const userId = c.get('userId');
-  const raw = await c.req.json().catch(() => ({}));
+  const raw = await c.req.json<JsonValue>().catch(() => ({}));
   const parsed = validate(updateQueuedMessageSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

@@ -19,6 +19,7 @@ import {
 import {
   factoryRunGateChips,
   factoryRunProblem,
+  factoryRunStopInfo,
   isFactoryRunHeldForRisk,
 } from '@/components/factory-board/run-gates';
 import { factoryRunStrip } from '@/components/factory-board/run-progress';
@@ -506,6 +507,46 @@ describe('factoryRunGateChips', () => {
       const run = buildFactoryRun({ state: 'waiting_human', failureReason });
       expect(factoryRunProblem(t, run)).toBeNull();
     }
+  });
+
+  test('a stopped run always says why: its risk, its failure, the hold, the questions', () => {
+    const base = { state: 'waiting_human' } as const;
+    const risky = buildFactoryRun({
+      ...base,
+      failureReason: 'high risk',
+      controls: ['approve-merge'],
+      risk: { headSha: 'h1', level: 'high', reasons: ['touches auth'] },
+    });
+    expect(factoryRunStopInfo(t, risky)).toMatchObject({
+      title: 'High risk',
+      detail: 'touches auth',
+      advice: expect.stringContaining('approve'),
+    });
+    const failed = buildFactoryRun({
+      state: 'failed',
+      currentStep: 'implement',
+      failureReason: 'The agent thread ended failed.',
+    });
+    expect(factoryRunStopInfo(t, failed)).toEqual({
+      title: 'Implement failed',
+      detail: 'The agent thread ended failed.',
+    });
+    const review = buildFactoryRun({ ...base, failureReason: 'review failed' });
+    expect(factoryRunStopInfo(t, review).title).toBe('Review failed');
+    const hold = {
+      reason: 'needs a library',
+      at: '2026-12-01',
+      userId: 'u1',
+      from: 'failed',
+    } as const;
+    expect(factoryRunStopInfo(t, buildFactoryRun({ state: 'on_hold', hold })).detail).toBe(
+      'needs a library',
+    );
+    const asked = buildFactoryRun({
+      state: 'needs_info',
+      triage: { decision: 'needs_info', at: '2026-12-01', items: ['Which Safari version?'] },
+    });
+    expect(factoryRunStopInfo(t, asked).detail).toContain('Which Safari version?');
   });
 
   test("a risk hold's reason moves to the High risk chip's tooltip", () => {

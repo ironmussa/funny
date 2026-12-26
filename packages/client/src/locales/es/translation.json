@@ -1154,7 +1154,6 @@
     "factorySetupPushRejectedFallback": "El push a {{branch}} fue rechazado por las reglas de la rama.",
     "factorySetupOpenPr": "Abrir pull request",
     "factorySetupPrOpen": "Pull request abierto contra {{branch}}. La factory podrá activarse cuando se haga merge.",
-    "factorySetupViewPrNumber": "Ver pull request #{{number}}",
     "factorySetupViewPr": "Ver pull request",
     "factorySetupCommitted": "Confirmado en {{branch}}",
     "projectFactoryFlow": "Flujo",
@@ -2217,6 +2216,7 @@
       "commitReferenced": "añadió un commit que referencia este issue"
     },
     "openedBy": "<author/> lo abrió hace {{time}}",
+    "subIssues": "{{completed}} de {{total}} sub-issues cerrados",
     "opened": "abierto hace {{time}}",
     "commentCount_one": "{{count}} comentario",
     "commentCount_other": "{{count}} comentarios"
@@ -2623,6 +2623,18 @@
     "lintCleanupConfirm": "Tratar como limpieza de lint",
     "approveMergeTitle": "¿Hacer merge de este cambio de riesgo alto?",
     "approveMergeBody": "El factory hará merge del commit {{sha}} del issue #{{issue}} si sus checks, su review y su prueba de regresión siguen pasando. Un commit nuevo en la rama necesita una nueva aprobación.",
+    "riskReasons": {
+      "testFileRemoved": "Archivos de test eliminados",
+      "testCaseRemoved": "Tests eliminados",
+      "skipMarker": "Tests omitidos",
+      "focusMarker": "Tests que se ejecutan solos",
+      "coverageThreshold": "Límites de cobertura reducidos",
+      "ciWorkflow": "Workflows de CI modificados",
+      "testChangeUnreadable": "Cambios en tests que no se pudieron leer",
+      "more_one": "y {{count}} motivo más",
+      "more_other": "y {{count}} motivos más",
+      "seeChanges": "Ver los cambios en"
+    },
     "approvalGap": {
       "title": "Aprobaste",
       "unknown": "No se pudo calcular qué cambió desde entonces: lee el cambio completo.",
@@ -2995,6 +3007,7 @@
       "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub"
     },
     "problem": {
+      "highRiskAdvice": "Revisa el pull request y luego aprueba el merge aquí.",
       "noReview": "Sin review",
       "rewritten": "Rama reescrita",
       "noVerdict": "Sin veredicto",
@@ -3101,9 +3114,7 @@
     "ci": "{{rounds}} rondas de CI · {{red}} en rojo · {{conflicts}} conflictos · {{fixes}} arreglos del agente",
     "flow": "Flujo",
     "outcome": "Por qué se paró",
-    "reviews": "Reviews",
     "riskCi": "Riesgo y CI",
-    "riskHigh": "Riesgo alto: {{reasons}}",
     "riskLow": "Riesgo bajo",
     "role": {
       "agent": "Agente",
@@ -3116,14 +3127,7 @@
     "threads": "Hilos de los agentes",
     "thread": "Hilo",
     "triage": {
-      "title": "Triage",
-      "ready": "Contrato: lo que debe cumplirse",
-      "needsInfo": "Preguntado en el issue",
-      "tooBig": "División propuesta",
-      "none": "Triage no dio contrato: el review juzga contra el issue.",
-      "alreadyDone": "Ya hecho: las pruebas",
-      "notActionable": "Nada que cambiar en el código: las pruebas",
-      "needsSpec": "Decisiones de producto abiertas"
+      "none": "Triage no dio contrato: el review juzga contra el issue."
     },
     "timeline": {
       "title": "Línea de tiempo",
@@ -3153,21 +3157,14 @@
     }
   },
   "factorySpec": {
-    "title": "Especificación",
     "thread": "Hilo de la especificación",
     "problem": "El redactor no dio una especificación válida. Respóndele en su hilo o reintenta la ejecución para volver a clasificarla.",
-    "questionsIntro": "El redactor pregunta al equipo. Responde en su hilo:",
     "writing": "El redactor está leyendo el issue y el código.",
     "draftBadge": "El borrador {{revision}} espera aprobación",
     "approve": "Aprobar especificación",
     "approvedByYou": "Aprobada por ti, {{at}}",
     "approvedByMember": "Aprobada por un miembro, {{at}}",
-    "reopen": "Reabrir especificación",
-    "decisions": "Decisiones",
-    "behavior": "Comportamiento",
-    "approach": "Enfoque",
-    "outOfScope": "Fuera de alcance",
-    "validation": "Lista de validación"
+    "reopen": "Reabrir especificación"
   },
   "automationCheck": {
     "command": "Script o comando",
@@ -3247,6 +3244,93 @@
       "pending": "Pull request abierto"
     }
   },
+  "factoryAnswer": {
+    "triage": {
+      "ready": "Triage: listo para trabajar",
+      "needs_info": "Triage: el issue necesita respuestas",
+      "needs_spec": "Triage: hay decisiones de producto abiertas",
+      "too_big": "Triage: demasiado grande para un issue",
+      "already_done": "Triage: ya está hecho",
+      "not_actionable": "Triage: nada que cambiar en el código"
+    },
+    "spec": {
+      "questions": "El redactor de la spec pregunta",
+      "draft": "Borrador de spec"
+    },
+    "sentinel": {
+      "revert": "Centinela: revertir #{{number}}",
+      "escalate": "Centinela: debe mirarlo una persona",
+      "unknown": "Centinela: no se puede señalar ningún merge",
+      "unrelated": "Centinela: no viene de un merge del factory"
+    },
+    "comments": "Respuestas a los comentarios del pull request",
+    "decision": {
+      "change": "Cambiar",
+      "answer": "Responder",
+      "decline": "Rechazar",
+      "clarify": "Aclarar",
+      "no_action": "Sin acción"
+    },
+    "noReply": "Nada que hacer",
+    "changeTo": "Qué cambiar",
+    "laneFinish": "Análisis de la lane",
+    "scorer": "Puntuación: {{label}}",
+    "door": {
+      "one-way": "Difícil de revertir",
+      "two-way": "Reversible"
+    },
+    "blast": {
+      "narrow": "Alcance reducido",
+      "moderate": "Alcance moderado",
+      "wide": "Alcance amplio"
+    },
+    "kind": {
+      "behavior": "Comportamiento",
+      "tests": "Solo tests",
+      "cleanup": "Limpieza"
+    },
+    "lintCleanup": "Limpieza de lint",
+    "section": {
+      "criteria": "Lo que debe cumplirse",
+      "risks": "Riesgos",
+      "paths": "Archivos que probablemente toque",
+      "lintRules": "Reglas de lint",
+      "questions": "Preguntas",
+      "decisions": "Decisiones abiertas",
+      "taken": "Decisiones",
+      "findings": "Lo que muestra el código",
+      "parts": "Partes propuestas",
+      "existing": "Issues que ya cubren una parte",
+      "evidence": "Evidencia",
+      "problem": "Problema",
+      "solution": "Solución",
+      "stories": "Historias de usuario",
+      "implementation": "Decisiones de implementación",
+      "seams": "Dónde se prueba",
+      "modules": "Módulos probados",
+      "priorArt": "Tests parecidos",
+      "outOfScope": "Fuera de alcance",
+      "notes": "Notas",
+      "validation": "Lista de validación"
+    }
+  },
+  "reviewAnswer": {
+    "passed": "Revisión aprobada",
+    "failed": "Revisión no aprobada",
+    "findings_one": "{{count}} hallazgo",
+    "findings_other": "{{count}} hallazgos",
+    "criteriaMet": "{{met}} de {{total}} criterios cumplidos",
+    "checklistMet": "{{met}} de {{total}} puntos de la spec cumplidos",
+    "issueCriterion": "El cambio resuelve el problema del issue",
+    "met": "Cumplido",
+    "not_met": "No cumplido",
+    "unverified": "Sin verificar",
+    "axis": {
+      "spec": "Spec",
+      "standards": "Estándares",
+      "defects": "Defectos"
+    }
+  },
   "automationIssues": {
     "title": "Issues",
     "mode": {
@@ -3267,6 +3351,7 @@
     "proposed_other": "El agente propuso {{count}} issues",
     "notOpened": "Sin abrir",
     "opened": "Issues:",
+    "dismissedSection": "Descartados",
     "dismissed_one": "{{count}} descartado",
     "dismissed_other": "{{count}} descartados",
     "badge": "Abre issues"

@@ -1155,7 +1155,6 @@
     "factorySetupPushRejectedFallback": "Push to {{branch}} was rejected by branch rules.",
     "factorySetupOpenPr": "Open a pull request",
     "factorySetupPrOpen": "Pull request opened against {{branch}}. The factory can be enabled once it merges.",
-    "factorySetupViewPrNumber": "View pull request #{{number}}",
     "factorySetupViewPr": "View pull request",
     "factorySetupCommitted": "Committed to {{branch}}",
     "projectFactoryFlow": "Flow",
@@ -2223,6 +2222,7 @@
       "commitReferenced": "added a commit that referenced this issue"
     },
     "openedBy": "<author/> opened {{time}} ago",
+    "subIssues": "{{completed}} of {{total}} sub-issues closed",
     "opened": "opened {{time}} ago",
     "commentCount_one": "{{count}} comment",
     "commentCount_other": "{{count}} comments"
@@ -2629,6 +2629,18 @@
     "lintCleanupConfirm": "Treat as a lint cleanup",
     "approveMergeTitle": "Merge this high-risk change?",
     "approveMergeBody": "The factory will merge commit {{sha}} of issue #{{issue}} once its checks, review and regression proof still pass. A new commit on the branch needs a new approval.",
+    "riskReasons": {
+      "testFileRemoved": "Test files removed",
+      "testCaseRemoved": "Tests removed",
+      "skipMarker": "Tests skipped",
+      "focusMarker": "Tests that run alone",
+      "coverageThreshold": "Coverage limits lowered",
+      "ciWorkflow": "CI workflows changed",
+      "testChangeUnreadable": "Test changes that could not be read",
+      "more_one": "and {{count}} more reason",
+      "more_other": "and {{count}} more reasons",
+      "seeChanges": "See the changes in"
+    },
     "approvalGap": {
       "title": "You approved",
       "unknown": "What changed since then could not be computed: read the whole change.",
@@ -3001,6 +3013,7 @@
       "baseMissing": "base branch `{{branch}}` no longer exists on GitHub"
     },
     "problem": {
+      "highRiskAdvice": "Review the pull request, then approve the merge here.",
       "noReview": "No review",
       "rewritten": "Branch rewritten",
       "noVerdict": "No verdict",
@@ -3107,9 +3120,7 @@
     "ci": "{{rounds}} CI rounds · {{red}} red · {{conflicts}} conflicts · {{fixes}} agent fixes",
     "flow": "Flow",
     "outcome": "Why it stopped",
-    "reviews": "Reviews",
     "riskCi": "Risk and CI",
-    "riskHigh": "High risk: {{reasons}}",
     "riskLow": "Low risk",
     "role": {
       "agent": "Agent",
@@ -3122,14 +3133,7 @@
     "threads": "Agent threads",
     "thread": "Thread",
     "triage": {
-      "title": "Triage",
-      "ready": "Contract: what must be true",
-      "needsInfo": "Asked on the issue",
-      "tooBig": "Proposed split",
-      "none": "Triage gave no contract: the review judges against the issue.",
-      "alreadyDone": "Already done: the evidence",
-      "notActionable": "Nothing to change in the code: the evidence",
-      "needsSpec": "Open product decisions"
+      "none": "Triage gave no contract: the review judges against the issue."
     },
     "timeline": {
       "title": "Timeline",
@@ -3159,21 +3163,14 @@
     }
   },
   "factorySpec": {
-    "title": "Spec",
     "thread": "Spec thread",
     "problem": "The spec writer gave no valid spec. Answer it in its thread, or retry the run to triage it again.",
-    "questionsIntro": "The spec writer asks the team. Answer in its thread:",
     "writing": "The spec writer is reading the issue and the code.",
     "draftBadge": "Draft {{revision}} waits for approval",
     "approve": "Approve spec",
     "approvedByYou": "Approved by you, {{at}}",
     "approvedByMember": "Approved by a member, {{at}}",
-    "reopen": "Reopen spec",
-    "decisions": "Decisions",
-    "behavior": "Behavior",
-    "approach": "Approach",
-    "outOfScope": "Out of scope",
-    "validation": "Validation checklist"
+    "reopen": "Reopen spec"
   },
   "automationCheck": {
     "command": "Script or command",
@@ -3253,6 +3250,93 @@
       "pending": "Pull request open"
     }
   },
+  "factoryAnswer": {
+    "triage": {
+      "ready": "Triage: ready to work",
+      "needs_info": "Triage: the issue needs answers",
+      "needs_spec": "Triage: product decisions are open",
+      "too_big": "Triage: too big for one issue",
+      "already_done": "Triage: already done",
+      "not_actionable": "Triage: nothing to change in the code"
+    },
+    "spec": {
+      "questions": "The spec writer asks",
+      "draft": "Spec draft"
+    },
+    "sentinel": {
+      "revert": "Sentinel: revert #{{number}}",
+      "escalate": "Sentinel: a person must look",
+      "unknown": "Sentinel: no merge can be named",
+      "unrelated": "Sentinel: not from a factory merge"
+    },
+    "comments": "Answers to the pull request comments",
+    "decision": {
+      "change": "Change",
+      "answer": "Answer",
+      "decline": "Decline",
+      "clarify": "Clarify",
+      "no_action": "No action"
+    },
+    "noReply": "Nothing to do",
+    "changeTo": "What to change",
+    "laneFinish": "Analysis of the lane",
+    "scorer": "Score: {{label}}",
+    "door": {
+      "one-way": "Hard to revert",
+      "two-way": "Reversible"
+    },
+    "blast": {
+      "narrow": "Narrow reach",
+      "moderate": "Moderate reach",
+      "wide": "Wide reach"
+    },
+    "kind": {
+      "behavior": "Behavior",
+      "tests": "Tests only",
+      "cleanup": "Cleanup"
+    },
+    "lintCleanup": "Lint cleanup",
+    "section": {
+      "criteria": "What must be true",
+      "risks": "Risks",
+      "paths": "Files it will probably touch",
+      "lintRules": "Lint rules",
+      "questions": "Questions",
+      "decisions": "Open decisions",
+      "taken": "Decisions",
+      "findings": "What the code shows",
+      "parts": "Proposed parts",
+      "existing": "Issues that already cover part of it",
+      "evidence": "Evidence",
+      "problem": "Problem",
+      "solution": "Solution",
+      "stories": "User stories",
+      "implementation": "Implementation decisions",
+      "seams": "Where it is tested",
+      "modules": "Modules tested",
+      "priorArt": "Similar tests",
+      "outOfScope": "Out of scope",
+      "notes": "Notes",
+      "validation": "Validation checklist"
+    }
+  },
+  "reviewAnswer": {
+    "passed": "Review passed",
+    "failed": "Review failed",
+    "findings_one": "{{count}} finding",
+    "findings_other": "{{count}} findings",
+    "criteriaMet": "{{met}} of {{total}} criteria met",
+    "checklistMet": "{{met}} of {{total}} spec checks met",
+    "issueCriterion": "The change solves the issue's problem",
+    "met": "Met",
+    "not_met": "Not met",
+    "unverified": "Unverified",
+    "axis": {
+      "spec": "Spec",
+      "standards": "Standards",
+      "defects": "Defects"
+    }
+  },
   "automationIssues": {
     "title": "Issues",
     "mode": {
@@ -3273,6 +3357,7 @@
     "proposed_other": "The agent proposed {{count}} issues",
     "notOpened": "Not opened",
     "opened": "Issues:",
+    "dismissedSection": "Dismissed",
     "dismissed_one": "{{count}} dismissed",
     "dismissed_other": "{{count}} dismissed",
     "badge": "Opens issues"

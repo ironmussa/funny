@@ -98,6 +98,7 @@ const SAMPLE: FactoryQueueRun[] = [
     prUrl: PR(88),
     failureReason: 'high risk',
     risk: { headSha: 'ddd4444', level: 'high', reasons: ['touches packages/server/src/auth'] },
+    controls: ['approve-merge', 'retry', 'stop'],
   }),
   // Done
   run('merged', 'Fix typo in onboarding', 26, { completedAt: ago(26), prUrl: PR(70) }),

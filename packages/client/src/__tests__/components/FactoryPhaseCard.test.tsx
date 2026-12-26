@@ -1,13 +1,27 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import { screen, within } from '@testing-library/react';
+import type { ActionRun } from '@funny/shared';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
 
-import { FactoryPhasesBoard } from '@/components/factory-board/FactoryPhasesBoard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildFactoryRun } from '@/data/factory/testing';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
+
+const githubActionRuns = vi.fn();
+mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns } }));
+const { FactoryPhasesBoard } = await import('@/components/factory-board/FactoryPhasesBoard');
+
+const noRuns = { runs: [], total_count: 0, hasMore: false };
+beforeEach(() => {
+  installTestDataLayer();
+  githubActionRuns.mockReset();
+  githubActionRuns.mockReturnValue(okAsync(noRuns));
+});
+afterEach(() => resetTestDataLayer());
 
 const at = (hours: number) => new Date(Date.UTC(2026, 11, 10) - hours * 3600_000).toISOString();
 const run = (id: string, over: Partial<FactoryQueueRun>): FactoryQueueRun => ({
@@ -49,5 +63,78 @@ describe('the phases board cards', () => {
       'factory-phases-project-held',
       'factory-phases-project-old',
     ]);
+  });
+
+  test('a run held for a merge approval says its change is high risk; another keeps its state', () => {
+    const held = { state: 'waiting_human', currentStep: 'merge' } as const;
+    renderBoard([
+      run('risky', { ...held, flowSteps: ['merge'], controls: ['approve-merge'] }),
+      run('other', { ...held, flowSteps: ['merge'], controls: ['retry'] }),
+    ]);
+    expect(screen.getByTestId('factory-phases-step-risky')).toHaveTextContent('Merge · High risk');
+    expect(screen.getByTestId('factory-phases-step-other')).toHaveTextContent(
+      'Merge · Waiting for you',
+    );
+  });
+
+  test('a stopped card says why in its icon, and offers the action that moves it on', () => {
+    renderBoard([
+      run('queue', {
+        state: 'waiting_human',
+        currentStep: 'merge',
+        flowSteps: ['merge'],
+        failureReason: "merge[merge] failed: GitHub's merge queue removed the pull request",
+      }),
+      run('held', {
+        state: 'on_hold',
+        completedAt: null,
+        hold: { reason: 'needs an upstream fix', at: at(2), userId: 'u1', from: 'failed' },
+      }),
+      run('asked', {
+        state: 'needs_info',
+        triage: { decision: 'needs_info', at: at(2), items: ['Which Safari version?'] },
+      }),
+    ]);
+    expect(screen.getByTestId('factory-board-problem-queue')).toHaveAccessibleName('Merge failed');
+    expect(screen.getByTestId('factory-board-button-retry-queue')).toBeInTheDocument();
+    expect(screen.getByTestId('factory-board-button-release-held')).toBeInTheDocument();
+    // A retry would only make triage ask again.
+    expect(screen.queryByTestId('factory-board-button-retry-asked')).toBeNull();
+    expect(screen.getByTestId('factory-board-problem-asked')).toBeInTheDocument();
+  });
+
+  test("a run in GitHub's merge queue shows its CI, and what it waits for", async () => {
+    const queued = {
+      id: 5,
+      name: 'CI',
+      display_title: 'the change',
+      status: 'in_progress',
+      conclusion: null,
+      head_branch: 'gh-readonly-queue/master/pr-808-abc123',
+      created_at: at(1),
+      run_started_at: at(1),
+    } as ActionRun;
+    githubActionRuns.mockReturnValue(okAsync({ runs: [queued], total_count: 1, hasMore: false }));
+    const prUrl = (n: number) => `https://github.com/acme/app/pull/${n}`;
+    const merging = { state: 'merging', currentStep: 'merge' } as const;
+    renderBoard([
+      run('waits', {
+        ...merging,
+        prUrl: prUrl(808),
+        activeWait: { kind: 'merge-queue', position: 1 },
+      }),
+      run('other', { ...merging, prUrl: prUrl(809) }),
+    ]);
+    fireEvent.click(await screen.findByTestId('thread-action-runs-indicator-waits'));
+    expect(await screen.findByTestId('thread-action-runs-popover-waits')).toHaveTextContent(
+      "In GitHub's merge queue · #1",
+    );
+    expect(screen.queryByTestId('thread-action-runs-indicator-other')).toBeNull();
+  });
+
+  test('a moving run has neither the icon nor the button', () => {
+    renderBoard([run('r1', { state: 'working', currentStep: 'implement' })]);
+    expect(screen.queryByTestId('factory-board-problem-r1')).toBeNull();
+    expect(screen.queryByTestId(/^factory-board-button-/)).toBeNull();
   });
 });

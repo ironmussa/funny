@@ -2,7 +2,8 @@
  * What stopped a parked run, as a red error icon first on its board card's
  * footer line. A chip among the gate chips was easy to miss and its few words
  * did not say what went wrong: the icon stands out, and its tooltip says what
- * the problem is, what to do about it, and the reason the run recorded.
+ * the problem is, what to do about it, and the reason the run recorded. The
+ * phases board's stopped cards use the same icon for every kind of stop.
  */
 import { CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -12,12 +13,38 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { FactoryRun } from '@/lib/api/factory';
 import { cn } from '@/lib/utils';
 
-import { factoryRunProblem } from './run-gates';
+import { type FactoryRunProblem, factoryRunProblem, factoryRunStopInfo } from './run-gates';
 
 export function FactoryRunProblemIcon({ run }: { run: FactoryRun }) {
   const { t } = useTranslation();
   const problem = factoryRunProblem(t, run);
-  if (!problem) return null;
+  return problem ? <ProblemIcon run={run} problem={problem} tone="danger" /> : null;
+}
+
+/** The same icon on a card of the Stopped column: why it stopped, whatever the reason. */
+export function FactoryRunStopIcon({ run, tone }: { run: FactoryRun; tone: ProblemTone }) {
+  const { t } = useTranslation();
+  return <ProblemIcon run={run} problem={factoryRunStopInfo(t, run)} tone={tone} />;
+}
+
+type ProblemTone = 'danger' | 'warning';
+
+/** The icon's color alone: a fill would draw a square inside the round chip. */
+const TONE_TEXT: Record<ProblemTone, string> = {
+  danger: 'text-destructive',
+  warning: 'text-status-warning',
+};
+
+function ProblemIcon({
+  run,
+  problem,
+  tone,
+}: {
+  run: FactoryRun;
+  problem: FactoryRunProblem;
+  tone: ProblemTone;
+}) {
+  const { t } = useTranslation();
   const testId = `factory-board-problem-${run.id}`;
   return (
     <GitStatBadge>
@@ -27,7 +54,7 @@ export function FactoryRunProblemIcon({ run }: { run: FactoryRun }) {
             tabIndex={0}
             role="img"
             aria-label={problem.title}
-            className={cn(GIT_STAT_CHIP_CLASS, 'bg-destructive/15 text-destructive')}
+            className={cn(GIT_STAT_CHIP_CLASS, TONE_TEXT[tone])}
             data-testid={testId}
           >
             <CircleAlert className="icon-xs" aria-hidden="true" />
@@ -36,7 +63,7 @@ export function FactoryRunProblemIcon({ run }: { run: FactoryRun }) {
         <TooltipContent side="top" className="max-w-sm">
           <div className="flex flex-col gap-1.5" data-testid={`${testId}-content`}>
             <span
-              className="text-destructive flex items-center gap-1 font-medium"
+              className={cn('flex items-center gap-1 font-medium', TONE_TEXT[tone])}
               data-testid={`${testId}-title`}
             >
               <CircleAlert className="icon-xs shrink-0" aria-hidden="true" />

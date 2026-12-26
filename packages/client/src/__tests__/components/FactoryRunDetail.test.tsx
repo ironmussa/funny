@@ -37,7 +37,11 @@ const mocks = ((): {
   toastError: vi.fn(),
 }))();
 
+mock.module('@/components/thread/MessageContent', () => ({
+  MessageContent: ({ content }: { content: string }) => <div>{content}</div>,
+}));
 mock.module('@/data/factory/hooks', () => ({
+  useStoredFactoryReview: () => undefined,
   useFactoryQueueRuns: () => mocks.queue,
   useFactoryQueueLanes: () => [],
   useFactoryRunGates: () => mocks.gates,
@@ -50,6 +54,7 @@ mock.module('@/lib/thread-selectors', () => ({
 mock.module('@/data/projects/hooks', () => ({
   useCanSteerProject: () => true,
   useProjectGitHubRepoUrl: () => undefined,
+  useProjectById: () => undefined,
   useProjects: () => [{ id: 'p1', name: 'funny' }],
 }));
 mock.module('@/data/factory/actions', () => ({
@@ -270,9 +275,10 @@ describe('the panel content', () => {
     );
     const first = screen.getByTestId('factory-run-detail-review-0');
     expect(first).toHaveTextContent('aaa1111');
-    expect(first).toHaveTextContent('Review failed');
+    expect(first).toHaveTextContent('reviewAnswer.failed');
     expect(first).toHaveTextContent('high');
     expect(first).toHaveTextContent('Null deref');
+    fireEvent.click(within(first).getByTestId('review-answer-finding-0'));
     expect(first).toHaveTextContent('src/a.ts:12');
     expect(screen.getByTestId('factory-run-detail-review-1')).toHaveTextContent('bbb2222');
     fireEvent.click(screen.getByTestId('factory-run-detail-review-thread-1'));
@@ -291,12 +297,10 @@ describe('the panel content', () => {
         },
       }),
     );
-    const items = screen.getByTestId('factory-run-detail-triage-items');
-    expect(
-      within(items)
-        .getAllByRole('listitem')
-        .map((li) => li.textContent),
-    ).toEqual(['Which page?', 'Which browser?']);
+    // The same card its thread shows.
+    const card = screen.getByTestId('factory-answer-triage');
+    expect(card).toHaveTextContent('factoryAnswer.triage.needs_info');
+    expect(card).toHaveTextContent('- Which page? - Which browser?');
     expect(screen.getByTestId('factory-run-detail-triage-thread')).toBeTruthy();
     expect(screen.getByTestId('factory-run-detail-outcome')).toHaveTextContent(
       'Triage asked 2 questions',
@@ -479,8 +483,8 @@ describe('the spec tab (openspec factory-spec-stage)', () => {
       }),
     );
     fireEvent.mouseDown(screen.getByTestId('factory-run-detail-tab-spec'), { button: 0 });
-    expect(screen.getByTestId('factory-spec-questions')).toHaveTextContent(
-      'Which menu? (User / Header)',
+    expect(screen.getByTestId('factory-answer-spec')).toHaveTextContent(
+      'Which menu? - User - Header',
     );
     fireEvent.click(screen.getByTestId('factory-spec-thread-link'));
     expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('t-spec'));
@@ -496,16 +500,13 @@ describe('the spec tab (openspec factory-spec-stage)', () => {
       }),
     );
     fireEvent.mouseDown(screen.getByTestId('factory-run-detail-tab-spec'), { button: 0 });
-    expect(screen.getByTestId('factory-spec-decisions')).toHaveTextContent(
-      'Where does it live? — In the user menu',
-    );
+    const section = screen.getByTestId('factory-run-detail-spec');
+    // Every section is open: the member reads all of it before approving.
+    expect(section).toHaveTextContent('Where does it live');
+    expect(section).toHaveTextContent('In the user menu');
     // The draft reads in the to-spec template (openspec factory-spec-node).
-    expect(screen.getByTestId('factory-spec-user-stories')).toHaveTextContent(
-      '1. As a signed-in user, I want to log out from the user menu, so that nobody else uses my session',
-    );
-    expect(screen.getByTestId('factory-spec-testing')).toHaveTextContent(
-      'Seam: The user menu component test',
-    );
+    expect(section).toHaveTextContent('I want to log out from the user menu');
+    expect(section).toHaveTextContent('The user menu component test');
     await act(async () => {
       fireEvent.click(screen.getByTestId('factory-spec-approve'));
     });
@@ -862,7 +863,7 @@ describe('the agent threads tab', () => {
     expect(screen.getAllByTestId('factory-run-detail-durability')[0]).toHaveTextContent(
       'Its issue was reopened',
     );
-    expect(screen.getAllByTestId('factory-run-detail-durability-link')[0]).toHaveAttribute(
+    expect(screen.getAllByTestId('factory-run-detail-durability-link-external')[0]).toHaveAttribute(
       'href',
       'https://github.com/o/r/issues/33',
     );

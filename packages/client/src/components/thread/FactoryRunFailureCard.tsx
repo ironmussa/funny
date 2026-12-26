@@ -7,15 +7,18 @@ import type { TFunction } from 'i18next';
  * card makes it visible without looking for it. It goes away once the run is
  * retried (the failure is cleared) or moves on.
  */
-import { X, MessageSquareText } from 'lucide-react';
+import { MessageSquareText, ShieldAlert, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { useFactoryRunForThread } from '@/data/factory/hooks';
+import type { FactoryRun } from '@/lib/api/factory';
 import {
   factoryRunFailedStep,
   factoryRunReasonDetail,
   factoryRunReasonText,
+  isFactoryRunAwaitingMergeApproval,
   isFactoryRunFailed,
   isFactoryRunNoChange,
   isFactoryRunNotPushed,
@@ -25,7 +28,9 @@ import {
 import { useThreadById } from '@/lib/thread-selectors';
 import { isFactoryThread } from '@/lib/thread-variant';
 
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { FactoryRiskReasons } from './FactoryRiskReasons';
+import { FactoryRunText } from './FactoryRunText';
 
 export function FactoryRunFailureCard({
   threadId,
@@ -85,6 +90,47 @@ function noChangeBody(t: TFunction, run: NoChangeRun): string {
   );
 }
 
+function failureCardTitle(t: TFunction, heldReason: string | null, step: string | null): string {
+  if (heldReason) return heldReason;
+  if (step) {
+    return t('factory.failure.titleAtStep', 'The factory pipeline stopped at {{step}}', { step });
+  }
+  return t('factory.failure.title', 'The factory pipeline stopped on an error');
+}
+
+function isNoChangeVariant(run: FactoryRun): boolean {
+  return isFactoryRunNoChange(run) || isFactoryRunUnsavedWork(run) || isFactoryRunNotPushed(run);
+}
+
+function NoChangeFailureCard({
+  projectId,
+  run,
+  controls,
+}: {
+  projectId: string;
+  run: FactoryRun;
+  controls: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <EventCard padding="none" data-testid="factory-run-no-change-card">
+      <EventCardBar>
+        <MessageSquareText className="text-muted-foreground icon-sm shrink-0" />
+        <span className="text-foreground font-medium">{noChangeTitle(t, run)}</span>
+        <span className="text-muted-foreground ml-auto">
+          <FactoryRunText text={factoryRunBanner(t, run)} run={run} projectId={projectId} />
+        </span>
+      </EventCardBar>
+      <EventCardBody className="space-y-2">
+        <p className="text-foreground">
+          <FactoryRunText text={noChangeBody(t, run)} run={run} projectId={projectId} />
+        </p>
+        {controls}
+      </EventCardBody>
+    </EventCard>
+  );
+}
+
 export function FactoryRunFailure({
   projectId,
   threadId,
@@ -95,13 +141,6 @@ export function FactoryRunFailure({
   const { t } = useTranslation();
   const run = useFactoryRunForThread(projectId, threadId);
   if (!run || !(isFactoryRunFailed(run) || isFactoryRunNoChange(run))) return null;
-  const step = factoryRunFailedStep(run);
-  // A merge gate's hold (high risk, no review, …) reads as what it is, with why.
-  const shortReason = run.reason ? factoryRunReasonText(t, run.reason) : null;
-  // Only a reason with wording of its own: the server's text is the detail below.
-  const heldReason =
-    run.reason && shortReason !== encodeFactoryRunReason(run.reason) ? shortReason : null;
-  const detail = factoryRunReasonDetail(t, run);
   const controls = (
     <div className="flex items-center justify-end gap-1">
       <FactoryRunControls
@@ -115,44 +154,56 @@ export function FactoryRunFailure({
   // Not an error: the agent found nothing to change and said why on the issue
   // (the run ended), committed nothing but left work in its checkout, or
   // committed but never pushed.
-  const notPushed = isFactoryRunNotPushed(run);
-  if (isFactoryRunNoChange(run) || isFactoryRunUnsavedWork(run) || notPushed) {
-    return (
-      <EventCard className="space-y-2" data-testid="factory-run-no-change-card">
-        <EventCardHeader>
-          <MessageSquareText className="text-muted-foreground icon-sm shrink-0" />
-          <span className="font-medium">{noChangeTitle(t, run)}</span>
-          <span className="text-muted-foreground ml-auto">{factoryRunBanner(t, run)}</span>
-        </EventCardHeader>
-        <p className="text-foreground">{noChangeBody(t, run)}</p>
-        {controls}
-      </EventCard>
-    );
+  if (isNoChangeVariant(run)) {
+    return <NoChangeFailureCard projectId={projectId} run={run} controls={controls} />;
   }
 
+  const step = factoryRunFailedStep(run);
+  // A merge gate's hold (high risk, no review, …) reads as what it is, with why.
+  const shortReason = run.reason ? factoryRunReasonText(t, run.reason) : null;
+  // Only a reason with wording of its own: the server's text is the detail below.
+  const heldReason =
+    run.reason && shortReason !== encodeFactoryRunReason(run.reason) ? shortReason : null;
+  // The run waits for the member's approval: a decision, not an error.
+  const held = isFactoryRunAwaitingMergeApproval(run);
+  // Its reasons are a list of their own below, not part of the sentence.
+  const detail = factoryRunReasonDetail(t, held ? { ...run, risk: null } : run);
+
   return (
-    <EventCard tone="error" className="space-y-2" data-testid="factory-run-failure-card">
-      <EventCardHeader>
-        <X className="text-destructive icon-sm shrink-0" />
-        <span className="text-destructive font-medium">
-          {heldReason ??
-            (step
-              ? t('factory.failure.titleAtStep', 'The factory pipeline stopped at {{step}}', {
-                  step,
-                })
-              : t('factory.failure.title', 'The factory pipeline stopped on an error'))}
+    <EventCard
+      tone={held ? 'warning' : 'error'}
+      padding="none"
+      data-testid="factory-run-failure-card"
+    >
+      <EventCardBar>
+        {held ? (
+          <ShieldAlert className="text-status-warning icon-sm shrink-0" />
+        ) : (
+          <X className="text-destructive icon-sm shrink-0" />
+        )}
+        <span className="text-foreground font-medium">{failureCardTitle(t, heldReason, step)}</span>
+        <span className="text-muted-foreground ml-auto">
+          <FactoryRunText text={factoryRunBanner(t, run)} run={run} projectId={projectId} />
         </span>
-        <span className="text-muted-foreground ml-auto">{factoryRunBanner(t, run)}</span>
-      </EventCardHeader>
-      {detail && (
-        <p
-          className="text-foreground break-words whitespace-pre-wrap"
-          data-testid="factory-run-failure-detail"
-        >
-          {detail}
-        </p>
-      )}
-      {controls}
+      </EventCardBar>
+      <EventCardBody className="space-y-2">
+        {detail && (
+          <p
+            className="text-foreground break-words whitespace-pre-wrap"
+            data-testid="factory-run-failure-detail"
+          >
+            {detail}
+          </p>
+        )}
+        {held && run.risk && (
+          <FactoryRiskReasons
+            reasons={run.risk.reasons}
+            prUrl={run.prUrl}
+            testId="factory-run-failure-reasons"
+          />
+        )}
+        {controls}
+      </EventCardBody>
     </EventCard>
   );
 }

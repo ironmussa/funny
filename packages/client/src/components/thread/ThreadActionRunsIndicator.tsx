@@ -25,6 +25,23 @@ export function ThreadActionRunsIndicator({
   gitStatus: GitStatusInfo | undefined;
 }) {
   const runs = useThreadActiveRuns(thread, gitStatus);
+  return <ActionRunsChip id={thread.id} runs={runs} />;
+}
+
+/**
+ * The chip itself, for whatever the runs work on: a thread's row, or a factory
+ * run's card (`id`: the thread's or the run's). Nothing without runs.
+ */
+export function ActionRunsChip({
+  id,
+  runs,
+  note,
+}: {
+  id: string;
+  runs: ActionRun[];
+  /** What waits for these runs, over their list. */
+  note?: string;
+}) {
   if (runs.length === 0) return null;
   const label = runsLabel(runs.length);
   return (
@@ -33,11 +50,12 @@ export function ThreadActionRunsIndicator({
       label={label}
       count={runs.length}
       testIds={{
-        chip: `thread-action-runs-indicator-${thread.id}`,
-        count: `thread-action-runs-count-${thread.id}`,
-        popover: `thread-action-runs-popover-${thread.id}`,
+        chip: `thread-action-runs-indicator-${id}`,
+        count: `thread-action-runs-count-${id}`,
+        popover: `thread-action-runs-popover-${id}`,
       }}
     >
+      {note && <p className="text-muted-foreground mb-1 text-xs">{note}</p>}
       <ActionRunsList label={label} runs={runs} />
     </ActivityChipPopover>
   );

@@ -1150,7 +1150,6 @@
     "factorySetupPushRejectedFallback": "O push para {{branch}} foi rejeitado pelas regras do branch.",
     "factorySetupOpenPr": "Abrir pull request",
     "factorySetupPrOpen": "Pull request aberto contra {{branch}}. A factory poderá ser ativada após o merge.",
-    "factorySetupViewPrNumber": "Ver pull request #{{number}}",
     "factorySetupViewPr": "Ver pull request",
     "factorySetupCommitted": "Confirmado em {{branch}}",
     "projectFactoryAutoMerge": "Merge automático",
@@ -2186,6 +2185,7 @@
       "commitReferenced": "adicionou um commit que referencia esta issue"
     },
     "openedBy": "<author/> abriu há {{time}}",
+    "subIssues": "{{completed}} de {{total}} sub-issues fechadas",
     "opened": "aberta há {{time}}",
     "commentCount_one": "{{count}} comentário",
     "commentCount_other": "{{count}} comentários"
@@ -2592,6 +2592,18 @@
     "lintCleanupConfirm": "Tratar como limpeza de lint",
     "approveMergeTitle": "Fazer merge desta mudança de risco alto?",
     "approveMergeBody": "O factory fará o merge do commit {{sha}} da issue #{{issue}} se os checks, o review e a prova de regressão ainda passarem. Um commit novo na branch precisa de uma nova aprovação.",
+    "riskReasons": {
+      "testFileRemoved": "Arquivos de teste removidos",
+      "testCaseRemoved": "Testes removidos",
+      "skipMarker": "Testes ignorados",
+      "focusMarker": "Testes que rodam sozinhos",
+      "coverageThreshold": "Limites de cobertura reduzidos",
+      "ciWorkflow": "Workflows de CI alterados",
+      "testChangeUnreadable": "Mudanças em testes que não puderam ser lidas",
+      "more_one": "e mais {{count}} motivo",
+      "more_other": "e mais {{count}} motivos",
+      "seeChanges": "Ver as mudanças em"
+    },
     "approvalGap": {
       "title": "Você aprovou",
       "unknown": "Não foi possível calcular o que mudou desde então: leia a mudança inteira.",
@@ -2964,6 +2976,7 @@
       "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub"
     },
     "problem": {
+      "highRiskAdvice": "Revise o pull request e depois aprove o merge aqui.",
       "noReview": "Sem review",
       "rewritten": "Branch reescrita",
       "noVerdict": "Sem veredito",
@@ -3070,9 +3083,7 @@
     "ci": "{{rounds}} rodadas de CI · {{red}} vermelhas · {{conflicts}} conflitos · {{fixes}} correções do agente",
     "flow": "Fluxo",
     "outcome": "Por que parou",
-    "reviews": "Revisões",
     "riskCi": "Risco e CI",
-    "riskHigh": "Risco alto: {{reasons}}",
     "riskLow": "Risco baixo",
     "role": {
       "agent": "Agente",
@@ -3085,14 +3096,7 @@
     "threads": "Threads dos agentes",
     "thread": "Thread",
     "triage": {
-      "title": "Triagem",
-      "ready": "Contrato: o que deve ser verdade",
-      "needsInfo": "Perguntado na issue",
-      "tooBig": "Divisão proposta",
-      "none": "A triagem não deu contrato: a revisão julga contra a issue.",
-      "alreadyDone": "Já feito: as evidências",
-      "notActionable": "Nada a mudar no código: as evidências",
-      "needsSpec": "Decisões de produto em aberto"
+      "none": "A triagem não deu contrato: a revisão julga contra a issue."
     },
     "timeline": {
       "title": "Linha do tempo",
@@ -3122,21 +3126,14 @@
     }
   },
   "factorySpec": {
-    "title": "Especificação",
     "thread": "Thread da especificação",
     "problem": "O redator não deu uma especificação válida. Responda na thread dele ou tente a execução de novo para fazer a triagem outra vez.",
-    "questionsIntro": "O redator pergunta à equipe. Responda na thread dele:",
     "writing": "O redator está lendo a issue e o código.",
     "draftBadge": "O rascunho {{revision}} aguarda aprovação",
     "approve": "Aprovar especificação",
     "approvedByYou": "Aprovada por você, {{at}}",
     "approvedByMember": "Aprovada por um membro, {{at}}",
-    "reopen": "Reabrir especificação",
-    "decisions": "Decisões",
-    "behavior": "Comportamento",
-    "approach": "Abordagem",
-    "outOfScope": "Fora do escopo",
-    "validation": "Lista de validação"
+    "reopen": "Reabrir especificação"
   },
   "automationCheck": {
     "command": "Script ou comando",
@@ -3216,6 +3213,93 @@
       "pending": "Pull request aberto"
     }
   },
+  "factoryAnswer": {
+    "triage": {
+      "ready": "Triagem: pronta para trabalhar",
+      "needs_info": "Triagem: a issue precisa de respostas",
+      "needs_spec": "Triagem: há decisões de produto abertas",
+      "too_big": "Triagem: grande demais para uma issue",
+      "already_done": "Triagem: já está feito",
+      "not_actionable": "Triagem: nada a mudar no código"
+    },
+    "spec": {
+      "questions": "O redator da spec pergunta",
+      "draft": "Rascunho da spec"
+    },
+    "sentinel": {
+      "revert": "Sentinela: reverter #{{number}}",
+      "escalate": "Sentinela: uma pessoa deve olhar",
+      "unknown": "Sentinela: não dá para apontar um merge",
+      "unrelated": "Sentinela: não vem de um merge do factory"
+    },
+    "comments": "Respostas aos comentários do pull request",
+    "decision": {
+      "change": "Mudar",
+      "answer": "Responder",
+      "decline": "Recusar",
+      "clarify": "Esclarecer",
+      "no_action": "Sem ação"
+    },
+    "noReply": "Nada a fazer",
+    "changeTo": "O que mudar",
+    "laneFinish": "Análise da lane",
+    "scorer": "Pontuação: {{label}}",
+    "door": {
+      "one-way": "Difícil de reverter",
+      "two-way": "Reversível"
+    },
+    "blast": {
+      "narrow": "Alcance reduzido",
+      "moderate": "Alcance moderado",
+      "wide": "Alcance amplo"
+    },
+    "kind": {
+      "behavior": "Comportamento",
+      "tests": "Só testes",
+      "cleanup": "Limpeza"
+    },
+    "lintCleanup": "Limpeza de lint",
+    "section": {
+      "criteria": "O que deve ser verdade",
+      "risks": "Riscos",
+      "paths": "Arquivos que provavelmente toca",
+      "lintRules": "Regras de lint",
+      "questions": "Perguntas",
+      "decisions": "Decisões abertas",
+      "taken": "Decisões",
+      "findings": "O que o código mostra",
+      "parts": "Partes propostas",
+      "existing": "Issues que já cobrem uma parte",
+      "evidence": "Evidência",
+      "problem": "Problema",
+      "solution": "Solução",
+      "stories": "Histórias de usuário",
+      "implementation": "Decisões de implementação",
+      "seams": "Onde é testado",
+      "modules": "Módulos testados",
+      "priorArt": "Testes parecidos",
+      "outOfScope": "Fora do escopo",
+      "notes": "Notas",
+      "validation": "Lista de validação"
+    }
+  },
+  "reviewAnswer": {
+    "passed": "Revisão aprovada",
+    "failed": "Revisão reprovada",
+    "findings_one": "{{count}} achado",
+    "findings_other": "{{count}} achados",
+    "criteriaMet": "{{met}} de {{total}} critérios atendidos",
+    "checklistMet": "{{met}} de {{total}} itens da spec atendidos",
+    "issueCriterion": "A mudança resolve o problema da issue",
+    "met": "Atendido",
+    "not_met": "Não atendido",
+    "unverified": "Não verificado",
+    "axis": {
+      "spec": "Spec",
+      "standards": "Padrões",
+      "defects": "Defeitos"
+    }
+  },
   "automationIssues": {
     "title": "Issues",
     "mode": {
@@ -3236,6 +3320,7 @@
     "proposed_other": "O agente propôs {{count}} issues",
     "notOpened": "Não aberta",
     "opened": "Issues:",
+    "dismissedSection": "Descartados",
     "dismissed_one": "{{count}} descartado",
     "dismissed_other": "{{count}} descartados",
     "badge": "Abre issues"

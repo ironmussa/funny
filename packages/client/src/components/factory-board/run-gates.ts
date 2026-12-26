@@ -9,16 +9,19 @@
  */
 import type { CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { encodeFactoryRunReason, type FactoryRunReason } from '@funny/shared/contracts/factory';
-import { displayRiskReason } from '@funny/shared/contracts/factory';
+import { displayRiskReason, isFactoryRunEnded } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
 import type { FactoryRun } from '@/lib/api/factory';
 import type { FactoryWaitReason } from '@/lib/api/factory';
 import {
+  factoryRunReasonDetail,
   factoryRunReasonText,
   factoryRunReviewLabel,
+  factoryRunStateLabel,
   factoryWaitReasonText,
   factoryWaitShortLabel,
+  isFactoryRunAwaitingMergeApproval,
   isFactoryRunNotPushed,
   isFactoryRunUnsavedWork,
 } from '@/lib/factory-run-labels';
@@ -181,6 +184,57 @@ export function factoryRunProblem(t: TFunction, run: GateRun): FactoryRunProblem
       plainFactoryReason(factoryRunWaitingText(t, run) ?? factoryRunReasonText(t, reason)),
     ),
   };
+}
+
+/** A run held for its risk: what makes it risky, and that a member may approve it. */
+function riskHoldInfo(t: TFunction, run: StoppedRun): FactoryRunProblem {
+  const reasons = run.risk?.reasons.map(displayRiskReason) ?? [];
+  const info: FactoryRunProblem = {
+    title: t('factory.risk.high', 'High risk'),
+    detail: clipped(reasons.join('\n') || (factoryRunReasonDetail(t, run) ?? '')),
+  };
+  if (isFactoryRunAwaitingMergeApproval(run)) {
+    info.advice = t(
+      'factoryBoard.problem.highRiskAdvice',
+      'Review the pull request, then approve the merge here.',
+    );
+  }
+  return info;
+}
+
+/** What triage asked or proposed, under the line that says it did. */
+function parkedText(t: TFunction, run: StoppedRun): string {
+  const text = factoryRunWaitingText(t, run) ?? factoryRunStateLabel(t, run.state);
+  const items = run.state === 'needs_info' ? (run.triage?.items ?? []) : [];
+  return [text, ...items.map((item) => `• ${item}`)].join('\n');
+}
+
+type StoppedRun = GateRun & Pick<FactoryRun, 'hold' | 'controls' | 'spec'>;
+
+/**
+ * Why a run in the phases board's Stopped column is there, for the icon on its
+ * card. Unlike `factoryRunProblem` it answers for every stop (a failure, a
+ * question, a risk hold, a member's hold), since that card has no gate chips.
+ */
+export function factoryRunStopInfo(t: TFunction, run: StoppedRun): FactoryRunProblem {
+  if (run.state === 'on_hold') {
+    const title = factoryRunStateLabel(t, run.state);
+    return { title, detail: clipped(run.hold?.reason || title) };
+  }
+  const problem = factoryRunProblem(t, run);
+  if (problem) return problem;
+  if (isFactoryRunHeldForRisk(run)) return riskHoldInfo(t, run);
+  const { reason } = run;
+  if (reason && (run.state === 'waiting_human' || isFactoryRunEnded(run.state))) {
+    return {
+      title:
+        reason.kind === 'review-failed'
+          ? t('factory.review.failed', 'Review failed')
+          : problemLabel(t, run, reason),
+      detail: clipped(plainFactoryReason(factoryRunReasonDetail(t, run) ?? '')),
+    };
+  }
+  return { title: factoryRunStateLabel(t, run.state), detail: clipped(parkedText(t, run)) };
 }
 
 function riskChip(t: TFunction, run: GateRun): FactoryGateChip | null {

@@ -123,7 +123,7 @@ describe('FactoryRunFailureCard', () => {
     const card = screen.getByTestId('factory-run-failure-card');
     expect(card).toHaveTextContent('Not merged: high risk, it needs you');
     expect(card).not.toHaveTextContent('The factory pipeline stopped at merge');
-    expect(screen.getByTestId('factory-run-failure-detail')).toHaveTextContent(
+    expect(screen.getByTestId('factory-run-failure-reasons')).toHaveTextContent(
       'touches a sensitive path: packages/server/src/db/migrate.ts',
     );
     expect(screen.getByTestId('factory-run-failure-detail')).toHaveTextContent('merge it yourself');
@@ -162,6 +162,14 @@ describe('FactoryRunFailureCard', () => {
       'touches a sensitive path: packages/server/src/db/migrate.ts (**/migrate.ts)',
       '1511 changed lines outside tests and docs (more than 400)',
     ]);
+    // The issue it names is the issue chip.
+    expect(
+      within(screen.getByRole('alertdialog')).getByTestId('factory-run-text-issue-r1'),
+    ).toHaveTextContent('#224');
+    // They scroll inside the dialog, so the buttons stay in view.
+    expect(screen.getByTestId('confirm-dialog-details')).toContainElement(
+      screen.getByTestId('factory-approve-merge-reasons'),
+    );
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     // The approval names the commit the dialog showed.
     expect(mocks.approve).toHaveBeenCalledWith('p1', 'r1', 'c2b585c51b2e');

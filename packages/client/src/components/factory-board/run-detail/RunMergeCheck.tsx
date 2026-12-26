@@ -6,16 +6,45 @@
 import type { FactoryMergeCheck } from '@funny/shared/contracts/factory-outcomes';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
+import { commitUrlOfPullRequest } from '@/lib/pull-request-url';
 
+import { FactoryRunIssueChip } from '../FactoryRunIssueChip';
 import { DetailSection } from './sections';
 
-/** Where the signal is on the host, from the run's pull request URL; null when unknown. */
-function signalUrl(prUrl: string | null, check: FactoryMergeCheck): string | null {
-  const repoUrl = prUrl?.replace(/\/pull\/\d+.*$/, '');
-  if (!repoUrl || repoUrl === prUrl || !check.signalRef) return null;
-  if (check.signal === 'reverted') return `${repoUrl}/commit/${check.signalRef}`;
-  return `${repoUrl}/issues/${check.signalRef}`;
+/** The commit that reverted the merge, or the issue that names it. */
+function SignalChip({
+  run,
+  check,
+  signalRef,
+}: {
+  run: FactoryQueueRun;
+  check: FactoryMergeCheck;
+  signalRef: string;
+}) {
+  const testId = 'factory-run-detail-durability-link';
+  if (check.signal === 'reverted') {
+    return (
+      <CommitChip
+        sha={signalRef}
+        url={commitUrlOfPullRequest(run.prUrl, signalRef)}
+        className="align-middle"
+        data-testid={testId}
+      />
+    );
+  }
+  return (
+    <span className="inline-flex align-middle">
+      <FactoryRunIssueChip
+        // Reopened, or a new one: open, although this run merged.
+        run={{ ...run, state: 'stopped' }}
+        projectId={run.projectId}
+        number={Number(signalRef)}
+        testId={testId}
+      />
+    </span>
+  );
 }
 
 function formatDay(iso: string): string {
@@ -51,7 +80,6 @@ export function RunMergeCheck({ run }: { run: FactoryQueueRun }) {
   const { t } = useTranslation();
   const check = run.mergeCheck;
   if (!check) return null;
-  const url = signalUrl(run.prUrl, check);
   const text = resultText(t, check);
   return (
     <DetailSection
@@ -60,18 +88,8 @@ export function RunMergeCheck({ run }: { run: FactoryQueueRun }) {
     >
       <p data-testid="factory-run-detail-durability">
         {text}{' '}
-        {check.state === 'regressed' && url && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary underline-offset-2 hover:underline"
-            data-testid="factory-run-detail-durability-link"
-          >
-            {check.signal === 'reverted'
-              ? check.signalRef?.slice(0, 7)
-              : `#${check.signalRef ?? ''}`}
-          </a>
+        {check.state === 'regressed' && check.signalRef && (
+          <SignalChip run={run} check={check} signalRef={check.signalRef} />
         )}
       </p>
     </DetailSection>

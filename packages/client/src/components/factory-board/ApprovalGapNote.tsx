@@ -10,13 +10,14 @@ import { approvalGapFor, type FactoryMergeApproval } from '@funny/shared/contrac
 import { ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
+import { FileChip } from '@/components/ui/chip';
 import { LabelBadge } from '@/components/ui/label-badge';
-
-const short = (sha: string) => sha.slice(0, 7);
+import { commitUrlOfPullRequest, repoUrlOfPullRequest } from '@/lib/pull-request-url';
 
 /** GitHub's view of the commits between two commits of the pull request's repository. */
 function compareUrl(prUrl: string | null, from: string, to: string): string | null {
-  const repo = prUrl?.match(/^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+/)?.[1];
+  const repo = repoUrlOfPullRequest(prUrl);
   return repo ? `${repo}/compare/${from}...${to}` : null;
 }
 
@@ -43,7 +44,11 @@ export function ApprovalGapNote({
     <div className="bg-muted/40 space-y-1 rounded-md border px-2 py-1.5" data-testid={testId}>
       <p className="text-foreground font-medium">
         {t('factory.approvalGap.title', 'You approved')}{' '}
-        <code className="bg-muted rounded px-1 py-px font-mono">{short(gap.approvedSha)}</code>
+        <CommitChip
+          sha={gap.approvedSha}
+          url={commitUrlOfPullRequest(prUrl, gap.approvedSha)}
+          className="align-middle"
+        />
         {'. '}
         {gap.lines === null
           ? t(
@@ -58,7 +63,7 @@ export function ApprovalGapNote({
         <ul className="space-y-0.5" data-testid={`${testId}-files`}>
           {gap.files.map((file) => (
             <li key={file} className="flex flex-wrap items-center gap-1.5">
-              <code className="text-foreground font-mono break-all">{file}</code>
+              <FileChip name={file} type="file" wrap />
               {fromBase.has(file) ? (
                 <LabelBadge tone="neutral">
                   {t('factory.approvalGap.baseFile', 'code the base brought')}

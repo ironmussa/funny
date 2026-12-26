@@ -166,14 +166,15 @@ describe('github-clone-url redactGithubToken properties', () => {
         fc.stringMatching(/^[a-z0-9-]{1,10}\/[a-z0-9-]{1,10}$/),
       )
       .map(([prefix, token, repo]) => ({
-        token,
         text: `${prefix}https://x-access-token:${token}@github.com/${repo}.git`,
+        // The exact text, not "the token is nowhere": a random token can equal the text around it.
+        expected: `${prefix}https://x-access-token:***@github.com/${repo}.git`,
       }));
 
     fc.assert(
-      fc.property(urlArb, ({ token, text }) => {
+      fc.property(urlArb, ({ text, expected }) => {
         const redacted = redactGithubToken(text);
-        expect(redacted.includes(token)).toBe(false);
+        expect(redacted).toBe(expected);
         expect(redactGithubToken(redacted)).toBe(redacted);
       }),
     );

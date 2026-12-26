@@ -6,7 +6,7 @@
 - `VisualizerProps` carries neither the thread id nor whether the message is still streaming. Both are needed here: the thread id for `followUp`, the streaming flag to suppress errors on partial specs.
 - The runtime tells agents about mermaid through the `WATCH_INSTRUCTIONS` string in `packages/runtime/src/services/agent-watch-tool.ts` (funny MCP server instructions).
 - The client may only import types from `packages/shared`. `packages/ui-contracts` is a renderer-neutral package the client already depends on, and the runtime can depend on it too.
-- The message list is virtualized with measured heights (`MemoizedMessageList.*`), and a block that grows while streaming already happens with code blocks.
+- The message list is virtualized with measured heights (`message-list-*`), and a block that grows while streaming already happens with code blocks.
 
 ## Goals / Non-Goals
 

@@ -43,8 +43,6 @@ function isInside(parent: string, child: string): boolean {
 }
 
 const buildDirectory = resolve(argument('build-dir'));
-const viewer = argument('viewer');
-if (viewer !== 'virtual' && viewer !== 'frozen') throw new Error(`Unsupported viewer ${viewer}`);
 
 const server = Bun.serve({
   hostname: '127.0.0.1',
@@ -64,7 +62,7 @@ const server = Bun.serve({
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-await page.goto(`http://127.0.0.1:${server.port}/benchmark/thread-viewer.html?viewer=${viewer}`, {
+await page.goto(`http://127.0.0.1:${server.port}/benchmark/thread-viewer.html`, {
   waitUntil: 'networkidle',
 });
 await page.waitForFunction(

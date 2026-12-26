@@ -222,6 +222,9 @@ loading, safe source-text errors, and the distribution smoke test.
 
 ### Phase 6 — Replace the virtualizer: in-flow rendering + bidirectional infinite scroll
 
+> Done, and the `virtual` fallback (`MemoizedMessageList`) named in this plan was
+> removed on 2026-12-26 (#782): the frozen viewer is the only one.
+
 - [ ] Viewer flag `threadViewer: 'virtual' | 'frozen'` (default `virtual`).
 - [ ] New list renderer: all mounted rows in normal document flow (no
       `position: absolute`, no `scrollMargin`, no TanStack). Native

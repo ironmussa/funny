@@ -4,11 +4,9 @@ import type { Ref, RefObject } from 'react';
 import type { SessionChanges } from '@/lib/session-changes-from-events';
 import type { CompactionEvent } from '@/stores/thread-store';
 
-export interface MemoizedMessageListHandle {
+export interface MessageListHandle {
   expandToItem: (id: string) => void;
   hasHiddenItems: () => boolean;
-  /** Recompute the visible range after an external host-layout resize. */
-  remeasure?: () => void;
   captureScrollAnchor: () => void;
   restoreScrollAnchor: (anchor?: MessageListScrollAnchor) => boolean;
   captureVisibleAnchor: () => MessageListScrollAnchor | null;
@@ -19,8 +17,8 @@ export interface MessageListScrollAnchor {
   offsetFromViewportTop: number;
 }
 
-export interface MemoizedMessageListProps {
-  ref?: Ref<MemoizedMessageListHandle>;
+export interface MessageListProps {
+  ref?: Ref<MessageListHandle>;
   messages: any[];
   /** Most-recent user message, returned even when it falls outside the loaded window. */
   lastUserMessage?: any;

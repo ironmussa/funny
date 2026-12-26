@@ -3,6 +3,7 @@
  * runs and the queue of issues sent to it (change factory-manual-queue), over tRPC.
  */
 import type {
+  FactoryChangeKind,
   RunFactoryFlowInput,
   SaveFactorySettingsInput,
   SaveFactoryTriggerInput,
@@ -93,6 +94,8 @@ export const factoryApi = {
     trpcCall(() => procedures.reopenSpec.mutate({ projectId, runId })),
   closeReplacedPr: (projectId: string, runId: string) =>
     trpcCall(() => procedures.closeReplacedPr.mutate({ projectId, runId })),
+  setChangeKind: (projectId: string, runId: string, kind: FactoryChangeKind) =>
+    trpcCall(() => procedures.setChangeKind.mutate({ projectId, runId, kind })),
   setLintCleanup: (projectId: string, runId: string, lintCleanup: boolean) =>
     trpcCall(() => procedures.setLintCleanup.mutate({ projectId, runId, lintCleanup })),
   listApprovalRequests: (projectId: string) =>

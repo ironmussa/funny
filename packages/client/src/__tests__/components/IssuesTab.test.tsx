@@ -85,6 +85,7 @@ mock.module('@/data/factory/actions', () => ({
   saveFactorySettings: (...args: unknown[]) => saveSettings(...args),
   sendIssuesToFactory: (...args: unknown[]) => factory.send(...args),
   approveFactoryMerge: () => okAsync(null),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   controlFactoryRun: (...args: unknown[]) => factory.control(...args),

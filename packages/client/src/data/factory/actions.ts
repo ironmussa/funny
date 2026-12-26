@@ -1,5 +1,6 @@
 import type {
   FactoryApprovalRequest,
+  FactoryChangeKind,
   FactoryFlowSetupView,
   FactoryReplacedPrClose,
   FactoryRetryResult,
@@ -282,6 +283,23 @@ export function setFactoryRunLintCleanup(
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<FactoryRun, DomainError> {
   return factoryApi.setLintCleanup(projectId, runId, lintCleanup).map((run) => {
+    writeFactoryRun(projectId, run, layer);
+    return run;
+  });
+}
+
+/**
+ * Say what kind of change a run is, in place of triage. A run that waits on
+ * its regression proof goes back in flight. Not optimistic: the server says
+ * what the run is doing now. The caller shows the error.
+ */
+export function setFactoryRunChangeKind(
+  projectId: string,
+  runId: string,
+  kind: FactoryChangeKind,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactoryRun, DomainError> {
+  return factoryApi.setChangeKind(projectId, runId, kind).map((run) => {
     writeFactoryRun(projectId, run, layer);
     return run;
   });

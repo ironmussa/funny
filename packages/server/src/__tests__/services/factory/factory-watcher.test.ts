@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
-import type { CiState } from '@funny/core/github-app';
-import type { IssueBlocker } from '@funny/core/github-app';
+import type { CiState, IssueBlocker, PullRequestFile } from '@funny/core/github-app';
 /**
  * Issue factory watcher: scheduling, admission (dedup + concurrency), running
  * the factory's flow as the enabler (agent step → pull request → CI → merge),
@@ -207,6 +206,8 @@ interface GithubScript {
   unsavedWork?: boolean;
   /** The pull request's head now (default `sha-head`, auto-merge off). */
   head?: { sha: string; autoMerge: boolean };
+  /** The files the pull request changes (default none). */
+  changed?: PullRequestFile[];
   /** GitHub does not answer for issues. */
   issuesUnreadable?: boolean;
   /** How many times publishing the proof check fails before it works. */
@@ -430,7 +431,7 @@ function fakeGithub(
         port.closedReplaced.push({ number: pr.number, by, origin });
         return okAsync({ kind: 'closed' as const, branchDeleted: true });
       },
-      changedFiles: () => okAsync({ files: [], truncated: false }),
+      changedFiles: () => okAsync({ files: script.changed ?? [], truncated: false }),
       publishReview: () => okAsync({ status: true }),
       baseDistance: () => okAsync({ behindBy: 0, aheadBy: 1 }),
       updateBranch: () => okAsync({ kind: 'updating' as const }),
@@ -3548,6 +3549,82 @@ describe('factory operator controls', () => {
       expect(asked).toEqual(['sha-new']);
       expect(reproved).toMatchObject({ state: 'waiting_human', failureReason: null });
       expect(github.checks).toMatchObject([{ headSha: 'sha-new', conclusion: 'success' }]);
+    });
+
+    // Openspec factory-change-kinds: the kind is checked on every head.
+    const edited = (path: string): PullRequestFile => ({
+      path,
+      status: 'modified',
+      additions: 1,
+      deletions: 1,
+      patch: '@@ -1 +1 @@\n-const a = 1;\n+const a = 2;',
+    });
+    for (const [what, changed, mode] of [
+      ['only tests is proved as tests', [edited('src/a.test.ts')], 'head-only'],
+      ['code too is proved as behavior', [edited('src/a.test.ts'), edited('src/a.ts')], undefined],
+    ] as const) {
+      test(`the new head of a run taken as tests, which changes ${what}`, async () => {
+        const factoryId = await enableFactory();
+        const run = await seedAutoMergeRun(factoryId);
+        await createFactoryRunsRepository().setChangeKind(run.id, {
+          kind: 'tests',
+          userId: 'alice',
+          at: '2026-12-25T00:00:00.000Z',
+        });
+        const flowFiles = proofReadyFlowFiles();
+        const flow = '.funny/workflows/issue-to-merge.yaml';
+        flowFiles[flow] = flowFiles[flow]!.replace(
+          '    regression_proof:\n',
+          '    regression_proof:\n      change_kinds: [tests]\n',
+        );
+        const modes: unknown[] = [];
+        const { poll } = await watch({
+          issues: [],
+          github: {
+            files: flowFiles,
+            head: { sha: 'sha-new', autoMerge: true },
+            changed: [...changed],
+          },
+          proof: () => ({
+            startProof: async (_threadId: string, body: Record<string, unknown>) => {
+              modes.push(body.mode);
+              return ok({ proofId: 'p1', state: 'running' });
+            },
+            pollProof: async () =>
+              ok({
+                state: 'done',
+                result: { verdict: 'pass', headSha: 'sha-new', mode: modes.at(-1) ?? 'regression' },
+              }),
+          }),
+        });
+        await poll.ticks[0]!();
+        const proved = await eventuallyRun(run.id, (r) => r.regressionProof?.headSha === 'sha-new');
+        expect(modes).toEqual([mode]);
+        expect(proved.regressionProof?.kind).toBe(mode ? 'tests' : 'behavior');
+      });
+    }
+
+    test('a new head that only changes tests of a behavior is not proved: a person is asked', async () => {
+      const factoryId = await enableFactory();
+      const run = await seedAutoMergeRun(factoryId);
+      const asked: string[] = [];
+      const { poll, github } = await watch({
+        issues: [],
+        github: {
+          head: { sha: 'sha-new', autoMerge: true },
+          changed: [edited('src/a.test.ts')],
+        },
+        proof: provingAs('pass', asked),
+      });
+      await poll.ticks[0]!();
+      const held = await eventuallyRun(run.id, (r) => r.regressionProof?.checkPublished === true);
+      expect(asked).toEqual([]);
+      expect(held).toMatchObject({
+        state: 'waiting_human',
+        failureReason: 'only tests changed',
+        regressionProof: { headSha: 'sha-new', verdict: 'fail', allowsMerge: false },
+      });
+      expect(github.checks).toMatchObject([{ headSha: 'sha-new', conclusion: 'failure' }]);
     });
 
     test('a failing re-proof leaves a failing check and its finding on the run', async () => {

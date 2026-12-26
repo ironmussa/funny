@@ -9,7 +9,11 @@
  * What a part reaches outside the provider comes from its step capabilities.
  */
 
-import { EMPTY_FACTORY_RUN_METRICS, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
+import {
+  EMPTY_FACTORY_RUN_METRICS,
+  type FactoryChangeKind,
+  type FactoryRunMetrics,
+} from '@funny/shared/contracts/factory';
 import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { IntegrateConfig } from '@funny/workflows';
 
@@ -55,6 +59,11 @@ export interface FlowSettings {
    * when the run started); null when the file limits no stage.
    */
   stages: Record<string, FactoryStageEnvironment> | null;
+  /**
+   * The kinds of change the flow's `regression_proof` step allows besides
+   * `behavior` (its `change_kinds`): triage is asked for one only then.
+   */
+  changeKinds: readonly FactoryChangeKind[];
 }
 
 /** The run's scope, progress and the helpers every step uses. */

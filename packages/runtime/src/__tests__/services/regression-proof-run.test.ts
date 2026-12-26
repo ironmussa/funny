@@ -15,8 +15,6 @@ import { commandQueues } from '@funny/core/ports';
 import {
   fillCommand,
   inconclusiveBaseFailure,
-  matchesGlob,
-  matchesGlobList,
   runProof,
   startProofJob,
   type ProofRequest,
@@ -301,6 +299,44 @@ describe('regression proof run', () => {
     expect(result.verdict).toBe('pass');
   });
 
+  // Openspec factory-change-kinds: a change that fixes no behavior is proved on the head alone.
+  describe('on the head alone', () => {
+    /** A test that counts its runs in a file outside the checkout, and fails on run `failsOn`. */
+    function counted(failsOn = 0) {
+      const counter = join(tempDir('funny-proof-counter-'), 'runs');
+      const script = `n=$(cat '${counter}' 2>/dev/null || echo 0)\nn=$((n + 1))\necho $n > '${counter}'\necho "run $n"\n[ "$n" != ${failsOn} ]\n`;
+      return { script, runs: () => Number(readFileSync(counter, 'utf8')) };
+    }
+
+    test('five passes are a pass, and the base is never run', async () => {
+      const { script, runs } = counted();
+      const result = await prove(repoWithFix({ 'lib.test.sh': script }), {
+        mode: 'head-only',
+        headRuns: 5,
+      });
+      // The same test passes on the base too: the strict proof refuses it.
+      expect(result).toMatchObject({ verdict: 'pass', mode: 'head-only' });
+      expect(runs()).toBe(5);
+      expect(result.outputTail).toContain('run 5');
+    });
+
+    test('a failure on the fourth run is flaky', async () => {
+      const { script, runs } = counted(4);
+      const result = await prove(repoWithFix({ 'lib.test.sh': script }), {
+        mode: 'head-only',
+        headRuns: 5,
+      });
+      expect(result).toMatchObject({ verdict: 'fail', failureKind: 'test' });
+      expect(result.finding).toContain('flaky');
+      expect(runs()).toBe(4);
+    });
+
+    test('the strict proof answers its mode too', async () => {
+      const result = await prove(repoWithFix({ 'lib.test.sh': ASSERTS_FIX }));
+      expect(result.mode).toBe('regression');
+    });
+  });
+
   test('no changed test file is skipped', async () => {
     const result = await prove(repoWithFix({ 'notes.md': 'x\n' }));
     expect(result.verdict).toBe('skipped');
@@ -329,26 +365,35 @@ describe('regression proof jobs', () => {
   });
 });
 
+describe('joining a running proof', () => {
+  test('a proof is joined for the same commit and mode only', async () => {
+    const repo = repoWithFix({ 'lib.test.sh': `sleep 1\n${ASSERTS_FIX}` });
+    const request: ProofRequest = {
+      headSha: repo.headSha,
+      defaultBranch: 'main',
+      rules: [{ globs: ['**/*.test.sh'], command: 'sh {{files}}' }],
+      supportGlobs: [],
+      timeoutMs: 30_000,
+    };
+    const strict = startProofJob('thread-modes', repo.path, request);
+    expect(startProofJob('thread-modes', repo.path, request).id).toBe(strict.id);
+    const headOnly = startProofJob('thread-modes', repo.path, { ...request, mode: 'head-only' });
+    expect(headOnly.id).not.toBe(strict.id);
+    // Two runs do not answer for five; five do for two.
+    const five = startProofJob('thread-modes', repo.path, {
+      ...request,
+      mode: 'head-only',
+      headRuns: 5,
+    });
+    expect(five.id).not.toBe(headOnly.id);
+    const two = { ...request, mode: 'head-only' as const, headRuns: 2 };
+    expect(startProofJob('thread-modes', repo.path, two).id).toBe(five.id);
+    while (five.state === 'running') await Bun.sleep(20);
+    expect(five.result).toMatchObject({ verdict: 'pass', mode: 'head-only' });
+  });
+});
+
 describe('regression proof helpers', () => {
-  test('`**/` also matches no directory, `*` stays inside one', () => {
-    expect(matchesGlob('foo.test.ts', '**/*.test.ts')).toBe(true);
-    expect(matchesGlob('a/b/foo.test.ts', '**/*.test.ts')).toBe(true);
-    expect(matchesGlob('a/foo.test.ts', '*.test.ts')).toBe(false);
-    expect(matchesGlob('src/__fixtures__/x.json', '**/__fixtures__/**')).toBe(true);
-    expect(matchesGlob('foo.test.tsx', '**/*.test.ts')).toBe(false);
-  });
-
-  test('a `!` pattern in a glob list excludes what it matches', () => {
-    const globs = ['src/**/*.test.ts', '!**/*.browser.test.ts', '!src/ui/slow.test.ts'];
-    expect(matchesGlobList('src/a/foo.test.ts', globs)).toBe(true);
-    expect(matchesGlobList('src/a/foo.browser.test.ts', globs)).toBe(false);
-    expect(matchesGlobList('src/ui/slow.test.ts', globs)).toBe(false);
-    expect(matchesGlobList('lib/foo.test.ts', globs)).toBe(false);
-    // Order does not matter, and a list of `!` patterns only matches nothing.
-    expect(matchesGlobList('src/a/foo.browser.test.ts', [...globs].reverse())).toBe(false);
-    expect(matchesGlobList('src/a/foo.test.ts', ['!**/*.browser.test.ts'])).toBe(false);
-  });
-
   test('`{{files}}` is replaced literally, every time, with each file quoted', () => {
     expect(fillCommand('bun test {{files}}', ["a$'b.test.ts", 'c$&.test.ts'])).toBe(
       "bun test 'a$'\\''b.test.ts' 'c$&.test.ts'",

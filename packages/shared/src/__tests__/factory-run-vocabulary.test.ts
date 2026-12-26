@@ -108,6 +108,7 @@ describe('the reason codec', () => {
       'not-pushed': 'not pushed',
       'needs-info': 'needs info',
       'no-verdict': 'review gave no verdict',
+      'proof-impossible': 'only tests changed',
       'pr-closed': 'Its pull request was closed without a merge.',
       'pr-comments': 'pull request comments',
       'runner-interrupted': 'waiting for the runner',

@@ -258,6 +258,12 @@ export type FactoryRunFixedReasonKind =
   | 'needs-info'
   /** The reviewer ended without a verdict. */
   | 'no-verdict'
+  /**
+   * Only tests changed, for an issue that asks for a change of behavior: its
+   * tests cannot fail on the base commit, so no proof was run (openspec
+   * factory-change-kinds, D4).
+   */
+  | 'proof-impossible'
   /** Its pull request was closed without a merge. */
   | 'pr-closed'
   /** Its pull request has comments the factory has not acted on (openspec factory-pr-comments). */
@@ -287,6 +293,7 @@ export const FACTORY_RUN_REASON_TEXT = {
   'not-pushed': 'not pushed',
   'needs-info': 'needs info',
   'no-verdict': 'review gave no verdict',
+  'proof-impossible': 'only tests changed',
   'pr-closed': 'Its pull request was closed without a merge.',
   'pr-comments': 'pull request comments',
   'runner-interrupted': 'waiting for the runner',
@@ -314,6 +321,7 @@ export const FACTORY_RUN_REASON_DELIVERY = {
   'not-pushed': false,
   'needs-info': false,
   'no-verdict': false,
+  'proof-impossible': false,
   'pr-closed': false,
   'pr-comments': true,
   'runner-interrupted': false,

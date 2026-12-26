@@ -54,6 +54,7 @@ mock.module('@/data/projects/hooks', () => ({
 }));
 mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: () => okAsync(null),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   controlFactoryRun: () => okAsync(null),
@@ -180,6 +181,61 @@ describe('answering a gate', () => {
     await act(async () => {});
     expect(mocks.toastError).toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+});
+
+// Openspec factory-change-kinds, D5.
+describe('the kind of change', () => {
+  const triage = {
+    decision: 'ready' as const,
+    at: '2026-12-25T00:00:00.000Z',
+    contract: {
+      acceptanceCriteria: ['no flake'],
+      likelyPaths: [],
+      riskHints: [],
+      changeKind: 'tests' as const,
+    },
+  };
+
+  test("shows triage's kind, and a member's in its place", () => {
+    const { unmount } = renderBody(queueRun({ state: 'waiting_ci', triage }));
+    expect(screen.getByTestId('factory-run-detail-change-kind-select')).toHaveTextContent(
+      'Tests only',
+    );
+    expect(screen.getByTestId('factory-run-detail-change-kind-source')).toHaveTextContent(
+      'Named by triage',
+    );
+    unmount();
+
+    renderBody(
+      queueRun({
+        state: 'waiting_ci',
+        triage,
+        changeKind: { kind: 'cleanup', userId: 'alice', at: triage.at },
+      }),
+    );
+    expect(screen.getByTestId('factory-run-detail-change-kind-select')).toHaveTextContent(
+      'Cleanup',
+    );
+    expect(screen.getByTestId('factory-run-detail-change-kind-source')).toHaveTextContent(
+      'Set by a member',
+    );
+  });
+
+  test('can be set when triage gave no usable answer', () => {
+    renderBody(queueRun({ state: 'waiting_ci', triage: { decision: 'none', at: triage.at } }));
+    expect(screen.getByTestId('factory-run-detail-change-kind-select')).toHaveTextContent(
+      'Behavior',
+    );
+  });
+
+  test('cannot be changed while the run merges or after it ended', () => {
+    for (const state of ['merging', 'merged'] as const) {
+      const { unmount } = renderBody(queueRun({ state, triage }));
+      expect(screen.getByTestId('factory-run-detail-change-kind')).toHaveTextContent('Tests only');
+      expect(screen.queryByTestId('factory-run-detail-change-kind-select')).toBeNull();
+      unmount();
+    }
   });
 });
 

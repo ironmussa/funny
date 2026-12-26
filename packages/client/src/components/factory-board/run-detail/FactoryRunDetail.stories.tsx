@@ -193,3 +193,37 @@ export const JustQueued: Story = {
     onClose: () => {},
   },
 };
+
+/** Triage named a kind of change and a member corrected it (openspec factory-change-kinds). */
+export const KindOfChange: Story = {
+  args: {
+    run: {
+      ...buildFactoryRun({
+        id: 'run-8',
+        issueNumber: 8,
+        state: 'waiting_ci',
+        completedAt: null,
+        triage: {
+          decision: 'ready',
+          at,
+          contract: {
+            acceptanceCriteria: ['The device pane test no longer depends on a timer'],
+            likelyPaths: ['packages/client/src/__tests__/components/DevicePane.test.tsx'],
+            riskHints: [],
+            changeKind: 'cleanup',
+          },
+        },
+        changeKind: { kind: 'tests', userId: 'u1', at },
+      }),
+      projectId: 'p1',
+    },
+    projectName: 'acme/app',
+    onClose: () => {},
+  },
+  play: async () => {
+    const body = within(document.body);
+    await expect(body.getByTestId('factory-run-detail-change-kind-source')).toHaveTextContent(
+      'Set by a member',
+    );
+  },
+};

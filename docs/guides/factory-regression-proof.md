@@ -67,6 +67,7 @@ Its step:
 | `require_test`    | `always` (default): an issue needs a changed test. `labels`: only issues with one of `labels`. `never`: a pull request without a test passes as `skipped`.                                                                                                                             |
 | `exempt_labels`   | Issues with one of these labels need no test, whatever `require_test` says. The built-ins use `[docs, chore]`.                                                                                                                                                                         |
 | `timeout_ms`      | Budget of the **whole** proof (setup and every test run of both checkouts). Default 10 minutes.                                                                                                                                                                                        |
+| `change_kinds`    | Kinds of change, besides a change of behavior, that this flow proves in their own way: `tests`, `cleanup`. Default: none. See [Changes that fix no behavior](#changes-that-fix-no-behavior).                                                                                           |
 
 Only the changed test files run, never the whole suite: the proof answers "does this test catch
 this bug", CI answers "is everything else still fine".
@@ -101,6 +102,35 @@ A pass keeps the base's failing output as its evidence; it is stored on the run
 Reading a test's output to tell "cannot load" from an assertion is a heuristic (`Cannot find
 module`, `SyntaxError`, …). A load error it does not recognise still counts as a failure, so read
 the stored output when a proof looks too easy.
+
+## Changes that fix no behavior
+
+A correct fix of a flaky test, or the removal of code nobody uses, has no test that fails without
+it. A flow says which of these it accepts:
+
+```yaml
+regression_proof:
+  change_kinds: [tests, cleanup]
+```
+
+Triage names the kind in the run's contract, never the implementing agent, and a member with
+`steer` can correct it in the run's details. The server checks it against the pull request's files
+for every commit. When it does not hold, the change is proved as `behavior` and the finding says
+why.
+
+| Kind       | It holds when                                                                                                                                                     | What is proved                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `behavior` | Always. It is the default                                                                                                                                         | The proof above: pass on the head, fail on the base                                            |
+| `tests`    | Every changed file matches `rules` or `support_globs`, at least one is a test, and no test is weakened (removed, skipped, lower coverage)                         | The changed tests pass 5 times on the head                                                     |
+| `cleanup`  | No test is weakened, no lint or type-check suppression is added, their configuration does not change, and the diff of every code file that adds lines can be read | The changed tests pass twice on the head; with none, the verdict is `skipped` and it may merge |
+
+These proofs do not show that a test catches a bug, and the check on the commit says so. The review
+is told what to look at instead, and the risk class does not change.
+
+When only tests changed for a change of `behavior`, the base with those files copied in is the
+head, so the proof cannot pass. It is not run and no agent is asked to fix it: the run waits with
+"only tests changed". Choose **Only tests change** if that is all the issue needed, or ask the agent
+for the fix.
 
 ## The merge
 

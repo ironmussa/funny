@@ -15,6 +15,9 @@
  * for any other reason (a syntax error, a missing module the pull request does
  * not add or that cannot be identified) is inconclusive and fails the proof.
  * The whole proof shares one time budget.
+ *
+ * A `head-only` proof (a change that fixes no behavior: openspec
+ * factory-change-kinds) runs the head phase alone.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -34,6 +37,7 @@ import {
   SETUP_QUEUE,
   type PostCreateCommand,
 } from '@funny/core/ports';
+import { matchesGlobList, proofSupportGlobs } from '@funny/shared/regression-proof-globs';
 
 import { log } from '../lib/logger.js';
 import {
@@ -81,6 +85,10 @@ export interface ProofRequest {
    * a thread isolated in a sandbox.
    */
   fetchHead?: boolean;
+  /** Default `regression`. */
+  mode?: ProofMode;
+  /** How many times the changed tests must pass on the head. */
+  headRuns?: number;
 }
 
 /**
@@ -92,6 +100,8 @@ export type ProofFailureKind = 'test' | 'environment';
 
 export interface ProofResult {
   verdict: ProofVerdict;
+  /** The mode that ran, so the server knows this runner understood the one it asked for. */
+  mode?: ProofMode;
   /** Set on a `fail`. */
   failureKind?: ProofFailureKind;
   /** The commit the proof ran against. */
@@ -100,7 +110,7 @@ export interface ProofResult {
   files: string[];
   commands: string[];
   baseSha: string;
-  /** A pass keeps the base's failing output (the evidence); a fail, the failing run's. */
+  /** A pass keeps its evidence (the base's failing output, or the head's last run); a fail, the failing run's. */
   outputTail: string;
 }
 
@@ -109,22 +119,24 @@ export type ProofJobState = 'running' | 'done';
 export interface ProofJob {
   id: string;
   headSha: string;
+  mode: ProofMode;
+  /** How many times its tests must pass on the head. */
+  headRuns: number;
   state: ProofJobState;
   result?: ProofResult;
   controller: AbortController;
 }
 
-const DEFAULT_SUPPORT_GLOBS = [
-  '**/__fixtures__/**',
-  '**/fixtures/**',
-  '**/__snapshots__/**',
-  '**/__mocks__/**',
-  '**/test-utils/**',
-  '**/testing/**',
-];
-
-/** How many times the head runs: a test that passes once and fails once is flaky. */
+/** How many times the head runs by default: a test that passes once and fails once is flaky. */
 const HEAD_RUNS = 2;
+
+/**
+ * What a proof shows (openspec factory-change-kinds, D3). `regression`: the
+ * changed tests pass on the head and fail on the base. `head-only`: they pass
+ * on the head every time; no base checkout is made, so it shows nothing about
+ * a bug.
+ */
+export type ProofMode = 'regression' | 'head-only';
 
 /**
  * Output of a test file that never ran its assertions: it could not load.
@@ -132,47 +144,6 @@ const HEAD_RUNS = 2;
  */
 const LOAD_ERROR =
   /Cannot find module|Cannot find package|Module not found|ERR_MODULE_NOT_FOUND|Could not resolve|SyntaxError|ReferenceError: .* is not defined|error: .*not found/i;
-
-/**
- * Whether `file` matches the glob `pattern`: `**` spans directories (`**\/`
- * also matches none, so `**\/*.test.ts` matches a root file), `*` stays inside
- * one, `?` is one character.
- */
-export function matchesGlob(file: string, pattern: string): boolean {
-  let source = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i]!;
-    if (char === '*' && pattern[i + 1] === '*') {
-      const slash = pattern[i + 2] === '/';
-      source += slash ? '(?:.*/)?' : '.*';
-      i += slash ? 2 : 1;
-    } else if (char === '*') {
-      source += '[^/]*';
-    } else if (char === '?') {
-      source += '[^/]';
-    } else {
-      source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${source}$`).test(file);
-}
-
-/**
- * Whether `file` matches a glob list: a `!` pattern excludes what it matches,
- * so the file must match a plain pattern and no `!` one. A list of `!`
- * patterns only matches nothing.
- */
-export function matchesGlobList(file: string, patterns: string[]): boolean {
-  let included = false;
-  for (const pattern of patterns) {
-    if (pattern.startsWith('!')) {
-      if (matchesGlob(file, pattern.slice(1))) return false;
-    } else if (!included && matchesGlob(file, pattern)) {
-      included = true;
-    }
-  }
-  return included;
-}
 
 function assignFilesToRules(files: string[], rules: ProofRule[]): Map<ProofRule, string[]> {
   const assignments = new Map<ProofRule, string[]>();
@@ -305,18 +276,15 @@ export async function runProof(
   const run = new ProofRun(projectPath, request, signal);
   try {
     const result = await proveCommit(run);
-    return { ...result, headSha: request.headSha };
+    return { ...result, headSha: request.headSha, mode: request.mode ?? 'regression' };
   } finally {
     await run.cleanup();
   }
 }
 
-type Outcome = Omit<ProofResult, 'headSha'>;
+type Outcome = Omit<ProofResult, 'headSha' | 'mode'>;
 
-function failed(
-  finding: string,
-  rest: Partial<Omit<ProofResult, 'headSha' | 'verdict'>> = {},
-): Outcome {
+function failed(finding: string, rest: Partial<Omit<Outcome, 'verdict'>> = {}): Outcome {
   return {
     verdict: 'fail',
     failureKind: 'environment',
@@ -448,18 +416,27 @@ function headRefusal(outcome: RunOutcome, attempt: number, plan: ProofPlan): Out
   );
 }
 
-/** Head: the tests must pass, every run. The refusal, or null. */
-async function proveHead(run: ProofRun, plan: ProofPlan): Promise<Outcome | null> {
+/** Head: the tests must pass, every run. The refusal, or the last run's output. */
+async function proveHead(
+  run: ProofRun,
+  plan: ProofPlan,
+): Promise<{ refusal: Outcome } | { output: string }> {
   const head = await run.checkout(run.request.headSha, 'head', []);
-  if (!head.ok) return failed(head.finding, { ...plan.context, outputTail: head.output });
-  for (let attempt = 1; attempt <= HEAD_RUNS; attempt++) {
+  if (!head.ok) {
+    return { refusal: failed(head.finding, { ...plan.context, outputTail: head.output }) };
+  }
+  const runs = run.request.headRuns ?? HEAD_RUNS;
+  let output = '';
+  for (let attempt = 1; attempt <= runs; attempt++) {
+    output = '';
     for (const { rule, command } of plan.activeRules) {
       const outcome = await run.run(command, head.checkout, rule.cwd);
       const refusal = headRefusal(outcome, attempt, plan);
-      if (refusal) return refusal;
+      if (refusal) return { refusal };
+      output += outcome.output;
     }
   }
-  return null;
+  return { output };
 }
 
 /**
@@ -468,8 +445,7 @@ async function proveHead(run: ProofRun, plan: ProofPlan): Promise<Outcome | null
  */
 async function proveBase(run: ProofRun, plan: ProofPlan): Promise<Outcome> {
   const { context } = plan;
-  const supportGlobs =
-    run.request.supportGlobs.length > 0 ? run.request.supportGlobs : DEFAULT_SUPPORT_GLOBS;
+  const supportGlobs = proofSupportGlobs(run.request.supportGlobs);
   const supportFiles = plan.changed.filter(
     (f) => !context.files.includes(f) && matchesGlobList(f, supportGlobs),
   );
@@ -543,7 +519,16 @@ async function proveCommit(run: ProofRun): Promise<Outcome> {
   if (notRun) return failed(notRun);
   const planned = await planProof(run.projectPath, run.request);
   if ('outcome' in planned) return planned.outcome;
-  return (await proveHead(run, planned.plan)) ?? (await proveBase(run, planned.plan));
+  const head = await proveHead(run, planned.plan);
+  if ('refusal' in head) return head.refusal;
+  if (run.request.mode === 'head-only') {
+    return {
+      verdict: 'pass',
+      ...planned.plan.context,
+      outputTail: head.output.slice(-OUTPUT_TAIL),
+    };
+  }
+  return proveBase(run, planned.plan);
 }
 
 // ── Job registry ──────────────────────────────────────────────
@@ -555,11 +540,19 @@ export function startProofJob(
   projectPath: string,
   request: ProofRequest,
 ): ProofJob {
+  const mode = request.mode ?? 'regression';
+  const headRuns = request.headRuns ?? HEAD_RUNS;
   const existing = jobs.get(threadId);
   if (existing) {
-    // Join a proof of the same commit that is still running; a finished one is
-    // never reused, so a retry always runs again.
-    if (existing.state === 'running' && existing.headSha === request.headSha) {
+    // Join a proof of the same commit and mode that is still running and runs the
+    // tests at least as often; a finished one is never reused, so a retry always
+    // runs again.
+    if (
+      existing.state === 'running' &&
+      existing.headSha === request.headSha &&
+      existing.mode === mode &&
+      existing.headRuns >= headRuns
+    ) {
       return existing;
     }
     existing.controller.abort();
@@ -570,6 +563,8 @@ export function startProofJob(
   const job: ProofJob = {
     id: randomUUID(),
     headSha: request.headSha,
+    mode,
+    headRuns,
     state: 'running',
     controller,
   };

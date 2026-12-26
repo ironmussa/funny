@@ -19,6 +19,7 @@ import {
   type FactoryApprovalGap,
   type FactoryApprovalMove,
   type FactoryAutoMerge,
+  type FactoryChangeKind,
   type FactoryMergeApproval,
   type FactoryReviewVerdict,
   type FactoryRoleThread,
@@ -275,6 +276,7 @@ function gatesOfHost(deps: StepTestHost): RunGates {
       approvalAdjustMaxLines: deps.approvalAdjustMaxLines ?? 0,
     },
     lintCleanup: orElse(deps.lintCleanup, false),
+    changeKind: orElse(deps.changeKind, 'behavior' as const),
     unhandledComments: orElse(deps.unhandledComments, false),
   };
 }
@@ -331,6 +333,8 @@ export interface StepTestHost {
    * a commit is classed (a member may mark it while the run waits).
    */
   lintCleanup?: () => Promise<boolean>;
+  /** The kind of change the run is taken as (default `behavior`). */
+  changeKind?: () => Promise<FactoryChangeKind>;
   /** Whether the run's pull request has comments not acted on (default: none). */
   unhandledComments?: () => Promise<boolean>;
   /** The factory's globs left out of a change's size. */
@@ -450,6 +454,8 @@ export interface StepTestHost {
   lastAgentError?: (threadId: string, since: string) => Promise<string | null>;
   /** The flow's per-stage environment (`.funny/factory.yaml` `stages`). */
   flowStages?: FlowSettings['stages'];
+  /** The kinds of change the flow's proof step allows (default: none). */
+  flowChangeKinds?: FlowSettings['changeKinds'];
   /** The hosts the sandbox refused a thread's commands since `since`. */
   refusedHosts?: (threadId: string, since: string) => Promise<string[]>;
   recordRefusedHosts?: (
@@ -549,6 +555,7 @@ export function testProvider(host: StepTestHost): ActionProvider {
       integrate: host.integrateConfig ?? EMPTY_INTEGRATE_CONFIG,
       integrates: host.flowIntegrates ?? false,
       stages: host.flowStages ?? null,
+      changeKinds: host.flowChangeKinds ?? [],
     },
     signal: host.signal,
   });

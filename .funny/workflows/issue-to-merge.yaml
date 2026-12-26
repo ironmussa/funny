@@ -235,7 +235,9 @@ nodes:
           {{LAST_ERROR}}
           ```
 
-          The test must fail without your fix and pass with it.
+          The test must fail without your fix and pass with it, unless your
+          contract names a kind of change that needs none: then the tests you
+          changed must pass every time.
           Check out `{{branch}}` and pull it, fix the test, commit and
           push to `{{branch}}`. Do not open another pull request.
           End with a short summary of the fix.

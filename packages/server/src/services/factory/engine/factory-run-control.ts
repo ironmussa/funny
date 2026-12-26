@@ -37,6 +37,7 @@
 
 import {
   contractOf,
+  decodeFactoryRunReason,
   FACTORY_ON_HOLD_LABEL,
   FACTORY_RUN_CONTROL_REFUSALS,
   FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
@@ -45,6 +46,7 @@ import {
   type FactoryRunControl,
   implementingThreadOf,
   isBehaviorNeutralLintCleanup,
+  type FactoryChangeKind,
   type FactoryRiskWaiver,
 } from '@funny/shared/contracts/factory';
 import { FACTORY_GATES } from '@funny/shared/contracts/factory-gate-outcomes';
@@ -340,6 +342,27 @@ function lintCleanupWord(
 }
 
 /**
+ * Whether a run waits on its regression proof, so a new kind of change sends
+ * it back to prove its head: the proof failed or could not be made, or its
+ * pull request waits for its merge on a proof of another kind.
+ */
+function waitsOnProof(run: FactoryRunView, kind: FactoryChangeKind): boolean {
+  if (run.state !== 'waiting_human') return false;
+  const reason = decodeFactoryRunReason(run.failureReason);
+  switch (reason?.kind) {
+    case undefined:
+      return run.regressionProof !== null && (run.regressionProof.kind ?? 'behavior') !== kind;
+    case 'proof-impossible':
+    case 'proof-failed-on-head':
+      return true;
+    case 'message':
+      return /^Regression proof (failed|unavailable)/.test(reason.text);
+    default:
+      return false;
+  }
+}
+
+/**
  * The implement step's thread, kept by a retry when it completed.
  *
  * Not for a "no change" run: its implement step ended without a commit, so
@@ -627,6 +650,48 @@ function retriaged(
     );
 }
 
+/** Store what a member says of the lint-cleanup class; refused once the run ended. */
+function recordLintCleanup(
+  runs: FactoryRuns,
+  run: FactoryRunView,
+  userId: string,
+  on: boolean,
+): ResultAsync<undefined, FactoryRunControlError> {
+  return runs
+    .setRiskWaiver(run.id, lintCleanupWord(run, userId, on))
+    .mapErr(storage)
+    .andThen((written) =>
+      written
+        ? okAsync<undefined, FactoryRunControlError>(undefined)
+        : errAsync<undefined, FactoryRunControlError>({
+            kind: 'conflict',
+            message: 'The run has ended: there is nothing left to class.',
+          }),
+    );
+}
+
+/** Store the kind of change a member sets; refused while the run merges and once it ended. */
+function recordChangeKind(
+  runs: FactoryRuns,
+  run: FactoryRunView,
+  userId: string,
+  kind: FactoryChangeKind,
+): ResultAsync<undefined, FactoryRunControlError> {
+  const refuse = (message: string) =>
+    errAsync<undefined, FactoryRunControlError>({ kind: 'conflict', message });
+  if (run.state === 'merging') {
+    return refuse('The run is merging: its kind of change can no longer be set.');
+  }
+  return runs
+    .setChangeKind(run.id, { kind, userId, at: new Date().toISOString() })
+    .mapErr(storage)
+    .andThen((written) =>
+      written
+        ? okAsync<undefined, FactoryRunControlError>(undefined)
+        : refuse('The run is merging or has ended: its kind of change can no longer be set.'),
+    );
+}
+
 export function createFactoryRunControl(
   runs = createFactoryRunsRepository(),
   engine: FactoryEngine = processFactoryEngine,
@@ -650,6 +715,21 @@ export function createFactoryRunControl(
   /** A member's Retry: the one reopen that may undo a Stop. */
   const retried = (run: FactoryRunView, options: FactoryRetryOptions) =>
     reopenRun(runs, engine, run, options, undefined, { retry: true });
+
+  /** What a member said of a run is stored: the run goes on when it waited for it. */
+  const afterMembersWord = (
+    run: FactoryRunView,
+    recorded: ResultAsync<undefined, FactoryRunControlError>,
+    goesOn: boolean,
+  ) =>
+    recorded
+      .andThen(() =>
+        goesOn ? reopened(run) : okAsync<undefined, FactoryRunControlError>(undefined),
+      )
+      .andThen(() => {
+        wake(engine, run.factoryId);
+        return reread(run.id);
+      });
 
   return {
     stop(
@@ -833,28 +913,26 @@ export function createFactoryRunControl(
       runId: string,
       on: boolean,
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
+      return runOf(factoryId, runId).andThen((run) => {
+        const held = run.state === 'waiting_human' && run.failureReason === HIGH_RISK_HOLD;
+        return afterMembersWord(run, recordLintCleanup(runs, run, userId, on), on && held);
+      });
+    },
+
+    /**
+     * Say, as `userId`, what kind of change a run is, in place of triage
+     * (openspec factory-change-kinds, D5). The pull request's files are still
+     * checked against it. A run that waits on its proof goes on from it. Not
+     * while it merges: its proof was already read there.
+     */
+    setChangeKind(
+      userId: string,
+      factoryId: string,
+      runId: string,
+      kind: FactoryChangeKind,
+    ): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId).andThen((run) =>
-        runs
-          .setRiskWaiver(run.id, lintCleanupWord(run, userId, on))
-          .mapErr(storage)
-          .andThen((written) =>
-            written
-              ? okAsync<undefined, FactoryRunControlError>(undefined)
-              : errAsync<undefined, FactoryRunControlError>({
-                  kind: 'conflict',
-                  message: 'The run has ended: there is nothing left to class.',
-                }),
-          )
-          .andThen(() => {
-            const held = run.state === 'waiting_human' && run.failureReason === HIGH_RISK_HOLD;
-            return on && held
-              ? reopened(run)
-              : okAsync<undefined, FactoryRunControlError>(undefined);
-          })
-          .andThen(() => {
-            wake(engine, factoryId);
-            return reread(runId);
-          }),
+        afterMembersWord(run, recordChangeKind(runs, run, userId, kind), waitsOnProof(run, kind)),
       );
     },
 

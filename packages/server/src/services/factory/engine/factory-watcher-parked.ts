@@ -8,7 +8,12 @@
  * @domain layer: application
  */
 
-import { encodeFactoryRunReason, proofFailedOnHeadReason } from '@funny/shared/contracts/factory';
+import {
+  FACTORY_RUN_REASON_TEXT,
+  encodeFactoryRunReason,
+  proofFailedOnHeadReason,
+  runChangeKind,
+} from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
@@ -29,6 +34,7 @@ import {
   proofRecordOf,
   proveOnRunner,
   regressionTestRequired,
+  withRefusal,
   type FactoryProofDeps,
 } from '../proof/index.js';
 import {
@@ -39,6 +45,7 @@ import {
   type RegressionProofRecord,
 } from '../runs/index.js';
 import { type WatchedFactory } from '../settings/index.js';
+import { proofPlanOf } from '../test-guard/index.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
   cleanupMergedFor,
@@ -253,6 +260,19 @@ async function parkedTestRequired(
   return null;
 }
 
+/** What a proof the runner could not pass says, stored so the same head is not looked at again. */
+const PROOF_IMPOSSIBLE_FINDING =
+  'Only tests changed, so they cannot fail without the change and no regression proof was run';
+
+/** The record of a head whose proof cannot pass (`ProofPlan.impossible`): no proof is run. */
+const impossibleProofOf = (sha: string, refusal: string | null): RegressionProofRecord => ({
+  headSha: sha,
+  verdict: 'fail',
+  kind: 'behavior',
+  finding: withRefusal(PROOF_IMPOSSIBLE_FINDING, refusal),
+  ranAt: new Date().toISOString(),
+});
+
 /** Prove the target's head on the runner; null when there is no verdict of that commit. */
 async function proveParkedHead(
   w: FactoryWatcherContext,
@@ -263,14 +283,18 @@ async function proveParkedHead(
   const { run, sha } = target;
   // A head this checkout lacks was pushed by someone else: fetched and run only in a sandbox.
   const fetchHead = await (w.deps.runsPushedCommits ?? runsPushedCommits)(target.threadId);
-  const proof = await proveOnRunner(
-    proofDeps,
-    target.threadId,
+  const files = await w.deps.github.pullRequests.changedFiles(target.pr);
+  const plan = proofPlanOf(
+    runChangeKind(run).kind,
     target.config,
-    signal,
-    sha,
-    fetchHead,
+    files.isOk() ? files.value : null,
   );
+  if (plan.impossible) return impossibleProofOf(sha, plan.refusal);
+  const proof = await proveOnRunner(proofDeps, target.threadId, target.config, signal, {
+    kind: plan.kind,
+    headSha: sha,
+    fetchHead,
+  });
   // A verdict of another commit (or of none) says nothing about this head.
   const why =
     proof.kind === 'unavailable'
@@ -287,7 +311,7 @@ async function proveParkedHead(
     });
     return null;
   }
-  return proofRecordOf(proof.result);
+  return proofRecordOf(proof.result, plan.refusal);
 }
 
 /**
@@ -315,6 +339,9 @@ async function settleParkedProof(
 /** Why a parked run cannot merge after `proved`, the proof of its new head; null when it can. */
 function parkedFailureReason(target: ParkedProofTarget, proved: RegressionProofRecord) {
   if (proofAllowsMerge(proved, target.testRequired)) return null;
+  if (proved.finding?.startsWith(PROOF_IMPOSSIBLE_FINDING)) {
+    return FACTORY_RUN_REASON_TEXT['proof-impossible'];
+  }
   return encodeFactoryRunReason(proofFailedOnHeadReason(target.sha, proved.finding));
 }
 

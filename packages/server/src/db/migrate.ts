@@ -3786,6 +3786,13 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec factory-change-kinds, D5: the kind of change a member set on a run.
+    name: '202612260256_factory_run_change_kind',
+    async up() {
+      await ctx().addColumn('factory_runs', 'change_kind', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

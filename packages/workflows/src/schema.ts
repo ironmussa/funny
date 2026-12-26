@@ -316,6 +316,12 @@ const regressionProofAction = z
     labels: z.array(z.string()).optional(),
     /** Issue labels that need no test even when require_test is 'always' (e.g. docs, chore). */
     exempt_labels: z.array(z.string()).optional(),
+    /**
+     * Kinds of change that need no failing test on the base commit (openspec
+     * factory-change-kinds): `tests` (only tests change), `cleanup` (code is
+     * removed or moved, nothing changes for a caller). Absent: none.
+     */
+    change_kinds: z.array(z.enum(['tests', 'cleanup'])).optional(),
     /** Run in each temporary checkout before the tests (e.g. `bun install --frozen-lockfile`). */
     setup_command: z.string().min(1).optional(),
     /** Time limit for the proof in milliseconds. */

@@ -254,7 +254,18 @@ for high risk offers the approval, never a retry.
    `runtime/services/regression-proof-missing-module.ts`); a timeout or any other load error is
    inconclusive, and its finding names a missing module it could read. `Regression proof failed` (the agent can fix it) is retried
    with the implementer, `Regression proof unavailable` is not. The proof is stored in
-   `factory_runs.regression_proof`. Guide:
+   `factory_runs.regression_proof`. What is proved depends on the **kind of change** (openspec
+   `factory-change-kinds`): `behavior` (the above, the default), `tests` (the changed tests pass 5
+   times on the head) or `cleanup` (twice on the head, or `skipped` and allowed with no changed
+   test). Triage names it (`changeKind` of the contract) or a member does
+   (`factory.setChangeKind`, `steer`, audited, `factory_runs.change_kind`, refused while the run
+   merges); `runChangeKind` decides whose word counts. It holds only when the flow's
+   `change_kinds` lists it and the pull request's files agree: `proofPlanOf`
+   (`test-guard/factory-change-kind.ts`) decides for each head, and a kind that does not hold is
+   `behavior` with the refusal in the finding. The stored proof keeps its `kind` and is reused only
+   for that kind; a runner that answers no `mode` ran the strict proof. A `behavior` change of
+   test and support files alone cannot fail on the base: the runner is not asked and the run waits
+   with `proof-impossible`. A kind lowers no risk class. Guide:
    [docs/guides/factory-regression-proof.md](../../docs/guides/factory-regression-proof.md).
 4. **CI**: `wait_ci` polls the PR; red or conflict hands the failure (check names and log tails)
    to the fix step via `retry.before_retry`, up to the flow's attempts. A timeout is not retried.

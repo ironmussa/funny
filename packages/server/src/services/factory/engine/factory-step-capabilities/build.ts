@@ -12,7 +12,11 @@
 
 import type { RefusedConnection } from '@funny/core/agents';
 import { sleep } from '@funny/shared/async';
-import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contracts/factory';
+import {
+  factoryEffortLevelSchema,
+  lintCleanupSource,
+  runChangeKind,
+} from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
 import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
@@ -379,6 +383,11 @@ function runGatesOf(ctx: FlowRunsContext, attempt: RunAttempt): RunGates {
     lintCleanup: async () => {
       const now = await ctx.deps.runs.get(run.id);
       return now.isOk() && now.value !== null && lintCleanupSource(now.value) !== null;
+    },
+    // A run that cannot be read is proved the strict way.
+    changeKind: async () => {
+      const now = await ctx.deps.runs.get(run.id);
+      return now.isOk() && now.value ? runChangeKind(now.value).kind : 'behavior';
     },
     // Read when `merge` is entered: a comment may arrive while the checks run.
     unhandledComments: () => hasUnhandledComments(run.id),

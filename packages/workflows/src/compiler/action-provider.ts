@@ -189,6 +189,8 @@ export interface RegressionProofOpts {
   labels?: string[];
   /** Labels whose issues need no test, whatever `requireTest` says. */
   exemptLabels?: string[];
+  /** Kinds of change proved without the base commit; a change of another kind is proved as `behavior`. */
+  changeKinds?: Array<'tests' | 'cleanup'>;
   /** Run in each temporary checkout before the tests. */
   setupCommand?: string;
   timeoutMs?: number;

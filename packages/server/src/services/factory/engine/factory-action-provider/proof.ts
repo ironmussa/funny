@@ -9,7 +9,11 @@
  * commit that only merges the base into it.
  */
 
-import { proofLetsMerge } from '@funny/shared/contracts/factory';
+import {
+  FACTORY_RUN_REASON_TEXT,
+  proofLetsMerge,
+  type FactoryChangeKind,
+} from '@funny/shared/contracts/factory';
 import type { ActionResult, RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../../lib/logger.js';
@@ -21,9 +25,11 @@ import {
   proofRecordOf,
   proveOnRunner,
   regressionTestRequired,
+  withRefusal,
   type ProofResultBody,
 } from '../../proof/index.js';
 import type { RegressionProofRecord } from '../../runs/index.js';
+import { proofPlanOf, type ProofPlan } from '../../test-guard/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import { heldProofRecord, proofFailed, proofUnavailable, type HeldProof } from './shared.js';
@@ -37,12 +43,30 @@ interface ProofGateLinks {
 /** The capabilities the proof takes (openspec factory-step-capabilities, D3). */
 export type ProofCapabilities = Pick<
   StepCapabilities,
-  'record' | 'threads' | 'issue' | 'pullRequest'
+  'record' | 'threads' | 'issue' | 'pullRequest' | 'gates'
 >;
+
+/** What the step answers for a verdict that does not let the run merge. */
+function proofRefused(
+  result: ProofResultBody,
+  finding: string,
+  refusal: string | null,
+): ActionResult {
+  if (result.verdict === 'skipped') {
+    const missing = 'no regression test was added, but this issue needs one.';
+    return proofFailed(refusal ? `${missing} ${refusal}` : missing);
+  }
+  // Only a test the agent can fix is its to retry; an environment failure is not.
+  return result.failureKind === 'test' ? proofFailed(finding) : proofUnavailable(finding);
+}
+
+/** The kind of change a stored proof proved; one from before kinds proved a behavior. */
+const proofKind = (proof: Pick<RegressionProofRecord, 'kind'>): FactoryChangeKind =>
+  proof.kind ?? 'behavior';
 
 export function createProofGate(core: ActionCore, caps: ProofCapabilities, links: ProofGateLinks) {
   const { scope, threadIds, state, count, signal } = core;
-  const { record: run, threads, issue } = caps;
+  const { record: run, threads, issue, gates } = caps;
   const { port } = caps.pullRequest;
   const pullRequest = () => caps.pullRequest.ref();
   const { lane } = links;
@@ -53,19 +77,61 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     const threadId = threadIds[0];
     if (!threadId) return proofUnavailable('no implementing thread.');
     const testRequired = regressionTestRequired(opts, issue.labels);
-    const reused = await reusedProof(testRequired);
+    const plan = await planProof(opts);
+    const reused = await reusedProof(testRequired, plan);
     if (reused) return reused;
-    const proved = await proveOnRunner(proof, threadId, opts, signal);
+    if (plan.impossible) return proofImpossible(plan);
+    const proved = await proveOnRunner(proof, threadId, opts, signal, { kind: plan.kind });
     if (proved.kind === 'unavailable') return proofUnavailable(proved.why);
-    return proofVerdict(proved.result, testRequired);
+    return proofVerdict(proved.result, testRequired, plan.refusal);
   }
 
   /**
-   * The passing proof the run already has of the pull request's head, held
-   * again instead of proving the same commit twice: a commit's tests give the
-   * same verdict, and a retry or a merge approval reruns the step on a head
-   * that did not change. Null when there is none, so the proof runs.
+   * Whether the kind a proof was made for still holds. A proof of a behavior
+   * always does: it shows the most.
    */
+  async function kindHolds(
+    proof: RegressionProofRecord,
+    opts: RegressionProofOpts,
+  ): Promise<boolean> {
+    const kind = proofKind(proof);
+    return kind === 'behavior' || (await planProof(opts)).kind === kind;
+  }
+
+  /** What to prove of the pull request as it is now: its kind of change, checked against its files. */
+  async function planProof(opts: RegressionProofOpts): Promise<ProofPlan> {
+    const pr = pullRequest();
+    const files = pr ? await port.changedFiles(pr) : null;
+    return proofPlanOf(await gates.changeKind(), opts, files?.isOk() ? files.value : null);
+  }
+
+  /**
+   * Only tests changed for a change of behavior: they cannot fail on the base,
+   * where the proof copies them, so no agent can fix it. The run waits for a
+   * person, who may say it is a change to tests only.
+   */
+  async function proofImpossible(plan: ProofPlan): Promise<ActionResult> {
+    const reason = FACTORY_RUN_REASON_TEXT['proof-impossible'];
+    await run.write({ state: 'waiting_human', failureReason: reason });
+    await count(state.metrics, { event: 'regression_proof_impossible' });
+    await run.gates.decided({
+      gate: 'regression_proof',
+      headSha: await pullHeadSha(),
+      outcome: 'hold',
+      reason,
+    });
+    return {
+      ok: false,
+      error: [
+        'Only tests changed, so they cannot fail without the change and no regression proof was run.',
+        plan.refusal,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      metadata: { outcome: 'held', reason },
+    };
+  }
+
   /** The pull request's head commit now; null when there is no pull request or it cannot be read. */
   async function pullHeadSha(): Promise<string | null> {
     const pr = pullRequest();
@@ -74,15 +140,26 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     return head.isOk() ? head.value.sha : null;
   }
 
-  async function reusedProof(testRequired: boolean): Promise<ActionResult | null> {
+  /**
+   * The passing proof the run already has of the pull request's head, held
+   * again instead of proving the same commit twice: a commit's tests give the
+   * same verdict, and a retry or a merge approval reruns the step on a head
+   * that did not change. Only for the kind it proved: tests that passed on the
+   * head alone are no proof of a change of behavior. Null when there is none,
+   * so the proof runs.
+   */
+  async function reusedProof(testRequired: boolean, plan: ProofPlan): Promise<ActionResult | null> {
     const held = heldProofRecord(
       state.lastProof?.record ?? run.stored.regressionProof,
       testRequired,
     );
-    if (!held || (await pullHeadSha()) !== held.headSha) return null;
+    if (!held || proofKind(held) !== plan.kind || (await pullHeadSha()) !== held.headSha)
+      return null;
     // The issue's labels may have changed since it was recorded: say what holds now.
-    const record = { ...held, allowsMerge: true };
-    if (!proofLetsMerge(held)) await run.write({ regressionProof: record });
+    const finding = withRefusal(held.finding, plan.refusal);
+    const record = { ...held, finding, allowsMerge: true };
+    if (!proofLetsMerge(held) || finding !== held.finding)
+      await run.write({ regressionProof: record });
     state.lastProof = {
       record,
       testRequired,
@@ -133,14 +210,12 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
   async function proofVerdict(
     result: ProofResultBody,
     testRequired: boolean,
+    refusal: string | null,
   ): Promise<ActionResult> {
-    const proved = proofRecordOf(result);
+    const proved = proofRecordOf(result, refusal);
     const checkPublished = await publishCheck(proved, testRequired);
-    const proofRecord = {
-      ...proved,
-      checkPublished,
-      allowsMerge: proofAllowsMerge(result, testRequired),
-    };
+    const allowsMerge = proofAllowsMerge(result, testRequired);
+    const proofRecord = { ...proved, checkPublished, allowsMerge };
     await run.write({ regressionProof: proofRecord });
     const meta = { ...proofRecord };
     // What the merge gate holds: only a proof that names its commit.
@@ -148,12 +223,12 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
       state.lastProof = {
         record: proofRecord,
         testRequired,
-        ok: proofAllowsMerge(result, testRequired),
+        ok: allowsMerge,
         checkPublished,
       };
     }
 
-    if (proofAllowsMerge(result, testRequired)) {
+    if (allowsMerge) {
       const event =
         result.verdict === 'pass' ? 'regression_proof_pass' : 'regression_proof_skipped';
       await count(state.metrics, { event });
@@ -161,7 +236,8 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
         gate: 'regression_proof',
         headSha: proofRecord.headSha || null,
         outcome: 'pass',
-        reason: result.verdict,
+        // A proof on the head alone shows less: the record says which one it was.
+        reason: result.kind === 'behavior' ? result.verdict : result.kind,
       });
       return { ok: true, output: result.verdict, metadata: meta };
     }
@@ -172,18 +248,15 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
       outcome: 'fail',
       reason: result.verdict,
     });
-    if (result.verdict === 'skipped') {
-      return {
-        ...proofFailed('no regression test was added, but this issue needs one.'),
-        metadata: meta,
-      };
-    }
-    const finding = result.finding ?? 'failed';
-    // Only a test the agent can fix is its to retry; an environment failure is not.
-    return result.failureKind === 'test'
-      ? { ...proofFailed(finding), metadata: meta }
-      : { ...proofUnavailable(finding), metadata: meta };
+    return { ...proofRefused(result, proved.finding ?? 'failed', refusal), metadata: meta };
   }
+
+  /** Whether `last` lets `sha` merge, for the kind of change it is now: a member may have corrected it. */
+  const provesHead = async (
+    sha: string,
+    last: RegressionProofRecord | undefined,
+    config: RegressionProofOpts,
+  ): Promise<boolean> => !proofCheck(sha, last) && (!last || (await kindHolds(last, config)));
 
   /**
    * The passing proof of `sha`: the last one when it is of that commit and
@@ -194,7 +267,7 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     sha: string,
   ): Promise<{ held: HeldProof } | { refused: ActionResult }> {
     // The merge gate's proof check: not ready until a proof of `sha` lets it merge.
-    if (proofCheck(sha, state.lastProof?.record)) {
+    if (!(await provesHead(sha, state.lastProof?.record, config))) {
       const proved = await runRegressionProof(config);
       if (!proved.ok) return { refused: proved };
     }

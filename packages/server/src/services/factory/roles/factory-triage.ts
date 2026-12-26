@@ -53,10 +53,10 @@ import {
   MAX_TRIAGE_ITEM_CHARS,
   triageResultSchemaFor,
   MAX_TRIAGE_ITEMS,
+  type FactoryChangeKind,
   type FactoryTriage,
   type FactoryTriageResult,
 } from '@funny/shared/contracts/factory';
-import { definedJsonFields } from '@funny/shared/json';
 import type { ActionResult, TriageOpts } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -71,7 +71,12 @@ import {
 } from '../role-runner/index.js';
 import { HIGH_RISK_HOLD, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
 import { globsOverlap, overlappingIssues } from './factory-path-overlap.js';
-import { contractText } from './factory-review.js';
+import {
+  changeKindRule,
+  proceed,
+  withChangeKind,
+  type ChangeKindDeps,
+} from './factory-triage-kind.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */
 export const NEEDS_INFO_REASON = FACTORY_RUN_REASON_TEXT['needs-info'];
@@ -297,6 +302,10 @@ const RESULT_FORMAT = [
   '```',
 ].join('\n');
 
+/** The answer's format, with the fields this flow asks for. */
+const resultFormat = (specStep: boolean, changeKinds: readonly FactoryChangeKind[]): string =>
+  withChangeKind(specStep ? RESULT_FORMAT_WITH_SPEC : RESULT_FORMAT, changeKinds);
+
 /** The `needs_spec` answer, offered only when the run's flow has a `spec` step. */
 const NEEDS_SPEC_CHOICE =
   "- `needs_spec`: the issue is clear enough to work, but it leaves product decisions open that a wrong guess would waste: where an affordance lives, what it applies to, what happens at its edges, what a user sees when it fails. Not a technical choice the code answers (decide those and answer `ready`), and not a missing fact only the issue's author knows (that is `needs_info`). List the open decisions (at most ten), each with the answers you see, and in `findings` what you learned in the code (at most ten lines). Nothing is posted on the issue: the team settles them with a spec writer.";
@@ -317,6 +326,8 @@ function triagePrompt(input: {
   busyPaths: readonly string[];
   /** Whether `needs_spec` is offered (the run's flow has a `spec` step). */
   specStep?: boolean;
+  /** The kinds of change the flow allows; with none, triage is not asked for one. */
+  changeKinds?: readonly FactoryChangeKind[];
   /** A second triage: a change to the files this issue needs merged while its run waited. */
   afterMerge?: boolean;
 }): string {
@@ -346,6 +357,7 @@ function triagePrompt(input: {
     'Decide one of:',
     '- `ready`: an agent can do it without asking anyone. Write its contract: acceptance criteria someone could check against the code, the files it will probably touch (globs, at most 50: files that exist, or new source files the change will add; leave out a test file that does not exist yet, and a glob that only stands for one), and risk hints only when the change is risky (it changes a migration, authentication, a public API, CI, or deletes data).',
     'Set `lintCleanup` to true only when the issue asks for nothing but clearing lint or type-check warnings and must not change what the code does (for example "clear rule X in package Y"). A feature, a bug fix or a refactor that also changes behavior is false, whatever it is called. When true, list in `lintRules` every rule the issue asks to clear, as the linter names it (`eslint/max-lines`, `anti-slop/no-unknown-returns`); when the issue does not name its rules, list the ones its warnings come from. The factory does not hold a lint cleanup for its size only when every rule is one whose fix cannot change behavior (splitting long functions or files, sorting imports), so name them all and add a risk hint about the size only when one of them can change behavior.',
+    ...changeKindRule(input.changeKinds ?? []),
     '- `needs_info`: something the issue must say is missing or ambiguous, and a wrong guess would waste the work. Ask at most five short questions. Do not ask what the code already answers.',
     "- `too_big`: it is several independent changes. Propose the parts. A part an existing issue already covers (a sub-issue the issue lists, a part of an earlier split, an issue it names as already opened) is not a part: put that issue's number in `existing` and do not describe it in `parts`. When every part is an existing issue, `parts` is empty. Never write a part that only points at another issue.",
     '- `already_done`: what the issue asks is already true of the code in the checkout (it duplicates work already merged, or a fix already landed), so there is nothing to change. Run the check the issue names (its lint, test or command) in the checkout and see it pass: that output is the evidence, with the commit or pull request that did the work. Files, tests or commits that merely exist are not evidence, and neither is another issue being closed. The factory closes the issue on your answer: when you could not run the check, or it does not pass, it is not `already_done`.',
@@ -355,7 +367,7 @@ function triagePrompt(input: {
     ...(busy ? ['', busy] : []),
     '',
     'End your final message with exactly one fenced json block, and nothing after it.',
-    input.specStep ? RESULT_FORMAT_WITH_SPEC : RESULT_FORMAT,
+    resultFormat(input.specStep ?? false, input.changeKinds ?? []),
   ].join('\n');
 }
 
@@ -372,7 +384,7 @@ export interface FactorySplitDeps {
   release(complete: boolean): Promise<void>;
 }
 
-export interface FactoryTriageDeps {
+export interface FactoryTriageDeps extends ChangeKindDeps {
   scope: IssueRunScope;
   /**
    * The triage thread's agent from the step's options (openspec
@@ -545,20 +557,6 @@ export async function announceSplit(
   await split.release(opened.length === work.parts.length);
 }
 
-/** The run goes on: with its contract as text, or without one. */
-function proceed(triage: FactoryTriage): ActionResult {
-  const contract = triage.decision === 'ready' ? triage.contract : undefined;
-  return {
-    ok: true,
-    output: triage.decision,
-    metadata: definedJsonFields({
-      decision: triage.decision,
-      contract: contract ? contractText(contract) : '',
-      threadId: triage.threadId,
-    }),
-  };
-}
-
 /** A ready run waits when its paths overlap a run in progress; null when it may go on. */
 async function heldForPaths(
   deps: FactoryTriageDeps,
@@ -648,6 +646,7 @@ async function triageRequest(
     issue,
     busyPaths: input.busyPaths,
     specStep: deps.specStep ?? false,
+    changeKinds: deps.changeKinds ?? [],
     afterMerge: input.afterMerge,
   });
   return ok({
@@ -696,6 +695,7 @@ const noContract = (): FactoryTriage => ({ decision: 'none', at: new Date().toIS
 export function createFactoryTriage(deps: FactoryTriageDeps) {
   const { scope } = deps;
   const exclusive = deps.exclusive ?? (<T>(work: () => Promise<T>) => work());
+  const goOn = (triage: FactoryTriage) => proceed(deps, triage);
   // A superseded answer (the issue changed since) decides nothing: triage runs again.
   let current: FactoryTriage | null = deps.stored?.superseded ? null : deps.stored;
   /** The thread of the superseded answer: never adopted as this attempt's. */
@@ -733,8 +733,8 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       threadId,
       reason: why,
     });
-    if (earlier) return proceed(await unheld(earlier));
-    return proceed(await keep({ decision: 'none', at: new Date().toISOString(), threadId }));
+    if (earlier) return goOn(await unheld(earlier));
+    return goOn(await keep({ decision: 'none', at: new Date().toISOString(), threadId }));
   }
 
   /** Ask on the issue and park the run there. Not ok: the flow stops here. */
@@ -890,7 +890,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     if (answer.decision === 'needs_spec') {
       // Open product decisions: the flow's `spec` step parks the run for a
       // spec (openspec factory-spec-node). Nothing is posted on the issue.
-      return proceed(await keep(needsSpecTriage(answer, threadId)));
+      return goOn(await keep(needsSpecTriage(answer, threadId)));
     }
     if (answer.decision === 'too_big') return tooBig(answer, threadId);
     if (answer.decision === 'already_done' || answer.decision === 'not_actionable') {
@@ -904,7 +904,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     };
     return exclusive(async () => {
       const triage = await keep(ready);
-      return (await heldForPaths(deps, triage)) ?? proceed(triage);
+      return (await heldForPaths(deps, triage)) ?? goOn(triage);
     });
   }
 
@@ -955,7 +955,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
           runId: scope.runId,
           error: answer.error,
         });
-        return proceed(earlier ? await unheld(earlier) : noContract());
+        return goOn(earlier ? await unheld(earlier) : noContract());
       case 'ended':
         // The limit says nothing about the issue: never go on without a contract for it.
         if (await cutByLimit(deps, answer.threadId)) return CUT_BY_LIMIT;
@@ -976,7 +976,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       const held = await heldForPaths(deps, decided);
       if (held) return held;
       if (await changedWhileHeld(deps, decided)) return null;
-      return proceed(await unheld(decided));
+      return goOn(await unheld(decided));
     });
     if (settled) return settled;
     earlier = decided;
@@ -994,7 +994,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     async triage(opts: TriageOpts): Promise<ActionResult> {
       // Already decided (a resumed run, or one back from a path hold): not triaged twice.
       // A stored `needs_spec` answer is not asked again: the `spec` step reads it.
-      if (current?.decision === 'needs_spec') return proceed(current);
+      if (current?.decision === 'needs_spec') return goOn(current);
       if (current?.decision === 'none' && (await unfinishedTriage(deps, current))) {
         supersededThread = current.threadId;
         current = null;

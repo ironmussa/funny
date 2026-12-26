@@ -88,6 +88,7 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     spec: null,
     mergeApproval: null,
     riskWaiver: null,
+    changeKind: null,
     hold: null,
     ...overrides,
   };

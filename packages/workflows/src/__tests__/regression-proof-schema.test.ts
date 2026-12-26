@@ -62,6 +62,23 @@ describe('regression_proof schema', () => {
     );
   });
 
+  test('a flow allows kinds of change by name; none by default, and never an unknown one', () => {
+    const withKinds = (kinds: string) =>
+      flow(`    regression_proof:
+      rules:
+        - globs: ['**/*.test.ts']
+          command: 'bun test {{files}}'
+${kinds}`);
+    const kindsOf = (source: string) =>
+      parse(source).workflow.nodes.find((n) => n.regression_proof)?.regression_proof?.change_kinds;
+    expect(kindsOf(withKinds('      change_kinds: [tests, cleanup]'))).toEqual([
+      'tests',
+      'cleanup',
+    ]);
+    expect(kindsOf(withKinds(''))).toBeUndefined();
+    parseErr(withKinds('      change_kinds: [docs]'));
+  });
+
   test('a valid regression_proof step with rules parses', () => {
     const result = parse(
       flow(`    regression_proof:

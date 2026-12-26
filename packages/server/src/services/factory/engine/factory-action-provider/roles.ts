@@ -37,7 +37,7 @@ import type { WorktreeBase } from './threads.js';
 /** The capabilities triage and review take (openspec factory-step-capabilities, D3). */
 export type RoleCapabilities = Pick<
   StepCapabilities,
-  'record' | 'threads' | 'issue' | 'pullRequest' | 'coordination'
+  'record' | 'threads' | 'issue' | 'pullRequest' | 'coordination' | 'gates'
 >;
 
 /** What the roles read of the rest of the provider. */
@@ -53,7 +53,7 @@ interface RoleLinks {
 /** The run's triager, spec step and reviewer. */
 export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: RoleLinks) {
   const { scope, state, count } = core;
-  const { record, threads, issue, pullRequest, coordination } = caps;
+  const { record, threads, issue, pullRequest, coordination, gates } = caps;
   const { worktreeBase, classifyHead, publishVerdict, publishCarriedStatus } = links;
   const { paths } = coordination;
   const busy = paths.busy;
@@ -87,6 +87,8 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     issueUrl: scope.issueUrl ?? null,
     stored: record.stored.triage,
     specStep: coordination.spec.enabled,
+    changeKinds: core.flow.changeKinds,
+    changeKind: () => gates.changeKind(),
     since,
     signal: core.signal,
     roles: threads.role('triage'),
@@ -140,6 +142,11 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     roles: threads.role('review'),
     agent: (opts) => stageAgent('review', opts),
     contract: () => contractOf({ triage: triager.current() }),
+    // What the proof ran as, not what was claimed: the reviewer covers what it did not show.
+    proved: (sha) => {
+      const proof = state.lastProof?.record ?? record.stored.regressionProof;
+      return { kind: proof?.kind ?? 'behavior', ofThisCommit: proof?.headSha === sha };
+    },
     validation: () => record.stored.specValidation,
     spec: () => {
       const approved = record.stored.approvedSpec;

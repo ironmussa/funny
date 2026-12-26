@@ -91,6 +91,8 @@ async function startProof(
     supportGlobs: input.supportGlobs,
     timeoutMs: input.timeoutMs,
     fetchHead: input.fetchHead,
+    mode: input.mode,
+    headRuns: input.headRuns,
   });
   return { proofId: job.id, state: job.state };
 }

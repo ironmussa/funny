@@ -18,6 +18,7 @@
  */
 import {
   FACTORY_RUN_MARK_DONE_STATES,
+  type FactoryMemberChangeKind,
   type FactoryRiskWaiver,
 } from '@funny/shared/contracts/factory';
 import {
@@ -333,6 +334,18 @@ export function createFactoryRunsRepository(
       waiver: FactoryRiskWaiver | null,
     ): ResultAsync<boolean, FactoryRunsError> {
       return writeLiveRun(runId, { riskWaiver: waiver ? JSON.stringify(waiver) : null });
+    },
+
+    /**
+     * Record the kind of change a member set on the run. Refused for a run
+     * that ended or is merging (its proof was already read). Resolves whether
+     * it was written.
+     */
+    setChangeKind(
+      runId: string,
+      word: FactoryMemberChangeKind,
+    ): ResultAsync<boolean, FactoryRunsError> {
+      return writeLiveRun(runId, { changeKind: JSON.stringify(word) }, ['merging']);
     },
 
     /**

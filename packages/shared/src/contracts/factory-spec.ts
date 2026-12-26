@@ -13,6 +13,15 @@ const projectId = z.string().min(1);
 /** One line of a contract. */
 const contractLine = z.string().trim().min(1).max(500);
 
+/**
+ * What kind of change an issue asks for (openspec factory-change-kinds), which
+ * decides what its regression proof runs. `behavior`: something a user or a
+ * caller sees changes, so its tests must fail without it. `tests`: only tests
+ * change. `cleanup`: code is removed, moved or merged and nobody can tell.
+ */
+export const factoryChangeKindSchema = z.enum(['behavior', 'tests', 'cleanup']);
+export type FactoryChangeKind = z.infer<typeof factoryChangeKindSchema>;
+
 /** What the run must do, written by triage and read by the implementer and the reviewer. */
 export const factoryContractSchema = z.object({
   /** What must be true for the issue to be done. */
@@ -31,6 +40,12 @@ export const factoryContractSchema = z.object({
   lintCleanup: z.boolean().optional(),
   /** The lint rules the issue asks to clear, as the linter names them (`eslint/max-lines`). */
   lintRules: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
+  /**
+   * The kind of change, as triage read the issue; absent reads as `behavior`.
+   * A proposal: it counts only when the flow allows it and the pull request's
+   * files agree (`proofPlanOf`), and a member can say otherwise.
+   */
+  changeKind: factoryChangeKindSchema.optional(),
 });
 export type FactoryContract = z.infer<typeof factoryContractSchema>;
 

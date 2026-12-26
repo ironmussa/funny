@@ -87,6 +87,9 @@ function countsTowardSize(path: string, ignoredPaths: readonly string[] = []): b
   );
 }
 
+/** A Storybook story: code, though its lines do not count toward the size. */
+const STORY = /\.stories\.[cm]?[jt]sx?$/;
+
 /** At most this many reasons are kept; the rest are counted in the last one. */
 const MAX_REASONS = 12;
 
@@ -127,7 +130,7 @@ const LINT_CONFIG =
 /** At most this many files are named in one refusal. */
 const MAX_NAMED_FILES = 3;
 
-const named = (paths: string[]) =>
+export const named = (paths: string[]) =>
   paths.length > MAX_NAMED_FILES
     ? `${paths.slice(0, MAX_NAMED_FILES).join(', ')} and ${paths.length - MAX_NAMED_FILES} more`
     : paths.join(', ');
@@ -137,12 +140,18 @@ const named = (paths: string[]) =>
  * alone: it touches what the linter is configured with, it adds a suppression,
  * or part of it could not be read. Empty when it passes. This checks that the
  * warnings were not hidden, not that the change does nothing else: its tests,
- * its review and its checks answer that.
+ * its review and its checks answer that. `everyCode` also looks in tests and
+ * stories, which the size of a change leaves out.
  */
-function lintCleanupRefusals(input: RiskInput): RiskReason[] {
+export function lintCleanupRefusals(
+  input: Pick<RiskInput, 'change' | 'sizeIgnoredPaths'> & { everyCode?: boolean },
+): RiskReason[] {
   const { files, truncated } = input.change;
   const code = files.filter(
-    (file) => file.additions > 0 && countsTowardSize(file.path, input.sizeIgnoredPaths),
+    (file) =>
+      file.additions > 0 &&
+      (countsTowardSize(file.path, input.sizeIgnoredPaths) ||
+        (input.everyCode === true && (isTestFile(file.path) || STORY.test(file.path)))),
   );
   const pathsOf = (kept: PullRequestFiles['files']) => kept.map((file) => file.path);
   const checks: Array<{ key: string; paths: string[]; text: (paths: string) => string }> = [

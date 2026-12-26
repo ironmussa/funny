@@ -2542,7 +2542,8 @@
       "passSummary": "The changed tests pass on this commit and fail without the fix.",
       "files": "Tests",
       "evidence": "Commands and the failure without the fix",
-      "details": "Commands and output"
+      "details": "Commands and output",
+      "headOnlySummary": "The changed tests pass every time on this commit. They were not run without the change, so this does not show that they catch a bug."
     },
     "noChange": {
       "title": "The agent made no change",
@@ -2563,7 +2564,8 @@
       "rewritten": "Not merged: the branch was rewritten",
       "notPushed": "Committed, but never pushed: no pull request",
       "prComments": "Not merged: its pull request has comments to act on",
-      "runnerInterrupted": "Waiting for the runner to resume its agent"
+      "runnerInterrupted": "Waiting for the runner to resume its agent",
+      "proofImpossible": "Only tests changed, so its regression proof cannot run"
     },
     "reasonDetail": {
       "highRisk": "This factory merges only low-risk changes by itself, and this one is high risk: {{reasons}}. Review the pull request and merge it yourself, or set \"Merges by itself\" to \"All\" in the factory settings.",
@@ -2575,7 +2577,8 @@
       "baseMoving": "GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.",
       "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.",
       "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.",
-      "accountLimit": "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now."
+      "accountLimit": "The account that runs this factory's agents reached its usage limit while the agent worked on this step. The run keeps its step and its work: the factory continues the agent when the limit resets, or when you choose Resume now.",
+      "proofImpossible": "The issue asks for a change of behavior, but the pull request changes only tests. The factory proves a fix by running its tests without the change, and here nothing else changed, so no proof was run. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix."
     },
     "approveMerge": "Approve and merge",
     "lintCleanup": "Lint cleanup",
@@ -2705,7 +2708,8 @@
       "stoppedCount_one": "{{count}} run stopped",
       "stoppedCount_other": "{{count}} runs stopped",
       "triggerRemoved": "Schedule removed",
-      "triggerSaved": "Schedule saved"
+      "triggerSaved": "Schedule saved",
+      "changeKind": "Kind of change set"
     },
     "accountLimit": {
       "title": "Factory paused: {{limit}}",
@@ -2713,7 +2717,8 @@
       "probing": "The factory is checking whether the limit lifted: one run is continuing.",
       "resume": "Resume now",
       "resumed": "Factory resumed"
-    }
+    },
+    "testsOnly": "Only tests change"
   },
   "projectSecrets": {
     "title": "Secrets",
@@ -3091,7 +3096,18 @@
     "branches": "Branches",
     "baseBranch": "Base",
     "headBranch": "Head",
-    "prBase": "Pull request base"
+    "prBase": "Pull request base",
+    "changeKind": {
+      "title": "Kind of change",
+      "behavior": "Behavior",
+      "tests": "Tests only",
+      "cleanup": "Cleanup",
+      "behaviorProof": "Its tests must fail without the change.",
+      "testsProof": "Its tests must pass 5 times. If it changes anything else, or the flow does not allow this kind, it is proved as behavior.",
+      "cleanupProof": "It needs no regression test. If it weakens a test or adds a lint suppression, or the flow does not allow this kind, it is proved as behavior.",
+      "byMember": "Set by a member",
+      "byTriage": "Named by triage"
+    }
   },
   "factorySpec": {
     "title": "Spec",

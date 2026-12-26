@@ -9,7 +9,7 @@
  * imported directly: it is pure) read about this factory.
  */
 
-import type { FactoryAutoMerge } from '@funny/shared/contracts/factory';
+import type { FactoryAutoMerge, FactoryChangeKind } from '@funny/shared/contracts/factory';
 
 /** The factory's settings the risk class and the merge gate read. */
 export interface RunGatePolicy {
@@ -30,6 +30,11 @@ export interface RunGates {
   policy: RunGatePolicy;
   /** Whether a member marked the run as a lint cleanup, read when a commit is classed. */
   lintCleanup(): Promise<boolean>;
+  /**
+   * The kind of change the run is taken as (a member's word, else triage's),
+   * read when it is used: a member may correct it while the run waits.
+   */
+  changeKind(): Promise<FactoryChangeKind>;
   /**
    * Whether the run's pull request has a recorded comment the factory has not
    * acted on (openspec factory-pr-comments, D4): it holds the merge.

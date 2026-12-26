@@ -424,6 +424,7 @@ export function runPortMethods(
   | 'reopenSpec'
   | 'closeReplacedPr'
   | 'setLintCleanup'
+  | 'setChangeKind'
   | 'approvalRequests'
   | 'declineApprovalRequest'
   | 'activeRuns'
@@ -541,6 +542,22 @@ export function runPortMethods(
             branchDeleted: outcome.kind === 'merged' ? false : outcome.branchDeleted,
           };
         });
+    },
+
+    async setChangeKind(userId, projectId, runId, kind) {
+      return ownFactory(userId, projectId)
+        .andThen((factoryId) =>
+          control.setChangeKind(userId, factoryId, runId, kind).mapErr(controlFailure),
+        )
+        .andTee((run) =>
+          audit({
+            action: 'factory.change_kind_set',
+            actorId: userId,
+            detail: `Factory run ${factoryRunLabel(run)} is a change of kind ${kind}`,
+            meta: { projectId, runId, issueNumber: run.issueNumber, kind },
+          }),
+        )
+        .andThen((run) => offered(runs, run));
     },
 
     async setLintCleanup(userId, projectId, runId, lintCleanup) {

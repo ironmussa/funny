@@ -25,6 +25,7 @@ import {
   holdFactoryRun,
   markFactoryRunDone,
   releaseFactoryRun,
+  setFactoryRunChangeKind,
   setFactoryRunLintCleanup,
 } from '@/data/factory/actions';
 import { useCanSteerProject } from '@/data/projects/hooks';
@@ -76,6 +77,7 @@ export type FactoryRunActionId =
   | 'release'
   | 'lint-cleanup'
   | 'lint-cleanup-off'
+  | 'tests-only'
   | 'mark-done'
   | 'split'
   | 'retry'
@@ -442,6 +444,20 @@ function useApproveMergeAction(projectId: string, run: FactoryRun): OfferedActio
   };
 }
 
+/** On a run whose proof cannot run because only tests changed: say that this is all it is. */
+function useTestsOnlyAction(projectId: string, run: FactoryRun): FactoryRunAction | null {
+  const { t } = useTranslation();
+  if (run.state !== 'waiting_human' || run.reason?.kind !== 'proof-impossible') return null;
+  return {
+    id: 'tests-only',
+    label: t('factory.testsOnly', 'Only tests change'),
+    run: () =>
+      void setFactoryRunChangeKind(projectId, run.id, 'tests')
+        .andTee(() => toast.success(t('factory.toast.changeKind', 'Kind of change set')))
+        .orTee((error) => toastError(error, 'factory')),
+  };
+}
+
 /**
  * What the member may do to a run now, in the order they are offered, and the
  * confirmation dialogs they open. The dialogs are returned apart so a menu can
@@ -461,6 +477,7 @@ export function useFactoryRunActions(
   const approval = useApproveMergeAction(projectId, run);
   const split = useSplitAction(projectId, run);
   const lint = useLintCleanupAction(projectId, run);
+  const testsOnly = useTestsOnlyAction(projectId, run);
   const archive = useArchiveAction(projectId, run);
   const stop = useStopAction(projectId, run);
   const hold = useHoldAction(projectId, run);
@@ -470,6 +487,7 @@ export function useFactoryRunActions(
     approval.action,
     split.action,
     lint.action,
+    testsOnly,
     archive.action,
     closePr.action,
   ];
@@ -509,6 +527,7 @@ const BUTTON_VARIANT: Record<FactoryRunActionId, 'default' | 'outline' | 'ghost'
   hold: 'ghost',
   release: 'outline',
   split: 'outline',
+  'tests-only': 'outline',
   retry: 'outline',
   stop: 'ghost',
 };

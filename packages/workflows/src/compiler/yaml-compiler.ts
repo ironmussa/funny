@@ -592,6 +592,7 @@ export function regressionProofOpts(
     requireTest: opts.require_test,
     labels: opts.labels,
     exemptLabels: opts.exempt_labels,
+    changeKinds: opts.change_kinds,
     setupCommand: opts.setup_command,
     timeoutMs: opts.timeout_ms,
   };

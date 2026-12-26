@@ -42,6 +42,7 @@ mock.module('@/data/projects/hooks', () => ({
 }));
 mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: () => okAsync(null),
+  setFactoryRunChangeKind: () => ({ orTee: () => undefined }),
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   controlFactoryRun: () => okAsync(null),
@@ -115,6 +116,17 @@ describe('FactoryRunProofCard', () => {
     expect(screen.getByTestId('factory-run-proof-output')).toHaveTextContent(
       '(fail) keeps image attachments per thread',
     );
+  });
+
+  test('a proof of tests alone names its kind and does not claim that they catch a bug', () => {
+    mocks.run = runOf({ regressionProof: proofOf({ kind: 'tests', outputTail: ' 27 pass' }) });
+    render(<FactoryRunProofCard threadId="t1" />);
+    expect(screen.getByTestId('factory-run-proof-kind')).toHaveTextContent('Tests only');
+    expect(screen.getByTestId('factory-run-proof-summary')).toHaveTextContent(
+      'does not show that they catch a bug',
+    );
+    fireEvent.click(screen.getByTestId('factory-run-proof-details-toggle'));
+    expect(screen.getByTestId('factory-run-proof-card')).not.toHaveTextContent('without the fix');
   });
 
   test('a fail shows its finding and the failing output', () => {

@@ -223,6 +223,8 @@ const failOf = (sha: string, severity = 'high') =>
   });
 
 interface ReviewScript {
+  /** The proof the run holds of the commit. */
+  storedProof?: ProviderDeps['storedProof'];
   /** SHA_B merges a commit of the base into SHA_A. */
   mergedBase?: boolean;
   /** The pull request's head commit, read on each look. */
@@ -288,6 +290,7 @@ function reviewing(script: ReviewScript) {
     {
       reviews: script.reviews,
       triage: script.triage,
+      storedProof: script.storedProof,
       admittedAt: '2026-11-22T00:00:00.000Z',
       launch: async (body) => {
         bodies.push(body);
@@ -2143,6 +2146,40 @@ describe('a run with a contract', () => {
     expect(prompt).toContain('- C1: Negative numbers are summed');
     expect(prompt).toContain('https://github.com/o/r/issues/7');
     expect(prompt).not.toContain('IMPLEMENTER-PRIVATE-NOTES');
+  });
+
+  // Openspec factory-change-kinds: the reviewer covers what the proof did not show.
+  test('the reviewer is told what the proof of the kind of change did not show', async () => {
+    const strict = 'The regression test would fail without the fix';
+    const earlier = 'That proof is of an earlier commit';
+    const promptFor = async (kind?: 'tests' | 'cleanup', headSha: string = SHA_A) => {
+      const { provider, bodies } = reviewing({
+        says: [[passOf(SHA_A, ['C0', 'C1'])]],
+        triage,
+        storedProof: {
+          headSha,
+          verdict: 'pass',
+          ranAt: '2026-12-25T00:00:00.000Z',
+          ...(kind && { kind }),
+        },
+      });
+      await provider.review!({});
+      return String(bodies[0]?.prompt);
+    };
+    const tests = await promptFor('tests');
+    expect(tests).toContain('Compare each changed assertion with the old one');
+    expect(tests).not.toContain(strict);
+    expect(tests).not.toContain(earlier);
+    // In the Spec axis, which a sub-agent gets as its whole brief.
+    expect(tests.indexOf('This change was proved as')).toBeGreaterThan(tests.indexOf('**Spec**'));
+    expect(tests.indexOf('This change was proved as')).toBeLessThan(tests.indexOf('**Defects**'));
+    const cleanup = await promptFor('cleanup');
+    expect(cleanup).toContain('no regression test was asked for');
+    expect(cleanup).not.toContain(strict);
+    const behavior = await promptFor();
+    expect(behavior).toContain(strict);
+    expect(behavior).not.toContain('This change was proved as');
+    expect(await promptFor('tests', 'b'.repeat(40))).toContain(earlier);
   });
 
   test('a risk hint of the contract makes the change high risk, whatever the review says', async () => {

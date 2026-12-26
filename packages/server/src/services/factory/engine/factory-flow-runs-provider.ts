@@ -102,6 +102,7 @@ export function createRunProvider(ctx: FlowRunsContext, attempt: RunAttempt): Ac
       integrate: flow.integrate ?? EMPTY_INTEGRATE_CONFIG,
       integrates: flow.workflow.nodes.some((node) => node.integrate),
       stages,
+      changeKinds: flow.regressionProof?.changeKinds ?? [],
     },
     signal: controller.signal,
   });

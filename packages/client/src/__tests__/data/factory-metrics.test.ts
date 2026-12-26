@@ -47,6 +47,7 @@ function run(over: Partial<FactoryRun> = {}): FactoryRun {
     spec: null,
     mergeApproval: null,
     riskWaiver: null,
+    changeKind: null,
     hold: null,
     reason: null,
     controls: [],

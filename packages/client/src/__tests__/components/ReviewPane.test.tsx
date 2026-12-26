@@ -1,248 +1,158 @@
-import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import { mocked } from '@funny/test-kit';
-import { screen, waitFor } from '@testing-library/react';
+import type { DiffSummaryResponse } from '@funny/shared';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { ReviewPane } from '@/components/ReviewPane';
 import { buildThread, buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
+import { clientComposition } from '@/platform/client-composition';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import { renderWithProviders } from '../helpers/render';
+import { mockT } from '../helpers/mock-i18n';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
-// ── Mocks ───────────────────────────────────────────────────────
+// The assembled pane, from the server's answers to what is on screen. Its parts
+// have their own tests (`ChangesFilesPanel.rows`, `CommitDraftDialog`,
+// `use-diff-data`, `use-review-state`), so only the network is replaced here.
 
+// One object for every render: callbacks of the pane depend on `t`.
+const translation = { t: mockT, i18n: { language: 'en' } };
 mock.module('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, fallbackOrOpts?: string | Record<string, any>) =>
-      typeof fallbackOrOpts === 'string' ? fallbackOrOpts : key,
-    i18n: { language: 'en' },
-  }),
+  useTranslation: () => translation,
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
-mock.module('@/lib/api', async () => {
-  const { okAsync: ok } = await import('neverthrow');
-  return {
-    api: {
-      getDiff: vi.fn().mockReturnValue(ok([])),
-      getDiffSummary: vi.fn().mockReturnValue(ok({ files: [], total: 0, truncated: false })),
-      getFileDiff: vi.fn().mockReturnValue(ok({ diff: '' })),
-      stageFiles: vi.fn().mockReturnValue(ok({})),
-      unstageFiles: vi.fn().mockReturnValue(ok({})),
-      revertFiles: vi.fn().mockReturnValue(ok({})),
-      commit: vi.fn().mockReturnValue(ok({})),
-      generateCommitMessage: vi.fn().mockReturnValue(ok({ title: 'feat: add feature', body: '' })),
-      push: vi.fn().mockReturnValue(ok({})),
-      createPR: vi.fn().mockReturnValue(ok({})),
-      merge: vi.fn().mockReturnValue(ok({})),
-      listBranches: vi.fn().mockReturnValue(ok({ branches: ['main'], defaultBranch: 'main' })),
-      stashList: vi.fn().mockReturnValue(ok({ entries: [] })),
-      stash: vi.fn().mockReturnValue(ok({})),
-      stashPop: vi.fn().mockReturnValue(ok({})),
-      pull: vi.fn().mockReturnValue(ok({})),
-      getGitLog: vi.fn().mockReturnValue(ok({ entries: [], hasMore: false, unpushedHashes: [] })),
-      resetSoft: vi.fn().mockReturnValue(ok({})),
-      addToGitignore: vi.fn().mockReturnValue(ok({})),
-      sendMessage: vi.fn().mockReturnValue(ok({})),
-      openInEditor: vi.fn().mockReturnValue(ok({})),
-      getGitStatus: vi.fn().mockReturnValue(
-        ok({
-          ahead: 0,
-          behind: 0,
-          branch: 'feature/test',
-          baseBranch: 'main',
-          hasConflicts: false,
-        }),
-      ),
-      getGitStatuses: vi.fn().mockReturnValue(ok({ statuses: [] })),
-    },
-  };
-});
-
-// Mock utils — only getFileName is needed now (ReactDiffViewer was removed)
-mock.module('@/components/tool-cards/utils', () => ({
-  getFileName: (filePath: string) => filePath.split('/').pop() ?? filePath,
-}));
-
-mock.module('@/components/ui/toast', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-mock.module('@/hooks/use-auto-refresh-diff', () => ({
-  useAutoRefreshDiff: vi.fn(),
-}));
-
-// Mock @tanstack/react-virtual so the virtualizer renders all items in jsdom (no layout)
+// jsdom has no layout, so the real virtualizer would render no row.
 mock.module('@tanstack/react-virtual', () => ({
-  useVirtualizer: (opts: any) => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
     getVirtualItems: () =>
-      Array.from({ length: opts.count }, (_, i) => ({
-        index: i,
-        key: i,
-        start: i * 28,
+      Array.from({ length: count }, (_, index) => ({
+        index,
+        key: index,
+        start: index * 28,
         size: 28,
       })),
-    getTotalSize: () => opts.count * 28,
+    getTotalSize: () => count * 28,
     measureElement: () => {},
+    measure: () => {},
+    scrollToIndex: () => {},
   }),
 }));
 
-import { api } from '@/lib/api';
-const mockApi = mocked(api);
+const NO_CHANGES: DiffSummaryResponse = { files: [], total: 0, truncated: false };
+const TWO_FILES: DiffSummaryResponse = {
+  files: [
+    { path: 'src/index.ts', status: 'modified', staged: false },
+    { path: 'src/utils.ts', status: 'added', staged: false },
+  ],
+  total: 2,
+  truncated: false,
+};
 
-// ── Setup ───────────────────────────────────────────────────────
+/** Answers the summary of thread `t1`, and 404 for the rest the pane asks for. */
+function serveSummary(summary: DiffSummaryResponse) {
+  vi.spyOn(clientComposition.platform.transport, 'request').mockImplementation(async ({ url }) => {
+    const found = url.includes('/git/t1/diff/summary');
+    return {
+      status: found ? 200 : 404,
+      ok: found,
+      headers: { 'content-type': 'application/json' },
+      text: async () => JSON.stringify(found ? summary : { error: 'not served by this test' }),
+    };
+  });
+}
+
+/** The pane follows the thread the URL names, not the store's last opened one. */
+function renderPane() {
+  return renderWithProviders(<ReviewPane />, { route: '/projects/p1/threads/t1' });
+}
 
 beforeEach(() => {
-  useProjectStore.setState({
-    selectedProjectId: 'p1',
-  });
+  const thread = {
+    id: 't1',
+    projectId: 'p1',
+    status: 'completed',
+    branch: 'feature/test',
+    mode: 'worktree',
+    baseBranch: 'main',
+    worktreePath: '/tmp/worktrees/feature-test',
+  } as const;
+  useProjectStore.setState({ selectedProjectId: 'p1' });
   useThreadStore.setState(
     withThreadIndex({
       selectedThreadId: 't1',
-      activeThread: buildThreadWithMessages({
-        id: 't1',
-        projectId: 'p1',
-        title: 'Test Thread',
-        status: 'completed',
-        branch: 'feature/test',
-        mode: 'worktree',
-        baseBranch: 'main',
-      }),
-      threadsById: { t1: buildThread({ id: 't1', projectId: 'p1', status: 'completed' }) },
+      activeThread: buildThreadWithMessages(thread),
+      threadsById: { t1: buildThread(thread) },
       threadIdsByProject: { p1: ['t1'] },
     }),
   );
-  useUIStore.setState({
-    openPanels: { right: 'review' },
-  });
-  vi.clearAllMocks();
+  useUIStore.setState({ openPanels: { right: 'review' }, reviewSubTab: 'changes' });
 });
 
-// ── Tests ───────────────────────────────────────────────────────
+afterEach(async () => {
+  await flushAsyncUpdates();
+  vi.restoreAllMocks();
+});
 
-// Pre-existing: Radix UI compose-refs triggers infinite setState loop in jsdom.
-// TODO: fix Radix Tabs rendering in test environment
 describe('ReviewPane', () => {
-  test.skip('shows no changes message when diff is empty', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    mockApi.getDiffSummary.mockReturnValueOnce(ok({ files: [], total: 0, truncated: false }));
-    renderWithProviders(<ReviewPane />);
+  test('says there are no changes when the summary is empty', async () => {
+    serveSummary(NO_CHANGES);
+    renderPane();
 
-    await waitFor(() => {
-      expect(screen.getByText('review.noChanges')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('review.noChanges')).toBeInTheDocument();
+    expect(screen.queryByTestId('review-commit-open')).toBeNull();
   });
 
-  test.skip('renders file list from diffs', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    mockApi.getDiffSummary.mockReturnValueOnce(
-      ok({
-        files: [
-          { path: 'src/index.ts', status: 'modified', staged: false },
-          { path: 'src/utils.ts', status: 'added', staged: false },
-        ],
-        total: 2,
-        truncated: false,
-      }),
+  test('lists the files of the summary, all selected, and counts a deselected one out', async () => {
+    serveSummary(TWO_FILES);
+    renderPane();
+
+    const modified = await screen.findByRole('button', { name: 'Open diff for src/index.ts' });
+    expect(modified).toHaveTextContent(/index\.ts.*M$/);
+    const added = screen.getByRole('button', { name: 'Open diff for src/utils.ts' });
+    expect(added).toHaveTextContent(/utils\.ts.*A$/);
+    expect(screen.getByText(/2\/2 selected/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('review-file-checkbox-src/index.ts'));
+
+    expect(await screen.findByText(/1\/2 selected/)).toBeInTheDocument();
+  });
+
+  test('opens the commit draft with its title, body and actions', async () => {
+    serveSummary(TWO_FILES);
+    renderPane();
+
+    fireEvent.click(await screen.findByTestId('review-commit-open'));
+
+    expect(await screen.findByTestId('review-commit-title')).toBeInTheDocument();
+    expect(screen.getByTestId('review-commit-body')).toBeInTheDocument();
+    expect(screen.getByTestId('review-action-commit')).toHaveTextContent('Commit');
+    expect(screen.getByTestId('review-action-commit-push')).toHaveTextContent('Commit & Push');
+  });
+
+  test('switches tabs from its header', async () => {
+    serveSummary(NO_CHANGES);
+    renderPane();
+    await screen.findByText('review.noChanges');
+    expect(screen.getByTestId('review-tab-changes')).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByTestId('review-tab-stash'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('review-tab-stash')).toHaveAttribute('aria-selected', 'true'),
     );
-
-    renderWithProviders(<ReviewPane />);
-
-    // The file list renders only the basename (last segment of the path)
-    await waitFor(() => {
-      expect(screen.getByText('index.ts')).toBeInTheDocument();
-      expect(screen.getByText('utils.ts')).toBeInTheDocument();
-    });
-
-    // Status indicators: M for modified, A for added (may have invisible sizer spans)
-    expect(screen.getAllByText('M').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('A').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('review-tab-changes')).toHaveAttribute('aria-selected', 'false');
   });
 
-  test.skip('shows commit controls when there are diffs', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    mockApi.getDiffSummary.mockReturnValueOnce(
-      ok({
-        files: [{ path: 'src/index.ts', status: 'modified', staged: false }],
-        total: 1,
-        truncated: false,
-      }),
-    );
+  test('closes from its header', async () => {
+    serveSummary(NO_CHANGES);
+    renderPane();
+    await screen.findByText('review.noChanges');
 
-    renderWithProviders(<ReviewPane />);
+    fireEvent.click(screen.getByTestId('review-close'));
 
-    await waitFor(() => {
-      expect(screen.getByText('index.ts')).toBeInTheDocument();
-    });
-
-    // Commit title input
-    expect(screen.getByPlaceholderText('review.commitTitle')).toBeInTheDocument();
-    // Commit body textarea
-    expect(screen.getByPlaceholderText('review.commitBody')).toBeInTheDocument();
-    // Action buttons (use fallback strings from t() calls)
-    // Note: "Commit & Create PR" only appears for worktree threads with worktreePath
-    expect(screen.getByText('Commit')).toBeInTheDocument();
-    expect(screen.getByText('Commit & Push')).toBeInTheDocument();
-  });
-
-  test.skip('shows header with title and close button', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    mockApi.getDiffSummary.mockReturnValueOnce(ok({ files: [], total: 0, truncated: false }));
-    renderWithProviders(<ReviewPane />);
-
-    await waitFor(() => {
-      expect(screen.getByText('review.title')).toBeInTheDocument();
-    });
-  });
-
-  test.skip('shows select file prompt when no file selected and diffs exist', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    // When diffs exist, the first file gets auto-selected. With no diff content,
-    // the diff viewer shows the file's diff content
-    mockApi.getDiffSummary.mockReturnValueOnce(
-      ok({
-        files: [{ path: 'src/index.ts', status: 'modified', staged: false }],
-        total: 1,
-        truncated: false,
-      }),
-    );
-    mockApi.getFileDiff.mockReturnValueOnce(ok({ diff: '' }));
-
-    renderWithProviders(<ReviewPane />);
-
-    await waitFor(() => {
-      expect(screen.getByText('src/index.ts')).toBeInTheDocument();
-    });
-
-    // With empty diff string, shows binary/no diff message
-    expect(screen.getByText('review.binaryOrNoDiff')).toBeInTheDocument();
-  });
-
-  test.skip('shows file count selection', async () => {
-    const { okAsync: ok } = await import('neverthrow');
-    mockApi.getDiffSummary.mockReturnValueOnce(
-      ok({
-        files: [
-          { path: 'src/a.ts', status: 'modified', staged: false },
-          { path: 'src/b.ts', status: 'added', staged: false },
-        ],
-        total: 2,
-        truncated: false,
-      }),
-    );
-
-    renderWithProviders(<ReviewPane />);
-
-    await waitFor(() => {
-      expect(screen.getByText('src/a.ts')).toBeInTheDocument();
-    });
-
-    // Shows selected count "2/2 selected"
-    expect(screen.getByText(/2\/2/)).toBeInTheDocument();
+    expect(useUIStore.getState().openPanels.right).toBeUndefined();
   });
 });

@@ -405,7 +405,6 @@
     "prTitle": "Título do PR:",
     "prFailed": "Criação de PR falhou: {{message}}",
     "prCreated": "PR criado",
-    "binaryOrNoDiff": "(arquivo binário ou sem diff disponível)",
     "selectFile": "Selecione um arquivo para ver o diff",
     "commitFirst": "Faça commit das suas alterações primeiro",
     "stageFirst": "Prepare arquivos antes de fazer commit",

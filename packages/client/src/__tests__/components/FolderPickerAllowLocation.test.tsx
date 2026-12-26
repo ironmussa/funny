@@ -86,3 +86,11 @@ test('another failure shows its message without the allow button', async () => {
   );
   expect(screen.queryByTestId('folder-picker-allow-location')).toBeNull();
 });
+
+test('the picker fills a phone screen and keeps its panel size from md up', async () => {
+  render(<FolderPicker onSelect={vi.fn()} onClose={vi.fn()} />);
+
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveClass('h-dvh', 'w-screen', 'max-w-none', 'md:h-[70vh]', 'md:max-w-[60vw]');
+  expect(dialog).not.toHaveClass('max-w-[60vw]');
+});

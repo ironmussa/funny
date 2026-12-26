@@ -364,8 +364,13 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent flush className="flex h-[70vh] max-w-[60vw] flex-col">
-        <div className="p-4 pb-2">
+      {/* Full screen on a phone (clear of the notch and home bar), a centered panel from md up */}
+      <DialogContent
+        flush
+        square="below-md"
+        className="flex h-dvh w-screen max-w-none flex-col md:h-[70vh] md:w-full md:max-w-[60vw]"
+      >
+        <div className="px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-2">
           <DialogHeader>
             <DialogTitle size="sm">{t('folderPicker.title')}</DialogTitle>
           </DialogHeader>
@@ -469,14 +474,16 @@ export function FolderPicker({ onSelect, onClose }: FolderPickerProps) {
         </div>
 
         {/* Actions */}
-        <DialogFooter bordered="roomy">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            {t('folderPicker.cancel')}
-          </Button>
-          <Button size="sm" onClick={() => onSelect(currentPath)} disabled={!currentPath}>
-            {t('folderPicker.selectFolder')}
-          </Button>
-        </DialogFooter>
+        <div className="shrink-0 pb-[env(safe-area-inset-bottom)]">
+          <DialogFooter bordered="roomy" spaced>
+            <Button variant="outline" size="sm" onClick={onClose}>
+              {t('folderPicker.cancel')}
+            </Button>
+            <Button size="sm" onClick={() => onSelect(currentPath)} disabled={!currentPath}>
+              {t('folderPicker.selectFolder')}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

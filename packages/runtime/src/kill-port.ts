@@ -1,5 +1,6 @@
 import { sleep } from '@funny/shared/async';
 
+import { connectedPids, listeningPids, lsofPids } from './kill-port-pids.js';
 import { killPortTarget } from './kill-port-target.js';
 /**
  * Pre-startup script: kills any process holding the runner's port.
@@ -14,35 +15,18 @@ const port = killPortTarget(process.argv, process.env);
 const host = process.env.HOST || '127.0.0.1';
 const isWindows = process.platform === 'win32';
 
+/** Every `netstat` line that mentions the port, similar ports (30030) included. */
+function netstatFor(targetPort: number): string {
+  const result = Bun.spawnSync(['cmd', '/c', `netstat -ano | findstr :${targetPort}`]);
+  return result.stdout.toString();
+}
+
 function findListeningPids(targetPort: number): number[] {
   try {
-    if (isWindows) {
-      const result = Bun.spawnSync([
-        'cmd',
-        '/c',
-        `netstat -ano | findstr :${targetPort} | findstr LISTENING`,
-      ]);
-      const output = result.stdout.toString().trim();
-      if (!output) return [];
-      const pids = new Set<number>();
-      for (const line of output.split('\n')) {
-        const parts = line.trim().split(/\s+/);
-        const localAddr = parts[1] ?? '';
-        const addrPort = localAddr.split(':').pop();
-        if (addrPort !== String(targetPort)) continue;
-        const pid = parseInt(parts[parts.length - 1], 10);
-        if (pid && pid !== process.pid) pids.add(pid);
-      }
-      return [...pids];
-    } else {
-      const result = Bun.spawnSync(['lsof', '-ti', `:${targetPort}`]);
-      const output = result.stdout.toString().trim();
-      if (!output) return [];
-      return output
-        .split('\n')
-        .map((s) => parseInt(s, 10))
-        .filter((p) => p && p !== process.pid);
-    }
+    if (isWindows) return listeningPids(netstatFor(targetPort), targetPort, process.pid);
+    // Only listeners: without the state, lsof also lists the port's clients.
+    const result = Bun.spawnSync(['lsof', '-t', `-iTCP:${targetPort}`, '-sTCP:LISTEN']);
+    return lsofPids(result.stdout.toString(), process.pid);
   } catch {
     return [];
   }
@@ -51,22 +35,7 @@ function findListeningPids(targetPort: number): number[] {
 /** Find ALL PIDs with any TCP connection (LISTENING, ESTABLISHED, etc.) on the port */
 function findAllPortPids(targetPort: number): number[] {
   try {
-    const result = Bun.spawnSync(['cmd', '/c', `netstat -ano | findstr :${targetPort}`]);
-    const output = result.stdout.toString().trim();
-    if (!output) return [];
-    const pids = new Set<number>();
-    for (const line of output.split('\n')) {
-      const parts = line.trim().split(/\s+/);
-      // Check both local and remote addresses for exact port match
-      for (const addr of [parts[1], parts[2]]) {
-        if (addr?.split(':').pop() === String(targetPort)) {
-          const pid = parseInt(parts[parts.length - 1], 10);
-          if (pid && pid !== process.pid) pids.add(pid);
-          break;
-        }
-      }
-    }
-    return [...pids];
+    return connectedPids(netstatFor(targetPort), targetPort, process.pid);
   } catch {
     return [];
   }

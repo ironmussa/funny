@@ -84,6 +84,8 @@ Replaced `bun --watch` with manual file watching + `taskkill /F /T /PID` on ever
 
 Runs before `Bun.serve()` on Windows. Detects ghost sockets by checking if listening PIDs are alive. If ghost PIDs are found, hunts for processes holding inherited handles by scanning all TCP connections on the port.
 
+On Linux and macOS it kills only the processes listening on the port, never one that is just connected to it (`lsof -t -iTCP:<port> -sTCP:LISTEN`; without `lsof` it finds nothing to kill). Which PIDs are chosen from the output of `netstat` and `lsof` is decided in `kill-port-pids.ts`, which has no side effects and is tested with saved output. Do not import `kill-port.ts` in a test: it does its work on import.
+
 ### Layer 4: Vite proxy timeout
 
 **File:** `packages/client/vite.config.ts:46`
@@ -194,6 +196,7 @@ tail -f ~/.funny/logs/server-2026-02-22.log
 | `packages/core/src/agents/sdk-claude.ts`              | Root cause fix: custom spawn with handle isolation |
 | `packages/runtime/src/services/shutdown-manager.ts`   | Centralized shutdown registry                      |
 | `packages/runtime/src/kill-port.ts`                   | Pre-startup ghost socket cleanup                   |
+| `packages/runtime/src/kill-port-pids.ts`              | Which PIDs kill-port may kill                      |
 | `packages/runtime/src/dev-watch.ts`                   | Dev wrapper: file watch + process tree kill        |
 | `packages/client/vite.config.ts`                      | Proxy timeout (10s) to prevent infinite hangs      |
 | `packages/client/src/hooks/use-ws.ts`                 | WebSocket reconnection + circuit breaker reset     |

@@ -246,6 +246,66 @@ describe('AgentMessageHandler — tool call round trips', () => {
     expect(state.pendingPermissionRequest.has(THREAD_ID)).toBe(false);
   });
 
+  describe('a denied call beside others at the end of the turn', () => {
+    const DENIED: ResultArgs = ['tu-bash', DENIAL, true];
+    const READ: ResultArgs = ['tu-read', 'file contents', false];
+    const success: CLIMessage = {
+      ...{ type: 'result', subtype: 'success', is_error: false, session_id: 's1' },
+      ...{ duration_ms: 1, num_turns: 1, total_cost_usd: 0 },
+    };
+
+    /** A turn whose Bash and Read calls started together. */
+    async function parallelCalls() {
+      const ctx = setup();
+      const { tm, handler, emitted } = ctx;
+      tm.getToolCall.mockResolvedValue({ name: 'Bash', input: '{"command":"rm x"}' });
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-bash', 'Bash', { command: 'rm x' }));
+      await handler.handle(THREAD_ID, toolUse('cli-1', 'tu-read', 'Read'));
+      const end = async () => {
+        await handler.handle(THREAD_ID, success);
+        return emitted.find((event) => event.type === 'agent:result').data;
+      };
+      return { ...ctx, end };
+    }
+
+    test.each([
+      ['denied first, one message', [toolResults(DENIED, READ)]],
+      ['denied last, one message', [toolResults(READ, DENIED)]],
+      ['denied first, two messages', [toolResults(DENIED), toolResults(READ)]],
+      ['denied last, two messages', [toolResults(READ), toolResults(DENIED)]],
+    ])('a parallel call that worked keeps the wait: %s', async (_what, messages) => {
+      const { handler, end } = await parallelCalls();
+      for (const message of messages) await handler.handle(THREAD_ID, message);
+      expect(await end()).toMatchObject({
+        status: 'waiting',
+        waitingReason: 'permission',
+        permissionRequest: { toolName: 'Bash', toolInput: 'rm x' },
+      });
+    });
+
+    test('a call started after the denial that works ends the turn completed', async () => {
+      const { handler, end } = await parallelCalls();
+      await handler.handle(THREAD_ID, toolResults(DENIED, READ));
+      await handler.handle(THREAD_ID, toolUse('cli-2', 'tu-next', 'Grep'));
+      await handler.handle(THREAD_ID, toolResult('tu-next', 'found', false));
+      const result = await end();
+      expect(result.status).toBe('completed');
+      expect(result.waitingReason).toBeUndefined();
+    });
+
+    test('a later denial of a call whose name is unknown keeps the wait', async () => {
+      const { state, tm, handler, end } = await parallelCalls();
+      await handler.handle(THREAD_ID, toolResults(DENIED));
+      state.processedToolUseIds.get(THREAD_ID)!.set('tu-unknown', 'tc-unknown');
+      tm.getToolCall.mockResolvedValue(undefined);
+      await handler.handle(THREAD_ID, toolResult('tu-unknown', DENIAL, true));
+      expect(await end()).toMatchObject({
+        status: 'waiting',
+        permissionRequest: { toolName: 'Bash' },
+      });
+    });
+  });
+
   test('a confirmEdit tool call alone shows no card: the provider names the request it waits on', async () => {
     const { state, tm, handler, emitted } = setup();
     tm.getThread.mockResolvedValue(

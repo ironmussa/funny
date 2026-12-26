@@ -12,7 +12,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
-import { mayBeDenial, readsLikeDenial } from '../permission-denial.js';
+import { endsDenial, mayBeDenial, readsLikeDenial } from '../permission-denial.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import type { MessageHandlerContext } from './context.js';
 import {
@@ -88,6 +88,7 @@ async function recordPermissionDenial(
   ctx: MessageHandlerContext,
   result: ToolResult,
   toolName: string,
+  startedCalls: ReadonlySet<string>,
 ): Promise<void> {
   const { threadId, toolUseId, toolCallId, call, rowRead } = result;
   log.warn('Permission denied detected', { namespace: 'agent', threadId, tool: toolName });
@@ -98,20 +99,22 @@ async function recordPermissionDenial(
   ctx.state.pendingPermissionRequest.set(threadId, {
     ...permissionSubject(toolName, input),
     toolUseId,
+    startedCalls,
   });
 }
 
 /**
- * A tool succeeded without permission denial — the agent moved on, so clear
- * the stale permission request to avoid a false WAIT at result time.
+ * A tool succeeded without permission denial. When that means the agent moved
+ * on (`endsDenial`), clear the stale permission request to avoid a false WAIT
+ * at result time.
  */
 async function clearPermissionDenial(
   ctx: MessageHandlerContext,
   result: ToolResult,
 ): Promise<void> {
-  const { threadId, call } = result;
+  const { threadId, toolUseId, call } = result;
   const pending = ctx.state.pendingPermissionRequest.get(threadId);
-  if (!pending) return;
+  if (!pending || !endsDenial(pending, toolUseId)) return;
   log.debug('Clearing stale pendingPermissionRequest after successful tool result', {
     ...(await ctx.threadCtx(threadId)),
     tool: call?.name ?? 'unknown',
@@ -194,13 +197,13 @@ export async function handleToolResultBlock(
   const permissionDenied =
     readsLikeDenial(result.output) &&
     mayBeDenial(await ctx.threadManager.getThread(threadId), block.is_error);
-  if (permissionDenied && toolName) {
-    await recordPermissionDenial(ctx, result, toolName);
-  } else {
-    await clearPermissionDenial(ctx, result);
+  if (permissionDenied) {
+    if (toolName) await recordPermissionDenial(ctx, result, toolName, new Set(seen.keys()));
+    return;
   }
 
-  if (toolName && FILE_MODIFYING_TOOLS.has(toolName) && !permissionDenied) {
+  await clearPermissionDenial(ctx, result);
+  if (toolName && FILE_MODIFYING_TOOLS.has(toolName)) {
     await announceGitChanged(ctx, threadId, toolName);
   }
 }

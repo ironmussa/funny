@@ -62,4 +62,30 @@ describe('splitSatteriMarkdownSegments', () => {
     expect(segmentsOf({ issues: [{ title: 'No findings', body: 'x' }] })).toEqual(['html']);
     expect(segmentsOf({ verdict: 'pass', findings: [] })).toEqual(['html']);
   });
+
+  test('an answer whose last line break is written as \\n is an island too', () => {
+    const answer = {
+      issues: [{ title: 'Fix it', body: '```ts\nx\n```', findings: ['a'] }],
+      dismissed: [],
+    };
+    expect(
+      splitSatteriMarkdownSegments(
+        `Done.\n\n\`\`\`json\n${JSON.stringify(answer)}\\n\`\`\``,
+        () => false,
+      ),
+    ).toEqual([
+      { type: 'html', markdown: 'Done.\n\n' },
+      { type: 'issue-answer', answer },
+    ]);
+  });
+
+  test("a factory reviewer's verdict is an island; an invalid one stays code", () => {
+    const segmentsOf = (value: unknown) =>
+      splitSatteriMarkdownSegments(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``, () => false);
+
+    expect(segmentsOf({ sha: 'abc', verdict: 'pass' })).toEqual([
+      { type: 'review-answer', answer: { sha: 'abc', verdict: 'pass', findings: [] } },
+    ]);
+    expect(segmentsOf({ sha: 'abc', verdict: 'maybe' })[0]?.type).toBe('html');
+  });
 });

@@ -74,7 +74,9 @@ describe('IssueAnswerCard', () => {
 
   test('a failed run says its issues were not opened', async () => {
     show({ status: 'failed' });
-    await screen.findByTestId('issue-answer-card');
+    const card = await screen.findByTestId('issue-answer-card');
     await waitFor(() => expect(screen.getAllByText('Not opened')).toHaveLength(2));
+    // Red, as every other card of something that failed.
+    expect(card.className).toContain('border-destructive');
   });
 });

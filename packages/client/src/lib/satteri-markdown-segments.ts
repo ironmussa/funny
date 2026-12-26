@@ -2,8 +2,14 @@ import {
   automationIssueAnswer,
   type AutomationIssueAnswer,
 } from '@funny/shared/contracts/automations';
+import {
+  factoryReviewResultSchema,
+  type FactoryReviewResult,
+} from '@funny/shared/contracts/factory';
 import { parseStoredJson } from '@funny/shared/json-validation';
+import { closeLastJsonFence } from '@funny/shared/lib/json-fence';
 
+import { factoryAnswerOf, type FactoryAnswer } from './factory-answers';
 import { fenceBareJsonBlocks, jsonCodeFence, prettyJsonFence } from './pretty-json';
 
 /** A static HTML portion, or an island that must keep the existing React UI. */
@@ -12,7 +18,9 @@ export type SatteriMarkdownSegment =
   | { type: 'image'; src: string; alt: string; title?: string }
   | { type: 'nested-markdown'; markdown: string }
   | { type: 'visualizer'; language: string; source: string }
-  | { type: 'issue-answer'; answer: AutomationIssueAnswer };
+  | { type: 'issue-answer'; answer: AutomationIssueAnswer }
+  | { type: 'review-answer'; answer: FactoryReviewResult }
+  | { type: 'factory-answer'; answer: FactoryAnswer };
 
 const MARKDOWN_FENCE_LANGUAGES = new Set(['markdown', 'md']);
 const FENCE_RE = /^```([^\n`]*)\n([\s\S]*?)^```\s*$/gm;
@@ -46,6 +54,23 @@ function issueAnswerOf(language: string, source: string): AutomationIssueAnswer 
   return issues.length + dismissed.length > 0 ? parsed.value : null;
 }
 
+/** The verdict a factory reviewer ends with in a json block, or null for any other block. */
+function reviewAnswerOf(language: string, source: string): FactoryReviewResult | null {
+  if (language !== 'json' || !/"verdict"/.test(source)) return null;
+  const parsed = parseStoredJson(factoryReviewResultSchema, source, 'review answer');
+  return parsed.ok ? parsed.value : null;
+}
+
+/** The json block an agent of funny's own answers with, as the card that shows it. */
+function answerSegmentOf(language: string, source: string): SatteriMarkdownSegment | null {
+  const review = reviewAnswerOf(language, source);
+  if (review) return { type: 'review-answer', answer: review };
+  const issues = issueAnswerOf(language, source);
+  if (issues) return { type: 'issue-answer', answer: issues };
+  const answer = language === 'json' ? factoryAnswerOf(source) : null;
+  return answer && { type: 'factory-answer', answer };
+}
+
 /**
  * Preserves the few markdown constructs that are interactive React today.
  * Plain prose remains in the Sätteri HTML path; fenced visualizers, nested
@@ -53,9 +78,10 @@ function issueAnswerOf(language: string, source: string): AutomationIssueAnswer 
  * components.
  */
 export function splitSatteriMarkdownSegments(
-  markdown: string,
+  message: string,
   isVisualizerLanguage: (language: string) => boolean,
 ): SatteriMarkdownSegment[] {
+  const markdown = closeLastJsonFence(message);
   const output: SatteriMarkdownSegment[] = [];
   let cursor = 0;
 
@@ -65,13 +91,13 @@ export function splitSatteriMarkdownSegments(
 
     const language = (match[1] ?? '').trim().toLowerCase();
     const source = match[2] ?? '';
-    const answer = issueAnswerOf(language, source);
+    const answer = answerSegmentOf(language, source);
     if (MARKDOWN_FENCE_LANGUAGES.has(language)) {
       output.push({ type: 'nested-markdown', markdown: source });
     } else if (language && isVisualizerLanguage(language)) {
       output.push({ type: 'visualizer', language, source });
     } else if (answer) {
-      output.push({ type: 'issue-answer', answer });
+      output.push(answer);
     } else {
       const pretty = prettyJsonFence(language, source);
       // Keep what the closing-fence match swallowed after the ``` (its newline).

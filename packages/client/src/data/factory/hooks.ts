@@ -10,6 +10,7 @@ import type {
   FactoryQueueLane,
   FactoryQueueRun,
   FactoryReadiness,
+  FactoryReviewVerdict,
   FactoryRun,
   FactorySettings,
   FactoryStepOverrides,
@@ -146,6 +147,23 @@ export function useFactoryRunOfThread(
   const runs = useDataQuery(projectId ? factoryRunsQuery(projectId) : NO_PROJECT_FACTORY_RUNS).data;
   if (!projectId || !thread) return null;
   return runs && (runs.find((run) => run.threadIds.includes(thread.id)) ?? null);
+}
+
+/**
+ * The verdict the server stored from a reviewer thread's answer on `sha`: the
+ * criteria with their texts, and what the merge gate reads. `undefined` until
+ * it is stored, and for a thread that is not the factory's (no request).
+ */
+export function useStoredFactoryReview(
+  thread: { id: string; projectId?: string; source?: string } | null | undefined,
+  sha: string,
+): FactoryReviewVerdict | undefined {
+  const projectId = thread?.source === 'factory' ? thread.projectId : undefined;
+  const runs = useDataQuery(projectId ? factoryRunsQuery(projectId) : NO_PROJECT_FACTORY_RUNS).data;
+  if (!projectId || !thread) return undefined;
+  return runs
+    ?.flatMap((run) => run.reviews)
+    .find((review) => review.threadId === thread.id && (review.carriedFrom ?? review.sha) === sha);
 }
 
 /**

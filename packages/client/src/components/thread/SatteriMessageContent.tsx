@@ -42,7 +42,9 @@ import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';
 
+import { FactoryAnswerCard } from './FactoryAnswerCard';
 import { IssueAnswerCard } from './IssueAnswerCard';
+import { ReviewAnswerCard } from './ReviewAnswerCard';
 
 type RenderedSegment =
   | { type: 'html'; html: string }
@@ -512,13 +514,17 @@ function MarkdownIsland({
     );
   }
 
+  const renderBody = (body: string) => (
+    <SatteriMessageContent content={body} basePath={basePath} githubRefs={githubRefs} />
+  );
   if (segment.type === 'issue-answer') {
-    return (
-      <IssueAnswerCard
-        answer={segment.answer}
-        renderBody={(body) => <SatteriMessageContent content={body} githubRefs={githubRefs} />}
-      />
-    );
+    return <IssueAnswerCard answer={segment.answer} renderBody={renderBody} />;
+  }
+  if (segment.type === 'review-answer') {
+    return <ReviewAnswerCard answer={segment.answer} renderBody={renderBody} />;
+  }
+  if (segment.type === 'factory-answer') {
+    return <FactoryAnswerCard answer={segment.answer} renderBody={renderBody} />;
   }
 
   const visualizer = getVisualizerForFence(segment.language);

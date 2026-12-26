@@ -375,6 +375,17 @@ async function enrichGraphRefsWithPullRequests(
   }
 }
 
+/**
+ * `all` alone, so an invalid value of another parameter does not change it. A
+ * missing or unknown value is not an error: each route has its own default.
+ */
+const allQuerySchema = z.object({ all: queryBoolean });
+
+const readAll = (c: Context<HonoEnv>, fallback: boolean): boolean =>
+  parseQuery(c, allQuerySchema)
+    .map((query) => query.all)
+    .unwrapOr(fallback);
+
 const graphLogFilterSchema = z.object({ hideMerged: queryBoolean.default(false) });
 
 /**
@@ -591,7 +602,7 @@ async function graphWalkOf(
   // A focus that hides a base ends its line on the commit it starts from.
   if (focus) return { revisions: focus.revisions, ...(focus.baseRef ? { boundary: true } : null) };
   // Graph view defaults to all refs so divergent branches show; opt out with all=false.
-  const all = c.req.query('all') !== 'false';
+  const all = readAll(c, true);
   const refsQuery = parseQuery(c, graphRefsQuerySchema);
   const refs = refsQuery.isOk() ? graphRefSelectionOf(refsQuery.value) : undefined;
   return { all, refs, excludeRefs: await mergedBranchRefs(c, cwd, prs, audience) };
@@ -740,7 +751,7 @@ logRoutes.get('/project/:projectId/graph-authors', (c) =>
 // GET /api/git/:threadId/log
 logRoutes.get('/:threadId/log', (c) =>
   withReadableThread(c, ({ threadId, cwd }, thread) => {
-    const all = c.req.query('all') === 'true';
+    const all = readAll(c, false);
     return answerLog(c, cwd, { threadId }, all ? undefined : thread.baseBranch);
   }),
 );

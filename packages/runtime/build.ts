@@ -73,9 +73,10 @@ await cp(
 );
 
 // Copy pty-daemon.ts to dist/ — pty-daemon-launcher starts it as a separate Bun
-// process, so it cannot be bundled into the main runtime entry. Its socket
-// framing module is imported relatively, so it is copied alongside.
+// process, so it cannot be bundled into the main runtime entry. The modules it
+// imports relatively are copied alongside.
 await cp(join(ROOT, 'src', 'services', 'pty-daemon.ts'), join(DIST, 'pty-daemon.ts'));
+await cp(join(ROOT, 'src', 'services', 'pty-shell-end.ts'), join(DIST, 'pty-shell-end.ts'));
 await cp(
   join(ROOT, 'src', 'services', 'pty-socket-framing.ts'),
   join(DIST, 'pty-socket-framing.ts'),
@@ -95,4 +96,5 @@ for (const output of result.outputs) {
 }
 console.info(`  ${join(DIST, 'pty-helper.mjs')} (copied)`);
 console.info(`  ${join(DIST, 'pty-daemon.ts')} (copied)`);
+console.info(`  ${join(DIST, 'pty-shell-end.ts')} (copied)`);
 console.info(`  ${join(DIST, 'pty-socket-framing.ts')} (copied)`);

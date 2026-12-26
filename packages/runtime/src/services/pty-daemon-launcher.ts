@@ -26,6 +26,12 @@ const DAEMON_ENTRY = resolve(import.meta.dir, 'pty-daemon.ts');
 
 export { SOCKET_PATH };
 
+/**
+ * How long a daemon may take to exit after SIGTERM before it is killed. It first
+ * ends its shells, which takes up to about 1.5 s (`endShells` in `pty-shell-end.ts`).
+ */
+const TERM_WAIT_MS = 3000;
+
 /** Prevent concurrent launch attempts. */
 let launchInProgress: Promise<boolean> | null = null;
 
@@ -274,7 +280,8 @@ export async function stopDaemon(): Promise<void> {
   // Force kill
   try {
     process.kill(pid, 'SIGTERM');
-    await sleep(1000);
+    const deadline = Date.now() + TERM_WAIT_MS;
+    while (isProcessAlive(pid) && Date.now() < deadline) await sleep(100);
 
     if (isProcessAlive(pid)) {
       process.kill(pid, 'SIGKILL');

@@ -1,6 +1,6 @@
 process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
 
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, resolve } from 'path';
@@ -13,6 +13,7 @@ import {
   resolveBranchWorktreePath,
 } from '../git/index.js';
 import { executeSync, gitWrite } from '../git/process.js';
+import { uncommittedStatsCache } from '../git/uncommitted-stats-cache.js';
 
 const TMP = resolve(tmpdir(), 'core-branch-uncommitted-stats-' + Date.now());
 const repo = resolve(TMP, 'repo');
@@ -133,6 +134,50 @@ describe('getBranchUncommittedStats', () => {
     writeLines(tree, 'edit.txt', 4);
     invalidateStatusCache(tree);
     expect(await ask()).toBe(4);
+  });
+
+  // Regression (#776): the notice did not say which checkout changed, so its
+  // reader asked for all of them and each one was scanned a second time.
+  it('a change in one worktree does not scan the others again when its notice is followed', async () => {
+    const branches = ['many-a', 'many-b', 'many-c'];
+    for (const branch of branches) git(['worktree', 'add', '-b', branch, resolve(TMP, branch)]);
+    const scans: string[] = [];
+    const read = uncommittedStatsCache.get;
+    const spy = spyOn(uncommittedStatsCache, 'get').mockImplementation((checkout, options) =>
+      read(checkout, {
+        ...options,
+        lookup: () => {
+          scans.push(basename(checkout));
+          return options.lookup();
+        },
+      }),
+    );
+    try {
+      const changed = Promise.withResolvers<unknown>();
+      const onChanged = (branch?: unknown) => changed.resolve(branch);
+      await getBranchUncommittedStats(repo, branches, { onChanged });
+      writeLines(resolve(TMP, 'many-b'), 'edit.txt', 2);
+      await Bun.sleep(1_050);
+      scans.length = 0;
+
+      // The last stats at once, and one scan of each checkout in the background.
+      await getBranchUncommittedStats(repo, branches, { onChanged });
+      const named = await changed.promise;
+      await Bun.sleep(1_050);
+      expect(scans.toSorted()).toEqual(branches);
+
+      // The notice is followed as the graph does: all of them when none is named.
+      const asked = typeof named === 'string' ? [named] : branches;
+      const stats = (await getBranchUncommittedStats(repo, asked, { onChanged }))._unsafeUnwrap();
+      expect(stats.map((entry) => [entry.branch, entry.linesAdded])).toEqual([['many-b', 2]]);
+      // Its background scan started; the others', if any, right after it.
+      while (scans.filter((checkout) => checkout === 'many-b').length < 2) await Bun.sleep(10);
+      await Bun.sleep(300);
+      expect(scans.toSorted()).toEqual(['many-a', 'many-b', 'many-b', 'many-c']);
+      expect(named).toBe('many-b');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('resolves the worktree path for a checked-out branch and null for others', async () => {

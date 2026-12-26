@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@/lib/api';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
@@ -59,6 +59,52 @@ function sameStats(
   return true;
 }
 
+/** Whether an answer may set (or drop) the numbers of a branch. */
+type Takes = (branch: string) => boolean;
+
+/**
+ * The order requests were made in, since their answers may cross: a branch
+ * shows the answer of the last request that asked for it.
+ */
+function createRequestOrder() {
+  let last = 0;
+  /** The last answered request for every branch, and those for some since. */
+  let full = 0;
+  const partial = new Map<string, number>();
+  return {
+    next: () => ++last,
+    /** Notes that `request` (for `branches`, or all) was answered: what it may write. */
+    answered(request: number, branches: readonly string[] | undefined): Takes {
+      if (request < full) return () => false;
+      const newer = new Set<string>();
+      for (const [branch, at] of partial) if (at > request) newer.add(branch);
+      if (!branches) {
+        full = request;
+        for (const branch of partial.keys()) if (!newer.has(branch)) partial.delete(branch);
+        return (branch) => !newer.has(branch);
+      }
+      const asked = new Set(branches.filter((branch) => !newer.has(branch)));
+      for (const branch of asked) partial.set(branch, request);
+      return (branch) => asked.has(branch);
+    },
+  };
+}
+
+/**
+ * `shown` with the branches an answer takes replaced by what it says: one that
+ * is not in it is clean. The same map when no number changes, since every
+ * commit row is memoized on it.
+ */
+function mergeStats(
+  shown: ReadonlyMap<string, BranchUncommittedStatsDTO>,
+  answer: readonly BranchUncommittedStatsDTO[],
+  takes: Takes,
+): ReadonlyMap<string, BranchUncommittedStatsDTO> {
+  const merged = new Map([...shown].filter(([branch]) => !takes(branch)));
+  for (const entry of answer) if (takes(entry.branch)) merged.set(entry.branch, entry);
+  return sameStats(shown, merged) ? shown : merged;
+}
+
 /**
  * Whether two stats maps show the same numbers for these branches: a commit row
  * shows only its own branches' stats, so a change elsewhere does not render it.
@@ -76,8 +122,9 @@ export function sameStatsForBranches(
  * The uncommitted lines (+added −deleted) of each branch checked out in a
  * worktree of the project (the main checkout included), for its chip in the
  * graph. A branch not checked out anywhere has none. Reloads when the graph's
- * git status refreshes, a local tip moves, or the runtime says the stats it
- * served changed (it may answer with the last known ones first).
+ * git status refreshes or a local tip moves. The runtime may answer with the
+ * last known stats first, and then says which branches changed: only those are
+ * asked for again (all of them when it names none).
  */
 export function useBranchUncommittedStats({
   visible,
@@ -117,39 +164,59 @@ export function useBranchUncommittedStats({
     stats: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   } | null>(null);
 
+  const [order] = useState(createRequestOrder);
+  /** Asks for the stats of `branches`, or of every checkout. */
+  const load = useCallback(
+    (signal: AbortSignal, branches?: readonly string[]) => {
+      const request = order.next();
+      const answer = effectiveThreadId
+        ? api.getBranchUncommittedStats(effectiveThreadId, signal, branches)
+        : api.projectBranchUncommittedStats(projectModeId ?? '', signal, branches);
+      answer.then((result) => {
+        if (signal.aborted) return;
+        if (result.isErr()) {
+          if (result.error.message === 'Request aborted') return;
+          log.warn('branch-uncommitted-stats load failed', { error: result.error.message });
+        }
+        // What could not be read again shows no numbers rather than old ones.
+        const stats = result.isOk() ? result.value.stats : [];
+        const takes = order.answered(request, branches);
+        startTransition(() =>
+          setLoaded((prev) => ({
+            of: repositoryKey,
+            stats: mergeStats(prev?.of === repositoryKey ? prev.stats : EMPTY, stats, takes),
+          })),
+        );
+      });
+    },
+    [order, effectiveThreadId, projectModeId, repositoryKey],
+  );
+
   const viewKey = effectiveThreadId ?? projectModeId;
   const [changes, setChanges] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    return subscribeUncommittedStatsChanged((key) => {
-      if (key === viewKey) setChanges((count) => count + 1);
+    // One request does not cancel another, whose branches nobody else may be
+    // asking for. They all end with the view, whose next one asks for every
+    // checkout.
+    const controller = new AbortController();
+    const unsubscribe = subscribeUncommittedStatsChanged((key, branches) => {
+      if (key !== viewKey) return;
+      if (branches?.length) load(controller.signal, branches);
+      else setChanges((count) => count + 1);
     });
-  }, [enabled, viewKey]);
+    return () => {
+      unsubscribe();
+      controller.abort();
+    };
+  }, [enabled, viewKey, load]);
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const request = effectiveThreadId
-      ? api.getBranchUncommittedStats(effectiveThreadId, controller.signal)
-      : api.projectBranchUncommittedStats(projectModeId ?? '', controller.signal);
-    request.then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.isOk()) {
-        const stats = new Map(result.value.stats.map((entry) => [entry.branch, entry]));
-        // Unchanged numbers keep the same map: every commit row is memoized on it.
-        startTransition(() =>
-          setLoaded((prev) => ({
-            of: repositoryKey,
-            stats: prev && sameStats(prev.stats, stats) ? prev.stats : stats,
-          })),
-        );
-      } else if (result.error.message !== 'Request aborted') {
-        log.warn('branch-uncommitted-stats load failed', { error: result.error.message });
-        setLoaded({ of: repositoryKey, stats: EMPTY });
-      }
-    });
+    load(controller.signal);
     return () => controller.abort();
-  }, [enabled, effectiveThreadId, projectModeId, repositoryKey, requestKey, changes]);
+  }, [enabled, load, requestKey, changes]);
 
   // The stats are of every checkout of the repository, so while they reload,
   // also for another of its threads, the last ones stay; another repository's

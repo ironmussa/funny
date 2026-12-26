@@ -35,6 +35,7 @@ function makeItem(
       model: 'sonnet',
       mode: 'local',
       permissionMode: 'autoEdit',
+      runsIn: 'worktree',
       enabled: true,
       maxRunHistory: 20,
       createdAt: hoursAgo(900),

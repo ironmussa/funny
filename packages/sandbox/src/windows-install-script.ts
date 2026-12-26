@@ -111,10 +111,14 @@ if [ "$(printenv FUNNY_BUILD_NATIVE || true)" = "1" ]; then
 fi
 
 # The Claude Code version this commit pins. Never fatal: the runner reports it as missing.
+# The executable is the platform package's own file: Bun links .bin/claude straight to it and
+# never runs the install script that would put it in the main package's bin/claude.exe.
 CLAUDE_PREFIX="${INSTALL_DIR}/packages/runtime/dist/tools/claude-code"
+CLAUDE_EXE="$CLAUDE_PREFIX/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe"
 CLAUDE_LINE=""
-if timeout 300 sh scripts/install-claude-code.sh "$CLAUDE_PREFIX" >/tmp/funny-claude-code-install.log 2>&1; then
-  CLAUDE_LINE="\$env:CLAUDE_BINARY_PATH = '$CLAUDE_PREFIX/node_modules/@anthropic-ai/claude-code/bin/claude.exe'"
+if timeout 300 sh scripts/install-claude-code.sh "$CLAUDE_PREFIX" >/tmp/funny-claude-code-install.log 2>&1 &&
+  "$CLAUDE_EXE" --version >>/tmp/funny-claude-code-install.log 2>&1; then
+  CLAUDE_LINE="\$env:CLAUDE_BINARY_PATH = '$CLAUDE_EXE'"
 else
   echo "Claude Code install failed, see /tmp/funny-claude-code-install.log"
 fi

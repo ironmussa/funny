@@ -55,6 +55,15 @@ describe('the Windows commands', () => {
     expect(commands.installScript).toContain('New-ScheduledTaskTrigger -AtLogOn');
   });
 
+  // Bun never runs the package's install script, so its bin/claude.exe stays a text notice.
+  test("Claude Code is the platform package's executable, once it has answered", () => {
+    expect(commands.installScript).toContain(
+      'CLAUDE_EXE="$CLAUDE_PREFIX/node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe"',
+    );
+    expect(commands.installScript).toContain('"$CLAUDE_EXE" --version');
+    expect(commands.installScript).not.toContain('claude-code/bin/claude.exe');
+  });
+
   test('a template holds no runner that starts by itself without its env file', () => {
     expect(commands.installScript).toContain('if (-not (Test-Path $envFile)) { exit 0 }');
   });

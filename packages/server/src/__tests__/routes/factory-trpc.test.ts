@@ -428,6 +428,20 @@ describe('factory over tRPC', () => {
       });
     });
 
+    // #772: the step stores its error behind `<step>[<id>] failed: `.
+    test.each([
+      'regression_proof[regression-proof] failed: Regression proof failed: the tests pass',
+      'regression_proof[proof] failed: Regression proof unavailable: poll failed: x',
+      'regression_proof[proof] failed: Regression proof not run again: the agent changed nothing',
+    ])('a run its proof step parked goes back to prove its head: %s', async (failureReason) => {
+      const run = await seededRun('waiting_human');
+      await updated(run.id, { failureReason });
+      expect(await kindOf(run.id, 'tests')).toMatchObject({
+        status: 200,
+        body: { state: 'queued', changeKind: { kind: 'tests' } },
+      });
+    });
+
     test('the write itself is refused once the run merges', async () => {
       const { createFactoryRunsRepository } =
         await import('../../services/factory/runs/factory-runs.js');

@@ -10,6 +10,7 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
+import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
 import { sendPush } from '../../web-push.js';
@@ -19,6 +20,7 @@ import {
   type FactoryFlow,
   type FactoryFlowError,
 } from '../flow/index.js';
+import { withProofChoices } from '../proof/index.js';
 import { threadsOf, type UpdateRunInput } from '../runs/index.js';
 import {
   failureReason,
@@ -193,6 +195,8 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
     result: SettleFacts['result'],
     step: string | null,
     error?: string,
+    /** The flow's proof step: what a member can do about a proof it stopped at. */
+    proof?: RegressionProofOpts,
   ): Promise<void> {
     if (result === 'cancelled') return;
     const details = {
@@ -222,7 +226,8 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
           agentsRan: run.threadIds.length > 0 || wasReopened(job),
         })
       : { kind: 'none' };
-    await perform(job, settlement, step, error);
+    const tried = run?.regressionProof?.agentTried === true;
+    await perform(job, settlement, step, withProofChoices(error, tried, proof));
     const end = flowEndLog(result, settlement.kind, error);
     log[end.level](end.message, {
       ...details,

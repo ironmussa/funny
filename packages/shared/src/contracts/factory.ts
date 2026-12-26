@@ -800,6 +800,8 @@ export const factoryRegressionProofSchema = z.object({
    * `verdict === 'pass'` (`proofLetsMerge`).
    */
   allowsMerge: z.boolean().optional(),
+  /** It failed after the implementing agent had a turn to fix an earlier failure. */
+  agentTried: z.boolean().optional(),
 });
 
 export type FactoryRegressionProof = z.infer<typeof factoryRegressionProofSchema>;

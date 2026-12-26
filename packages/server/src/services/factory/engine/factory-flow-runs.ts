@@ -308,7 +308,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     });
     // A stop or a shutdown fails the step in flight; that is not the flow failing.
     const outcome = controller.signal.aborted ? 'cancelled' : result.outcome;
-    await settle(job, outcome, trace.step, result.error);
+    await settle(job, outcome, trace.step, result.error, flow.regressionProof);
     return agentsRan ? 'started' : 'not-started';
   }
 

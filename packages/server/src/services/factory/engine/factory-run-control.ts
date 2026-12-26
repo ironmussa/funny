@@ -58,6 +58,7 @@ import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import { prNumberOf, type FactoryCloseOutcome, type FactoryPullRequestRef } from '../host/index.js';
+import { isProofReason } from '../proof/index.js';
 import { createSpecControls, onFactorySpecTurn, releaseSpecOf } from '../roles/index.js';
 import {
   factoryRunBranch,
@@ -343,7 +344,8 @@ function lintCleanupWord(
 
 /**
  * Whether a run waits on its regression proof, so a new kind of change sends
- * it back to prove its head: the proof failed or could not be made, or its
+ * it back to prove its head: the proof failed, was not repeated for a commit
+ * the agent did not change, or could not be made, or its
  * pull request waits for its merge on a proof of another kind.
  */
 function waitsOnProof(run: FactoryRunView, kind: FactoryChangeKind): boolean {
@@ -356,7 +358,7 @@ function waitsOnProof(run: FactoryRunView, kind: FactoryChangeKind): boolean {
     case 'proof-failed-on-head':
       return true;
     case 'message':
-      return /^Regression proof (failed|unavailable)/.test(reason.text);
+      return isProofReason(reason.text);
     default:
       return false;
   }

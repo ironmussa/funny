@@ -207,6 +207,7 @@ function issueOfHost(deps: StepTestHost): RunIssue {
   const issueNumber = deps.scope.issueNumber;
   return {
     labels: deps.issueLabels ?? [],
+    currentLabels: orElse(deps.currentIssueLabels, null),
     text: orElse(deps.issueText, null),
     updatedAt: orElse(deps.issueUpdatedAt, null),
     comment: async (body) => {
@@ -389,6 +390,8 @@ export interface StepTestHost {
   findTriageThread?(titlePrefix: string, since: string): Promise<string | null>;
   /** The likely paths of the factory's other runs in progress, by issue. */
   busyPaths?(): Promise<BusyPaths[]>;
+  /** The issue's labels now; unreadable (null) by default. */
+  currentIssueLabels?(): Promise<readonly string[] | null>;
   /** When the run's issue last changed, by GitHub's clock; null when unreadable. */
   issueUpdatedAt?(): Promise<string | null>;
   /** The run's issue as text, for the read-only roles (they have no network); null when unreadable. */

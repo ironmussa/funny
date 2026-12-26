@@ -307,6 +307,7 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
           pollProof: (threadId, proofId) => proof(userId, threadId).pollProof(threadId, proofId),
           cancelProof: async (threadId, proofId) =>
             proof(userId, threadId).cancelProof?.(threadId, proofId),
+          pollMs: deps.proofPollMs,
         }
       : null,
     preparation: continuation && deps.setupStatus ? worktreePreparationOf(ctx, attempt) : null,

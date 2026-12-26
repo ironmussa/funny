@@ -3,7 +3,7 @@
  * person's column holds failed, waiting and needs-info runs; the done column
  * merged, stopped and split ones), so the card says which one it is.
  */
-import type { FactoryRunWait } from '@funny/shared/contracts/factory-run-waits';
+import type { FactoryGithubWait, FactoryRunWait } from '@funny/shared/contracts/factory-run-waits';
 import type { TFunction } from 'i18next';
 
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
@@ -96,6 +96,30 @@ function needsApprovalDetail(
       );
 }
 
+/** The chip of a run whose checks GitHub does not let the factory read now. */
+function githubWaitChip(t: TFunction, wait: FactoryGithubWait): FactoryRunStateChip {
+  const reset = wait.resetAt ? new Date(wait.resetAt) : null;
+  const known = reset !== null && !Number.isNaN(reset.getTime());
+  return {
+    label: known
+      ? t('factory.state.waitingGithubUntil', 'Waiting for GitHub until {{time}}', {
+          time: reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        })
+      : t('factory.state.waitingGithub', 'Waiting for GitHub'),
+    tone: 'info',
+    detail:
+      wait.cause === 'rate-limited'
+        ? t(
+            'factory.state.waitingGithubRateLimit',
+            "GitHub's API rate limit is used up, so the checks cannot be read. The factory looks again on its own.",
+          )
+        : t(
+            'factory.state.waitingGithubFailed',
+            'GitHub did not answer the last look at the checks. The factory looks again on its own.',
+          ),
+  };
+}
+
 /**
  * The chip of what an admitted run waits for, as the server decided it
  * (`activeWait`, openspec factory-run-waits): worded here, never worked
@@ -152,6 +176,8 @@ function factoryRunWaitChip(t: TFunction, wait: FactoryRunWait): FactoryRunState
           'GitHub tests the change on the current base and merges it when its turn comes.',
         ),
       };
+    case 'github':
+      return githubWaitChip(t, wait);
   }
 }
 

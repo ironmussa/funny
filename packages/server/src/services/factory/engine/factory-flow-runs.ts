@@ -301,10 +301,9 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
         // the tick that admitted it does not wait for the slot.
         if (change.kind === 'waiting_slot') agentStarted();
         trace.step = change.nodeName;
-        // Waiting for the merge lane again (a resumed run): what an earlier
-        // visit of `merge` recorded is over (openspec factory-run-waits).
-        const lane = change.kind === 'waiting_slot' && change.nodeName === MERGE_STAGE;
-        void record({ currentStep: change.nodeName, ...(lane && { mergeWait: null }) });
+        // What an earlier step, or an earlier visit of this one (a run resumed
+        // or retried), recorded of its wait is over (openspec factory-run-waits).
+        void record({ currentStep: change.nodeName, mergeWait: null });
       },
     });
     // A stop or a shutdown fails the step in flight; that is not the flow failing.

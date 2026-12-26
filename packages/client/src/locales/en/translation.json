@@ -2497,6 +2497,10 @@
       "mergeQueue": "In GitHub's merge queue",
       "mergeQueueAt": "In GitHub's merge queue · #{{position}}",
       "mergeQueueDetail": "GitHub tests the change on the current base and merges it when its turn comes.",
+      "waitingGithub": "Waiting for GitHub",
+      "waitingGithubUntil": "Waiting for GitHub until {{time}}",
+      "waitingGithubRateLimit": "GitHub's API rate limit is used up, so the checks cannot be read. The factory looks again on its own.",
+      "waitingGithubFailed": "GitHub did not answer the last look at the checks. The factory looks again on its own.",
       "approve": "Approve",
       "needsApprovalLane": "Review passed, but the change is high risk. It waits for the merge lane; once it has it, it waits for a member to approve it.",
       "needsApprovalLaneBehind": "Review passed, but the change is high risk. It waits for the merge lane (behind #{{issue}}); once it has it, it waits for a member to approve it."

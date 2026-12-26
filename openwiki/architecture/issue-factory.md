@@ -269,6 +269,13 @@ for high risk offers the approval, never a retry.
    [docs/guides/factory-regression-proof.md](../../docs/guides/factory-regression-proof.md).
 4. **CI**: `wait_ci` polls the PR; red or conflict hands the failure (check names and log tails)
    to the fix step via `retry.before_retry`, up to the flow's attempts. A timeout is not retried.
+   A look GitHub refuses for its API rate limit, or fails to answer (5xx, no answer), is not a
+   verdict: the step looks again at its interval within its timeout, and the card says "Waiting
+   for GitHub" with the reset time (`merge_wait` of kind `github`, sent as `activeWait`). If the
+   last looks failed so, the timeout reason names it. Any other refused look (`failure` of
+   `HostAccessError`, classed by `factory-host-errors.ts`) ends the step with GitHub's
+   explanation. The merge's wait for pending checks is the same loop. Time GitHub could not be
+   read does not count toward the grace of a commit without checks.
    Checks a GitHub limit kept from running (Actions budget, artifact storage, billing: the
    `blocked` verdict) are not handed to the fix step; the run waits for a person, and the
    watcher brings it back on its own (`factory-blocked-ci.ts`, from `reconcileParked`): it

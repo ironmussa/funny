@@ -47,6 +47,8 @@ describe('VirtualDiff', () => {
     await flushAsyncUpdates();
 
     expect(screen.getByTestId('diff-scroll-area')).toHaveClass('scroll-fade-xy');
+    // The fade is drawn by the scroller's frame: a mask on the scroller made scrolling slow.
+    expect(screen.getByTestId('diff-scroll-frame')).toHaveClass('scroll-fade-frame');
     expect(screen.getByTestId('diff-scroll-area')).not.toHaveClass('scroll-fade-none');
   });
 

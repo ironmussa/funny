@@ -26,19 +26,13 @@ export const FrozenViewerContext = createContext<FrozenViewerContextValue | null
 // so scrolling does not thrash the live<->frozen swap near the fold.
 const FREEZE_MARGIN_PX = 1500;
 
-/** How far outside its root an element still counts as near. */
-type NearMargins = Pick<IntersectionObserverInit, 'rootMargin' | 'scrollMargin'>;
-
 /**
  * One IntersectionObserver for any number of elements. A long thread mounts
  * every loaded message, so one observer per message meant hundreds of them on
  * the same root. The observer is created on the first `observe` (when the root
  * element exists) and dropped with the last one.
  */
-export function createNearObserver(
-  getRoot?: () => Element | null,
-  margins: NearMargins = { rootMargin: `${FREEZE_MARGIN_PX}px 0px` },
-): ObserveNear {
+export function createNearObserver(getRoot?: () => Element | null): ObserveNear {
   const listeners = new Map<Element, NearChange>();
   let observer: IntersectionObserver | null = null;
 
@@ -48,7 +42,7 @@ export function createNearObserver(
         (entries) => {
           for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
         },
-        { root: getRoot?.() ?? null, ...margins },
+        { root: getRoot?.() ?? null, rootMargin: `${FREEZE_MARGIN_PX}px 0px` },
       );
     }
     listeners.set(el, onChange);

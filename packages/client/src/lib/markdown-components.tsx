@@ -320,7 +320,7 @@ export const baseMarkdownComponents = {
     const label = prettyJson ? 'json' : language;
 
     return (
-      <div className="group/codeblock bg-muted relative my-2 rounded">
+      <div className="group/codeblock scroll-fade-frame scroll-fade-frame-muted bg-muted relative my-2 rounded">
         <pre className="scroll-fade-xy m-0 max-h-[50vh] overflow-auto p-2 font-mono text-[length:var(--code-font-size)] leading-relaxed">
           {label && (
             <div className="text-muted-foreground/80 text-2xs mb-1 tracking-wider uppercase select-none">

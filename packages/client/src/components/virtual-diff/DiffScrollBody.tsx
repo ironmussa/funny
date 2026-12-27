@@ -205,11 +205,6 @@ function DiffHScrollbar({
   );
 }
 
-function diffScrollFadeClass(edgeFade: boolean, needsHScroll: boolean): string {
-  if (!edgeFade) return 'scroll-fade-none';
-  return needsHScroll ? 'scroll-fade-y' : 'scroll-fade-xy';
-}
-
 /** The vertical scroll area: sticky hunk header over the virtualized rows. */
 function DiffScrollArea({
   scrollAreaId,
@@ -236,7 +231,7 @@ function DiffScrollArea({
       id={scrollAreaId}
       ref={scrollCallbackRef}
       className={cn(
-        diffScrollFadeClass(edgeFade, needsHScroll),
+        edgeFade ? 'scroll-fade-y' : 'scroll-fade-none',
         'scrollbar-visible h-full min-h-0 relative',
         needsHScroll ? 'overflow-y-auto overflow-x-hidden' : 'overflow-auto',
         '[scrollbar-gutter:stable]',
@@ -286,10 +281,7 @@ export function DiffScrollBody({
       data-testid={testId}
     >
       <div
-        className={cn(
-          'relative min-h-0 flex-1 overflow-hidden',
-          areaProps.edgeFade && !areaProps.needsHScroll && 'scroll-fade-frame',
-        )}
+        className="relative min-h-0 flex-1 overflow-hidden"
         style={{
           '--diff-scrollbar-gutter': '12px',
           '--vdiff-row-height': `${areaProps.rowContent.rowHeight}px`,

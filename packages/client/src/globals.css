@@ -8,119 +8,6 @@
 @custom-variant light-theme (&:is(.theme-monochrome *, .theme-sunrise *));
 
 @layer utilities {
-  /* Edge fades on a scroller, opt-in (never on every scroller: a mask per
-     scroller cost memory, see "reduce thread view memory pressure"). The
-     edge with more content beyond it fades out; an edge at its end does not.
-     CSS only: a scroll-driven animation moves the two fade sizes, so there is
-     no scroll listener. A scroller that does not overflow has no timeline and
-     no fade, and a browser without scroll timelines shows none either. */
-  .scroll-fade-x,
-  .scroll-fade-y {
-    --scroll-fade-size: 24px;
-  }
-
-  .scroll-fade-x,
-  .scroll-fade-y {
-    animation: scroll-fade-edges linear both;
-  }
-
-  .scroll-fade-x {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
-    animation-timeline: scroll(self inline);
-  }
-
-  .scroll-fade-y {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
-    animation-timeline: scroll(self block);
-  }
-
-  /* Both axes, for the code blocks and diffs of a conversation. The fade is a
-     gradient of the backdrop's color over the scroller, not a mask on it: a
-     masked scroller has compositor layers of its own, and the browser arranges
-     every layer again on each scrolled frame. With many on screen that was
-     half of what a frame of the conversation's scroll cost.
-     `scroll-fade-frame` goes on the scroller's parent, which has the scroller's
-     box; it sets `--scroll-fade-backdrop` when it is not the page background. */
-  .scroll-fade-xy {
-    scroll-timeline:
-      --scroll-fade-inline inline,
-      --scroll-fade-block block;
-  }
-
-  .scroll-fade-frame {
-    --scroll-fade-backdrop: var(--background);
-    position: relative;
-    timeline-scope: --scroll-fade-inline, --scroll-fade-block;
-  }
-
-  .scroll-fade-frame-muted {
-    --scroll-fade-backdrop: var(--muted);
-  }
-
-  .scroll-fade-frame::after {
-    --scroll-fade-size: 48px;
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      linear-gradient(
-        to right,
-        hsl(var(--scroll-fade-backdrop)) calc(var(--scroll-fade-x-start) * 0.2),
-        hsl(var(--scroll-fade-backdrop) / 0.65) calc(var(--scroll-fade-x-start) * 0.55),
-        hsl(var(--scroll-fade-backdrop) / 0) var(--scroll-fade-x-start),
-        hsl(var(--scroll-fade-backdrop) / 0) calc(100% - var(--scroll-fade-x-end)),
-        hsl(var(--scroll-fade-backdrop) / 0.65) calc(100% - var(--scroll-fade-x-end) * 0.55),
-        hsl(var(--scroll-fade-backdrop)) calc(100% - var(--scroll-fade-x-end) * 0.2)
-      ),
-      linear-gradient(
-        to bottom,
-        hsl(var(--scroll-fade-backdrop)) calc(var(--scroll-fade-start) * 0.2),
-        hsl(var(--scroll-fade-backdrop) / 0.65) calc(var(--scroll-fade-start) * 0.55),
-        hsl(var(--scroll-fade-backdrop) / 0) var(--scroll-fade-start),
-        hsl(var(--scroll-fade-backdrop) / 0) calc(100% - var(--scroll-fade-end)),
-        hsl(var(--scroll-fade-backdrop) / 0.65) calc(100% - var(--scroll-fade-end) * 0.55),
-        hsl(var(--scroll-fade-backdrop)) calc(100% - var(--scroll-fade-end) * 0.2)
-      );
-    animation:
-      scroll-fade-edges-x linear both,
-      scroll-fade-edges linear both;
-    animation-timeline: --scroll-fade-inline, --scroll-fade-block;
-  }
-
-  .scroll-fade-none {
-    -webkit-mask-image: none;
-    mask-image: none;
-    animation: none;
-  }
-
   .scrollbar-visible {
     scrollbar-color: hsl(var(--muted-foreground) / 0.25) transparent;
 
@@ -2251,62 +2138,98 @@ mark.md-search-match[data-active='true'] {
   pointer-events: none;
 }
 
-/* The two fade sizes of `.scroll-fade-x` / `.scroll-fade-y`, registered so
-   the scroll-driven animation can move them. At rest (no overflow) both are 0. */
+/* Edge fades of a scroller: shadcn's `scroll-fade` (shadcn/tailwind.css), copied
+   here with one change. The start and the end edge fade out while there is more
+   content beyond them, over the first and last 96px of the scroll, whatever its
+   length. CSS only: scroll-driven animations move the two fade sizes.
+   The change: `--scroll-fade-on` is set only by a scroll-driven animation, and
+   `mask-image` is invalid, so `none`, without it. A scroller that does not
+   overflow has an inactive timeline, so it has no mask at all; a masked scroller
+   has compositor layers of its own, which every scrolled frame of a conversation
+   arranges again. (The gradient cannot be in the keyframes: Chrome then keeps
+   the fade sizes of the first frame.) A browser without scroll timelines shows
+   no fade. */
 @property --scroll-fade-start {
-  syntax: '<length>';
+  syntax: '<length-percentage>';
   inherits: false;
   initial-value: 0px;
 }
 
 @property --scroll-fade-end {
-  syntax: '<length>';
+  syntax: '<length-percentage>';
   inherits: false;
   initial-value: 0px;
 }
 
-@property --scroll-fade-x-start {
-  syntax: '<length>';
+@property --scroll-fade-mask {
+  syntax: '*';
   inherits: false;
-  initial-value: 0px;
 }
 
-@property --scroll-fade-x-end {
-  syntax: '<length>';
+@property --scroll-fade-on {
+  syntax: '*';
   inherits: false;
-  initial-value: 0px;
 }
 
-@keyframes scroll-fade-edges {
-  0% {
+@keyframes scroll-fade-reveal-start {
+  from {
     --scroll-fade-start: 0px;
-    --scroll-fade-end: var(--scroll-fade-size);
   }
-  10%,
-  90% {
-    --scroll-fade-start: var(--scroll-fade-size);
-    --scroll-fade-end: var(--scroll-fade-size);
+  to {
+    --scroll-fade-start: var(--scroll-fade-size, min(12%, 24px));
   }
-  100% {
-    --scroll-fade-start: var(--scroll-fade-size);
+}
+
+@keyframes scroll-fade-reveal-end {
+  from {
+    --scroll-fade-end: var(--scroll-fade-size, min(12%, 24px));
+  }
+  to {
     --scroll-fade-end: 0px;
   }
 }
 
-@keyframes scroll-fade-edges-x {
-  0% {
-    --scroll-fade-x-start: 0px;
-    --scroll-fade-x-end: var(--scroll-fade-size);
+@keyframes scroll-fade-on {
+  from,
+  to {
+    --scroll-fade-on: ;
   }
-  10%,
-  90% {
-    --scroll-fade-x-start: var(--scroll-fade-size);
-    --scroll-fade-x-end: var(--scroll-fade-size);
+}
+
+@utility scroll-fade-y {
+  @supports (animation-timeline: scroll()) {
+    mask-image: var(--scroll-fade-on)
+      var(
+        --scroll-fade-mask,
+        linear-gradient(
+          to bottom,
+          transparent 0,
+          black var(--scroll-fade-start),
+          black calc(100% - var(--scroll-fade-end)),
+          transparent 100%
+        )
+      );
+    animation:
+      scroll-fade-reveal-start 1ms ease-in-out both,
+      scroll-fade-reveal-end 1ms ease-in-out both,
+      scroll-fade-on 1ms linear both;
+    animation-timeline: scroll(self y);
+    animation-range:
+      0 96px,
+      calc(100% - 96px) 100%,
+      normal;
   }
-  100% {
-    --scroll-fade-x-start: var(--scroll-fade-size);
-    --scroll-fade-x-end: 0px;
-  }
+}
+
+/* The fade's length: `scroll-fade-6` is 24px, the default. */
+@utility scroll-fade-* {
+  --scroll-fade-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-size: --value([length], [percentage]);
+}
+
+/* No fade, also beside `scroll-fade-y`. */
+@utility scroll-fade-none {
+  --scroll-fade-mask: none;
 }
 
 /* ───────────────────────────────────────────────────────────────────────────
@@ -2382,25 +2305,32 @@ mark.md-search-match[data-active='true'] {
   gap: 4px;
   padding-inline: 4px;
   /* Overflowing tabs scroll with the wheel or a drag, with no scrollbar;
-     the side with more tabs beyond it fades out (`.scroll-fade-x`). */
+     the side with more tabs beyond it fades out, as `scroll-fade-y` does. */
   scrollbar-width: none;
-  --scroll-fade-size: 32px;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    black var(--scroll-fade-start),
-    black calc(100% - var(--scroll-fade-end)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    black var(--scroll-fade-start),
-    black calc(100% - var(--scroll-fade-end)),
-    transparent 100%
-  );
-  animation: scroll-fade-edges linear both;
-  animation-timeline: scroll(self inline);
+
+  @supports (animation-timeline: scroll()) {
+    --scroll-fade-size: 32px;
+    mask-image: var(--scroll-fade-on)
+      var(
+        --scroll-fade-mask,
+        linear-gradient(
+          to right,
+          transparent 0,
+          black var(--scroll-fade-start),
+          black calc(100% - var(--scroll-fade-end)),
+          transparent 100%
+        )
+      );
+    animation:
+      scroll-fade-reveal-start 1ms ease-in-out both,
+      scroll-fade-reveal-end 1ms ease-in-out both,
+      scroll-fade-on 1ms linear both;
+    animation-timeline: scroll(self x);
+    animation-range:
+      0 96px,
+      calc(100% - 96px) 100%,
+      normal;
+  }
 }
 
 .dockview-theme-funny .dv-tabs-and-actions-container .dv-tabs-container::-webkit-scrollbar {

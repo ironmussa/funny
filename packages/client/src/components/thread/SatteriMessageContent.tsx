@@ -288,7 +288,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     if (!code) continue;
     pre.dataset.satteriEnhanced = 'true';
     pre.classList.add(
-      'scroll-fade-xy',
+      'scroll-fade-y',
       'm-0',
       'max-h-[50vh]',
       'overflow-auto',
@@ -310,8 +310,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     );
 
     const group = document.createElement('div');
-    group.className =
-      'group/codeblock scroll-fade-frame scroll-fade-frame-muted bg-muted relative my-2 rounded';
+    group.className = 'group/codeblock bg-muted relative my-2 rounded';
     pre.replaceWith(group);
     group.append(pre);
 

@@ -42,13 +42,11 @@ describe('VirtualDiff', () => {
     expect(screen.queryByTestId('diff-fade-right')).not.toBeInTheDocument();
   });
 
-  test('applies scroll-fade-xy on unified inline diffs when edgeFade is enabled', async () => {
+  test('applies scroll-fade-y on unified inline diffs when edgeFade is enabled', async () => {
     render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="unified" edgeFade />);
     await flushAsyncUpdates();
 
-    expect(screen.getByTestId('diff-scroll-area')).toHaveClass('scroll-fade-xy');
-    // The fade is drawn by the scroller's frame: a mask on the scroller made scrolling slow.
-    expect(screen.getByTestId('diff-scroll-frame')).toHaveClass('scroll-fade-frame');
+    expect(screen.getByTestId('diff-scroll-area')).toHaveClass('scroll-fade-y');
     expect(screen.getByTestId('diff-scroll-area')).not.toHaveClass('scroll-fade-none');
   });
 

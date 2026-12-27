@@ -174,8 +174,9 @@ describe('SatteriMessageContent', () => {
 
     const root = await screen.findByTestId('satteri-markdown');
     const pre = root.querySelector('pre');
-    expect(pre).toHaveClass('scroll-fade-xy', 'max-h-[50vh]', 'overflow-auto');
-    expect(pre?.parentElement).toHaveClass('scroll-fade-frame', 'scroll-fade-frame-muted');
+    expect(pre).toHaveClass('scroll-fade-y', 'max-h-[50vh]', 'overflow-auto');
+    // The copy button is placed against the block's wrapper.
+    expect(pre?.parentElement).toHaveClass('relative');
     const code = root.querySelector('pre > code');
     expect(code).toHaveClass('hljs', 'block', 'font-mono', 'text-[length:var(--code-font-size)]');
   });

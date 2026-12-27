@@ -73,12 +73,17 @@ When a waiting thread gets a place, the system SHALL start its emulator, wait fo
 
 ### Requirement: The user sets how many emulators run at once
 
-The user SHALL be able to set, from 1 to 8 and with 1 as default, how many emulators run at the same time on their runner. Every running or starting emulator SHALL count, whoever started it; physical devices SHALL NOT. A change SHALL apply without restarting the runner and SHALL NOT stop a running emulator. The limit SHALL NOT prevent the user from starting an emulator in the Device panel.
+The user SHALL be able to set, from 1 to 8 and with 1 as default, how many emulators run at the same time on their runner. Every running or starting emulator SHALL count, whoever started it; physical devices SHALL NOT. A change SHALL apply without restarting the runner and SHALL NOT stop a running emulator. The limit SHALL NOT prevent the user from starting an emulator in the Device panel. When agents run copies of that same AVD, which the emulator does not allow beside the user's, the start SHALL be refused with the name of a thread that uses one.
 
 #### Scenario: Two threads, one AVD
 
 - **WHEN** the limit is 2, there is one AVD and two threads call `device_start`
 - **THEN** each gets its own emulator, with its own serial and its own installed apps
+
+#### Scenario: The user's emulator is taken
+
+- **WHEN** the limit is 2, thread A holds the emulator the user started and thread B asks for the same AVD
+- **THEN** B joins the line and gets that emulator when A is done
 
 #### Scenario: Raising the limit
 

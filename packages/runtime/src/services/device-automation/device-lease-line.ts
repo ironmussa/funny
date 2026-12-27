@@ -49,11 +49,14 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
     return new Set(serials.filter(isEmulator)).size;
   }
 
-  /** An online emulator of `avd` nobody holds: one the user started. */
-  async function freeEmulator(devices: ConnectedDevice[], avd: string): Promise<string | null> {
+  /** The emulator of `avd` the user started, held by a thread or not. */
+  async function userEmulator(
+    devices: ConnectedDevice[],
+    avd: string,
+  ): Promise<ConnectedDevice | null> {
     for (const device of devices) {
-      if (!device.isEmulator || device.state !== 'device' || book.leaseOn(device.serial)) continue;
-      if ((await deps.avdOf(device.serial)) === avd) return device.serial;
+      if (!device.isEmulator || book.leaseOn(device.serial)?.origin === 'agent') continue;
+      if ((await deps.avdOf(device.serial)) === avd) return device;
     }
     return null;
   }
@@ -67,10 +70,12 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
     const listed = await deps.devices();
     // What runs is not known: starting one more could pass the limit.
     if (listed.isErr()) return null;
-    const free = await freeEmulator(listed.value, request.avd);
-    if (free) {
+    const users = await userEmulator(listed.value, request.avd);
+    if (users) {
+      // It holds its AVD for itself: a clean instance beside it exits as it starts.
+      if (users.state !== 'device' || book.leaseOn(users.serial)) return null;
       const lease = book.reserve(request, {
-        serial: free,
+        serial: users.serial,
         avd: request.avd,
         origin: 'user',
         state: 'starting',

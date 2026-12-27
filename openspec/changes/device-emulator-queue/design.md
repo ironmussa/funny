@@ -51,7 +51,9 @@ A second `device_start` from a waiting thread answers its current place. From a 
 
 funny starts them with `-read-only` and a console port it picked (`-port`), so the serial is known before the boot. Several can share an AVD, and each starts from the AVD as the user left it. A handover stops the emulator and starts a new one rather than passing it on: threads of one project install the same application id, so a used emulator carries another build's data. It costs one boot, about 30 seconds on the AVD where this was seen.
 
-An emulator the user starts from the Device panel stays writable, as now. If it holds the AVD and is free, `device_start` reserves that one instead of starting another. If the emulator refuses a read-only instance beside a writable one, the thread waits for the writable one. Task 1.1 checks this before the module is built.
+An emulator the user starts from the Device panel stays writable, as now. If it holds the AVD and is free, `device_start` reserves that one instead of starting another. The emulator refuses a read-only instance beside a writable one, whatever the limit, so while another thread holds the user's emulator a thread that wants that AVD waits for it. The reverse is refused too: the user's Start of an AVD agents run copies of answers which thread has it.
+
+Checked with emulator 37.1.11 (task 1.1): two `-read-only -no-window -gpu host` instances of one AVD, started at the same moment, booted in 15 seconds each, and a setting written in one was not in the other. Each used about its `hw.ramSize` plus 100 MB (2.1 GB with 2 GB; the 4 GB AVD of the recorded session uses 4 GB). Beside a writable one, or a writable one beside them, the new process exits with "Another emulator instance is running". An AVD that never booted must boot once before two copies start together: both try to create its disks and one fails.
 
 ### D5. What counts towards the limit
 

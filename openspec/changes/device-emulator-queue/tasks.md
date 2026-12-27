@@ -2,7 +2,7 @@
 
 ## 1. Check the emulator's behavior
 
-- [ ] 1.1 With no thread using a device, run two `-read-only` instances of one AVD on chosen ports, one `-read-only` beside a writable one, and one with `-no-window -gpu host`; verify each has its own installed apps, and write the results and memory used in design.md D4 and D9 (change D4 if a read-only instance fails beside a writable one)
+- [x] 1.1 With no thread using a device, run two `-read-only` instances of one AVD on chosen ports, one `-read-only` beside a writable one, and one with `-no-window -gpu host`; verify each has its own installed apps, and write the results and memory used in design.md D4 and D9 (change D4 if a read-only instance fails beside a writable one)
 
 ## 2. Setting
 

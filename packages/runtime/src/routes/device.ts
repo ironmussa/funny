@@ -94,6 +94,8 @@ deviceRoutes.post('/start', async (c) => {
   const parsed = startBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
   const { avd, ...options } = parsed.data;
+  const problem = await deviceLeases().startProblem(avd);
+  if (problem) return c.json({ error: problem, code: 'device-in-use' }, 400);
   const res = await spawnEmulatorAvd(avd, options);
   return res.match(
     ({ pid }) => c.json({ ok: true, pid: pid ?? null }),

@@ -1,21 +1,17 @@
 import { create } from 'zustand';
 
+import type { CloneFormValues } from '@/lib/activity-retry';
+
 /**
  * A clone the user asked to retry from the activity panel: the add-project view
  * opens on its GitHub tab with these values in the clone form. Nothing starts
  * until the user confirms (track-background-activities).
  */
-interface CloneRetryValues {
-  cloneUrl: string;
-  destinationPath: string;
-  name?: string;
-}
-
 interface CloneRetryState {
-  pending: CloneRetryValues | null;
-  request: (values: CloneRetryValues) => void;
+  pending: CloneFormValues | null;
+  request: (values: CloneFormValues) => void;
   /** Takes the pending values once (the view that shows them). */
-  take: () => CloneRetryValues | null;
+  take: () => CloneFormValues | null;
 }
 
 export const useCloneRetryStore = create<CloneRetryState>((set, get) => ({

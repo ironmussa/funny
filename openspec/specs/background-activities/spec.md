@@ -231,14 +231,11 @@ SHALL NOT be deleted automatically.
 - **WHEN** a user has 500 activities, 20 of them failed, and a new activity starts
 - **THEN** the oldest succeeded activity is deleted and all 20 failed ones remain
 
-### Requirement: Retry reopens where the activity started
+### Requirement: Retry reopens the form of the operation
 
-A `failed` or `interrupted` activity SHALL offer a retry when its kind has a place to return to.
-Retry SHALL NOT run the operation again by itself: it SHALL open the form the operation was started
-from, filled with the recorded input, or, for an operation without a form, the place it was started
-from. When that place no longer exists, retry SHALL open the nearest one that does and the activity
-SHALL stay listed. An activity whose kind has no such place (an action funny took on its own with
-nothing for the user to redo) SHALL offer no retry.
+A `failed` or `interrupted` activity SHALL offer a retry when its operation was started from a form
+that can be filled again. Retry SHALL NOT run the operation by itself: it SHALL open that form,
+filled with the recorded input. An activity of any other kind SHALL offer no retry.
 
 #### Scenario: Retry a failed clone
 
@@ -246,35 +243,58 @@ nothing for the user to redo) SHALL offer no retry.
 - **THEN** the clone form opens with the repository and destination from the failed attempt, and no
   clone has started
 
-#### Scenario: Retry a failed push
+#### Scenario: No form to fill again
 
-- **WHEN** a user chooses retry on a failed push
-- **THEN** the push's thread opens with the review pane visible
+- **WHEN** a push or a sandbox stop has failed
+- **THEN** the activity is listed as failed without a retry
+
+### Requirement: A click opens what the activity is about
+
+The row of an activity SHALL open, on click, what the activity is about: its thread, project, pull
+request, issue, automation, factory run, factory lanes or factory settings. Opening SHALL NOT run,
+approve or change anything, and the activity SHALL stay listed. The row's hover text SHALL say what
+the click opens. A row with nothing useful to open SHALL NOT be clickable.
+
+#### Scenario: A push
+
+- **WHEN** a user clicks a push, failed or not
+- **THEN** the push's thread opens with its changes visible
 
 #### Scenario: Thread was deleted
 
-- **WHEN** a user chooses retry on a failed push whose thread has been deleted
+- **WHEN** a user clicks a failed push whose thread has been deleted
 - **THEN** the thread's project opens and the activity remains in the panel
 
-#### Scenario: Retry a failed workspace cleanup
+#### Scenario: A failed workspace cleanup
 
-- **WHEN** a user chooses retry on a failed workspace cleanup
-- **THEN** the worktree settings of the project open, where the leftover worktree can be removed
+- **WHEN** a user clicks a failed workspace cleanup
+- **THEN** the project's worktrees open, where the leftover worktree can be removed
 
-#### Scenario: Retry an unscheduled automation
+#### Scenario: An automation whose change waits for approval
 
-- **WHEN** a user chooses retry on an automation left unscheduled because of its schedule
+- **WHEN** a user clicks the change of an automation that does not run until they approve it
+- **THEN** the review of that automation opens with what they approved before and what it is now, and
+  nothing is approved until they confirm
+
+#### Scenario: An unscheduled automation
+
+- **WHEN** a user clicks an automation left unscheduled because of its schedule
 - **THEN** the project's automation settings open on that automation
 
-#### Scenario: Retry a failed pull request merge
+#### Scenario: A pull request merge
 
-- **WHEN** a user chooses retry on a failed pull request merge
-- **THEN** the review pane opens on the project's pull requests, and no merge has started
+- **WHEN** a user clicks a pull request merge
+- **THEN** that pull request opens, and no merge has started
 
-#### Scenario: No place to return to
+#### Scenario: A control over a factory run
 
-- **WHEN** a sandbox stop that funny started on its own has failed
-- **THEN** the activity is listed as failed without a retry
+- **WHEN** a user clicks the retry of a factory run
+- **THEN** the factory view opens on the newest run of that issue
+
+#### Scenario: Nothing to open
+
+- **WHEN** an activity tells that orphan worktree folders were removed
+- **THEN** its row is not clickable
 
 ### Requirement: Activities record who started them
 

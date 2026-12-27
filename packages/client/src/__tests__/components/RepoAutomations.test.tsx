@@ -20,6 +20,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { automationsApi } from '@/lib/api/automations';
+import { useUIStore } from '@/stores/ui-store';
 
 import { buildAutomation } from '../helpers/builders-lib';
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
@@ -79,6 +80,38 @@ async function show(automation: RepoAutomation, onDuplicate = mock()) {
 }
 
 describe('RepoAutomations', () => {
+  describe('opened from an activity', () => {
+    const mine = { enabled: true, automationId: 'a1', owner: { name: 'Me', isYou: true } };
+    const { scrollIntoView } = Element.prototype;
+    beforeEach(() => {
+      // jsdom has no layout, so no scrollIntoView.
+      Element.prototype.scrollIntoView = mock();
+    });
+    afterEach(() => {
+      Element.prototype.scrollIntoView = scrollIntoView;
+      useUIStore.getState().closeSettings();
+    });
+
+    test('a change that waits for approval opens its review, which closing leaves', async () => {
+      const turnOn = spyOn(automationsApi, 'turnOnAutomation');
+      spies.push(turnOn);
+      useUIStore.getState().openAutomationSettings('p1', { id: 'a1', review: true });
+      await show(defined({ ...mine, awaitsApproval: true, approvedCheck: null }));
+      expect(await screen.findByTestId('repo-automation-dialog')).toBeTruthy();
+      expect(turnOn).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('repo-automation-cancel'));
+      await waitFor(() => expect(screen.queryByTestId('repo-automation-dialog')).toBeNull());
+    });
+
+    test('one already approved is only marked in the list', async () => {
+      useUIStore.getState().openAutomationSettings('p1', { id: 'a1', review: true });
+      await show(defined(mine));
+      const line = await screen.findByTestId('repo-automation-dead-code');
+      expect(line.className).toContain('setting-focus-highlight');
+      expect(screen.queryByTestId('repo-automation-dialog')).toBeNull();
+    });
+  });
+
   test('one that is off is turned on with the check it shows', async () => {
     const turnOn = spyOn(automationsApi, 'turnOnAutomation').mockReturnValue(
       okAsync(buildAutomation({ id: 'a1', source: 'repo' })),

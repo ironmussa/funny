@@ -2873,6 +2873,18 @@
     "openPanel": "View",
     "automatic": "Automatic",
     "destructive": "Removes or changes things on disk or on GitHub",
+    "open": {
+      "thread": "Click to open its thread",
+      "project": "Click to open its project",
+      "factorySettings": "Click to open the factory settings",
+      "automation": "Click to open the automation",
+      "review": "Click to review and approve the change",
+      "pr": "Click to open the pull request",
+      "issue": "Click to open the issue",
+      "factoryRun": "Click to open its factory run",
+      "factory": "Click to open the factory",
+      "lanes": "Click to open the factory lanes"
+    },
     "effects": {
       "worktree-removed": "Worktree removed",
       "branch-deleted": "Branch deleted",

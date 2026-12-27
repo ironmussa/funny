@@ -55,6 +55,18 @@ trackActivity / beginActivity
   `shared/src/activities/kinds.ts`.
 - **Client:** the `data/activities/` collection and the Activity tab of the sidebar footer panel.
 
+**What a click opens.** A row opens what it is about: `activityTarget` (`lib/activity-target.ts`)
+answers the target from the kind, its input and its status, and
+`components/sidebar/open-activity-target.ts` opens it. A row without a target is not clickable, and a
+clickable one says in its hover text what it opens. Opening never runs, approves or changes anything:
+
+- a change of an automation that waits for approval opens the project's automation settings with its
+  review dialog (`openAutomationSettings` in `ui-store`, whose `settingsAutomation` lasts until the
+  settings close); the other automation rows open the list on that automation;
+- a control over a factory run opens the newest run of its issue (`/factory?issue=<projectId>:<n>`,
+  `factoryIssuePath`), or the issue once no run of it is listed; lanes open the Factory lanes;
+- pull requests and issues open in funny's own viewer (`openGitHubItem`).
+
 More kinds record what users do that cannot be taken back and what never happens (openspec
 `track-user-and-scheduled-actions`): GitHub writes from the review pane (`github.write`: PR merge,
 file revert in a PR, repository publish), destructive git commands (`git.destructive`: discard,
@@ -132,7 +144,8 @@ A runner that restarts reconnects with an empty list, so its running activities 
    with `activity.progress(n)`, what it changed with `activity.effect(effect, target)` and what it
    produced with `activity.result({ projectId | prUrl })`. On the server use
    `trackServerActivity` / `recordServerActivity` the same way.
-3. **Add the retry target** in `packages/client/src/lib/activity-retry.ts`: where retry takes the
-   user (the form, prefilled from `input`, or the place the operation was started from). Retry never
-   runs the operation by itself. A kind with nothing for the user to redo gets no entry.
+3. **Say what a click on its row opens** in `packages/client/src/lib/activity-target.ts`: its thread,
+   its pull request, its automation… or `null` when nothing useful is left to open (the table does not
+   compile without an entry). Only an operation with a form to fill again has a **Retry**
+   (`activity-retry.ts`, the clone); retry never runs the operation by itself.
 4. **Add the effect labels** to the locale files (`activity.effects.*`) when you add an effect.

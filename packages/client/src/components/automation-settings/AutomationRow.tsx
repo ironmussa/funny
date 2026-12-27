@@ -1,15 +1,17 @@
 import type { Automation, AutomationRun } from '@funny/shared';
 import { FolderGit2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RunStateDot, runStateLabel } from '@/components/automation-inbox/RunStateDot';
 import { useRunShownState } from '@/components/automation-inbox/use-run-state';
+import { highlightSetting } from '@/components/settings/use-settings-filter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
+import { useUIStore } from '@/stores/ui-store';
 
 import { AutomationRowActions } from './AutomationRowActions';
 import { RunDecisions } from './RunDecisions';
@@ -99,11 +101,25 @@ export function AutomationRunHistory({ runs, onOpenThread, onClose }: Automation
 /** A prompt can fill the screen: its tooltip has the start of it. */
 const DETAIL_TOOLTIP_CHARS = 300;
 
+/** The line of the automation the settings opened on scrolls into view, marked. */
+function useAskedLine(automationId: string | undefined) {
+  const ref = useRef<HTMLDivElement>(null);
+  const asked = useUIStore(
+    (s) =>
+      automationId !== undefined && s.settingsOpen && s.settingsAutomation?.id === automationId,
+  );
+  useEffect(() => {
+    if (asked && ref.current) highlightSetting(ref.current);
+  }, [asked]);
+  return ref;
+}
+
 /**
  * An automation on one line: its name, a muted text that takes the room left (the
  * prompt, the file), then its badges, its last run and its actions.
  */
 export function AutomationLine({
+  automationId,
   dot,
   name,
   detail,
@@ -113,6 +129,8 @@ export function AutomationLine({
   actions,
   testId,
 }: {
+  /** The caller's automation: absent for one the repository defines and another member has on. */
+  automationId?: string;
   dot?: ReactNode;
   name: string;
   detail: string;
@@ -124,9 +142,11 @@ export function AutomationLine({
   testId?: string;
 }) {
   const { t } = useTranslation();
+  const ref = useAskedLine(automationId);
   return (
     // A container: the settings page is narrower than the popup, and leaves out `AgentBadges`.
     <div
+      ref={ref}
       className="settings-item-card group @container flex h-10 items-center"
       data-testid={testId}
     >
@@ -286,6 +306,7 @@ export function AutomationRow({
   return (
     <div className="space-y-1">
       <AutomationLine
+        automationId={a.id}
         dot={<EnabledDot enabled={a.enabled} />}
         name={a.name}
         detail={a.prompt}

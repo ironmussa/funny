@@ -2867,6 +2867,18 @@
     "openPanel": "Ver",
     "automatic": "Automático",
     "destructive": "Elimina o cambia cosas en disco o en GitHub",
+    "open": {
+      "thread": "Clic para abrir su hilo",
+      "project": "Clic para abrir su proyecto",
+      "factorySettings": "Clic para abrir los ajustes de la factory",
+      "automation": "Clic para abrir la automatización",
+      "review": "Clic para revisar y aprobar el cambio",
+      "pr": "Clic para abrir el pull request",
+      "issue": "Clic para abrir el issue",
+      "factoryRun": "Clic para abrir su ejecución de la factory",
+      "factory": "Clic para abrir la factory",
+      "lanes": "Clic para abrir los carriles de la factory"
+    },
     "effects": {
       "worktree-removed": "Worktree eliminado",
       "branch-deleted": "Rama borrada",

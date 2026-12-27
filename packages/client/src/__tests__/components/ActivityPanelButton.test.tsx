@@ -350,4 +350,28 @@ describe('ActivityPanelButton: activity tab', () => {
     expect(useUIStore.getState().addProjectOpen).toBe(true);
     expect(activityActions.dismissActivity).not.toHaveBeenCalled();
   });
+
+  test('clicking a change that waits for approval opens its automation to review it', async () => {
+    seedActivities([
+      buildActivity({
+        id: 'd1',
+        kind: 'automation.definition_changed',
+        status: 'failed',
+        projectId: 'p1',
+        input: { automationId: 'auto1', path: '.funny/automations/x.yaml', fields: ['check'] },
+      }),
+    ]);
+    renderPanel();
+    await openPanel();
+    expect(screen.queryByTestId('activity-item-retry-d1')).toBeNull();
+    fireEvent.click(screen.getByTestId('activity-item-open-d1'));
+    expect(useUIStore.getState()).toMatchObject({
+      settingsOpen: true,
+      activeSettingsPage: 'automations',
+      settingsAutomation: { id: 'auto1', review: true },
+    });
+    expect(useActivityPanelStore.getState().open).toBe(false);
+    useUIStore.getState().closeSettings();
+    expect(useUIStore.getState().settingsAutomation).toBeNull();
+  });
 });

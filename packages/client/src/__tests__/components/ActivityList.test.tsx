@@ -5,6 +5,7 @@
 import { describe, expect, test, vi, mock } from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 
 import { ACTIVITY_PAGE_SIZE, ActivityList } from '@/components/sidebar/ActivityList';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -21,15 +22,12 @@ mock.module('react-i18next', () => ({
 
 function renderList(
   activities: ReturnType<typeof buildActivity>[],
-  restore: {
-    canRestore?: (a: ReturnType<typeof buildActivity>) => boolean;
-    onRestore?: () => void;
-  } = {},
+  props: Partial<ComponentProps<typeof ActivityList>> = {},
 ) {
   return render(
     <TooltipProvider delay={0}>
       <ActivityList
-        {...restore}
+        {...props}
         activities={activities}
         progress={{}}
         runnerOffline={false}
@@ -100,5 +98,20 @@ describe('ActivityList', () => {
     expect(screen.queryByTestId('activity-item-restore-d2')).toBeNull();
     fireEvent.click(screen.getByTestId('activity-item-restore-d1'));
     expect(onRestore).toHaveBeenCalledTimes(1);
+  });
+
+  test('a row with something to open is a button that opens it; another is not', () => {
+    const onOpen = vi.fn();
+    const target = { to: 'pr', projectId: 'p1', number: 7 } as const;
+    renderList(
+      [
+        buildActivity({ id: 'm1', status: 'succeeded' }),
+        buildActivity({ id: 'm2', status: 'succeeded' }),
+      ],
+      { targetOf: (a) => (a.id === 'm1' ? target : null), onOpen },
+    );
+    expect(screen.queryByTestId('activity-item-open-m2')).toBeNull();
+    fireEvent.click(screen.getByTestId('activity-item-open-m1'));
+    expect(onOpen).toHaveBeenCalledWith(target);
   });
 });

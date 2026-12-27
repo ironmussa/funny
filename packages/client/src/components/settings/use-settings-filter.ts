@@ -177,7 +177,8 @@ export function useSettingDimmed(id: SettingId | null): boolean {
 const FOCUS_WAIT_MS = 2000;
 const HIGHLIGHT_CLASS = 'setting-focus-highlight';
 
-function highlight(el: Element) {
+/** Scrolls to a settings element and marks it for a moment. */
+export function highlightSetting(el: Element) {
   el.scrollIntoView({ block: 'center' });
   el.classList.remove(HIGHLIGHT_CLASS);
   el.classList.add(HIGHLIGHT_CLASS);
@@ -198,7 +199,7 @@ export function useSettingFocusScroll(): void {
     const selector = `[data-setting-id="${focusId}"]`;
     const existing = document.querySelector(selector);
     if (existing) {
-      highlight(existing);
+      highlightSetting(existing);
       setFocusId(null);
       return;
     }
@@ -207,7 +208,7 @@ export function useSettingFocusScroll(): void {
       if (!el) return;
       observer.disconnect();
       window.clearTimeout(timer);
-      highlight(el);
+      highlightSetting(el);
       setFocusId(null);
     });
     observer.observe(document.body, { childList: true, subtree: true });

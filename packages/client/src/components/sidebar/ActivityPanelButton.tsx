@@ -16,7 +16,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { TooltipCode } from '@/components/ui/tooltip-code';
-import { openTool } from '@/components/workbench/workbench-controller';
 import {
   clearFinishedActivities,
   dismissActivity,
@@ -29,7 +28,8 @@ import { useJobsById, useWatchersById } from '@/data/background/hooks';
 import { loadJobs, loadWatchers } from '@/data/background/loaders';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
-import { canRestoreActivity, canRetryActivity, retryActivity } from '@/lib/activity-retry';
+import { canRestoreActivity, cloneToRetry } from '@/lib/activity-retry';
+import { type ActivityTarget, activityTarget } from '@/lib/activity-target';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,7 @@ import { findThreadById } from '@/stores/store-bridge';
 import { useUIStore } from '@/stores/ui-store';
 
 import { ActivityList } from './ActivityList';
+import { openActivityTarget } from './open-activity-target';
 import { PanelRow, RowAction, type PanelRowStatus } from './PanelRow';
 
 function statusLabel(w: Watcher): string {
@@ -287,20 +288,16 @@ function BackgroundEntriesTab({
   );
 }
 
-/** Opens where a failed activity can be retried; true when something opened. */
-function openRetryTarget(activity: Activity, navigate: (path: string) => void): boolean {
-  return retryActivity(activity, {
-    navigate,
-    findThread: (threadId) => findThreadById(threadId),
-    openCloneForm: (values) => {
-      useCloneRetryStore.getState().request(values);
-      useUIStore.getState().setAddProjectOpen(true);
-    },
-    openReviewPane: () => openTool('changes'),
-    openWorktrees: () => openTool('worktrees'),
-    openPullRequests: () => openTool('prs'),
-  });
+/** Opens the clone form with the failed clone's values; nothing starts until the user confirms. */
+function openCloneRetry(activity: Activity): boolean {
+  const values = cloneToRetry(activity);
+  if (!values) return false;
+  useCloneRetryStore.getState().request(values);
+  useUIStore.getState().setAddProjectOpen(true);
+  return true;
 }
+
+const isThreadListed = (threadId: string) => findThreadById(threadId) !== null;
 
 function loadBackgroundLists(): void {
   void loadWatchers();
@@ -373,7 +370,7 @@ function TriggerDot({ running, failed }: { running: number; failed: number }) {
   return <ButtonIndicator tone={failed > 0 ? 'failed' : 'running'} testId="sidebar-activity-dot" />;
 }
 
-/** The Activity tab: the user's activities, with retry, dismiss and clear. */
+/** The Activity tab: the user's activities, which open what they are about, with retry, dismiss and clear. */
 function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
   const navigate = useNavigate();
   const activities = useActivities();
@@ -381,7 +378,11 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
   const { t } = useTranslation();
   const retry = (activity: Activity) => {
-    if (openRetryTarget(activity, navigate)) onClose();
+    if (openCloneRetry(activity)) onClose();
+  };
+  const openTarget = (target: ActivityTarget) => {
+    openActivityTarget(target, navigate);
+    onClose();
   };
   // Restore (track-user-and-scheduled-actions): confirm, then put the snapshot back.
   const [restoring, setRestoring] = useState<Activity | null>(null);
@@ -408,7 +409,9 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
           progress={progress}
           runnerOffline={runnerOffline}
           now={now}
-          canRetry={canRetryActivity}
+          targetOf={(activity) => activityTarget(activity, isThreadListed)}
+          onOpen={openTarget}
+          canRetry={(activity) => cloneToRetry(activity) !== null}
           onRetry={retry}
           canRestore={(activity) =>
             !goneSnapshots.has(activity.id) && canRestoreActivity(activity, now)

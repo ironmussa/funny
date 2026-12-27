@@ -4,7 +4,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildActivity } from '@/data/activities/testing';
-import { canRetryActivity } from '@/lib/activity-retry';
+import { cloneToRetry } from '@/lib/activity-retry';
+import { activityTarget } from '@/lib/activity-target';
 
 import { ActivityList } from './ActivityList';
 
@@ -94,7 +95,9 @@ const meta = {
     progress: {},
     runnerOffline: false,
     now: NOW,
-    canRetry: canRetryActivity,
+    targetOf: (activity) => activityTarget(activity, () => true),
+    onOpen: () => {},
+    canRetry: (activity) => cloneToRetry(activity) !== null,
     onRetry: () => {},
     onDismiss: () => {},
     onClearFinished: () => {},

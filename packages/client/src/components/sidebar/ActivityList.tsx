@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { type ActivityTarget, activityTargetLabelKey } from '@/lib/activity-target';
 import { timeAgo } from '@/lib/thread-utils';
 
 import { PanelRow, RowAction, type PanelRowStatus } from './PanelRow';
@@ -15,7 +16,8 @@ import { PanelRow, RowAction, type PanelRowStatus } from './PanelRow';
  * the user's clones, worktree setups and git workflows, and what funny did on
  * its own (track-funny-actions). A row shows its status icon, title and time,
  * plus the error or current step when there is one; a finished row's effects
- * are in the title's hover text. Rows come ordered
+ * are in the title's hover text. A click opens what the row is about, where
+ * there is something to open (`lib/activity-target.ts`). Rows come ordered
  * (running first, then finished newest first) from `useActivities`.
  */
 
@@ -25,6 +27,9 @@ export interface ActivityListProps {
   /** The user's runner is not connected: running rows may never report again. */
   runnerOffline: boolean;
   now: number;
+  /** What a click on the row opens; null for a row that is not clickable. */
+  targetOf?: (activity: Activity) => ActivityTarget | null;
+  onOpen?: (target: ActivityTarget) => void;
   canRetry: (activity: Activity) => boolean;
   onRetry: (activity: Activity) => void;
   /** Whether the row offers Restore (an undo snapshot it can still put back). */
@@ -71,16 +76,22 @@ function groupEffects(effects: NonNullable<Activity['effects']>) {
 }
 
 /**
- * The row's hover text: its full title, then what it removed, stopped or
- * changed. The row itself shows only the title and the time.
+ * The row's hover text: its full title, what it removed, stopped or changed,
+ * and what a click opens. The row itself shows only the title and the time.
  */
-function rowHoverText(activity: Activity, t: (key: string) => string): string {
-  if (activity.status === 'running' || !activity.effects?.length) return activity.title;
-  const effects = groupEffects(activity.effects).map(
-    ([, { effect, target, count }]) =>
-      `${t(`activity.effects.${effect}`)}: ${target}${count > 1 ? ` ×${count}` : ''}`,
+function rowHoverText(
+  activity: Activity,
+  target: ActivityTarget | null,
+  t: (key: string) => string,
+): string {
+  const finished = activity.status !== 'running';
+  const effects = groupEffects((finished && activity.effects) || []).map(
+    ([, { effect, target: name, count }]) =>
+      `${t(`activity.effects.${effect}`)}: ${name}${count > 1 ? ` ×${count}` : ''}`,
   );
-  return [activity.title, ...effects].join('\n');
+  return [activity.title, ...effects, ...(target ? [t(activityTargetLabelKey(target))] : [])].join(
+    '\n',
+  );
 }
 
 /** Retry, restore and dismiss for one row. */
@@ -137,6 +148,8 @@ function ActivityRow({
   percent,
   runnerOffline,
   now,
+  target,
+  onOpen,
   canRetry,
   onRetry,
   canRestore,
@@ -147,6 +160,8 @@ function ActivityRow({
   percent: number | undefined;
   runnerOffline: boolean;
   now: number;
+  target: ActivityTarget | null;
+  onOpen: (target: ActivityTarget) => void;
   canRetry: boolean;
   onRetry: () => void;
   canRestore: boolean;
@@ -168,11 +183,13 @@ function ActivityRow({
       status={rowStatus(activity.status)}
       statusLabel={activity.status}
       title={activity.title}
-      hover={rowHoverText(activity, t)}
+      hover={rowHoverText(activity, target, t)}
       titleTestId={`activity-item-title-${activity.id}`}
       when={when}
       detail={detail}
       detailTestId={`activity-item-detail-${activity.id}`}
+      onOpen={target ? () => onOpen(target) : undefined}
+      openTestId={`activity-item-open-${activity.id}`}
       actions={
         <RowActions
           activityId={activity.id}
@@ -188,6 +205,7 @@ function ActivityRow({
   );
 }
 
+const noTarget = () => null;
 const cannotRestore = () => false;
 
 /**
@@ -197,17 +215,19 @@ const cannotRestore = () => false;
  * seconds to open.
  */
 export const ACTIVITY_PAGE_SIZE = 30;
-const ignoreRestore = () => {};
+const ignore = () => {};
 
 export function ActivityList({
   activities,
   progress,
   runnerOffline,
   now,
+  targetOf = noTarget,
+  onOpen = ignore,
   canRetry,
   onRetry,
   canRestore = cannotRestore,
-  onRestore = ignoreRestore,
+  onRestore = ignore,
   onDismiss,
   onClearFinished,
 }: ActivityListProps) {
@@ -236,6 +256,8 @@ export function ActivityList({
           percent={progress[activity.id]}
           runnerOffline={runnerOffline}
           now={now}
+          target={targetOf(activity)}
+          onOpen={onOpen}
           canRetry={canRetry(activity)}
           onRetry={() => onRetry(activity)}
           canRestore={canRestore(activity)}

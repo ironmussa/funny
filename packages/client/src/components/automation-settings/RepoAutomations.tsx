@@ -11,6 +11,7 @@ import { deleteAutomation } from '@/data/automations/actions';
 import { checkRepository, turnOffRepoAutomation } from '@/data/automations/actions';
 import { useRepoAutomations } from '@/data/automations/hooks';
 import { timeAgo } from '@/lib/thread-utils';
+import { useUIStore } from '@/stores/ui-store';
 
 import {
   type AutomationStatus,
@@ -210,6 +211,7 @@ function RepoAutomationRow(props: RowActionsProps) {
   return (
     <div className="space-y-1">
       <AutomationLine
+        automationId={props.automation.automationId}
         testId={`repo-automation-${id}`}
         dot={<EnabledDot enabled={isRepoAutomationOn(props.automation)} />}
         name={repoAutomationName(props.automation)}
@@ -247,6 +249,31 @@ interface RepoAutomationRowsProps {
   onDuplicate: (automation: RepoAutomation) => void;
 }
 
+/**
+ * The automation whose dialog is open: the one the user picked in its row, or
+ * the one the settings were opened to review, while its change still waits for
+ * their approval.
+ */
+function useOpenAutomation(automations: RepoAutomation[]) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const reviewId = useUIStore((s) =>
+    s.settingsOpen && s.settingsAutomation?.review ? s.settingsAutomation.id : null,
+  );
+  const picked = automations.find((automation) => automation.id === openId);
+  const toReview = automations.find(
+    (automation) =>
+      reviewId !== null &&
+      automation.automationId === reviewId &&
+      automation.awaitsApproval &&
+      mayOpen(automation),
+  );
+  const close = () => {
+    setOpenId(null);
+    useUIStore.getState().clearSettingsAutomation();
+  };
+  return { open: picked ?? toReview, pick: setOpenId, close };
+}
+
 /** The rows of the automations a repository defines, and the dialog that turns one on. */
 export function RepoAutomationRows({
   automations,
@@ -254,8 +281,7 @@ export function RepoAutomationRows({
   rows,
   onDuplicate,
 }: RepoAutomationRowsProps) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = automations.find((automation) => automation.id === openId);
+  const { open, pick, close } = useOpenAutomation(automations);
   return (
     <>
       {automations.map((automation) => (
@@ -264,11 +290,11 @@ export function RepoAutomationRows({
           automation={automation}
           own={own.find((a) => a.id === automation.automationId)}
           rows={rows}
-          onOpen={() => setOpenId(automation.id)}
+          onOpen={() => pick(automation.id)}
           onDuplicate={onDuplicate}
         />
       ))}
-      {open && <RepoAutomationDialog automation={open} onClose={() => setOpenId(null)} />}
+      {open && <RepoAutomationDialog automation={open} onClose={close} />}
     </>
   );
 }

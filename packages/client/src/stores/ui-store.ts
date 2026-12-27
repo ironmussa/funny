@@ -95,6 +95,13 @@ function clearSelectedThread() {
   clearThreadSelection();
 }
 
+/** An automation the settings are asked to show. */
+interface SettingsAutomation {
+  id: string;
+  /** Also open the review of its change, if that still waits for approval. */
+  review: boolean;
+}
+
 interface UIState {
   /** The tool panel open in each location. Change it only through the panel actions. */
   openPanels: OpenPanels;
@@ -103,6 +110,8 @@ interface UIState {
   /** The settings dialog shows a project's settings (`activeSettingsPage`). */
   settingsOpen: boolean;
   activeSettingsPage: string | null;
+  /** The automation the project settings opened on, until they close. */
+  settingsAutomation: SettingsAutomation | null;
   newThreadProjectId: string | null;
   newThreadIdleOnly: boolean;
   /** Branch preselected when opening the next normal new-thread compose. */
@@ -231,6 +240,10 @@ interface UIState {
   openPreferences: (page: string) => void;
   /** Open the settings dialog on a page of `projectId`'s settings (selecting that project). */
   openProjectSettings: (projectId: string | null, page: string) => void;
+  /** Open the settings of `projectId` on one of its automations. */
+  openAutomationSettings: (projectId: string, automation: SettingsAutomation) => void;
+  /** The automation the settings opened on was dealt with. */
+  clearSettingsAutomation: () => void;
   /** Close the settings dialog, whichever surface it shows. */
   closeSettings: () => void;
   startNewThread: (projectId: string, idleOnly?: boolean, baseBranch?: string | null) => void;
@@ -311,6 +324,7 @@ export function readInitialUIState() {
     reviewPaneResizing: false,
     settingsOpen: false,
     activeSettingsPage: null,
+    settingsAutomation: null,
     newThreadProjectId: null,
     newThreadIdleOnly: false,
     newThreadBaseBranch: null,
@@ -578,14 +592,21 @@ function navigationActions(set: SetUIState, get: GetUIState) {
       set({
         settingsOpen: true,
         activeSettingsPage: page,
+        settingsAutomation: null,
         generalSettingsOpen: false,
         activePreferencesPage: null,
       });
     },
+    openAutomationSettings: (projectId, automation) => {
+      get().openProjectSettings(projectId, 'automations');
+      set({ settingsAutomation: automation });
+    },
+    clearSettingsAutomation: () => set({ settingsAutomation: null }),
     closeSettings: () =>
       set({
         settingsOpen: false,
         activeSettingsPage: null,
+        settingsAutomation: null,
         generalSettingsOpen: false,
         activePreferencesPage: null,
       }),

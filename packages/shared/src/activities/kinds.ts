@@ -16,8 +16,8 @@
  *
  * To add a kind: declare it here, wrap the operation with the runner's
  * `trackActivity` / `recordActivity` (or the server's `trackServerActivity` /
- * `recordServerActivity`), and add its retry target in the client's
- * `lib/activity-retry.ts` when the user has somewhere to redo it.
+ * `recordServerActivity`), and say what a click on its row opens in the
+ * client's `lib/activity-target.ts` (`null` for nothing).
  */
 import { z } from 'zod';
 

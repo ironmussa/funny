@@ -23,7 +23,7 @@ import type { ActivityEffect, ActivityOrigin, ActivityResultRef, WSEvent } from 
  * the ids it is running for reconciliation on (re)connect (design D4).
  *
  * To add a kind: declare it in `@funny/shared/activities`, wrap the operation
- * here, and add its retry target in the client's `lib/activity-retry.ts`.
+ * here, and say what its row opens in the client's `lib/activity-target.ts`.
  */
 import {
   ACTIVITY_EFFECTS_MAX,

@@ -78,6 +78,7 @@ export interface PanelRowProps {
   /** Opens the row's target (a job's output); the title and time become one button. */
   onOpen?: () => void;
   openLabel?: string;
+  openTestId?: string;
   /** The row's buttons, at its right edge. */
   actions?: ReactNode;
   dataStatus?: string;
@@ -95,6 +96,7 @@ export function PanelRow({
   detailTestId,
   onOpen,
   openLabel,
+  openTestId,
   actions,
   dataStatus,
 }: PanelRowProps) {
@@ -139,6 +141,7 @@ export function PanelRow({
           onClick={onOpen}
           className="min-w-0 flex-1 cursor-pointer rounded-sm text-left"
           aria-label={openLabel}
+          data-testid={openTestId}
         >
           {body}
         </button>

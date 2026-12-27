@@ -94,7 +94,9 @@ mock.module('react-i18next', () => ({
 }));
 
 import { FactoryRunDetail } from '@/components/factory-board/run-detail/FactoryRunDetail';
+import { factoryIssuePath } from '@/components/factory-board/use-selected-factory-run';
 import { FactoryQueueView } from '@/components/FactoryQueueView';
+import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 
 // `over` goes into the build, so the run's reason and controls follow what it sets.
 const queueRun = ({ projectId = 'p1', ...over }: Partial<FactoryQueueRun>): FactoryQueueRun => ({
@@ -651,6 +653,29 @@ describe('the run search parameter', () => {
     await renderView('/factory?run=gone');
     await waitFor(() => expect(location).toBe('/factory'));
     expect(screen.queryByTestId('factory-run-detail')).toBeNull();
+  });
+
+  test("a link to an issue opens its project's newest run of it", async () => {
+    mocks.queue = [
+      queueRun({ id: 'other', issueNumber: 12, projectId: 'p2' }),
+      queueRun({ id: 'new', issueNumber: 12, projectId: 'p1' }),
+      queueRun({ id: 'old', issueNumber: 12, projectId: 'p1' }),
+    ];
+    await renderView(factoryIssuePath('p1', 12));
+    expect(await screen.findByTestId('factory-run-detail')).toBeTruthy();
+    expect(location).toBe('/factory?run=new');
+  });
+
+  test('a link to an issue without a listed run opens the issue', async () => {
+    mocks.queue = [];
+    await renderView(factoryIssuePath('p1', 12));
+    await waitFor(() => expect(location).toBe('/factory'));
+    expect(useGitHubItemViewerStore.getState().target).toEqual({
+      kind: 'issue',
+      projectId: 'p1',
+      number: 12,
+    });
+    useGitHubItemViewerStore.getState().close();
   });
 
   test('while the runs load, the parameter is kept', async () => {

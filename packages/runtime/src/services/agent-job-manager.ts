@@ -40,6 +40,7 @@ import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
 import { nanoid } from 'nanoid';
 
+import { hostRunnerEnv } from '../lib/host-runner-port.js';
 import { log } from '../lib/logger.js';
 import { metric, recordHistogram } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
@@ -139,7 +140,8 @@ export interface SpawnArgs {
   threadId: string;
   userId: string;
   command: string;
-  cwd?: string;
+  /** Required: without one the command would run in the runner's own directory. */
+  cwd: string;
   label?: string;
   /**
    * When the job reports to its agent while it runs (`job-check-in.ts`): the
@@ -205,12 +207,13 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
  * thread's secret files: the agent is told to read a requested secret as
  * `$FUNNY_SECRET_FILES_DIR/<id>`, and a command that did so found the variable
  * empty and no file. A path, never a value; ids that fail their shape check
- * leave it out.
+ * leave it out. And it names this runner's port, so that a runner the command
+ * starts refuses to take it (`host-runner-port.ts`).
  */
 export function jobEnv(threadId: string, userId: string): NodeJS.ProcessEnv {
   // An inherited value (a runner started from a funny thread) names another
   // thread's folder: never pass it on.
-  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv();
+  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv(hostRunnerEnv());
   try {
     return { ...env, FUNNY_SECRET_FILES_DIR: secretFilesDirFor(userId, threadId) };
   } catch {
@@ -249,7 +252,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
     threadId: args.threadId,
     userId: args.userId,
     command: redact(args.command),
-    cwd: args.cwd ?? null,
+    cwd: args.cwd,
     label: args.label ?? null,
     pid,
     logPath,

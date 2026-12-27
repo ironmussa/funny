@@ -1,9 +1,20 @@
-import { describe, test, expect, beforeEach, vi, mock } from 'bun:test';
+import { afterEach, describe, test, expect, beforeEach, vi, mock } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { okAsync, errAsync } from 'neverthrow';
 
-const { getThread, createAndStartThread, remoteSearchThreads, spawnJob, stopThreadJob } = (() => ({
+const {
+  getThread,
+  getProject,
+  createAndStartThread,
+  remoteSearchThreads,
+  spawnJob,
+  stopThreadJob,
+} = (() => ({
   getThread: vi.fn(),
+  getProject: vi.fn(),
   createAndStartThread: vi.fn(),
   remoteSearchThreads: vi.fn(),
   spawnJob: vi.fn(),
@@ -11,6 +22,9 @@ const { getThread, createAndStartThread, remoteSearchThreads, spawnJob, stopThre
 }))();
 
 mock.module('../../services/thread-manager.js', () => ({ getThread }));
+mock.module('../../services/service-registry.js', () => ({
+  getServices: () => ({ threads: { getThread }, projects: { getProject } }),
+}));
 mock.module('../../services/thread-service/create.js', () => ({ createAndStartThread }));
 mock.module('../../services/remote-thread-data-client.js', () => ({ remoteSearchThreads }));
 mock.module('../../lib/logger.js', () => ({
@@ -63,6 +77,7 @@ const searchTool = () => toolNamed('funny_search_threads');
 
 beforeEach(() => {
   getThread.mockReset();
+  getProject.mockReset();
   createAndStartThread.mockReset();
   remoteSearchThreads.mockReset();
   spawnJob.mockReset();
@@ -200,6 +215,68 @@ describe('funny_search_threads', () => {
 
 describe('funny_run_command', () => {
   const launched = { id: 'job-1', label: 'deploy', pid: 42, logPath: '/jobs/job-1/log' };
+  let project: string;
+
+  beforeEach(() => {
+    project = mkdtempSync(join(tmpdir(), 'funny-run-command-'));
+    getThread.mockResolvedValue({ id: PARENT_THREAD, userId: USER, projectId: 'p1' });
+    getProject.mockResolvedValue({ id: 'p1', path: project });
+    spawnJob.mockResolvedValue(launched);
+  });
+
+  afterEach(() => rmSync(project, { recursive: true, force: true }));
+
+  /** The directory the command was launched in. */
+  async function launchedIn(cwd?: string): Promise<unknown> {
+    const res = await toolNamed('funny_run_command').handler({ command: 'npm run dev', cwd });
+    expect(res.isError).toBeFalsy();
+    return spawnJob.mock.calls[0][0].cwd;
+  }
+
+  test("regression: runs in the thread's directory when no cwd is given", async () => {
+    // It ran in the runner's own: `npm run dev` there started a second funny
+    // runner, which killed the user's.
+    expect(await launchedIn()).toBe(project);
+  });
+
+  test("runs in the worktree of a worktree thread, not in the project's checkout", async () => {
+    const worktreePath = join(project, 'wt');
+    mkdirSync(worktreePath);
+    getThread.mockResolvedValue({
+      id: PARENT_THREAD,
+      userId: USER,
+      projectId: 'p1',
+      mode: 'worktree',
+      worktreePath,
+    });
+    expect(await launchedIn()).toBe(worktreePath);
+  });
+
+  test("takes a relative cwd from the thread's directory, and an absolute one as it is", async () => {
+    mkdirSync(join(project, 'game'));
+    expect(await launchedIn('game')).toBe(join(project, 'game'));
+    spawnJob.mockClear();
+    expect(await launchedIn(tmpdir())).toBe(tmpdir());
+  });
+
+  test('launches nothing when the directory does not exist', async () => {
+    const res = await toolNamed('funny_run_command').handler({ command: 'make', cwd: 'gone' });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(join(project, 'gone'));
+    expect(res.content[0].text).toContain('Nothing was launched');
+    expect(spawnJob).not.toHaveBeenCalled();
+  });
+
+  test("launches nothing when the thread's directory cannot be resolved", async () => {
+    getProject.mockResolvedValue(null);
+
+    const res = await toolNamed('funny_run_command').handler({ command: 'make' });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('Could not resolve the thread working directory');
+    expect(spawnJob).not.toHaveBeenCalled();
+  });
 
   test('is listed whatever the provider: the context carries none', () => {
     const names = watchToolDefinitions({ threadId: PARENT_THREAD, userId: USER }).map(
@@ -210,8 +287,6 @@ describe('funny_run_command', () => {
   });
 
   test('passes only the report settings the agent gave, so the rest keep their defaults', async () => {
-    spawnJob.mockResolvedValue(launched);
-
     const res = await toolNamed('funny_run_command').handler({
       command: 'sd apply b.yaml',
       label: 'deploy',
@@ -231,8 +306,6 @@ describe('funny_run_command', () => {
   });
 
   test('gives the agent no log path to poll: funny wakes it with the output', async () => {
-    spawnJob.mockResolvedValue(launched);
-
     const res = await toolNamed('funny_run_command').handler({ command: 'make' });
 
     expect(res.content[0].text).toContain('(id job-1,');

@@ -189,6 +189,18 @@ describe('jobEnv', () => {
     }
   });
 
+  test('regression: names the port of the runner that started the command', () => {
+    // A runner started by a command killed the runner it ran on.
+    const before = process.env.RUNNER_PORT;
+    process.env.RUNNER_PORT = '4123';
+    try {
+      expect(jobEnv('thread-1', 'user-1').FUNNY_HOST_RUNNER_PORT).toBe('4123');
+    } finally {
+      if (before === undefined) delete process.env.RUNNER_PORT;
+      else process.env.RUNNER_PORT = before;
+    }
+  });
+
   test('never carries the runner own secrets', () => {
     const before = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'runner-secret';

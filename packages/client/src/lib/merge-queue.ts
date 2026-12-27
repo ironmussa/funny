@@ -7,7 +7,7 @@ import type {
 
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
 
-/** Pure helpers for the workbench's Merge queue tool. */
+/** Pure helpers for GitHub's merge queue: the workbench's tool and the PR chips. */
 
 /** A queue check's one state as the status + conclusion `CheckIcon` draws. */
 export function queueCheckIcon(
@@ -30,6 +30,14 @@ export function rollupIcon(state: MergeQueueChecksState): Pick<CICheck, 'status'
   if (state === null) return { status: 'queued', conclusion: null };
   return queueCheckIcon({ state });
 }
+
+export const ENTRY_STATE_LABELS: Record<MergeQueueEntryState, { key: string; fallback: string }> = {
+  queued: { key: 'review.mergeQueue.state.queued', fallback: 'Queued' },
+  awaiting_checks: { key: 'review.mergeQueue.state.awaitingChecks', fallback: 'Awaiting checks' },
+  mergeable: { key: 'review.mergeQueue.state.mergeable', fallback: 'Ready to merge' },
+  unmergeable: { key: 'review.mergeQueue.state.unmergeable', fallback: 'Cannot merge' },
+  locked: { key: 'review.mergeQueue.state.locked', fallback: 'Merging' },
+};
 
 export const ENTRY_STATE_TONES: Record<MergeQueueEntryState, LabelBadgeTone> = {
   queued: 'neutral',

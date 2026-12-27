@@ -10,9 +10,9 @@ import {
   GitStatGroup,
   GitStatIcon,
 } from '@/components/git/GitStatChip';
-import { PRBadge, prTooltipLabel } from '@/components/PRBadge';
+import { usePrLook } from '@/components/git/use-pr-look';
+import { PRBadge } from '@/components/PRBadge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { PR_STATE_ICON, PR_STATE_TEXT_CLASS } from '@/lib/git-icons';
 import { visibleGitStats } from '@/lib/git-stats';
 import { gitSyncStateConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
@@ -50,10 +50,12 @@ function GitStatIcons({
   id,
   testIdPrefix,
   prTestId,
-}: Omit<GitStatsChipProps, 'iconsOnly' | 'projectId'>) {
+  projectId,
+}: Omit<GitStatsChipProps, 'iconsOnly'>) {
   const { t } = useTranslation();
   const { dirty, unpushed } = visibleGitStats(gitStatus);
-  const { prNumber, prState = 'OPEN' } = gitStatus;
+  const { prNumber, prState = 'OPEN', prUrl } = gitStatus;
+  const prLook = usePrLook({ projectId, prNumber, prState, prUrl });
   const unpushedCfg = gitSyncStateConfig.unpushed;
   const stats: GitStat[] = [
     {
@@ -61,9 +63,9 @@ function GitStatIcons({
       node: !!prNumber && (
         <GitStatIcon
           testId={prTestId}
-          className={PR_STATE_TEXT_CLASS[prState]}
-          icon={PR_STATE_ICON[prState]}
-          label={prTooltipLabel(t, prState, prNumber)}
+          className={prLook.textClass}
+          icon={prLook.icon}
+          label={prLook.tooltip}
         />
       ),
     },

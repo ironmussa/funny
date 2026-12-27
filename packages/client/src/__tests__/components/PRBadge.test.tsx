@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import type { MergeQueueEntry } from '@funny/shared';
+import { act, fireEvent, screen } from '@testing-library/react';
 
+import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { PRBadge } from '@/components/PRBadge';
+import { mergeQueueQuery } from '@/data/merge-queue/queries';
+import { getDataLayer } from '@/data/runtime';
 import { githubRepoOfUrl, useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
 
 describe('PRBadge', () => {
@@ -78,6 +83,98 @@ describe('PRBadge', () => {
       expect(screen.getByTestId('pr')).toHaveAttribute('href', url);
       expect(screen.queryByTestId('pr-external')).toBeNull();
     });
+  });
+});
+
+describe("a PR in GitHub's merge queue", () => {
+  const url = 'https://github.com/acme/app/pull/12';
+  const entry = (over: Partial<MergeQueueEntry> = {}): MergeQueueEntry => ({
+    position: 2,
+    state: 'awaiting_checks',
+    enqueuedAt: '2026-12-27T00:00:00.000Z',
+    estimatedSecondsToMerge: 360,
+    solo: false,
+    enqueuer: null,
+    pr: { number: 12, title: 'Fix it', url, author: null, headRefName: 'fix' },
+    headSha: null,
+    checksState: 'pending',
+    checks: [],
+    ...over,
+  });
+  const seedQueue = (entries: MergeQueueEntry[]) =>
+    getDataLayer().queryClient.setQueryData(mergeQueueQuery('p-1', null).queryKey, {
+      branch: 'master',
+      enabled: true,
+      url: null,
+      entries,
+    });
+
+  beforeEach(() => {
+    installTestDataLayer();
+  });
+  afterEach(() => resetTestDataLayer());
+
+  test('shows as queued, and as open again once it leaves the queue', async () => {
+    seedQueue([entry()]);
+    renderWithProviders(<PRBadge prNumber={12} prUrl={url} projectId="p-1" data-testid="pr" />);
+
+    expect(screen.getByTestId('pr-icon-QUEUED')).toBeInTheDocument();
+    expect(screen.getByTestId('pr')).toHaveClass('text-status-warning');
+    expect(screen.getByTestId('pr').getAttribute('aria-label')).toMatch(/12.*2.*~6m/);
+
+    await act(async () => {
+      seedQueue([]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByTestId('pr-icon-OPEN')).toBeInTheDocument();
+  });
+
+  test('one GitHub cannot merge is in the error color', () => {
+    seedQueue([entry({ state: 'unmergeable' })]);
+    renderWithProviders(<PRBadge prNumber={12} prUrl={url} projectId="p-1" data-testid="pr" />);
+    expect(screen.getByTestId('pr')).toHaveClass('text-status-error');
+  });
+
+  test.each([
+    ['a merged PR', { prState: 'MERGED' as const, prUrl: url }, 'MERGED'],
+    [
+      "another repository's PR with the same number",
+      { prUrl: 'https://github.com/other/app/pull/12' },
+      'OPEN',
+    ],
+  ])('%s keeps its own state', (_name, props, state) => {
+    seedQueue([entry()]);
+    renderWithProviders(<PRBadge prNumber={12} projectId="p-1" data-testid="pr" {...props} />);
+    expect(screen.getByTestId(`pr-icon-${state}`)).toBeInTheDocument();
+  });
+
+  test('the compact row icon says it too', () => {
+    seedQueue([entry()]);
+    renderWithProviders(
+      <GitStatsChip
+        iconsOnly
+        id="t1"
+        testIdPrefix="row"
+        prTestId="row-pr"
+        projectId="p-1"
+        gitStatus={{
+          threadId: 't1',
+          branchKey: 'p-1:fix',
+          state: 'pushed',
+          dirtyFileCount: 0,
+          unpushedCommitCount: 0,
+          unpulledCommitCount: 0,
+          hasRemoteBranch: true,
+          isMergedIntoBase: false,
+          linesAdded: 0,
+          linesDeleted: 0,
+          prNumber: 12,
+          prState: 'OPEN',
+          prUrl: url,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('row-pr')).toHaveClass('text-status-warning');
   });
 });
 

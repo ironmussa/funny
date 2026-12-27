@@ -272,6 +272,7 @@
     "prOpen": "PR #{{number}}",
     "prMerged": "PR #{{number}} (merged)",
     "prClosed": "PR #{{number}} (closed)",
+    "prQueued": "PR #{{number}} in the merge queue, position {{position}}",
     "createdBy": "Created by {{creator}}",
     "factoryTooltip": "Started by the issue factory",
     "readyToLaunch": "Ready to Launch",

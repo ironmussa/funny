@@ -1,7 +1,5 @@
-import type { TFunction } from 'i18next';
 import { ExternalLink } from 'lucide-react';
 import type { SyntheticEvent } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import {
   GIT_STAT_CHIP_CLASS,
@@ -9,9 +7,10 @@ import {
   GitStatBadge,
   INVERSE_CHIP_TEXT_CLASS,
 } from '@/components/git/GitStatChip';
+import { usePrLook } from '@/components/git/use-pr-look';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { PR_STATE_ICON, PR_STATE_TEXT_CLASS, type PRState } from '@/lib/git-icons';
+import type { PRState } from '@/lib/git-icons';
 import { cn } from '@/lib/utils';
 import { openGitHubItem } from '@/stores/github-item-viewer-store';
 
@@ -49,20 +48,11 @@ export interface PRBadgeProps {
 /** The PR's state icon and `#number` in the state color, laid out as a git stat chip. */
 const PR_TEXT_CLASS = 'focus-ring-outset rounded-sm hover:underline';
 
-export function prTooltipLabel(t: TFunction, prState: PRState, prNumber: number): string {
-  if (prState === 'OPEN') {
-    return t('thread.prOpen', { number: prNumber, defaultValue: `PR #${prNumber}` });
-  }
-  if (prState === 'MERGED') {
-    return t('thread.prMerged', { number: prNumber, defaultValue: `PR #${prNumber} (merged)` });
-  }
-  return t('thread.prClosed', { number: prNumber, defaultValue: `PR #${prNumber} (closed)` });
-}
-
 /**
  * The one PR chip: state icon, monospace `#number` and the GitHub arrow, in
  * the PR state's color. A click opens funny's PR view when the PR belongs to a
- * project, and GitHub otherwise. State is also in the tooltip.
+ * project, and GitHub otherwise. State is also in the tooltip. A project's open
+ * PR in GitHub's merge queue shows as queued (`usePrLook`).
  */
 export function PRBadge({ variant = 'chip', className, ...props }: PRBadgeProps) {
   if (variant === 'plain') return <PRBadgeBody className={className} {...props} />;
@@ -84,16 +74,16 @@ function PRBadgeBody({
   className,
   'data-testid': testId,
 }: Omit<PRBadgeProps, 'variant'>) {
-  const { t } = useTranslation();
-  const tooltipLabel = prTooltipLabel(t, prState, prNumber);
-  const StateIcon = PR_STATE_ICON[prState];
-  const stateText = inverse ? INVERSE_CHIP_TEXT_CLASS : PR_STATE_TEXT_CLASS[prState];
+  const look = usePrLook({ projectId, prNumber, prState, prUrl });
+  const tooltipLabel = look.tooltip;
+  const StateIcon = look.icon;
+  const stateText = inverse ? INVERSE_CHIP_TEXT_CLASS : look.textClass;
   const content = (
     <>
       <StateIcon
         className={GIT_STAT_ICON_CLASS}
         aria-hidden="true"
-        data-testid={testId ? `${testId}-icon-${prState}` : undefined}
+        data-testid={testId ? `${testId}-icon-${look.state}` : undefined}
       />
       <span className="font-mono">#{prNumber}</span>
     </>

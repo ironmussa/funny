@@ -33,6 +33,7 @@ import { refreshMergeQueue } from '@/data/merge-queue/queries';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { fieldsMatchText } from '@/lib/list-text-match';
 import {
+  ENTRY_STATE_LABELS,
   ENTRY_STATE_TONES,
   checkCounts,
   etaLabel,
@@ -214,14 +215,6 @@ function EntryList({
   );
 }
 
-const STATE_LABELS: Record<MergeQueueEntry['state'], { key: string; fallback: string }> = {
-  queued: { key: 'review.mergeQueue.state.queued', fallback: 'Queued' },
-  awaiting_checks: { key: 'review.mergeQueue.state.awaitingChecks', fallback: 'Awaiting checks' },
-  mergeable: { key: 'review.mergeQueue.state.mergeable', fallback: 'Ready to merge' },
-  unmergeable: { key: 'review.mergeQueue.state.unmergeable', fallback: 'Cannot merge' },
-  locked: { key: 'review.mergeQueue.state.locked', fallback: 'Merging' },
-};
-
 function EntryRow({
   projectId,
   entry,
@@ -236,7 +229,7 @@ function EntryRow({
   const [confirming, setConfirming] = useState(false);
   const [dequeuing, setDequeuing] = useState(false);
   const number = entry.pr.number;
-  const state = STATE_LABELS[entry.state];
+  const state = ENTRY_STATE_LABELS[entry.state];
   const eta = etaLabel(entry.estimatedSecondsToMerge);
 
   const handleDequeue = async () => {

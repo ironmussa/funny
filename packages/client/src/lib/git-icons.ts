@@ -5,6 +5,7 @@ import {
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
+  ListOrdered,
 } from 'lucide-react';
 
 /**
@@ -29,6 +30,9 @@ export const PR_STATE_ICON = {
   MERGED: GitMerge,
   CLOSED: GitPullRequestClosed,
 } as const satisfies Record<PRState, typeof GitPullRequest>;
+
+/** An open pull request waiting in the merge queue: the Merge queue tool's icon. */
+export const PR_QUEUED_ICON = ListOrdered;
 
 /** Text color of a pull request by state, for the borderless git stat chips. */
 export const PR_STATE_TEXT_CLASS = {

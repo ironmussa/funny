@@ -1,6 +1,6 @@
 import type { MergeQueueEntry, MergeQueueView } from '@funny/shared';
 
-import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
+import { useCachedQueryPart, useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { githubRateLimitQuery } from '../pull-requests/queries';
 import type { QueryStatusView } from '../query-client';
 import { mergeQueueQuery } from './queries';
@@ -73,4 +73,26 @@ export function useMergeQueuesIn(projectIds: readonly string[]): MergeQueuesRead
     enabled: results.some((result) => result.data?.enabled),
     entries: results.flatMap((result) => result.data?.entries ?? []),
   };
+}
+
+/**
+ * A pull request's entry in the merge queue of its project's default branch,
+ * as last read; undefined when it is not queued. It asks GitHub nothing: the
+ * app toolbar's count (`useMergeQueuesIn`) keeps the queues of the picked
+ * projects fresh. `prUrl` keeps a pull request of another repository (a
+ * project's fork) from matching by its number alone.
+ */
+export function useQueuedPullRequest(
+  projectId: string | undefined,
+  prNumber: number,
+  prUrl?: string,
+): MergeQueueEntry | undefined {
+  return useCachedQueryPart(mergeQueueQuery(projectId ?? '', null), (queue) =>
+    projectId
+      ? queue.entries.find(
+          ({ pr }) =>
+            pr.number === prNumber && (!prUrl || pr.url.toLowerCase() === prUrl.toLowerCase()),
+        )
+      : undefined,
+  );
 }

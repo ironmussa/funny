@@ -106,12 +106,8 @@ function usePendingObserver<O>(client: QueryClient, keyHash: string, create: () 
   return next.observer;
 }
 
-/**
- * Subscribe to a query on the session's `QueryClient`, for request-shaped data
- * that is not an entity collection (aggregates, stats). Fetches on first
- * subscribe when stale; every component using the same key shares the result.
- */
-export function useDataQuery<T>(options: DataQueryOptions<T>): QueryObserverResult<T> {
+/** The shared observer of a query and how a component subscribes to it. */
+function useSharedQueryObserver<T>(options: DataQueryOptions<T>) {
   const client = useDataLayer().queryClient;
   const byKey = observerMap(observers, client);
   const keyHash = observerHash(options);
@@ -129,7 +125,36 @@ export function useDataQuery<T>(options: DataQueryOptions<T>): QueryObserverResu
       subscribeShared(byKey, keyHash, observer as QueryObserver<unknown>, onChange),
     [byKey, keyHash, observer],
   );
+  return { observer, subscribe };
+}
+
+/**
+ * Subscribe to a query on the session's `QueryClient`, for request-shaped data
+ * that is not an entity collection (aggregates, stats). Fetches on first
+ * subscribe when stale; every component using the same key shares the result.
+ */
+export function useDataQuery<T>(options: DataQueryOptions<T>): QueryObserverResult<T> {
+  const { observer, subscribe } = useSharedQueryObserver(options);
   const current = useCallback(() => observer.getCurrentResult(), [observer]);
+  return useSyncExternalStore(subscribe, current, current);
+}
+
+/**
+ * One part of what a query last answered, without asking for it: for the many
+ * small readers (a chip per row) of a query something else keeps fresh. A
+ * reader renders again only when its part changes, not on every fetch.
+ * `select` must return a value of the data itself, or a primitive.
+ */
+export function useCachedQueryPart<T, S>(
+  options: Pick<DataQueryOptions<T>, 'queryKey' | 'queryFn'>,
+  select: (data: T) => S | undefined,
+): S | undefined {
+  const { queryKey, queryFn } = options;
+  const { observer, subscribe } = useSharedQueryObserver({ queryKey, queryFn, enabled: false });
+  const current = () => {
+    const { data } = observer.getCurrentResult();
+    return data === undefined ? undefined : select(data);
+  };
   return useSyncExternalStore(subscribe, current, current);
 }
 

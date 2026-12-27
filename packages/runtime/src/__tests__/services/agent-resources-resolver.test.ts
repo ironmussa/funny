@@ -6,11 +6,11 @@ import { okAsync } from 'neverthrow';
 const { listSkillResourcesForProvider, listCustomCommandResourcesForProvider, listMcpServers } =
   (() => ({
     listSkillResourcesForProvider: vi.fn<
-      (p: string, path?: string, options?: { claudeConfigDir?: string }) => AgentResource[]
-    >(() => []),
+      (p: string, path?: string, options?: { claudeConfigDir?: string }) => Promise<AgentResource[]>
+    >(async () => []),
     listCustomCommandResourcesForProvider: vi.fn<
-      (p: string, path?: string, options?: { claudeConfigDir?: string }) => AgentResource[]
-    >(() => []),
+      (p: string, path?: string, options?: { claudeConfigDir?: string }) => Promise<AgentResource[]>
+    >(async () => []),
     listMcpServers: vi.fn(),
   }))();
 
@@ -39,12 +39,12 @@ const codexSkill: AgentResource = {
 
 beforeEach(() => {
   // Return each provider's OWN skills, keyed by the provider argument.
-  listSkillResourcesForProvider.mockReset().mockImplementation((p: string) => {
+  listSkillResourcesForProvider.mockReset().mockImplementation(async (p: string) => {
     if (p === 'claude') return [claudeSkill];
     if (p === 'codex') return [codexSkill];
     return [];
   });
-  listCustomCommandResourcesForProvider.mockReset().mockReturnValue([]);
+  listCustomCommandResourcesForProvider.mockReset().mockResolvedValue([]);
   listMcpServers.mockReset().mockReturnValue(okAsync<McpServer[]>([]));
 });
 

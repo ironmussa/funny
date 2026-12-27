@@ -23,16 +23,24 @@ import { z } from 'zod';
 import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
 import { defaultClaudeConfigDir, normalizeClaudeConfigDir } from '../utils/claude-profile-paths.js';
+import {
+  clearResourceScanCache,
+  listCustomCommandResourcesForProvider,
+  listSkillResourcesForProvider,
+  parseCommandFrontmatterContent,
+  parseSkillFrontmatterContent,
+  type ClaudeResourceScanOptions,
+  type CommandFrontmatter,
+  type SkillFrontmatter,
+} from './skills-resource-scanner.js';
+
+export { listCustomCommandResourcesForProvider, listSkillResourcesForProvider };
 
 const AGENTS_DIR = join(homedir(), '.agents');
 const SKILLS_DIR = join(AGENTS_DIR, 'skills');
 const LOCK_FILE = join(AGENTS_DIR, '.skill-lock.json');
 const CLAUDE_SKILLS_DIR = join(homedir(), '.claude', 'skills');
 const CODEX_SKILLS_DIR = join(homedir(), '.codex', 'skills');
-
-interface ClaudeResourceScanOptions {
-  claudeConfigDir?: string;
-}
 
 function claudeConfigDir(options: ClaudeResourceScanOptions = {}): string {
   return normalizeClaudeConfigDir(options.claudeConfigDir) ?? defaultClaudeConfigDir();
@@ -61,11 +69,6 @@ interface LockFile {
   skills: Record<string, LockFileSkill>;
 }
 
-interface SkillFrontmatter {
-  name?: string;
-  description?: string;
-}
-
 /**
  * Parse YAML frontmatter from a SKILL.md file to extract name and description.
  */
@@ -73,17 +76,7 @@ function parseSkillFrontmatter(skillMdPath: string): SkillFrontmatter {
   if (!existsSync(skillMdPath)) return {};
 
   try {
-    const content = readFileSync(skillMdPath, 'utf-8');
-    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-    if (!fmMatch) return {};
-
-    const fm = fmMatch[1];
-    const nameMatch = fm.match(/^name:\s*(.+)$/m);
-    const descMatch = fm.match(/^description:\s*(.+)$/m);
-    return {
-      name: nameMatch ? nameMatch[1].trim() : undefined,
-      description: descMatch ? descMatch[1].trim() : undefined,
-    };
+    return parseSkillFrontmatterContent(readFileSync(skillMdPath, 'utf-8'));
   } catch {
     return {};
   }
@@ -158,31 +151,11 @@ export function listProjectSkills(projectPath: string): Skill[] {
  * Parse YAML frontmatter from a command .md file (commands/*.md in plugins).
  * These have `description:` but not necessarily `name:`.
  */
-function parseThreadMode(value: string | undefined): 'local' | 'worktree' | undefined {
-  const normalized = value?.trim().replace(/^['"]|['"]$/g, '');
-  return normalized === 'local' || normalized === 'worktree' ? normalized : undefined;
-}
-
-interface CommandFrontmatter {
-  description?: string;
-  threadMode?: 'local' | 'worktree';
-}
-
 function parseCommandFrontmatter(mdPath: string): CommandFrontmatter {
   if (!existsSync(mdPath)) return {};
 
   try {
-    const content = readFileSync(mdPath, 'utf-8');
-    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-    if (!fmMatch) return {};
-
-    const fm = fmMatch[1];
-    const descMatch = fm.match(/^description:\s*(.+)$/m);
-    const threadModeMatch = fm.match(/^(?:thread-mode|threadMode):\s*(.+)$/m);
-    return {
-      description: descMatch ? descMatch[1].trim() : undefined,
-      threadMode: parseThreadMode(threadModeMatch?.[1]),
-    };
+    return parseCommandFrontmatterContent(readFileSync(mdPath, 'utf-8'));
   } catch {
     return {};
   }
@@ -459,40 +432,7 @@ export function listPluginCommands(options: ClaudeResourceScanOptions = {}): Ski
 // Claude-only compatibility — the input the provider-scoped resolver needs.
 // All of these are CLAUDE-owned filesystem resources.
 
-const CLAUDE_ONLY: AgentResource['compatibleProviders'] = ['claude'];
 const CODEX_ONLY: AgentResource['compatibleProviders'] = ['codex'];
-
-/**
- * Provider-general entry point used by the resolver: returns the filesystem
- * SKILLS owned by `provider`. Claude reuses its lock-file/plugin-aware path;
- * Codex scans both Codex's legacy `.codex/skills` folders and the shared
- * agent-skills folders (`.agents/skills`). Providers with no filesystem skill
- * concept return [].
- */
-export function listSkillResourcesForProvider(
-  provider: string,
-  projectPath?: string,
-  options: ClaudeResourceScanOptions = {},
-): AgentResource[] {
-  if (provider === 'claude') return listClaudeSkillResources(projectPath, options);
-  if (provider === 'codex') return listCodexSkillResources(projectPath);
-  return [];
-}
-
-/**
- * Provider-general entry point: returns the filesystem CUSTOM slash commands
- * owned by `provider`. Only Claude has a filesystem custom-command location
- * (.claude/commands) in v1; every other provider's commands come from its
- * live session instead.
- */
-export function listCustomCommandResourcesForProvider(
-  provider: string,
-  projectPath?: string,
-  options: ClaudeResourceScanOptions = {},
-): AgentResource[] {
-  if (provider === 'claude') return listClaudeCustomCommandResources(projectPath, options);
-  return [];
-}
 
 /**
  * Recursively collect Codex skills (folders containing a SKILL.md) under a root.
@@ -574,136 +514,6 @@ export function listCodexSkillResources(projectPath?: string): AgentResource[] {
   return dedupeByOriginAndName(resources);
 }
 
-/**
- * All Claude skills (model-invoked) from every filesystem source — lock file,
- * direct ~/.claude/skills, project .claude/skills, and plugin skills/ dirs.
- */
-function listClaudeSkillResources(
-  projectPath?: string,
-  options: ClaudeResourceScanOptions = {},
-): AgentResource[] {
-  const lockFileSkills = listSkills();
-  const lockFileNames = new Set(lockFileSkills.map((s) => s.name));
-  const directSkills = listDirectClaudeSkills(lockFileNames, options);
-  const projectSkills = projectPath ? listProjectSkills(projectPath) : [];
-
-  const resources: AgentResource[] = [];
-  for (const s of lockFileSkills) {
-    resources.push(skillToResource(s, 'skill', 'claude-global'));
-  }
-  for (const s of directSkills) {
-    resources.push(skillToResource(s, 'skill', 'claude-global'));
-  }
-  for (const s of projectSkills) {
-    resources.push(skillToResource(s, 'skill', 'claude-project'));
-  }
-  for (const r of scanPluginResources(options)) {
-    if (r.kind === 'skill') resources.push(r);
-  }
-  return resources;
-}
-
-/**
- * Claude CUSTOM slash commands (user-authored): project .claude/commands plus
- * plugin commands/ dirs. Built-in commands are NOT here — they come from the
- * live session, never the filesystem.
- */
-function listClaudeCustomCommandResources(
-  projectPath?: string,
-  options: ClaudeResourceScanOptions = {},
-): AgentResource[] {
-  const resources: AgentResource[] = [];
-  const projectCommands = projectPath ? listProjectCommands(projectPath) : [];
-  for (const c of projectCommands) {
-    resources.push(skillToResource(c, 'slash-command', 'claude-project', 'custom'));
-  }
-  for (const r of scanPluginResources(options)) {
-    if (r.kind === 'slash-command') resources.push(r);
-  }
-  return resources;
-}
-
-function skillToResource(
-  s: Skill,
-  kind: AgentResource['kind'],
-  origin: AgentResource['origin'],
-  commandTier?: AgentResource['commandTier'],
-): AgentResource {
-  return {
-    kind,
-    name: s.name,
-    description: s.description,
-    origin,
-    compatibleProviders: CLAUDE_ONLY,
-    usable: true,
-    commandTier,
-    scope: s.scope,
-    sourceUrl: s.sourceUrl,
-    installedAt: s.installedAt,
-    updatedAt: s.updatedAt,
-    threadMode: kind === 'slash-command' ? s.threadMode : undefined,
-  };
-}
-
-/**
- * Scan installed Claude plugins, tagging each entry as a `slash-command`
- * or `skill`, using the same {@link readPluginLayout} file resolution. Mirrors {@link listPluginCommands}
- * but keeps the two kinds distinct instead of flattening both into `Skill[]`.
- */
-function scanPluginResources(options: ClaudeResourceScanOptions = {}): AgentResource[] {
-  const pluginsFile = installedPluginsFile(options);
-  if (!existsSync(pluginsFile)) return [];
-
-  try {
-    const raw = readFileSync(pluginsFile, 'utf-8');
-    const data: InstalledPluginsFile = JSON.parse(raw);
-    const resources: AgentResource[] = [];
-
-    for (const { install, plugin } of installedPluginLayouts(data)) {
-      for (const cmdPath of plugin.commandFiles) {
-        const fm = parseCommandFrontmatter(cmdPath);
-        resources.push({
-          kind: 'slash-command',
-          name: `${plugin.name}:${basename(cmdPath, '.md')}`,
-          description: fm.description || '',
-          origin: 'claude-plugin',
-          compatibleProviders: CLAUDE_ONLY,
-          usable: true,
-          commandTier: 'custom',
-          scope: 'global',
-          installedAt: install.installedAt,
-          updatedAt: install.lastUpdated,
-          threadMode: fm.threadMode,
-        });
-      }
-
-      for (const skillMdPath of plugin.skillFiles) {
-        const fm = parseSkillFrontmatter(skillMdPath);
-        resources.push({
-          kind: 'skill',
-          name: `${plugin.name}:${fm.name || basename(dirname(skillMdPath))}`,
-          description: fm.description || '',
-          origin: 'claude-plugin',
-          compatibleProviders: CLAUDE_ONLY,
-          usable: true,
-          scope: 'global',
-          installedAt: install.installedAt,
-          updatedAt: install.lastUpdated,
-        });
-      }
-    }
-
-    return resources;
-  } catch (err) {
-    log.error('Failed to scan plugin resources', { namespace: 'skills-service', error: err });
-    return [];
-  }
-}
-
-/**
- * Install a skill via `bunx skills add`.
- * Identifier format: owner/repo@skill-name
- */
 export function addSkill(identifier: string): ResultAsync<void, DomainError> {
   log.info('Installing skill', { namespace: 'skills-service', identifier });
 
@@ -711,7 +521,9 @@ export function addSkill(identifier: string): ResultAsync<void, DomainError> {
     execute('bunx', ['skills', 'add', identifier, '-g', '-y'], {
       cwd: homedir(),
       timeout: 60_000,
-    }).then(() => {}),
+    }).then(() => {
+      clearResourceScanCache();
+    }),
     (cause: unknown) => {
       // SAFETY: execute() rejects with a ProcessExecutionError (string stdout,
       // stderr and message); every field is read with `?.` and `||`, so any
@@ -744,6 +556,7 @@ export function removeSkill(name: string): void {
   }
 
   log.info('Removing skill', { namespace: 'skills-service', name });
+  clearResourceScanCache();
 
   // Remove skill directory
   const skillDir = join(SKILLS_DIR, name);

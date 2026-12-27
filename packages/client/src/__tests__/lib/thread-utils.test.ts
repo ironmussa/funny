@@ -89,6 +89,20 @@ describe('statusConfig', () => {
     }
   });
 
+  // Smooth, one of them made the browser and the desktop draw every frame of
+  // the screen for as long as an agent worked.
+  test('the indicators of running work move in steps', async () => {
+    const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();
+    for (const declared of [
+      '--animate-spin: spin',
+      '--animate-pulse: pulse',
+      'animation: status-glyph-blink',
+      'animation: d4c-frame',
+    ]) {
+      expect(css).toMatch(new RegExp(`${declared} [\\d.]+s steps\\(\\d+, end\\) infinite;`));
+    }
+  });
+
   // Only Minimal showed the dots, so a running thread was a spinner elsewhere.
   test('the dots replace the icons in every theme', async () => {
     const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();

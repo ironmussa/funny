@@ -265,6 +265,12 @@
   --animate-scale-in: scale-in 150ms ease-out;
   --animate-slide-in-right: slide-in-right 200ms ease-out;
   --animate-slide-down: slide-down 150ms ease-out;
+  /* The endless indicators move in steps, not smoothly: one smooth animation
+     anywhere on screen makes the browser and the desktop's compositor draw
+     every frame (about 9% of a core at 120 Hz, against 2 to 5% in steps), and
+     these run for as long as an agent works. */
+  --animate-spin: spin 1s steps(24, end) infinite;
+  --animate-pulse: pulse 2s steps(10, end) infinite;
   --animate-loading-bar: loading-bar 1.4s ease-in-out infinite;
   --animate-mic-wave: mic-wave 1.5s ease-out infinite;
   --animate-mic-wave-delayed: mic-wave 1.5s ease-out 0.4s infinite;
@@ -1391,9 +1397,10 @@ mark.md-search-match[data-active='true'] {
   .status-glyph-dots .status-glyph-dot {
     display: block;
   }
-  /* The running dot blinks in place of the spinner. */
+  /* The running dot blinks in place of the spinner, in steps like
+     `--animate-pulse`. */
   .status-glyph-blink {
-    animation: status-glyph-blink 1.2s ease-in-out infinite;
+    animation: status-glyph-blink 1.2s steps(6, end) infinite;
   }
   @keyframes status-glyph-blink {
     0%,

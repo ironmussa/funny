@@ -203,6 +203,7 @@ export {
   getLastGitActivity,
   previewWorktree,
   pruneOrphanWorktrees,
+  pruneWorktreeRecords,
   listOrphanWorktrees,
   pruneStaleWorktreeSafeDirectories,
   checkWorktreePathInProject,
@@ -212,6 +213,7 @@ export {
   type WorktreeUnsavedWork,
   type WorktreePreview,
 } from './worktree.js';
+export { removeTree } from './remove-tree.js';
 
 export {
   forgetThreadHead,

@@ -96,8 +96,8 @@ worktreeRoutes.get('/', async (c) => {
   const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
-  // Prune orphan worktrees before listing (best-effort, non-blocking on
-  // failure); recorded as an activity only when a folder was removed.
+  // Waits for git's records only. Orphan folders are removed in the background:
+  // this answer once waited minutes for one that could not be deleted.
   await pruneOrphans({
     userId: c.get('userId'),
     projectId,

@@ -8,13 +8,14 @@
  */
 
 import type { CLIMessage } from '@funny/core/agents';
+import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import { endsDenial, mayBeDenial, readsLikeDenial } from '../permission-denial.js';
 import { threadEventBus } from '../thread-event-bus.js';
-import type { MessageHandlerContext } from './context.js';
+import { UNTIL_ANSWERED, type MessageHandlerContext } from './context.js';
 import {
   autoDenialReason,
   decodeUnicodeEscapes,
@@ -69,7 +70,7 @@ async function saveOutput(ctx: MessageHandlerContext, result: ToolResult): Promi
     return;
   }
 
-  await ctx.threadManager.updateToolCallOutput(toolCallId, output);
+  await ctx.threadManager.updateToolCallOutput(toolCallId, output, UNTIL_ANSWERED);
   await ctx.emitWS(threadId, 'agent:tool_output', { toolCallId, output });
 
   // The SDK processed the user's actual answer: the thread no longer waits for it.
@@ -174,7 +175,7 @@ async function readToolResult(
   // across a runner restart).
   const rowRead = !knownName || isInteractiveTool(knownName);
   const call: ToolCallInfo | undefined = rowRead
-    ? await ctx.threadManager.getToolCall(toolCallId)
+    ? await ctx.threadManager.getToolCall(toolCallId, UNTIL_ANSWERED)
     : { name: knownName };
   return { threadId, toolUseId, toolCallId, output, call, rowRead };
 }
@@ -192,7 +193,25 @@ export async function handleToolResultBlock(
   if (!result) return;
 
   await saveOutput(ctx, result);
+  // The output is saved: a failure here must not lose the message's next ones.
+  await followToolResult(ctx, result, seen, block).catch((err) => {
+    log.warn('Failed to follow up a saved tool result', {
+      namespace: 'agent',
+      threadId,
+      toolCallId: result.toolCallId,
+      error: errorMessage(err),
+    });
+  });
+}
 
+/** What a saved result means for the thread: a permission denial, or a changed checkout. */
+async function followToolResult(
+  ctx: MessageHandlerContext,
+  result: ToolResult,
+  seen: ReadonlyMap<string, string>,
+  block: ToolResultBlock,
+): Promise<void> {
+  const { threadId } = result;
   const toolName = result.call?.name;
   const permissionDenied =
     readsLikeDenial(result.output) &&

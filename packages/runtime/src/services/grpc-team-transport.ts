@@ -20,6 +20,7 @@ import {
 import { RunnerEventPublisher } from './runner-event-publisher.js';
 import { RunnerTerminalAdapter, type GrpcTerminalCommand } from './runner-terminal-adapter.js';
 import { RunnerTunnelAdapter } from './runner-tunnel-adapter.js';
+import type { ServerCallOptions } from './server-interfaces.js';
 
 export type { GrpcTerminalCommand };
 
@@ -167,8 +168,12 @@ export class GrpcTeamTransport {
     this.events.shutdown();
   }
 
-  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any> {
-    return this.operations.request(eventType, input);
+  request<Body extends object>(
+    eventType: DataOperationName,
+    input: Body,
+    options?: ServerCallOptions,
+  ): Promise<any> {
+    return this.operations.request(eventType, input, options);
   }
 
   publish(event: WSEvent): void {

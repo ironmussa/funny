@@ -9,7 +9,14 @@ import type { Project, WSEvent } from '@funny/shared';
 
 import type { WSEventData } from '../agent-event-router.js';
 import type { AgentStateTracker } from '../agent-state.js';
-import type { IThreadManager } from '../server-interfaces.js';
+import type { IThreadManager, ServerCallOptions } from '../server-interfaces.js';
+
+/**
+ * How the handler saves what an agent said or did, and reads what a save
+ * depends on: the thread's queue waits for the server, since a save that fails
+ * is a message or a tool card the user never sees.
+ */
+export const UNTIL_ANSWERED: ServerCallOptions = { untilAnswered: true };
 
 /** What the message handler reads of a project: where it lives on disk. */
 export type HandlerProject = Pick<Project, 'path'>;

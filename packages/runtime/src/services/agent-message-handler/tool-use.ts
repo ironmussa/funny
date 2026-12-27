@@ -9,12 +9,13 @@
 
 import type { CLIMessage } from '@funny/core/agents';
 import type { ThreadStatus } from '@funny/shared';
+import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../../lib/logger.js';
 import { isObject, isString } from '../../lib/value-guards.js';
 import { recordBashCheck } from '../checks/bash-check-metric.js';
 import { transitionStatus } from '../thread-status-machine.js';
-import type { MessageHandlerContext } from './context.js';
+import { UNTIL_ANSWERED, type MessageHandlerContext } from './context.js';
 import type { ToolUseBlock } from './helpers.js';
 
 /** The CLI→DB ids one assistant message's tool_use blocks are recorded against. */
@@ -86,11 +87,10 @@ async function ensureParentMessage(
   const { threadId, cliMsgId, cliMap } = scope;
   let parentMsgId = ctx.state.currentAssistantMsgId.get(threadId) || cliMap.get(cliMsgId);
   if (!parentMsgId) {
-    parentMsgId = await ctx.threadManager.insertMessage({
-      threadId,
-      role: 'assistant',
-      content: '',
-    });
+    parentMsgId = await ctx.threadManager.insertMessage(
+      { threadId, role: 'assistant', content: '' },
+      UNTIL_ANSWERED,
+    );
     ctx.state.markOwnMessage(threadId, parentMsgId);
   }
   ctx.state.currentAssistantMsgId.set(threadId, parentMsgId);
@@ -114,7 +114,7 @@ async function persistToolCall(
   const inputJson = JSON.stringify(block.input);
   const existingTC = ctx.state.isOwnMessage(threadId, parentMsgId)
     ? null
-    : await ctx.threadManager.findToolCall(parentMsgId, block.name, inputJson);
+    : await ctx.threadManager.findToolCall(parentMsgId, block.name, inputJson, UNTIL_ANSWERED);
 
   if (existingTC) {
     log.debug('Dedup: found existing ToolCall in DB (resume re-send)', {
@@ -128,12 +128,10 @@ async function persistToolCall(
     return;
   }
 
-  const toolCallId = await ctx.threadManager.insertToolCall({
-    messageId: parentMsgId,
-    name: block.name,
-    input: inputJson,
-    parentToolCallId,
-  });
+  const toolCallId = await ctx.threadManager.insertToolCall(
+    { messageId: parentMsgId, name: block.name, input: inputJson, parentToolCallId },
+    UNTIL_ANSWERED,
+  );
   seen.set(block.id, toolCallId);
   ctx.state.rememberToolCall(threadId, toolCallId, block.name);
 
@@ -251,7 +249,15 @@ async function handleToolUseBlock(
     ctx.state.providerErrorPending.delete(threadId);
   }
 
-  await trackWaitingState(ctx, scope, block);
+  // The card is saved: a failed status write must not lose the message's next ones.
+  await trackWaitingState(ctx, scope, block).catch((err) => {
+    log.warn('Failed to record what a tool call waits for', {
+      namespace: 'agent',
+      threadId,
+      tool: block.name,
+      error: errorMessage(err),
+    });
+  });
 
   // Reset currentAssistantMsgId — next CLI message's text should be a new DB message
   ctx.state.currentAssistantMsgId.delete(threadId);

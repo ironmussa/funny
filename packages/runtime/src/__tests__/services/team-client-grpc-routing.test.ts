@@ -155,9 +155,11 @@ describe('team-client gRPC routing', () => {
     expect(h.start).toHaveBeenCalledTimes(1);
 
     await remoteSaveThreadEvent('thread-1', 'agent:state', { active: true });
-    expect(h.request).toHaveBeenCalledWith('data:save_thread_event', {
-      payload: { threadId: 'thread-1', eventType: 'agent:state', data: { active: true } },
-    });
+    expect(h.request).toHaveBeenCalledWith(
+      'data:save_thread_event',
+      { payload: { threadId: 'thread-1', eventType: 'agent:state', data: { active: true } } },
+      undefined,
+    );
 
     const event: WSEvent = { type: 'agent:result', threadId: 'thread-1', data: { result: 'done' } };
     h.brokerHandler?.(event);

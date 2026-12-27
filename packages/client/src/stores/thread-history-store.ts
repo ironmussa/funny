@@ -6,8 +6,7 @@
  * Shape: `past` holds visited entries in order; the last element is the
  * currently active thread. `future` holds entries that were popped off
  * `past` by a back navigation, ready to be restored by a forward navigation.
- * A normal user navigation (route change that doesn't match the last entry
- * in `past`) pushes onto `past` and clears `future`.
+ * A normal user navigation (a focused thread that isn't the last entry in `past`) pushes onto `past` and clears `future`.
  */
 import { create } from 'zustand';
 
@@ -29,6 +28,8 @@ interface ThreadHistoryState {
   pushThread: (entry: ThreadHistoryEntry) => void;
   goBack: () => ThreadHistoryEntry | null;
   goForward: () => ThreadHistoryEntry | null;
+  /** Drop a thread that no longer exists, so the walk never opens it. */
+  forgetThread: (threadId: string) => void;
   canGoBack: () => boolean;
   canGoForward: () => boolean;
   clear: () => void;
@@ -66,6 +67,16 @@ export const useThreadHistoryStore = create<ThreadHistoryState>((set, get) => ({
     set({ past: [...past, next], future: rest });
     log.debug('go forward', { to: next.threadId });
     return next;
+  },
+
+  forgetThread: (threadId) => {
+    const { past, future } = get();
+    // What was on both sides of the thread may now be the same one twice in a row.
+    const without = (entries: ThreadHistoryEntry[]) =>
+      entries
+        .filter((entry) => entry.threadId !== threadId)
+        .filter((entry, i, kept) => entry.threadId !== kept[i - 1]?.threadId);
+    set({ past: without(past), future: without(future) });
   },
 
   canGoBack: () => get().past.length >= 2,

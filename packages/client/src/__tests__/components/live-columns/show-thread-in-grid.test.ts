@@ -10,7 +10,7 @@ import { useUIStore } from '@/stores/ui-store';
 afterEach(() => {
   useGridThreadOpener.getState().setOpen(null);
   takePendingGridOpen();
-  useUIStore.setState({ testRunnerOpen: false });
+  useUIStore.setState({ testRunnerOpen: false, gridSelectedThreadId: null });
 });
 
 describe('showThreadInGrid', () => {
@@ -36,6 +36,7 @@ describe('showThreadInGrid', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith('/threads');
     expect(useUIStore.getState().testRunnerOpen).toBe(false);
+    expect(useUIStore.getState().gridSelectedThreadId).toBe('t2');
     expect(takePendingGridOpen()).toBe('t2');
     // Taken once: a later grid mount does not reopen it.
     expect(takePendingGridOpen()).toBeNull();

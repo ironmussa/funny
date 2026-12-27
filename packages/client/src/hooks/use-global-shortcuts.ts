@@ -104,8 +104,10 @@ function openShortcutsDialog(e: KeyboardEvent): void {
   useUIStore.getState().toggleKeyboardShortcuts();
 }
 
+// Works from the prompt too, which takes the focus of every thread it opens.
+// Not on macOS, where Option+arrow moves the caret by a word.
 function walkThreadHistory(e: KeyboardEvent, ctx: ShortcutContext): void {
-  if (isEditableTarget(e.target)) return;
+  if (isEditableTarget(e.target) && /mac/i.test(navigator.platform)) return;
   const history = useThreadHistoryStore.getState();
   const back = e.key === 'ArrowLeft';
   const entry = back ? history.goBack() : history.goForward();

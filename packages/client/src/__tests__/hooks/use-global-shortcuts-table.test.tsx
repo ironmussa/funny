@@ -131,6 +131,28 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     expect(mockNavigate).toHaveBeenCalledTimes(2);
   });
 
+  test('Alt+arrows walk from the prompt, but move the caret by a word on macOS', () => {
+    const history = useThreadHistoryStore.getState();
+    history.pushThread({ threadId: 't1', projectId: 'p1' });
+    history.pushThread({ threadId: 't2', projectId: 'p1' });
+    renderShortcuts();
+    const input = document.createElement('textarea');
+    document.body.appendChild(input);
+    const platform = vi.spyOn(navigator, 'platform', 'get');
+
+    try {
+      platform.mockReturnValue('MacIntel');
+      expect(press({ key: 'ArrowLeft', altKey: true }, input).defaultPrevented).toBe(false);
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      platform.mockReturnValue('Linux x86_64');
+      expect(press({ key: 'ArrowLeft', altKey: true }, input).defaultPrevented).toBe(true);
+      expect(takePendingGridOpen()).toBe('t1');
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
   test('Alt+] / Alt+[ cycle visible project threads, even from an input', () => {
     useThreadStore.setState(
       withThreadIndex({

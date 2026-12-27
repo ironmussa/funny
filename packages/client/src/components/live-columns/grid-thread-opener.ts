@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createClientLogger } from '@/lib/client-logger';
 import { GRID_CELLS_KEY, getGridCells } from '@/lib/grid-storage';
 import { buildPath } from '@/lib/url';
+import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { GRID_COLS_KEY, GRID_ROWS_KEY, MAX_GRID_ROWS } from './grid-constants';
@@ -56,6 +57,7 @@ export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
  * column loading a thread that cannot load.
  */
 export function removeThreadFromGrid(threadId: string): void {
+  useThreadHistoryStore.getState().forgetThread(threadId);
   const remove = useGridThreadOpener.getState().remove;
   if (remove) remove(threadId);
   else removeThreadFromSavedGrid(threadId);
@@ -137,6 +139,9 @@ export function showThreadInGrid(threadId: string, navigate: (path: string) => v
   pendingGridOpen = threadId;
   const ui = useUIStore.getState();
   if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
+  // Selected before the grid shows, so the column selected last is not the
+  // focused thread for a moment (the thread history would record it).
+  ui.setGridSelectedThreadId(threadId);
   navigate(buildPath('/threads'));
 }
 

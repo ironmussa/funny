@@ -1,0 +1,195 @@
+/**
+ * @domain subdomain: Device Automation
+ * @domain subdomain-type: supporting
+ * @domain type: domain-service
+ * @domain layer: domain
+ * @domain depends: device-lease-store, device-lease-state
+ *
+ * The book of device reservations and the line for an emulator (openspec
+ * `device-emulator-queue`), and the only writer of both. Every change is saved,
+ * and moves a reservation along the table of `device-lease-state.ts`. A decision
+ * that reads and then writes runs in one serialized step (`exclusive`), so two
+ * calls cannot take the same place.
+ */
+
+import type { ResultAsync } from 'neverthrow';
+
+import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
+import { nextLeaseState, type LeaseEvent } from './device-lease-state.js';
+import type { DeviceLease, DeviceWaiter, LeaseBook, LeaseStore } from './device-lease-store.js';
+
+/** Notices nobody read (their threads never used a device again) are dropped past this. */
+const MAX_NOTICES = 50;
+
+export type LeaseEndReason =
+  | 'stopped'
+  | 'idle'
+  | 'thread-gone'
+  | 'user-released'
+  | 'exited'
+  | 'boot-failed'
+  | 'wake-failed';
+
+export interface LeaseThread {
+  title: string;
+  /** `working` keeps the reservation; `gone` (deleted or archived) ends it. */
+  activity: 'working' | 'idle' | 'gone';
+}
+
+export interface DeviceLeaseDeps {
+  store: LeaseStore;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  devices(): ResultAsync<ConnectedDevice[], DeviceToolError>;
+  /** The AVD an online emulator runs, null when it does not say. */
+  avdOf(serial: string): Promise<string | null>;
+  booted(serial: string): Promise<boolean>;
+  portFree(port: number): Promise<boolean>;
+  start(
+    avd: string,
+    options: { headless?: boolean; port: number },
+  ): ResultAsync<{ pid: number | undefined }, DeviceToolError>;
+  stop(serial: string): ResultAsync<unknown, DeviceToolError>;
+  /** Whether `pid` still is the emulator of `avd` (a reused pid is not). */
+  alive(pid: number, avd: string): boolean;
+  kill(pid: number, force: boolean): void;
+  /** The last lines an emulator started here printed. */
+  outputTail(serial: string): string;
+  maxEmulators(userId: string): Promise<number>;
+  /** Null when it could not be read: nothing is decided from that. */
+  thread(threadId: string): Promise<LeaseThread | null>;
+  /** Start the thread's agent, or queue behind its turn. False when it was not delivered. */
+  wake(userId: string, threadId: string, text: string): Promise<boolean>;
+  /** The book changed: tell the panels of these users. */
+  changed(userIds: string[]): void;
+  onWaited(ms: number): void;
+  onLine(length: number): void;
+  onEnded(reason: LeaseEndReason): void;
+}
+
+export interface StartRequest {
+  threadId: string;
+  userId: string;
+  avd: string;
+  headless?: boolean;
+}
+
+export type LeaseOwner = Pick<StartRequest, 'threadId' | 'userId'>;
+
+export const isEmulator = (serial: string) => serial.startsWith('emulator-');
+
+export const leaseError = (code: DeviceToolError['code'], message: string): DeviceToolError => ({
+  code,
+  message,
+});
+
+export function createLeaseBook(deps: DeviceLeaseDeps) {
+  const book: LeaseBook = deps.store.load();
+  let tail: Promise<unknown> = Promise.resolve();
+  let onChange: () => void = () => {};
+
+  /** One change of the book at a time. */
+  function exclusive<T>(step: () => Promise<T>): Promise<T> {
+    const result = tail.then(step);
+    tail = result.catch(() => undefined);
+    return result;
+  }
+
+  function commit(userId: string): void {
+    for (const threadId of Object.keys(book.notices).slice(0, -MAX_NOTICES)) {
+      delete book.notices[threadId];
+    }
+    deps.store.save(book);
+    deps.onLine(book.waiters.length);
+    const users = [...book.leases, ...book.waiters].map((entry) => entry.userId);
+    deps.changed([...new Set([userId, ...users])]);
+    onChange();
+  }
+
+  const holds = (threadId: string) =>
+    book.leases.filter((lease) => lease.threadId === threadId && lease.state !== 'releasing');
+  const emulatorOf = (threadId: string) => holds(threadId).find((l) => isEmulator(l.serial));
+  const leaseOn = (serial: string) => book.leases.find((lease) => lease.serial === serial);
+
+  /** Apply an event to a reservation still in the book. */
+  function apply(lease: DeviceLease, event: LeaseEvent): boolean {
+    if (!book.leases.includes(lease)) return false;
+    const next = nextLeaseState(lease.state, event);
+    if (!next) return false;
+    if (next === 'ended') {
+      book.leases.splice(book.leases.indexOf(lease), 1);
+    } else {
+      lease.state = next;
+    }
+    commit(lease.userId);
+    return true;
+  }
+
+  function reserve(
+    request: Pick<StartRequest, 'threadId' | 'userId'>,
+    device: Pick<DeviceLease, 'serial' | 'avd' | 'origin' | 'state' | 'wake'>,
+  ): DeviceLease {
+    const now = deps.now();
+    const lease: DeviceLease = {
+      threadId: request.threadId,
+      userId: request.userId,
+      pid: null,
+      since: now,
+      activeAt: now,
+      ...device,
+    };
+    book.leases.push(lease);
+    commit(request.userId);
+    return lease;
+  }
+
+  function leaveLine(threadId: string): DeviceWaiter | null {
+    const index = book.waiters.findIndex((waiter) => waiter.threadId === threadId);
+    if (index < 0) return null;
+    const [waiter] = book.waiters.splice(index, 1);
+    commit(waiter.userId);
+    return waiter;
+  }
+
+  function exitText(lease: DeviceLease): string {
+    const output = lease.origin === 'agent' ? deps.outputTail(lease.serial).trim() : '';
+    const what = `The device ${lease.serial}${lease.avd ? ` (${lease.avd})` : ''} your thread was using is gone: it exited or was disconnected.`;
+    return output ? `${what} Its last output:\n${output}` : what;
+  }
+
+  /** Why the thread's device is gone, told once. */
+  function takeNotice(threadId: string): string | undefined {
+    const notice = book.notices[threadId];
+    if (!notice) return undefined;
+    delete book.notices[threadId];
+    deps.store.save(book);
+    return notice;
+  }
+
+  async function titleOf(threadId: string): Promise<string> {
+    return (await deps.thread(threadId))?.title ?? threadId;
+  }
+
+  return {
+    leases: book.leases,
+    waiters: book.waiters,
+    notices: book.notices,
+    exclusive,
+    commit,
+    holds,
+    emulatorOf,
+    leaseOn,
+    apply,
+    reserve,
+    leaveLine,
+    exitText,
+    takeNotice,
+    titleOf,
+    /** Called after every change (the scan is armed while the book holds something). */
+    watch(listener: () => void): void {
+      onChange = listener;
+    },
+  };
+}
+
+export type Book = ReturnType<typeof createLeaseBook>;

@@ -11,7 +11,7 @@
  */
 
 import { execFile, spawn } from 'child_process';
-import { existsSync } from 'fs';
+import { closeSync, existsSync, openSync, readdirSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
@@ -26,6 +26,7 @@ export interface DeviceToolError {
     | 'not-installed'
     | 'no-device'
     | 'ambiguous-device'
+    | 'device-in-use'
     | 'invalid-arguments'
     | 'stale-ref'
     | 'boot-timeout'
@@ -224,10 +225,53 @@ function hasDisplay(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.WAYLAND_DISPLAY || env.DISPLAY);
 }
 
+/** How funny runs an emulator for an agent (openspec `device-emulator-queue`, D4). */
+export interface AgentEmulator {
+  /** Its console port, which names its serial (`emulator-<port>`) before it boots. */
+  port: number;
+  /** The file its output goes to, read when it exits by itself. */
+  logFile: string;
+}
+
+/** A GPU the emulator can render on without a window. */
+function hasRenderDevice(): boolean {
+  if (process.platform !== 'linux') return false;
+  try {
+    return readdirSync('/dev/dri').some((name) => name.startsWith('renderD'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The emulator's arguments. An agent's emulator is a read-only instance: it
+ * starts from the AVD as the user left it and writes nothing back, so several
+ * run on one AVD. Without a window it renders on the machine's GPU, since the
+ * software renderer crashes on some games.
+ */
+export function emulatorArgs(
+  avd: string,
+  options: EmulatorStartOptions,
+  machine: { display: boolean; gpu: boolean },
+  agent?: Pick<AgentEmulator, 'port'>,
+): string[] {
+  const headless = options.headless ?? !machine.display;
+  const args = ['-avd', avd, '-no-boot-anim'];
+  if (agent) args.push('-read-only', '-port', String(agent.port));
+  // Without "save state" the emulator starts from its saved state but leaves it as it was.
+  if (!options.saveState) args.push('-no-snapshot-save');
+  if (options.coldBoot) args.push('-no-snapshot-load');
+  if (headless) args.push('-no-window', '-no-audio');
+  if (headless && machine.gpu) args.push('-gpu', 'host');
+  if (options.wipeData) args.push('-wipe-data');
+  return args;
+}
+
 /** Spawn an Android AVD detached and return its process id. */
 export function spawnEmulatorAvd(
   avd: string,
   options: EmulatorStartOptions = {},
+  agent?: AgentEmulator,
 ): ResultAsync<{ pid: number | undefined }, DeviceToolError> {
   const emulator = resolveEmulatorBinary();
   if (!emulator) {
@@ -236,20 +280,19 @@ export function spawnEmulatorAvd(
       message: 'Android emulator binary not found in PATH or ANDROID_HOME/emulator.',
     });
   }
-  const headless = options.headless ?? !hasDisplay();
-  const args = ['-avd', avd, '-no-boot-anim'];
-  // Without "save state" the emulator starts from its saved state but leaves it as it was.
-  if (!options.saveState) args.push('-no-snapshot-save');
-  if (options.coldBoot) args.push('-no-snapshot-load');
-  if (headless) args.push('-no-window', '-no-audio');
-  if (options.wipeData) args.push('-wipe-data');
+  const machine = { display: hasDisplay(), gpu: hasRenderDevice() };
+  const args = emulatorArgs(avd, options, machine, agent);
 
   return ResultAsync.fromPromise(
     new Promise<{ pid: number | undefined }>((resolve, reject) => {
+      // A file, not a pipe: the emulator outlives this runner.
+      const logFd = agent ? openSync(agent.logFile, 'w', 0o600) : null;
+      const output = logFd ?? 'ignore';
       const child = spawn(emulator, args, {
         detached: true,
-        stdio: 'ignore',
+        stdio: ['ignore', output, output],
       });
+      if (logFd !== null) closeSync(logFd);
       child.once('error', reject);
       child.unref();
       resolve({ pid: child.pid });

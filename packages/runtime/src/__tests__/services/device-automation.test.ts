@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { errAsync, okAsync } from 'neverthrow';
 
 import {
+  emulatorArgs,
   parseAdbDevicesOutput,
   stopEmulatorDevice,
 } from '../../services/device-automation/device-adb.js';
@@ -16,16 +17,28 @@ import {
   deviceStart,
   deviceStatus,
   deviceStop,
+  panelContext,
   resetDeviceTools,
   type DeviceAdbDeps,
 } from '../../services/device-automation/device-tools.js';
 import { parseUiAutomatorXml } from '../../services/device-automation/device-tree.js';
 import { waitForSandboxAndroid } from '../../services/device-automation/sandbox-android.js';
 import { canUseDevice } from '../../services/thread-context.js';
+import { BOOT_MS, DeviceLeaseWorld } from '../helpers/device-lease-world.js';
 
 const ctx = { userId: 'u-1', threadId: 't-1' };
+const other = { userId: 'u-1', threadId: 't-2' };
+const AVD = 'Pixel_8_API_35';
 
-function makeDeps(over: Partial<DeviceAdbDeps> = {}): DeviceAdbDeps {
+/** A machine where the user has one emulator on. */
+function userMachine(): DeviceLeaseWorld {
+  const world = new DeviceLeaseWorld();
+  world.userEmulator('emulator-5554', AVD);
+  return world;
+}
+
+function makeDeps(over: Partial<DeviceAdbDeps> = {}, world = userMachine()): DeviceAdbDeps {
+  const leases = world.leases();
   return {
     resolveAdbBinary: () => '/sdk/platform-tools/adb',
     resolveEmulatorBinary: () => '/sdk/emulator/emulator',
@@ -43,10 +56,15 @@ function makeDeps(over: Partial<DeviceAdbDeps> = {}): DeviceAdbDeps {
     listAvds: vi.fn(() => okAsync(['Pixel_8_API_35', 'Medium_Phone'])),
     runAdb: vi.fn(() => okAsync('')),
     runAdbBinary: vi.fn(() => okAsync(Buffer.from([0x89, 0x50, 0x4e, 0x47]))),
-    spawnEmulatorAvd: vi.fn(() => okAsync({ pid: 4242 })),
-    stopEmulatorDevice: vi.fn(() => okAsync('OK')),
+    leases: () => leases,
     ...over,
   };
+}
+
+/** The text an agent reads in a successful answer. */
+function textOf(result: Awaited<ReturnType<typeof deviceStart>>): string {
+  const [first] = result._unsafeUnwrap();
+  return first.type === 'text' ? first.text : '';
 }
 
 beforeEach(() => {
@@ -259,17 +277,68 @@ describe('device tools', () => {
     });
   });
 
-  test('deviceStart rejects unknown AVD names and launches known AVDs', async () => {
-    const deps = makeDeps();
-    const bad = await deviceStart(ctx, { avd: 'NoSuchAvd', waitForBoot: false }, deps);
+  test('deviceStart rejects unknown AVD names, and says what the agent was given', async () => {
+    const world = new DeviceLeaseWorld();
+    const deps = makeDeps({}, world);
+    const bad = await deviceStart(ctx, { avd: 'NoSuchAvd' }, deps);
     expect(bad.isErr() && bad.error.code).toBe('invalid-arguments');
 
-    const ok = await deviceStart(ctx, { avd: 'Pixel_8_API_35', waitForBoot: false }, deps);
-    expect(ok.isOk()).toBe(true);
-    expect(deps.spawnEmulatorAvd).toHaveBeenCalledWith('Pixel_8_API_35', {
-      headless: undefined,
-      wipeData: undefined,
-    });
+    const started = deviceStart(ctx, { avd: AVD }, deps);
+    await world.advance(BOOT_MS + 5_000);
+    expect(textOf(await started)).toContain('adb -s emulator-5554');
+    // Another AVD: the thread already has one.
+    expect(textOf(await deviceStart(ctx, { avd: 'Medium_Phone' }, deps))).toContain('device_stop');
+  });
+
+  test('with every place taken, deviceStart answers the place in line and to end the turn', async () => {
+    const world = new DeviceLeaseWorld();
+    const deps = makeDeps({}, world);
+    const started = deviceStart(ctx, { avd: AVD }, deps);
+    await world.advance(BOOT_MS + 5_000);
+    await started;
+    const answer = textOf(await deviceStart(other, { avd: AVD }, deps));
+    expect(answer).toContain('number 1 in line');
+    expect(answer).toContain('End your turn');
+    expect(answer).toContain('Title of t-1');
+
+    const status = textOf(await deviceStatus(other, deps));
+    expect(status).toContain('emulators running: 1 of 1');
+    expect(status).toContain('emulator-5554 is used by thread "Title of t-1"');
+    expect(status).toContain('1 in line: this thread');
+  });
+
+  test('a boot not waited for says the thread will be woken', async () => {
+    const world = new DeviceLeaseWorld();
+    const started = deviceStart(ctx, { avd: AVD, waitForBoot: false }, makeDeps({}, world));
+    await world.advance(0);
+    expect(textOf(await started)).toContain('funny wakes');
+  });
+
+  test('another thread cannot install on, look at or stop the emulator of a thread', async () => {
+    const world = userMachine();
+    const runAdb = vi.fn(() => okAsync(''));
+    const deps = makeDeps({ runAdb }, world);
+    expect((await deviceAct(ctx, { action: 'tap', x: 1, y: 1 }, deps)).isOk()).toBe(true);
+    runAdb.mockClear();
+
+    const serial = 'emulator-5554';
+    const calls = [
+      await deviceAct(other, { action: 'install_apk', serial, apkPath: '/etc/hostname' }, deps),
+      await deviceScreenshot(other, {}, deps),
+      await deviceLogs(other, { clear: true }, deps),
+      await deviceStop(other, { serial }, deps),
+    ];
+    for (const call of calls) {
+      expect(call.isErr() && call.error.code).toBe('device-in-use');
+      expect(call.isErr() && call.error.message).toContain('Title of t-1');
+    }
+    expect(runAdb).not.toHaveBeenCalled();
+    expect(deps.runAdbBinary).not.toHaveBeenCalled();
+    expect(world.machines.size).toBe(1);
+
+    // The user may, from the Device panel.
+    const panel = panelContext('u-1');
+    expect((await deviceAct(panel, { action: 'tap', serial, x: 1, y: 1 }, deps)).isOk()).toBe(true);
   });
 
   test('stopEmulatorDevice refuses physical device serials', async () => {
@@ -277,11 +346,19 @@ describe('device tools', () => {
     expect(res.isErr() && res.error.code).toBe('invalid-arguments');
   });
 
-  test('deviceStop kills the active emulator', async () => {
-    const deps = makeDeps();
-    const res = await deviceStop(ctx, {}, deps);
-    expect(res.isOk()).toBe(true);
-    expect(deps.stopEmulatorDevice).toHaveBeenCalledWith('emulator-5554');
+  test('deviceStop stops an emulator started for the thread, and only that', async () => {
+    const world = new DeviceLeaseWorld();
+    const deps = makeDeps({}, world);
+    const started = deviceStart(ctx, { avd: AVD }, deps);
+    await world.advance(BOOT_MS + 5_000);
+    await started;
+    expect(textOf(await deviceStop(ctx, {}, deps))).toContain('Stopped emulator emulator-5554');
+    expect(world.machines.size).toBe(0);
+
+    world.userEmulator('emulator-5556', AVD);
+    const notMine = await deviceStop(ctx, { serial: 'emulator-5556' }, deps);
+    expect(notMine.isErr()).toBe(true);
+    expect(world.machines.size).toBe(1);
   });
 
   test('deviceScreenshot returns image payload', async () => {
@@ -309,15 +386,10 @@ describe('device tools', () => {
     );
   });
 
-  test('reports ambiguous-device when multiple online devices exist and no serial is given', async () => {
-    const deps = makeDeps({
-      listConnectedDevices: () =>
-        okAsync([
-          { serial: 'emulator-5554', state: 'device', isEmulator: true },
-          { serial: 'R58M12345AB', state: 'device', isEmulator: false },
-        ]),
-    });
-    const res = await deviceScreenshot(ctx, {}, deps);
+  test('reports ambiguous-device when multiple free devices exist and no serial is given', async () => {
+    const world = userMachine();
+    world.phone('R58M12345AB');
+    const res = await deviceScreenshot(ctx, {}, makeDeps({}, world));
     expect(res.isErr() && res.error.code).toBe('ambiguous-device');
   });
 
@@ -342,6 +414,34 @@ describe('device tools', () => {
     const res = await deviceLogs(ctx, { clear: true }, deps);
     expect(res.isErr() && res.error.message).toContain('device offline');
   });
+});
+
+describe('emulatorArgs', () => {
+  const server = { display: false, gpu: true };
+
+  test('an agent’s emulator is a read-only instance on its own port', () => {
+    const args = emulatorArgs(AVD, {}, { display: true, gpu: true }, { port: 5556 });
+    expect(args.join(' ')).toContain('-read-only -port 5556');
+    expect(args).not.toContain('-gpu');
+  });
+
+  test('without a window it renders on the GPU when the machine has one', () => {
+    expect(emulatorArgs(AVD, {}, server).join(' ')).toContain('-no-window -no-audio -gpu host');
+    expect(emulatorArgs(AVD, { headless: true }, { display: true, gpu: false })).not.toContain(
+      '-gpu',
+    );
+  });
+
+  test('the one the user starts in the panel can be written to', () => {
+    expect(emulatorArgs(AVD, { saveState: true }, server)).not.toContain('-read-only');
+  });
+});
+
+test('the instructions name only tools the server has', () => {
+  const tools = new Set(DEVICE_MCP_SERVER.tools(ctx).map((tool) => tool.name));
+  const named = String(DEVICE_MCP_SERVER.instructions(ctx)).match(/device_[a-z]+/g) ?? [];
+  expect(named.length).toBeGreaterThan(3);
+  for (const name of named) expect(tools.has(name)).toBe(true);
 });
 
 describe('in an android sandbox', () => {

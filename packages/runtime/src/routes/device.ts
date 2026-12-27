@@ -37,7 +37,7 @@ import {
   type DeviceFrame,
 } from '../services/device-automation/device-screen.js';
 import { deviceStream } from '../services/device-automation/device-stream.js';
-import { deviceAct, deviceLogs } from '../services/device-automation/device-tools.js';
+import { deviceAct, deviceLogs, panelContext } from '../services/device-automation/device-tools.js';
 import { deviceTouch } from '../services/device-automation/device-touch.js';
 import {
   controlEmulator,
@@ -175,7 +175,7 @@ deviceRoutes.post('/input', async (c) => {
   const userId = c.get('userId')!;
   const parsed = inputBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
-  const res = await deviceAct({ userId, threadId: `panel:${userId}` }, parsed.data);
+  const res = await deviceAct(panelContext(userId), parsed.data);
   return res.match(
     () => c.json({ ok: true }),
     (error) => c.json({ error: error.message, code: error.code }, 400),
@@ -246,7 +246,7 @@ deviceRoutes.get('/logs', async (c) => {
       (error) => c.json({ error: error.message }, 400),
     );
   }
-  const res = await deviceLogs({ userId, threadId: `panel:${userId}` }, { serial, lines, level });
+  const res = await deviceLogs(panelContext(userId), { serial, lines, level });
   return res.match(
     (items) => c.json({ logs: items[0]?.type === 'text' ? items[0].text : '' }),
     (error) => c.json({ error: error.message, code: error.code }, 400),

@@ -40,7 +40,7 @@ import { getServices } from '../service-registry.js';
 import { canDoGitOps, isReadOnlyThread } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
-import { ThreadServiceError } from './helpers.js';
+import { ThreadServiceError, toThreadServiceError } from './helpers.js';
 
 /** Copy requests in flight at once (messages, tool calls, checkpoints). */
 const COPY_CONCURRENCY = 8;
@@ -60,9 +60,7 @@ export interface ForkThreadParams {
 export function forkThread(
   params: ForkThreadParams,
 ): ResultAsync<Awaited<ReturnType<typeof forkThreadImpl>>, ThreadServiceError> {
-  return ResultAsync.fromPromise(forkThreadImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  );
+  return ResultAsync.fromPromise(forkThreadImpl(params), toThreadServiceError);
 }
 
 /** Run `fn` over `items`, at most COPY_CONCURRENCY at a time, results in order. */

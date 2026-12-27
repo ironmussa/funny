@@ -23,6 +23,7 @@ import { generateThreadTitle } from '../thread-title-generator.js';
 import { storedToolPolicyFor, threadIdFor } from './create-context.js';
 import {
   ThreadServiceError,
+  toThreadServiceError,
   slugifyTitle,
   releaseStagedUploadsOnSuccess,
   stripReferencedFilesBlock,
@@ -81,9 +82,7 @@ async function withReferenceManifest(
 export function createIdleThread(
   params: CreateIdleThreadParams,
 ): ResultAsync<Awaited<ReturnType<typeof createIdleThreadImpl>>, ThreadServiceError> {
-  return ResultAsync.fromPromise(createIdleThreadImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  )
+  return ResultAsync.fromPromise(createIdleThreadImpl(params), toThreadServiceError)
     .map(releaseStagedUploadsOnSuccess(params))
     .map((thread) => {
       void generateThreadTitle({

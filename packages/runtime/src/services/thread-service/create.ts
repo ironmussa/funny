@@ -22,7 +22,11 @@ import { createLocalThread } from './create-local.js';
 import { createAndStartScratchThread } from './create-scratch.js';
 import { createShellEscapeProjectThread } from './create-shell-escape.js';
 import { createNewWorktreeThread } from './create-worktree.js';
-import { ThreadServiceError, releaseStagedUploadsOnSuccess } from './helpers.js';
+import {
+  ThreadServiceError,
+  releaseStagedUploadsOnSuccess,
+  toThreadServiceError,
+} from './helpers.js';
 import { creationShellEscape } from './shell-escape.js';
 
 export { createIdleThread } from './create-idle.js';
@@ -31,9 +35,7 @@ export type { CreateAndStartThreadParams } from './create-context.js';
 export function createAndStartThread(
   params: CreateAndStartThreadParams,
 ): ResultAsync<Awaited<ReturnType<typeof createAndStartThreadImpl>>, ThreadServiceError> {
-  return ResultAsync.fromPromise(createAndStartThreadImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  )
+  return ResultAsync.fromPromise(createAndStartThreadImpl(params), toThreadServiceError)
     .map(releaseStagedUploadsOnSuccess(params))
     .map((thread) => {
       // In the background: neither the answer nor the agent waits for the title.

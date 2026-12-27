@@ -2363,6 +2363,9 @@
       "INTERNAL": "Error al crear el hilo. El servidor puede estar experimentando problemas.",
       "BAD_REQUEST": "No se pudo crear el hilo. Revisa tu configuración."
     },
+    "stopThread": {
+      "INTERNAL": "No se pudo detener el hilo. Es posible que siga en ejecución. Intenta de nuevo."
+    },
     "createProject": {
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",

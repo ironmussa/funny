@@ -36,7 +36,13 @@ import {
   firstWorktreeBranch,
   startInFirstWorktree,
 } from './first-worktree.js';
-import { ThreadServiceError, emitAgentFailed, emitThreadUpdated, slugifyTitle } from './helpers.js';
+import {
+  ThreadServiceError,
+  emitAgentFailed,
+  emitThreadUpdated,
+  slugifyTitle,
+  toThreadServiceError,
+} from './helpers.js';
 import { prepareWorktree } from './worktree-preparation.js';
 
 // ── Update Thread (stage transitions, archive) ──────────────────
@@ -53,9 +59,7 @@ export interface UpdateThreadParams {
 export function updateThread(
   params: UpdateThreadParams,
 ): ResultAsync<Awaited<ReturnType<typeof updateThreadImpl>>, ThreadServiceError> {
-  return ResultAsync.fromPromise(updateThreadImpl(params), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
-  );
+  return ResultAsync.fromPromise(updateThreadImpl(params), toThreadServiceError);
 }
 
 async function updateThreadImpl(params: UpdateThreadParams) {
@@ -303,8 +307,9 @@ export function convertToWorktree(
   userId: string,
   baseBranch?: string,
 ): ResultAsync<void, ThreadServiceError> {
-  return ResultAsync.fromPromise(convertToWorktreeImpl(threadId, userId, baseBranch), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
+  return ResultAsync.fromPromise(
+    convertToWorktreeImpl(threadId, userId, baseBranch),
+    toThreadServiceError,
   );
 }
 
@@ -551,8 +556,9 @@ export function moveThreadToWorktree(
   userId: string,
   baseBranch?: string,
 ): ResultAsync<MovedToWorktree, ThreadServiceError> {
-  return ResultAsync.fromPromise(moveThreadToWorktreeImpl(threadId, userId, baseBranch), (err) =>
-    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
+  return ResultAsync.fromPromise(
+    moveThreadToWorktreeImpl(threadId, userId, baseBranch),
+    toThreadServiceError,
   );
 }
 

@@ -15,6 +15,7 @@ mock.module('../../services/grpc-operation-outbox.js', () => ({
   },
 }));
 
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
 import { GrpcOperationOutbox } from '../../services/grpc-operation-outbox.js';
 import { GrpcOperationsAdapter } from '../../services/grpc-operations-adapter.js';
 import type { RunnerGrpcWireMessage } from '../../services/grpc-runner-client.js';
@@ -93,6 +94,46 @@ describe('GrpcOperationsAdapter request lifecycle', () => {
     expect(vi.getTimerCount()).toBe(0);
     adapter.activated();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  // Issue #816: a late answer is told apart from any other failure.
+  test.each([
+    ['no answer', true, 15_000, 'Data request timed out (data:get_thread)'],
+    [
+      'no connection',
+      false,
+      30_000,
+      'Data request timed out waiting for runner connection (data:get_thread)',
+    ],
+  ] as const)('%s in time rejects with the typed error', async (_case, sent, waitMs, message) => {
+    send.mockReturnValue(sent);
+    const failure = adapter.request('data:get_thread', {}).catch((error: unknown) => error);
+    await advanceTimersByTimeAsync(waitMs);
+    const error = await failure;
+    expect(error).toBeInstanceOf(DataRequestTimeoutError);
+    expect(error).toMatchObject({ operation: 'data:get_thread', message });
+  });
+
+  test("the server's own deadline rejects with the typed error", async () => {
+    const failure = adapter.request('data:get_thread', {}).catch((error: unknown) => error);
+    adapter.receive({
+      correlationId: correlationId(),
+      failure: { code: FailureCode.DEADLINE_EXCEEDED, message: 'operation deadline exceeded' },
+    });
+    const error = await failure;
+    expect(error).toBeInstanceOf(DataRequestTimeoutError);
+    expect(error).toMatchObject({ operation: 'data:get_thread' });
+  });
+
+  test('another server failure is not a timeout', async () => {
+    const failure = adapter.request('data:get_thread', {}).catch((error: unknown) => error);
+    adapter.receive({
+      correlationId: correlationId(),
+      failure: { code: FailureCode.INTERNAL, message: 'operation failed' },
+    });
+    const error = await failure;
+    expect(error).toMatchObject({ message: 'operation failed' });
+    expect(error).not.toBeInstanceOf(DataRequestTimeoutError);
   });
 
   test('rejects send errors without retaining a pending read or timer', async () => {

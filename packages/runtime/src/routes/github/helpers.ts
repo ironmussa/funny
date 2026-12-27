@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { execute, getRemoteUrl } from '@funny/core/git';
 import { githubGateway, type ReadPolicy } from '@funny/core/github-api';
 import type { GitHubIssue, PRIssueComment, PRReactionSummary } from '@funny/shared';
@@ -80,25 +82,100 @@ export async function githubApiFetch(
  */
 type GraphQLVariableValue = string | number | boolean | null | undefined | readonly string[];
 
+const MAX_GRAPHQL_CACHE_ENTRIES = 128;
+const graphqlCache = new Map<string, { data: JsonValue | undefined; expiresAt: number }>();
+const graphqlInFlight = new Map<string, Promise<JsonValue | undefined>>();
+let lastGatewayEpoch = githubGateway.resetEpoch();
+
+function syncGraphQLCacheEpoch(): void {
+  const epoch = githubGateway.resetEpoch();
+  if (epoch !== lastGatewayEpoch) {
+    lastGatewayEpoch = epoch;
+    graphqlCache.clear();
+    graphqlInFlight.clear();
+  }
+}
+
+function graphqlCacheKey(
+  token: string,
+  query: string,
+  variables: Record<string, GraphQLVariableValue>,
+): string {
+  const tokenHash = createHash('sha256').update(token).digest('hex').slice(0, 16);
+  return `${tokenHash}:${query}:${JSON.stringify(variables)}`;
+}
+
+function pruneGraphQLCache(now: number): void {
+  for (const [key, entry] of graphqlCache) {
+    if (entry.expiresAt <= now) graphqlCache.delete(key);
+  }
+  while (graphqlCache.size >= MAX_GRAPHQL_CACHE_ENTRIES) {
+    const oldest = graphqlCache.keys().next().value;
+    if (oldest === undefined) break;
+    graphqlCache.delete(oldest);
+  }
+}
+
 /** Run a GitHub GraphQL query. Returns parsed `data` or throws. */
 export async function githubGraphQL<T = any>(
   query: string,
   variables: Record<string, GraphQLVariableValue>,
   token: string,
 ): Promise<T> {
+  syncGraphQLCacheEpoch();
+  const isRead = !/^\s*mutation\b/.test(query);
+  let data: JsonValue | undefined;
+  if (!isRead) {
+    // A mutation can change subsequent query answers (e.g. merge queue dequeue).
+    graphqlCache.clear();
+    data = await executeGraphQL(query, variables, token, false);
+  } else {
+    const now = Date.now();
+    const key = graphqlCacheKey(token, query, variables);
+    const cached = graphqlCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      data = cached.data;
+    } else {
+      const inFlight = graphqlInFlight.get(key);
+      if (inFlight) {
+        data = await inFlight;
+      } else {
+        const task = executeGraphQL(query, variables, token, true)
+          .then((fresh) => {
+            pruneGraphQLCache(Date.now());
+            graphqlCache.set(key, { data: fresh, expiresAt: Date.now() + FRESH_TTL_MS });
+            return fresh;
+          })
+          .finally(() => {
+            if (graphqlInFlight.get(key) === task) graphqlInFlight.delete(key);
+          });
+        graphqlInFlight.set(key, task);
+        data = await task;
+      }
+    }
+  }
+  // SAFETY: without errors GitHub returns `data` matching the caller's query
+  // selection; cached entries are keyed by exact query + variables + token.
+  return data as T;
+}
+
+async function executeGraphQL(
+  query: string,
+  variables: Record<string, GraphQLVariableValue>,
+  token: string,
+  reads: boolean,
+): Promise<JsonValue | undefined> {
   const res = await githubApiFetch('/graphql', token, {
     method: 'POST',
     body: JSON.stringify({ query, variables }),
-    reads: !/^\s*mutation\b/.test(query),
+    reads,
   });
   if (!res.ok) throw new Error(`GitHub GraphQL error: ${res.status}`);
   // SAFETY: a GraphQL response carries `data` and/or `errors`; the caller's
   // query decides the shape of `data`, which is not validated here.
   const body = (await res.json()) as { data?: JsonValue; errors?: Array<{ message: string }> };
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
-  // SAFETY: without errors GitHub returns `data` for the query; a response
-  // missing it is passed on as undefined, as the callers already handled.
-  return (body.data && withBotLogins(body.data)) as T;
+  return body.data && withBotLogins(body.data);
 }
 
 /**

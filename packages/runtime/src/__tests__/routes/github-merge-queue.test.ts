@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
+import { githubGateway } from '@funny/core/github-api';
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { Hono } from 'hono';
 import { ok } from 'neverthrow';
@@ -96,6 +97,7 @@ const ENTRY = (position: number, number: number) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  githubGateway.reset();
   stubGlobal('fetch', fetchMock);
   mocks.getProject.mockResolvedValue({ id: 'p-1', userId: 'u-1', path: '/repo' });
   mocks.getRemoteUrl.mockResolvedValue(ok('https://github.com/acme/repo.git'));

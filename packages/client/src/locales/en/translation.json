@@ -2221,6 +2221,7 @@
       "unassigned": "unassigned",
       "commitReferenced": "added a commit that referenced this issue"
     },
+    "assignedTo": "Assigned to {{names}}",
     "openedBy": "<author/> opened {{time}} ago",
     "subIssues": "{{completed}} of {{total}} sub-issues closed",
     "opened": "opened {{time}} ago",

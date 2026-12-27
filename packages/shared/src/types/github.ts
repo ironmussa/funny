@@ -35,6 +35,8 @@ export interface GitHubIssue {
     color: string;
   }>;
   comments: number;
+  /** Who it is assigned to. Absent when not reported. */
+  assignees?: Array<{ login: string; avatar_url: string }>;
   /** Its sub-issues and how many are closed, under GitHub's REST name. Absent when not reported. */
   sub_issues_summary?: { total: number; completed: number };
   pull_request?: unknown;

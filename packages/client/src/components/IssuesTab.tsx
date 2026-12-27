@@ -11,6 +11,7 @@ import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
 import { IssueChip } from '@/components/IssueChip';
 import { IssueDetailDialog } from '@/components/IssueDetailDialog';
+import { IssueAssignees } from '@/components/issues/IssueAssignees';
 import {
   canSelectIssue,
   canSendIssue,
@@ -825,6 +826,7 @@ function IssueRow({
           <IssueLinkBadges issue={issue} projectId={projectId} />
         </div>
       </div>
+      <IssueAssignees issue={issue} />
     </div>
   );
 }

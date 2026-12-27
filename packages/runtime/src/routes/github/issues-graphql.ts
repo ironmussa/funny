@@ -20,39 +20,72 @@ import type { GitHubIssue } from '@funny/shared';
 
 import { isNumber } from '../../lib/value-guards.js';
 import { githubGraphQL } from './helpers.js';
-import { EMPTY_ISSUE_FILTERS, type IssueFilters, issueFilterTerms } from './issue-filters.js';
+import {
+  EMPTY_ISSUE_FILTERS,
+  hasIssueFilters,
+  type IssueFilters,
+  issueFilterTerms,
+  issueListOrder,
+} from './issue-filters.js';
 import type { LinkablePR } from './issue-links.js';
+
+/** What one issue carries, the same from the search and from the list. */
+const ISSUE_FIELDS = `
+  fragment IssueFields on Issue {
+    number
+    title
+    url
+    state
+    body
+    createdAt
+    updatedAt
+    comments { totalCount }
+    subIssuesSummary { total completed }
+    author { __typename login avatarUrl }
+    assignees(first: 10) { nodes { login avatarUrl } }
+    labels(first: 10) { nodes { name color } }
+    closedByPullRequestsReferences(first: 5, includeClosedPrs: true) {
+      nodes { number url title state merged headRefName }
+    }
+  }
+`;
+
+const OPEN_PULL_REQUESTS = `
+  pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    nodes { number url title state merged headRefName }
+  }
+`;
 
 const ISSUES_WITH_LINKS_QUERY = `
   query IssuesWithLinks($q: String!, $first: Int!, $after: String, $owner: String!, $repo: String!) {
     search(query: $q, type: ISSUE_ADVANCED, first: $first, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes {
-        ... on Issue {
-          number
-          title
-          url
-          state
-          body
-          createdAt
-          updatedAt
-          comments { totalCount }
-          subIssuesSummary { total completed }
-          author { __typename login avatarUrl }
-          labels(first: 10) { nodes { name color } }
-          closedByPullRequestsReferences(first: 5, includeClosedPrs: true) {
-            nodes { number url title state merged headRefName }
-          }
-        }
-      }
+      nodes { ...IssueFields }
     }
+    repository(owner: $owner, name: $repo) { ${OPEN_PULL_REQUESTS} }
+  }
+  ${ISSUE_FIELDS}
+`;
+
+/** The repository's own issue list, which needs no search index. */
+const ISSUE_LIST_WITH_LINKS_QUERY = `
+  query IssueListWithLinks($states: [IssueState!], $field: IssueOrderField!, $direction: OrderDirection!, $first: Int!, $after: String, $owner: String!, $repo: String!) {
     repository(owner: $owner, name: $repo) {
-      pullRequests(first: 100, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
-        nodes { number url title state merged headRefName }
+      issues(first: $first, after: $after, states: $states, orderBy: { field: $field, direction: $direction }) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...IssueFields }
       }
+      ${OPEN_PULL_REQUESTS}
     }
   }
+  ${ISSUE_FIELDS}
 `;
+
+const LIST_STATES = {
+  open: ['OPEN'],
+  closed: ['CLOSED'],
+  all: ['OPEN', 'CLOSED'],
+};
 
 interface PRNode {
   number: number;
@@ -74,16 +107,23 @@ interface IssueNode {
   comments: { totalCount: number };
   subIssuesSummary: { total: number; completed: number };
   author: { login: string; avatarUrl: string } | null;
+  assignees: { nodes: Array<{ login: string; avatarUrl: string }> } | null;
   labels: { nodes: Array<{ name: string; color: string }> } | null;
   closedByPullRequestsReferences: { nodes: PRNode[] } | null;
 }
 
+interface IssuePage {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: IssueNode[];
+}
+
 export interface IssuesWithLinksData {
-  search: {
-    pageInfo: { hasNextPage: boolean; endCursor: string | null };
-    nodes: IssueNode[];
-  };
+  search: IssuePage;
   repository: { pullRequests: { nodes: PRNode[] } } | null;
+}
+
+interface IssueListWithLinksData {
+  repository: { issues: IssuePage; pullRequests: { nodes: PRNode[] } } | null;
 }
 
 export interface IssuesWithLinks {
@@ -120,6 +160,26 @@ function toLinkablePR(pr: PRNode, closes: number[]): LinkablePR {
   };
 }
 
+function toGitHubIssue(node: IssueNode & { number: number }): GitHubIssue {
+  return {
+    number: node.number,
+    title: node.title,
+    state: node.state === 'OPEN' ? 'open' : 'closed',
+    body: node.body || null,
+    created_at: node.createdAt,
+    updated_at: node.updatedAt,
+    html_url: node.url,
+    user: node.author ? { login: node.author.login, avatar_url: node.author.avatarUrl } : null,
+    assignees: (node.assignees?.nodes ?? []).map((assignee) => ({
+      login: assignee.login,
+      avatar_url: assignee.avatarUrl,
+    })),
+    labels: node.labels?.nodes ?? [],
+    comments: node.comments.totalCount,
+    sub_issues_summary: node.subIssuesSummary,
+  };
+}
+
 /** Maps the GraphQL response to the REST issue shape the client already reads. */
 export function mapIssuesWithLinks(data: IssuesWithLinksData): IssuesWithLinks {
   const prs = new Map<number, LinkablePR>();
@@ -133,19 +193,7 @@ export function mapIssuesWithLinks(data: IssuesWithLinksData): IssuesWithLinks {
   // Search can return an empty object for a node it cannot show (no number).
   for (const node of data.search.nodes) {
     if (!isNumber(node.number)) continue;
-    issues.push({
-      number: node.number,
-      title: node.title,
-      state: node.state === 'OPEN' ? 'open' : 'closed',
-      body: node.body || null,
-      created_at: node.createdAt,
-      updated_at: node.updatedAt,
-      html_url: node.url,
-      user: node.author ? { login: node.author.login, avatar_url: node.author.avatarUrl } : null,
-      labels: node.labels?.nodes ?? [],
-      comments: node.comments.totalCount,
-      sub_issues_summary: node.subIssuesSummary,
-    });
+    issues.push(toGitHubIssue({ ...node, number: node.number }));
     for (const pr of node.closedByPullRequestsReferences?.nodes ?? []) addPR(pr, [node.number]);
   }
   for (const pr of data.repository?.pullRequests.nodes ?? []) addPR(pr, []);
@@ -158,27 +206,41 @@ export function mapIssuesWithLinks(data: IssuesWithLinksData): IssuesWithLinks {
   };
 }
 
+interface IssuesPageRequest {
+  state: 'open' | 'closed' | 'all';
+  perPage: number;
+  cursor: string | null;
+  token: string;
+  filters?: IssueFilters;
+}
+
+/**
+ * One page of issues and their PRs. Without filters it reads the repository's
+ * own list: GitHub's search leaves some repositories out of its index and then
+ * answers "no issues", with no error, for a repository that has them. Only the
+ * filters need the search. A cursor belongs to the request that gave it; the
+ * filters decide the request, so the next page always asks the same one.
+ */
 export async function fetchIssuesWithLinks(
   owner: string,
   repo: string,
-  opts: {
-    state: 'open' | 'closed' | 'all';
-    perPage: number;
-    cursor: string | null;
-    token: string;
-    filters?: IssueFilters;
-  },
+  opts: IssuesPageRequest,
 ): Promise<IssuesWithLinks> {
-  const data = await githubGraphQL<IssuesWithLinksData>(
-    ISSUES_WITH_LINKS_QUERY,
-    {
-      q: issueSearchQuery(owner, repo, opts.state, opts.filters),
-      first: opts.perPage,
-      after: opts.cursor,
-      owner,
-      repo,
-    },
+  const filters = opts.filters ?? EMPTY_ISSUE_FILTERS;
+  const page = { first: opts.perPage, after: opts.cursor, owner, repo };
+  if (hasIssueFilters(filters)) {
+    const data = await githubGraphQL<IssuesWithLinksData>(
+      ISSUES_WITH_LINKS_QUERY,
+      { ...page, q: issueSearchQuery(owner, repo, opts.state, filters) },
+      opts.token,
+    );
+    return mapIssuesWithLinks(data);
+  }
+  const { repository } = await githubGraphQL<IssueListWithLinksData>(
+    ISSUE_LIST_WITH_LINKS_QUERY,
+    { ...page, states: LIST_STATES[opts.state], ...issueListOrder(filters.sort) },
     opts.token,
   );
-  return mapIssuesWithLinks(data);
+  if (!repository) throw new Error(`GitHub repository not found: ${owner}/${repo}`);
+  return mapIssuesWithLinks({ search: repository.issues, repository });
 }

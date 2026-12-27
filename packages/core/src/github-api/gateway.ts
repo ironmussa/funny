@@ -155,6 +155,8 @@ export interface GithubGateway {
   subscribe(listener: (event: GithubCallEvent) => void): () => void;
   /** Forget every kept answer and cooldown (tests). */
   reset(): void;
+  /** Incremented on every `reset()`, so companion caches stay in sync in tests. */
+  resetEpoch(): number;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -346,6 +348,7 @@ export function createGithubGateway(options: GithubGatewayOptions = {}): GithubG
   const gates = new Map<string, GateState>();
   const inflight = new Map<string, Promise<Result<Served, GithubTransportError>>>();
   const listeners = new Set<(event: GithubCallEvent) => void>();
+  let resetCount = 0;
 
   function setGate(key: string, state: GateState): void {
     if (state.kind === 'open') {
@@ -612,9 +615,13 @@ export function createGithubGateway(options: GithubGatewayOptions = {}): GithubG
       return () => listeners.delete(listener);
     },
     reset() {
+      resetCount += 1;
       cache.clear();
       gates.clear();
       inflight.clear();
+    },
+    resetEpoch() {
+      return resetCount;
     },
   };
 }

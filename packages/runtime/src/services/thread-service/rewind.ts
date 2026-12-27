@@ -37,7 +37,7 @@ import { getServices } from '../service-registry.js';
 import { canDoGitOps } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
 import { forkThread } from './fork.js';
-import { ThreadServiceError } from './helpers.js';
+import { ThreadServiceError, toThreadServiceError } from './helpers.js';
 import { claimRewind, isPreparingTurn, releaseRewind } from './rewind-claims.js';
 
 /** Messages read around a rewind anchor: enough to hold it wherever it sits in the window. */
@@ -207,7 +207,7 @@ export function rewindCode(
 ): ResultAsync<RewindCodeResult, ThreadServiceError> {
   return ResultAsync.fromPromise(
     withRewindClaim(params.threadId, () => rewindClaimed(params)),
-    (err) => (err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500)),
+    toThreadServiceError,
   );
 }
 
@@ -269,7 +269,7 @@ export function forkAndRewind(
   // from under the source too: the source is held like in its own rewind.
   return ResultAsync.fromPromise(
     withRewindClaim(params.sourceThreadId, () => forkAndRewindImpl(params)),
-    (err) => (err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500)),
+    toThreadServiceError,
   );
 }
 

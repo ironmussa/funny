@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { buildSendMessagePayload, type SendMessageOpts } from '@/lib/send-message-payload';
 import { startWorkflowInvocation } from '@/lib/start-workflow-invocation';
+import { toastError } from '@/lib/toast-error';
 import type { Translate } from '@/lib/translate';
 import { whilePending } from '@/lib/while-pending';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
@@ -122,6 +123,7 @@ export function useThreadHandlers(refs: Refs) {
         threadId: thread.id,
         error: result.error.message,
       });
+      toastError(result.error, 'stopThread');
     }
   }, [refs]);
 

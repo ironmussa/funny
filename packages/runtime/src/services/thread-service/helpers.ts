@@ -29,9 +29,12 @@ export class ThreadServiceError extends Error {
   }
 }
 
-/** Keep a ThreadServiceError as is; wrap any other failure as a 500. */
+/** Keep a ThreadServiceError as is; wrap any other failure as a 500 that keeps its `cause`. */
 export function toThreadServiceError(cause: unknown): ThreadServiceError {
-  return cause instanceof ThreadServiceError ? cause : new ThreadServiceError(String(cause), 500);
+  if (cause instanceof ThreadServiceError) return cause;
+  const error = new ThreadServiceError(String(cause), 500);
+  error.cause = cause;
+  return error;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────

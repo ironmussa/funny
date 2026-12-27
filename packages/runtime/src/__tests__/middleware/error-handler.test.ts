@@ -1,7 +1,10 @@
-import { describe, test, expect } from 'bun:test';
+import { afterEach, describe, test, expect, mock, spyOn } from 'bun:test';
 
 import { Hono } from 'hono';
 
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
+import { log } from '../../lib/logger.js';
+import * as telemetry from '../../lib/telemetry.js';
 import { handleError } from '../../middleware/error-handler.js';
 
 describe('handleError', () => {
@@ -26,6 +29,46 @@ describe('handleError', () => {
     const body = await res.json();
     // stderr is NOT leaked to client — generic message returned instead
     expect(body).toEqual({ error: 'Command execution failed' });
+  });
+
+  // Issue #816
+  describe('a data operation the server did not answer in time', () => {
+    afterEach(() => mock.restore());
+
+    test('returns 504 with its own message and logs a warning', async () => {
+      const warn = spyOn(log, 'warn');
+      const error = spyOn(log, 'error');
+      const metric = spyOn(telemetry, 'metric');
+      const app = new Hono();
+      app.onError(handleError);
+      app.get('/test', () =>
+        Promise.reject(
+          new DataRequestTimeoutError(
+            'data:get_thread',
+            'Data request timed out (data:get_thread)',
+          ),
+        ),
+      );
+
+      const res = await app.request('/test');
+
+      expect(res.status).toBe(504);
+      expect(await res.json()).toEqual({
+        error: 'The server did not answer in time. Please try again.',
+      });
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ operation: 'data:get_thread' }),
+      );
+      expect(error).not.toHaveBeenCalled();
+      expect(metric).toHaveBeenCalledWith(
+        'errors.total',
+        1,
+        expect.objectContaining({
+          attributes: { kind: 'data_request_timeout', name: 'DataRequestTimeoutError' },
+        }),
+      );
+    });
   });
 
   test('returns 500 with generic message for generic Error', async () => {

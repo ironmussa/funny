@@ -19,6 +19,7 @@ import { Hono, type Context } from 'hono';
 import { err } from 'neverthrow';
 import type { z } from 'zod';
 
+import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 import { requestSpan } from '../middleware/tracing.js';
@@ -162,6 +163,10 @@ function failThreadOp(
 }
 
 function handleServiceError(c: any, cause: unknown) {
+  // The service wrapped a data operation's timeout: `handleError` answers those.
+  if (cause instanceof ThreadServiceError && cause.cause instanceof DataRequestTimeoutError) {
+    throw cause.cause;
+  }
   return resultToResponse(c, err(toDomainError(cause)));
 }
 

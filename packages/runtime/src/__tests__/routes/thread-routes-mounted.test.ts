@@ -4,8 +4,10 @@ import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
 import { Hono } from 'hono';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
 import { log } from '../../lib/logger.js';
-import { ThreadServiceError } from '../../services/thread-service/helpers.js';
+import { handleError } from '../../middleware/error-handler.js';
+import { ThreadServiceError, toThreadServiceError } from '../../services/thread-service/helpers.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 
 const mocks = (() => ({
@@ -231,6 +233,27 @@ describe('threadRoutes (mounted)', () => {
     const res = await makeApp().request('/api/threads/t1/stop', { method: 'POST' });
     expect(res.status).toBe(200);
     expect(mocks.stopThread).toHaveBeenCalledWith('t1');
+  });
+
+  // Issue #816: the service wraps what it rejects with; the timeout must not become a 500.
+  test('POST /:id/stop answers 504 when a data operation of the stop timed out', async () => {
+    mocks.stopThread.mockReturnValue(
+      errAsync(
+        toThreadServiceError(
+          new DataRequestTimeoutError(
+            'data:get_thread',
+            'Data request timed out (data:get_thread)',
+          ),
+        ),
+      ),
+    );
+    const app = makeApp();
+    app.onError(handleError);
+    const res = await app.request('/api/threads/t1/stop', { method: 'POST' });
+    expect(res.status).toBe(504);
+    expect(await res.json()).toEqual({
+      error: 'The server did not answer in time. Please try again.',
+    });
   });
 
   test('POST /:id/fork forks at a message', async () => {

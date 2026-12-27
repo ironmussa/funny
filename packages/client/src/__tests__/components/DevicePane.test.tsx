@@ -103,6 +103,7 @@ const { applyDeviceStreamState, pushDeviceStreamFrame } =
   await import('@/lib/realtime/device-stream');
 const { useStreamQualityStore } = await import('@/stores/stream-quality-store');
 const { useEmulatorStartStore } = await import('@/stores/emulator-start-store');
+const { useDeviceUsageStore } = await import('@/stores/device-usage-store');
 
 /** Opens a menu or popover and lets it render. */
 const openMenu = (testId: string) =>
@@ -478,6 +479,17 @@ describe('DevicePane', () => {
       await act(async () => checks()[0].tick());
       expect(await screen.findByTestId('device-screen-img')).toBeInTheDocument();
       await waitFor(() => expect(checks().map(({ ms }) => ms)).toEqual([3_000]));
+    });
+
+    test('no device left takes the phone mark off the threads that used one', async () => {
+      useDeviceUsageStore.setState({ usedBy: { 't-1': true } });
+      renderWithProviders(<DevicePane />);
+      await screen.findByTestId('device-screen-img');
+      expect(useDeviceUsageStore.getState().usedBy).toEqual({ 't-1': true });
+
+      mockStatus.mockImplementationOnce(noDevice);
+      await act(async () => checks()[0].tick());
+      expect(useDeviceUsageStore.getState().usedBy).toEqual({});
     });
 
     test('a started emulator is looked for often until adb lists it', async () => {

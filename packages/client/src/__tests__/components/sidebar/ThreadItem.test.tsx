@@ -677,12 +677,19 @@ describe('ThreadItem', () => {
     act(() => noteDeviceToolCall('t-7', 'mcp__funny_desktop__desktop_screenshot'));
     expect(screen.queryByTestId('thread-device-open-t-7')).not.toBeInTheDocument();
 
+    // Asking which devices there are uses none.
+    act(() => {
+      noteDeviceToolCall('t-7', 'mcp__funny_device__device_list');
+      noteDeviceToolCall('t-7', 'mcp__funny_device__device_status');
+    });
+    expect(screen.queryByTestId('thread-device-open-t-7')).not.toBeInTheDocument();
+
     act(() => noteDeviceToolCall('t-7', 'mcp__funny_device__device_act'));
     fireEvent.click(screen.getByTestId('thread-device-open-t-7'));
     expect(isToolOpen('device')).toBe(true);
     expect(onSelect).toHaveBeenCalled();
 
-    act(() => useDeviceUsageStore.getState().clearThread('t-7'));
+    act(() => noteDeviceToolCall('t-7', 'mcp__funny_device__device_stop'));
     expect(screen.queryByTestId('thread-device-open-t-7')).not.toBeInTheDocument();
     detach();
     resetWorkbenchControllerForTests();

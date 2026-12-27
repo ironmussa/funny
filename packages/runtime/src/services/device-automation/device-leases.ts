@@ -14,6 +14,7 @@
  * reservations nobody uses and serves the line.
  */
 
+import type { DeviceReservations } from '@funny/shared/device-reservations';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
@@ -156,13 +157,15 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
     stop: (threadId: string, serial?: string): ResultAsync<string, DeviceToolError> =>
       new ResultAsync(users.stop(threadId, serial)),
 
-    /** The user takes a device back from its thread. */
-    release(serial: string): ResultAsync<void, DeviceToolError> {
+    /** The user takes a device back from its thread. Answers whether its emulator stops with it. */
+    release(serial: string): ResultAsync<boolean, DeviceToolError> {
       const lease = book.leaseOn(serial);
       if (!lease) return errAsync(leaseError('invalid-arguments', `No thread is using ${serial}.`));
-      book.notices[lease.threadId] = `The user released ${serial} in the Device panel.`;
-      void emulators.end(lease, 'user-released');
-      return okAsync(undefined);
+      if (lease.state !== 'releasing') {
+        book.notices[lease.threadId] = `The user released ${serial} in the Device panel.`;
+        void emulators.end(lease, 'user-released');
+      }
+      return okAsync(lease.origin === 'agent');
     },
 
     /** The user takes a thread out of the line; its agent is told. */
@@ -182,7 +185,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
     scan,
 
     /** The reservations and the line, with the threads' names. */
-    async overview(userId: string, devices: ConnectedDevice[]) {
+    async overview(userId: string, devices: ConnectedDevice[]): Promise<DeviceReservations> {
       const named = async ({ threadId }: { threadId: string }) => ({
         threadId,
         title: await book.titleOf(threadId),

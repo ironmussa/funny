@@ -18,6 +18,7 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 
 import { AvdStartMenu, useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
+import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
@@ -40,6 +41,7 @@ import { useDeviceTouch } from '@/hooks/use-device-touch';
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
 import { deviceStreamVideo } from '@/lib/realtime/device-stream';
 import { setVisibleInterval } from '@/lib/visible-interval';
+import { useDeviceReservationsStore } from '@/stores/device-reservations-store';
 import { useDeviceUsageStore } from '@/stores/device-usage-store';
 import { useStreamQuality } from '@/stores/stream-quality-store';
 
@@ -55,6 +57,56 @@ const BOOT_WAIT_MS = 90_000;
 function deviceLabel(device: ConnectedDeviceDTO): string {
   const name = device.model || device.device || device.serial;
   return device.isEmulator ? `${name} (${device.serial})` : `${name} · USB`;
+}
+
+/**
+ * Check now, then keep checking: an emulator that boots, a phone plugged in or
+ * a runner restarted after a failure appears without a manual refresh. A
+ * reservation that changed is a reason to check at once.
+ */
+function useStatusPolling(
+  shown: boolean,
+  pollMs: number,
+  onAnswer: (res: Awaited<ReturnType<typeof deviceApi.status>>) => void,
+) {
+  const reservationChanges = useDeviceReservationsStore((s) => s.changes);
+  useEffect(() => {
+    if (!shown) return;
+    const controller = new AbortController();
+    // One check at a time: a slow answer is not overtaken by the next tick.
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      const res = await deviceApi.status(controller.signal);
+      inFlight = false;
+      if (!controller.signal.aborted) onAnswer(res);
+    };
+    void poll();
+    const stopPolling = setVisibleInterval(() => void poll(), pollMs);
+    return () => {
+      controller.abort();
+      stopPolling();
+    };
+  }, [onAnswer, shown, pollMs, reservationChanges]);
+}
+
+/** An emulator was started and adb does not list it yet. */
+function useBooting(listed: boolean) {
+  const [booting, setBooting] = useState(false);
+  const expectDevice = useCallback(() => setBooting(true), []);
+  if (booting && listed) setBooting(false);
+  useEffect(() => {
+    if (!booting) return;
+    const id = window.setTimeout(() => setBooting(false), BOOT_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [booting]);
+  return { booting, expectDevice };
+}
+
+/** Whether a thread has a device: an agent's emulator is reserved before adb lists it. */
+function holdsDevice(status: DeviceStatusDTO | null): boolean {
+  return (status?.reservations?.leases.length ?? 0) > 0;
 }
 
 /** Looks for devices while `shown`: a workbench tab behind another stays mounted. */
@@ -89,42 +141,19 @@ function useDeviceStatus(shown: boolean) {
     setLoading(false);
   }, [applyStatus]);
 
-  /** An emulator was started and adb does not list it yet. */
-  const [booting, setBooting] = useState(false);
-  const expectDevice = useCallback(() => setBooting(true), []);
-  const listed = (status?.devices.length ?? 0) > 0;
-  if (booting && listed) setBooting(false);
-  useEffect(() => {
-    if (!booting) return;
-    const id = window.setTimeout(() => setBooting(false), BOOT_WAIT_MS);
-    return () => window.clearTimeout(id);
-  }, [booting]);
-  const pollMs = listed || booting ? STATUS_POLL_MS : IDLE_STATUS_POLL_MS;
+  const listed = status !== null && status.devices.length > 0;
+  const { booting, expectDevice } = useBooting(listed);
+  const pollMs = listed || booting || holdsDevice(status) ? STATUS_POLL_MS : IDLE_STATUS_POLL_MS;
 
-  // Check now, then keep checking: an emulator that boots, a phone plugged in or
-  // a runner restarted after a failure appears without a manual refresh.
-  useEffect(() => {
-    if (!shown) return;
-    const controller = new AbortController();
-    // One check at a time: a slow answer is not overtaken by the next tick.
-    let inFlight = false;
-    const poll = async () => {
-      if (inFlight || document.hidden) return;
-      inFlight = true;
-      const res = await deviceApi.status(controller.signal);
-      inFlight = false;
-      if (controller.signal.aborted) return;
+  const applyAnswer = useCallback(
+    (res: Awaited<ReturnType<typeof deviceApi.status>>) => {
       if (res.isOk()) applyStatus(res.value);
       else if (res.error.message !== 'Request aborted') setLoadError(res.error.message);
       setLoading(false);
-    };
-    void poll();
-    const stopPolling = setVisibleInterval(() => void poll(), pollMs);
-    return () => {
-      controller.abort();
-      stopPolling();
-    };
-  }, [applyStatus, shown, pollMs]);
+    },
+    [applyStatus],
+  );
+  useStatusPolling(shown, pollMs, applyAnswer);
 
   return { status, loading, loadError, selectedSerial, setSelectedSerial, refresh, expectDevice };
 }
@@ -809,6 +838,12 @@ export function DevicePane() {
         onToggleLogs={() => setShowLogs((v) => !v)}
         onStop={() => void handleStop()}
       />
+      {status.reservations && (
+        <DeviceReservationsSection
+          reservations={status.reservations}
+          onChanged={() => void refresh()}
+        />
+      )}
       {activeDevice ? (
         <ActiveDevice serial={activeDevice.serial} live={live} showLogs={showLogs} />
       ) : (

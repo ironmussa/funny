@@ -29,7 +29,7 @@ See proposal.md for the motivation. What shapes the approach:
 
 ### D1. A reservation module on the runner, kept in a file
 
-`device-automation/device-leases.ts` owns two lists: reservations (`threadId`, `serial`, `avd`, `origin`, `pid`, `state`, times) and waiters (`threadId`, `avd`, start options, `since`). They are written atomically to `<data dir>/device-leases.json`. At startup the runner compares them with `adb devices` and each emulator's AVD name: it keeps the reservations whose emulator still runs, drops the others, and serves the line.
+`device-automation/device-leases.ts` (the entry; `device-lease-*.ts` hold its book, line, boots and file) owns two lists: reservations (`threadId`, `serial`, `avd`, `origin`, `pid`, `state`, times) and waiters (`threadId`, `avd`, start options, `since`). They are written atomically to `<data dir>/device-leases.json`. At startup the runner compares them with `adb devices` and each emulator's AVD name: it keeps the reservations whose emulator still runs, drops the others, and serves the line.
 
 _Alternatives:_ memory only, as `commandQueues` does: a restart would leave waiting threads asleep for good. A server table: the devices, the processes and the decision are all the runner's, so it would add a round trip and a second copy of the truth.
 
@@ -37,7 +37,7 @@ _Alternatives:_ memory only, as `commandQueues` does: a restart would leave wait
 
 ### D2. Reservation states in one table
 
-`starting → ready → releasing → (removed)`, with `starting | ready → lost` when the emulator exits. A pure `nextLeaseState(state, event)` decides, following `docs/architecture/state-machines.md`. Every change goes through one serialized step in the module, so two `device_start` calls cannot take the same place.
+`starting → ready → releasing → (removed)`; an emulator that exits removes its reservation from any state. There is no `lost` state: what the thread must be told (it exited, the user released it) is a notice kept beside the lists and given once, so the place is free at once. A pure `nextLeaseState(state, event)` decides, following `docs/architecture/state-machines.md`. Every change goes through one serialized step in the module, so two `device_start` calls cannot take the same place.
 
 ### D3. Waiting ends the turn; funny wakes the thread
 
@@ -61,7 +61,8 @@ Every emulator online or starting counts, whoever started it, since the limit pr
 
 | Situation                                              | Result                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------ |
-| `device_stop`, thread archived or deleted              | Ends at once                                                       |
+| `device_stop`                                          | Ends at once                                                       |
+| Thread archived or deleted                             | Ends at the next scan, every 15 seconds                            |
 | Thread working (turn running, or a command holding it) | Kept, however long                                                 |
 | Turn over, someone waiting                             | Ends after 2 minutes                                               |
 | Turn over, nobody waiting                              | Ends after 15 minutes; a panel showing the device resets the clock |
@@ -69,21 +70,25 @@ Every emulator online or starting counts, whoever started it, since the limit pr
 
 Ending a reservation stops the emulator only when funny started it for an agent. A user's emulator or a phone is just freed.
 
+The server does not tell the runner that a thread was archived or deleted, so the scan reads each thread's stored state. A thread that waits for the user's answer is not working: with a line behind it, it loses its emulator after 2 minutes like any other.
+
 A working thread is never cut off for inactivity, because its `adb` calls from Bash are invisible and would look like idleness. The user's Release covers an agent that hangs.
 
 ### D7. The setting is the user's, applied per runner
 
-`deviceMaxEmulators` on the profile, beside the desktop preferences (`user_profiles`, default 1). The runner reads it at each decision, and serves the line again when it changes or, at the latest, at its next scan. When it cannot be read, the last value known is used, else 1.
+`deviceMaxEmulators` on the profile, beside the desktop preferences (`user_profiles`, default 1). The runner reads it at each decision (at most every 10 seconds, since an open panel asks every 3), and serves the line again when it changes or, at the latest, at its next scan. When it cannot be read, the last value known is used, else 1.
 
 _Alternatives:_ `.funny.json`, like `setup.queues`: that is per project, and the emulators of all projects share one machine. Per runner: more exact for a user with two machines, but no other setting works that way, and it can be added later as an override.
 
 ### D8. The panel bypasses reservations
 
-The Device panel acts as the user (`panel:<userId>`), who may always look at and touch any device. `GET /api/device/status` gains the reservations, the line and the limit; a runner event tells the panel to read it again.
+The Device panel acts as the user (`panel:<userId>`), who may always look at and touch any device. `GET /api/device/status` gains the reservations, the line and the limit; a runner event tells the panel to read it again. The panel's Stop on a held emulator is a release, so its thread is told the user did it and not that it crashed.
+
+The agent's `device_start` loses `wipeData`: its instances already start clean, and wiping would erase the AVD the user prepared.
 
 ### D9. Rendering and exit reason
 
-With no window and a render device present, the emulator starts with `-gpu host`; otherwise with the AVD's own setting. In the recorded session `-gpu swiftshader_indirect` crashed twice when the game opened (once seen as a segmentation fault), and `-gpu host` ran it through. The emulator's output goes to a file in the data directory, and a `lost` reservation reports its last lines.
+With no window and a render device present, the emulator starts with `-gpu host`; otherwise with the AVD's own setting. In the recorded session `-gpu swiftshader_indirect` crashed twice when the game opened (once seen as a segmentation fault), and `-gpu host` ran it through. The emulator's output goes to a file in the data directory, and the notice of an emulator that exited carries its last lines.
 
 ## Risks / Trade-offs
 

@@ -1,4 +1,5 @@
 import type { DeviceStreamState, StreamQuality } from '@funny/shared';
+import type { DeviceReservations } from '@funny/shared/device-reservations';
 import type { DeviceTouchOp } from '@funny/shared/device-touch';
 import type {
   EmulatorControlBody,
@@ -44,6 +45,8 @@ export interface DeviceStatusDTO {
   avds: string[];
   /** AVDs whose own configuration always starts them cold: they cannot save their state. */
   coldBootAvds?: string[];
+  /** Which threads hold and wait for devices; null in a sandbox, absent from an older runner. */
+  reservations?: DeviceReservations | null;
 }
 
 interface DeviceInputBody {
@@ -80,6 +83,18 @@ export const deviceApi = {
     request<{ ok: boolean }>('/device/stop', {
       method: 'POST',
       body: JSON.stringify({ serial }),
+    }),
+  /** Take a device back from the thread that reserved it. */
+  release: (serial: string) =>
+    request<{ ok: boolean }>('/device/release', {
+      method: 'POST',
+      body: JSON.stringify({ serial }),
+    }),
+  /** Take a thread out of the line for an emulator; its agent is told. */
+  leaveLine: (threadId: string) =>
+    request<{ ok: boolean }>('/device/leave-line', {
+      method: 'POST',
+      body: JSON.stringify({ threadId }),
     }),
   /** A running emulator's network profile and snapshots. */
   emulatorState: (serial: string, signal?: AbortSignal) =>

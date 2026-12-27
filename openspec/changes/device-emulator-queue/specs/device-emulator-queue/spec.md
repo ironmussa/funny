@@ -106,7 +106,7 @@ The user SHALL be able to set, from 1 to 8 and with 1 as default, how many emula
 
 ### Requirement: A reservation ends when its thread is done with it
 
-A reservation SHALL last while its thread works, a running command included. After the turn ends it SHALL end within a few minutes when another thread waits, and after a longer idle time when none does. It SHALL end at once when the thread is archived or deleted, or when the user releases it. Ending it SHALL stop an emulator started for an agent.
+A reservation SHALL last while its thread works, a running command included. After the turn ends it SHALL end within a few minutes when another thread waits, and after a longer idle time when none does. It SHALL end at once when the user releases it, and within half a minute when the thread is archived or deleted. Ending it SHALL stop an emulator started for an agent.
 
 #### Scenario: Forgotten emulator with a thread waiting
 

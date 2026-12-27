@@ -5,9 +5,11 @@
  * @domain layer: infrastructure
  *
  * HTTP routes for the Device panel in the dock:
- * - GET  /api/device/status         — adb/emulator availability, connected devices, AVDs
+ * - GET  /api/device/status         — adb/emulator availability, connected devices, AVDs, reservations
  * - POST /api/device/start          — launch an AVD detached
  * - POST /api/device/stop           — stop a running emulator-*
+ * - POST /api/device/release        — take a device back from the thread that reserved it
+ * - POST /api/device/leave-line     — take a thread out of the line for an emulator
  * - GET  /api/device/screen?serial= — one frame (scaled JPEG, see device-screen.ts)
  * - POST /api/device/stream         — start, renew or stop the live video (device-stream.ts)
  * - POST /api/device/input          — forward tap, swipe, key, or text to `adb shell input`
@@ -32,6 +34,7 @@ import {
   spawnEmulatorAvd,
   stopEmulatorDevice,
 } from '../services/device-automation/device-adb.js';
+import { deviceLeases } from '../services/device-automation/device-lease-runtime.js';
 import {
   captureDeviceFrame,
   type DeviceFrame,
@@ -43,6 +46,7 @@ import {
   controlEmulator,
   readEmulatorState,
 } from '../services/device-automation/emulator-controls.js';
+import { isAndroidSandbox } from '../services/device-automation/sandbox-android.js';
 import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
@@ -62,14 +66,19 @@ deviceRoutes.get('/status', async (c) => {
   }
   const [devicesRes, avdsRes] = await Promise.all([listConnectedDevices(), listAvds()]);
   const avds = avdsRes.unwrapOr([]);
+  const devices = devicesRes.unwrapOr([]);
   return c.json({
     available: true,
     adbPath,
     emulatorPath,
-    devices: devicesRes.unwrapOr([]),
+    devices,
     avds,
     // Their own configuration starts them cold: the panel offers no "save state" for them.
     coldBootAvds: await coldBootAvds(avds),
+    // A sandbox's Android is its thread's alone: nothing to reserve or wait for.
+    reservations: isAndroidSandbox()
+      ? null
+      : await deviceLeases().overview(c.get('userId')!, devices),
   });
 });
 
@@ -92,17 +101,44 @@ deviceRoutes.post('/start', async (c) => {
   );
 });
 
-const stopBodySchema = z.object({
+const serialBodySchema = z.object({
   serial: z.string().trim().min(1).max(200),
 });
 
 deviceRoutes.post('/stop', async (c) => {
-  const parsed = stopBodySchema.safeParse(await c.req.json().catch(() => null));
+  const parsed = serialBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
-  const res = await stopEmulatorDevice(parsed.data.serial);
-  return res.isOk()
-    ? c.json({ ok: true })
-    : c.json({ error: res.error.message, code: res.error.code }, 400);
+  const { serial } = parsed.data;
+  // The thread that holds it is told the user did this, not that the emulator crashed.
+  const stopping = (await deviceLeases().release(serial)).unwrapOr(false);
+  if (stopping) return c.json({ ok: true });
+  const res = await stopEmulatorDevice(serial);
+  return res.match(
+    () => c.json({ ok: true }),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
+});
+
+deviceRoutes.post('/release', async (c) => {
+  const parsed = serialBodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const res = await deviceLeases().release(parsed.data.serial);
+  return res.match(
+    () => c.json({ ok: true }),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
+});
+
+const leaveLineBodySchema = z.object({ threadId: z.string().trim().min(1).max(200) });
+
+deviceRoutes.post('/leave-line', async (c) => {
+  const parsed = leaveLineBodySchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
+  const res = await deviceLeases().removeFromLine(parsed.data.threadId);
+  return res.match(
+    () => c.json({ ok: true }),
+    (error) => c.json({ error: error.message, code: error.code }, 400),
+  );
 });
 
 /** A captured frame as a response, with the device's size (not the picture's) for mapping taps. */
@@ -127,6 +163,7 @@ deviceRoutes.get('/screen', async (c) => {
   const query = parseQuery(c, screenQuerySchema);
   if (query.isErr()) return c.json({ error: query.error.message }, 400);
   const { serial, quality } = query.value;
+  deviceLeases().viewed(serial);
   const frame = await captureDeviceFrame(serial, DEVICE_STREAM_PROFILES[quality].jpeg);
   return frame.match(frameResponse, (error) =>
     c.json({ error: error.message, code: error.code }, 502),
@@ -156,6 +193,7 @@ deviceRoutes.post('/stream', async (c) => {
     deviceStream.stop(userId, serial);
     return c.json({ state: 'stopped' });
   }
+  deviceLeases().viewed(serial);
   return c.json(await deviceStream.start(userId, { serial, quality, fresh }));
 });
 

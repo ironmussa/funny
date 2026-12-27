@@ -20,6 +20,7 @@ import {
   type InterruptionHooks,
   type ThreadActivity,
   type ThreadRecord,
+  type WaitAfter,
   type WakeSource,
 } from '../../../services/factory/engine/factory-thread-waits.js';
 import {
@@ -28,6 +29,7 @@ import {
   seedMessageQueue,
   seedProject,
   seedThread,
+  seedThreadEvent,
 } from '../../helpers/test-db.js';
 
 const created = new Date(0).toISOString();
@@ -88,8 +90,17 @@ describe('factory thread waits', () => {
       status: 'failed',
       reason: `The agent thread failed: ${limit}`,
     });
-    // The runner stored no error: the step keeps its plain failure.
-    expect(await wait(null)).toEqual({ status: 'failed' });
+  });
+
+  test('a stop while a failed turn is asked again for its cause ends the wait', async () => {
+    const controller = new AbortController();
+    const wait = waitsOver({ current: { status: 'failed', createdAt: created } })(
+      't-failed-stop',
+      controller.signal,
+    );
+    await Bun.sleep(1);
+    controller.abort();
+    expect(await wait).toEqual({ status: 'cancelled', reason: 'The run was stopped.' });
   });
 
   test('a follow-up counts as done only once the thread finishes again', async () => {
@@ -670,6 +681,109 @@ describe('factory thread waits over the database', () => {
       reason: 'The agent thread failed: Worktree setup failed: "bun install": timed out',
     });
     expect(await threadFailureReason('t1')).toBe('Worktree setup failed: "bun install": timed out');
+  });
+
+  describe('why a failed turn failed', () => {
+    const at = (second: number) =>
+      new Date(Date.parse('2026-11-24T07:00:00.000Z') + second * 1000).toISOString();
+    const NO_CAUSE =
+      'The agent thread ended failed and no cause was reported. Open the thread to see what happened, then retry the run.';
+
+    beforeEach(() => {
+      testDb.db.update(testDb.schema.threads).set({ status: 'failed' }).run();
+      seedMessage(testDb.db, { id: 'prompt', threadId: 't1', timestamp: at(0) });
+    });
+
+    const event = (eventType: string, data: { error?: string; status?: string }, second: number) =>
+      seedThreadEvent(testDb.db, {
+        threadId: 't1',
+        eventType,
+        data: JSON.stringify(data),
+        createdAt: at(second),
+      });
+
+    /** The step's outcome; `naps` counts the pauses before it, `onNap` runs in each. */
+    async function outcomeOf(after?: WaitAfter, onNap?: () => void) {
+      let naps = 0;
+      const outcome = await createThreadWaits({
+        sleep: async () => {
+          naps += 1;
+          if (naps > 100) throw new Error('the wait never ends');
+          onNap?.();
+        },
+      })('t1', new AbortController().signal, after);
+      return { outcome, naps };
+    }
+
+    test('an agent that could not start says why, on one line', async () => {
+      event('agent:error', { error: 'Claude Code is\n  not installed' }, 1);
+      const { outcome, naps } = await outcomeOf();
+      expect(outcome).toEqual({
+        status: 'failed',
+        reason: 'The agent thread failed: Claude Code is not installed',
+      });
+      expect(naps).toBe(0);
+    });
+
+    test('a long error is cut', async () => {
+      event('agent:error', { error: 'x'.repeat(1000) }, 1);
+      const { outcome } = await outcomeOf();
+      expect(outcome.reason).toBe(`The agent thread failed: ${'x'.repeat(299)}…`);
+    });
+
+    test("a follow-up's own error is shown, not the one of the turn before", async () => {
+      event('agent:result', { status: 'failed', error: 'overloaded' }, 1);
+      event('agent:error', { error: 'The process exited with code 1' }, 12);
+      const { outcome } = await outcomeOf({ completedAt: at(1), sentAt: at(10) });
+      expect(outcome.reason).toBe('The agent thread failed: The process exited with code 1');
+    });
+
+    test("a result's error comes before the process's", async () => {
+      event('agent:result', { status: 'failed', error: 'overloaded' }, 1);
+      event('agent:error', { error: 'The process exited with code 1' }, 2);
+      expect((await outcomeOf()).outcome.reason).toBe('The agent thread failed: overloaded');
+    });
+
+    test("an earlier turn's error is not the reason of the newest turn's failure", async () => {
+      event('agent:error', { error: 'The process exited with code 1' }, 1);
+      event('agent:result', { status: 'failed', error: 'overloaded' }, 12);
+      const { outcome } = await outcomeOf({ completedAt: at(1), sentAt: at(10) });
+      expect(outcome.reason).toBe('The agent thread failed: overloaded');
+    });
+
+    test('errors of earlier turns are not shown when the newest one gave none', async () => {
+      event('agent:error', { error: 'The process exited with code 1' }, 1);
+      event('agent:result', { status: 'failed', error: 'overloaded' }, 2);
+      const { outcome } = await outcomeOf({ completedAt: at(1), sentAt: at(10) });
+      expect(outcome).toEqual({ status: 'failed', reason: NO_CAUSE });
+    });
+
+    test.each([
+      ['a message', { role: 'user' }],
+      ["a command's end", { role: 'assistant', content: '', author: 'background' }],
+    ])('a turn started by %s is a new one, without a follow-up of the wait', async (_by, row) => {
+      event('agent:error', { error: 'The process exited with code 1' }, 1);
+      seedMessage(testDb.db, { id: 'next', threadId: 't1', timestamp: at(10), ...row });
+      expect((await outcomeOf()).outcome.reason).toBe(NO_CAUSE);
+    });
+
+    test('an error stored just after the status is not lost', async () => {
+      const { outcome } = await outcomeOf(undefined, () =>
+        event('agent:error', { error: 'The process exited with code 1' }, 1),
+      );
+      expect(outcome.reason).toBe('The agent thread failed: The process exited with code 1');
+    });
+
+    test('without any error, the reason says what the member can do', async () => {
+      const { outcome, naps } = await outcomeOf();
+      expect(outcome).toEqual({ status: 'failed', reason: NO_CAUSE });
+      expect(naps).toBeLessThanOrEqual(10);
+    });
+
+    test('a stopped thread gets no reason and no second read', async () => {
+      testDb.db.update(testDb.schema.threads).set({ status: 'stopped' }).run();
+      expect(await outcomeOf()).toEqual({ outcome: { status: 'stopped' }, naps: 0 });
+    });
   });
 
   test('a message still in the queue holds a finished thread', async () => {

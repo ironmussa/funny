@@ -1,7 +1,7 @@
 import { createPermitPool } from '@funny/shared/async';
 import type { DataOperationName } from '@funny/shared/runner-data-operations';
 
-import { ServerTimeoutError } from './server-session.js';
+import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 
 export interface RemoteDataTransport {
   request<Body extends object>(eventType: DataOperationName, payload: Body): Promise<any>;
@@ -23,7 +23,7 @@ export async function sendRemoteData<Body extends object>(
   const release = await slots.acquire({
     timeoutMs: ACQUIRE_TIMEOUT_MS,
     // Every slot is held by a request the server has not answered.
-    timeoutError: () => new ServerTimeoutError('Data slot acquire timed out'),
+    timeoutError: () => new DataRequestTimeoutError(eventType, 'Data slot acquire timed out'),
   });
   try {
     if (!transport) throw new Error('gRPC runner transport not initialized');

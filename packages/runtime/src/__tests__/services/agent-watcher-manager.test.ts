@@ -70,17 +70,14 @@ mock.module('../../services/shutdown-manager.js', () => ({
   ShutdownPhase: { SERVICES: 'services' },
 }));
 
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
 import { log } from '../../lib/logger.js';
 import {
   createOrReschedule,
   startAgentWatchers,
   stopAgentWatchers,
 } from '../../services/agent-watcher-manager.js';
-import {
-  noteSessionActive,
-  noteSessionEnded,
-  ServerTimeoutError,
-} from '../../services/server-session.js';
+import { noteSessionActive, noteSessionEnded } from '../../services/server-session.js';
 import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 
 beforeEach(() => {
@@ -270,7 +267,10 @@ describe('watcher scanner lifecycle', () => {
 
 describe('watcher scans while the server is away (#819)', () => {
   const timedOut = () =>
-    new ServerTimeoutError('Data request timed out waiting for runner connection (watchers)');
+    new DataRequestTimeoutError(
+      'data:watcher_list_pending',
+      'Data request timed out waiting for runner connection (watchers)',
+    );
   const snooze = () =>
     createOrReschedule({
       threadId: 't1',

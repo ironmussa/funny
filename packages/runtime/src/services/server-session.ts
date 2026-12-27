@@ -39,6 +39,3 @@ export function onServerSessionActive(listener: () => void): () => void {
 export function whenFirstSessionActive(): Promise<void> {
   return firstSession.promise;
 }
-
-/** The server was not reached, or did not answer, in time. */
-export class ServerTimeoutError extends Error {}

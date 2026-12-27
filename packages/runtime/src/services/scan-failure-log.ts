@@ -11,8 +11,8 @@
 
 import { errorMessage } from '@funny/shared/errors';
 
+import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 import { log } from '../lib/logger.js';
-import { ServerTimeoutError } from './server-session.js';
 
 export interface ScanFailureLog {
   failed(message: string, cause: unknown): void;
@@ -25,7 +25,7 @@ export function createScanFailureLog(namespace: string): ScanFailureLog {
   return {
     failed(message, cause) {
       const error = errorMessage(cause);
-      if (!(cause instanceof ServerTimeoutError)) {
+      if (!(cause instanceof DataRequestTimeoutError)) {
         log.error(message, { namespace, error });
         return;
       }

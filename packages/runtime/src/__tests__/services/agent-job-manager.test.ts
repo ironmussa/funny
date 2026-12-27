@@ -78,6 +78,7 @@ mock.module('../../services/agent-startup/secret-files.js', () => ({
 }));
 
 import { DATA_DIR } from '../../lib/data-dir.js';
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
 import { log } from '../../lib/logger.js';
 import {
   cancelJob,
@@ -98,11 +99,7 @@ import {
 } from '../../services/agent-job-manager.js';
 import { recordJobPid, recordTaskOutputFile } from '../../services/job-files.js';
 import { keepJobSecrets, noteRunSecrets } from '../../services/job-secrets.js';
-import {
-  noteSessionActive,
-  noteSessionEnded,
-  ServerTimeoutError,
-} from '../../services/server-session.js';
+import { noteSessionActive, noteSessionEnded } from '../../services/server-session.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 import {
   claimRewind,
@@ -303,7 +300,10 @@ describe('job scanner lifecycle', () => {
 
 describe('job scans while the server is away (#819)', () => {
   const timedOut = () =>
-    new ServerTimeoutError('Data request timed out waiting for runner connection (job list)');
+    new DataRequestTimeoutError(
+      'data:job_list_running',
+      'Data request timed out waiting for runner connection (job list)',
+    );
   const scanLogs = () => ({
     errors: vi.spyOn(log, 'error').mockImplementation(() => log),
     warnings: vi.spyOn(log, 'warn').mockImplementation(() => log),

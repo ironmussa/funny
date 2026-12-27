@@ -23,9 +23,14 @@ test.each([
     'spawn_agent[ci-before-retry-1] failed: The agent thread ended failed.',
     'spawn_agent: the agent thread ended failed',
   ],
+  [
+    'spawn_agent[implement] failed: The agent thread ended failed and no cause was reported. Open the thread to see what happened, then retry the run.',
+    'spawn_agent: the agent thread ended failed',
+  ],
   ['spawn_agent[implement] failed: Cannot read acme/plan.md', 'spawn_agent: another cause'],
   ['Something about acme', 'run: another cause'],
   ['merge queue', 'run: merge-queue'],
+  ['runner offline for the regression proof', 'run: proof-runner-offline'],
 ])('%s', (reason, cause) => {
   expect(causeOf(reason)).toBe(cause);
 });

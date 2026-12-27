@@ -620,6 +620,11 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
         'factory.reason.proofImpossible',
         'Only tests changed, so its regression proof cannot run',
       );
+    case 'proof-runner-offline':
+      return t(
+        'factory.reason.proofRunnerOffline',
+        'Not proved: the runner was offline. Retry when it is online',
+      );
     case 'no-verdict':
       return t('factory.reason.noVerdict', 'The review gave no verdict');
     case 'not-pushed':
@@ -787,6 +792,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.proofImpossible',
       "The issue asks for a change of behavior, but the pull request changes only tests. The factory proves a fix by running its tests without the change, and here nothing else changed, so no proof was run. If the code is right and only its tests were wrong, say that only tests change: the factory then runs them several times and goes on. The repository's flow must allow it (`change_kinds`). Otherwise ask the agent for the fix.",
+    ),
+  'proof-runner-offline': (t) =>
+    t(
+      'factory.reasonDetail.proofRunnerOffline',
+      "The factory runs the change's tests on your runner before it merges, and the runner stayed offline for longer than the factory waits. Nothing is wrong with the change. Retry the run once the runner is online: its regression proof runs again.",
     ),
   stacked: storedText,
   'merge-queue': storedText,

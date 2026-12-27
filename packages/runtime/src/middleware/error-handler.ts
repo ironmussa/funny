@@ -6,6 +6,7 @@
 
 import type { ErrorHandler } from 'hono';
 
+import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 
@@ -34,6 +35,21 @@ export const handleError: ErrorHandler = (err, c) => {
     });
     // Return generic message to client — stderr may contain internal paths and system info
     return c.json({ error: 'Command execution failed' }, 400);
+  }
+
+  // The server did not answer a data operation in time: not a fault of this request's handler
+  if (err instanceof DataRequestTimeoutError) {
+    log.warn('Data operation timed out', {
+      namespace: 'error-handler',
+      operation: err.operation,
+      message: err.message,
+    });
+    metric('errors.total', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { kind: 'data_request_timeout', name: err.name },
+    });
+    return c.json({ error: 'The server did not answer in time. Please try again.' }, 504);
   }
 
   // Any other Error — log full details server-side, return generic message to client

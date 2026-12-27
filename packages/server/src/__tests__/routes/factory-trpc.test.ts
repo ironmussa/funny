@@ -419,9 +419,12 @@ describe('factory over tRPC', () => {
       audits.mockRestore();
     });
 
-    test('a run whose proof could not run goes on too', async () => {
+    test.each([
+      'Regression proof unavailable: poll failed: x',
+      'runner offline for the regression proof',
+    ])('a run whose proof could not run goes on too: %s', async (failureReason) => {
       const run = await seededRun('waiting_human');
-      await updated(run.id, { failureReason: 'Regression proof unavailable: poll failed: x' });
+      await updated(run.id, { failureReason });
       expect(await kindOf(run.id, 'tests')).toMatchObject({
         status: 200,
         body: { state: 'queued' },

@@ -10,10 +10,10 @@ import {
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { nanoid } from 'nanoid';
 
+import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 import { log } from '../lib/logger.js';
 import { GrpcOperationOutbox } from './grpc-operation-outbox.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
-import { ServerTimeoutError } from './server-session.js';
 
 const OPERATION_TIMEOUT_MS = 15_000;
 const CONNECTION_TIMEOUT_MS = 30_000;
@@ -105,6 +105,19 @@ function missingOperationResult(kind: string): RunnerOperationOutcome | undefine
   return undefined;
 }
 
+/** What a caller is rejected with when the server answers a failure. */
+function failureError(
+  eventType: RunnerOperationEventType,
+  failure: { code?: unknown; message?: unknown },
+): Error {
+  const message = String(failure.message ?? 'gRPC operation failed');
+  // The server has the same deadline as the runner: its answer can come first.
+  if (failure.code === FailureCode.DEADLINE_EXCEEDED) {
+    return new DataRequestTimeoutError(eventType, message);
+  }
+  return new Error(message);
+}
+
 /** Anti-corruption layer for application operations over runner.v2 protobuf. */
 export class GrpcOperationsAdapter {
   private readonly pending = new Map<string, PendingOperation>();
@@ -155,7 +168,8 @@ export class GrpcOperationsAdapter {
         // This deadline is reset after delivery; unref keeps it from owning process lifetime.
         timer: setTimeout(() => {
           item.reject(
-            new ServerTimeoutError(
+            new DataRequestTimeoutError(
+              eventType,
               `Data request timed out waiting for runner connection (${eventType})`,
             ),
           );
@@ -222,7 +236,7 @@ export class GrpcOperationsAdapter {
         const missing = missingOperationResult(pending.kind);
         if (missing !== undefined) return pending.resolve(missing);
       }
-      pending.reject(new Error(String(message.failure.message ?? 'gRPC operation failed')));
+      pending.reject(failureError(pending.eventType, message.failure));
       return;
     }
     if (message.success && pending) {
@@ -259,7 +273,12 @@ export class GrpcOperationsAdapter {
       if (pending) {
         clearTimeout(pending.timer);
         pending.timer = setTimeout(() => {
-          pending.reject(new ServerTimeoutError(`Data request timed out (${pending.eventType})`));
+          pending.reject(
+            new DataRequestTimeoutError(
+              pending.eventType,
+              `Data request timed out (${pending.eventType})`,
+            ),
+          );
         }, OPERATION_TIMEOUT_MS);
         pending.timer.unref?.();
       }

@@ -241,10 +241,13 @@ function useReviewPaneTarget() {
   };
 }
 
-/** Sets the active review sub-tab and mirrors it into the `?tab=` query param. */
+/**
+ * Sets the active review sub-tab and mirrors it into the `?tab=` query param.
+ * The entry keeps its state, which names the open layers on a phone.
+ */
 function useReviewSubTabNavigation() {
   const navigate = useNavigate();
-  const { pathname, search: locationSearch } = useLocation();
+  const { pathname, search: locationSearch, state } = useLocation();
   const setReviewSubTabStore = useUIStore((s) => s.setReviewSubTab);
   return useCallback(
     (tab: ReviewSubTab) => {
@@ -256,9 +259,9 @@ function useReviewSubTabNavigation() {
         params.set('tab', tab);
       }
       const search = params.toString();
-      navigate(`${pathname}${search ? `?${search}` : ''}`, { replace: true });
+      navigate(`${pathname}${search ? `?${search}` : ''}`, { replace: true, state });
     },
-    [setReviewSubTabStore, pathname, locationSearch, navigate],
+    [setReviewSubTabStore, pathname, locationSearch, state, navigate],
   );
 }
 

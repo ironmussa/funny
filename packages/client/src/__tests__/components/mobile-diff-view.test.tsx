@@ -3,6 +3,8 @@ import { afterEach, describe, expect, test, vi, mock } from 'bun:test';
 import type { FileDiffSummary } from '@funny/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { FileCode } from 'lucide-react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -74,24 +76,27 @@ function mobileProps(
   };
 }
 
+/** The view has a history entry of its own, so it needs a router. */
+const renderView = (view: ReactElement) => render(view, { wrapper: MemoryRouter });
+
 afterEach(() => {
   mockIsMobile = true;
 });
 
 describe('MobileDiffView — full-screen read-only diff', () => {
   test('renders the full-screen overlay (not the desktop dialog) for the open file', () => {
-    render(<MobileDiffView {...mobileProps()} />);
+    renderView(<MobileDiffView {...mobileProps()} />);
     expect(screen.getByTestId('mobile-diff-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('expanded-diff-overlay')).not.toBeInTheDocument();
   });
 
   test('renders nothing when no file is open', () => {
-    const { container } = render(<MobileDiffView {...mobileProps({ expandedFile: null })} />);
+    const { container } = renderView(<MobileDiffView {...mobileProps({ expandedFile: null })} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   test('is read-only and forces unified view', () => {
-    render(<MobileDiffView {...mobileProps()} />);
+    renderView(<MobileDiffView {...mobileProps()} />);
     const stub = screen.getByTestId('stub-expanded-diff');
     expect(stub).toHaveAttribute('data-selectable', 'false');
     expect(stub).toHaveAttribute('data-has-onstagepatch', 'false');
@@ -103,7 +108,7 @@ describe('MobileDiffView — full-screen read-only diff', () => {
 
   test('back button invokes onClose', () => {
     const onClose = vi.fn();
-    render(<MobileDiffView {...mobileProps({ onClose })} />);
+    renderView(<MobileDiffView {...mobileProps({ onClose })} />);
     fireEvent.click(screen.getByTestId('mobile-diff-back'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -111,14 +116,14 @@ describe('MobileDiffView — full-screen read-only diff', () => {
 
 describe('MobileDiffView — prev/next navigation', () => {
   test('prev disabled on the first file, next enabled, position 1/3', () => {
-    render(<MobileDiffView {...mobileProps({ expandedFile: 'a.ts' })} />);
+    renderView(<MobileDiffView {...mobileProps({ expandedFile: 'a.ts' })} />);
     expect(screen.getByTestId('mobile-diff-position')).toHaveTextContent('1/3');
     expect(screen.getByTestId('mobile-diff-prev')).toBeDisabled();
     expect(screen.getByTestId('mobile-diff-next')).not.toBeDisabled();
   });
 
   test('next disabled on the last file, prev enabled, position 3/3', () => {
-    render(<MobileDiffView {...mobileProps({ expandedFile: 'c.ts' })} />);
+    renderView(<MobileDiffView {...mobileProps({ expandedFile: 'c.ts' })} />);
     expect(screen.getByTestId('mobile-diff-position')).toHaveTextContent('3/3');
     expect(screen.getByTestId('mobile-diff-next')).toBeDisabled();
     expect(screen.getByTestId('mobile-diff-prev')).not.toBeDisabled();
@@ -126,20 +131,20 @@ describe('MobileDiffView — prev/next navigation', () => {
 
   test('tapping next selects the following file', () => {
     const onFileSelect = vi.fn();
-    render(<MobileDiffView {...mobileProps({ expandedFile: 'b.ts', onFileSelect })} />);
+    renderView(<MobileDiffView {...mobileProps({ expandedFile: 'b.ts', onFileSelect })} />);
     fireEvent.click(screen.getByTestId('mobile-diff-next'));
     expect(onFileSelect).toHaveBeenCalledWith('c.ts');
   });
 
   test('tapping prev selects the preceding file', () => {
     const onFileSelect = vi.fn();
-    render(<MobileDiffView {...mobileProps({ expandedFile: 'b.ts', onFileSelect })} />);
+    renderView(<MobileDiffView {...mobileProps({ expandedFile: 'b.ts', onFileSelect })} />);
     fireEvent.click(screen.getByTestId('mobile-diff-prev'));
     expect(onFileSelect).toHaveBeenCalledWith('a.ts');
   });
 
   test('single file disables both arrows', () => {
-    render(
+    renderView(
       <MobileDiffView
         {...mobileProps({
           expandedFile: 'only.ts',
@@ -153,7 +158,7 @@ describe('MobileDiffView — prev/next navigation', () => {
   });
 
   test('open file excluded by a filter hides the position and disables both arrows', () => {
-    render(<MobileDiffView {...mobileProps({ expandedFile: 'z.ts' })} />);
+    renderView(<MobileDiffView {...mobileProps({ expandedFile: 'z.ts' })} />);
     expect(screen.queryByTestId('mobile-diff-position')).not.toBeInTheDocument();
     expect(screen.getByTestId('mobile-diff-prev')).toBeDisabled();
     expect(screen.getByTestId('mobile-diff-next')).toBeDisabled();
@@ -167,14 +172,14 @@ describe('ExpandedDiffPresenter — viewport switch', () => {
 
   test('mobile viewport renders the full-screen overlay, not the desktop dialog', () => {
     mockIsMobile = true;
-    render(<ExpandedDiffPresenter {...presenterProps()} />);
+    renderView(<ExpandedDiffPresenter {...presenterProps()} />);
     expect(screen.getByTestId('mobile-diff-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('expanded-diff-overlay')).not.toBeInTheDocument();
   });
 
   test('desktop viewport renders the centered dialog, not the mobile overlay', () => {
     mockIsMobile = false;
-    render(<ExpandedDiffPresenter {...presenterProps()} />);
+    renderView(<ExpandedDiffPresenter {...presenterProps()} />);
     expect(screen.getByTestId('expanded-diff-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('mobile-diff-overlay')).not.toBeInTheDocument();
   });

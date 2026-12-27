@@ -1,11 +1,15 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { describe, expect, mock, spyOn, test } from 'bun:test';
 
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 
 import { PromptFooterBar } from '@/components/prompt-input/PromptFooterBar';
+import { applyGitStatusEvent } from '@/data/git-status/actions';
+import { branchKey } from '@/data/git-status/keys';
 import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 import { seedProjects } from '@/data/projects/testing';
 import { buildThread } from '@/data/threads/testing';
+import { MOBILE_QUERY } from '@/hooks/use-mobile';
+import { useUIStore } from '@/stores/ui-store';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -46,6 +50,51 @@ describe('PromptFooterBar', () => {
     expect(powerline).toHaveTextContent('Alpha');
     expect(powerline).toHaveTextContent('master');
     expect(screen.queryByText('Beta')).toBeNull();
+  });
+
+  // The desktop's dialog does not fit a phone: its diff was 65px wide.
+  test('on a phone the changes chip opens the full-screen review, not the dialog', () => {
+    const real = window.matchMedia.bind(window);
+    const matchMedia = spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...real(query),
+      matches: query === MOBILE_QUERY,
+    }));
+    try {
+      useUIStore.setState({ openPanels: {}, reviewSubTab: 'graph' });
+      // SAFETY: the footer reads only the project's id, name, color and path.
+      seedProjects([{ id: 'p1', name: 'Alpha', path: '/tmp/alpha', color: '#ff0000' } as never]);
+      const thread = buildThread({ id: 't3', projectId: 'p1', mode: 'local', branch: 'master' });
+      applyGitStatusEvent([
+        {
+          threadId: 't3',
+          branchKey: branchKey(thread),
+          state: 'dirty',
+          dirtyFileCount: 3,
+          unpushedCommitCount: 0,
+          unpulledCommitCount: 0,
+          hasRemoteBranch: false,
+          isMergedIntoBase: false,
+          linesAdded: 5,
+          linesDeleted: 24,
+        },
+      ]);
+      renderWithProviders(
+        <PromptFooterBar
+          isNewThread={false}
+          runtimeModes={[]}
+          runtime="local"
+          onRuntimeChange={() => {}}
+          activeThread={thread}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('prompt-powerline-diff'));
+      expect(useUIStore.getState().openPanels.right).toBe('review');
+      expect(useUIStore.getState().reviewSubTab).toBe('changes');
+      expect(screen.queryByTestId('branch-uncommitted-dialog')).toBeNull();
+    } finally {
+      matchMedia.mockRestore();
+      useUIStore.setState({ openPanels: {} });
+    }
   });
 
   test('a scratch thread shows no footer', () => {

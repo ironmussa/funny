@@ -11,7 +11,9 @@ import { ProjectSegmentMenu } from '@/components/thread/ProjectSegmentMenu';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useOpenThreadGitStatus } from '@/data/git/hooks';
+import { openTool } from '@/components/workbench/workbench-controller';
 import { useProjectById } from '@/data/projects/hooks';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
 import { useThreadById } from '@/lib/thread-selectors';
 import { canShowPowerline, isFactoryThread } from '@/lib/thread-variant';
@@ -128,11 +130,13 @@ function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
 /**
  * The thread's powerline in the footer, with its project and live git status.
  * Its uncommitted changes chip opens them in the dialog the History graph's
- * chip opens, for the thread's own checkout.
+ * chip opens, for the thread's own checkout; on a phone, where that dialog does
+ * not fit, in the full-screen review.
  */
 function FooterPowerline({ thread }: { thread: Thread }) {
   const project = useProjectById(thread.projectId || undefined);
   const gitStatus = useOpenThreadGitStatus(thread.id);
+  const isMobile = useIsMobile();
   const [diffOpen, setDiffOpen] = useState(false);
   const projectId = project?.id;
   const projectPath = project?.path;
@@ -154,7 +158,7 @@ function FooterPowerline({ thread }: { thread: Thread }) {
         projectTooltip={projectPath}
         renderProjectMenu={renderProjectMenu}
         gitStatus={gitStatus}
-        onDiffClick={() => setDiffOpen(true)}
+        onDiffClick={() => (isMobile ? openTool('changes') : setDiffOpen(true))}
         sharedBranch
         prBadgeTestId="prompt-powerline-pr"
         data-testid="prompt-powerline"

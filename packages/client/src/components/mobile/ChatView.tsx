@@ -10,11 +10,14 @@ import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
+import { fetchForThread } from '@/data/git-status/actions';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
+import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
 import { useTodoSnapshotIndex } from '@/hooks/use-todo-panel';
+import { isUnconfirmedThread } from '@/lib/thread-variant';
 import {
   useCompactionEvents,
   useThreadEvents,
@@ -31,6 +34,63 @@ const ReviewPane = lazy(() =>
   import('@/components/ReviewPane').then((m) => ({ default: m.ReviewPane })),
 );
 
+/** The full-screen review over the chat, and the git status its way in (the changes chip) needs. */
+function MobileReview({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  const reviewPaneOpen = useUIStore(selectRightPaneOpen);
+  const closeRightPanel = useUIStore((s) => s.closeRightPanel);
+  // Undefined until the thread is loaded, and while the server does not know it.
+  const statusThreadId = useThreadSelector((th) =>
+    th && !isUnconfirmedThread(th) ? th.id : undefined,
+  );
+  const loaded = useThreadSelector((th) => !!th);
+  const open = reviewPaneOpen && loaded;
+
+  // The review pane is an in-place overlay on mobile, driven by the shared
+  // `reviewPaneOpen` flag (the prompt-footer DiffStats chip flips it on). That
+  // flag is persisted, so force it closed when entering/leaving a chat — we
+  // never want to land directly in the review overlay.
+  useEffect(() => {
+    closeRightPanel();
+    return () => closeRightPanel();
+  }, [threadId, closeRightPanel]);
+
+  useBackClosesLayer('review', open, closeRightPanel);
+
+  // Nobody else asks for the open thread's status on a phone, and without it the
+  // changes chip, the way into the review, does not show. Once the thread is loaded:
+  // its row says which checkout it has.
+  useEffect(() => {
+    if (statusThreadId) void fetchForThread(statusThreadId);
+  }, [statusThreadId]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="bg-background fixed inset-0 z-50 flex flex-col"
+      data-testid="mobile-review-overlay"
+    >
+      <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
+        <button
+          type="button"
+          onClick={() => closeRightPanel()}
+          aria-label={t('common.back', 'Back')}
+          className="hover:bg-accent -ml-1 rounded p-1"
+          data-testid="mobile-review-back"
+        >
+          <ArrowLeft className="icon-lg" />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{t('review.title')}</h1>
+      </header>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <Suspense fallback={<LoadingState testId="mobile-review-loading" />}>
+          <ReviewPane />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   projectId: string;
   threadId: string;
@@ -40,8 +100,6 @@ interface Props {
 export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
   const { t } = useTranslation();
   const selectThread = useThreadStore((s) => s.selectThread);
-  const reviewPaneOpen = useUIStore(selectRightPaneOpen);
-  const closeRightPanel = useUIStore((s) => s.closeRightPanel);
   const activeThread = useThreadSelector((th) => th);
   const followUpMode = useFollowUpMode(activeThread);
   const stableMessages = useThreadMessages();
@@ -70,15 +128,6 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
     };
   }, [threadId, selectThread]);
 
-  // The review pane is an in-place overlay on mobile, driven by the shared
-  // `reviewPaneOpen` flag (the prompt-footer DiffStats chip flips it on). That
-  // flag is persisted, so force it closed when entering/leaving a chat — we
-  // never want to land directly in the review overlay.
-  useEffect(() => {
-    closeRightPanel();
-    return () => closeRightPanel();
-  }, [threadId, closeRightPanel]);
-
   // Track which message/tool-call IDs existed when the thread was loaded, so
   // already-present items skip the entrance animation (matches desktop).
   const knownIds = useKnownMessageIds(activeThread?.id, stableMessages);
@@ -95,30 +144,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
   return (
     <>
       {lightbox}
-      {reviewPaneOpen && activeThread && (
-        <div
-          className="bg-background fixed inset-0 z-50 flex flex-col"
-          data-testid="mobile-review-overlay"
-        >
-          <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
-            <button
-              type="button"
-              onClick={() => closeRightPanel()}
-              aria-label={t('common.back', 'Back')}
-              className="hover:bg-accent -ml-1 rounded p-1"
-              data-testid="mobile-review-back"
-            >
-              <ArrowLeft className="icon-lg" />
-            </button>
-            <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{t('review.title')}</h1>
-          </header>
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <Suspense fallback={<LoadingState testId="mobile-review-loading" />}>
-              <ReviewPane />
-            </Suspense>
-          </div>
-        </div>
-      )}
+      <MobileReview threadId={threadId} />
       <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
         <button
           type="button"

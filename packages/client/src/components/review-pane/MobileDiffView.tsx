@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
+import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 
 interface MobileDiffViewProps {
@@ -62,6 +63,8 @@ export function MobileDiffView({
   handleResolveConflict,
 }: MobileDiffViewProps) {
   const { t } = useTranslation();
+
+  useBackClosesLayer('diff', !!expandedFile, onClose);
 
   if (!expandedFile) return null;
 

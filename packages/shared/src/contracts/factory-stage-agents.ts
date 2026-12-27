@@ -98,3 +98,24 @@ export interface FactoryStageAgentView {
   /** Why the stage would not start (a read-only stage on a provider that cannot run read-only), or null. */
   problem: string | null;
 }
+
+/**
+ * What a member may set for one agent step of their factory's flow: the
+ * provider, model and effort, never the permission mode or tool lists (those
+ * stay in the reviewed flow file). Strict, so a client cannot slip one in.
+ */
+export const factoryStepOverrideSchema = factoryAgentChoiceSchema;
+
+/** Overrides by step id (`<node>`, `<node>.before_retry`): spaces around one are refused, not trimmed. */
+export const factoryStepOverridesSchema = z
+  .record(
+    z
+      .string()
+      .max(128)
+      .regex(/^\S(?:.*\S)?$/),
+    factoryStepOverrideSchema,
+  )
+  .refine((overrides) => Object.keys(overrides).length <= 50, 'At most 50 step overrides');
+
+export type FactoryStepOverride = z.infer<typeof factoryStepOverrideSchema>;
+export type FactoryStepOverrides = z.infer<typeof factoryStepOverridesSchema>;

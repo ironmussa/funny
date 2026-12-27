@@ -7,6 +7,7 @@
  */
 
 import { badRequest } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono, type Context } from 'hono';
 import { err } from 'neverthrow';
 import { z } from 'zod';
@@ -92,7 +93,7 @@ app.get('/servers', async (c) => {
 
 // Add an MCP server
 app.post('/servers', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(addMcpServerSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

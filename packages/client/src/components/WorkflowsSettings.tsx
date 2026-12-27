@@ -27,6 +27,7 @@ import {
   type Edge,
 } from '@xyflow/react';
 import { AlertCircle, AlertTriangle, CircleDashed } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,6 +48,7 @@ import { invalidateProjectWorkflows } from '@/data/workflows/queries';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { runWorkflowOnThread } from '@/lib/run-workflow';
+import { isLightTheme } from '@/lib/theme';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
 import { useActiveThreadView } from '@/stores/thread-context';
@@ -96,6 +98,7 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   const storeSelectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const selectedProjectId = projectId ?? storeSelectedProjectId;
   const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
+  const { resolvedTheme } = useTheme();
   const activeThread = useActiveThreadView();
   const activeRunId = useWorkflowRunStore((s) => s.activeRunId);
   const runStates = useWorkflowRunStore((s) => (activeRunId ? s.runs[activeRunId] : undefined));
@@ -334,6 +337,7 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
                 onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+                forceColorMode={isLightTheme(resolvedTheme) ? 'light' : 'dark'}
                 fitView
               >
                 <Background />

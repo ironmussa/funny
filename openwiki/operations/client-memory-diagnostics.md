@@ -258,7 +258,7 @@ Each sample includes:
 - **Worker heaps** — each worker is its own isolate. Monaco's `ts.worker` in
   particular can be large, and Monaco keeps workers alive after editors unmount.
 - **WASM linear memory** — it grows and is never returned to the OS
-  (`vendor/satteri-wasm32-wasi`, loaded inside a WASI worker).
+  (`vendor/satteri-wasm32-wasip1`).
 - **Chrome-native allocations** — canvas backing stores, decoded images,
   GPU/WebGL, network buffers.
 

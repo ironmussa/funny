@@ -10,6 +10,7 @@
  */
 
 import { checkBranchConflicts } from '@funny/core/git';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 
 import { resolveIdentity } from '../../services/git-service.js';
@@ -30,7 +31,7 @@ projectLaneConflictRoutes.post('/:id/lane-conflicts', async (c) => {
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
   const project = projectResult.value;
 
-  const body = await c.req.json().catch(() => ({}));
+  const body = await c.req.json<JsonValue>().catch(() => ({}));
   const parsed = validate(laneConflictsSchema, body);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

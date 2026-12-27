@@ -8,8 +8,14 @@
 // A finding is known by its product files: the fingerprint of a copy changes with any
 // edit of it.
 
-import { type CloneGroup, MAX_COPIED_LINES, mustBeShared, NOT_PRODUCT_CODE } from './fallow-dupes';
-import { fallowReport } from './lib/fallow-report';
+import {
+  cloneGroups,
+  type CloneGroup,
+  MAX_COPIED_LINES,
+  mustBeShared,
+  NOT_PRODUCT_CODE,
+} from './fallow-dupes';
+import { type FallowFinding, fallowReport } from './lib/fallow-report';
 
 /** Keeps a finding within the 3,500 characters funny keeps of it. */
 const MAX_COPIES = 6;
@@ -18,7 +24,7 @@ const MAX_PLACES = 5;
 const linesOf = (groups: readonly CloneGroup[]) =>
   groups.reduce((sum, group) => sum + group.line_count, 0);
 
-/** The findings for the clone groups of a `fallow dupes` report. */
+/** The findings for the clone groups of a `fallow duplication` report. */
 export function duplicateFindings(groups: readonly CloneGroup[]): string[] {
   const large = groups.filter(
     (group) => group.line_count >= MAX_COPIED_LINES && mustBeShared(group),
@@ -51,12 +57,12 @@ export function duplicateFindings(groups: readonly CloneGroup[]): string[] {
 }
 
 if (import.meta.main) {
-  const report = fallowReport<{ clone_groups?: CloneGroup[]; stats?: { total_files: number } }>([
-    'dupes',
-    '--no-fragments',
-  ]);
-  if (!report.clone_groups || !report.stats?.total_files) {
-    throw new Error('fallow dupes read no file');
+  const report = fallowReport<{
+    findings?: FallowFinding<CloneGroup>[];
+    stats?: { total_files: number };
+  }>(['duplication', '--no-fragments']);
+  if (!report.findings || !report.stats?.total_files) {
+    throw new Error('fallow duplication read no file');
   }
-  for (const finding of duplicateFindings(report.clone_groups)) console.log(finding);
+  for (const finding of duplicateFindings(cloneGroups(report.findings))) console.log(finding);
 }

@@ -1,0 +1,53 @@
+{
+  "name": "@bruits/satteri-wasm32-wasip1",
+  "version": "0.12.0",
+  "private": true,
+  "main": "satteri_napi.wasip1.cjs",
+  "files": [
+    "satteri_napi.wasm32-wasip1.wasm",
+    "satteri_napi.wasip1.cjs",
+    "satteri_napi.wasip1.d.cts",
+    "satteri_napi.wasip1-browser.js",
+    "satteri_napi.wasip1-deferred.js",
+    "satteri_napi.wasip1-deferred.d.ts",
+    "satteri_napi.wasm32-wasip1.wasm.d.ts"
+  ],
+  "description": "High-performance Markdown and MDX processing",
+  "license": "MIT",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=23.5.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bruits/satteri.git"
+  },
+  "types": "satteri_napi.wasip1.d.cts",
+  "browser": "satteri_napi.wasip1-browser.js",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./satteri_napi.wasip1.d.cts",
+      "browser": "./satteri_napi.wasip1-browser.js",
+      "require": "./satteri_napi.wasip1.cjs",
+      "default": "./satteri_napi.wasip1.cjs"
+    },
+    "./workerd": {
+      "types": "./satteri_napi.wasip1-deferred.d.ts",
+      "default": "./satteri_napi.wasip1-deferred.js"
+    },
+    "./wasm": {
+      "types": "./satteri_napi.wasm32-wasip1.wasm.d.ts",
+      "default": "./satteri_napi.wasm32-wasip1.wasm"
+    },
+    "./wasm.wasm": {
+      "types": "./satteri_napi.wasm32-wasip1.wasm.d.ts",
+      "default": "./satteri_napi.wasm32-wasip1.wasm"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "1.3.0",
+    "@emnapi/core": "2.0.0-beta.6",
+    "@emnapi/runtime": "2.0.0-beta.6"
+  }
+}

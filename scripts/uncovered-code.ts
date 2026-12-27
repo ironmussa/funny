@@ -9,7 +9,7 @@
 // no suite to run, so it is quick and gives the same answer each time.
 
 import { NOT_PRODUCT_CODE } from './fallow-dupes';
-import { fallowReport } from './lib/fallow-report';
+import { type FallowFinding, fallowReport } from './lib/fallow-report';
 
 /** Paths through the file's functions. A file with fewer has little to test. */
 const MIN_BRANCHES = 40;
@@ -53,13 +53,20 @@ export function uncoveredFindings(
 
 if (import.meta.main) {
   const report = fallowReport<{
-    coverage_gaps?: { files: { path: string }[]; summary: { covered_files: number } };
+    findings?: FallowFinding[];
+    coverage_gaps?: { summary: { covered_files: number } };
     file_scores?: FileScore[];
   }>(['health', '--coverage-gaps', '--file-scores']);
   // No covered file at all: fallow did not find the tests.
-  if (!report.coverage_gaps?.summary.covered_files || !report.file_scores?.length) {
+  if (
+    !report.findings ||
+    !report.coverage_gaps?.summary.covered_files ||
+    !report.file_scores?.length
+  ) {
     throw new Error('fallow health found no tests');
   }
-  const untested = report.coverage_gaps.files.map(({ path }) => path);
+  const untested = report.findings
+    .filter(({ rule }) => rule === 'untested-file')
+    .map(({ location }) => location.path);
   for (const finding of uncoveredFindings(untested, report.file_scores)) console.log(finding);
 }

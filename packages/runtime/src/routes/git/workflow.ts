@@ -6,6 +6,7 @@
  */
 
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -176,7 +177,7 @@ workflowRoutes.post('/:threadId/workflow', async (c) => {
   const cwdResult = await requireThreadCwd(threadId, userId);
   if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
 
-  const raw = await c.req.json().catch(() => ({}));
+  const raw = await c.req.json<JsonValue>().catch(() => ({}));
   const parsed = validate(workflowSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

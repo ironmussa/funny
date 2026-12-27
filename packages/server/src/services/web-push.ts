@@ -1,6 +1,6 @@
 import { isPushEndpoint, type PushSubscriptionBody } from '@funny/shared/contracts/push';
 import { and, eq } from 'drizzle-orm';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import { projects, pushSubscriptions, threads } from '../db/schema.js';

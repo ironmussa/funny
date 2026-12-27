@@ -17,10 +17,10 @@
     "@funny/core": "workspace:*",
     "@funny/ingest-client": "workspace:*",
     "@funny/shared": "workspace:*",
-    "hono": "^4.13.18",
-    "nanoid": "^5.0.9"
+    "hono": "^5.0.6",
+    "nanoid": "^6.0.2"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0"
+    "@types/bun": "^1.5.0"
   }
 }

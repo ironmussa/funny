@@ -334,9 +334,12 @@ function ViewportMenu({ native }: { native: boolean }) {
         className="max-h-[70vh] overflow-y-auto"
         {...menu.contentProps}
       >
-        <DropdownMenuRadioGroup
+        <DropdownMenuRadioGroup<BrowserViewportPreset | 'custom' | null>
           value={fitsPanel ? null : (current ?? 'custom')}
-          onValueChange={(preset: BrowserViewportPreset | null) => choose(preset)}
+          onValueChange={(preset) => {
+            // 'custom' only marks a size no preset has; no item offers it.
+            if (preset !== 'custom') choose(preset);
+          }}
         >
           {native && (
             <>

@@ -7,6 +7,7 @@ import type { GitHubRepo, WSCloneProgressData } from '@funny/shared';
 import { stripUrlCredentials } from '@funny/shared/activities';
 import { retryAsync } from '@funny/shared/async';
 import { badRequest, conflict } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -347,7 +348,7 @@ async function runClone(
  */
 repoRoutes.post('/clone', async (c) => {
   const userId = c.get('userId');
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(cloneRepoSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
 

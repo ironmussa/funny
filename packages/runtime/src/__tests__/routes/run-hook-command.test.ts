@@ -31,7 +31,7 @@ function createTestApp() {
   const app = new Hono();
 
   app.post('/project/:projectId/run-hook-command', async (c) => {
-    const raw = await c.req.json().catch(() => ({}));
+    const raw = await c.req.json<{ hookIndex?: number }>().catch(() => null);
     const hookIndex = raw?.hookIndex;
     if (typeof hookIndex !== 'number') {
       return resultToResponse(c, err({ type: 'BAD_REQUEST', message: 'hookIndex is required' }));

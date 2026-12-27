@@ -185,7 +185,6 @@ export class CodexProcess extends BaseAgentProcess {
     return this.enqueuePrompt(prompt, images);
   }
 
-  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
     await this.started;
     if (this.answerPendingQuestion(prompt)) return;

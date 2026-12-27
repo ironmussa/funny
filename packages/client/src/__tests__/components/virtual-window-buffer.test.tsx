@@ -48,8 +48,8 @@ function List() {
       ref={(element) => {
         scrollRef.current = element;
         if (!element) return;
-        Object.defineProperty(element, 'offsetHeight', { value: VIEWPORT_HEIGHT });
-        Object.defineProperty(element, 'offsetWidth', { value: 600 });
+        Object.defineProperty(element, 'clientHeight', { value: VIEWPORT_HEIGHT });
+        Object.defineProperty(element, 'clientWidth', { value: 600 });
       }}
     >
       <div ref={containerRef} data-testid="rows" data-indexes={indexes.join(' ')} />
@@ -131,8 +131,8 @@ function PlacedList({ commits }: { commits: number[][] }) {
   const attach = useCallback((element: HTMLDivElement | null) => {
     scrollRef.current = element;
     if (!element) return;
-    Object.defineProperty(element, 'offsetHeight', { value: VIEWPORT_HEIGHT });
-    Object.defineProperty(element, 'offsetWidth', { value: 600 });
+    Object.defineProperty(element, 'clientHeight', { value: VIEWPORT_HEIGHT });
+    Object.defineProperty(element, 'clientWidth', { value: 600 });
     element.scrollTo = ((options: ScrollToOptions) => {
       element.scrollTop = options.top ?? 0;
     }) as typeof element.scrollTo;

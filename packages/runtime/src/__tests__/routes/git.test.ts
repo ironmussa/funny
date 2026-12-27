@@ -180,7 +180,7 @@ describe('Git Routes', () => {
     app.post('/:threadId/gitignore', async (c) => {
       const cwd = resolveThreadCwd(c.req.param('threadId'));
       if (!cwd) return c.json({ error: 'Thread not found' }, 404);
-      const raw = await c.req.json().catch(() => ({}));
+      const raw = await c.req.json<{ pattern?: string }>().catch(() => null);
       const pattern = raw?.pattern;
       if (!pattern || typeof pattern !== 'string') {
         return c.json({ error: 'pattern is required' }, 400);

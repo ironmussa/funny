@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dir, '..', '..', '..', '..', '..');
 
 interface FallowReport {
-  unused_class_members: { parent_name: string; member_name: string }[];
+  findings: { details: { parent_name: string; member_name: string } }[];
 }
 
 /** The `Class.member` names fallow reports as unused in the project at `root`. */
@@ -21,7 +21,8 @@ function unusedMembers(root: string): string[] {
     [
       join(ROOT, 'node_modules', '.bin', 'fallow'),
       'dead-code',
-      '--unused-class-members',
+      '--only-rules',
+      'unused-class-member',
       '--root',
       root,
       '--config',
@@ -34,10 +35,12 @@ function unusedMembers(root: string): string[] {
   );
   // Throws when fallow did not run or gave no list, so that cannot pass.
   const report: FallowReport = JSON.parse(run.stdout.toString());
-  return report.unused_class_members.map((m) => `${m.parent_name}.${m.member_name}`).sort();
+  return report.findings
+    .map(({ details }) => `${details.parent_name}.${details.member_name}`)
+    .sort();
 }
 
-describe('fallow dead-code --unused-class-members', () => {
+describe('fallow dead-code --only-rules unused-class-member', () => {
   let project: string;
 
   beforeAll(() => {

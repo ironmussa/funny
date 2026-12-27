@@ -1,4 +1,5 @@
 import { badRequest, validationErr, type DomainError } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import type { Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 import { z, type ZodTypeAny } from 'zod';
@@ -13,7 +14,7 @@ export async function parseJsonBody<TSchema extends ZodTypeAny>(
 ): Promise<Result<z.infer<TSchema>, DomainError>> {
   let body: unknown;
   try {
-    body = await c.req.json();
+    body = await c.req.json<JsonValue>();
   } catch {
     return err(validationErr('Invalid JSON request body'));
   }
@@ -35,7 +36,7 @@ export async function readBody<Body>(
     // SAFETY: a route without a body schema declares Body = undefined (the default).
     return ok(undefined as Body);
   }
-  return validate(schema, await c.req.json().catch(() => ({})));
+  return validate(schema, await c.req.json<JsonValue>().catch(() => ({})));
 }
 
 /** The required `?path=` query parameter. */
@@ -64,8 +65,9 @@ interface QueryValues {
 }
 
 function queryValues(c: Context): QueryValues {
-  const values: QueryValues = { ...c.req.query() };
+  const values: QueryValues = {};
   for (const [key, allValues] of Object.entries(c.req.queries())) {
+    if (!allValues) continue;
     if (allValues.length > 1) values[key] = allValues;
     else if (allValues[0] !== undefined) values[key] = allValues[0];
   }

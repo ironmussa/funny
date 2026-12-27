@@ -38,7 +38,7 @@ export function createSandboxRecovery(deps: SandboxRecoveryDeps) {
       return c.json({ error: message, code: 'sandbox-lost', friendlyMessage: message }, 409);
     }
     // The launcher checks the body; `refuseForgedThreadMessage` ran before.
-    const body: SandboxRetryPayload = await c.req.json().catch(() => ({ content: '' }));
+    const body = await c.req.json<SandboxRetryPayload>().catch(() => ({ content: '' }));
     const result = await deps.launcherFor(c.env ?? {}).recover(ownerId, threadId, body);
     if (result.isOk()) return c.json({ ok: true }, 202);
     const { message, code, status } = result.error;
@@ -52,7 +52,7 @@ export function createSandboxRecovery(deps: SandboxRecoveryDeps) {
     }
     // A sharee's message is not kept: it would run later, unseen, on the owner's account.
     if (c.get('userId') !== ownerId) return null;
-    const body: SandboxRetryPayload = await c.req.json().catch(() => ({ content: '' }));
+    const body = await c.req.json<SandboxRetryPayload>().catch(() => ({ content: '' }));
     const left = await deps.launcherFor(c.env ?? {}).leaveMessage(ownerId, threadId, body);
     if (left.isOk()) return c.json({ ok: true, waiting: true }, 202);
     const { message, code, status } = left.error;

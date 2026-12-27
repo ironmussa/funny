@@ -13,7 +13,10 @@ grouped weekly PR.
 2. Bump the versions: `bun update --latest`, or edit the `package.json` files.
    Move packages that must match together:
    - the whole `vitest` / `@vitest/*` family (the client's Storybook tests);
-   - `@tanstack/db` with `@tanstack/react-db`.
+   - `@tanstack/db` with `@tanstack/react-db`;
+   - `@anthropic-ai/claude-agent-sdk` with `pinned` in
+     `packages/shared/src/claude-code-version.json` (the SDK's
+     `claudeCodeVersion`).
 3. `bun install`. In a new worktree, also build or copy the native git module
    (`bun run build:native`).
 4. Run every check. Majors usually break the typecheck or the build before the
@@ -38,7 +41,21 @@ grouped weekly PR.
 
 - **`web-tree-sitter` stays at 0.20.8.** The `tree-sitter-wasms` grammars need
   that ABI. Dependabot ignores it.
-- **`satteri`:** the client vendors the `@bruits/satteri-wasm32-wasi` browser
-  binding in `packages/client/vendor/satteri-wasm32-wasi`, because Bun skips
-  `wasm32` packages. Refresh that copy to the same version, as
-  `THIRD_PARTY.md` describes.
+- **`satteri`:** the client vendors the `@bruits/satteri-wasm32-wasip1` browser
+  binding in `packages/client/vendor/satteri-wasm32-wasip1`, with a smaller
+  initial memory. Refresh that copy to the same version, as `THIRD_PARTY.md`
+  describes.
+- **`typescript-eslint-typescript`** (the runtime's promise lint) stays on the
+  TypeScript range `typescript-eslint` declares as its peer; TypeScript 7 is
+  outside it.
+- **`@agentclientprotocol/sdk` stays at 2.15.0** (exact, in the root and
+  `packages/core`). 2.16.0 removes `usage` from `PromptResponse` and its parser
+  drops the field, so the context usage of an ACP agent that sends only `usage`
+  would stop with no error. Moving on needs `token_usage` updates in the agents
+  and in `packages/core/src/agents`.
+- **`jsdom` stays at 30.** With 31.3.0 a `bun test --parallel` worker keeps the
+  memory of every test file it ran: a sixth of the client suite peaked at
+  4.7 GB instead of 0.9 GB. Measure that before moving on; passing tests do not
+  show it.
+- **Patched packages** (`patchedDependencies` in the root `package.json`): port
+  each patch to the new version, or drop it when upstream has the fix.

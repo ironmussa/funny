@@ -19,6 +19,7 @@
 
 import { isGitRepoSync, isGitRepoRootSync, validateProjectRootPath } from '@funny/core/git';
 import { badRequest } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 import { err } from 'neverthrow';
 
@@ -36,7 +37,7 @@ projectCreateRoutes.post('/', async (c) => {
   const userId = c.get('userId');
   const orgId = c.get('organizationId');
 
-  const body = await c.req.json().catch(() => null);
+  const body = await c.req.json<JsonValue>().catch(() => null);
   const parsed = validate(createProjectSchema, body);
   if (parsed.isErr()) return resultToResponse(c, err(parsed.error));
   const { name, path } = parsed.value;

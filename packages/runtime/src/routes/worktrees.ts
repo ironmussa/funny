@@ -18,6 +18,7 @@ import {
 } from '@funny/core/git';
 import { worktreeSparseExclude } from '@funny/core/ports';
 import { badRequest } from '@funny/shared/errors';
+import type { JsonValue } from '@funny/shared/json';
 import { autoCleanupRequest } from '@funny/shared/worktree-cleanup';
 import { Hono, type Context } from 'hono';
 import { err, ok } from 'neverthrow';
@@ -111,7 +112,7 @@ worktreeRoutes.get('/', async (c) => {
 
 // POST /api/worktrees
 worktreeRoutes.post('/', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(createWorktreeSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, branchName, baseBranch } = parsed.value;
@@ -129,7 +130,7 @@ worktreeRoutes.post('/', async (c) => {
 
 // DELETE /api/worktrees
 worktreeRoutes.delete('/', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(deleteWorktreeSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, worktreePath, branchName, deleteBranch, reason, threadId } = parsed.value;
@@ -176,7 +177,7 @@ worktreeRoutes.get('/branch', async (c) => {
 // the workspace module (refuses the default branch, a checked-out branch, and
 // an unmerged branch whose lost commits the user did not confirm).
 worktreeRoutes.post('/delete-branch', async (c) => {
-  const parsed = validate(deleteBranchSchema, await c.req.json());
+  const parsed = validate(deleteBranchSchema, await c.req.json<JsonValue>());
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, branch, where, confirmedUnmergedCommits } = parsed.value;
 
@@ -205,7 +206,7 @@ worktreeRoutes.post('/delete-branch', async (c) => {
 // on the runner, so a caller cannot delete on a stale reading. Used by the
 // issue factory for a run that ended without a commit on its branch.
 worktreeRoutes.post('/remove-unchanged', async (c) => {
-  const raw = await c.req.json();
+  const raw = await c.req.json<JsonValue>();
   const parsed = validate(deleteWorktreeSchema, raw);
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, worktreePath, branchName, deleteBranch, reason, threadId } = parsed.value;
@@ -255,7 +256,7 @@ worktreeRoutes.post('/remove-unchanged', async (c) => {
 // (local changes, merged pull request, commits beyond the default branch) and
 // removed in the same request. Answers what was removed, kept and orphaned.
 worktreeRoutes.post('/auto-cleanup', async (c) => {
-  const parsed = autoCleanupRequest.safeParse(await c.req.json());
+  const parsed = autoCleanupRequest.safeParse(await c.req.json<JsonValue>());
   if (!parsed.success) return resultToResponse(c, err(badRequest(parsed.error.message)));
   const { projectId, candidates, listOrphans } = parsed.data;
 

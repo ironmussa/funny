@@ -727,7 +727,7 @@ export function executeSync(
     });
     stdout = result.stdout.toString();
     stderr = result.stderr.toString();
-    exitCode = result.exitCode;
+    exitCode = result.exitCode ?? 1;
   } else {
     const result = spawnSync(command, args, {
       cwd: options.cwd,

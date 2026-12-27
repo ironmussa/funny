@@ -26,11 +26,15 @@ import {
   type FactoryRunSpec,
 } from './factory-spec.js';
 import {
-  factoryAgentChoiceSchema,
   factoryEffortLevelSchema,
   factoryStageAgentsSchema,
+  factoryStepOverridesSchema,
 } from './factory-stage-agents.js';
-import type { FactoryStageAgents, FactoryStageAgentView } from './factory-stage-agents.js';
+import type {
+  FactoryStageAgents,
+  FactoryStageAgentView,
+  FactoryStepOverrides,
+} from './factory-stage-agents.js';
 import type { FactoryUnlinkedBlockers } from './factory-unlinked-blockers.js';
 
 export * from './factory-spec.js';
@@ -748,21 +752,6 @@ export function implementingThreadOf(
   }
   return undefined;
 }
-
-/**
- * What a member may set for one agent step of their factory's flow: the
- * provider, model and effort, never the permission mode or tool lists (those
- * stay in the reviewed flow file). Strict, so a client cannot slip one in.
- */
-export const factoryStepOverrideSchema = factoryAgentChoiceSchema;
-
-/** Overrides by step id (`<node>`, `<node>.before_retry`). */
-export const factoryStepOverridesSchema = z
-  .record(z.string().trim().min(1).max(128), factoryStepOverrideSchema)
-  .refine((overrides) => Object.keys(overrides).length <= 50, 'At most 50 step overrides');
-
-export type FactoryStepOverride = z.infer<typeof factoryStepOverrideSchema>;
-export type FactoryStepOverrides = z.infer<typeof factoryStepOverridesSchema>;
 
 /**
  * A regression proof as the run stores it (change factory-quality-gates): the

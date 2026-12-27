@@ -11,6 +11,7 @@
  * threads and threads without a checkout.
  */
 
+import type { JsonValue } from '@funny/shared/json';
 import { Hono } from 'hono';
 import { err } from 'neverthrow';
 
@@ -51,7 +52,7 @@ factoryStepRoutes.post('/:id/factory-steps', (c) =>
     const cwd = thread.worktreePath ?? project.value.path;
     if (!cwd) return c.json({ error: 'Thread has no checkout path', code: 'no-project' }, 400);
 
-    const body = await c.req.json().catch(() => ({}));
+    const body = await c.req.json<JsonValue>().catch(() => ({}));
     const parsed = validate(startFactoryStepSchema, body);
     if (parsed.isErr()) return resultToResponse(c, parsed);
     const job = startFactoryStep(thread.id, cwd, parsed.value);

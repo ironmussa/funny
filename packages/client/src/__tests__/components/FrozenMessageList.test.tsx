@@ -109,7 +109,7 @@ function Harness({
   const viewportRef = useCallback(
     (element: HTMLDivElement | null) => {
       scrollRef.current = element;
-      if (element) Object.defineProperty(element, 'offsetHeight', { value: viewportHeight });
+      if (element) Object.defineProperty(element, 'clientHeight', { value: viewportHeight });
     },
     [viewportHeight],
   );

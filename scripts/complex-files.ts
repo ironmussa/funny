@@ -8,7 +8,7 @@
 // it puts first small files where each line is a function.
 
 import { NOT_PRODUCT_CODE } from './fallow-dupes';
-import { fallowReport } from './lib/fallow-report';
+import { type FallowFinding, fallowReport } from './lib/fallow-report';
 
 /** Twice the limit from which fallow reports a function (15). */
 const MIN_COGNITIVE = 30;
@@ -31,6 +31,21 @@ export interface ChangedFile {
   path: string;
   commits: number;
   fan_in: number;
+}
+
+/**
+ * The functions of a report's findings, each one once: fallow has one finding
+ * per limit a function passes (cyclomatic, cognitive, CRAP), with the same details.
+ */
+export function complexFunctions(
+  findings: readonly FallowFinding<ComplexFunction>[],
+): ComplexFunction[] {
+  const functions = new Map<string, ComplexFunction>();
+  for (const { rule, details } of findings) {
+    if (!/^high-.*-(complexity|score)$/.test(rule)) continue;
+    functions.set(`${details.path}:${details.line}:${details.name}`, details);
+  }
+  return [...functions.values()];
 }
 
 /** The findings for the functions and the files of one report. */
@@ -68,12 +83,13 @@ export function complexFindings(
 
 if (import.meta.main) {
   const report = fallowReport<{
-    findings?: ComplexFunction[];
+    findings?: FallowFinding<ComplexFunction>[];
     hotspots?: ChangedFile[];
     hotspot_summary?: { shallow_clone: boolean };
-  }>(['health', '--complexity', '--hotspots']);
+  }>(['health', '--complexity', '--hotspots', '--since', '6m']);
   if (!report.findings || !report.hotspots?.length) throw new Error('fallow health read no file');
   // Without the history, nothing "changes often".
   if (report.hotspot_summary?.shallow_clone !== false) throw new Error('this clone is shallow');
-  for (const finding of complexFindings(report.findings, report.hotspots)) console.log(finding);
+  for (const finding of complexFindings(complexFunctions(report.findings), report.hotspots))
+    console.log(finding);
 }

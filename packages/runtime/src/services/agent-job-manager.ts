@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs
 import { dirname, join } from 'path';
 
 import { SHELL } from '@funny/core/git';
+import { worktreePortEnv } from '@funny/core/ports';
 import type {
   AgentModel,
   Job,
@@ -208,12 +209,16 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
  * `$FUNNY_SECRET_FILES_DIR/<id>`, and a command that did so found the variable
  * empty and no file. A path, never a value; ids that fail their shape check
  * leave it out. And it names this runner's port, so that a runner the command
- * starts refuses to take it (`host-runner-port.ts`).
+ * starts refuses to take it (`host-runner-port.ts`), and the ports of the
+ * worktree it runs in.
  */
-export function jobEnv(threadId: string, userId: string): NodeJS.ProcessEnv {
+export function jobEnv(threadId: string, userId: string, cwd: string): NodeJS.ProcessEnv {
   // An inherited value (a runner started from a funny thread) names another
   // thread's folder: never pass it on.
-  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv(hostRunnerEnv());
+  const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv({
+    ...worktreePortEnv(cwd),
+    ...hostRunnerEnv(),
+  });
   try {
     return { ...env, FUNNY_SECRET_FILES_DIR: secretFilesDirFor(userId, threadId) };
   } catch {
@@ -238,7 +243,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
 
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
-    env: jobEnv(args.threadId, args.userId),
+    env: jobEnv(args.threadId, args.userId, args.cwd),
     detached: true,
     stdio: 'ignore',
   });

@@ -21,6 +21,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { worktreePortEnv } from '@funny/core/ports';
 import { runAsync, sleep } from '@funny/shared/async';
 import {
   cleanLine,
@@ -166,7 +167,7 @@ async function runStep(
     {
       cwd,
       windowsVerbatimArguments: isWindows,
-      env: checkEnv(env),
+      env: checkEnv({ ...worktreePortEnv(cwd), ...env }),
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     },

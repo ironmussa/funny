@@ -5,6 +5,7 @@
  * lifecycle manager takes the loader as a dependency, so its tests give it
  * fixed inputs instead of stubbing every module behind it.
  */
+import { readWorktreePorts, type PortAllocation } from '@funny/core/ports';
 import type { AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 
@@ -71,6 +72,8 @@ export interface LaunchEnvironment {
   factoryGit: Record<string, string> | null;
   /** The paths a sparse worktree leaves off disk; empty for a full checkout. */
   sparseExcluded: string[];
+  /** The ports its worktree was given; empty in the project's own checkout. */
+  worktreePorts: PortAllocation[];
 }
 
 /**
@@ -100,6 +103,7 @@ export interface LaunchInputsSources {
   grantArtifactCommand: typeof grantArtifactCommand;
   grantCodeTourCommand: typeof grantCodeTourCommand;
   readSparseExcludedPaths: (cwd: string) => Promise<string[]>;
+  readWorktreePorts: typeof readWorktreePorts;
 }
 
 const DEFAULT_SOURCES: LaunchInputsSources = {
@@ -115,6 +119,7 @@ const DEFAULT_SOURCES: LaunchInputsSources = {
   grantArtifactCommand,
   grantCodeTourCommand,
   readSparseExcludedPaths,
+  readWorktreePorts,
 };
 
 /** The `funny-artifact` variables of a thread that gets the command, else none. */
@@ -213,6 +218,7 @@ export function createLaunchInputsLoader(
         baseEnv,
         factoryGit,
         sparseExcluded,
+        worktreePorts: sources.readWorktreePorts(cwd),
       };
     },
   };

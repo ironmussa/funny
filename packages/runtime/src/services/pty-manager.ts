@@ -16,6 +16,7 @@
 import { basename } from 'path';
 
 import { detectEnv } from '@funny/core';
+import { worktreePortEnv } from '@funny/core/ports';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
 import { sql } from 'drizzle-orm';
@@ -531,7 +532,7 @@ export function spawnPty(
   const tmuxSession = backend.persistent ? `funny-${id}` : undefined;
   activeSessions.set(id, { userId, cwd, projectId, label, tmuxSession, shell: safeShell });
 
-  const spawnEnv: Record<string, string | undefined> = buildChildEnv();
+  const spawnEnv: Record<string, string | undefined> = buildChildEnv(worktreePortEnv(cwd));
   const detected = detectEnv(cwd, spawnEnv);
   if (detected.notes.length > 0) {
     Object.assign(spawnEnv, detected.env);

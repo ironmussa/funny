@@ -35,7 +35,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Variables written with the allocated port in every file of `envFiles`."
+            "description": "Variables that hold the allocated port: in the environment of what runs in the worktree, and in every file of `envFiles`."
           }
         },
         "required": ["name", "basePort", "envVars"]

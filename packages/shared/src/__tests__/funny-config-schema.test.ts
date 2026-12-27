@@ -155,7 +155,6 @@ describe('checkFunnyProjectConfig', () => {
       'setup.retries = 9 is outside 0-3: the default is used',
       'setup.queues.install = 0 is outside 1-16: the default is used',
       'postCreate[0] is blank: it is skipped',
-      'portGroups without envFiles: ports are allocated but written nowhere',
     ]);
   });
 

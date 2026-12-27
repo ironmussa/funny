@@ -15,7 +15,9 @@ export const funnyPortGroupSchema = z.object({
     .describe('First port tried; each worktree gets the next free one, avoiding its siblings.'),
   envVars: z
     .array(z.string())
-    .describe('Variables written with the allocated port in every file of `envFiles`.'),
+    .describe(
+      'Variables that hold the allocated port: in the environment of what runs in the worktree, and in every file of `envFiles`.',
+    ),
 });
 
 export const funnyProcessConfigSchema = z.object({
@@ -286,9 +288,6 @@ function configWarnings(rawObject: RawConfig, config: ValidatedFunnyProjectConfi
       warnings.push(`postCreate[${i}] is blank: it is skipped`);
     }
   });
-  if (config.portGroups?.length && !config.envFiles?.length) {
-    warnings.push('portGroups without envFiles: ports are allocated but written nowhere');
-  }
   return warnings;
 }
 

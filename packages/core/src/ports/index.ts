@@ -28,7 +28,9 @@ import {
   SETUP_QUEUE,
   type SetupSettings,
 } from './setup-settings.js';
+import { readWorktreePorts, worktreePortEnv, writeWorktreePorts } from './worktree-ports.js';
 
+export { portVariables, readWorktreePorts, worktreePortEnv } from './worktree-ports.js';
 export type { PortAllocation } from './port-allocator.js';
 export {
   loadProjectConfig,
@@ -136,8 +138,9 @@ interface WrittenEnvFiles {
 }
 
 /**
- * The `envFiles` step: with `portGroups`, each file gets the worktree's ports
- * (one setup at a time, see `onePortStepAtATime`); without, they are copied.
+ * The ports and `envFiles` step: with `portGroups`, the worktree gets its ports,
+ * recorded for its commands and written in each file (one setup at a time, see
+ * `onePortStepAtATime`); without, the files are copied.
  */
 async function writeEnvFiles(
   projectPath: string,
@@ -147,7 +150,6 @@ async function writeEnvFiles(
   options: SetupWorktreeOptions,
 ): Promise<WrittenEnvFiles> {
   const { portGroups = [], envFiles = [] } = config;
-  if (envFiles.length === 0) return { ports: [], errors: [] };
   if (portGroups.length === 0) {
     return { ports: [], errors: copyEnvFiles(projectPath, worktreePath, envFiles) };
   }
@@ -185,8 +187,8 @@ function readConfigStep(
 }
 
 /**
- * The port step reads the siblings' `.env` files, probes candidates and then
- * writes this worktree's `.env`. Two setups interleaving between the read and
+ * The port step reads the siblings' ports, probes candidates and then writes
+ * this worktree's. Two setups interleaving between the read and
  * the write would both pick the same free port, so the step runs one at a
  * time in this process (it is short: no command runs inside it).
  */
@@ -210,6 +212,11 @@ async function allocateAndWritePorts(
   const exclude = await collectSiblingPorts(projectPath, worktreePath, envFiles);
   const ports = await allocatePorts(portGroups, exclude, isAvailable);
   const errors: string[] = [];
+  try {
+    writeWorktreePorts(worktreePath, ports);
+  } catch (error) {
+    errors.push(`The worktree's ports were not recorded: ${error}`);
+  }
   for (const relPath of envFiles) {
     const relevantVars = detectRelevantVars(projectPath, relPath, ports);
     const filtered = ports
@@ -285,7 +292,7 @@ async function runPostCreate(
 }
 
 async function runShell(cmd: string, cwd: string, timeout: number): Promise<void> {
-  await executeShell(cmd, { cwd, timeout });
+  await executeShell(cmd, { cwd, timeout, env: worktreePortEnv(cwd) });
 }
 
 /** Wait for `cmd`'s place in its project queue, shown as its `queue:<cmd>` step while it waits. */
@@ -467,6 +474,7 @@ async function collectSiblingPorts(
   for (const worktreeBase of getWorktreeBasePaths(projectPath)) {
     for (const siblingPath of listSiblingWorktrees(worktreeBase, currentWorktreePath)) {
       for (const p of readAllocatedPorts(siblingPath, envFiles)) ports.add(p);
+      for (const { port } of readWorktreePorts(siblingPath)) ports.add(port);
     }
   }
 

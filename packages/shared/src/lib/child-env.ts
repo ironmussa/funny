@@ -49,6 +49,26 @@ export const SENSITIVE_ENV_VARS: readonly string[] = [
   'FUNNY_DATA_DIR',
 ];
 
+/**
+ * Where funny's own server, runner and client listen (openspec `agent-ports`).
+ * Not secrets: most development servers read `PORT`, so a project started by an
+ * agent would try the port of the funny it runs on. The ports of a worktree are
+ * delivered on purpose (`worktreePortEnv`, `@funny/core/ports`).
+ */
+const FUNNY_PORT_ENV_VARS: ReadonlySet<string> = new Set([
+  'PORT',
+  'HOST',
+  'CLIENT_PORT',
+  'VITE_PORT',
+  'VITE_SERVER_PORT',
+  'RUNNER_PORT',
+  'RUNNER_HOST',
+  'RUNNER_GRPC_PORT',
+  'RUNNER_GRPC_HOST',
+  'RUNNER_GRPC_ENDPOINT',
+  'CORS_ORIGIN',
+]);
+
 const SENSITIVE = new Set(SENSITIVE_ENV_VARS);
 
 /** True when `name` is a funny variable that children must not see. */
@@ -58,13 +78,17 @@ export function isSensitiveEnvVar(name: string): boolean {
 
 /**
  * True when a child must not inherit this variable of funny's own process: its
- * secrets, and the `NODE_ENV=production` of a deployed runner. That one describes
+ * secrets, its ports, and the `NODE_ENV=production` of a deployed runner. That one describes
  * funny, not the project a command works on: with it, installs leave out the
  * development dependencies and React loads its production build in tests. Other
  * values stay (`test` tells funny's own processes they run under a test).
  */
 export function isFunnyOwnEnv(name: string, value: string | undefined): boolean {
-  return isSensitiveEnvVar(name) || (name === 'NODE_ENV' && value === 'production');
+  return (
+    isSensitiveEnvVar(name) ||
+    FUNNY_PORT_ENV_VARS.has(name.toUpperCase()) ||
+    (name === 'NODE_ENV' && value === 'production')
+  );
 }
 
 /** Return a copy of `env` without what belongs to funny's own process ({@link isFunnyOwnEnv}). */

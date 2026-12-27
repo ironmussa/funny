@@ -6,7 +6,7 @@
  * The rule that matters most is the order of the environment layers, each
  * over the ones before it:
  *
- *   project-secrets → funny → agent-profile → factory-git (appended) → read-only
+ *   worktree-ports → project-secrets → funny → agent-profile → factory-git (appended) → read-only
  *
  * A project secret never replaces a variable funny or the agent profile sets
  * (`composeAgentEnv`), the factory's `GIT_CONFIG_*` entries are added after
@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 
 import type { ApprovedCall, StartAgentOptions } from '@funny/core/agents';
 import { appendGitConfigEnv } from '@funny/core/git';
+import { portVariables, type PortAllocation } from '@funny/core/ports';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
@@ -124,6 +125,8 @@ export interface LaunchInputs {
   secretFiles?: readonly SecretFileEntry[];
   /** The paths a sparse worktree leaves off disk, named in the system prefix. */
   sparseExcluded?: readonly string[];
+  /** The ports of the thread's worktree: its lowest environment layer, named in the system prefix. */
+  worktreePorts?: readonly PortAllocation[];
   /** What `buildAgentEnv` computed (undefined without a user or values). */
   baseEnv: Record<string, string> | undefined;
   /** The factory's `GIT_CONFIG_*` variables, loaded only when `receivesFactoryGit`. */
@@ -134,6 +137,7 @@ export interface LaunchInputs {
 }
 
 export type EnvLayerName =
+  | 'worktree-ports'
   | 'project-secrets'
   | 'funny'
   | 'agent-profile'
@@ -180,7 +184,13 @@ export interface PlannedEnv {
 export function planSession(
   inputs: Pick<
     LaunchInputs,
-    'session' | 'thread' | 'assetsDir' | 'secrets' | 'secretFiles' | 'sparseExcluded'
+    | 'session'
+    | 'thread'
+    | 'assetsDir'
+    | 'secrets'
+    | 'secretFiles'
+    | 'sparseExcluded'
+    | 'worktreePorts'
   >,
 ): PlannedSession {
   const { session, thread, assetsDir, secrets, secretFiles, sparseExcluded } = inputs;
@@ -199,6 +209,7 @@ export function planSession(
     secretFiles,
     toolPolicy: toolPolicyIdOf(thread),
     sparseExcluded,
+    worktreePorts: inputs.worktreePorts,
     network: thread && isReadOnlyThread(thread) ? undefined : stageNetworkOf(thread),
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
@@ -208,13 +219,24 @@ export function planSession(
 export function planEnv(
   inputs: Pick<
     LaunchInputs,
-    'secrets' | 'baseEnv' | 'profile' | 'factoryGit' | 'inheritedGitConfigCount' | 'readOnly'
+    | 'worktreePorts'
+    | 'secrets'
+    | 'baseEnv'
+    | 'profile'
+    | 'factoryGit'
+    | 'inheritedGitConfigCount'
+    | 'readOnly'
   >,
 ): PlannedEnv {
   const layers: EnvLayerName[] = [];
   if (inputs.secrets.length > 0) layers.push('project-secrets');
   if (inputs.baseEnv) layers.push('funny');
   let env = composeAgentEnv(inputs.secrets, inputs.baseEnv);
+  const ports = portVariables(inputs.worktreePorts ?? []);
+  if (Object.keys(ports).length > 0) {
+    layers.unshift('worktree-ports');
+    env = { ...ports, ...env };
+  }
 
   if (inputs.profile.profile) {
     layers.push('agent-profile');

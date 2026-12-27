@@ -24,7 +24,7 @@ _Alternative:_ drop everything the runner read from its `.env`. Rejected: Bun lo
 
 _Consequence:_ a `PORT` the user exports in the shell that starts funny does not reach agents either. The two cannot be told apart, and a project's own `PORT` belongs in its `.env`, `portGroups` or project secrets.
 
-**To check first:** funny processes that are started with a scrubbed environment and need one of these names (the PTY daemon, the desktop app's runner, `dev:instance`). They must be given it explicitly.
+**Checked:** no funny process started with a scrubbed environment reads one of these names. The PTY daemon and the PTY helper read none, and the desktop app and `dev:instance` set the ports of the processes they start.
 
 ### 2. Keep the allocation in the worktree's git directory
 
@@ -50,6 +50,8 @@ A made-up `PORT` would break projects that start two servers which both read it.
 
 - [Someone relies on the inherited `PORT`] → They get the project's default instead of a clash. Said in the changelog of the pull request.
 - [`strictPort` and no `portGroups`: two worktrees still clash on the default] → The failure then names the project's own port, and `portGroups` solves it.
+- [The `pi` provider runs its shell in the runner's process, with the runner's whole environment] → It still sees funny's ports and does not get the worktree's; its prompt names them. That shell skips the scrub of secrets too, which needs its own change.
+- [A PTY daemon started before this change keeps the old `PORT` in its environment] → New terminals of a worktree with ports get theirs; others see the old value until the daemon restarts.
 - [A process outside funny takes a port after it was allocated] → Same as today; the server says so.
 
 ## Migration Plan

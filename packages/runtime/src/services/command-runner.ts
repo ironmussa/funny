@@ -11,6 +11,7 @@
  * Supports auto-restart with exponential backoff for managed processes.
  */
 import { execute } from '@funny/core/git';
+import { worktreePortEnv } from '@funny/core/ports';
 import type { WSCommandOutputData, WSCommandStatusData, WSEvent } from '@funny/shared';
 import { runAsync, scheduleRepeating } from '@funny/shared/async';
 import { internal, type DomainError } from '@funny/shared/errors';
@@ -170,7 +171,7 @@ async function startCommandImpl(
     cwd,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: buildChildEnv({ FORCE_COLOR: '1' }),
+    env: buildChildEnv({ ...worktreePortEnv(cwd), FORCE_COLOR: '1' }),
     // Its own process group, so stopCommand can signal the command's children too.
     detached: !IS_WINDOWS,
   });

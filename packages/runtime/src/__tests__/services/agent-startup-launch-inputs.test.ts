@@ -5,6 +5,7 @@
  */
 import { describe, expect, test, vi } from 'bun:test';
 
+import type { PortAllocation } from '@funny/core/ports';
 import { err, ok } from 'neverthrow';
 
 import {
@@ -48,6 +49,7 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
     ),
     grantArtifactCommand: vi.fn(async () => ({ FUNNY_ARTIFACT: '/bin/funny-artifact' })),
     grantCodeTourCommand: vi.fn(async () => ({})),
+    readWorktreePorts: vi.fn((_cwd: string): PortAllocation[] => []),
     readSparseExcludedPaths: vi.fn(async (_cwd: string) => ['production/qa/']),
     ...overrides,
   };
@@ -113,6 +115,7 @@ describe('loadEnvironment', () => {
       },
       factoryGit: null,
       sparseExcluded: [],
+      worktreePorts: [],
     });
   });
 
@@ -221,6 +224,18 @@ describe('the funny-artifact command', () => {
       expect(fakes.grantArtifactCommand).not.toHaveBeenCalled();
       expect(loaded.baseEnv?.FUNNY_ARTIFACT).toBeUndefined();
     }
+  });
+
+  test('reads the ports of the directory it runs in', async () => {
+    const web = { groupName: 'web', port: 4174, envVars: ['PORT'] };
+    const { fakes, loader } = sources({ readWorktreePorts: vi.fn(() => [web]) });
+    const loaded = await loader.loadEnvironment({
+      ...environmentRequest,
+      cwd: '/wt',
+      thread: thread(),
+    });
+    expect(fakes.readWorktreePorts).toHaveBeenCalledWith('/wt');
+    expect(loaded.worktreePorts).toEqual([web]);
   });
 
   test("a worktree thread reads its checkout's sparse state, a local one does not", async () => {

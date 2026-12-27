@@ -976,7 +976,7 @@ export function removeBranch(
  * For linked worktrees, `.git` is a file containing `gitdir: <path>`.
  * For the main worktree, `.git` is the directory itself.
  */
-function resolveGitDir(worktreePath: string): string {
+export function resolveGitDir(worktreePath: string): string {
   const gitPath = join(worktreePath, '.git');
   try {
     const content = readFileSync(gitPath, 'utf-8');

@@ -6,13 +6,6 @@ import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/h
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 
-export interface WorkingTreeStatus {
-  /** Latest known status for the thread/project working tree (undefined until fetched). */
-  status: GitStatusInfo | ProjectGitStatus | undefined;
-  /** True when the working tree has uncommitted changes worth surfacing. */
-  dirty: boolean;
-}
-
 function fetchStatus(threadId: string | undefined, projectId: string | null, force: boolean): void {
   if (threadId) void fetchForThread(threadId, force);
   else if (projectId) void fetchProjectStatus(projectId, force);
@@ -20,15 +13,14 @@ function fetchStatus(threadId: string | undefined, projectId: string | null, for
 
 /**
  * Reactively read the working-tree git status for the active thread (or project,
- * in project mode) and keep it fresh while `enabled`. Powers the graph's WIP node;
- * the `dirty` predicate mirrors {@link ThreadPowerline}'s DiffStats visibility so
- * the "has changes" signal is identical across the app.
+ * in project mode; undefined until fetched) and keep it fresh while `enabled`.
+ * The graph shows it on the chip of the branch checked out here.
  */
 export function useWorkingTreeStatus(
   effectiveThreadId: string | undefined,
   projectModeId: string | null,
   enabled: boolean,
-): WorkingTreeStatus {
+): GitStatusInfo | ProjectGitStatus | undefined {
   const threadStatus = useOpenThreadGitStatus(effectiveThreadId);
   const projectStatus = useProjectGitStatus(effectiveThreadId ? null : projectModeId);
   const status = effectiveThreadId ? threadStatus : projectStatus;
@@ -48,10 +40,5 @@ export function useWorkingTreeStatus(
     else missedChange.current = true;
   });
 
-  const dirty =
-    !!status &&
-    status.state !== 'clean' &&
-    (status.linesAdded > 0 || status.linesDeleted > 0 || (status.dirtyFileCount ?? 0) > 0);
-
-  return { status, dirty };
+  return status;
 }

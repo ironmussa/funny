@@ -7,7 +7,6 @@ import { GraphRefChips } from '@/components/commit-graph/GraphRefChips';
 import {
   GraphCommitTime,
   GraphGutterHorizontalScroller,
-  GraphWipRow,
   RebaseCopyLinksOverlay,
   titleYForRow,
 } from '@/components/CommitGraphTab';
@@ -177,22 +176,6 @@ describe('graphRefLeaderLineXRange', () => {
         chipLeftX: 144,
       }),
     ).toBeNull();
-  });
-});
-
-describe('GraphWipRow', () => {
-  test('does not draw a separator before the first commit row', () => {
-    renderWithProviders(<GraphWipRow rail={null} gutterWidth={16} rowHeight={48} />);
-
-    expect(screen.getByTestId('graph-wip-row')).not.toHaveClass('border-b');
-  });
-
-  test('shows only its node: the name is the accessible label, the counts are on the branch chip', () => {
-    renderWithProviders(<GraphWipRow rail={null} gutterWidth={16} rowHeight={48} />);
-
-    const row = screen.getByTestId('graph-wip-row');
-    expect(row).toHaveTextContent(/^$/);
-    expect(row).toHaveAccessibleName('Uncommitted changes');
   });
 });
 

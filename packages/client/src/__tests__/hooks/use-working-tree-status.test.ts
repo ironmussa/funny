@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 
 describe('useWorkingTreeStatus', () => {
-  test('thread with line changes is dirty and triggers a thread fetch', () => {
+  test('a thread reads its own status and triggers a thread fetch', () => {
     useOpenThreadGitStatusMock.mockReturnValue({
       state: 'dirty',
       linesAdded: 3,
@@ -45,27 +45,18 @@ describe('useWorkingTreeStatus', () => {
       dirtyFileCount: 1,
     });
     const { result } = renderHook(() => useWorkingTreeStatus('t1', null, true));
-    expect(result.current.dirty).toBe(true);
-    expect(result.current.status).toMatchObject({ linesAdded: 3 });
+    expect(result.current).toMatchObject({ linesAdded: 3 });
     expect(fetchForThread).toHaveBeenCalledWith('t1', false);
     expect(fetchProjectStatus).not.toHaveBeenCalled();
   });
 
-  test('clean project working tree is not dirty', () => {
-    storeState.statusByProject = {
-      p1: { state: 'clean', linesAdded: 0, linesDeleted: 0, dirtyFileCount: 0 },
-    };
-    const { result } = renderHook(() => useWorkingTreeStatus(undefined, 'p1', true));
-    expect(result.current.dirty).toBe(false);
-    expect(fetchProjectStatus).toHaveBeenCalledWith('p1', false);
-  });
-
-  test('project dirty by untracked-file count alone (no line stats) is still dirty', () => {
+  test('a project reads its own status and triggers a project fetch', () => {
     storeState.statusByProject = {
       p1: { state: 'dirty', linesAdded: 0, linesDeleted: 0, dirtyFileCount: 2 },
     };
     const { result } = renderHook(() => useWorkingTreeStatus(undefined, 'p1', true));
-    expect(result.current.dirty).toBe(true);
+    expect(result.current).toMatchObject({ dirtyFileCount: 2 });
+    expect(fetchProjectStatus).toHaveBeenCalledWith('p1', false);
   });
 
   test('disabled does not fetch', () => {

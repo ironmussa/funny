@@ -94,14 +94,7 @@ export type GraphCommitListView = Pick<
   | 'rebaseParentRefLabelByHash'
   | 'parentLabelByHash'
   | 'inferredUnpulled'
-  | 'wipRail'
 >;
-
-/** A row's part of the "Uncommitted changes" line, by reference: rows are memoized on it. */
-function wipSegmentAt(rail: GraphView['wipRail'], index: number) {
-  if (!rail || index > rail.headIndex) return undefined;
-  return index === rail.headIndex ? rail.into : rail.through;
-}
 
 /** The virtualized commit rows and the rebase-copy links over them. */
 export function GraphCommitList({
@@ -183,7 +176,6 @@ export function GraphCommitList({
             unpulled={unpulled.has(entry.hash) || view.inferredUnpulled.has(entry.hash)}
             unpushedCount={unpushedCounts.get(entry.hash)}
             unpulledCount={unpulledCounts.get(entry.hash)}
-            wipSegment={wipSegmentAt(view.wipRail, virtualRow.index)}
             transform={virtualRow.start}
             rowHeight={rowHeightFor(entry)}
             branchUncommittedStats={branchUncommittedStats}

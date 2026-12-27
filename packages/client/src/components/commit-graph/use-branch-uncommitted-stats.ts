@@ -13,7 +13,7 @@ const KEY_SEP = '\n';
 
 const EMPTY: ReadonlyMap<string, BranchUncommittedStatsDTO> = new Map();
 
-/** The working-tree fields of the graph's git status (the WIP row's). */
+/** The working-tree fields of the graph's git status. */
 interface WorkingTreeFields {
   state: string;
   dirtyFileCount?: number;
@@ -141,7 +141,7 @@ export function useBranchUncommittedStats({
   projectModeId: string | null;
   /** The repository whose checkouts are read (`graphRepositoryKey`). */
   repositoryKey: string;
-  /** The graph's git status of this checkout (the WIP row's). */
+  /** The graph's git status of this checkout. */
   status: WorkingTreeFields | undefined;
   summaries: readonly GraphBranchSummary[];
 }): ReadonlyMap<string, BranchUncommittedStatsDTO> {

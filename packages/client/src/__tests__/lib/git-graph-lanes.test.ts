@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { computeGraphRows, type GraphCommit, graphWipRail } from '@/lib/git-graph-lanes';
+import { computeGraphRows, type GraphCommit } from '@/lib/git-graph-lanes';
 
 /** Convenience: build a commit in topo order. */
 const c = (hash: string, ...parents: string[]): GraphCommit => ({ hash, parentHashes: parents });
@@ -194,42 +194,6 @@ describe('computeGraphRows with trunkHash', () => {
   test('a trunk outside the window changes nothing', () => {
     const commits = [c('A', 'B'), c('B')];
     expect(computeGraphRows(commits, { trunkHash: 'Z' })).toEqual(computeGraphRows(commits));
-  });
-});
-
-describe('graphWipRail', () => {
-  test('runs down the reserved lane to a HEAD on the trunk tip', () => {
-    const { rows } = computeGraphRows([c('F', 'H'), c('H', 'P'), c('P')], { trunkHash: 'H' });
-    const rail = graphWipRail(rows, 1);
-    expect(rail?.lane).toBe(0);
-    expect(rail?.into).toMatchObject({ fromLane: 0, fromY: 0, toLane: 0, toY: 0.5 });
-  });
-
-  test("runs down HEAD's own lane when nothing is on it above", () => {
-    // M is the trunk tip, F (HEAD) an older branch tip on lane 1.
-    const { rows } = computeGraphRows([c('M', 'P'), c('F', 'P'), c('P')], { trunkHash: 'M' });
-    expect(rows[1].commitLane).toBe(1);
-    expect(graphWipRail(rows, 1)).toMatchObject({
-      lane: 1,
-      through: { fromLane: 1, fromY: 0, toLane: 1, toY: 1 },
-      into: { fromLane: 1, toLane: 1, toY: 0.5 },
-    });
-  });
-
-  test('takes a free lane and turns into HEAD when its lane is busy above', () => {
-    // A child N sits on HEAD F (lane 1), so that lane is N's line down to F.
-    const { rows, laneCount } = computeGraphRows([c('M', 'P'), c('N', 'F'), c('F', 'P'), c('P')], {
-      trunkHash: 'M',
-    });
-    expect(rows[2].commitLane).toBe(1);
-    const rail = graphWipRail(rows, 2);
-    expect(rail?.lane).toBe(laneCount);
-    expect(rail?.into).toMatchObject({ fromLane: laneCount, toLane: 1, toY: 0.5 });
-  });
-
-  test('is absent when HEAD is not among the rows', () => {
-    const { rows } = computeGraphRows([c('A')]);
-    expect(graphWipRail(rows, -1)).toBeNull();
   });
 });
 

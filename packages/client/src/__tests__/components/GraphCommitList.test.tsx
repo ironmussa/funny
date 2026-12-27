@@ -60,7 +60,6 @@ const view: GraphCommitListView = {
   rebaseParentRefLabelByHash: new Map(),
   parentLabelByHash: new Map(),
   inferredUnpulled: new Set(),
-  wipRail: null,
 };
 
 const rowProps = {

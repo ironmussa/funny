@@ -30,8 +30,6 @@ interface Props {
    * committer's identity is shown in the node tooltip.
    */
   distinctCommitter?: boolean;
-  /** This row's part of the line from the "Uncommitted changes" node to HEAD, dashed. */
-  wipSegment?: GraphSegment;
   /**
    * Vertical position of the node within the row band, as a fraction (0 = top,
    * 0.5 = center, 1 = bottom). Defaults to 0.5. Rows carrying a branch/tag
@@ -62,32 +60,19 @@ export function initialsOf(name: string): string {
  */
 function GutterSegment({
   segment: s,
-  dashed = false,
   segY,
 }: {
   segment: GraphSegment;
-  dashed?: boolean;
   /** Maps a segment's fractional Y onto the row band. */
   segY: (frac: number) => number;
 }) {
-  const dash = dashed ? '2 2' : undefined;
   const x1 = laneX(s.fromLane);
   const y1 = segY(s.fromY);
   const x2 = laneX(s.toLane);
   const y2 = segY(s.toY);
   const color = graphLanePastel(s.color);
   if (x1 === x2) {
-    return (
-      <line
-        x1={x1}
-        y1={y1}
-        x2={x2}
-        y2={y2}
-        stroke={color}
-        strokeWidth={STROKE_WIDTH}
-        strokeDasharray={dash}
-      />
-    );
+    return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={STROKE_WIDTH} />;
   }
   // Orthogonal routing (GitKraken-style): every cross-lane segment has one
   // endpoint at the node center (y = 0.5·h) and the other on a row edge
@@ -107,7 +92,6 @@ function GutterSegment({
       fill="none"
       stroke={color}
       strokeWidth={STROKE_WIDTH}
-      strokeDasharray={dash}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -245,7 +229,6 @@ export const GraphGutter = memo(function GraphGutter({
   avatarUrl,
   authorName,
   distinctCommitter,
-  wipSegment,
   nodeYFrac = 0.5,
   boundary = false,
 }: Props) {
@@ -275,7 +258,6 @@ export const GraphGutter = memo(function GraphGutter({
       aria-hidden="true"
     >
       {segments}
-      {wipSegment && <GutterSegment segment={wipSegment} dashed segY={segY} />}
       <GutterNode
         x={nodeX}
         y={nodeY}

@@ -2,7 +2,6 @@ import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  GRAPH_BASE_ROW_H,
   GRAPH_REFS_ROW_H,
   graphRowHeight,
   pagesAtListEnd,
@@ -12,7 +11,6 @@ import type { GraphCommitRowSharedProps } from '@/components/commit-graph/GraphC
 import { GraphGutterHorizontalScroller } from '@/components/commit-graph/GraphGutterHorizontalScroller';
 import { graphListStatus } from '@/components/commit-graph/GraphListStatus';
 import { GraphToolbar } from '@/components/commit-graph/GraphToolbar';
-import { GraphWipRow } from '@/components/commit-graph/GraphWipRow';
 import { RebaseEventDialog } from '@/components/commit-graph/RebaseEventDialog';
 import { useBranchActions } from '@/components/commit-graph/use-branch-actions';
 import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-log';
@@ -49,7 +47,6 @@ import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 export { findThreadBranchRowIndex, titleYForRow } from '@/components/commit-graph/graph-entry';
 export { GraphCommitTime } from '@/components/commit-graph/GraphCommitMarkers';
 export { GraphGutterHorizontalScroller } from '@/components/commit-graph/GraphGutterHorizontalScroller';
-export { GraphWipRow } from '@/components/commit-graph/GraphWipRow';
 export { RebaseCopyLinksOverlay } from '@/components/commit-graph/RebaseCopyLinksOverlay';
 
 interface CommitGraphTabProps {
@@ -234,8 +231,8 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
   const createThreadFromBranch = useCreateThreadFromBranch(remoteProjectId);
   const githubAvatarBySha = useGraphCommitAvatars(remoteProjectId, entries, unpushed);
 
-  // Working-tree status driving the "Uncommitted changes" node above the list.
-  const { status: wipRawStatus, dirty } = useWorkingTreeStatus(
+  // This checkout's working-tree status, for the chip of the branch checked out here.
+  const workingTreeStatus = useWorkingTreeStatus(
     effectiveThreadId,
     projectModeId,
     !!visible && canReadHistory && entries.length > 0,
@@ -252,7 +249,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     rebaseEvents,
     focusTip: focus.info?.tip ?? null,
     defaultBranch,
-    dirty,
   });
   const { isFiltering, displayEntries, laneCount, gutterWidth } = view;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -281,7 +277,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     projectModeId,
     remoteProjectId,
     repositoryKey,
-    status: wipRawStatus,
+    status: workingTreeStatus,
     entries,
     refreshLog,
   });
@@ -344,7 +340,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     unpushed,
     unpulled,
     rebaseEvents,
-    wipRawStatus,
+    workingTreeStatus,
     ...branchStats,
     avatarByEmail,
     githubAvatarBySha,
@@ -392,16 +388,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         total={entries.length}
         loading={isFiltering && logLoading}
       />
-
-      {!isFiltering && dirty && (
-        <GraphWipRow
-          rail={view.wipRail}
-          gutterWidth={gutterWidth}
-          graphViewportWidth={graphViewportWidth}
-          graphScrollLeft={clampedGraphScrollLeft}
-          rowHeight={GRAPH_BASE_ROW_H}
-        />
-      )}
 
       <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto" ref={scrollRef}>
         {graphListStatus({

@@ -45,10 +45,7 @@ function logFrom(head: string): GraphEntry[] {
 
 const NONE = new Set<string>();
 
-function viewFrom(
-  head: string,
-  over: { dirty?: boolean; defaultBranch?: string | null; focusTip?: string } = {},
-) {
+function viewFrom(head: string, over: { defaultBranch?: string | null; focusTip?: string } = {}) {
   const entries = logFrom(head);
   const { result } = renderHook(() =>
     useGraphView({
@@ -61,7 +58,6 @@ function viewFrom(
       rebaseEvents: [],
       focusTip: over.focusTip ?? null,
       defaultBranch: over.defaultBranch === undefined ? 'master' : over.defaultBranch,
-      dirty: over.dirty ?? false,
     }),
   );
   return result.current;
@@ -90,14 +86,5 @@ describe('the graph from two checkouts', () => {
     const view = viewFrom('fix', options);
     expect(view.layout.rows[3].commitLane).toBe(0);
     expect(drawn(view)).toEqual(drawn(viewFrom('master', options)));
-  });
-
-  test('uncommitted changes add their line to HEAD and move no commit', () => {
-    const clean = viewFrom('master');
-    const dirty = viewFrom('fix', { dirty: true });
-    expect(dirty.layout).toEqual(clean.layout);
-    expect(dirty.wipRail).toMatchObject({ headIndex: 3 });
-    expect(dirty.wipRail?.into.toLane).toBe(dirty.layout.rows[3].commitLane);
-    expect(viewFrom('master', { dirty: true }).wipRail).toMatchObject({ lane: 0, headIndex: 0 });
   });
 });

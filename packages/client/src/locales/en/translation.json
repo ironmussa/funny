@@ -867,7 +867,6 @@
     "copiedRef": "Copied {{ref}}",
     "resetToHere": "Reset branch to here",
     "dropStash": "Discard stash",
-    "uncommittedChanges": "Uncommitted changes",
     "searchPlaceholder": "Search branches & commits",
     "matchCount_one": "{{count}} match",
     "matchCount_other": "{{count}} matches",

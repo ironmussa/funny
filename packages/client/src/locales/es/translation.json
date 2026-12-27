@@ -866,7 +866,6 @@
     "copiedRef": "Copiado {{ref}}",
     "resetToHere": "Resetear rama a aquí",
     "dropStash": "Descartar stash",
-    "uncommittedChanges": "Cambios sin commitear",
     "searchPlaceholder": "Buscar ramas y commits",
     "matchCount_one": "{{count}} resultado",
     "matchCount_other": "{{count}} resultados",

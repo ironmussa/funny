@@ -43,7 +43,7 @@ describe('GraphGutter node', () => {
   });
 });
 
-describe('GraphGutter "Uncommitted changes" line', () => {
+describe('GraphGutter reserved lane', () => {
   // A row above the trunk's tip: its lane 0 is reserved, the node is on lane 1.
   const aboveTrunk: GraphRow = {
     commitLane: 1,
@@ -54,25 +54,10 @@ describe('GraphGutter "Uncommitted changes" line', () => {
     ],
   };
 
-  test('draws nothing on the reserved lane while the tree is clean', () => {
+  test('draws nothing on the reserved lane', () => {
     const { container } = render(<GraphGutter row={aboveTrunk} laneCount={2} height={22} />);
     expect(container.querySelectorAll('line')).toHaveLength(1);
     expect(container.querySelector('line[stroke-dasharray]')).toBeNull();
-  });
-
-  test('draws the row its part of the line, dashed', () => {
-    const { container } = render(
-      <GraphGutter
-        row={aboveTrunk}
-        laneCount={2}
-        height={22}
-        wipSegment={{ fromLane: 0, fromY: 0, toLane: 0, toY: 1, color: 0 }}
-      />,
-    );
-    const dashed = [...container.querySelectorAll('line[stroke-dasharray]')];
-    expect(dashed).toHaveLength(1);
-    expect(dashed[0].getAttribute('x1')).toBe('8');
-    expect(dashed[0].getAttribute('x2')).toBe('8');
   });
 });
 

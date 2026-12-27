@@ -708,19 +708,6 @@ export function summarizeGraphBranches(
 }
 
 /**
- * The checked-out commit among `entries`: the one carrying the current branch,
- * or the detached-HEAD pseudo-ref. Null when HEAD is outside the window.
- */
-export function graphHeadHash(
-  entries: readonly Pick<GraphNodeParentRefEntry, 'hash' | 'refs' | 'headBranch'>[],
-): string | null {
-  const head = entries.find(
-    (entry) => !!entry.headBranch || entry.refs.some((ref) => refName(ref) === 'HEAD'),
-  );
-  return head?.hash ?? null;
-}
-
-/**
  * The tip kept on the graph's first lane among `entries`: the focused branch's,
  * else the default branch's (the local one, else on origin, else on another
  * remote). Null when none is loaded.

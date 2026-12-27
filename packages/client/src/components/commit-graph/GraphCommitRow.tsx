@@ -39,7 +39,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
-import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
+import type { GraphRow } from '@/lib/git-graph-lanes';
 import { githubCommitUrlForRemoteCommit } from '@/lib/github-url';
 import { graphLanePastel } from '@/lib/graph-colors';
 import {
@@ -99,8 +99,6 @@ export interface GraphCommitRowProps {
   /** The size of the run of unpushed / unpulled commits this commit is the newest of (see `syncRunCounts`). */
   unpushedCount?: number;
   unpulledCount?: number;
-  /** This row's part of the line from the "Uncommitted changes" node to HEAD. */
-  wipSegment?: GraphSegment;
   /** Active filter query — highlights matching substrings in the title & refs. */
   searchQuery: string;
   /** The search bar's Aa toggle: highlight only exact-case matches. */
@@ -128,7 +126,6 @@ type GraphCommitRowOwnKeys =
   | 'unpulled'
   | 'unpushedCount'
   | 'unpulledCount'
-  | 'wipSegment'
   | 'transform'
   | 'rowHeight'
   | 'branchUncommittedStats'
@@ -311,7 +308,6 @@ export function GraphCommitRow({
     unpulled,
     unpushedCount,
     unpulledCount,
-    wipSegment,
     searchQuery,
     searchCaseSensitive,
     threadBranch,
@@ -438,7 +434,6 @@ export function GraphCommitRow({
             avatarUrl={cachedAvatarUrl}
             committerAvatarUrl={cachedCommitterAvatarUrl}
             hasDistinctCommitter={hasDistinctCommitter}
-            wipSegment={wipSegment}
             forkedFromRefLabel={forkedFromRefLabel}
             parentLabel={parentLabel}
             branchColorByLabel={branchColorByLabel}
@@ -609,7 +604,6 @@ interface GraphCommitNodeProps extends Pick<
   | 'rowHeight'
   | 'avatarUrl'
   | 'committerAvatarUrl'
-  | 'wipSegment'
   | 'forkedFromRefLabel'
   | 'parentLabel'
   | 'branchColorByLabel'
@@ -635,7 +629,6 @@ function GraphCommitNode({
   avatarUrl,
   committerAvatarUrl,
   hasDistinctCommitter,
-  wipSegment,
   forkedFromRefLabel,
   parentLabel,
   branchColorByLabel,
@@ -670,7 +663,6 @@ function GraphCommitNode({
           avatarUrl={avatarUrl}
           authorName={entry.author}
           distinctCommitter={hasDistinctCommitter}
-          wipSegment={wipSegment}
           nodeYFrac={nodeYFrac}
           boundary={entry.boundary}
         />

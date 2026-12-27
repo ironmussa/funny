@@ -860,7 +860,6 @@
     "copyShortSha": "Copiar SHA curto",
     "resetToHere": "Resetar ramificação para aqui",
     "dropStash": "Descartar stash",
-    "uncommittedChanges": "Alterações não commitadas",
     "searchPlaceholder": "Buscar ramificações e commits",
     "matchCount_one": "{{count}} resultado",
     "matchCount_other": "{{count}} resultados",

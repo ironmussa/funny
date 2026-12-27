@@ -228,8 +228,18 @@ export class RemoteThreadDataClient {
       (await this.request('data:update_queued_message', { messageId, content }))?.updated ?? null
     );
   }
-  async markAndListStaleThreads(): Promise<any[]> {
-    return (await this.request('data:mark_and_list_stale_threads', {}))?.threads ?? [];
+  /**
+   * The threads a previous runner process left `running`, not marked yet, so
+   * asking again after a lost answer finds them all. `marked` says that the
+   * server (one from before `listOnly`) already marked them.
+   */
+  async listStaleThreads(): Promise<{ threads: any[]; marked: boolean }> {
+    const answer = await this.request('data:mark_and_list_stale_threads', { listOnly: true });
+    return { threads: answer?.threads ?? [], marked: answer?.marked !== false };
+  }
+  /** Mark these stale threads `interrupted`; never call it with none, which means all. */
+  async markStaleThreads(threadIds: string[]): Promise<void> {
+    await this.request('data:mark_and_list_stale_threads', { threadIds });
   }
 
   private emitMessageUpdate(messageId: string, content: string): void {
@@ -290,5 +300,7 @@ export const remoteCancelQueuedMessage =
   remoteThreadDataClient.cancelQueuedMessage.bind(remoteThreadDataClient);
 export const remoteUpdateQueuedMessage =
   remoteThreadDataClient.updateQueuedMessage.bind(remoteThreadDataClient);
-export const remoteMarkAndListStaleThreads =
-  remoteThreadDataClient.markAndListStaleThreads.bind(remoteThreadDataClient);
+export const remoteListStaleThreads =
+  remoteThreadDataClient.listStaleThreads.bind(remoteThreadDataClient);
+export const remoteMarkStaleThreads =
+  remoteThreadDataClient.markStaleThreads.bind(remoteThreadDataClient);

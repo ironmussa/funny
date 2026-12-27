@@ -36,6 +36,14 @@ export function getIO(): SocketIOServer {
   return io;
 }
 
+/**
+ * Whether the server was closed. Its engine still answers browsers after that,
+ * until the host stops listening, so whoever admits a socket must ask.
+ */
+export function isSocketIOServerClosed(): boolean {
+  return io === null;
+}
+
 export async function closeSocketIOServer(): Promise<void> {
   if (io) {
     io.close();

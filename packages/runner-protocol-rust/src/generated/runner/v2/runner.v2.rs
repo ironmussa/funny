@@ -605,8 +605,14 @@ pub struct SetBuiltinProviders {
     #[prost(string, repeated, tag="1")]
     pub active: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct MarkAndListStaleThreads {
+    /// Answer the stale threads without marking them, so a lost answer loses nothing.
+    #[prost(bool, tag="1")]
+    pub list_only: bool,
+    /// Mark only these, of the runner's stale threads; empty means all of them.
+    #[prost(string, repeated, tag="2")]
+    pub thread_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct WatcherInsert {

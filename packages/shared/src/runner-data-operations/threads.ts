@@ -11,7 +11,6 @@ import {
 } from './define.js';
 import {
   id,
-  noFields,
   optionalCount,
   optionalSearchText,
   optionalText,
@@ -24,11 +23,9 @@ import { decodeStruct } from './struct-codec.js';
 import {
   readAsThreadPayload,
   readInline,
-  readNothing,
   readThreadId,
   sendInput,
   sendInputThreadId,
-  sendNothing,
   sendPayload,
 } from './wire.js';
 
@@ -181,10 +178,20 @@ export const THREAD_OPERATIONS = [
     scope: 'user',
     sandbox: 'allowed',
     persistent: false,
-    input: noFields,
-    output: returns<{ type: 'data:mark_and_list_stale_threads_response'; threads: Row[] }>(),
-    toWire: sendNothing,
-    fromWire: readNothing,
+    // Both are optional: an older runner sends neither, and an older server
+    // ignores them and marks every stale thread.
+    input: z.object({
+      listOnly: z.boolean().optional(),
+      threadIds: z.array(id).optional(),
+    }),
+    // `marked` is absent from an older server's answer, which always marked.
+    output: returns<{
+      type: 'data:mark_and_list_stale_threads_response';
+      threads: Row[];
+      marked?: boolean;
+    }>(),
+    toWire: sendInput,
+    fromWire: readInline,
   }),
   defineDataOperation({
     name: 'data:save_thread_event',

@@ -755,12 +755,17 @@ const DATA_MESSAGE_HANDLERS = {
     await setBuiltinProviderSettings(runnerUserId, active);
     return { type: 'data:ack', success: true };
   },
-  'data:mark_and_list_stale_threads': async ({ runnerId }) => {
+  'data:mark_and_list_stale_threads': async ({ runnerId, input }) => {
+    const { listOnly, threadIds } = input;
     const threadRepo = repos.threads();
-    const staleThreads = await threadRepo.markAndListStaleThreads(runnerId);
+    const staleThreads = await threadRepo.markAndListStaleThreads(runnerId, {
+      listOnly,
+      threadIds,
+    });
     return {
       type: 'data:mark_and_list_stale_threads_response',
       threads: staleThreads,
+      marked: !listOnly,
     };
   },
 

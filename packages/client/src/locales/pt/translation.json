@@ -2495,7 +2495,8 @@
       "baseIncident": "Aguardando {{branch}}: suas verificações falharam após um merge da fábrica",
       "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub",
       "accountLimit": "Limite de uso da conta até {{time}}",
-      "accountLimitUnknown": "Limite de uso da conta, horário de reinício desconhecido"
+      "accountLimitUnknown": "Limite de uso da conta, horário de reinício desconhecido",
+      "ciLimit": "O GitHub não está executando o CI deste repositório ({{limits}}). Começará sozinha quando o limite for removido"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "No seu factory de issues",
@@ -2985,7 +2986,8 @@
       "laneAmbiguous": "Várias labels de feature",
       "laneInvalid": "Label de feature não utilizável",
       "baseIncident": "{{branch}} está vermelha",
-      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub"
+      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub",
+      "ciLimit": "O GitHub não executa o CI"
     },
     "problem": {
       "highRiskAdvice": "Revise o pull request e depois aprove o merge aqui.",

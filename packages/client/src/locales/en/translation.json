@@ -2532,7 +2532,8 @@
       "baseIncident": "Waiting for {{branch}}: its checks turned red after a factory merge",
       "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
       "accountLimit": "Account usage limit until {{time}}",
-      "accountLimitUnknown": "Account usage limit, reset time unknown"
+      "accountLimitUnknown": "Account usage limit, reset time unknown",
+      "ciLimit": "GitHub is not running this repository’s CI ({{limits}}). It starts by itself once the limit is lifted"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "In your issue factory",
@@ -3022,7 +3023,8 @@
       "laneAmbiguous": "Several feature labels",
       "laneInvalid": "Feature label not usable",
       "baseIncident": "{{branch}} is red",
-      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub"
+      "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
+      "ciLimit": "GitHub is not running CI"
     },
     "problem": {
       "highRiskAdvice": "Review the pull request, then approve the merge here.",

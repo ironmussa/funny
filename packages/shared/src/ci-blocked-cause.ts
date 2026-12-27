@@ -38,6 +38,12 @@ const CI_BLOCKED_CAUSES: readonly CiBlockedCause[] = [
   'billing',
 ];
 
+/** The causes a wait's detail lists (`causes.join(', ')`), in a stable order. */
+export function ciBlockedCausesListed(detail: string): CiBlockedCause[] {
+  const listed = detail.split(', ');
+  return CI_BLOCKED_CAUSES.filter((cause) => listed.includes(cause));
+}
+
 /** How a blocked check's cause is written in the run's reason: stable, the board matches it. */
 export const CI_BLOCKED_CAUSE_TEXT: Readonly<Record<CiBlockedCause, string>> = {
   'actions-budget': 'GitHub Actions budget exhausted',

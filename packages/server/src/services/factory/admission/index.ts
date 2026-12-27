@@ -5,6 +5,7 @@
  */
 export {
   admissionPass,
+  ciLimitWaitFor,
   decideQueuedRun,
   mergeInKey,
   planAdmissionRound,
@@ -13,6 +14,7 @@ export {
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
+  type CiLimitPause,
   type QueuedRunVerdict,
 } from './factory-admission.js';
 export {

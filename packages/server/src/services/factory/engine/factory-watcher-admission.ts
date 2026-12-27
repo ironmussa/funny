@@ -21,6 +21,7 @@ import { log } from '../../../lib/logger.js';
 import { permanentIssueRefusals } from '../../automation-permanent-issues.js';
 import {
   admissionPass,
+  ciLimitWaitFor,
   labelledQueueChanges,
   labelledRunsOutOfAutomaticMode,
   mayQueueAgain,
@@ -32,6 +33,7 @@ import {
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
+  type CiLimitPause,
   type LabelledQueueChanges,
   type QueuedRunVerdict,
 } from '../admission/index.js';
@@ -52,6 +54,7 @@ import {
   reportBlocked,
   type FactoryWatcherContext,
   type LaunchMode,
+  type TickHolds,
 } from './factory-watcher-state.js';
 
 /** How long admission waits for a run's first agent before counting it as started. */
@@ -105,14 +108,13 @@ export async function admitWork(
   factory: WatchedFactory,
   tick: TickReads,
   mode: LaunchMode,
-  incidents: ReadonlyMap<string, string> = new Map(),
-  accountLimit: { resetsAt: string | null } | null = null,
+  holds: TickHolds,
 ): Promise<void> {
   if (w.stopped) return;
   const { repo } = tick.reader;
   await syncLabelledQueue(w, factory, repo);
   const facts = noFacts();
-  await fillSlots(w, factory, tick, mode, incidents, accountLimit, facts);
+  await fillSlots(w, factory, tick, mode, holds, facts);
   // After every verdict of the tick was acted on: the notice decides nothing.
   await noteUnlinkedBlockers(w, factory.id, {
     reader: tick.reader,
@@ -128,24 +130,27 @@ async function fillSlots(
   factory: WatchedFactory,
   tick: TickReads,
   mode: LaunchMode,
-  incidents: ReadonlyMap<string, string>,
-  accountLimit: { resetsAt: string | null } | null,
+  { incidents, accountPause: accountLimit, ciLimit }: TickHolds,
   facts: FactsRead,
 ): Promise<void> {
   const { repo } = tick.reader;
+  const listed = await w.runs.queue(factory.id);
+  if (listed.isErr()) return;
+  // Before the slots are counted: a full factory says it too, and takes it back.
+  const queue = await syncCiLimitWaits(w, listed.value, accountLimit ? null : ciLimit);
   // While the account's limit holds, the runs it cut keep their slots: every
   // queued run is still decided, so each says why it waits. None starts.
   const slots = accountLimit ? 1 : await freeSlots(w, factory);
   if (slots <= 0) return;
   const all = await w.runs.list(factory.id);
-  const queue = await w.runs.queue(factory.id);
-  if (all.isErr() || queue.isErr()) return;
+  if (all.isErr()) return;
   const pass = admissionPass({
     factory,
     repo,
     runs: all.value,
     incidents,
     accountLimit,
+    ciLimit,
     now: Date.now(),
   });
   const reads: AdmissionReads = {
@@ -153,13 +158,36 @@ async function fillSlots(
     repo,
     reader: tick.reader,
     tick,
-    queue: queue.value,
+    queue,
     pass,
     facts,
     contained: new Map(),
     existing: new Map(),
   };
-  await admitQueue(w, mode, queue.value, slots, reads);
+  await admitQueue(w, mode, queue, slots, reads);
+}
+
+/**
+ * Store `ci-limit` on the queued runs it holds and take it off the others,
+ * whether or not a slot is free: once the pause ends, no run behind a full
+ * factory keeps saying that GitHub does not run the CI. The queue as stored.
+ */
+async function syncCiLimitWaits(
+  w: FactoryWatcherContext,
+  queue: readonly FactoryRunView[],
+  limit: CiLimitPause | null,
+): Promise<FactoryRunView[]> {
+  const synced: FactoryRunView[] = [];
+  for (const run of queue) {
+    const waitReason = ciLimitWaitFor(limit, run);
+    if (!waitReason && run.waitReason?.kind !== 'ci-limit') {
+      synced.push(run);
+      continue;
+    }
+    await noteWaitReason(w, run, waitReason);
+    synced.push({ ...run, waitReason });
+  }
+  return synced;
 }
 
 async function freeSlots(w: FactoryWatcherContext, factory: WatchedFactory): Promise<number> {

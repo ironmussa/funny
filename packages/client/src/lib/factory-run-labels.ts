@@ -3,6 +3,7 @@
  * the state's label and badge variant, and why a queued issue waits. Shared by
  * the project's factory runs list and the Issues tab.
  */
+import { ciBlockedCausesListed, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import {
   encodeFactoryRunReason,
   FACTORY_RUN_IN_FLIGHT_STATES,
@@ -214,6 +215,18 @@ export function accountLimitText(t: TFunction, resetsAt: string | null | undefin
   return t('factory.wait.accountLimit', 'Account usage limit until {{time}}', { time });
 }
 
+/** The short name of a GitHub limit that kept CI from running, for a problem's title or a wait. */
+export function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
+  switch (cause) {
+    case 'actions-budget':
+      return t('factoryBoard.problem.ciCause.actionsBudget', 'Actions budget');
+    case 'artifact-quota':
+      return t('factoryBoard.problem.ciCause.artifactQuota', 'Artifact storage full');
+    default:
+      return t('factoryBoard.problem.ciCause.billing', 'GitHub billing');
+  }
+}
+
 /** Why a queued issue is not admitted yet. */
 export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): string {
   const blockers = issues(reason.blockers);
@@ -290,6 +303,16 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
       });
     case 'account-limit':
       return accountLimitText(t, reason.detail);
+    case 'ci-limit':
+      return t(
+        'factory.wait.ciLimit',
+        'GitHub is not running this repository’s CI ({{limits}}). It starts by itself once the limit is lifted',
+        {
+          limits: ciBlockedCausesListed(detail)
+            .map((cause) => ciBlockedCauseLabel(t, cause))
+            .join(', '),
+        },
+      );
     case 'proof-not-configured':
       return t(
         'factory.wait.proofNotConfigured',

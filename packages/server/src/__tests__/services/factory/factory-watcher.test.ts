@@ -13,7 +13,7 @@ import {
  * poll + scripted thread outcomes, real test DB.
  */
 import { CI_BLOCKED_REASON, CI_COMMIT_CHECKED } from '@funny/shared/ci-blocked-cause';
-import { approvalGapFor } from '@funny/shared/contracts/factory';
+import { approvalGapFor, type FactoryWaitReason } from '@funny/shared/contracts/factory';
 import {
   factoryRunActiveWait,
   NO_FACTORY_RUN_WAIT_CONTEXT,
@@ -205,6 +205,10 @@ interface GithubScript {
   prStates?: Record<number, 'open' | 'merged' | 'closed'>;
   /** The port reads many pull requests in one request (`pullStates`), recorded in `pullReads`. */
   batchPullReads?: boolean;
+  /** The batch read of pull requests fails while set (GitHub does not answer). */
+  pullStatesUnread?: boolean;
+  /** What the batch read of blocked checks answers for each pull request (default pending). */
+  blockedCi?: CiState | 'unread';
   /** The pull request on each branch in any state (lookups with `state: 'all'`). */
   branchPrs?: Record<string, { number: number; url: string }>;
   /** Whether the run's branch has commits the default branch does not (default true). */
@@ -265,6 +269,8 @@ function fakeGithub(
   let publishFailures = script.publishFailures ?? 0;
   const batchPullStates = (_owner: unknown, numbers: readonly number[]) => {
     port.pullReads.push([...numbers]);
+    if (script.pullStatesUnread)
+      return errAsync({ kind: 'not-installed' as const, message: 'GitHub answered 502' });
     return okAsync(
       new Map(
         numbers.map((n) => [
@@ -509,7 +515,10 @@ function fakeGithub(
     port.pullRequests.pullStates = batchPullStates;
     port.pullRequests.blockedCiStates = (_owner: unknown, numbers: readonly number[]) => {
       port.ciReads.push([...numbers]);
-      return okAsync(new Map(numbers.map((n): [number, CiState] => [n, { kind: 'pending' }])));
+      const ci = script.blockedCi ?? { kind: 'pending' as const };
+      if (ci === 'unread')
+        return errAsync({ kind: 'not-installed' as const, message: 'GitHub answered 502' });
+      return okAsync(new Map(numbers.map((n): [number, CiState] => [n, ci])));
     };
   }
   return port;
@@ -3434,6 +3443,7 @@ describe('factory operator controls', () => {
       github?: GithubScript;
       proof?: Parameters<typeof startFactoryWatcher>[0]['proof'];
       runsPushedCommits?: (threadId: string) => Promise<boolean>;
+      resumeBlockedCi?: (run: FactoryRunView) => Promise<boolean>;
     } = {},
   ) {
     const recorded: Array<{ spec: any; outcome: any }> = [];
@@ -3465,6 +3475,7 @@ describe('factory operator controls', () => {
       proof: opts.proof ?? passingProof,
       steps: upToDateSteps,
       runsPushedCommits: opts.runsPushedCommits,
+      resumeBlockedCi: opts.resumeBlockedCi,
     });
     return { poll, launcher, github, cleanups, recorded, mergedOutside };
   }
@@ -4035,6 +4046,253 @@ describe('factory operator controls', () => {
     await poll.ticks[0]!();
 
     expect(github.ciReads).toEqual([[9, 12]]);
+  });
+
+  // Issue #823: one limit on the owner's account blocked 14 runs, and the
+  // factory kept starting issues whose checks could not run either.
+  describe('the queue while GitHub does not run the CI', () => {
+    const HEAD = '10af8c80c2ac4df6a5857b0cd4a9c59ea8cb99e8';
+    const check = (name: string, cause?: 'actions-budget') => ({
+      name,
+      conclusion: 'failure',
+      excerpt: '',
+      url: 'https://github.com/o/r/actions/runs/1/job/1',
+      cause,
+    });
+    const stillBlocked: CiState = {
+      kind: 'blocked',
+      checks: [check('lint', 'actions-budget')],
+      sha: HEAD,
+    };
+    const blockedBy = (what: string) =>
+      `wait_ci[ci] failed: ${CI_BLOCKED_REASON}: ${what}\n\n${CI_COMMIT_CHECKED} ${HEAD}`;
+    const BUDGET = 'lint (GitHub Actions budget exhausted, https://github.com/o/r/actions/runs/1)';
+    const issue8 = { number: 8, title: 'Next', url: 'u/8' };
+    const ciLimitWait: FactoryWaitReason = {
+      kind: 'ci-limit',
+      blockers: [],
+      detail: 'actions-budget',
+    };
+
+    /** Issue 7's run parked at its CI by `reason`, issue 8 labelled, and the first tick done. */
+    async function paused(
+      opts: {
+        reason?: string;
+        script?: GithubScript;
+        maxConcurrent?: number;
+        resume?: (run: FactoryRunView) => Promise<boolean>;
+        before?: (factoryId: string) => Promise<void>;
+      } = {},
+    ) {
+      const factoryId = await enableFactory({ maxConcurrent: opts.maxConcurrent ?? 2 });
+      const parked = await seedParkedWithPr(factoryId);
+      await createFactoryRunsRepository().update(parked.id, {
+        failureReason: opts.reason ?? blockedBy(BUDGET),
+      });
+      await opts.before?.(factoryId);
+      const script: GithubScript = {
+        batchPullReads: true,
+        head: { sha: HEAD, autoMerge: false },
+        blockedCi: stillBlocked,
+        ...opts.script,
+      };
+      const start = () => watch({ issues: [issue8], github: script, resumeBlockedCi: opts.resume });
+      const watched = await start();
+      const tick = () => watched.poll.ticks[0]!();
+      await tick();
+      const queued = async () =>
+        (await createFactoryRunsRepository().list(factoryId))
+          ._unsafeUnwrap()
+          .find((run) => run.issueNumber === 8)!;
+      const started = () =>
+        watched.launcher.calls.filter(isImplementerLaunch).map((call) => call.body.title);
+      const blockedReason = async () =>
+        (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap()!.blockedReason;
+      return { factoryId, parked, script, start, tick, queued, started, blockedReason, ...watched };
+    }
+
+    const startsIssue8 = ['[Factory] #8 Next'];
+
+    test('a queued run waits, the factory says why once, and nothing more is read', async () => {
+      const { queued, started, blockedReason, github, parked } = await paused();
+
+      expect(started()).toEqual([]);
+      expect(await queued()).toMatchObject({ state: 'requested', waitReason: ciLimitWait });
+      const said = await blockedReason();
+      expect(said).toContain("GitHub is not running this repository's CI");
+      expect(said).toContain('raise the Actions budget');
+      expect(said).toContain('goes on by itself');
+      expect((await runById(parked.id)).state).toBe('waiting_human');
+      // One batch read each, however many runs are parked.
+      expect(github.pullReads).toEqual([[9]]);
+      expect(github.ciReads).toEqual([[9]]);
+    });
+
+    test('checks with a verdict resume the parked run and start the queued one', async () => {
+      const resumed: string[] = [];
+      const { script, tick, queued, started, blockedReason, parked } = await paused({
+        resume: async (run) => {
+          resumed.push(run.id);
+          const back = await createFactoryRunsRepository().reopen(run, run.threadIds, {
+            keepJournal: true,
+          });
+          return back._unsafeUnwrap() !== 'not-reopenable';
+        },
+      });
+      expect(started()).toEqual([]);
+
+      script.blockedCi = { kind: 'green' };
+      await tick();
+
+      expect(resumed).toEqual([parked.id]);
+      expect(started()).toEqual(startsIssue8);
+      expect((await queued()).waitReason).toBeNull();
+      expect(await blockedReason()).toBeNull();
+    });
+
+    test('checks with a verdict end the pause even when the run could not be resumed', async () => {
+      const { script, tick, started } = await paused({ resume: async () => false });
+      script.blockedCi = { kind: 'green' };
+      await tick();
+      expect(started()).toEqual(startsIssue8);
+    });
+
+    test('stopping the only blocked run ends the pause', async () => {
+      const { tick, started, blockedReason, parked } = await paused();
+      (await createFactoryRunsRepository().stopMany([parked.id]))._unsafeUnwrap();
+      await tick();
+      expect(started()).toEqual(startsIssue8);
+      expect(await blockedReason()).toBeNull();
+    });
+
+    test.each(['closed', 'merged'] as const)(
+      'a %s pull request of the only blocked run ends the pause',
+      async (state) => {
+        const { script, tick, started } = await paused();
+        expect(started()).toEqual([]);
+        script.prStates = { 9: state };
+        await tick();
+        expect(started()).toEqual(startsIssue8);
+      },
+    );
+
+    test('taking the only blocked run over ends the pause', async () => {
+      const { tick, started, parked } = await paused();
+      (await createFactoryRunsRepository().reopen(parked, ['t-1']))._unsafeUnwrap();
+      await tick();
+      expect(started()).toEqual(startsIssue8);
+    });
+
+    test('a pull request pushed since the block does not hold the queue', async () => {
+      const { started } = await paused({
+        script: { head: { sha: 'f'.repeat(40), autoMerge: false } },
+      });
+      expect(started()).toEqual(startsIssue8);
+    });
+
+    test('a run with a check no limit explains does not hold the queue', async () => {
+      const { started } = await paused({
+        reason: blockedBy(`${BUDGET}; deploy (error: service down)`),
+        script: {
+          blockedCi: {
+            kind: 'blocked',
+            checks: [check('lint', 'actions-budget'), check('deploy')],
+            sha: HEAD,
+          },
+        },
+      });
+      expect(started()).toEqual(startsIssue8);
+    });
+
+    test.each(['deploy (error: service down)', 'preview (action_required)'])(
+      'a run parked by %s does not hold other issues',
+      async (what) => {
+        const { started, blockedReason } = await paused({ reason: blockedBy(what) });
+        expect(started()).toEqual(startsIssue8);
+        expect(await blockedReason()).toBeNull();
+      },
+    );
+
+    test.each([
+      ['pull requests', { pullStatesUnread: true }],
+      ['checks', { blockedCi: 'unread' }],
+    ] as Array<[string, GithubScript]>)(
+      'while GitHub does not answer for the %s, the pause stays as it was',
+      async (_what, unread) => {
+        const held = await paused();
+        Object.assign(held.script, unread);
+        await held.tick();
+        expect(held.started()).toEqual([]);
+        expect((await held.queued()).waitReason).toEqual(ciLimitWait);
+        // It still ends with its last run, which needs no answer from GitHub.
+        (await createFactoryRunsRepository().stopMany([held.parked.id]))._unsafeUnwrap();
+        await held.tick();
+        expect(held.started()).toEqual(startsIssue8);
+      },
+    );
+
+    test('a GitHub that never answered starts no pause', async () => {
+      const { started } = await paused({ script: { pullStatesUnread: true } });
+      expect(started()).toEqual(startsIssue8);
+    });
+
+    test('a restart while GitHub does not answer keeps the pause', async () => {
+      const { script, start, queued } = await paused();
+      stopFactoryWatcher();
+      script.pullStatesUnread = true;
+      const again = await start();
+      await again.poll.ticks[0]!();
+      expect(again.launcher.calls.filter(isImplementerLaunch)).toEqual([]);
+      expect((await queued()).waitReason).toEqual(ciLimitWait);
+    });
+
+    test('a full factory says the wait too, and takes it back when the pause ends', async () => {
+      const { script, tick, queued, started } = await paused({
+        maxConcurrent: 1,
+        before: async (factoryId) => {
+          await createFactoryRunsRepository().start({
+            factoryId,
+            issueNumber: 6,
+            threadIds: ['t-6'],
+            state: 'working',
+          });
+        },
+      });
+      expect((await queued()).waitReason).toEqual(ciLimitWait);
+
+      script.blockedCi = { kind: 'green' };
+      await tick();
+      expect(started()).toEqual([]);
+      expect(await queued()).toMatchObject({ state: 'requested', waitReason: null });
+    });
+
+    test("the enabler's account limit is what the factory says first", async () => {
+      const { blockedReason, queued } = await paused({
+        before: async () => {
+          await createAccountPausesRepository().noteLimit(
+            { userId: 'alice', provider: 'claude' },
+            { resetsAt: null, window: null },
+          );
+        },
+      });
+      expect(await blockedReason()).toContain('account usage limit');
+      expect((await queued()).waitReason?.kind).toBe('account-limit');
+    });
+
+    test("an incident on the factory's own base is what the factory says first", async () => {
+      const { blockedReason } = await paused({
+        script: { baseCi: { kind: 'failing', checks: [], sha: 'base-sha' } },
+        before: async (factoryId) => {
+          const runs = createFactoryRunsRepository();
+          const merged = (
+            await runs.start({ factoryId, issueNumber: 5, threadIds: ['t-5'], state: 'merging' })
+          )._unsafeUnwrap();
+          await runs.update(merged.id, { prUrl: 'https://github.com/o/r/pull/5' });
+          (await runs.updateInFlight(merged.id, { state: 'merged' }))._unsafeUnwrap();
+        },
+      });
+      expect(await blockedReason()).toContain('Incident: the base branch main of o/r is red');
+    });
   });
 
   test('a parked run whose pull request is still open keeps waiting for the member', async () => {

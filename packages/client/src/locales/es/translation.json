@@ -2526,7 +2526,8 @@
       "baseIncident": "Esperando a {{branch}}: sus comprobaciones fallaron tras una mezcla de la fábrica",
       "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
       "accountLimit": "Límite de uso de la cuenta hasta las {{time}}",
-      "accountLimitUnknown": "Límite de uso de la cuenta, hora de reinicio desconocida"
+      "accountLimitUnknown": "Límite de uso de la cuenta, hora de reinicio desconocida",
+      "ciLimit": "GitHub no está ejecutando el CI de este repositorio ({{limits}}). Empezará por sí sola cuando se levante el límite"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "En tu factory de issues",
@@ -3016,7 +3017,8 @@
       "laneAmbiguous": "Varias labels de feature",
       "laneInvalid": "Label de feature no utilizable",
       "baseIncident": "{{branch}} está en rojo",
-      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub"
+      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
+      "ciLimit": "GitHub no ejecuta el CI"
     },
     "problem": {
       "highRiskAdvice": "Revisa el pull request y luego aprueba el merge aquí.",

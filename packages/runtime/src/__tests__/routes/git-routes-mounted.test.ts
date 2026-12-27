@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,7 +12,7 @@ import { errAsync, okAsync } from 'neverthrow';
 import type { HonoEnv } from '../../types/hono-env.js';
 
 const realFs = { ...(await import('node:fs')) };
-/** Real `Stats` for a directory, so the mocked statSync answers like the real one. */
+/** Real `Stats` for a directory, so the mocked stat answers like the real one. */
 const DIRECTORY_STATS = realFs.statSync(tmpdir());
 
 const mocks = (() => ({
@@ -74,9 +75,11 @@ mock.module('fs', () => {
   return {
     ...actual,
     existsSync: vi.fn(() => true),
-    statSync: vi.fn(() => ({ isDirectory: () => true })),
   };
 });
+
+const actualFsPromises = { ...(await import('node:fs/promises')) };
+mock.module('node:fs/promises', () => ({ ...actualFsPromises, stat: vi.fn() }));
 
 mock.module('../../services/thread-manager.js', () => ({
   getThread: mocks.getThread,
@@ -252,7 +255,7 @@ function makeApp() {
 
 describe('gitRoutes (mounted)', () => {
   beforeEach(() => {
-    mocked(statSync).mockReturnValue(DIRECTORY_STATS);
+    mocked(stat).mockResolvedValue(DIRECTORY_STATS);
     vi.clearAllMocks();
     mocks.stageFiles.mockReturnValue(okAsync(undefined));
     mocks.gitServiceStage.mockReturnValue(okAsync(undefined));
@@ -381,7 +384,7 @@ describe('gitRoutes (mounted)', () => {
   test.each(['remote-url', 'reflog-events', 'log'])(
     'GET project/%s explains a missing folder without running Git',
     async (endpoint) => {
-      mocked(statSync).mockImplementation(() => {
+      mocked(stat).mockImplementation(async () => {
         throw Object.assign(new Error('missing'), { code: 'ENOENT' });
       });
       const res = await makeApp().request(`/api/git/project/p1/${endpoint}`);

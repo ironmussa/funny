@@ -27,8 +27,10 @@ const actualNodeFs = { ...(await import('node:fs')) };
 mock.module('node:fs', () => ({
   ...actualNodeFs,
   mkdirSync: mockMkdir,
-  statSync: mockStat,
 }));
+
+const actualFsPromises = { ...(await import('node:fs/promises')) };
+mock.module('node:fs/promises', () => ({ ...actualFsPromises, stat: mockStat }));
 
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -85,7 +87,7 @@ describe('pty:spawn cwd scoping', () => {
     mockListProjects.mockReset();
     mockGetThread.mockReset();
     mockMkdir.mockReset();
-    mockStat.mockReset().mockReturnValue({ isDirectory: () => true });
+    mockStat.mockReset().mockResolvedValue({ isDirectory: () => true });
   });
 
   test('resolves an owned scratch directory locally instead of trusting the client cwd', async () => {

@@ -31,6 +31,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { installBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
 import { browserSessionEventFromV1 } from '@/lib/realtime/browser-session-v1-events';
+import { handleConnectRefusals } from '@/lib/realtime/connect-refusal';
 import { createInputOrdinals } from '@/lib/realtime/input-ordinals';
 import { createLatestFrameFetcher, FrameFetchError } from '@/lib/realtime/latest-frame-fetcher';
 import { notifyIncompatibleProtocol } from '@/lib/realtime/protocol-mismatch';
@@ -65,6 +66,7 @@ const wsLog = createClientLogger('ws');
 let activeSocket: Socket | null = null;
 let activeRealtimePort: SocketIoClientRealtimePort | null = null;
 let releaseBrowserTransport: (() => void) | null = null;
+let stopRefusalHandling: (() => void) | null = null;
 let refCount = 0;
 // Tracks whether the socket has fired `connect` at least once this page
 // session. The on-connect thread resync recovers events missed *while
@@ -88,6 +90,8 @@ const remoteContainers = createSetSync({ add: connectRemoteWS, remove: disconnec
 let teardownTimer: ReturnType<typeof setTimeout> | null = null;
 const terminalInputOrdinals = createInputOrdinals();
 const TEARDOWN_DEFER_MS = 100;
+const RECONNECT_DELAY_MS = 2_000;
+const RECONNECT_DELAY_MAX_MS = 10_000;
 
 async function authorizedResourceBytes(url: string): Promise<Uint8Array> {
   const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
@@ -128,8 +132,8 @@ function connect() {
   const socket = io(url, {
     withCredentials: true,
     reconnection: true,
-    reconnectionDelay: 2_000,
-    reconnectionDelayMax: 10_000,
+    reconnectionDelay: RECONNECT_DELAY_MS,
+    reconnectionDelayMax: RECONNECT_DELAY_MAX_MS,
     transports: ['websocket', 'polling'],
   });
 
@@ -381,6 +385,10 @@ function connect() {
   socket.on('connect_error', (err) => {
     wsLog.error('Socket.IO connect error', { error: err.message });
   });
+  stopRefusalHandling = handleConnectRefusals(socket, {
+    firstMs: RECONNECT_DELAY_MS,
+    maxMs: RECONNECT_DELAY_MAX_MS,
+  });
 
   registerSocketIOHandlers(socket);
 }
@@ -392,6 +400,8 @@ function teardown() {
   clearWSDispatchState();
   releaseBrowserTransport?.();
   releaseBrowserTransport = null;
+  stopRefusalHandling?.();
+  stopRefusalHandling = null;
   if (activeSocket) {
     activeRealtimePort?.stop();
     activeRealtimePort = null;

@@ -1,3 +1,4 @@
+import { ORIGIN_NOT_ALLOWED, SERVER_SHUTTING_DOWN } from '@funny/shared/socket-events';
 import type { Socket } from 'socket.io';
 
 import { log } from '../../lib/logger.js';
@@ -18,7 +19,7 @@ import {
 } from './browser-v1-rollout.js';
 import { setupBrowserV1SessionGuard } from './browser-v1-session-guard.js';
 import { isAllowedBrowserOrigin } from './origin.js';
-import { allowedOrigins, authInstance, getIO } from './state.js';
+import { allowedOrigins, authInstance, getIO, isSocketIOServerClosed } from './state.js';
 import { setupThreadPresenceHandlers } from './thread-presence.js';
 
 export interface BrowserNamespaceDependencies extends Omit<BrowserPtyDependencies, 'terminals'> {
@@ -38,6 +39,13 @@ export function setupBrowserNamespace(dependencies: BrowserNamespaceDependencies
   const browserV1Rollout = dependencies.browserV1Rollout ?? browserV1RolloutPolicyFromEnvironment();
 
   browserNsp.use(async (socket, next) => {
+    const refuse = (reason: string) =>
+      next(new Error(isSocketIOServerClosed() ? SERVER_SHUTTING_DOWN : reason));
+
+    // Closing clears the allowed origins and the auth instance: nothing below
+    // can judge a browser any more, so none is admitted.
+    if (isSocketIOServerClosed()) return refuse(SERVER_SHUTTING_DOWN);
+
     try {
       const origin = socket.handshake.headers.origin;
       if (!isAllowedBrowserOrigin(origin, allowedOrigins)) {
@@ -45,20 +53,21 @@ export function setupBrowserNamespace(dependencies: BrowserNamespaceDependencies
           namespace: 'socketio',
           origin: origin ?? null,
         });
-        return next(new Error('Origin not allowed'));
+        return refuse(ORIGIN_NOT_ALLOWED);
       }
 
       const cookieHeader = socket.handshake.headers.cookie;
       if (!cookieHeader) {
-        return next(new Error('No session cookie'));
+        return refuse('No session cookie');
       }
 
       const headers = new Headers();
       headers.set('cookie', cookieHeader);
       const session = await authInstance.api.getSession({ headers });
 
-      if (!session) {
-        return next(new Error('Invalid session'));
+      // The server may have closed while the session was looked up.
+      if (!session || isSocketIOServerClosed()) {
+        return refuse('Invalid session');
       }
 
       socket.data = {
@@ -67,7 +76,7 @@ export function setupBrowserNamespace(dependencies: BrowserNamespaceDependencies
       };
       next();
     } catch {
-      next(new Error('Authentication failed'));
+      refuse('Authentication failed');
     }
   });
 

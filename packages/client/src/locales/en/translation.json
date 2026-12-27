@@ -2329,6 +2329,10 @@
     },
     "serverOutdated": "This page needs something this server does not have yet: the server runs an older version of funny. Restart or update the server, then try again.",
     "networkError": "Unable to reach the server. Check your connection and try again.",
+    "originNotAllowed": {
+      "title": "Live updates are off",
+      "description": "This page is open at {{origin}}, an address the server does not allow. Open funny at an allowed address, or ask an administrator to add this one to CORS_ORIGIN."
+    },
     "agentNetwork": {
       "dnsFailure": "Connection lost — unable to resolve the API server. Check your internet connection and try again.",
       "noInternet": "No internet connection. Please check your network and try again.",

@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import { Server as BunEngine } from '@socket.io/bun-engine';
 
+import { log } from '../../lib/logger.js';
 import { RunnerGrpcSessionRegistry } from '../../services/grpc/session-registry.js';
 import { setupBrowserNamespace } from '../../services/socketio/browser-namespace.js';
 import { bindSocketIOServer, closeSocketIOServer } from '../../services/socketio/state.js';
@@ -22,6 +23,29 @@ describe('setupBrowserNamespace', () => {
   afterEach(async () => {
     await closeSocketIOServer();
   });
+
+  /** The namespace's check, on a server that answers sessions with `getSession`. */
+  function openNamespace(getSession: () => Promise<unknown>) {
+    const { io } = createMockIo();
+    type Admission = (socket: any, next: (err?: Error) => void) => Promise<void>;
+    const checks: Admission[] = [];
+    const namespace = { use: (check: Admission) => checks.push(check), on: () => {} };
+    bindSocketIOServer(
+      Object.assign(io, { close: () => {}, of: () => namespace }),
+      new BunEngine(),
+      { api: { getSession } },
+      ['http://localhost:5173'],
+    );
+    setupBrowserNamespace(dependencies());
+    /** The refusal's reason, or `admitted`. */
+    return async (headers: Record<string, string | undefined>) => {
+      let outcome = 'unanswered';
+      await checks[0]!({ handshake: { headers } }, (error) => {
+        outcome = error ? error.message : 'admitted';
+      });
+      return outcome;
+    };
+  }
 
   test('rejects upgrades when Origin is not allowlisted', async () => {
     const authMiddlewares: Array<(socket: any, next: (err?: Error) => void) => void> = [];
@@ -86,6 +110,51 @@ describe('setupBrowserNamespace', () => {
 
     expect(missingCookie?.message).toBe('No session cookie');
     expect(invalidSession?.message).toBe('Invalid session');
+  });
+
+  describe('while the server shuts down', () => {
+    const allowed = { origin: 'http://localhost:5173', cookie: 'funny.session=valid' };
+
+    test('refuses an allowed origin with a temporary reason', async () => {
+      const join = openNamespace(async () => ({ user: { id: 'user-1' } }));
+      expect(await join(allowed)).toBe('admitted');
+
+      await closeSocketIOServer();
+
+      expect(await join(allowed)).toBe('Server shutting down');
+      expect(await join({ origin: allowed.origin })).toBe('Server shutting down');
+    });
+
+    test.each([
+      ['a valid session', async () => ({ user: { id: 'user-1' } })],
+      ['no session', async () => null],
+      ['an error', () => Promise.reject(new Error('database closed'))],
+    ])('refuses a check under way that ends with %s', async (_name, answer) => {
+      const lookup = Promise.withResolvers<void>();
+      const join = openNamespace(() => lookup.promise.then(answer));
+      const outcome = join(allowed);
+
+      await closeSocketIOServer();
+      lookup.resolve();
+
+      expect(await outcome).toBe('Server shutting down');
+    });
+  });
+
+  test('refuses a missing origin and logs each refused origin', async () => {
+    const warn = spyOn(log, 'warn');
+    try {
+      const join = openNamespace(async () => null);
+      for (const origin of [undefined, 'https://evil.test']) {
+        expect(await join({ origin })).toBe('Origin not allowed');
+        expect(warn).toHaveBeenLastCalledWith(
+          expect.stringContaining('Origin not in allowlist'),
+          expect.objectContaining({ origin: origin ?? null }),
+        );
+      }
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('emits runner:status to newly connected browser sockets', async () => {

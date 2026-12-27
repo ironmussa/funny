@@ -46,6 +46,18 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let monitorsBefore = 0;
 let fileMonitorsBefore = 0;
 
+/**
+ * The files monitors still running once the closed ones ended. `close()` only
+ * tells a monitor's thread to stop, and it is counted until it did; one that
+ * was never closed is still counted at the deadline.
+ */
+async function fileMonitorsLeft(): Promise<number> {
+  const deadline = Date.now() + 5_000;
+  while (nativeCheckoutFilesMonitorCount() !== fileMonitorsBefore && Date.now() < deadline)
+    await wait(10);
+  return nativeCheckoutFilesMonitorCount();
+}
+
 let worktrees = 0;
 /** A thread on its own worktree, so no test waits for another's throttle. */
 function newThread(): { threadId: string; cwd: string } {
@@ -106,10 +118,11 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     sweepLeases(Date.now() + LEASE_MS + 1);
     for (let i = 1; i <= worktrees; i++) forgetThread(PROJECT, `t${i}`);
     expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
+    expect(await fileMonitorsLeft()).toBe(fileMonitorsBefore);
   });
 
   afterAll(() => {

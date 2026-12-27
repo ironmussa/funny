@@ -23,12 +23,12 @@
 - [x] 4.2 Make `device_start` reserve, reuse a free emulator of that AVD, or join the line, and make the other tools and `device_stop` follow the reservation, leaving sandboxes as they are; verify with tests for every scenario of the spec's first, second and fifth requirements, including one that fails today: thread B stopping A's emulator
 - [x] 4.3 Wake the waiting thread through `sendMessage` once its emulator booted, or with the reason it did not; verify with tests for an idle thread, a busy one and a failed boot
 - [x] 4.4 Report an emulator that exited with its last output; verify with a test that kills the fake process
-- [ ] 4.5 Rewrite the MCP server's instructions (start when the APK is ready, always pass the given serial to `adb`, never start an emulator from Bash, end the turn when queued) and document the rules in `openwiki/architecture/agent-execution.md` and CLAUDE.md; verify the instructions name only existing tools
+- [x] 4.5 Rewrite the MCP server's instructions (start when the APK is ready, always pass the given serial to `adb`, never start an emulator from Bash, end the turn when queued) and document the rules in `openwiki/architecture/agent-execution.md` and CLAUDE.md; verify the instructions name only existing tools
 
 ## 5. Device panel
 
-- [ ] 5.1 Add reservations, line and limit to `GET /api/device/status`, routes to release and to leave the line, and the change event (listed in `isRunnerUserEventType`); verify with route tests, including that the panel still acts on a reserved device
-- [ ] 5.2 Show the holder, the line and the count in the panel, with Release and Remove; verify with component tests and a Storybook story in a light and a dark theme
+- [x] 5.1 Add reservations, line and limit to `GET /api/device/status`, routes to release and to leave the line, and the change event (listed in `isRunnerUserEventType`); verify with route tests, including that the panel still acts on a reserved device
+- [x] 5.2 Show the holder, the line and the count in the panel, with Release and Remove; verify with component tests and a Storybook story in a light and a dark theme
 
 ## 6. Integration
 

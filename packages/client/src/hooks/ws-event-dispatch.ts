@@ -34,6 +34,7 @@ import { clearAgentActivity, useAgentActivityStore } from '@/stores/agent-activi
 import { clearAgentStartup, useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
 import { isDesktopShown, useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useDeviceReservationsStore } from '@/stores/device-reservations-store';
 import { noteDeviceToolCall } from '@/stores/device-usage-store';
 import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useProjectStore } from '@/stores/project-store';
@@ -675,6 +676,7 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   },
   'device-session:stream': (_threadId, data) => pushDeviceStreamFrame(data),
   'device-session:stream-state': (_threadId, data) => applyDeviceStreamState(data),
+  'device-session:leases': () => useDeviceReservationsStore.getState().noteChange(),
   'activity:updated': (_threadId, data) => {
     const outcome = applyActivityUpdated(data);
     if (outcome?.becameFailed) notifyActivityFailed(outcome.activity);
@@ -786,6 +788,7 @@ const ALL_EVENT_TYPES = [
   'desktop-session:stream-state',
   'device-session:stream',
   'device-session:stream-state',
+  'device-session:leases',
   'activity:updated',
   'activity:removed',
   'activity:progress',

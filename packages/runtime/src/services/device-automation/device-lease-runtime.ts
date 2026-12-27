@@ -73,21 +73,27 @@ function portFree(port: number): Promise<boolean> {
   });
 }
 
-/** The last limit read for each user, for when the server does not answer. */
-const lastLimit = new Map<string, number>();
+/** An open Device panel asks every 3 s; a changed setting may take this long to be seen. */
+const LIMIT_FRESH_MS = 10_000;
+/** The last limit read for each user, also for when the server does not answer. */
+const lastLimit = new Map<string, { value: number; readAt: number }>();
 
 async function maxEmulators(userId: string): Promise<number> {
+  const last = lastLimit.get(userId);
+  if (last && Date.now() - last.readAt < LIMIT_FRESH_MS) return last.value;
   try {
     const profile = await getServices().profile.getProfile(userId);
-    lastLimit.set(userId, profile?.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS);
+    const value = profile?.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS;
+    lastLimit.set(userId, { value, readAt: Date.now() });
+    return value;
   } catch (error) {
     log.warn('Could not read how many emulators may run; using the last known', {
       namespace: NS,
       userId,
       error: errorMessage(error),
     });
+    return last?.value ?? DEFAULT_DEVICE_MAX_EMULATORS;
   }
-  return lastLimit.get(userId) ?? DEFAULT_DEVICE_MAX_EMULATORS;
 }
 
 async function threadOf(threadId: string): Promise<LeaseThread | null> {

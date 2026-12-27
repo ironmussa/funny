@@ -87,6 +87,8 @@ mock.module('@/lib/api/device', () => ({
     status: mockStatus,
     start: mockStart,
     stop: mockStop,
+    release: vi.fn(),
+    leaveLine: vi.fn(),
     input: mockInput,
     touch: mockTouch,
     emulatorState: mockEmulatorState,
@@ -102,6 +104,7 @@ const { DockPanelVisibleContext } = await import('@/components/dockview/panel-vi
 const { applyDeviceStreamState, pushDeviceStreamFrame } =
   await import('@/lib/realtime/device-stream');
 const { useStreamQualityStore } = await import('@/stores/stream-quality-store');
+const { useDeviceReservationsStore } = await import('@/stores/device-reservations-store');
 const { useEmulatorStartStore } = await import('@/stores/emulator-start-store');
 
 /** Opens a menu or popover and lets it render. */
@@ -646,6 +649,23 @@ describe('DevicePane', () => {
     );
     const saved = mockEmulatorControl.mock.lastCall?.[0];
     expect(saved?.action === 'snapshot-save' && saved.name).toMatch(/^funny-\d{8}-\d{6}$/);
+  });
+
+  test('a reservation that changed is shown at once, not at the next poll', async () => {
+    stayWithoutDevice();
+    renderWithProviders(<DevicePane />);
+    await screen.findByTestId('device-avd-list');
+    expect(screen.queryByTestId('device-reservations')).toBeNull();
+    stayWithoutDevice({
+      reservations: {
+        limit: 1,
+        running: 1,
+        leases: [],
+        line: [{ threadId: 't1', title: 'Check the ads', avd: 'Pixel_8_API_35', since: 0 }],
+      },
+    });
+    act(() => useDeviceReservationsStore.getState().noteChange());
+    expect(await screen.findByTestId('device-line-t1')).toBeInTheDocument();
   });
 
   test('shows unavailable state when adb is not installed', async () => {

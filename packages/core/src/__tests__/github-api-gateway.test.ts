@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   createGithubGateway,
+  type GithubCall,
   githubRoute,
   type GithubCallEvent,
   type ReadPolicy,
@@ -170,6 +171,73 @@ describe('GitHub gateway: reads', () => {
     const h = harness(() => new Promise<Response>(() => {}));
     const result = await h.gateway.request({ path: '/slow', authorization: AUTH, timeoutMs: 20 });
     expect(result._unsafeUnwrapErr().kind).toBe('timeout');
+  });
+});
+
+describe('GitHub gateway: a connection that hangs', () => {
+  /** A GitHub that leaves its first `hangs` requests without an answer. */
+  function hanging(hangs: number, then: () => Response = () => json({ n: 1 })) {
+    const signals: Array<AbortSignal | null | undefined> = [];
+    const gateway = createGithubGateway({
+      answerTimeoutMs: 20,
+      timeoutMs: 500,
+      fetch: fakeFetch(async (_url, init) => {
+        signals.push(init?.signal);
+        return signals.length > hangs ? then() : new Promise<Response>(() => {});
+      }),
+    });
+    const ask = (call: Partial<GithubCall>) =>
+      gateway.request({ path: '/graphql', authorization: AUTH, ...call });
+    return { ask, signals };
+  }
+
+  test('a read is asked once more, and the request that hung is cancelled', async () => {
+    for (const call of [{}, { method: 'POST', reads: true, body: '{}' }]) {
+      const h = hanging(1);
+      const answer = (await h.ask(call))._unsafeUnwrap();
+      expect(await answer.json()).toEqual({ n: 1 });
+      expect(h.signals.map((s) => s?.aborted)).toEqual([true, false]);
+    }
+  });
+
+  test('a read without an answer twice ends as a timeout that names GitHub', async () => {
+    const h = hanging(Number.POSITIVE_INFINITY);
+    const error = (await h.ask({}))._unsafeUnwrapErr();
+    expect(error).toEqual({ kind: 'timeout', message: 'GitHub did not answer GET /graphql' });
+    expect(h.signals).toHaveLength(2);
+  });
+
+  test('a write is never asked again', async () => {
+    const h = hanging(1);
+    const result = await h.ask({ method: 'POST', body: '{}', timeoutMs: 100 });
+    expect(result._unsafeUnwrapErr().kind).toBe('timeout');
+    expect(h.signals).toHaveLength(1);
+  });
+
+  test('a caller that cancels ends the read without another try', async () => {
+    const h = hanging(Number.POSITIVE_INFINITY);
+    const caller = new AbortController();
+    const pending = h.ask({ method: 'POST', reads: true, signal: caller.signal });
+    caller.abort();
+    expect((await pending)._unsafeUnwrapErr().kind).toBe('aborted');
+    await Bun.sleep(40);
+    expect(h.signals.length).toBeLessThanOrEqual(1);
+  });
+
+  test('a body that takes longer than the wait for an answer is read to its end', async () => {
+    const slowBody = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            await Bun.sleep(60);
+            controller.enqueue(new TextEncoder().encode('log'));
+            controller.close();
+          },
+        }),
+      );
+    const h = hanging(0, slowBody);
+    expect(await (await h.ask({}))._unsafeUnwrap().text()).toBe('log');
+    expect(h.signals).toHaveLength(1);
   });
 });
 

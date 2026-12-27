@@ -16,7 +16,9 @@
  *   (`rate-limit-gate.ts`): once GitHub says to back off, no read with that
  *   credential reaches it until the time it named, and then one probes first.
  *   Writes are never refused here: GitHub answers them itself.
- * - **Every call ends**: a timeout aborts the request.
+ * - **Every call ends**: a timeout aborts the request. A read that GitHub does
+ *   not start to answer is asked once more within that time, on a new
+ *   connection; a write never is, since GitHub may have done it.
  * - **Every call is reported** to the listeners (`subscribe`), with how it was
  *   answered, so a process measures its GitHub traffic in one place.
  *
@@ -24,7 +26,7 @@
  * gave no answer (network, timeout, the caller's signal).
  */
 
-import { runAsync } from '@funny/shared/async';
+import { retryAsync, runAsync } from '@funny/shared/async';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 
 import {
@@ -141,8 +143,10 @@ export interface GithubGatewayOptions {
   userAgent?: string;
   cache?: ResponseCache;
   now?: () => number;
-  /** Default timeout of a call. */
+  /** Default timeout of a call, a read's second try included. */
   timeoutMs?: number;
+  /** How long a read waits for GitHub to start answering before it is asked again. */
+  answerTimeoutMs?: number;
 }
 
 export interface GithubGateway {
@@ -154,6 +158,12 @@ export interface GithubGateway {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+/**
+ * GitHub itself ends an API request after 10 seconds, so a read without even
+ * the answer's headers by then is on a connection that hangs. Two tries end
+ * before the 30 s the server waits for a runner, so the user sees this error.
+ */
+const DEFAULT_ANSWER_TIMEOUT_MS = 10_000;
 /** Statuses that say "there is no such thing" rather than "GitHub failed". */
 const NOT_FOUND_STATUSES = new Set([404, 410, 422]);
 /** Statuses whose `Response` must have no body. */
@@ -179,6 +189,8 @@ interface Served {
 
 /** What a call that ran out of time rejects with. */
 const TIMED_OUT = { reason: 'timeout' } as const;
+/** What a try of a read rejects with when GitHub did not start to answer. */
+const NO_ANSWER = { reason: 'no answer' } as const;
 
 const isPositive = (answer: CachedAnswer) => answer.status >= 200 && answer.status < 300;
 
@@ -300,6 +312,26 @@ function headersOf(
   return Object.fromEntries(headers);
 }
 
+/**
+ * `fetchOnce` for a read: GitHub's answer up to its headers, asked once more
+ * when it does not start within `answerTimeoutMs`.
+ */
+function fetchRead(
+  fetchOnce: (signal: AbortSignal) => Promise<Response>,
+  answerTimeoutMs: number,
+  signal: AbortSignal,
+): Promise<Response> {
+  return retryAsync(
+    (trySignal) =>
+      runAsync(
+        // `signal` too: it still ends the body's download once the try is over.
+        (answerSignal) => fetchOnce(AbortSignal.any([answerSignal, signal])),
+        { signal: trySignal, timeoutMs: answerTimeoutMs, timeoutError: () => NO_ANSWER },
+      ),
+    { signal, times: 1, delayMs: () => 0, while: (cause) => cause === NO_ANSWER },
+  );
+}
+
 export function createGithubGateway(options: GithubGatewayOptions = {}): GithubGateway {
   // Read at call time: a test may replace the global `fetch` or the clock later.
   const doFetch: (input: string, init: RequestInit) => Promise<Response> =
@@ -308,6 +340,7 @@ export function createGithubGateway(options: GithubGatewayOptions = {}): GithubG
   const api = options.api ?? 'https://api.github.com';
   const userAgent = options.userAgent ?? 'funny';
   const defaultTimeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const answerTimeoutMs = options.answerTimeoutMs ?? DEFAULT_ANSWER_TIMEOUT_MS;
   const cache = options.cache ?? createResponseCache();
   /** Only credentials that are not `open`. */
   const gates = new Map<string, GateState>();
@@ -331,23 +364,27 @@ export function createGithubGateway(options: GithubGatewayOptions = {}): GithubG
     setGate(key, settle(gates.get(key) ?? OPEN_GATE, outcome, probe, now()));
   }
 
-  /** One request to GitHub, read to the end within the timeout. */
+  /** One call to GitHub, read to the end within the timeout. */
   async function send(
     call: GithubCall,
     extra: Record<string, string>,
     signal: AbortSignal | undefined,
   ): Promise<Result<Snapshot, GithubTransportError>> {
-    const method = call.method ?? 'GET';
+    const method = (call.method ?? 'GET').toUpperCase();
     try {
       const snapshot = await runAsync(
         async (requestSignal): Promise<Snapshot> => {
-          const res = await doFetch(`${api}${call.path}`, {
-            method,
-            headers: headersOf(call, extra, userAgent),
-            body: call.body,
-            redirect: call.redirect,
-            signal: requestSignal,
-          });
+          const fetchOnce = (attempt: AbortSignal) =>
+            doFetch(`${api}${call.path}`, {
+              method,
+              headers: headersOf(call, extra, userAgent),
+              body: call.body,
+              redirect: call.redirect,
+              signal: attempt,
+            });
+          const res = await (method === 'GET' || call.reads
+            ? fetchRead(fetchOnce, answerTimeoutMs, requestSignal)
+            : fetchOnce(requestSignal));
           return {
             status: res.status,
             headers: res.headers,
@@ -362,7 +399,7 @@ export function createGithubGateway(options: GithubGatewayOptions = {}): GithubG
       );
       return ok(snapshot);
     } catch (cause) {
-      if (cause === TIMED_OUT) {
+      if (cause === TIMED_OUT || cause === NO_ANSWER) {
         return err({ kind: 'timeout', message: `GitHub did not answer ${method} ${call.path}` });
       }
       if (signal?.aborted) return err(aborted());

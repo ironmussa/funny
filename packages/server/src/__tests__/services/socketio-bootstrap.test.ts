@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
+import { io as createClient } from 'socket.io-client';
 import { z } from 'zod';
 
 import { resolveCorsOrigins } from '../../lib/cors-origins.js';
@@ -10,6 +11,7 @@ import {
   getIO,
   SOCKETIO_HANDSHAKES_PER_MINUTE,
 } from '../../services/socketio.js';
+import { setupBrowserNamespace } from '../../services/socketio/browser-namespace.js';
 import { allowedOrigins, authInstance } from '../../services/socketio/state.js';
 
 const realSetInterval = globalThis.setInterval;
@@ -38,6 +40,37 @@ describe('socketio bootstrap', () => {
     createSocketIOServer({ api: {} }, ['http://localhost:5173']);
     await closeSocketIO();
     expect(() => getIO()).toThrow(/not initialized/);
+  });
+
+  test('a browser that joins after closeSocketIO is told the server is shutting down', async () => {
+    const origin = 'http://localhost:5173';
+    const getSession = async () => ({ user: { id: 'user-1' } });
+    const { engine } = createSocketIOServer({ api: { getSession } }, [origin]);
+    setupBrowserNamespace({
+      getRunnerUserId: async () => null,
+      getProjectOwnerId: async () => null,
+    });
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, ...engine.handler() });
+    const join = () => {
+      const client = createClient(`http://127.0.0.1:${server.port}`, {
+        transports: ['websocket'],
+        forceNew: true,
+        reconnection: false,
+        extraHeaders: { Origin: origin, Cookie: 'funny.session=valid' },
+      });
+      return new Promise<string>((resolve) => {
+        client.once('connect', () => resolve('connected'));
+        client.once('connect_error', (error) => resolve(error.message));
+      }).finally(() => client.disconnect());
+    };
+    try {
+      expect(await join()).toBe('connected');
+      // The host still listens until the runner transport has closed.
+      await closeSocketIO();
+      expect(await join()).toBe('Server shutting down');
+    } finally {
+      server.stop(true);
+    }
   });
 
   test('Socket.IO polling handshake allows the built local app origin', async () => {

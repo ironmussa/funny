@@ -4,6 +4,17 @@
  */
 import { z, type ZodTypeAny } from 'zod';
 
+// ─── Refused browser connections (`connect_error` messages) ─────────────────
+
+/** The page's origin is not one the server accepts. Asking again changes nothing. */
+export const ORIGIN_NOT_ALLOWED = 'Origin not allowed';
+
+/**
+ * The server is closing and judges nobody any more. Temporary: the browser asks
+ * again itself, since socket.io-client gives up on a refused connection.
+ */
+export const SERVER_SHUTTING_DOWN = 'Server shutting down';
+
 // ─── Browser → Server (fire-and-forget forwarders) ───────────────────────────
 
 /** PTY commands forwarded browser → runner (excluding ack-based `pty:list`). */

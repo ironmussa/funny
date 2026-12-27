@@ -31,6 +31,7 @@ import { useHorizontalScroll } from '@/components/virtual-diff/use-horizontal-sc
 import { useStickyHunk } from '@/components/virtual-diff/use-sticky-hunk';
 import { ensureHighlight, filePathToHljsLang, HIGHLIGHT_MAX_LINES } from '@/hooks/use-highlight';
 import { isPretextReady, makeMonoFont } from '@/hooks/use-pretext';
+import { getConflictMarkerDisplayText } from '@/lib/diff/conflict-colors';
 import { highlightCache } from '@/lib/diff/highlight';
 import { buildSections } from '@/lib/diff/layout';
 import { parseUnifiedDiff } from '@/lib/diff/parse';
@@ -272,8 +273,12 @@ export const VirtualDiff = memo(function VirtualDiff({
 
   // Unified mode: the longest line, laid out by the browser as an invisible sizer,
   // gives the rows container its width (no estimate to fall short of the text).
+  // Conflict markers count as the label the row shows, longer than the raw marker.
   const sizerText = useMemo(
-    () => (wordWrap || viewMode !== 'unified' ? undefined : longestLineText(parsed.lines)),
+    () =>
+      wordWrap || viewMode !== 'unified'
+        ? undefined
+        : longestLineText(parsed.lines, getConflictMarkerDisplayText),
     [wordWrap, viewMode, parsed.lines],
   );
 

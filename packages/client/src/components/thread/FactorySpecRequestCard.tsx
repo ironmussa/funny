@@ -11,7 +11,6 @@ import { Check, CircleSlash, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { SpecBody } from '@/components/factory-board/run-detail/RunSpec';
 import { factoryRunStateChip } from '@/components/factory-board/run-state-chip';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
@@ -21,7 +20,10 @@ import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
 
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { FactoryRunText } from './FactoryRunText';
+import { MessageContent } from './MessageContent';
+import { SpecApprovalSections } from './SpecApprovalSections';
 
 type Outcome = 'pending' | 'approved' | 'declined' | 'expired';
 
@@ -95,18 +97,23 @@ export function FactorySpecRequestCard({
   return (
     <EventCard
       tone={outcome === 'pending' ? 'warning' : 'default'}
-      className="space-y-2"
+      padding="none"
       data-testid={`factory-spec-request-card-${request.id}`}
       data-outcome={outcome}
     >
-      <EventCardHeader>
+      <EventCardBar>
         <OutcomeIcon outcome={outcome} />
-        <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
-      </EventCardHeader>
+        <span className="text-foreground min-w-0 flex-1 font-medium break-words">
+          <FactoryRunText text={title} run={run} projectId={projectId} />
+        </span>
+      </EventCardBar>
       {outcome === 'pending' && draft && (
         <>
-          <SpecBody spec={draft} />
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+          <SpecApprovalSections
+            spec={draft}
+            renderBody={(body) => <MessageContent content={body} />}
+          />
+          <EventCardBody className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground min-w-0">
               {t(
                 'factory.specRequest.asked',
@@ -134,11 +141,11 @@ export function FactorySpecRequestCard({
                 </Button>
               </div>
             )}
-          </div>
+          </EventCardBody>
         </>
       )}
       {outcome === 'expired' && (
-        <p
+        <EventCardBody
           className="text-muted-foreground"
           data-testid={`factory-spec-request-stale-${request.id}`}
         >
@@ -146,15 +153,15 @@ export function FactorySpecRequestCard({
             'factory.specRequest.stale',
             'The spec changed after the agent asked, so this request no longer applies. The run panel shows the latest draft.',
           )}
-        </p>
+        </EventCardBody>
       )}
       {outcome === 'declined' && (
-        <p className="text-muted-foreground">
+        <EventCardBody className="text-muted-foreground">
           {t(
             'factory.specRequest.declinedNote',
             'Nothing was approved. The run still waits on its spec.',
           )}
-        </p>
+        </EventCardBody>
       )}
       {outcome === 'approved' && <RunNow request={request} run={run} />}
     </EventCard>
@@ -166,12 +173,12 @@ function RunNow({ request, run }: { request: FactoryApprovalRequest; run: Factor
   const { t } = useTranslation();
   const state = factoryRunStateChip(t, run);
   return (
-    <div
+    <EventCardBody
       className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1"
       data-testid={`factory-spec-request-run-now-${request.id}`}
     >
       <span>{t('factory.approvalRequest.runNow', 'The run now:')}</span>
       <LabelBadge tone={state.tone}>{state.label}</LabelBadge>
-    </div>
+    </EventCardBody>
   );
 }

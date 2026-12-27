@@ -18,16 +18,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { FactoryRun } from '@/lib/api/factory';
+
+import { FactoryRunText } from './FactoryRunText';
 
 export function FactoryHoldDialog({
   open,
   onOpenChange,
-  issueNumber,
+  projectId,
+  run,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  issueNumber: number | null;
+  projectId: string;
+  run: Pick<FactoryRun, 'id' | 'issueNumber' | 'prUrl' | 'state'>;
   onConfirm: (reason: string) => void;
 }) {
   const { t } = useTranslation();
@@ -43,9 +48,16 @@ export function FactoryHoldDialog({
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>
-            {issueNumber === null
-              ? t('factory.holdTitleNoIssue', 'Put this run on hold?')
-              : t('factory.holdTitle', 'Put #{{issue}} on hold?', { issue: issueNumber })}
+            {run.issueNumber === null ? (
+              t('factory.holdTitleNoIssue', 'Put this run on hold?')
+            ) : (
+              <FactoryRunText
+                run={run}
+                projectId={projectId}
+                onGitHub
+                text={t('factory.holdTitle', 'Put #{{issue}} on hold?', { issue: run.issueNumber })}
+              />
+            )}
           </DialogTitle>
           <DialogDescription>
             {t(

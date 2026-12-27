@@ -7,6 +7,9 @@
 The system SHALL decide, from the stored run, the merge lanes' leases and the run's factory, what
 an admitted factory run is waiting for, and SHALL send it with the run to the board as one of:
 
+- waiting for the run it is stacked on: its checks passed, and it waits at the end of `ci` for
+  that run to merge; the wait SHALL name that run's issue, and the board SHALL show the run as
+  waiting, not as moving or with CI running;
 - waiting for the merge lane: the review of its head passed, it is at the `merge` step and queued
   for its repository's merge lane; the wait SHALL name the issue of the run holding the lane when
   the lane is held by a run;
@@ -30,6 +33,11 @@ Otherwise the wait SHALL be none. The board SHALL word the wait on the run's sta
 SHALL NOT work it out from the run's state, step or reviews; with no wait it SHALL show the
 state as before. A "Needs approval" chip SHALL carry the approve action only when the run offers
 it: once it is held for the approval.
+
+#### Scenario: Stacked on a run that has not merged
+
+- **WHEN** a run stacked on the run of issue #772 has all its checks passed and #772 is open
+- **THEN** its card says "Waiting for #772 to merge" and nothing on it pulses
 
 #### Scenario: Behind another run in the merge lane
 

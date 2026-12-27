@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { factoryRunIssueUrl } from '@/components/factory-board/FactoryRunCard';
+import { factoryRunIssueUrl } from '@/components/factory-board/FactoryRunIssueChip';
 
 describe('factoryRunIssueUrl', () => {
   test('beside the pull request when the run has one', () => {

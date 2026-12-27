@@ -2,6 +2,8 @@ import { sleep } from '@funny/shared/async';
 
 import { connectedPids, listeningPids, lsofPids } from './kill-port-pids.js';
 import { killPortTarget } from './kill-port-target.js';
+import { refuseHostRunnerPort } from './lib/host-runner-port.js';
+
 /**
  * Pre-startup script: kills any process holding the runner's port.
  * Prevents ghost processes from causing dual-listener issues.
@@ -188,4 +190,5 @@ async function killPort(targetPort: number): Promise<void> {
   );
 }
 
+refuseHostRunnerPort(port);
 await killPort(port);

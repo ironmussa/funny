@@ -18,13 +18,23 @@ const NO_FRAME_MARGIN_MS = 250;
 /** How long anything waits at most, when one glide follows another. */
 export const MAX_GLIDE_WAIT_MS = 700;
 
+/** The user's sideways scroll is over when the grid did not move for this long. */
+export const USER_SCROLL_REST_MS = 120;
+
 /** Stops the glide under way, without telling who waits for it. */
 let cancelGlide: (() => void) | null = null;
+/** Where the last glide left the grid: the scroll event of its arrival is not the user's. */
+let glidedTo: number | null = null;
+/** Set while the user scrolls the grid sideways: ends that scroll once the grid rests. */
+let userScrollRest: ReturnType<typeof setTimeout> | undefined;
 const waiting = new Set<() => void>();
 
-/** Runs `fn` when the grid stands still: now, or once the end of its glide is painted. */
+/**
+ * Runs `fn` when the grid stands still: now, once the end of its glide is
+ * painted, or once the user's own sideways scroll rests.
+ */
 export function afterGridGlide(fn: () => void): void {
-  if (!cancelGlide && waiting.size === 0) {
+  if (!cancelGlide && userScrollRest === undefined && waiting.size === 0) {
     fn();
     return;
   }
@@ -39,6 +49,31 @@ export function afterGridGlide(fn: () => void): void {
 
 function releaseWaiting(): void {
   for (const run of [...waiting]) run();
+}
+
+/**
+ * Makes what waits for the grid wait for the user's sideways scroll too: a
+ * column that comes near the view while they scroll mounted its conversation in
+ * the middle of it. Returns how to stop.
+ */
+export function holdDuringUserScroll(container: HTMLElement): () => void {
+  const onScroll = () => {
+    if (cancelGlide || container.scrollLeft === glidedTo) return;
+    glidedTo = null;
+    clearTimeout(userScrollRest);
+    userScrollRest = setTimeout(endUserScroll, USER_SCROLL_REST_MS);
+  };
+  container.addEventListener('scroll', onScroll, { passive: true });
+  return () => {
+    container.removeEventListener('scroll', onScroll);
+    if (userScrollRest !== undefined) endUserScroll();
+  };
+}
+
+function endUserScroll(): void {
+  clearTimeout(userScrollRest);
+  userScrollRest = undefined;
+  if (!cancelGlide) releaseWaiting();
 }
 
 /** Whether the user takes the sideways scroll: a wheel over a column scrolls its thread. */
@@ -82,6 +117,7 @@ export function glideGridTo(container: HTMLElement, left: number): void {
   const arrive = () => {
     cancel();
     container.scrollLeft = left;
+    glidedTo = container.scrollLeft;
     // This is inside a frame: what waits would run before the arrival shows.
     afterPaint(() => {
       if (!cancelGlide) releaseWaiting();

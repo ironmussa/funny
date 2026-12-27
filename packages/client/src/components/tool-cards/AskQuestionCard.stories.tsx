@@ -1,8 +1,11 @@
 import type { JsonObject } from '@funny/shared/json';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { domAnimation, LazyMotion } from 'motion/react';
 import { useState } from 'react';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import '@/i18n/config';
+import { ThreadProvider } from '@/stores/thread-context';
 
 import { AskQuestionCard } from './AskQuestionCard';
 
@@ -150,6 +153,15 @@ const meta = {
   title: 'ToolCards/AskQuestionCard',
   component: AskQuestionCard,
   parameters: { layout: 'padded' },
+  decorators: [
+    (Story) => (
+      <LazyMotion features={domAnimation}>
+        <ThreadProvider threadId={null}>
+          <Story />
+        </ThreadProvider>
+      </LazyMotion>
+    ),
+  ],
   tags: ['autodocs'],
 } satisfies Meta<typeof AskQuestionCard>;
 
@@ -229,6 +241,76 @@ export const RawAnswerFallback: Story = {
   args: {
     parsed: SINGLE_QUESTION,
     output: RAW_ANSWER_OUTPUT,
+  },
+};
+
+/** Questions of very different heights, which used to move the page on each tab change. */
+const UNEVEN_QUESTIONS = {
+  questions: [
+    {
+      question: 'Merge now?',
+      header: 'Merge',
+      options: [{ label: 'Yes', description: '' }],
+      multiSelect: false,
+    },
+    {
+      question:
+        'There are also two old branches with one commit each that is not in main, both far behind it. '.repeat(
+          4,
+        ),
+      header: 'Old ones',
+      options: [
+        {
+          label: 'Delete without merging',
+          description:
+            'They are very out of date and merging them would bring old code back. '.repeat(5),
+        },
+        { label: 'Try to merge them', description: 'Resolving the conflicts.' },
+        { label: 'Keep them', description: 'Neither merge nor delete them.' },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
+
+/** Opens each tab, there and back, and checks that the card keeps its height. */
+async function expectSameHeightOnEveryTab(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const card = canvas.getByTestId('uneven-card');
+  const height = card.getBoundingClientRect().height;
+  const seen = new Set([height]);
+  const observer = new ResizeObserver(() => seen.add(card.getBoundingClientRect().height));
+  observer.observe(card);
+  for (const [tab, option] of [
+    ['Old ones', 'Keep them'],
+    ['Merge', 'Yes'],
+  ]) {
+    await userEvent.click(canvas.getByRole('button', { name: tab }));
+    await waitFor(() =>
+      expect(canvas.getByRole('radio', { name: new RegExp(option) })).toBeVisible(),
+    );
+  }
+  observer.disconnect();
+  await expect([...seen]).toEqual([height]);
+}
+
+export const SameHeightOnEveryTab: Story = {
+  name: 'Same Height on Every Tab — Interactive',
+  args: { parsed: UNEVEN_QUESTIONS, onRespond: () => {} },
+  render: (args) => (
+    <div data-testid="uneven-card">
+      <AskQuestionCard {...args} />
+    </div>
+  ),
+  play: ({ canvasElement }) => expectSameHeightOnEveryTab(canvasElement),
+};
+
+export const SameHeightOnEveryTabAnswered: Story = {
+  ...SameHeightOnEveryTab,
+  name: 'Same Height on Every Tab — Answered',
+  args: {
+    parsed: UNEVEN_QUESTIONS,
+    output: '[Merge] Merge now?\n→ Yes\n\n[Old ones] Old branches\n→ Keep them',
   },
 };
 

@@ -25,7 +25,15 @@ import { readCheckResult } from './check-result';
 import { HighlightedCode } from './HighlightedCode';
 import { parseMcpResult } from './mcp-tool';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_BODY,
+  TOOL_CARD_HEADER,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
+
+/** A part of an open check card, ruled off from what is above it. */
+const CHECK_SECTION = cn(TOOL_CARD_BODY, 'border-border/40 not-first:border-t');
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -68,7 +76,7 @@ function CheckRunDetails({
 
   if (shown) {
     return (
-      <div className="px-3 pb-2">
+      <div className={CHECK_SECTION}>
         <WithTooltip label={cwd ? t('checks.cwd', { cwd }) : undefined} variant="mono">
           <div
             className="border-border/40 bg-background/80 flex overflow-x-auto rounded border px-2.5 py-1.5 font-mono text-xs leading-relaxed"
@@ -86,7 +94,7 @@ function CheckRunDetails({
   if (scope.length === 0 && !filter) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-1 px-3 pb-1.5 text-xs"
+      className={cn(CHECK_SECTION, 'flex flex-wrap items-center gap-1 text-xs')}
       data-testid="check-run-scope"
     >
       {scope.map((item) => (
@@ -164,7 +172,7 @@ function SummaryText({ text, testId }: { text: string; testId: string }) {
   return (
     <pre
       data-testid={testId}
-      className="text-muted-foreground overflow-x-auto px-3 py-2 font-mono text-xs whitespace-pre-wrap"
+      className="text-muted-foreground overflow-x-auto font-mono text-xs whitespace-pre-wrap"
     >
       {text}
     </pre>
@@ -264,9 +272,9 @@ const NO_REQUEST: JsonObject = {};
 export function CheckSummaryBody({ text }: { text: string }) {
   const result = useMemo(() => readCheckResult(text), [text]);
   return (
-    <div className="pt-2" data-testid="check-summary-body">
+    <div data-testid="check-summary-body">
       <CheckRunDetails parsed={NO_REQUEST} command={result.command} cwd={result.cwd} />
-      <div className="border-border/40 border-t p-2">
+      <div className={CHECK_SECTION}>
         <CheckRunBody path={result.path} kind={result.kind ?? 'test'} text={text} />
       </div>
     </div>
@@ -320,7 +328,7 @@ export function CheckRunCard({
       {expanded && (
         <>
           <CheckRunDetails parsed={parsed} command={command} cwd={cwd} />
-          <div className="border-border/40 border-t p-2">
+          <div className={CHECK_SECTION}>
             <CheckRunBody path={path} kind={kind} text={text} interrupted={!running && !output} />
           </div>
         </>

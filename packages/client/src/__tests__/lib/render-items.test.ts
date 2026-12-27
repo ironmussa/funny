@@ -188,6 +188,18 @@ describe('buildGroupedRenderItems', () => {
       }
     });
 
+    test('factory tools group together, apart from the other funny tools', () => {
+      const run = 'mcp__funny__funny_factory_run';
+      const control = 'mcp__funny__funny_factory_control';
+      const subscribe = 'mcp__funny__funny_factory_subscribe';
+      const issue = 'mcp__funny__funny_issue_read';
+      expect(groupsOf(run, control, control, subscribe, issue)).toEqual([
+        ['mcp__funny__funny_factory', 4],
+        [issue, 1],
+      ]);
+      expect(groupsOf(control, control)).toEqual([[control, 2]]);
+    });
+
     test('stay apart from another server, another tool and a request to take over', () => {
       const snapshot = 'mcp__funny_browser__browser_snapshot';
       const act = 'mcp__funny_browser__browser_act';

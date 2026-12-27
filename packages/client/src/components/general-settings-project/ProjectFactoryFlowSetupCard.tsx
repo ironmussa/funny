@@ -3,6 +3,8 @@ import type { ResultAsync } from 'neverthrow';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
+import { PRBadge } from '@/components/PRBadge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +20,7 @@ import type {
   FactoryFlowSetupRuleVerdict,
   FactoryFlowSetupView,
 } from '@/lib/api/factory';
+import { commitUrlOfPullRequest } from '@/lib/pull-request-url';
 import { toastError } from '@/lib/toast-error';
 import { buildThreadPath } from '@/navigation/thread-paths';
 
@@ -259,21 +262,24 @@ function PrOpenState({ setup, actions }: SetupStateProps) {
         )}
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        {setup.prUrl && (
-          <a
-            href={setup.prUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary text-xs font-medium underline"
-            data-testid="factory-setup-pr-link"
-          >
-            {setup.prNumber
-              ? t('settings.factorySetupViewPrNumber', 'View pull request #{{number}}', {
-                  number: setup.prNumber,
-                })
-              : t('settings.factorySetupViewPr', 'View pull request')}
-          </a>
-        )}
+        {setup.prUrl &&
+          (setup.prNumber ? (
+            <PRBadge
+              prNumber={setup.prNumber}
+              prUrl={setup.prUrl}
+              data-testid="factory-setup-pr-link"
+            />
+          ) : (
+            <a
+              href={setup.prUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary text-xs font-medium underline"
+              data-testid="factory-setup-pr-link"
+            >
+              {t('settings.factorySetupViewPr', 'View pull request')}
+            </a>
+          ))}
         <DiscardButton actions={actions} />
       </div>
     </div>
@@ -287,7 +293,16 @@ function CommittedState({ setup }: Omit<SetupStateProps, 'actions'>) {
       {t('settings.factorySetupCommitted', 'Committed to {{branch}}', {
         branch: setup.defaultBranch,
       })}
-      {setup.commitSha ? ` (${setup.commitSha.slice(0, 7)})` : ''}.
+      {setup.commitSha && (
+        <>
+          {' '}
+          <CommitChip
+            sha={setup.commitSha}
+            url={commitUrlOfPullRequest(setup.prUrl, setup.commitSha)}
+            className="align-middle"
+          />
+        </>
+      )}
     </div>
   );
 }

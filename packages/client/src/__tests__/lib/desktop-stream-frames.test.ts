@@ -60,3 +60,42 @@ test('a frame that arrives after the panel moved to another desktop is dropped',
   answer();
   await waitFor(() => expect(shown()).toBe(5));
 });
+
+test('renders inline binary JPEG frames directly without fetching and ignores unshown desktops', () => {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  // Panel currently shows local desktop (null); sandbox frame is ignored.
+  pushDesktopStreamFrame({
+    seq: 1,
+    width: 960,
+    height: 600,
+    at: 1,
+    codec: 'jpeg',
+    data: bytes,
+    threadId: 't1',
+  });
+  expect(shown()).toBeUndefined();
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  // Uint8Array inline frame updates immediately without HTTP fetch.
+  pushDesktopStreamFrame({
+    seq: 2,
+    width: 960,
+    height: 600,
+    at: 2,
+    codec: 'jpeg',
+    data: bytes,
+  });
+  expect(shown()).toBe(2);
+
+  // ArrayBuffer inline frame also works directly without HTTP fetch.
+  pushDesktopStreamFrame({
+    seq: 3,
+    width: 960,
+    height: 600,
+    at: 3,
+    codec: 'jpeg',
+    data: bytes.slice().buffer,
+  });
+  expect(shown()).toBe(3);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});

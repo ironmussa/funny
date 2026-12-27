@@ -30,6 +30,9 @@ const mocks = ((): CardMocks => ({
   decline: vi.fn(),
 }))();
 
+mock.module('@/components/thread/MessageContent', () => ({
+  MessageContent: ({ content }: { content: string }) => <div>{content}</div>,
+}));
 mock.module('@/data/factory/hooks', () => ({
   useFactoryRuns: () => mocks.runs,
   useFactoryApprovalRequests: () => mocks.requests,
@@ -109,9 +112,8 @@ describe('a spec approval request in the thread', () => {
     const card = screen.getByTestId('factory-spec-request-card-q1');
     expect(card).toHaveAttribute('data-outcome', 'pending');
     expect(card).toHaveTextContent('Spec of #451 waits for your approval');
-    expect(screen.getByTestId('factory-spec-decisions')).toHaveTextContent(
-      'Where does Log out live? — In the user menu',
-    );
+    expect(card).toHaveTextContent('Where does Log out live');
+    expect(card).toHaveTextContent('In the user menu');
     expect(screen.queryByTestId('factory-approval-sha-q1')).toBeNull();
 
     await act(async () => {
@@ -141,7 +143,7 @@ describe('a spec approval request in the thread', () => {
   test('a member without steer sees the draft but no buttons', () => {
     mocks.canSteer = false;
     renderCard();
-    expect(screen.getByTestId('factory-spec-decisions')).toBeInTheDocument();
+    expect(screen.getByTestId('factory-answer-section-taken')).toBeInTheDocument();
     expect(screen.queryByTestId('factory-spec-request-approve-q1')).toBeNull();
   });
 

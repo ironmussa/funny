@@ -114,6 +114,7 @@ function ToolItemRenderer({
               childToolCalls={call['childToolCalls']}
               // A group of mixed actions says which one each call was.
               hideLabel={call.name === item.name}
+              inGroup
               onRespond={
                 (item.name === 'AskUserQuestion' || item.name === 'ExitPlanMode') &&
                 isWaiting &&

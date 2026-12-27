@@ -235,4 +235,73 @@ describe('rollout-aware browser event sink', () => {
     );
     expect(telemetry.some(({ reason }) => reason === 'exhausted')).toBe(true);
   });
+
+  test('coalesces browserSession frames immediately while a slow socket waits for drain', async () => {
+    const drainListeners: Array<() => void> = [];
+    const slow = {
+      ...socket('slow-frames'),
+      data: { browserV1: { assignments: { browserSession: Representation.BROWSER_V1 } } },
+      conn: {
+        transport: {
+          writable: false,
+          once: (event: string, listener: () => void) => {
+            if (event === 'drain') drainListeners.push(listener);
+          },
+        },
+      },
+      once: () => {},
+    };
+    const sockets = new Map([[slow.id, slow]]);
+    const browser = {
+      sockets,
+      adapter: { rooms: new Map([['user:user-1', new Set(sockets.keys())]]) },
+    };
+    const sink = new SocketIoBrowserEventSink(serverWithNamespace(browser));
+    const publishFrame = (seq: bigint) =>
+      sink.publish({
+        scope: { kind: 'user', userId: 'user-1' },
+        logicalType: 'browser-session:frame',
+        trafficClass: 'browserSession',
+        delivery: { class: 'coalescible', coalescingKey: 'browser-frame:s1' },
+        legacyEvent: { type: 'browser-session:frame' },
+        browserV1Interactive: create(InteractiveEnvelopeSchema, {
+          delivery: {
+            deliveryClass: DeliveryClass.COALESCIBLE,
+            coalescingKey: 'browser-frame:s1',
+          },
+          payload: {
+            case: 'browserSession',
+            value: {
+              browserSessionId: 's1',
+              payload: {
+                case: 'frame',
+                value: { sequence: seq, data: new Uint8Array([Number(seq)]) },
+              },
+            },
+          },
+        }),
+      });
+
+    publishFrame(1n);
+    publishFrame(2n);
+    publishFrame(3n);
+
+    // Only frame 1 is sent immediately; frame 3 replaced frame 2 in the queue.
+    expect(slow.emitted).toHaveLength(1);
+    drainListeners.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(slow.emitted).toHaveLength(2);
+    const decoded = slow.emitted.map(({ payload }) => decodeBrowserCarrier(payload as Uint8Array));
+    const sequences = decoded.map((item) =>
+      item.ok &&
+      item.envelope.payload.case === 'interactive' &&
+      item.envelope.payload.value.payload.case === 'browserSession' &&
+      item.envelope.payload.value.payload.value.payload.case === 'frame'
+        ? item.envelope.payload.value.payload.value.payload.value.sequence
+        : null,
+    );
+    expect(sequences).toEqual([1n, 3n]);
+  });
 });

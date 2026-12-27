@@ -284,6 +284,10 @@ describe('withVitestReporter', () => {
 });
 
 describe('checkEnv', () => {
+  test('names a runner port, so a runner a check starts refuses to take it', () => {
+    expect(checkEnv({}).FUNNY_HOST_RUNNER_PORT).toMatch(/^\d+$/);
+  });
+
   test('drops the agent markers that make bun and vitest hide the tests that ran', () => {
     const saved = {
       CLAUDECODE: process.env.CLAUDECODE,

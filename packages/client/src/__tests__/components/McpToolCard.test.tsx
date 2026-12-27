@@ -238,3 +238,42 @@ describe('McpToolCard', () => {
     await flushAsyncUpdates();
   });
 });
+
+describe('McpToolCard as a row of a group', () => {
+  const control = { server: 'funny', tool: 'funny_factory_control' };
+  const input = { runId: '18b5e150-6892-4fa5-b622-fe40aaf4f7f8', action: 'retry' };
+  const answer = 'Retried. The run is now:\n• #731 — requested (step retrying) — run 18b5e150';
+
+  test('a factory control says its action and the issue of the run', () => {
+    expect(getMcpSummary(input, control, answer)?.text).toBe('retry #731');
+    // Still running, or refused: the answer names no issue.
+    expect(getMcpSummary(input, control)?.text).toBe('retry 18b5e150');
+    renderWithProviders(
+      <McpToolCard mcp={control} parsed={input} output={answer} hideLabel displayTime={null} />,
+    );
+    expect(screen.getByText('retry #731')).toBeInTheDocument();
+    expect(screen.queryByText('Funny · Factory Control')).not.toBeInTheDocument();
+  });
+
+  test('a call with nothing to summarize keeps its name instead of a blank row', () => {
+    renderWithProviders(
+      <McpToolCard
+        mcp={{ server: 'funny', tool: 'funny_factory_runs' }}
+        parsed={{}}
+        output="3 factory run(s)"
+        hideLabel
+        inGroup
+        displayTime={null}
+      />,
+    );
+    expect(screen.getByText('Funny · Factory Runs')).toBeInTheDocument();
+  });
+
+  test('a finished row of a mixed group shows its name and its summary', () => {
+    renderWithProviders(
+      <McpToolCard mcp={control} parsed={input} output={answer} inGroup displayTime={null} />,
+    );
+    expect(screen.getByText('Funny · Factory Control')).toBeInTheDocument();
+    expect(screen.getByText('retry #731')).toBeInTheDocument();
+  });
+});

@@ -24,12 +24,14 @@ export interface BrowserStreamProfile {
   size: 'panel' | 'half-panel' | 'viewport';
   /** Chrome sends one frame of every this many it paints. */
   everyNthFrame: number;
+  /** Maximum frames per second acknowledged to Chrome's screencast. */
+  maxFps: number;
 }
 
 export const BROWSER_STREAM_PROFILES: Record<StreamQuality, BrowserStreamProfile> = {
-  auto: { jpegQuality: 60, size: 'panel', everyNthFrame: 1 },
-  high: { jpegQuality: 80, size: 'viewport', everyNthFrame: 1 },
-  saver: { jpegQuality: 40, size: 'half-panel', everyNthFrame: 2 },
+  auto: { jpegQuality: 60, size: 'panel', everyNthFrame: 1, maxFps: 12 },
+  high: { jpegQuality: 80, size: 'viewport', everyNthFrame: 1, maxFps: 20 },
+  saver: { jpegQuality: 40, size: 'half-panel', everyNthFrame: 2, maxFps: 6 },
 };
 
 /**

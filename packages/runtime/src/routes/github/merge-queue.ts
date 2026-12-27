@@ -43,7 +43,7 @@ const MERGE_QUEUE_QUERY = `
             enqueuedAt
             estimatedTimeToMerge
             solo
-            enqueuer { login avatarUrl }
+            enqueuer { __typename login avatarUrl }
             headCommit {
               oid
               statusCheckRollup {
@@ -62,7 +62,7 @@ const MERGE_QUEUE_QUERY = `
               title
               url
               headRefName
-              author { login avatarUrl }
+              author { __typename login avatarUrl }
             }
           }
         }

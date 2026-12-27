@@ -227,6 +227,36 @@ describe('IssuesTab remote checks', () => {
     expect(signal.aborted).toBe(true);
   });
 
+  test('shows who an issue is assigned to, apart from its author', async () => {
+    apiMock.projectGetRemoteUrl.mockReturnValue(
+      okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
+    );
+    const issue = (number: number, assignees: string[]) => ({
+      number,
+      title: `Issue ${number}`,
+      body: '',
+      state: 'open',
+      html_url: `https://github.com/acme/repo/issues/${number}`,
+      labels: [],
+      user: { login: 'argenis', avatar_url: '' },
+      assignees: assignees.map((login) => ({ login, avatar_url: '' })),
+      created_at: '2026-01-01T00:00:00Z',
+    });
+    apiMock.githubIssuesEnriched.mockReturnValue(
+      okAsync({
+        owner: 'acme',
+        repo: 'repo',
+        hasMore: false,
+        issues: [issue(17, ['juan']), issue(18, []), issue(19, ['a', 'b', 'c', 'd', 'e'])],
+      }),
+    );
+    renderWithProviders(<IssuesTab visible />);
+    const juan = await screen.findByTestId('issue-assignee-17-juan');
+    expect(juan).toHaveAttribute('href', 'https://github.com/juan');
+    expect(screen.queryByTestId('issue-assignees-18')).toBeNull();
+    expect(screen.getByTestId('issue-assignees-19')).toHaveTextContent('ABC+2');
+  });
+
   test('clicking an issue title opens the detail dialog with its comments', async () => {
     apiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
@@ -532,11 +562,22 @@ describe('IssuesTab filters', () => {
 
     fireEvent.click(chip);
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: ['ENV · PROD'] }));
-    // The filter bar's Labels multi-select now holds it too.
-    expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute('aria-pressed', 'true');
+    // The row is gone while the filtered list loads, then comes back with its chip pressed.
+    await waitFor(() =>
+      expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
 
     fireEvent.click(screen.getByTestId('issue-label-5-ENV · PROD'));
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: [] }));
+    await waitFor(() =>
+      expect(screen.getByTestId('issue-label-5-ENV · PROD')).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    );
   });
 });
 

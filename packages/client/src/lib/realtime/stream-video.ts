@@ -69,7 +69,7 @@ export interface StreamVideoDeps<F extends DecodedFrame> {
   onKeyNeeded?: () => void;
 }
 
-/** What the decoder reads of a stream frame: its place, its time, and its bytes (base64). */
+/** What the decoder reads of a stream frame: its place, its time, and its bytes (binary or base64). */
 export type StreamVideoFrame = Pick<WSDesktopStreamFrameData, 'seq' | 'at' | 'key' | 'data'>;
 
 export interface StreamVideo {
@@ -90,6 +90,13 @@ function fromBase64(text: string): Uint8Array | null {
   } catch {
     return null;
   }
+}
+
+function toBytes(payload: StreamVideoFrame['data']): Uint8Array | null {
+  if (!payload) return null;
+  if (payload instanceof Uint8Array) return payload;
+  if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
+  return fromBase64(payload);
 }
 
 export function createStreamVideo<F extends DecodedFrame>(deps: StreamVideoDeps<F>): StreamVideo {
@@ -137,6 +144,12 @@ export function createStreamVideo<F extends DecodedFrame>(deps: StreamVideoDeps<
     return created;
   };
 
+  const resolveTargetDecoder = (key: boolean, bytes: Uint8Array): FrameDecoder | null => {
+    if (!key) return decoder;
+    const next = h264CodecString(bytes);
+    return next ? decoderFor(next) : null;
+  };
+
   return {
     push(data) {
       if (!data.data) return;
@@ -147,21 +160,13 @@ export function createStreamVideo<F extends DecodedFrame>(deps: StreamVideoDeps<
         onKeyNeeded();
         return;
       }
-      const bytes = fromBase64(data.data);
-      if (!bytes) {
+      const bytes = toBytes(data.data);
+      if (!bytes || bytes.byteLength === 0) {
         needKey = true;
         return;
       }
       try {
-        let target = decoder;
-        if (key) {
-          const next = h264CodecString(bytes);
-          if (!next) {
-            needKey = true;
-            return;
-          }
-          target = decoderFor(next);
-        }
+        const target = resolveTargetDecoder(key, bytes);
         if (!target || target.state === 'closed') {
           needKey = true;
           return;

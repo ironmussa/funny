@@ -30,6 +30,7 @@ const OPEN_GATE: FactoryGateAnswer = {
 export const Open: Story = {
   args: {
     gate: OPEN_GATE,
+    prUrl: 'https://github.com/acme/app/pull/12',
     onAnswer: () => {},
   },
   play: async ({ canvasElement }) => {
@@ -41,6 +42,7 @@ export const Open: Story = {
 export const Approved: Story = {
   args: {
     gate: { ...OPEN_GATE, state: 'approved', answeredBy: 'alice', comment: 'Looks safe' },
+    prUrl: 'https://github.com/acme/app/pull/12',
     onAnswer: () => {},
   },
 };

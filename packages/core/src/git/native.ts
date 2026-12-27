@@ -185,8 +185,14 @@ interface NativeGitModule extends PooledNativeGitModule {
   cachedRepositoryCount?(): number;
 }
 
-// Heavy I/O ops (status scan, diff scan) — limit concurrent disk reads
-const heavyPool = createConcurrencyLimiter(8);
+// Heavy I/O ops (status scan, diff scan) — keep disk contention bounded
+// (especially on slower or single-threaded filesystems like FUSE/NTFS mounts).
+const DEFAULT_HEAVY_CONCURRENCY = 3;
+function resolveHeavyConcurrency(): number {
+  const raw = Number(process.env.FUNNY_NATIVE_GIT_HEAVY_CONCURRENCY);
+  return Number.isInteger(raw) && raw >= 1 && raw <= 16 ? raw : DEFAULT_HEAVY_CONCURRENCY;
+}
+const heavyPool = createConcurrencyLimiter(resolveHeavyConcurrency());
 // Lightweight ops (branch lookup, log) — higher concurrency since they're fast
 const lightPool = createConcurrencyLimiter(20);
 
@@ -251,11 +257,22 @@ export interface PooledNativeGitModule {
     onChange: (change: NativeRepositoryChange) => void,
   ): NativeRepositoryMonitor;
   /** Absent in a binary built before it existed. */
+  monitorRepositoryAsync?(
+    cwd: string,
+    onChange: (change: NativeRepositoryChange) => void,
+  ): Promise<NativeRepositoryMonitor>;
+  /** Absent in a binary built before it existed. */
   monitorCheckoutFiles?(
     cwd: string,
     maxDirectories: number,
     onChange: (change: NativeCheckoutFilesChange) => void,
   ): NativeRepositoryMonitor;
+  /** Absent in a binary built before it existed. */
+  monitorCheckoutFilesAsync?(
+    cwd: string,
+    maxDirectories: number,
+    onChange: (change: NativeCheckoutFilesChange) => void,
+  ): Promise<NativeRepositoryMonitor>;
   listWorktrees(cwd: string): Promise<NativeWorktreeEntry[]>;
   /** Absent in a binary built before it existed. */
   addWorktree?(
@@ -331,7 +348,9 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
     isAncestor: mod.isAncestor ? (...args) => lightPool(() => mod.isAncestor!(...args)) : undefined,
     // Starts a watch; nothing to throttle.
     monitorRepository: mod.monitorRepository?.bind(mod),
+    monitorRepositoryAsync: mod.monitorRepositoryAsync?.bind(mod),
     monitorCheckoutFiles: mod.monitorCheckoutFiles?.bind(mod),
+    monitorCheckoutFilesAsync: mod.monitorCheckoutFilesAsync?.bind(mod),
     listWorktrees: (...args) => lightPool(() => mod.listWorktrees(...args)),
     // Writes: callers run them through `nativeGitWrite`, not a read pool.
     addWorktree: mod.addWorktree?.bind(mod),

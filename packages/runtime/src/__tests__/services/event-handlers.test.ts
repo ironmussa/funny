@@ -336,6 +336,37 @@ describe('gitStatusHandler', () => {
       ctx,
     );
   });
+
+  test('preserves detectBranchDrift when Bash coalesces with an external watcher event and throttles rapid follow-ups', async () => {
+    const ctx = makeCtx();
+
+    await gitStatusHandler.action(
+      { threadId: 't-1', userId: 'u-1', projectId: 'p-1', cwd: '/tmp', toolName: 'Bash' },
+      ctx,
+    );
+    await gitStatusHandler.action(
+      { threadId: 't-1', userId: 'u-1', projectId: 'p-1', cwd: '/tmp', toolName: 'external' },
+      ctx,
+    );
+    await advanceTimersByTimeAsync(500);
+
+    expect(emitGitStatusForThread).toHaveBeenCalledTimes(1);
+    expect(emitGitStatusForThread).toHaveBeenLastCalledWith(
+      expect.objectContaining({ detectBranchDrift: true }),
+      ctx,
+    );
+
+    // Another event right after completion waits for the 2 s minimum interval.
+    await gitStatusHandler.action(
+      { threadId: 't-1', userId: 'u-1', projectId: 'p-1', cwd: '/tmp', toolName: 'external' },
+      ctx,
+    );
+    await advanceTimersByTimeAsync(600);
+    expect(emitGitStatusForThread).toHaveBeenCalledTimes(1);
+
+    await advanceTimersByTimeAsync(1_500);
+    expect(emitGitStatusForThread).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('registerAllHandlers', () => {

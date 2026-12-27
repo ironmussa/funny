@@ -7,11 +7,10 @@ import { isDesktopShown, useDesktopPanelStore } from '@/stores/desktop-panel-sto
 
 /**
  * Video frames of the live desktop stream go to the decoder
- * (stream-video.ts). JPEG frames arrive as references
- * (`desktop-session:stream` with a `url`). At most one fetch runs at a time
- * and only the newest reference waits behind it, so a slow connection skips
- * frames instead of queueing them. Each fetched JPEG becomes an object URL
- * the panel store owns.
+ * (stream-video.ts). Normal JPEG frames arrive inline as binary Socket.IO
+ * attachments and turn straight into an object URL; oversized JPEGs fall back
+ * to a resource URL (`desktop-session:stream` with a `url`) where at most one
+ * fetch runs at a time and only the newest reference waits behind it.
  */
 
 const log = createClientLogger('desktop-stream');
@@ -58,14 +57,32 @@ const fetcher = createLatestFrameFetcher({
     }),
 });
 
+function inlineJpegBlobPart(payload: WSDesktopStreamFrameData['data']): BlobPart | null {
+  if (payload instanceof Uint8Array) {
+    return payload.buffer instanceof ArrayBuffer
+      ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength)
+      : new Uint8Array(payload);
+  }
+  if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
+  return null;
+}
+
 /**
- * A stream frame arrived from the server: a video frame inline, or a JPEG's
- * reference. One of a desktop the panel does not show is dropped.
+ * A stream frame arrived from the server: a video frame inline, an inline
+ * binary JPEG, or an HTTP reference fallback for oversized JPEGs. One of a
+ * desktop the panel does not show is dropped.
  */
 export function pushDesktopStreamFrame(data: WSDesktopStreamFrameData): void {
   if (!isDesktopShown(data.threadId)) return;
   if (data.codec === 'h264') {
     desktopStreamVideo.push(data);
+    return;
+  }
+  const inlineJpeg = inlineJpegBlobPart(data.data);
+  if (inlineJpeg) {
+    const { seq, width, height, at } = data;
+    const src = URL.createObjectURL(new Blob([inlineJpeg], { type: 'image/jpeg' }));
+    useDesktopPanelStore.getState().applyStreamFrame({ src, seq, width, height, at });
     return;
   }
   if (!data.url?.startsWith(RESOURCE_PREFIX)) return;

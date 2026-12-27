@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 
 import { killProcessTree } from '@funny/core/agents';
+import { worktreePortEnv } from '@funny/core/ports';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 
 const SHELL_ESCAPE_TIMEOUT_MS = 120_000;
@@ -61,7 +62,7 @@ export function executeShellEscape(
     const child = spawn(command, {
       cwd,
       shell: shell ?? true,
-      env: buildChildEnv(),
+      env: buildChildEnv(worktreePortEnv(cwd)),
       detached: process.platform !== 'win32',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],

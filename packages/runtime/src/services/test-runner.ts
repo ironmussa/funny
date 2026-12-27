@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { readdir, writeFile, unlink } from 'fs/promises';
 import { isAbsolute, join, normalize, relative, resolve, sep } from 'path';
 
+import { worktreePortEnv } from '@funny/core/ports';
 import type {
   TestFileStatus,
   TestSpec,
@@ -248,7 +249,7 @@ export async function discoverTestsInFile(
     });
     const proc = Bun.spawn(['npx', 'playwright', 'test', safeFile, '--list', '--reporter=json'], {
       cwd: projectPath,
-      env: buildChildEnv(),
+      env: buildChildEnv(worktreePortEnv(projectPath)),
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -535,7 +536,7 @@ export default defineConfig({
       ],
       {
         cwd: projectPath,
-        env: buildChildEnv(),
+        env: buildChildEnv(worktreePortEnv(projectPath)),
         stdout: 'pipe',
         stderr: 'pipe',
       },

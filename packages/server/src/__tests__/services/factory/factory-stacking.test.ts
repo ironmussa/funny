@@ -62,8 +62,10 @@ describe('a stacked run', () => {
   });
 
   test('waits at the end of ci while the blocker is in flight, and goes on once it merged', async () => {
-    const { stack } = stacking(['in-flight', 'in-flight', 'merged']);
+    const { stack, recorded } = stacking(['in-flight', 'in-flight', 'merged']);
     expect(await stack.waitForBlocker()).toBeNull();
+    // The board is told once that it waits for the blocker, not for CI, and once that it no longer does.
+    expect(recorded).toEqual([{ mergeWait: { kind: 'blocker' } }, { mergeWait: null }]);
   });
 
   test('parks when the blocker ends without merging', async () => {
@@ -84,6 +86,15 @@ describe('a stacked run', () => {
     expect(landed.recorded).toEqual([{ stackedOn: { ...on, retargeted: true }, prBase: 'main' }]);
     // Retargeted once: a later merge goes on as any run.
     expect(await landed.stack.retargetIfLanded()).toBe('not-stacked');
+  });
+
+  test('a pull request already on the default branch is not retargeted, only recorded', async () => {
+    const { stack, recorded, retargets } = stacking(['merged', 'merged']);
+    expect(await stack.landed()).toBe(true);
+    expect(await stack.retargetIfLanded('main')).toBe('retargeted');
+    expect(retargets).toEqual([]);
+    expect(recorded).toEqual([{ stackedOn: { ...on, retargeted: true }, prBase: 'main' }]);
+    expect(await stack.landed()).toBe(false);
   });
 
   test('a run that is not stacked waits for nothing', async () => {

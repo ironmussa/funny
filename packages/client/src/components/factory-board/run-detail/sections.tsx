@@ -5,21 +5,27 @@
 import {
   lintCleanupSource,
   type FactoryMergeApproval,
-  type FactoryReviewVerdict,
-  type FactoryTriage,
-  displayRiskReason,
+  reviewAllowsMerge,
 } from '@funny/shared/contracts/factory';
 import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
+import { RefText } from '@/components/RefText';
+import { EventCard, EventCardBar } from '@/components/thread/EventCard';
+import { FactoryAnswerCard } from '@/components/thread/FactoryAnswerCard';
+import { FactoryRiskReasons } from '@/components/thread/FactoryRiskReasons';
+import { ReviewVerdictCard } from '@/components/thread/ReviewAnswerCard';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import { factoryReviewPassed, isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
+import { storedTriageResult } from '@/lib/factory-answers';
+import { isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
+import { commitUrlOfPullRequest } from '@/lib/pull-request-url';
 import { useThreadById } from '@/lib/thread-selectors';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
@@ -27,6 +33,7 @@ import { buildPath } from '@/lib/url';
 import { ApprovalGapNote } from '../ApprovalGapNote';
 import { RunChangeKind } from './RunChangeKind';
 import { type FactoryRunThreadRole, factoryRunThreadLinks } from './thread-links';
+import { useRunMarkdown } from './use-run-markdown';
 
 const short = (sha: string) => sha.slice(0, 7);
 
@@ -53,7 +60,7 @@ export function DetailSection({
 }
 
 /** A button that opens one of the run's threads. */
-function ThreadLink({
+export function ThreadLink({
   projectId,
   threadId,
   label,
@@ -84,168 +91,108 @@ function ThreadLink({
   );
 }
 
-/** What a triage answer lists: the contract's criteria, the open decisions, or what it asked. */
-function triageItemsOf(triage: FactoryTriage): string[] {
-  if (triage.decision === 'ready') return triage.contract?.acceptanceCriteria ?? [];
-  if (triage.decision === 'needs_spec') {
-    return (triage.decisions ?? []).map((decision) => decision.question);
-  }
-  return triage.items ?? [];
-}
-
-function TriageItems({ triage }: { triage: FactoryTriage }) {
-  const { t } = useTranslation();
-  if (triage.decision === 'none') {
-    return (
-      <p>
-        {t(
-          'factoryRunDetail.triage.none',
-          'Triage gave no contract: the review judges against the issue.',
-        )}
-      </p>
-    );
-  }
-  const items = triageItemsOf(triage);
-  const heading = {
-    ready: t('factoryRunDetail.triage.ready', 'Contract: what must be true'),
-    needs_info: t('factoryRunDetail.triage.needsInfo', 'Asked on the issue'),
-    needs_spec: t('factoryRunDetail.triage.needsSpec', 'Open product decisions'),
-    too_big: t('factoryRunDetail.triage.tooBig', 'Proposed split'),
-    already_done: t('factoryRunDetail.triage.alreadyDone', 'Already done: the evidence'),
-    not_actionable: t(
-      'factoryRunDetail.triage.notActionable',
-      'Nothing to change in the code: the evidence',
-    ),
-  }[triage.decision];
-  return (
-    <>
-      <p>{heading}</p>
-      <ul className="text-foreground list-disc pl-4" data-testid="factory-run-detail-triage-items">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
+/** Triage's answer, as its thread shows it, and the kind of change it named. */
 export function RunTriage({ run }: { run: FactoryQueueRun }) {
   const { t } = useTranslation();
+  const renderBody = useRunMarkdown(run);
   const triage = run.triage;
   if (!triage) return null;
-  return (
-    <DetailSection
-      id="triage"
-      title={t('factoryRunDetail.triage.title', 'Triage')}
-      aside={
-        <>
-          {triage.superseded && (
-            <LabelBadge tone="neutral">{t('factoryRunDetail.superseded', 'Superseded')}</LabelBadge>
-          )}
-          <ThreadLink
-            projectId={run.projectId}
-            threadId={triage.threadId}
-            label={t('factoryRunDetail.thread', 'Thread')}
-            testId="factory-run-detail-triage-thread"
-          />
-        </>
-      }
-    >
-      <TriageItems triage={triage} />
-      {/* `none`: triage gave no usable answer and the run went on without a contract. */}
-      {(triage.decision === 'ready' || triage.decision === 'none') && <RunChangeKind run={run} />}
-    </DetailSection>
-  );
-}
-
-function ReviewEntry({
-  review,
-  projectId,
-  index,
-}: {
-  review: FactoryReviewVerdict;
-  projectId: string;
-  index: number;
-}) {
-  const { t } = useTranslation();
-  const passed = factoryReviewPassed(review);
-  const findings = review.findings.toSorted(
-    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity],
-  );
-  return (
-    <li
-      className="flex flex-col gap-1 border-l pl-2"
-      data-testid={`factory-run-detail-review-${index}`}
-    >
-      <div className="flex items-center gap-1.5">
-        <LabelBadge tone={passed ? 'success' : 'danger'}>
-          {passed
-            ? t('factory.review.passed', 'Review passed')
-            : t('factory.review.failed', 'Review failed')}
-        </LabelBadge>
-        <span className="font-mono">{short(review.sha)}</span>
-        {review.carriedFrom && (
-          <span>
-            {t('factoryRunDetail.carriedFrom', 'from {{sha}}', { sha: short(review.carriedFrom) })}
-          </span>
-        )}
-        <span className="ml-auto">
-          <ThreadLink
-            projectId={projectId}
-            threadId={review.threadId}
-            label={t('factoryRunDetail.thread', 'Thread')}
-            testId={`factory-run-detail-review-thread-${index}`}
-          />
-        </span>
-      </div>
-      {review.summary && <p className="text-foreground">{review.summary}</p>}
-      {findings.length > 0 && (
-        <ul className="flex flex-col gap-0.5">
-          {findings.map((finding, findingIndex) => (
-            <li
-              key={`${finding.title}-${findingIndex}`}
-              className="flex flex-wrap items-baseline gap-1.5"
-            >
-              <LabelBadge tone={SEVERITY_TONE[finding.severity]}>{finding.severity}</LabelBadge>
-              <span className="text-foreground">{finding.title}</span>
-              {finding.path && (
-                <span className="font-mono">
-                  {finding.path}
-                  {finding.line ? `:${finding.line}` : ''}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+  const result = storedTriageResult(triage);
+  const aside = (
+    <>
+      {triage.superseded && (
+        <LabelBadge tone="neutral">{t('factoryRunDetail.superseded', 'Superseded')}</LabelBadge>
       )}
-    </li>
+      <ThreadLink
+        projectId={run.projectId}
+        threadId={triage.threadId}
+        label={t('factoryRunDetail.thread', 'Thread')}
+        testId="factory-run-detail-triage-thread"
+      />
+    </>
+  );
+  return (
+    <section
+      className="text-muted-foreground flex flex-col gap-3 text-xs"
+      data-testid="factory-run-detail-triage"
+    >
+      {result ? (
+        <FactoryAnswerCard
+          answer={{ role: 'triage', result }}
+          aside={aside}
+          className="text-foreground"
+          renderBody={renderBody}
+        />
+      ) : (
+        // `none`: triage gave no usable answer and the run went on without a contract.
+        <EventCard padding="none">
+          <EventCardBar>
+            <span className="text-foreground min-w-0 break-words">
+              {t(
+                'factoryRunDetail.triage.none',
+                'Triage gave no contract: the review judges against the issue.',
+              )}
+            </span>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">{aside}</div>
+          </EventCardBar>
+        </EventCard>
+      )}
+      {(triage.decision === 'ready' || triage.decision === 'none') && <RunChangeKind run={run} />}
+    </section>
   );
 }
 
-const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
-const SEVERITY_TONE = {
-  critical: 'danger',
-  high: 'danger',
-  medium: 'warning',
-  low: 'neutral',
-} as const;
-
+/** Every review of the run, oldest first, each as its reviewer's thread shows it. */
 export function RunReviews({ run }: { run: FactoryQueueRun }) {
   const { t } = useTranslation();
+  const renderBody = useRunMarkdown(run);
   if (run.reviews.length === 0) return null;
   return (
-    <DetailSection id="reviews" title={t('factoryRunDetail.reviews', 'Reviews')}>
-      <ol className="flex flex-col gap-2">
-        {run.reviews.map((review, index) => (
-          <ReviewEntry
-            key={`${review.sha}-${review.reviewedAt}`}
+    <ol className="flex flex-col gap-2 text-xs" data-testid="factory-run-detail-reviews">
+      {run.reviews.map((review, index) => (
+        <li
+          key={`${review.sha}-${review.reviewedAt}`}
+          data-testid={`factory-run-detail-review-${index}`}
+        >
+          <ReviewVerdictCard
             review={review}
-            projectId={run.projectId}
-            index={index}
+            commitUrl={commitUrlOfPullRequest(run.prUrl, review.sha)}
+            passed={reviewAllowsMerge(review)}
+            aside={
+              <>
+                {review.carriedFrom && (
+                  <span className="text-muted-foreground">
+                    <RefText
+                      text={t('factoryRunDetail.carriedFrom', 'from {{sha}}', {
+                        sha: short(review.carriedFrom),
+                      })}
+                      refs={[
+                        {
+                          text: short(review.carriedFrom),
+                          chip: (
+                            <CommitChip
+                              sha={review.carriedFrom}
+                              url={commitUrlOfPullRequest(run.prUrl, review.carriedFrom)}
+                            />
+                          ),
+                        },
+                      ]}
+                    />
+                  </span>
+                )}
+                <ThreadLink
+                  projectId={run.projectId}
+                  threadId={review.threadId}
+                  label={t('factoryRunDetail.thread', 'Thread')}
+                  testId={`factory-run-detail-review-thread-${index}`}
+                />
+              </>
+            }
+            renderBody={renderBody}
           />
-        ))}
-      </ol>
-    </DetailSection>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -255,21 +202,36 @@ export function RunReviews({ run }: { run: FactoryQueueRun }) {
  * factory-approval-survives-integration), so what merged on a moved approval
  * can be read afterwards.
  */
-function RunMergeApproval({ approval }: { approval: FactoryMergeApproval }) {
+function RunMergeApproval({
+  approval,
+  prUrl,
+}: {
+  approval: FactoryMergeApproval;
+  prUrl: string | null;
+}) {
   const { t } = useTranslation();
   const moves = approval.moves ?? [];
+  const approvedSha = approval.carriedFrom ?? approval.sha;
   return (
     <div className="flex flex-col gap-0.5" data-testid="factory-run-detail-approval">
       <p>
         {t('factoryRunDetail.approvedAt', 'Merge approved at')}{' '}
-        <span className="font-mono">{short(approval.carriedFrom ?? approval.sha)}</span>
+        <CommitChip
+          sha={approvedSha}
+          url={commitUrlOfPullRequest(prUrl, approvedSha)}
+          className="align-middle"
+        />
       </p>
       {moves.length > 0 && (
         <ul className="flex flex-col gap-0.5 border-l pl-2">
           {moves.map((move, index) => (
             <li key={move.to} data-testid={`factory-run-detail-approval-move-${index}`}>
               {t('factoryRunDetail.approvalMovedTo', 'moved to')}{' '}
-              <span className="font-mono">{short(move.to)}</span>
+              <CommitChip
+                sha={move.to}
+                url={commitUrlOfPullRequest(prUrl, move.to)}
+                className="align-middle"
+              />
               {' · '}
               {move.kind === 'same'
                 ? t('factoryRunDetail.approvalSameChange', 'same change')
@@ -301,13 +263,20 @@ export function RunRiskCi({ run }: { run: FactoryQueueRun }) {
         />
       )}
       {run.risk && (
-        <p data-testid="factory-run-detail-risk">
-          {run.risk.level === 'high'
-            ? t('factoryRunDetail.riskHigh', 'High risk: {{reasons}}', {
-                reasons: run.risk.reasons.map(displayRiskReason).join('; '),
-              })
-            : t('factoryRunDetail.riskLow', 'Low risk')}
-        </p>
+        <div className="space-y-1" data-testid="factory-run-detail-risk">
+          <p>
+            {run.risk.level === 'high'
+              ? t('factory.risk.high', 'High risk')
+              : t('factoryRunDetail.riskLow', 'Low risk')}
+          </p>
+          {run.risk.level === 'high' && (
+            <FactoryRiskReasons
+              reasons={run.risk.reasons}
+              prUrl={run.prUrl}
+              testId="factory-run-detail-risk-reasons"
+            />
+          )}
+        </div>
       )}
       {lintCleanupSource(run) !== null && (
         <div className="flex flex-col gap-0.5" data-testid="factory-run-detail-lint-cleanup">
@@ -326,7 +295,7 @@ export function RunRiskCi({ run }: { run: FactoryQueueRun }) {
           )}
         </div>
       )}
-      {run.mergeApproval && <RunMergeApproval approval={run.mergeApproval} />}
+      {run.mergeApproval && <RunMergeApproval approval={run.mergeApproval} prUrl={run.prUrl} />}
       {ciRounds > 0 && (
         <p data-testid="factory-run-detail-ci">
           {t(

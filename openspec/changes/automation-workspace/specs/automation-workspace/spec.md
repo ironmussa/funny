@@ -60,6 +60,11 @@ A run SHALL remove its workspace once it has ended. When its agent never started
 - **WHEN** the agent's answer is not valid and it is asked once more
 - **THEN** the workspace is there until the run has ended
 
+#### Scenario: The runner stops during a run
+
+- **WHEN** the agent of a run in a worktree is interrupted because its runner stopped
+- **THEN** the worktree is kept three days for the owner to continue the thread, and then removed
+
 #### Scenario: The runner is offline at the end
 
 - **WHEN** the worktree of an ended run cannot be removed because the runner is not connected

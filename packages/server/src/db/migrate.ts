@@ -3857,6 +3857,13 @@ const migrations: Migration[] = [
     },
   },
   {
+    // A run cut off by its runner's restart goes on when its owner continues the thread.
+    name: '202612261914_automation_run_interrupted',
+    async up() {
+      await ctx().addColumn('automation_runs', 'interrupted_at', 'TEXT');
+    },
+  },
+  {
     // How many Android emulators run at once on the user's runner (device-emulator-queue).
     name: '202612270218_profile_device_max_emulators',
     async up() {

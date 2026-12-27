@@ -46,6 +46,8 @@ interface ToolCallCardProps {
   onRespond?: (answer: string) => void;
   /** When true, hides the tool label (used inside ToolCallGroup to avoid redundancy) */
   hideLabel?: boolean;
+  /** The call is a row of an open ToolCallGroup. */
+  inGroup?: boolean;
   /** Plan text from the parent assistant message (for ExitPlanMode) */
   planText?: string;
   /** Nested tool calls from a subagent (Task tool) */
@@ -128,6 +130,7 @@ export const ToolCallCard = memo(
       prev.outputLength === next.outputLength &&
       prev.author === next.author &&
       prev.hideLabel === next.hideLabel &&
+      prev.inGroup === next.inGroup &&
       !!prev.onRespond === !!next.onRespond &&
       prev.planText === next.planText &&
       prev.childToolCalls === next.childToolCalls &&
@@ -144,6 +147,7 @@ function ToolCallCardBody({
   author,
   onRespond,
   hideLabel,
+  inGroup,
   planText,
   childToolCalls,
   timestamp,
@@ -165,6 +169,7 @@ function ToolCallCardBody({
     author,
     onRespond,
     hideLabel,
+    inGroup,
     planText,
     childToolCalls,
     displayTime,
@@ -181,6 +186,7 @@ function ToolCallCardBody({
         outputLength={childTc.outputLength}
         author={childTc.author}
         hideLabel={hideChildLabel}
+        inGroup={hideChildLabel !== undefined}
         timestamp={childTc.timestamp}
       />
     ),

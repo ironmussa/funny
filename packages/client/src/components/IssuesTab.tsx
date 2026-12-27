@@ -11,6 +11,7 @@ import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
 import { IssueChip } from '@/components/IssueChip';
 import { IssueDetailDialog } from '@/components/IssueDetailDialog';
+import { IssueAssignees } from '@/components/issues/IssueAssignees';
 import {
   canSelectIssue,
   canSendIssue,
@@ -35,6 +36,7 @@ import {
   TabToolbarRefresh,
   tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
+import { SubIssuesBadge } from '@/components/SubIssuesBadge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -801,6 +803,7 @@ function IssueRow({
               })
             )}
           </span>
+          <SubIssuesBadge issue={issue} />
           {issue.labels.length > 0 && (
             <span
               className="flex flex-wrap items-center gap-1"
@@ -823,6 +826,7 @@ function IssueRow({
           <IssueLinkBadges issue={issue} projectId={projectId} />
         </div>
       </div>
+      <IssueAssignees issue={issue} />
     </div>
   );
 }

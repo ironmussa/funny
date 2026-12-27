@@ -48,9 +48,14 @@ export {
   releaseIdleNativeRepositories,
   type NativeGitStatus,
 } from './native.js';
-export { watchCheckoutFiles, type CheckoutFilesWatch } from './checkout-files-monitor.js';
+export {
+  watchCheckoutFiles,
+  watchCheckoutFilesAsync,
+  type CheckoutFilesWatch,
+} from './checkout-files-monitor.js';
 export {
   watchRepository,
+  watchRepositoryAsync,
   type RepositoryChange,
   type RepositoryWatch,
 } from './repository-monitor.js';
@@ -198,6 +203,7 @@ export {
   getLastGitActivity,
   previewWorktree,
   pruneOrphanWorktrees,
+  pruneWorktreeRecords,
   listOrphanWorktrees,
   pruneStaleWorktreeSafeDirectories,
   checkWorktreePathInProject,
@@ -207,6 +213,7 @@ export {
   type WorktreeUnsavedWork,
   type WorktreePreview,
 } from './worktree.js';
+export { removeTree } from './remove-tree.js';
 
 export {
   forgetThreadHead,

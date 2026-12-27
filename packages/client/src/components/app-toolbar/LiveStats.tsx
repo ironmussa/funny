@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { CheckIcon } from '@/components/PRSummaryCard';
 import { ActivityLine } from '@/components/thread/ActivityLine';
+import { ThreadProjectLabel } from '@/components/ThreadPowerline';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -164,31 +165,45 @@ function Stat({
 const ROW_CLASS =
   'hover:bg-accent block w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-xs';
 
+/** Each thread as its header names it: project / title. */
 function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => void }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
   const besideLeftView = useLeftViewPath();
   const projects = useProjects();
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-  return threads.map((thread) => (
-    <button
-      key={thread.id}
-      type="button"
-      className={ROW_CLASS}
-      data-testid={`live-stats-thread-${thread.id}`}
-      onClick={() => {
-        navigate(besideLeftView(buildPath(getThreadRoute(thread))));
-        onOpened();
-      }}
-    >
-      <ActivityLine
-        icon={null}
-        state={projectNames.get(thread.projectId) ?? t('liveStats.noProject')}
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
+  return threads.map((thread) => {
+    const project = projectsById.get(thread.projectId);
+    return (
+      <button
+        key={thread.id}
+        type="button"
+        className={ROW_CLASS}
+        data-testid={`live-stats-thread-${thread.id}`}
+        onClick={() => {
+          navigate(besideLeftView(buildPath(getThreadRoute(thread))));
+          onOpened();
+        }}
       >
-        {thread.title}
-      </ActivityLine>
-    </button>
-  ));
+        <span className="flex min-w-0 items-center gap-1.5">
+          {project ? (
+            <ThreadProjectLabel
+              thread={thread}
+              projectName={project.name}
+              projectColor={project.color}
+              className="max-w-1/2 shrink-0"
+            />
+          ) : (
+            <span className="text-muted-foreground shrink-0">{t('liveStats.noProject')}</span>
+          )}
+          <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">
+            /
+          </span>
+          <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+        </span>
+      </button>
+    );
+  });
 }
 
 function QueueRow({ entry }: { entry: MergeQueueEntry }) {

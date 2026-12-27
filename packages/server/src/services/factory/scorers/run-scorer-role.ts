@@ -10,16 +10,13 @@
  * declared in the scorer file, and never alters the merged run.
  */
 
+import { scorerOutputSchema } from '@funny/shared/contracts/factory-role-answers';
 import type { FactoryScorerDefinition } from '@funny/shared/contracts/factory-scorers';
-import { z } from 'zod';
 
 import type { RoleAgent, RoleRequest, RoleRunner } from '../role-runner/index.js';
 import { gradeScorerAnswer } from './parse-scorer.js';
 
-export const scorerOutputSchema = z.object({
-  label: z.string().trim().min(1),
-  rationale: z.string().trim().min(1).max(4_000),
-});
+export { scorerOutputSchema };
 
 export interface RunScorerRoleInput {
   scorer: FactoryScorerDefinition;

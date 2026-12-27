@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
+import { CommitChip } from '@/components/CommitChip';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { RegressionProofDetails } from '@/components/thread/FactoryRunProofCard';
 import {
@@ -24,10 +25,10 @@ import { useFactoryRunGates } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import {
   factoryRunBranchProblemText,
-  factoryRunStateLabel,
   factoryRunTitle,
   factoryRunRef,
 } from '@/lib/factory-run-labels';
+import { commitUrlOfPullRequest } from '@/lib/pull-request-url';
 import { useThreadById } from '@/lib/thread-selectors';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
@@ -35,12 +36,14 @@ import { cn } from '@/lib/utils';
 import { FactoryGateCard } from '../FactoryGateCard';
 import { factoryRunCardThread } from '../FactoryRunCard';
 import { FactoryRunDependencyNote } from '../FactoryRunDependencyNote';
+import { FactoryRunIssueChip } from '../FactoryRunIssueChip';
 import {
   type FactoryRunDependencyLookup,
   isFactoryRunStuck,
   NO_FACTORY_RUN_DEPENDENCIES,
   plainFactoryReason,
 } from '../run-dependencies';
+import { factoryRunStateChip } from '../run-state-chip';
 import { factoryRunWaitingText } from '../run-waiting';
 import { RunChangeKind } from './RunChangeKind';
 import { RunFindings } from './RunFindings';
@@ -60,6 +63,7 @@ function RunHeader({
   const { t } = useTranslation();
   const threadId = factoryRunCardThread(run);
   const thread = useThreadById(threadId);
+  const state = factoryRunStateChip(t, run);
   return (
     <DialogHeader>
       <DialogTitle leading="snug" data-testid="factory-run-detail-title">
@@ -68,9 +72,19 @@ function RunHeader({
       <DialogDescription asChild>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {projectName && <span>{projectName}</span>}
-          <span data-testid="factory-run-detail-ref">{factoryRunRef(t, run)}</span>
-          <LabelBadge tone="info" data-testid="factory-run-detail-state">
-            {factoryRunStateLabel(t, run.state)}
+          <span data-testid="factory-run-detail-ref">
+            {run.issueNumber === null ? (
+              factoryRunRef(t, run)
+            ) : (
+              <FactoryRunIssueChip
+                run={run}
+                projectId={run.projectId}
+                testId="factory-run-detail-issue"
+              />
+            )}
+          </span>
+          <LabelBadge tone={state.tone} data-testid="factory-run-detail-state">
+            {state.label}
           </LabelBadge>
         </div>
       </DialogDescription>
@@ -93,7 +107,16 @@ function RunFlow({ run }: { run: FactoryQueueRun }) {
         <p>
           {run.flowName ?? t('factory.flowUnknown', 'flow')}
           {run.flowSource && ` · ${source}`}
-          {run.flowCommit && <span className="font-mono"> · {run.flowCommit.slice(0, 7)}</span>}
+          {run.flowCommit && (
+            <>
+              {' · '}
+              <CommitChip
+                sha={run.flowCommit}
+                url={commitUrlOfPullRequest(run.prUrl, run.flowCommit)}
+                className="align-middle"
+              />
+            </>
+          )}
         </p>
       )}
       <RunTimeline run={run} />
@@ -279,7 +302,11 @@ function RunDetailTabContent({ run, tab }: { run: FactoryQueueRun; tab: RunDetai
     case 'proof':
       return run.regressionProof ? (
         <>
-          <RegressionProofDetails proof={run.regressionProof} />
+          <RegressionProofDetails
+            proof={run.regressionProof}
+            projectId={run.projectId}
+            prUrl={run.prUrl}
+          />
           {/* A flow without triage has no triage tab to say the kind in. */}
           {!run.triage && <RunChangeKind run={run} />}
         </>
@@ -374,6 +401,7 @@ function RunGates({ run }: { run: FactoryQueueRun }) {
         <FactoryGateCard
           key={gate.id}
           gate={gate}
+          prUrl={run.prUrl}
           submitting={busyId === gate.id}
           onAnswer={(decision, comment) => {
             void answer(gate.id, decision, comment, gate.headSha);

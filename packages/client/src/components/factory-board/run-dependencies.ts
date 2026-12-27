@@ -1,7 +1,8 @@
 /**
  * How the factory's runs hold each other back, read from the listed runs: a
  * queued run's `waitReason.blockers` names the issues it waits on (GitHub's
- * "blocked by", or a run working on the same files). This module answers both
+ * "blocked by", or a run working on the same files), and the server says which run
+ * a stacked one waits for (`activeWait`). This module answers both
  * directions for a card or the detail panel: what a run waits on, and whether
  * that blocker is itself stuck (it needs a person), and which issues wait on a
  * run, directly and further down the chain.
@@ -36,9 +37,9 @@ export interface FactoryRunBlocker {
 }
 
 export interface FactoryRunDependencies {
-  /** What a queued run waits on; empty when it does not wait on another issue. */
+  /** What a queued or stacked run waits on; empty when it does not wait on another issue. */
   blockedBy: FactoryRunBlocker[];
-  /** Issues whose queued run waits directly on this run's issue. */
+  /** Issues whose run waits directly on this run's issue. */
   blocks: number[];
   /** Issues held further down the chain (they wait on one of `blocks`, and so on). */
   blocksLater: number[];
@@ -57,6 +58,7 @@ export function isFactoryRunStuck(run: Pick<FactoryQueueRun, 'state'>): boolean 
 const key = (factoryId: string, issue: number) => `${factoryId}#${issue}`;
 
 function heldBy(run: FactoryQueueRun): number[] {
+  if (run.activeWait?.kind === 'blocker') return [run.activeWait.issue];
   if (run.state !== 'requested' || !run.waitReason) return [];
   return HELD_BY_RUNS.has(run.waitReason.kind) ? run.waitReason.blockers : [];
 }

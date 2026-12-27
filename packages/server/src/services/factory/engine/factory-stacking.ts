@@ -7,7 +7,8 @@
  * A run stacked on its blocker (openspec factory-integration D10): it builds
  * on the blocker's branch and its pull request targets it, so its review and
  * risk are about its own change. It waits for the blocker at the end of `ci`
- * (never inside `merge`: the merge group's slot is the blocker's way in), and
+ * (never inside `merge`: the merge group's slot is the blocker's way in), says
+ * so on its row for the board (openspec factory-run-waits), and
  * parks if the blocker ends without merging. Once the blocker landed, `merge`
  * retargets the pull request to the default branch and sends the run round
  * the loop to `integrate`, which brings the base in: so it is never batched
@@ -40,8 +41,35 @@ export function createStacking(deps: StackingDeps) {
   let stacked = deps.stackedOn;
   const onBlocker = (): boolean => !!stacked && !stacked.retargeted;
 
+  /** The pull request merges into `base` from now on: the run is no longer stacked. */
+  async function settle(on: FactoryStackedOn, base: string): Promise<void> {
+    stacked = { ...on, retargeted: true };
+    await deps.record({ stackedOn: stacked, prBase: base });
+  }
+
+  /** Look at the blocker until it is no longer in flight; null when the run was stopped first. */
+  async function blockerSettled(
+    read: () => Promise<BlockerState>,
+  ): Promise<Exclude<BlockerState, 'in-flight'> | null> {
+    let noted = false;
+    while (!deps.signal.aborted) {
+      const state = await read();
+      if (state !== 'in-flight') {
+        if (noted) await deps.record({ mergeWait: null });
+        return state;
+      }
+      if (!noted) await deps.record({ mergeWait: { kind: 'blocker' } });
+      noted = true;
+      await interruptibleSleep(deps.pollMs ?? POLL_MS, deps.signal).catch(() => undefined);
+    }
+    return null;
+  }
+
   return {
     onBlocker,
+
+    /** Whether the run is still stacked on a blocker that already merged (its branch may be gone). */
+    landed: async (): Promise<boolean> => onBlocker() && (await deps.blockerState?.()) === 'merged',
 
     /** The run's base: its blocker's branch until the blocker landed, then the default branch. */
     base(): PromiseLike<Result<string, { message: string }>> | undefined {
@@ -58,23 +86,22 @@ export function createStacking(deps: StackingDeps) {
      */
     async waitForBlocker(): Promise<string | null> {
       if (!stacked || !onBlocker() || !deps.blockerState) return null;
-      while (!deps.signal.aborted) {
-        const state = await deps.blockerState();
-        if (state === 'merged') return null;
-        if (state === 'gone') {
-          return `The run this one is stacked on (#${stacked.issueNumber}) ended without merging: a person decides what to do with this pull request.`;
-        }
-        await interruptibleSleep(deps.pollMs ?? POLL_MS, deps.signal).catch(() => undefined);
-      }
-      return 'The run was stopped.';
+      const state = await blockerSettled(deps.blockerState);
+      if (state === 'merged') return null;
+      if (state === null) return 'The run was stopped.';
+      return `The run this one is stacked on (#${stacked.issueNumber}) ended without merging: a person decides what to do with this pull request.`;
     },
 
     /**
-     * At `merge`: once the blocker landed, retarget the pull request to the
-     * default branch (an API call, not GitHub's own retarget on branch
-     * deletion). `retargeted`: the run must integrate the base before it merges.
+     * At `merge`, and at `create_pr` when the blocker landed before it: once
+     * the blocker landed, retarget the pull request to the default branch (an
+     * API call, not GitHub's own retarget on branch deletion), unless it
+     * already targets it (`currentBase`). `retargeted`: the run must integrate
+     * the base before it merges.
      */
-    async retargetIfLanded(): Promise<'retargeted' | 'not-stacked' | { error: string }> {
+    async retargetIfLanded(
+      currentBase?: string,
+    ): Promise<'retargeted' | 'not-stacked' | { error: string }> {
       if (!stacked || !onBlocker()) return 'not-stacked';
       const state = (await deps.blockerState?.()) ?? 'merged';
       if (state !== 'merged') {
@@ -83,6 +110,10 @@ export function createStacking(deps: StackingDeps) {
         };
       }
       const base = await deps.defaultBranch?.();
+      if (base?.isOk() && base.value === currentBase) {
+        await settle(stacked, base.value);
+        return 'retargeted';
+      }
       if (!base || base.isErr() || !deps.retarget) {
         return {
           error: 'Not merged: the pull request could not be retargeted to the default branch.',
@@ -91,8 +122,7 @@ export function createStacking(deps: StackingDeps) {
       const retargeted = await deps.retarget(base.value);
       if (retargeted.isErr())
         return { error: `Not merged: retargeting failed (${retargeted.error}).` };
-      stacked = { ...stacked, retargeted: true };
-      await deps.record({ stackedOn: stacked, prBase: base.value });
+      await settle(stacked, base.value);
       return 'retargeted';
     },
   };

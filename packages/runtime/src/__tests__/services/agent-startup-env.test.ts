@@ -22,6 +22,7 @@ mock.module('../../services/browser-automation/open-url-bridge.js', () => ({
   browserOpenEnv: () => ({}),
 }));
 
+import { hostRunnerEnv } from '../../lib/host-runner-port.js';
 import { buildAgentEnv } from '../../services/agent-startup/agent-env.js';
 
 const start = (provider: 'claude' | 'gemini' | 'codex', userId?: string) =>
@@ -39,12 +40,17 @@ describe('buildAgentEnv', () => {
       keyId === 'gemini' ? 'gemini-secret' : undefined,
     );
 
-    expect(await start('gemini', 'user-1')).toEqual({ GEMINI_API_KEY: 'gemini-secret' });
+    expect(await start('gemini', 'user-1')).toEqual({
+      ...hostRunnerEnv(),
+      GEMINI_API_KEY: 'gemini-secret',
+    });
     expect(mocks.getProviderKey).toHaveBeenCalledWith('user-1', 'gemini');
   });
 
-  test('omits env when provider keys are not configured', async () => {
-    expect(await start('codex', 'user-1')).toBeUndefined();
+  test('names the runner port, and no provider key when none is configured', async () => {
+    const env = await start('codex', 'user-1');
+    expect(env).toEqual(hostRunnerEnv());
+    expect(env?.FUNNY_HOST_RUNNER_PORT).toMatch(/^\d+$/);
     expect(mocks.getProviderKey).toHaveBeenCalledWith('user-1', 'openai');
   });
 
@@ -52,6 +58,7 @@ describe('buildAgentEnv', () => {
     mocks.getGitIdentity.mockResolvedValue({ name: 'Ada', email: 'ada@example.com' });
 
     expect(await start('claude', 'user-1')).toEqual({
+      ...hostRunnerEnv(),
       GIT_AUTHOR_NAME: 'Ada',
       GIT_AUTHOR_EMAIL: 'ada@example.com',
       GIT_COMMITTER_NAME: 'Ada',
@@ -67,6 +74,7 @@ describe('buildAgentEnv', () => {
     mocks.getGitIdentity.mockResolvedValue({ name: 'Ada', email: 'ada@example.com' });
 
     expect(await start('gemini', 'user-1')).toEqual({
+      ...hostRunnerEnv(),
       GEMINI_API_KEY: 'gemini-secret',
       GIT_AUTHOR_NAME: 'Ada',
       GIT_AUTHOR_EMAIL: 'ada@example.com',

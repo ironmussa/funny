@@ -34,18 +34,25 @@ const NO_GROUP = new Set([
 ]);
 
 /**
- * Tools used by turns (read the page, act, read it again), so calls of one server
- * group whatever the action. The server's prefix names a group of mixed actions.
+ * Tools used by turns (read the page, act, read it again; look at a run, retry it),
+ * so calls of one family group whatever the action. A group of mixed actions has the
+ * family's `name`; its tools start with `prefix`.
  */
-const GROUPED_SERVERS = ['mcp__funny_browser', 'mcp__funny_desktop', 'mcp__funny_device'];
+const GROUPED_FAMILIES = [
+  { name: 'mcp__funny_browser', prefix: 'mcp__funny_browser__' },
+  { name: 'mcp__funny_desktop', prefix: 'mcp__funny_desktop__' },
+  { name: 'mcp__funny_device', prefix: 'mcp__funny_device__' },
+  // Reads as a tool name of the `funny` server, so its title is "Funny · Factory".
+  { name: 'mcp__funny__funny_factory', prefix: 'mcp__funny__funny_factory_' },
+];
 
 /** The name of the group two consecutive calls share; null when they do not group. */
 function sharedGroupName(groupName: string, toolName: string): string | null {
   if (NO_GROUP.has(groupName) || NO_GROUP.has(toolName)) return null;
   if (groupName === toolName) return groupName;
-  const server = GROUPED_SERVERS.find((prefix) => toolName.startsWith(`${prefix}__`));
-  if (!server) return null;
-  return groupName === server || groupName.startsWith(`${server}__`) ? server : null;
+  const family = GROUPED_FAMILIES.find(({ prefix }) => toolName.startsWith(prefix));
+  if (!family) return null;
+  return groupName === family.name || groupName.startsWith(family.prefix) ? family.name : null;
 }
 
 function isString(value: unknown): value is string {
@@ -53,7 +60,7 @@ function isString(value: unknown): value is string {
 }
 
 /**
- * Group consecutive calls of one tool, or of one server of `GROUPED_SERVERS`, into
+ * Group consecutive calls of one tool, or of one of `GROUPED_FAMILIES`, into
  * toolcall-group items.
  */
 export function groupConsecutiveToolCalls(items: { tc: any }[]): ToolItem[] {

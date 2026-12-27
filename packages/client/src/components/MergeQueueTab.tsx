@@ -8,7 +8,9 @@ import { BranchBadge } from '@/components/BranchBadge';
 import { CommitHash } from '@/components/CommitHash';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
+import { PRBadge } from '@/components/PRBadge';
 import { CheckIcon } from '@/components/PRSummaryCard';
+import { RefText } from '@/components/RefText';
 import {
   TabSearchRow,
   TabToolbar,
@@ -349,9 +351,16 @@ function EntryRow({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={t('review.mergeQueue.dequeueTitle', 'Remove #{{number}} from the merge queue?', {
-          number,
-        })}
+        title={
+          <RefText
+            text={t('review.mergeQueue.dequeueTitle', 'Remove #{{number}} from the merge queue?', {
+              number,
+            })}
+            refs={[
+              { text: `#${number}`, chip: <PRBadge prNumber={number} prUrl={entry.pr.url} /> },
+            ]}
+          />
+        }
         description={t(
           'review.mergeQueue.dequeueDescription',
           'The pull request stays open. The entries behind it are tested again without it.',

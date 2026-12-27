@@ -1,8 +1,8 @@
 import type { ActionRun } from '@funny/shared';
-import { CalendarDays, GitCommitHorizontal, PlayCircle, Timer } from 'lucide-react';
+import { CalendarDays, PlayCircle, Timer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { CommitHash } from '@/components/CommitHash';
+import { CommitChip } from '@/components/CommitChip';
 import {
   GIT_STAT_CHIP_CLASS,
   GIT_STAT_ICON_CLASS,
@@ -57,33 +57,13 @@ export function RunNumberBadge({ run }: { run: ActionRun }) {
 
 /** The run's commit as a chip: the short hash, a link to the commit on GitHub. */
 export function RunCommitBadge({ run }: { run: ActionRun }) {
-  const commitUrl = runCommitUrl(run);
   if (!run.head_sha) return null;
   return (
-    <GitStatBadge className="shrink-0">
-      {commitUrl ? (
-        <a
-          href={commitUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          className={cn(GIT_STAT_CHIP_CLASS, 'rounded-sm hover:underline')}
-          data-testid={`actions-run-commit-${run.id}`}
-        >
-          <GitCommitHorizontal className={GIT_STAT_ICON_CLASS} aria-hidden="true" />
-          <CommitHash hash={run.head_sha} />
-        </a>
-      ) : (
-        <span className={GIT_STAT_CHIP_CLASS}>
-          <GitCommitHorizontal className={GIT_STAT_ICON_CLASS} aria-hidden="true" />
-          <CommitHash hash={run.head_sha} />
-        </span>
-      )}
-      {commitUrl ? (
-        <GitHubExternalLink url={commitUrl} iconClassName={GIT_STAT_ICON_CLASS} />
-      ) : null}
-    </GitStatBadge>
+    <CommitChip
+      sha={run.head_sha}
+      url={runCommitUrl(run)}
+      data-testid={`actions-run-commit-${run.id}`}
+    />
   );
 }
 

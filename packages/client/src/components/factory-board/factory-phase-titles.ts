@@ -36,14 +36,14 @@ export function useFactoryPhaseTitles() {
   const attention: Record<FactoryRunAttention, string> = {
     needs_you: t('factoryPhases.attention.needsYou', 'Needs you'),
     moving: t('factoryPhases.attention.moving', 'Moving'),
-    waiting: t('factoryPhases.attention.waiting', 'On hold'),
+    waiting: t('factoryPhases.attention.waiting', 'Waiting'),
   };
   const attentionDetail: Record<FactoryRunAttention, string> = {
     needs_you: t('factoryPhases.attentionDetail.needsYou', 'A person has to act'),
     moving: t('factoryPhases.attentionDetail.moving', 'The factory is working on it'),
     waiting: t(
       'factoryPhases.attentionDetail.waiting',
-      'Put on hold by a person: it asks nothing until it is released',
+      'On hold, or waiting for the run it is stacked on to merge: it asks nothing of you',
     ),
   };
   const stopped = t('factoryPhases.stopped', 'Stopped');

@@ -778,6 +778,8 @@ if (!nativeBinding) {
 }
 
 module.exports = nativeBinding;
+module.exports.CheckoutFilesMonitor = nativeBinding.CheckoutFilesMonitor;
+module.exports.RepositoryMonitor = nativeBinding.RepositoryMonitor;
 module.exports.addWorktree = nativeBinding.addWorktree;
 module.exports.blameFile = nativeBinding.blameFile;
 module.exports.cachedRepositoryCount = nativeBinding.cachedRepositoryCount;
@@ -808,13 +810,13 @@ module.exports.listBranchesDetailed = nativeBinding.listBranchesDetailed;
 module.exports.listFiles = nativeBinding.listFiles;
 module.exports.listUnmergedFiles = nativeBinding.listUnmergedFiles;
 module.exports.listWorktrees = nativeBinding.listWorktrees;
+module.exports.monitorCheckoutFiles = nativeBinding.monitorCheckoutFiles;
+module.exports.monitorCheckoutFilesAsync = nativeBinding.monitorCheckoutFilesAsync;
+module.exports.monitoredCheckoutFilesCount = nativeBinding.monitoredCheckoutFilesCount;
+module.exports.monitoredRepositoryCount = nativeBinding.monitoredRepositoryCount;
+module.exports.monitorRepository = nativeBinding.monitorRepository;
+module.exports.monitorRepositoryAsync = nativeBinding.monitorRepositoryAsync;
 module.exports.ping = nativeBinding.ping;
 module.exports.releaseIdleRepositories = nativeBinding.releaseIdleRepositories;
 module.exports.removeWorktree = nativeBinding.removeWorktree;
 module.exports.resetSoft = nativeBinding.resetSoft;
-module.exports.CheckoutFilesMonitor = nativeBinding.CheckoutFilesMonitor;
-module.exports.RepositoryMonitor = nativeBinding.RepositoryMonitor;
-module.exports.monitoredRepositoryCount = nativeBinding.monitoredRepositoryCount;
-module.exports.monitorCheckoutFiles = nativeBinding.monitorCheckoutFiles;
-module.exports.monitoredCheckoutFilesCount = nativeBinding.monitoredCheckoutFilesCount;
-module.exports.monitorRepository = nativeBinding.monitorRepository;

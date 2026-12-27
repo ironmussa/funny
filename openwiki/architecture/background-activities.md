@@ -111,6 +111,11 @@ deleting a thread asks the thread's runner for it from the server
 `DELETE /api/threads/:id/scratch`); when that runner cannot be reached the server records the
 failed cleanup itself.
 
+A process an agent left running in the folder is stopped first and recorded as a `command-stopped`
+effect with the program's name only, since its arguments can hold a secret. Orphan folders are removed
+in the background; one that cannot be removed is a warning in the log, not an activity (see
+[threads and worktrees](../domain/threads-and-worktrees.md)).
+
 A runner that restarts reconnects with an empty list, so its running activities become
 `interrupted`. A runner that never returns leaves its rows `running`; the panel shows them as
 "runner offline" and lets the user dismiss them. Deleting a runner interrupts its rows.

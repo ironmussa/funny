@@ -1,15 +1,14 @@
 import type { AutomationRun } from '@funny/shared';
 import type { AutomationIssueAnswer } from '@funny/shared/contracts/automations';
-import { ChevronRight, CircleDot } from 'lucide-react';
+import { CircleDot, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useThreadAutomationRun } from '@/data/automations/hooks';
-import { cn } from '@/lib/utils';
 import { useOptionalThreadId } from '@/stores/thread-context';
 
-import { EVENT_CARD_TOGGLE, EventCard, EventCardBar } from './EventCard';
+import { AnswerCardRow } from './AnswerCardRow';
+import { EventCard, EventCardBar } from './EventCard';
 import { MarkdownGitHubRef } from './MarkdownGitHubRef';
 
 type ProposedIssue = AutomationIssueAnswer['issues'][number];
@@ -35,39 +34,6 @@ function OpenedIssue({ number, url }: { number: number; url: string }) {
   );
 }
 
-function CollapsibleRow({
-  title,
-  aside,
-  testId,
-  children,
-}: {
-  title: ReactNode;
-  aside?: ReactNode;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <Collapsible>
-      <div className="border-border/50 flex items-center gap-2 border-t pr-3">
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            className={cn(EVENT_CARD_TOGGLE, 'group min-w-0 flex-1')}
-            data-testid={testId}
-          >
-            <ChevronRight className="icon-xs text-muted-foreground shrink-0 transition-transform group-data-[state=open]:rotate-90" />
-            {title}
-          </button>
-        </CollapsibleTrigger>
-        {aside}
-      </div>
-      <CollapsibleContent>
-        <div className="px-3 pb-3 pl-8">{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
 function ProposedIssueRow({
   issue,
   index,
@@ -86,8 +52,8 @@ function ProposedIssueRow({
   );
   const ended = run?.status === 'failed' || (run?.status === 'completed' && !run.issues);
   return (
-    <CollapsibleRow
-      title={<span className="text-foreground min-w-0 text-sm break-words">{issue.title}</span>}
+    <AnswerCardRow
+      title={<span className="text-foreground min-w-0 break-words">{issue.title}</span>}
       aside={
         opened ? (
           <OpenedIssue number={opened.number} url={opened.url} />
@@ -102,7 +68,7 @@ function ProposedIssueRow({
       testId={`issue-answer-toggle-${index}`}
     >
       {renderBody(issue.body)}
-    </CollapsibleRow>
+    </AnswerCardRow>
   );
 }
 
@@ -121,11 +87,22 @@ export function IssueAnswerCard({
 }) {
   const { t } = useTranslation();
   const run = useThreadAutomationRun(useOptionalThreadId());
+  // Its proposals did not become issues.
+  const failed = run?.status === 'failed' && issues.length > 0;
   const contentOf = (id: string) => run?.dismissed?.find((known) => known.id === id)?.finding ?? id;
   return (
-    <EventCard padding="none" className="my-2" data-testid="issue-answer-card">
+    <EventCard
+      tone={failed ? 'error' : 'default'}
+      padding="none"
+      className="my-2"
+      data-testid="issue-answer-card"
+    >
       <EventCardBar>
-        <CircleDot className="icon-sm text-muted-foreground shrink-0" aria-hidden />
+        {failed ? (
+          <X className="icon-sm text-destructive shrink-0" aria-hidden />
+        ) : (
+          <CircleDot className="icon-sm text-muted-foreground shrink-0" aria-hidden />
+        )}
         <span className="text-foreground font-medium">
           {t('automationIssues.proposed', { count: issues.length })}
         </span>
@@ -140,11 +117,14 @@ export function IssueAnswerCard({
         />
       ))}
       {dismissed.length > 0 && (
-        <CollapsibleRow
+        <AnswerCardRow
           title={
-            <span className="text-muted-foreground">
-              {t('automationIssues.dismissed', { count: dismissed.length })}
-            </span>
+            <>
+              <span className="text-foreground min-w-0 break-words">
+                {t('automationIssues.dismissedSection')}
+              </span>
+              <span className="text-muted-foreground">{dismissed.length}</span>
+            </>
           }
           testId="issue-answer-dismissed"
         >
@@ -156,7 +136,7 @@ export function IssueAnswerCard({
               </li>
             ))}
           </ul>
-        </CollapsibleRow>
+        </AnswerCardRow>
       )}
     </EventCard>
   );

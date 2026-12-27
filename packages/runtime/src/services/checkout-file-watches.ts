@@ -10,7 +10,7 @@
  * checkout over a limit is not watched and relies on the client's poll.
  */
 
-import { watchCheckoutFiles, type CheckoutFilesWatch } from '@funny/core/git';
+import { watchCheckoutFilesAsync, type CheckoutFilesWatch } from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
 
@@ -33,6 +33,10 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>();
+/** In-flight async watch starts per checkout so concurrent leases share one open. */
+const pending = new Map<string, Promise<boolean>>();
+/** Bumped on `unwatchFilesOf` so an in-flight start closes its handle if cancelled. */
+const generations = new Map<string, number>();
 
 /** Checkouts that cannot be watched, so a renewed lease does not try (and log) again. */
 const refused = new Set<string>();
@@ -60,30 +64,49 @@ function refuse(checkout: string, reason: string): void {
  * Watch the files of `checkout` and call `onChange` when some changed. True
  * when they are watched, by this call or an earlier one.
  */
-export function watchFilesOf(checkout: string, onChange: () => void): boolean {
-  const existing = entries.get(checkout);
-  if (existing) return true;
-  if (refused.has(checkout) || entries.size >= MAX_WATCHED_CHECKOUTS) return false;
-  const watch = watchCheckoutFiles(checkout, MAX_FOLDERS, {
-    onChange: () => {
-      const entry = entries.get(checkout);
-      if (entry) schedule(entry);
-    },
-    onStopped: (reason) => {
-      unwatchFilesOf(checkout);
-      refuse(checkout, reason);
-    },
+export async function watchFilesOf(checkout: string, onChange: () => void): Promise<boolean> {
+  if (entries.has(checkout)) return true;
+  const inFlight = pending.get(checkout);
+  if (inFlight) return inFlight;
+  if (refused.has(checkout) || entries.size + pending.size >= MAX_WATCHED_CHECKOUTS) return false;
+
+  const gen = generations.get(checkout) ?? 0;
+  const task = (async () => {
+    const watch = await watchCheckoutFilesAsync(checkout, MAX_FOLDERS, {
+      onChange: () => {
+        const entry = entries.get(checkout);
+        if (entry) schedule(entry);
+      },
+      onStopped: (reason) => {
+        unwatchFilesOf(checkout);
+        refuse(checkout, reason);
+      },
+    });
+    if (watch.isErr()) {
+      if ((generations.get(checkout) ?? 0) === gen) refuse(checkout, watch.error.message);
+      return false;
+    }
+    if (
+      (generations.get(checkout) ?? 0) !== gen ||
+      entries.has(checkout) ||
+      entries.size >= MAX_WATCHED_CHECKOUTS
+    ) {
+      watch.value.close();
+      return entries.has(checkout);
+    }
+    entries.set(checkout, { watch: watch.value, onChange, timer: null, reportedAt: 0 });
+    return true;
+  })().finally(() => {
+    if (pending.get(checkout) === task) pending.delete(checkout);
   });
-  if (watch.isErr()) {
-    refuse(checkout, watch.error.message);
-    return false;
-  }
-  entries.set(checkout, { watch: watch.value, onChange, timer: null, reportedAt: 0 });
-  return true;
+
+  pending.set(checkout, task);
+  return task;
 }
 
 /** Stop watching the files of `checkout`; the next watch tries again. */
 export function unwatchFilesOf(checkout: string): void {
+  generations.set(checkout, (generations.get(checkout) ?? 0) + 1);
   refused.delete(checkout);
   const entry = entries.get(checkout);
   if (!entry) return;

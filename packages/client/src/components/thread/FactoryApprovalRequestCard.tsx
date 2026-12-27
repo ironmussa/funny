@@ -8,17 +8,17 @@
  * commit shown) or a decline. Once answered it stays as a record and says what
  * the run is doing now, since an approved run may still wait its turn.
  */
-import { displayRiskReason } from '@funny/shared/contracts/factory';
 import type { FactoryApprovalRequest } from '@funny/shared/contracts/factory';
 import { Check, CircleSlash, Clock, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
 import { ApprovalGapNote } from '@/components/factory-board/ApprovalGapNote';
 import { factoryRunStateChip } from '@/components/factory-board/run-state-chip';
 import { factoryRunWaitingText } from '@/components/factory-board/run-waiting';
 import { PRBadge } from '@/components/PRBadge';
-import { pullRequestNumber, useFactoryRunActions } from '@/components/thread/FactoryRunControls';
+import { useFactoryRunActions } from '@/components/thread/FactoryRunControls';
 import { FactorySpecRequestCard } from '@/components/thread/FactorySpecRequestCard';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
@@ -27,9 +27,12 @@ import { declineFactoryApprovalRequest } from '@/data/factory/actions';
 import { useFactoryApprovalRequests, useFactoryRuns } from '@/data/factory/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import { isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
+import { commitUrlOfPullRequest, pullRequestNumber } from '@/lib/pull-request-url';
 import { toastError } from '@/lib/toast-error';
 
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { FactoryRiskReasons } from './FactoryRiskReasons';
+import { FactoryRunText } from './FactoryRunText';
 
 type Outcome = 'pending' | 'approved' | 'declined' | 'expired';
 
@@ -91,9 +94,9 @@ export function FactoryApprovalRequestCard({
   if (!run) {
     return (
       <CardFrame id={request.id} outcome="pending" title={null}>
-        <p className="text-muted-foreground">
+        <EventCardBody className="text-muted-foreground">
           {t('factory.approvalRequest.loading', 'Reading the run…')}
-        </p>
+        </EventCardBody>
       </CardFrame>
     );
   }
@@ -107,12 +110,18 @@ export function FactoryApprovalRequestCard({
       ? t('factory.approvalRequest.titleNoIssue', 'Approval needed to merge this run')
       : t(TITLE[outcome].key, TITLE[outcome].fallback, { issue: run.issueNumber ?? '' });
   return (
-    <CardFrame id={request.id} outcome={outcome} title={title}>
-      <RunFacts projectId={projectId} request={request} run={run} />
+    <CardFrame
+      id={request.id}
+      outcome={outcome}
+      title={<FactoryRunText text={title} run={run} projectId={projectId} />}
+    >
       {outcome === 'pending' ? (
         <PendingBody projectId={projectId} request={request} run={run} />
       ) : (
-        <AnsweredBody outcome={outcome} request={request} run={run} />
+        <EventCardBody className="space-y-2">
+          <RunFacts projectId={projectId} request={request} run={run} />
+          <AnsweredBody outcome={outcome} request={request} run={run} />
+        </EventCardBody>
       )}
     </CardFrame>
   );
@@ -126,26 +135,26 @@ function CardFrame({
 }: {
   id: string;
   outcome: Outcome;
-  title: string | null;
+  title: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
     <EventCard
       tone={outcome === 'pending' ? 'warning' : 'default'}
-      className="space-y-2"
+      padding="none"
       data-testid={`factory-approval-card-${id}`}
       data-outcome={outcome}
     >
-      <EventCardHeader>
+      <EventCardBar>
         <OutcomeIcon outcome={outcome} />
-        <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+        <span className="text-foreground min-w-0 flex-1 font-medium break-words">{title}</span>
         {outcome === 'pending' && title && (
           <LabelBadge tone="danger">
             {t('factory.approvalRequest.highRisk', 'High risk')}
           </LabelBadge>
         )}
-      </EventCardHeader>
+      </EventCardBar>
       {children}
     </EventCard>
   );
@@ -180,15 +189,11 @@ function RunFacts({
           data-testid={`factory-approval-pr-${request.id}`}
         />
       )}
-      <span className="flex items-center gap-1">
-        {t('factory.approvalRequest.commit', 'commit')}
-        <code
-          className="bg-muted text-foreground rounded px-1 py-px font-mono"
-          data-testid={`factory-approval-sha-${request.id}`}
-        >
-          {request.sha.slice(0, 7)}
-        </code>
-      </span>
+      <CommitChip
+        sha={request.sha}
+        url={commitUrlOfPullRequest(run.prUrl, request.sha)}
+        data-testid={`factory-approval-sha-${request.id}`}
+      />
       {isLineCount(run.risk?.changedLines) && run.risk.headSha === request.sha && (
         <span>
           {t('factory.approvalRequest.size', '{{count}} changed lines', {
@@ -212,37 +217,35 @@ function PendingBody({
   const { t } = useTranslation();
   const { actions, dialog } = useFactoryRunActions(projectId, run);
   const approve = actions.find((action) => action.id === 'approve-merge');
-  const reasons = (run.risk?.reasons ?? []).map(displayRiskReason);
+  const reasons = run.risk?.reasons ?? [];
   const decline = () =>
     void declineFactoryApprovalRequest(projectId, request.id)
       .andTee(() => toast.success(t('factory.toast.requestDeclined', 'Request declined')))
       .orTee((error) => toastError(error, 'factory'));
   return (
     <>
-      <ApprovalGapNote
-        approval={run.mergeApproval}
-        heldSha={request.sha}
-        prUrl={run.prUrl}
-        testId={`factory-approval-gap-${request.id}`}
-      />
-      {reasons.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-muted-foreground font-medium">
-            {t('factory.approvalRequest.reasons', 'Why the factory holds it')}
-          </p>
-          <ul
-            className="text-foreground marker:text-muted-foreground list-disc space-y-1 pl-4 leading-snug"
-            data-testid={`factory-approval-reasons-${request.id}`}
-          >
-            {reasons.map((reason) => (
-              <li key={reason} className="break-words">
-                {reason}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+      <EventCardBody className="space-y-2">
+        <RunFacts projectId={projectId} request={request} run={run} />
+        <ApprovalGapNote
+          approval={run.mergeApproval}
+          heldSha={request.sha}
+          prUrl={run.prUrl}
+          testId={`factory-approval-gap-${request.id}`}
+        />
+        {reasons.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-muted-foreground font-medium">
+              {t('factory.approvalRequest.reasons', 'Why the factory holds it')}
+            </p>
+            <FactoryRiskReasons
+              reasons={reasons}
+              prUrl={run.prUrl}
+              testId={`factory-approval-reasons-${request.id}`}
+            />
+          </div>
+        )}
+      </EventCardBody>
+      <EventCardBody className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground min-w-0">
           {t(
             'factory.approvalRequest.asked',
@@ -269,7 +272,7 @@ function PendingBody({
             </Button>
           </div>
         )}
-      </div>
+      </EventCardBody>
       {dialog}
     </>
   );

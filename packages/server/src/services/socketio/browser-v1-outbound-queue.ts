@@ -32,6 +32,7 @@ export class BrowserV1OutboundQueue {
       maxMessagesPerClass: number;
       maxBytesPerClass: number;
       maxConcurrentPerClass: number;
+      maxConcurrentByClass?: Partial<Record<BrowserV1QueueClass, number>>;
       reservedControlMessages: number;
     },
   ) {
@@ -39,7 +40,8 @@ export class BrowserV1OutboundQueue {
       limits.maxMessagesPerClass <= 0 ||
       limits.maxBytesPerClass <= 0 ||
       limits.maxConcurrentPerClass <= 0 ||
-      limits.reservedControlMessages <= 0
+      limits.reservedControlMessages <= 0 ||
+      Object.values(limits.maxConcurrentByClass ?? {}).some((value) => (value ?? 1) <= 0)
     ) {
       throw new Error('browser outbound queue limits must be positive');
     }
@@ -95,7 +97,9 @@ export class BrowserV1OutboundQueue {
   }
 
   private pump(trafficClass: BrowserV1QueueClass, state: QueueState): void {
-    while (state.active < this.limits.maxConcurrentPerClass && state.messages.length > 0) {
+    const maxConcurrent =
+      this.limits.maxConcurrentByClass?.[trafficClass] ?? this.limits.maxConcurrentPerClass;
+    while (state.active < maxConcurrent && state.messages.length > 0) {
       const controlIndex = state.messages.findIndex((message) => message.priority === 'control');
       const [message] = state.messages.splice(controlIndex >= 0 ? controlIndex : 0, 1);
       if (!message) return;

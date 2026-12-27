@@ -5,13 +5,14 @@
  * @domain layer: application
  *
  * A video frame of a live stream (the Desktop panel's screen, the Device
- * panel's Android screen) arrives from the runner as one H.264 access unit,
- * base64, and goes on to the runner owner's browsers inline: the decoder needs
- * every frame in order, and a frame is a few kilobytes.
+ * panel's Android screen) arrives from the runner as one H.264 access unit
+ * (base64) and goes on to the runner owner's browsers as a native Socket.IO
+ * binary `Buffer` attachment: ~33% less wire overhead and no `atob()` per
+ * frame in the browser.
  *
  * This is the one check both streams' frames pass: only the declared fields
- * travel, and a frame no encoder sends (too large, or malformed) is dropped.
- * The browser then waits for the next keyframe, or asks for one.
+ * travel, and a frame no encoder sends (empty, too large, or malformed) is
+ * dropped. The browser then waits for the next keyframe, or asks for one.
  */
 import { z } from 'zod';
 
@@ -55,10 +56,10 @@ interface StreamFrameHeader {
   at: number;
 }
 
-/** A video frame as it goes on to the browser. */
+/** A video frame as it goes on to the browser (Socket.IO sends `Buffer` as a binary attachment). */
 interface RelayedVideoFrame extends StreamFrameHeader {
   key: boolean;
-  data: string;
+  data: Buffer;
 }
 
 /** The frame to send on, with only its declared fields, or null when it must be dropped. */
@@ -66,5 +67,8 @@ export function relayedVideoFrame(data: BrowserEvent['data']): RelayedVideoFrame
   const parsed = videoFrameSchema.safeParse(data);
   if (!parsed.success) return null;
   const frame = parsed.data;
-  return { ...relayedFrameHeader(frame), key: frame.key, data: frame.data };
+  // Socket.IO's Bun server parser sends `Buffer` as a binary attachment (plain Uint8Array would serialize as JSON).
+  const bytes = Buffer.from(frame.data, 'base64');
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_VIDEO_FRAME_BYTES) return null;
+  return { ...relayedFrameHeader(frame), key: frame.key, data: bytes };
 }

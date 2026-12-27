@@ -17,28 +17,30 @@ function fixture() {
 }
 
 describe('requireWorkingDirectory', () => {
-  test('accepts an existing folder', () => {
+  test('accepts an existing folder', async () => {
     const root = fixture();
-    expect(requireWorkingDirectory(root)._unsafeUnwrap()).toBe(root);
+    expect((await requireWorkingDirectory(root))._unsafeUnwrap()).toBe(root);
   });
 
-  test('explains how to recover a deleted project folder', () => {
+  test('explains how to recover a deleted project folder', async () => {
     const path = join(fixture(), 'project');
     mkdirSync(path);
     rmSync(path, { recursive: true });
-    const error = requireWorkingDirectory(path)._unsafeUnwrapErr();
+    const error = (await requireWorkingDirectory(path))._unsafeUnwrapErr();
     expect(error.type).toBe('BAD_REQUEST');
     expect(error.message).toContain(path);
     expect(error.message).toContain('moved or deleted');
     expect(error.message).toContain('Restore it');
   });
 
-  test('explains when the location is a file', () => {
+  test('explains when the location is a file', async () => {
     const path = join(fixture(), 'file');
     writeFileSync(path, 'text');
-    expect(requireWorkingDirectory(path)._unsafeUnwrapErr().message).toContain('not a folder');
-    expect(requireWorkingDirectory(join(path, 'child'))._unsafeUnwrapErr().message).toContain(
-      'could not be found',
+    expect((await requireWorkingDirectory(path))._unsafeUnwrapErr().message).toContain(
+      'not a folder',
     );
+    expect(
+      (await requireWorkingDirectory(join(path, 'child')))._unsafeUnwrapErr().message,
+    ).toContain('could not be found');
   });
 });

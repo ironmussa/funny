@@ -354,6 +354,9 @@ export class SocketIoBrowserEventSink implements BrowserEventSink {
         maxMessagesPerClass: 256,
         maxBytesPerClass: 4 * 1024 * 1024,
         maxConcurrentPerClass: 4,
+        // Inline frames ride on `browserSession`: keeping at most one message in
+        // flight under backpressure makes newer frames coalesce immediately.
+        maxConcurrentByClass: { browserSession: 1 },
         reservedControlMessages: 16,
       });
       this.outbound.set(socket, queue);

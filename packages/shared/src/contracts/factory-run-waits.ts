@@ -24,6 +24,7 @@ import {
   type FactoryAutoMerge,
   type FactoryMergeApproval,
   type FactoryReviewVerdict,
+  type FactoryStackedOn,
 } from './factory.js';
 
 /**
@@ -39,8 +40,10 @@ const githubWaitSchema = z.object({
 export type FactoryGithubWait = z.infer<typeof githubWaitSchema>;
 
 /**
- * Where the merge step's own wait stands, as the merge lane records it on the
- * run (`factory_runs.merge_wait`) while the run is `merging`:
+ * What stands between the run and its merge, as its flow records it on the
+ * run (`factory_runs.merge_wait`). `blocker`, while the run is `waiting_ci`:
+ * its checks passed and it waits for the run it is stacked on to merge. The
+ * others are the merge step's own wait, while the run is `merging`:
  * - `ci`: it waits for the pull request's checks, of a head it brought up to
  *   date with its base or that GitHub reported still running at the merge;
  *   `pendingChecks` are the ones still running;
@@ -51,6 +54,7 @@ export type FactoryGithubWait = z.infer<typeof githubWaitSchema>;
  */
 export const factoryMergeWaitSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ci'), pendingChecks: z.array(z.string()) }),
+  z.object({ kind: z.literal('blocker') }),
   z.object({ kind: z.literal('queue'), position: z.number().int().nullable() }),
   githubWaitSchema,
 ]);
@@ -58,6 +62,8 @@ export type FactoryMergeWait = z.infer<typeof factoryMergeWaitSchema>;
 
 /** What an admitted run waits for, as the board's state chip says it. */
 export type FactoryRunWait =
+  /** Its checks passed; it goes on once the run of `issue`, which it is stacked on, merged. */
+  | { kind: 'blocker'; issue: number }
   /**
    * Its review passed and it is at `merge`, waiting for its repository's merge
    * lane (one merge at a time per repository and base). `behindIssue`: the
@@ -85,7 +91,9 @@ export interface FactoryRunWaitInput extends FactoryRunOfferInput {
   currentStep: string | null;
   reviews: readonly FactoryReviewVerdict[];
   mergeApproval: FactoryMergeApproval | null;
-  /** What the merge lane, or a CI read GitHub refused, recorded; absent or null on rows from before it did. */
+  /** The run it is stacked on; absent or null when it is not stacked. */
+  stackedOn?: Pick<FactoryStackedOn, 'issueNumber' | 'retargeted'> | null;
+  /** What its flow, or a CI read GitHub refused, recorded; absent or null on rows from before it did. */
   mergeWait?: FactoryMergeWait | null;
   /**
    * The auto-merge policy its flow runs with, `.funny/factory.yaml` applied
@@ -133,8 +141,15 @@ function highRiskUnapproved(run: FactoryRunWaitInput): boolean {
   return approvalGapFor(approval, risk.headSha) !== null;
 }
 
+/** The run a stacked run waits for once its checks passed, as a wait; null otherwise. */
+function blockerWait(run: FactoryRunWaitInput): FactoryRunWait | null {
+  if (run.state !== 'waiting_ci' || run.mergeWait?.kind !== 'blocker') return null;
+  const on = run.stackedOn;
+  return on && !on.retargeted ? { kind: 'blocker', issue: on.issueNumber } : null;
+}
+
 /** The merge lane's own record of a merging run, as a wait. */
-function mergingWait(wait: FactoryMergeWait): FactoryRunWait {
+function mergingWait(wait: Exclude<FactoryMergeWait, { kind: 'blocker' }>): FactoryRunWait {
   if (wait.kind === 'github') return wait;
   return wait.kind === 'ci'
     ? { kind: 'merging-ci', pendingChecks: wait.pendingChecks }
@@ -147,6 +162,7 @@ function mergingWait(wait: FactoryMergeWait): FactoryRunWait {
  * merge lane's state, in this order:
  * 1. held at the merge for a high-risk head (`isFactoryRunAwaitingApproval`) → needs approval;
  * 2. at `wait_ci` with GitHub refusing or failing the reads → waiting for GitHub;
+ *    or at the end of `ci`, stacked on a run that has not merged → waiting for it;
  * 3. merging and not queued for the lane again, with what the merge step
  *    recorded → CI running, the merge queue, or waiting for GitHub;
  * 4. at `merge` with a passing review of its head: a high-risk head no
@@ -161,10 +177,15 @@ export function factoryRunActiveWait(
   if (isFactoryRunAwaitingApproval(run)) return { kind: 'needs-approval', lane: null };
   // By the state, not the step: a flow names its `wait_ci` step as it likes.
   if (run.state === 'waiting_ci' && run.mergeWait?.kind === 'github') return run.mergeWait;
+  const blocker = blockerWait(run);
+  if (blocker) return blocker;
   if (!isFactoryRunInFlight(run.state) || run.currentStep !== MERGE_STAGE) return null;
   const queued = context.mergeLane;
   // Queued for the lane again (a resumed run): what an earlier visit recorded is over.
-  if (run.state === 'merging' && run.mergeWait && !queued) return mergingWait(run.mergeWait);
+  const recorded = run.mergeWait;
+  if (run.state === 'merging' && recorded && recorded.kind !== 'blocker' && !queued) {
+    return mergingWait(recorded);
+  }
   if (!headReviewPassed(run)) return null;
   const lane = queued ? { behindIssue: queued.holderIssue } : null;
   // Only a run whose gate merges low-risk changes alone is held for its risk;

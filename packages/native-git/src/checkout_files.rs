@@ -62,12 +62,7 @@ impl CheckoutFilesMonitor {
   }
 }
 
-/// Call `on_change` when a file of the checkout at `cwd` that Git does not
-/// ignore may have changed. Fails when its tracked files are in more than
-/// `max_directories` folders; the monitor ends by itself (`stopped`) when the
-/// folders it had to watch turn out to be more, or cannot be watched.
-#[napi]
-pub fn monitor_checkout_files(
+fn open_checkout_files_monitor(
   cwd: String,
   max_directories: u32,
   on_change: FilesCallback,
@@ -110,6 +105,31 @@ pub fn monitor_checkout_files(
     closed,
     thread: handle.thread().clone(),
   })
+}
+
+/// Call `on_change` when a file of the checkout at `cwd` that Git does not
+/// ignore may have changed. Fails when its tracked files are in more than
+/// `max_directories` folders; the monitor ends by itself (`stopped`) when the
+/// folders it had to watch turn out to be more, or cannot be watched.
+#[napi]
+pub fn monitor_checkout_files(
+  cwd: String,
+  max_directories: u32,
+  on_change: FilesCallback,
+) -> napi::Result<CheckoutFilesMonitor> {
+  open_checkout_files_monitor(cwd, max_directories, on_change)
+}
+
+/// Async variant of `monitor_checkout_files`: opens the repository, reads its
+/// index, and creates the filesystem watcher on a background worker thread so
+/// slow filesystems never block the JS event loop.
+#[napi]
+pub async fn monitor_checkout_files_async(
+  cwd: String,
+  max_directories: u32,
+  on_change: FilesCallback,
+) -> napi::Result<CheckoutFilesMonitor> {
+  open_checkout_files_monitor(cwd, max_directories, on_change)
 }
 
 /// How many files monitors are running, for tests and gauges.

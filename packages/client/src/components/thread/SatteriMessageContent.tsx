@@ -42,7 +42,9 @@ import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';
 
+import { FactoryAnswerCard } from './FactoryAnswerCard';
 import { IssueAnswerCard } from './IssueAnswerCard';
+import { ReviewAnswerCard } from './ReviewAnswerCard';
 
 type RenderedSegment =
   | { type: 'html'; html: string }
@@ -308,7 +310,8 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     );
 
     const group = document.createElement('div');
-    group.className = 'group/codeblock bg-muted relative my-2 rounded';
+    group.className =
+      'group/codeblock scroll-fade-frame scroll-fade-frame-muted bg-muted relative my-2 rounded';
     pre.replaceWith(group);
     group.append(pre);
 
@@ -512,13 +515,17 @@ function MarkdownIsland({
     );
   }
 
+  const renderBody = (body: string) => (
+    <SatteriMessageContent content={body} basePath={basePath} githubRefs={githubRefs} />
+  );
   if (segment.type === 'issue-answer') {
-    return (
-      <IssueAnswerCard
-        answer={segment.answer}
-        renderBody={(body) => <SatteriMessageContent content={body} githubRefs={githubRefs} />}
-      />
-    );
+    return <IssueAnswerCard answer={segment.answer} renderBody={renderBody} />;
+  }
+  if (segment.type === 'review-answer') {
+    return <ReviewAnswerCard answer={segment.answer} renderBody={renderBody} />;
+  }
+  if (segment.type === 'factory-answer') {
+    return <FactoryAnswerCard answer={segment.answer} renderBody={renderBody} />;
   }
 
   const visualizer = getVisualizerForFence(segment.language);

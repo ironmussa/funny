@@ -39,6 +39,19 @@ export function issueRestSort(key: PRSortKey) {
   return { sort, order };
 }
 
+const LIST_ORDERS: Record<PRSortKey, { field: string; direction: string }> = {
+  newest: { field: 'CREATED_AT', direction: 'DESC' },
+  oldest: { field: 'CREATED_AT', direction: 'ASC' },
+  'recently-updated': { field: 'UPDATED_AT', direction: 'DESC' },
+  'least-recently-updated': { field: 'UPDATED_AT', direction: 'ASC' },
+  'most-commented': { field: 'COMMENTS', direction: 'DESC' },
+};
+
+/** The sort as GraphQL's `IssueOrder`, for the repository's own issue list. */
+export function issueListOrder(key: PRSortKey) {
+  return LIST_ORDERS[key];
+}
+
 function isSortKey(v: string | undefined): v is PRSortKey {
   return v !== undefined && Object.hasOwn(SORT_QUALIFIERS, v);
 }
@@ -144,4 +157,9 @@ export function issueFilterTerms(filters: IssueFilters): string[] {
     ...anyOf('project', filters.projects),
     `sort:${SORT_QUALIFIERS[filters.sort]}`,
   ];
+}
+
+/** True when anything but the sort narrows the list. */
+export function hasIssueFilters(filters: IssueFilters): boolean {
+  return issueFilterTerms(filters).length > 1;
 }

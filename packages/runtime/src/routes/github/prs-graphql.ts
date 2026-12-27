@@ -43,7 +43,7 @@ const PULL_REQUESTS_QUERY = `
           createdAt
           updatedAt
           mergedAt
-          author { login avatarUrl }
+          author { __typename login avatarUrl }
           headRefName
           headRefOid
           baseRefName

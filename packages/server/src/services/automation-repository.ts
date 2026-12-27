@@ -8,7 +8,20 @@ import {
   type AutomationRunState,
   OPEN_AUTOMATION_RUN_STATES,
 } from '@funny/shared/automation-run-machine';
-import { eq, and, asc, desc, gt, inArray, isNotNull, isNull, lt, notInArray } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  asc,
+  desc,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notInArray,
+  or,
+} from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
@@ -156,7 +169,8 @@ export async function createRun(data: {
  * (`automation-run-machine`). False when the run is in none of them (another
  * completion or the stale sweep got there first): nothing is written. With
  * `refusedReplyId`, also false when the run refused another reply meanwhile:
- * it is then `running` again, for a new answer.
+ * it is then `running` again, for a new answer. A failed run is only left when
+ * its agent was interrupted.
  */
 export async function transitionRun(
   id: string,
@@ -175,7 +189,14 @@ export async function transitionRun(
     db
       .update(runs)
       .set({ ...updates, status: to })
-      .where(and(eq(runs.id, id), inArray(runs.status, from), sameReply))
+      .where(
+        and(
+          eq(runs.id, id),
+          inArray(runs.status, from),
+          or(ne(runs.status, 'failed'), isNotNull(runs.interruptedAt)),
+          sameReply,
+        ),
+      )
       .returning({ id: runs.id }),
   );
   return rows.length > 0;
@@ -203,9 +224,9 @@ const uncleaned = () =>
 
 export async function uncleanedRun(id: string) {
   const { automationRuns: runs } = schema;
-  return dbGet<{ threadId: string | null }>(
+  return dbGet<{ threadId: string | null; interruptedAt: string | null }>(
     db
-      .select({ threadId: runs.threadId })
+      .select({ threadId: runs.threadId, interruptedAt: runs.interruptedAt })
       .from(runs)
       .where(and(eq(runs.id, id), uncleaned())),
   );

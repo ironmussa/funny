@@ -123,13 +123,13 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     ],
   ])('an external %s reaches a user with an idle thread open', async (_name, act) => {
     const thread = newThread();
-    open(thread);
+    await open(thread);
     expect((await toldDuring(() => act(thread.cwd))).history).toBeGreaterThan(0);
   });
 
   test('a burst of commits is told once', async () => {
     const thread = newThread();
-    open(thread);
+    await open(thread);
     const told = await toldDuring(() => {
       for (let i = 0; i < 5; i++) git(thread.cwd, 'commit', '--allow-empty', '-m', `burst ${i}`);
     });
@@ -138,7 +138,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
 
   test('a commit drops the cached status the thread list is read from', async () => {
     const thread = newThread();
-    open(thread);
+    await open(thread);
     gitStatusCache.set(PROJECT, { data: { statuses: [] }, ts: Date.now() });
     await toldDuring(() => git(MAIN, 'commit', '--allow-empty', '-m', 'on master'));
     expect(gitStatusCache.has(PROJECT)).toBe(false);
@@ -146,7 +146,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
 
   test('git add on a thread whose agent runs', async () => {
     const thread = newThread();
-    runAgent(thread);
+    await runAgent(thread);
     const told = await toldDuring(() => {
       writeFileSync(join(thread.cwd, 'a.txt'), 'staged');
       git(thread.cwd, 'add', 'a.txt');
@@ -156,8 +156,8 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
 
   test('git add on an idle thread, still open after its agent ended', async () => {
     const thread = newThread();
-    runAgent(thread);
-    open(thread);
+    await runAgent(thread);
+    await open(thread);
     stopWatching(PROJECT, thread.threadId);
     // Edited before anything is observed, so only the staging is.
     writeFileSync(join(thread.cwd, 'a.txt'), 'staged');
@@ -172,16 +172,16 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     ['that is idle', false],
   ])('an edit nobody staged, on an open thread %s', async (_name, agentRuns) => {
     const thread = newThread();
-    if (agentRuns) runAgent(thread);
-    expect(open(thread)).toEqual({ followed: true, files: true });
+    if (agentRuns) await runAgent(thread);
+    expect(await open(thread)).toEqual({ followed: true, files: true });
     const told = await toldDuring(() => writeFileSync(join(thread.cwd, 'a.txt'), 'edited'));
     expect(told).toEqual({ statusOf: [thread.threadId], history: 0 });
   });
 
   test('an ignored file is not told, nor an edit in a thread nobody has open', async () => {
     const [shown, hidden] = [newThread(), newThread()];
-    open(shown);
-    runAgent(hidden);
+    await open(shown);
+    await runAgent(hidden);
     const told = await toldDuring(() => {
       writeFileSync(join(shown.cwd, 'debug.log'), 'x');
       writeFileSync(join(hidden.cwd, 'a.txt'), 'edited');
@@ -191,7 +191,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
 
   test('constant writes are told, but not each one', async () => {
     const thread = newThread();
-    open(thread);
+    await open(thread);
     await wait(700);
     let told = 0;
     const listener = () => (told += 1);
@@ -204,19 +204,19 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     expect(told).toBe(1);
   });
 
-  test('a thread open in two tabs is followed until both are closed', () => {
+  test('a thread open in two tabs is followed until both are closed', async () => {
     const thread = newThread();
-    open(thread, 'tab-1');
-    open(thread, 'tab-2');
+    await open(thread, 'tab-1');
+    await open(thread, 'tab-2');
     closeCheckout(thread.threadId, 'tab-1');
     expect(nativeRepositoryMonitorCount()).toBe(2); // the project and the worktree
     closeCheckout(thread.threadId, 'tab-2');
     expect(nativeRepositoryMonitorCount()).toBe(0);
   });
 
-  test('a lease nobody renews ends, a renewed one does not', () => {
+  test('a lease nobody renews ends, a renewed one does not', async () => {
     const thread = newThread();
-    open(thread);
+    await open(thread);
     sweepLeases(Date.now() + LEASE_MS - 1_000);
     expect(nativeRepositoryMonitorCount()).toBe(2);
     sweepLeases(Date.now() + LEASE_MS + 1);
@@ -224,9 +224,10 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
   });
 
   test('over the limit of checkouts, one more keeps its git state followed', async () => {
-    for (let i = 0; i < MAX_WATCHED_CHECKOUTS; i++) expect(open(newThread()).files).toBe(true);
+    for (let i = 0; i < MAX_WATCHED_CHECKOUTS; i++)
+      expect((await open(newThread())).files).toBe(true);
     const extra = newThread();
-    expect(open(extra)).toEqual({ followed: true, files: false });
+    expect(await open(extra)).toEqual({ followed: true, files: false });
     const told = await toldDuring(() => {
       writeFileSync(join(extra.cwd, 'a.txt'), 'staged');
       git(extra.cwd, 'add', 'a.txt');
@@ -234,14 +235,16 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     expect(told.statusOf).toEqual([extra.threadId]);
   });
 
-  test('without the native module the caller is told nothing is followed', () => {
-    const { monitorRepository } = native!;
+  test('without the native module the caller is told nothing is followed', async () => {
+    const { monitorRepository, monitorRepositoryAsync } = native!;
     try {
       native!.monitorRepository = undefined;
-      expect(open(newThread())).toEqual({ followed: false, files: false });
+      native!.monitorRepositoryAsync = undefined;
+      expect(await open(newThread())).toEqual({ followed: false, files: false });
       expect(nativeCheckoutFilesMonitorCount()).toBe(0);
     } finally {
       native!.monitorRepository = monitorRepository;
+      native!.monitorRepositoryAsync = monitorRepositoryAsync;
     }
   });
 });

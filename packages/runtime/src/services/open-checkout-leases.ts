@@ -32,7 +32,10 @@ const openThreads = new Map<string, OpenThread>();
 let sweeper: ReturnType<typeof setInterval> | null = null;
 
 /** Start or renew a viewer's lease on a thread's checkout. */
-export function openCheckout(checkout: OpenCheckout, viewerId: string): FollowedCheckout {
+export async function openCheckout(
+  checkout: OpenCheckout,
+  viewerId: string,
+): Promise<FollowedCheckout> {
   const open = openThreads.get(checkout.threadId) ?? {
     projectId: checkout.projectId,
     viewers: new Map(),

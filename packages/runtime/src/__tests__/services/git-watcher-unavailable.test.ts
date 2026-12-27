@@ -17,6 +17,7 @@ const REPO = resolve(tmpdir(), 'runtime-git-watcher-unavailable-' + Date.now());
 
 describe.skipIf(!native?.monitorRepository)('git watcher without the native monitor', () => {
   const monitor = native?.monitorRepository;
+  const monitorAsync = native?.monitorRepositoryAsync;
 
   beforeAll(() => {
     mkdirSync(REPO, { recursive: true });
@@ -24,20 +25,23 @@ describe.skipIf(!native?.monitorRepository)('git watcher without the native moni
   });
   afterEach(() => {
     native!.monitorRepository = monitor;
+    native!.monitorRepositoryAsync = monitorAsync;
   });
   afterAll(() => rmSync(REPO, { recursive: true, force: true }));
 
-  test('it warns once, and follows the project once a monitor is available', () => {
+  test('it warns once, and follows the project once a monitor is available', async () => {
     const before = nativeRepositoryMonitorCount();
     const warn = spyOn(log, 'warn').mockImplementation(() => log);
     try {
       native!.monitorRepository = undefined;
-      startWatching('p-unavailable', REPO, 't1', 'u1', null);
-      startWatching('p-unavailable', REPO, 't2', 'u1', null);
+      native!.monitorRepositoryAsync = undefined;
+      await startWatching('p-unavailable', REPO, 't1', 'u1', null);
+      await startWatching('p-unavailable', REPO, 't2', 'u1', null);
       expect(warn).toHaveBeenCalledTimes(1);
 
       native!.monitorRepository = monitor;
-      startWatching('p-unavailable', REPO, 't1', 'u1', null);
+      native!.monitorRepositoryAsync = monitorAsync;
+      await startWatching('p-unavailable', REPO, 't1', 'u1', null);
       expect(nativeRepositoryMonitorCount()).toBe(before + 1);
     } finally {
       warn.mockRestore();

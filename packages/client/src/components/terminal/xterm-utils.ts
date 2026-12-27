@@ -36,6 +36,10 @@ export function getXtermModules() {
       SearchAddon: search.SearchAddon,
       WebglAddon: webgl.WebglAddon,
     }));
+    // A failed download must not be kept: every later terminal would wait on it.
+    xtermModulesPromise.catch(() => {
+      xtermModulesPromise = null;
+    });
   }
   return xtermModulesPromise;
 }

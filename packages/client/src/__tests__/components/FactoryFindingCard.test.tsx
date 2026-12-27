@@ -9,6 +9,12 @@ import type { FactoryRunFinding } from '@funny/shared/contracts/factory-findings
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { FindingCard } from '@/components/factory-board/run-detail/RunFindings';
+import { buildFactoryRun } from '@/data/factory/testing';
+
+const RUN = {
+  ...buildFactoryRun({ prUrl: 'https://github.com/o/r/pull/9' }),
+  projectId: 'p1',
+};
 
 const OPEN: FactoryRunFinding = {
   id: 'f1',
@@ -26,7 +32,7 @@ const OPEN: FactoryRunFinding = {
 describe('FindingCard', () => {
   test('shows the kind, title, detail and paths, and dismisses with a reason', () => {
     const onDismiss = vi.fn();
-    render(<FindingCard finding={OPEN} onDismiss={onDismiss} />);
+    render(<FindingCard run={RUN} finding={OPEN} onDismiss={onDismiss} />);
     const card = screen.getByTestId('factory-finding-f1');
     expect(card).toHaveTextContent('flaky-test');
     expect(card).toHaveTextContent('Flaky login e2e');
@@ -45,17 +51,23 @@ describe('FindingCard', () => {
   test('a finding that became an issue names it and offers no dismissal', () => {
     render(
       <FindingCard
+        run={RUN}
         finding={{ ...OPEN, state: 'issue_opened', issueNumber: 91 }}
         onDismiss={vi.fn()}
       />,
     );
     expect(screen.getByTestId('factory-finding-issue')).toHaveTextContent('#91');
+    expect(screen.getByTestId('factory-finding-issue-f1-external')).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/issues/91',
+    );
     expect(screen.queryByTestId('factory-finding-dismiss')).toBeNull();
   });
 
   test('a dismissed finding shows its reason', () => {
     render(
       <FindingCard
+        run={RUN}
         finding={{ ...OPEN, state: 'dismissed', dismissReason: 'duplicate' }}
         onDismiss={vi.fn()}
       />,

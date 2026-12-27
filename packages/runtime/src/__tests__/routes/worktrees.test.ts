@@ -88,7 +88,7 @@ describe('Worktree Routes', () => {
     mockDeleteBranch.mockReset();
     mockBranchRemovalFacts.mockReset();
     mockCleanupWorkspace.mockReturnValue(okAsync({ effects: [] }));
-    mockPruneOrphans.mockReturnValue(okAsync(0));
+    mockPruneOrphans.mockResolvedValue({ finished: Promise.resolve(0) });
 
     mockListWorktrees.mockReturnValue(ok([{ path: '/tmp/wt1', branch: 'feature/x' }]));
     mockCreateWorktree.mockReturnValue(ok('/tmp/wt-new'));
@@ -114,6 +114,12 @@ describe('Worktree Routes', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Array.isArray(body)).toBe(true);
+  });
+
+  test('GET /worktrees answers while orphan folders are still being removed', async () => {
+    mockPruneOrphans.mockResolvedValue({ finished: new Promise<number>(() => {}) });
+    const res = await app.request('/worktrees?projectId=p1');
+    expect(res.status).toBe(200);
   });
 
   test('GET /worktrees returns 404 when project not found', async () => {

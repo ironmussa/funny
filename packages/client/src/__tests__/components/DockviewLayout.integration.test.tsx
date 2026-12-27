@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, mock } from 'bun:test';
+import { afterEach, beforeEach, expect, test, mock, spyOn } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -277,4 +277,47 @@ test('a terminal tab is the same tab as a workbench tool, with the same close bu
 
   fireEvent.click(terminalClose);
   await waitFor(() => expect(closed).toEqual(['a']), WAIT);
+}, 20_000);
+
+test('the first terminal keeps the scroll position of what the center shows', async () => {
+  // Regression: splitting the center takes it out of the page and puts it back,
+  // which resets its scrollers. Every conversation of the grid went blank.
+  const terminal = { id: 't1', title: 'Terminal 1', content: <div>Shell</div> };
+  function Workspace({ open }: { open: boolean }) {
+    return (
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div data-testid="conversation">Thread content</div>}
+        bottomTabs={open ? [terminal] : []}
+        bottomPaneOpen={open}
+      />
+    );
+  }
+  const { rerender } = render(<Workspace open={false} />);
+  const conversation = await screen.findByTestId('conversation', {}, WAIT);
+  conversation.scrollTop = 1200;
+  conversation.scrollLeft = 40;
+  fireEvent.scroll(conversation);
+
+  // The test DOM keeps the offset of a detached element; a browser does not.
+  let detached = 0;
+  const { remove } = Element.prototype;
+  const spy = spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+    const holdsIt = this.contains(conversation);
+    remove.call(this);
+    if (!holdsIt) return;
+    detached++;
+    conversation.scrollTop = 0;
+    conversation.scrollLeft = 0;
+  });
+  try {
+    rerender(<Workspace open />);
+    expect(await screen.findByText('Shell', {}, WAIT)).toBeInTheDocument();
+  } finally {
+    spy.mockRestore();
+  }
+
+  expect(detached).toBeGreaterThan(0);
+  expect(conversation.scrollTop).toBe(1200);
+  expect(conversation.scrollLeft).toBe(40);
 }, 20_000);

@@ -1,5 +1,5 @@
 import { internal, type DomainError } from '@funny/shared/errors';
-import { Result } from 'neverthrow';
+import { err, ok, Result } from 'neverthrow';
 
 import type { NativeRepositoryMonitor } from './native.js';
 
@@ -31,4 +31,28 @@ export function openNativeMonitor<Change>(
       handle.close();
     },
   }));
+}
+
+/**
+ * Async variant of `openNativeMonitor`: opens the repository and registers
+ * watches off the JS event loop.
+ */
+export async function openNativeMonitorAsync<Change>(
+  start: (report: (change: Change) => void) => Promise<NativeRepositoryMonitor>,
+  listener: (change: Change) => void,
+): Promise<Result<NativeWatch, DomainError>> {
+  let closed = false;
+  try {
+    const handle = await start((change) => {
+      if (!closed) listener(change);
+    });
+    return ok({
+      close: () => {
+        closed = true;
+        handle.close();
+      },
+    });
+  } catch (error) {
+    return err(internal(error instanceof Error ? error.message : String(error)));
+  }
 }

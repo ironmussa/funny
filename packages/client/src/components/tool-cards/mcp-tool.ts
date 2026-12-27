@@ -214,6 +214,34 @@ const BROWSER_SUMMARIES = new Map<string, Summarizer>(
   } satisfies Record<string, Summarizer>),
 );
 
+/** `#731` when the tool's answer names the run's issue, else the start of the run's id. */
+function factoryRunLabel(parsed: JsonObject, resultText: string): string | null {
+  const issue = /^• #(\d+) — /m.exec(resultText)?.[1];
+  if (issue) return `#${issue}`;
+  return str(parsed, 'runId')?.slice(0, 8) ?? null;
+}
+
+function issueNumberLabel(parsed: JsonObject): string | null {
+  const issue = num(parsed, 'issueNumber');
+  return issue === null ? null : `#${issue}`;
+}
+
+/** One-line summaries of funny's factory and issue tools, whose inputs are ids and numbers. */
+const FUNNY_SUMMARIES = new Map<string, (parsed: JsonObject, resultText: string) => string | null>(
+  Object.entries({
+    funny_factory_run: factoryRunLabel,
+    funny_factory_request_approval: factoryRunLabel,
+    funny_factory_control: (p, resultText) =>
+      [str(p, 'action'), factoryRunLabel(p, resultText)].filter(Boolean).join(' ') || null,
+    funny_factory_send_issues: (p) =>
+      Array.isArray(p.issueNumbers) ? p.issueNumbers.map((n) => `#${n}`).join(', ') : null,
+    funny_factory_dismiss_finding: (p) => str(p, 'reason'),
+    funny_issue_read: issueNumberLabel,
+    funny_issue_comment: issueNumberLabel,
+    funny_issue_update: issueNumberLabel,
+  } satisfies Record<string, (parsed: JsonObject, resultText: string) => string | null>),
+);
+
 /** The MP4 a `browser_recording_stop` call saved ("Recording saved: <path>"), if any. */
 export function browserRecordingPath(mcp: McpToolName, resultText: string): string | null {
   if (mcp.server !== 'funny_browser' || mcp.tool !== 'browser_recording_stop') return null;
@@ -315,14 +343,23 @@ const SUMMARY_KEYS = [
   'prompt',
 ];
 
-/** A one-line description of the call for the card header, with the input it came from. */
+/**
+ * A one-line description of the call for the card header, with the input it came from.
+ * `resultText`, when known, names what the input only gives an id for (a run's issue).
+ */
 export function getMcpSummary(
   parsed: JsonObject,
   mcp?: McpToolName,
+  resultText = '',
 ): { key: string; text: string } | null {
   if (mcp && isBrowserTool(mcp)) {
     const text = BROWSER_SUMMARIES.get(mcp.tool)?.(parsed) ?? null;
     // `key: ''` — the summary is composed from several inputs; keep them all listed.
+    return text ? { key: '', text } : null;
+  }
+  const summarize = mcp?.server === 'funny' ? FUNNY_SUMMARIES.get(mcp.tool) : undefined;
+  if (summarize) {
+    const text = summarize(parsed, resultText);
     return text ? { key: '', text } : null;
   }
   for (const key of SUMMARY_KEYS) {

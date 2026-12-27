@@ -34,6 +34,11 @@ export interface ChromeSessionOptions {
   maxHeight?: number;
   everyNthFrame?: number;
   /**
+   * Maximum frames per second to acknowledge to Chrome's CDP screencast.
+   * When omitted or non-positive, frames are acknowledged immediately.
+   */
+  maxFps?: number;
+  /**
    * CDP target id of the page to attach to. When omitted, the first page
    * target is used. Several sessions (and Playwright) can attach to the same
    * browser at once, so callers that manage multiple tabs pass this.
@@ -62,13 +67,16 @@ export interface WindowInsets {
 export class ChromeSession extends EventEmitter {
   private client: CDP.Client | null = null;
   private options: Required<
-    Omit<ChromeSessionOptions, 'targetId' | 'targetUrl' | 'windowInsets'>
+    Omit<ChromeSessionOptions, 'targetId' | 'targetUrl' | 'windowInsets' | 'maxFps'>
   > & {
     targetId?: string;
     targetUrl?: string;
+    maxFps?: number;
   };
   private frameCount = 0;
   private connected = false;
+  private lastFrameAt = 0;
+  private ackAbort = new AbortController();
   /** Screencast restarts, one at a time: two overlapping ones fail with "Screencast is already active". */
   private screencastChange: Promise<unknown> = Promise.resolve();
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
@@ -85,6 +93,7 @@ export class ChromeSession extends EventEmitter {
       maxWidth: options.maxWidth ?? 1280,
       maxHeight: options.maxHeight ?? 720,
       everyNthFrame: options.everyNthFrame ?? 1,
+      maxFps: options.maxFps,
       targetId: options.targetId,
       targetUrl: options.targetUrl,
     };
@@ -133,6 +142,8 @@ export class ChromeSession extends EventEmitter {
 
     await Page.enable();
     this.connected = true;
+    this.lastFrameAt = 0;
+    this.ackAbort = new AbortController();
     this.emit('log', 'Connected. Starting screencast...');
 
     Page.screencastFrame(async ({ data, metadata, sessionId }) => {
@@ -144,6 +155,19 @@ export class ChromeSession extends EventEmitter {
       };
       this.emit('frame', frame);
 
+      // Pace CDP acks so Chrome does not encode excess frames during animations
+      // or video playback. Isolated repaints after idle ack with zero delay.
+      const maxFps = this.options.maxFps;
+      if (maxFps && maxFps > 0) {
+        const minIntervalMs = Math.floor(1000 / maxFps);
+        const remainingMs = this.lastFrameAt + minIntervalMs - Date.now();
+        if (remainingMs > 0 && this.connected) {
+          await effectSleep(remainingMs, this.ackAbort.signal).catch(() => {});
+        }
+        this.lastFrameAt = Date.now();
+      }
+
+      if (!this.connected) return;
       // Acknowledge frame so Chrome keeps sending
       await Page.screencastFrameAck({ sessionId }).catch(() => {});
     });
@@ -159,6 +183,7 @@ export class ChromeSession extends EventEmitter {
 
     this.client.on('disconnect', () => {
       this.connected = false;
+      this.ackAbort.abort();
       this.emit('log', 'Disconnected from Chrome.');
       this.emit('disconnect');
     });
@@ -191,9 +216,13 @@ export class ChromeSession extends EventEmitter {
    * the new settings only replace the ones `connect` starts with.
    */
   setScreencast(
-    settings: Pick<ChromeSessionOptions, 'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame'>,
+    settings: Pick<
+      ChromeSessionOptions,
+      'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'maxFps'
+    >,
   ): ResultAsync<void, Error> {
     this.options = { ...this.options, ...settings };
+    this.lastFrameAt = 0;
     const client = this.client;
     if (!client || !this.connected) return okAsync(undefined);
     const { format, quality, maxWidth, maxHeight, everyNthFrame } = this.options;
@@ -586,6 +615,7 @@ export class ChromeSession extends EventEmitter {
   }
 
   async disconnect(): Promise<void> {
+    this.ackAbort.abort();
     if (this.client) {
       await this.client.Page.stopScreencast().catch(() => {});
       await this.client.close();

@@ -11,6 +11,7 @@ const mocks = (() => {
     onFrame: null as ((frame: Record<string, unknown>) => void) | null,
     /** Frames Chromium sends as soon as the screencast starts. */
     framesOnStart: 0,
+    acks: [] as Array<{ sessionId: number; at: number }>,
   };
   const page = {
     enable: () => Promise.resolve(),
@@ -18,7 +19,10 @@ const mocks = (() => {
     screencastFrame: (listener: (frame: Record<string, unknown>) => void) => {
       state.onFrame = listener;
     },
-    screencastFrameAck: () => Promise.resolve(),
+    screencastFrameAck: ({ sessionId }: { sessionId: number }) => {
+      state.acks.push({ sessionId, at: Date.now() });
+      return Promise.resolve();
+    },
     async startScreencast(params: Record<string, unknown>) {
       await Bun.sleep(5);
       if (state.active) throw new Error('Screencast is already active');
@@ -79,5 +83,28 @@ describe('ChromeSession screencast', () => {
     expect(first.isOk()).toBe(true);
     expect(second.isOk()).toBe(true);
     expect(mocks.state.active).toMatchObject({ maxWidth: 1280 });
+  });
+
+  test('paces CDP screencastFrameAck to maxFps while emitting frames immediately', async () => {
+    mocks.state.active = null;
+    mocks.state.acks = [];
+    const session = new ChromeSession({ targetId: 'tab', maxFps: 20 });
+    const received: number[] = [];
+    session.on('frame', (frame: { sessionId: number }) => received.push(frame.sessionId));
+    await session.connect();
+
+    // First frame emits and acks immediately; second frame emits immediately
+    // but waits ~50 ms (1000 / 20 fps) before acknowledging to Chrome.
+    mocks.state.onFrame?.({ data: 'f1', metadata: {}, sessionId: 1 });
+    await Promise.resolve();
+    mocks.state.onFrame?.({ data: 'f2', metadata: {}, sessionId: 2 });
+    await Promise.resolve();
+
+    expect(received).toEqual([1, 2]);
+    expect(mocks.state.acks.map((a) => a.sessionId)).toEqual([1]);
+
+    await Bun.sleep(70);
+    expect(mocks.state.acks.map((a) => a.sessionId)).toEqual([1, 2]);
+    expect(mocks.state.acks[1]!.at - mocks.state.acks[0]!.at).toBeGreaterThanOrEqual(40);
   });
 });

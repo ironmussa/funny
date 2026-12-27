@@ -67,6 +67,22 @@ describe('child env scrubbing', () => {
     expect(buildChildEnv({}, { ...PARENT, NODE_ENV: 'test' }).NODE_ENV).toBe('test');
   });
 
+  test("funny's own ports do not reach a child, unless one is given on purpose", () => {
+    // Regression: a game's Vite read funny's PORT and failed on the taken port.
+    const parent = {
+      ...PARENT,
+      PORT: '5002',
+      HOST: '0.0.0.0',
+      VITE_PORT: '5173',
+      RUNNER_PORT: '1',
+    };
+    const env = buildChildEnv({}, parent);
+    for (const name of ['PORT', 'HOST', 'VITE_PORT', 'RUNNER_PORT']) {
+      expect(env[name]).toBeUndefined();
+    }
+    expect(buildChildEnv({ PORT: '4174' }, parent).PORT).toBe('4174');
+  });
+
   test('defaults to scrubbing the real process.env', () => {
     const prev = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'leak-me';

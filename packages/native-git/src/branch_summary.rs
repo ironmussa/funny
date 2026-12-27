@@ -140,30 +140,46 @@ pub async fn get_branch_summary(
       .rev_parse_single(branch.as_str())
       .map_err(|e| napi::Error::from_reason(format!("Branch not found: {e}")))?;
 
-    // is_merged: branch is fully merged into base when their merge-base equals
-    // the branch tip (i.e. branch tip is reachable from base).
-    let merge_base_id = repo
-      .merge_base(base_id, branch_id)
-      .map_err(|e| napi::Error::from_reason(format!("Failed to compute merge base: {e}")))?
-      .ok_or_else(|| napi::Error::from_reason("Failed to compute merge base: no common ancestor"))?;
-    let is_merged_into_base = merge_base_id == branch_id.detach();
+    let base_oid = base_id.detach();
+    let branch_oid = branch_id.detach();
 
-    // Diff the merge-base tree against the branch tip tree to mirror the
-    // semantics of `git diff base...branch`.
-    let key = (merge_base_id.detach(), branch_id.detach());
-    let (lines_added, lines_deleted) = match cached_line_counts(key) {
-      Some(counts) => counts,
-      None => {
-        let tree_of = |id: gix::ObjectId| {
-          repo
-            .find_commit(id)
-            .map_err(|e| napi::Error::from_reason(format!("Failed to read commit: {e}")))?
-            .tree()
-            .map_err(|e| napi::Error::from_reason(format!("Failed to read tree: {e}")))
+    // Fast path when both refs resolve to the same commit (e.g. comparing a
+    // branch against itself): it is already merged into base with 0 line diff.
+    let (is_merged_into_base, lines_added, lines_deleted) = if base_oid == branch_oid {
+      (true, 0, 0)
+    } else {
+      // is_merged: branch is fully merged into base when their merge-base equals
+      // the branch tip (i.e. branch tip is reachable from base).
+      let merge_base_oid = repo
+        .merge_base(base_oid, branch_oid)
+        .map_err(|e| napi::Error::from_reason(format!("Failed to compute merge base: {e}")))?
+        .ok_or_else(|| {
+          napi::Error::from_reason("Failed to compute merge base: no common ancestor")
+        })?
+        .detach();
+      let is_merged = merge_base_oid == branch_oid;
+      if is_merged {
+        (true, 0, 0)
+      } else {
+        // Diff the merge-base tree against the branch tip tree to mirror the
+        // semantics of `git diff base...branch`.
+        let key = (merge_base_oid, branch_oid);
+        let (added, deleted) = match cached_line_counts(key) {
+          Some(counts) => counts,
+          None => {
+            let tree_of = |id: gix::ObjectId| {
+              repo
+                .find_commit(id)
+                .map_err(|e| napi::Error::from_reason(format!("Failed to read commit: {e}")))?
+                .tree()
+                .map_err(|e| napi::Error::from_reason(format!("Failed to read tree: {e}")))
+            };
+            let counts = diff_trees_total_lines(repo, &tree_of(key.0)?, &tree_of(key.1)?)?;
+            remember_line_counts(key, counts);
+            counts
+          }
         };
-        let counts = diff_trees_total_lines(repo, &tree_of(key.0)?, &tree_of(key.1)?)?;
-        remember_line_counts(key, counts);
-        counts
+        (false, added, deleted)
       }
     };
 
@@ -175,18 +191,21 @@ pub async fn get_branch_summary(
       .map(|id| id.detach());
     let has_remote_branch = remote_ref_id.is_some();
 
-    let branch_oid = branch_id.detach();
-    let base_oid = base_id.detach();
     let (unpushed_commit_count, unpulled_commit_count) = match remote_ref_id {
+      Some(remote_oid) if remote_oid == branch_oid => (0, 0),
       Some(remote_oid) => {
         // Match the History tab: commits on this branch not on any remote ref.
         let remote_tips = collect_remote_tips(repo).map_err(napi::Error::from_reason)?;
-        let ahead = count_commits_excluding(repo, [branch_oid], remote_tips).map_err(napi::Error::from_reason)?;
-        let behind = count_commits_excluding(repo, [remote_oid], [branch_oid]).map_err(napi::Error::from_reason)?;
+        let ahead = count_commits_excluding(repo, [branch_oid], remote_tips)
+          .map_err(napi::Error::from_reason)?;
+        let behind = count_commits_excluding(repo, [remote_oid], [branch_oid])
+          .map_err(napi::Error::from_reason)?;
         (ahead, behind)
       }
+      None if branch_oid == base_oid => (0, 0),
       None => {
-        let ahead = count_commits_excluding(repo, [branch_oid], [base_oid]).map_err(napi::Error::from_reason)?;
+        let ahead = count_commits_excluding(repo, [branch_oid], [base_oid])
+          .map_err(napi::Error::from_reason)?;
         (ahead, 0)
       }
     };

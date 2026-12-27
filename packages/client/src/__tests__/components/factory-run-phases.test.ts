@@ -48,6 +48,15 @@ describe('placeFactoryRunPhases', () => {
     expect(placed.get(held.id)).toMatchObject({ phase: 'verify', attention: 'waiting' });
   });
 
+  test('a run waiting for the one it is stacked on waits in CI; one whose checks run moves', () => {
+    const over = { currentStep: 'ci' };
+    const checking = run('waiting_ci', over);
+    const stacked = run('waiting_ci', { ...over, activeWait: { kind: 'blocker', issue: 772 } });
+    const placed = placeFactoryRunPhases([checking, stacked]);
+    expect(placed.get(checking.id)).toMatchObject({ stage: 'ci', attention: 'moving' });
+    expect(placed.get(stacked.id)).toMatchObject({ stage: 'ci', attention: 'waiting' });
+  });
+
   test('moving runs follow the board column', () => {
     const working = run('working', { currentStep: 'implement' });
     const merged = run('merged', { completedAt: at(1) });

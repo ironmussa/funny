@@ -4,6 +4,7 @@ import {
   type FactoryQueueLane,
 } from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, within } from 'storybook/test';
 
 import { FactoryNowContext } from '@/components/factory-board/factory-now';
@@ -21,6 +22,13 @@ const meta = {
   title: 'Factory/FactoryBoard',
   component: FactoryBoard,
   parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <Story />
+      </MemoryRouter>
+    ),
+  ],
 } satisfies Meta<typeof FactoryBoard>;
 
 export default meta;

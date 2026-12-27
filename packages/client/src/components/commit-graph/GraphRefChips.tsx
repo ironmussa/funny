@@ -579,6 +579,7 @@ export function GraphRefChips({
   threadBranch = null,
   trailing,
   onRefLineClick,
+  hasOwnClick,
   onFocusBranch,
   onPushBranch,
   onPullCurrentBranch,
@@ -609,6 +610,8 @@ export function GraphRefChips({
    * not bubble to the commit row underneath.
    */
   onRefLineClick?: (gitRef: FoldedRef) => boolean;
+  /** Whether `onRefLineClick` consumes this line's click: the line then has its own hover. */
+  hasOwnClick?: (gitRef: FoldedRef) => boolean;
   /** Click on a branch chip: focus the graph on that branch. */
   onFocusBranch?: (branch: string) => void;
   onPushBranch: (branch: string) => void;
@@ -644,8 +647,10 @@ export function GraphRefChips({
           <div
             key={`${gitRef.kind}:${gitRef.name}`}
             // group/ref-line: its branch ⋮ menu shows on hover of this line only.
-            className="group/ref-line relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
+            className="group/ref-line data-own-click:hover:bg-accent/50 relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 rounded-full transition-colors [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
             style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
+            data-ref-line=""
+            data-own-click={hasOwnClick?.(gitRef) || undefined}
             data-testid={`graph-ref-line-${gitRef.name}`}
             onClick={
               onRefLineClick

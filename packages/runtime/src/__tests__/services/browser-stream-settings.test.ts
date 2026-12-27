@@ -15,7 +15,13 @@ describe('planScreencast', () => {
       DESKTOP,
       false,
     );
-    expect(plan).toEqual({ maxWidth: 960, maxHeight: 540, quality: 60, everyNthFrame: 1 });
+    expect(plan).toEqual({
+      maxWidth: 960,
+      maxHeight: 540,
+      quality: 60,
+      everyNthFrame: 1,
+      maxFps: 12,
+    });
   });
 
   test('auto never sends more than the viewport', () => {
@@ -44,6 +50,7 @@ describe('planScreencast', () => {
       maxHeight: 1080,
       quality: 60,
       everyNthFrame: 1,
+      maxFps: 12,
     });
   });
 
@@ -53,7 +60,13 @@ describe('planScreencast', () => {
       DESKTOP,
       false,
     );
-    expect(plan).toEqual({ maxWidth: 1920, maxHeight: 1080, quality: 80, everyNthFrame: 1 });
+    expect(plan).toEqual({
+      maxWidth: 1920,
+      maxHeight: 1080,
+      quality: 80,
+      everyNthFrame: 1,
+      maxFps: 20,
+    });
   });
 
   test('saver halves the auto size, lowers the quality and skips every other frame', () => {
@@ -62,7 +75,13 @@ describe('planScreencast', () => {
       DESKTOP,
       false,
     );
-    expect(plan).toEqual({ maxWidth: 800, maxHeight: 450, quality: 40, everyNthFrame: 2 });
+    expect(plan).toEqual({
+      maxWidth: 800,
+      maxHeight: 450,
+      quality: 40,
+      everyNthFrame: 2,
+      maxFps: 6,
+    });
   });
 
   test('a recording always streams at high', () => {
@@ -71,7 +90,13 @@ describe('planScreencast', () => {
       DESKTOP,
       true,
     );
-    expect(plan).toEqual({ maxWidth: 1920, maxHeight: 1080, quality: 80, everyNthFrame: 1 });
+    expect(plan).toEqual({
+      maxWidth: 1920,
+      maxHeight: 1080,
+      quality: 80,
+      everyNthFrame: 1,
+      maxFps: 20,
+    });
   });
 });
 

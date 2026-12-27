@@ -6,7 +6,9 @@ import {
   afterGridGlide,
   GRID_GLIDE_MS,
   glideGridTo,
+  holdDuringUserScroll,
   MAX_GLIDE_WAIT_MS,
+  USER_SCROLL_REST_MS,
 } from '@/components/live-columns/grid-glide';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -95,5 +97,59 @@ describe('grid glide', () => {
     const run = vi.fn();
     afterGridGlide(run);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the user's own sideways scroll", () => {
+    let stop = () => {};
+    beforeEach(() => {
+      stop = holdDuringUserScroll(grid);
+    });
+    afterEach(() => stop());
+
+    const scrollTo = (left: number) => {
+      grid.scrollLeft = left;
+      grid.dispatchEvent(new Event('scroll'));
+    };
+
+    test('what waits runs once the grid rests', async () => {
+      scrollTo(100);
+      const run = vi.fn();
+      afterGridGlide(run);
+      await sleep(USER_SCROLL_REST_MS / 2);
+      scrollTo(200);
+      await sleep(USER_SCROLL_REST_MS / 2 + 20);
+      expect(run).not.toHaveBeenCalled();
+      await sleep(USER_SCROLL_REST_MS);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test('a scroll that goes on does not hold it for ever', async () => {
+      scrollTo(1);
+      const run = vi.fn();
+      afterGridGlide(run);
+      const startedAt = performance.now();
+      for (let left = 2; performance.now() - startedAt < MAX_GLIDE_WAIT_MS + 60; left++) {
+        scrollTo(left);
+        await sleep(40);
+      }
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test("the scroll event of a glide's arrival is not the user's", async () => {
+      glideGridTo(grid, 600);
+      await sleep(GRID_GLIDE_MS + 80);
+      grid.dispatchEvent(new Event('scroll'));
+      const run = vi.fn();
+      afterGridGlide(run);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test('what waits runs when the grid goes away', () => {
+      scrollTo(100);
+      const run = vi.fn();
+      afterGridGlide(run);
+      stop();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
   });
 });

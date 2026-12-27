@@ -5,12 +5,16 @@ import { create } from 'zustand';
  * in this tab: the sidebar marks them with a phone, as it marks the threads
  * that used the desktop. Fed by the live `agent:tool_call` events
  * (`noteDeviceToolCall`); nothing is persisted, so a reload starts unmarked.
+ * The mark goes when the agent stops its emulator, and when the Device panel
+ * finds that no device is left.
  */
 
 interface DeviceUsageState {
   usedBy: Record<string, true>;
   markUsed: (threadId: string) => void;
   clearThread: (threadId: string) => void;
+  /** No device is connected any more: no thread is using one. */
+  clearAll: () => void;
 }
 
 export const useDeviceUsageStore = create<DeviceUsageState>()((set) => ({
@@ -25,16 +29,24 @@ export const useDeviceUsageStore = create<DeviceUsageState>()((set) => ({
       const { [threadId]: _removed, ...usedBy } = state.usedBy;
       return { usedBy };
     }),
+  clearAll: () => set((state) => (Object.keys(state.usedBy).length > 0 ? { usedBy: {} } : state)),
 }));
 
-/** Whether a tool name is one of the `funny_device` MCP tools. */
-function isDeviceToolName(name: string): boolean {
-  return name.startsWith('mcp__funny_device__');
-}
+const DEVICE_TOOL_PREFIX = 'mcp__funny_device__';
+/** Tools that only ask which devices there are: calling one uses no device. */
+const LOOKUP_TOOLS = new Set(['device_status', 'device_list']);
 
-/** Marks the thread when its agent called a `funny_device` tool. */
+/**
+ * Marks the thread when its agent called a `funny_device` tool that works on a
+ * device, and unmarks it when the agent stops its emulator.
+ */
 export function noteDeviceToolCall(threadId: string, toolName: string): void {
-  if (isDeviceToolName(toolName)) useDeviceUsageStore.getState().markUsed(threadId);
+  if (!toolName.startsWith(DEVICE_TOOL_PREFIX)) return;
+  const tool = toolName.slice(DEVICE_TOOL_PREFIX.length);
+  if (LOOKUP_TOOLS.has(tool)) return;
+  const { markUsed, clearThread } = useDeviceUsageStore.getState();
+  if (tool === 'device_stop') clearThread(threadId);
+  else markUsed(threadId);
 }
 
 /** Whether this thread's agent used an Android device (the sidebar's phone mark). */

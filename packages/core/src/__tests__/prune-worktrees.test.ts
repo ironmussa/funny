@@ -101,6 +101,28 @@ describe('pruneOrphanWorktrees', () => {
     expect(existsSync(wtPath)).toBe(true);
   });
 
+  test('skips a folder, and never removes one that became a worktree meanwhile', async () => {
+    (await createWorktree(repoPath, 'legit-branch'))._unsafeUnwrap();
+    const base = getWorktreeBasePath(repoPath);
+    const orphans = [resolve(base, 'orphan-1'), resolve(base, 'orphan-2')];
+    const skipped = resolve(base, 'skipped');
+    for (const dir of [...orphans, skipped]) mkdirSync(dir);
+
+    // While the first folder is being removed, the other becomes a worktree.
+    let later = '';
+    const pruned = await pruneOrphanWorktrees(repoPath, {
+      skip: (dir) => dir === skipped,
+      beforeRemove: async (dir) => {
+        later = orphans.find((orphan) => orphan !== dir) ?? '';
+        executeSync('git', ['worktree', 'add', '-b', 'later', later], { cwd: repoPath });
+      },
+    });
+
+    expect(pruned._unsafeUnwrap()).toEqual(orphans.filter((dir) => dir !== later));
+    expect(existsSync(resolve(later, 'README.md'))).toBe(true);
+    expect(existsSync(skipped)).toBe(true);
+  });
+
   test('handles multiple orphans', async () => {
     // Create base dir by creating a legit worktree
     const result = await createWorktree(repoPath, 'real-branch');

@@ -180,6 +180,35 @@ describe('checkTestWeakening', () => {
     expect(findings.map((finding) => finding.kind)).toEqual(['skip-marker']);
   });
 
+  // #749 and #752 (2026-12): new test files for POSIX-only code, held as high risk for this alone.
+  test('a suite-wide conditional skip in a new file is not a finding', () => {
+    const lines = ["+describe.skipIf(process.platform === 'win32')('PTY daemon', () => {"];
+    expect(check(file('src/pty.test.ts', lines, { status: 'added' }))).toEqual([]);
+  });
+
+  // #818 and #821 (2026-12-27): one test became a table with more cases.
+  test('a test turned into a table written over several lines is not a removed test', () => {
+    const findings = check(
+      file('src/a.test.ts', [
+        "-    test('a run whose proof could not run goes on too', async () => {",
+        '+    test.each([',
+        "+      'poll failed: x',",
+        "+      'runner offline',",
+        "+    ])('a run whose proof could not run goes on too: %s', async (reason) => {",
+      ]),
+    );
+    expect(findings).toEqual([]);
+  });
+
+  test('a removed table of tests is a removed test', () => {
+    const findings = check(
+      file('src/a.test.ts', ['-  test.each([', '-    1,', "-  ])('adds %s', (n) => {", '-  });']),
+    );
+    expect(findings).toEqual([
+      { kind: 'test-case-removed', path: 'src/a.test.ts', detail: 'adds %s' },
+    ]);
+  });
+
   test('an unconditional skip in a new file is still a finding', () => {
     const findings = check(
       file('src/a.test.ts', ["+test.skip('adds', () => {});", "+it.todo('later');"], {

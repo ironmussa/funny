@@ -62,12 +62,19 @@ const THRESHOLD_LINE =
 /** The declaration of a test or suite, capturing its title. */
 const JS_TEST_DECLARATION =
   /\b(?:it|test|describe)(?:\.(?:each|concurrent|serial|skip|only|todo|skipIf|if))*\s*(?:\([^)]*\)\s*)?\(\s*(['"`])(.+?)\1/;
+/**
+ * The last line of a declaration written over several lines, capturing its
+ * title: `])('adds %s', …` closes a `test.each([` opened above it (#818, #821).
+ */
+const JS_TEST_TITLE_AFTER_TABLE = /^\s*(?:\].*|`|\))\s*\(\s*(['"`])(.+?)\1/;
 const PY_TEST_DECLARATION = /^\s*(?:async\s+)?def\s+(test_\w+)\s*\(/;
 const GO_TEST_DECLARATION = /^\s*func\s+(Test\w+)\s*\(/;
 
 const JS_SKIP = /\b(?:it|test|describe)\.(?:skip|todo|skipIf)\b|\b(?:xit|xtest|xdescribe)\s*\(/;
 /** A skip with a condition: the test still runs wherever the condition does not hold. */
 const JS_CONDITIONAL_SKIP = /\b(?:it|test)\.skipIf\b/;
+/** The same, around a whole suite too. */
+const JS_CONDITIONAL_SUITE_SKIP = /\b(?:it|test|describe)\.skipIf\b/;
 const PY_CONDITIONAL_SKIP = /@pytest\.mark\.skipif\b|@unittest\.(?:skipIf|skipUnless)\b/;
 /** A line that opens a test or a suite. */
 const JS_DECLARATION_OPENER = /\b(?:it|test|describe)(?:\.\w+)*\s*\(/;
@@ -95,7 +102,7 @@ function changedLines(patch: string): ChangedLines {
 }
 
 function testTitle(line: string): string | null {
-  const js = JS_TEST_DECLARATION.exec(line);
+  const js = JS_TEST_DECLARATION.exec(line) ?? JS_TEST_TITLE_AFTER_TABLE.exec(line);
   if (js?.[2]) return js[2];
   return PY_TEST_DECLARATION.exec(line)?.[1] ?? GO_TEST_DECLARATION.exec(line)?.[1] ?? null;
 }
@@ -125,7 +132,7 @@ function removedTests(path: string, added: string[], removed: string[]): TestWea
  * Whether an added conditional skip is on a test the change itself adds, which
  * takes no coverage away: before the change that test did not run anywhere
  * (seen on #479 and #490, whose new lint tests skip where the linter is missing).
- * In a new file every conditional skip is. In a file that existed, a
+ * In a new file every conditional skip is, a suite's included (#749, #752). In a file that existed, a
  * `test.skipIf` is, as long as the diff removes no line that opened a test or
  * a suite without a skip: putting a condition on a test that existed rewrites
  * its opening line. Anything else (an unconditional skip, a `describe.skipIf`
@@ -134,7 +141,7 @@ function removedTests(path: string, added: string[], removed: string[]): TestWea
  */
 function skipsOnlyNewTests(line: string, file: PullRequestFile, removed: string[]): boolean {
   if (file.status === 'added') {
-    return JS_CONDITIONAL_SKIP.test(line) || PY_CONDITIONAL_SKIP.test(line);
+    return JS_CONDITIONAL_SUITE_SKIP.test(line) || PY_CONDITIONAL_SKIP.test(line);
   }
   if (!JS_CONDITIONAL_SKIP.test(line)) return false;
   return !removed.some((gone) => JS_DECLARATION_OPENER.test(gone) && !JS_SKIP.test(gone));

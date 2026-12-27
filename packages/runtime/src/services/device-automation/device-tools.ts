@@ -3,12 +3,14 @@
  * @domain subdomain-type: supporting
  * @domain type: application-service
  * @domain layer: application
- * @domain depends: device-adb, device-tree
+ * @domain depends: device-adb, device-tree, device-leases
  *
  * Operations behind the `funny_device` MCP server: list/start/stop Android
  * emulators & connected physical devices, capture screenshots, inspect the
  * UI Automator accessibility tree, perform touch/key/app actions, and read
- * `adb logcat` logs.
+ * `adb logcat` logs. An agent acts only on a device reserved for its thread
+ * (`device-leases.ts`); the user's own actions in the Device panel, and the one
+ * Android of a sandbox, need no reservation.
  */
 
 import { existsSync, writeFileSync } from 'fs';
@@ -25,11 +27,13 @@ import {
   resolveEmulatorBinary,
   runAdb,
   runAdbBinary,
-  spawnEmulatorAvd,
-  stopEmulatorDevice,
   type ConnectedDevice,
   type DeviceToolError,
 } from './device-adb.js';
+import { readyText } from './device-lease-emulators.js';
+import type { StartAnswer } from './device-lease-line.js';
+import { deviceLeases } from './device-lease-runtime.js';
+import type { DeviceLeases } from './device-leases.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
 import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
 import { isAndroidSandbox, waitForSandboxAndroid } from './sandbox-android.js';
@@ -37,7 +41,6 @@ import { isAndroidSandbox, waitForSandboxAndroid } from './sandbox-android.js';
 const NS = 'device-tools';
 const UI_DUMP_REMOTE_PATH = '/sdcard/funny-ui-dump.xml';
 const DEFAULT_BOOT_TIMEOUT_MS = 90_000;
-const BOOT_POLL_INTERVAL_MS = 2_000;
 const MAX_LOG_LINES = 500;
 const DEFAULT_LOG_LINES = 100;
 
@@ -59,8 +62,7 @@ export interface DeviceAdbDeps {
   listAvds: typeof listAvds;
   runAdb: typeof runAdb;
   runAdbBinary: typeof runAdbBinary;
-  spawnEmulatorAvd: typeof spawnEmulatorAvd;
-  stopEmulatorDevice: typeof stopEmulatorDevice;
+  leases: () => Pick<DeviceLeases, 'use' | 'start' | 'stop' | 'overview'>;
 }
 
 const defaultDeps: DeviceAdbDeps = {
@@ -70,8 +72,7 @@ const defaultDeps: DeviceAdbDeps = {
   listAvds,
   runAdb,
   runAdbBinary,
-  spawnEmulatorAvd,
-  stopEmulatorDevice,
+  leases: deviceLeases,
 };
 
 type ToolResult = ResultAsync<DeviceToolContent[], DeviceToolError>;
@@ -113,59 +114,65 @@ function formatDeviceLine(d: ConnectedDevice): string {
   return `- ${d.serial} (${kind}, ${d.state})${meta ? ` ${meta}` : ''}`;
 }
 
-/**
- * Pick the target device serial: explicit arg → thread's remembered serial (if
- * still online) → the sole online device. Fails with a helpful message when 0
- * or multiple devices are online. In an `android` sandbox it is the machine's own
- * Android, waited for while it boots.
- */
+/** The Device panel acts as the user, who may use any device. */
+export const panelContext = (userId: string): DeviceToolContext => ({
+  userId,
+  threadId: `${PANEL_PREFIX}${userId}`,
+});
+const PANEL_PREFIX = 'panel:';
+
+/** The sandbox's own Android, waited for while it boots. */
+function sandboxSerial(
+  ctx: DeviceToolContext,
+  deps: DeviceAdbDeps,
+): ResultAsync<string, DeviceToolError> {
+  const state = stateOf(ctx.threadId);
+  return deps.listConnectedDevices().andThen((devices) => {
+    const online = devices.some((d) => d.state === 'device' && d.serial === state.serial);
+    if (state.serial && online) return okAsync(state.serial);
+    return waitForSandboxAndroid(deps).andTee((serial) => {
+      state.serial = serial;
+    });
+  });
+}
+
+/** The device a call acts on: for an agent, one reserved for its thread. */
 function resolveTargetSerial(
   ctx: DeviceToolContext,
   explicitSerial: string | undefined,
   deps: DeviceAdbDeps,
 ): ResultAsync<string, DeviceToolError> {
-  if (explicitSerial) {
-    stateOf(ctx.threadId).serial = explicitSerial;
-    return okAsync(explicitSerial);
-  }
-  return deps.listConnectedDevices().andThen((devices) => {
-    const online = devices.filter((d) => d.state === 'device');
-    const remembered = stateOf(ctx.threadId).serial;
-    if (remembered && online.some((d) => d.serial === remembered)) {
-      return okAsync(remembered);
-    }
-    if (isAndroidSandbox()) {
-      return waitForSandboxAndroid(deps).andTee((serial) => {
-        stateOf(ctx.threadId).serial = serial;
-      });
-    }
-    if (online.length === 1) {
-      stateOf(ctx.threadId).serial = online[0].serial;
-      return okAsync(online[0].serial);
-    }
-    if (online.length === 0) {
-      return fail(
-        'no-device',
-        'No online Android device found. Connect a phone with USB debugging or start an AVD with device_start (check device_list for available AVDs).',
-      );
-    }
-    return fail(
-      'ambiguous-device',
-      `Multiple Android devices are connected; pass serial explicitly:\n` +
-        online.map(formatDeviceLine).join('\n'),
-    );
-  });
+  const needsNoLease = isAndroidSandbox() || ctx.threadId.startsWith(PANEL_PREFIX);
+  if (explicitSerial && needsNoLease) return okAsync(explicitSerial);
+  if (isAndroidSandbox()) return sandboxSerial(ctx, deps);
+  return deps.leases().use(ctx, explicitSerial);
 }
 
 // ── device_status & device_list ─────────────────────────────
 
+type Overview = Awaited<ReturnType<DeviceLeases['overview']>>;
+
+/** Who uses each device, how many emulators run and who waits. */
+function reservationLines(threadId: string, overview: Overview): string[] {
+  const holder = (lease: Overview['leases'][number]) =>
+    lease.threadId === threadId ? 'this thread' : `thread "${lease.title}"`;
+  return [
+    `emulators running: ${overview.running} of ${overview.limit} allowed at once`,
+    ...overview.leases.map((lease) => `- ${lease.serial} is used by ${holder(lease)}`),
+    ...overview.line.map(
+      (waiter, i) =>
+        `- ${i + 1} in line: ${waiter.threadId === threadId ? 'this thread' : `thread "${waiter.title}"`}`,
+    ),
+  ];
+}
+
 export function deviceStatus(
-  _ctx: DeviceToolContext,
+  ctx: DeviceToolContext,
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   const adbPath = deps.resolveAdbBinary();
   const emulatorPath = deps.resolveEmulatorBinary();
-  return ResultAsync.combine([deps.listConnectedDevices(), deps.listAvds()]).map(
+  return ResultAsync.combine([deps.listConnectedDevices(), deps.listAvds()]).andThen(
     ([devices, avds]) => {
       const lines = [
         `adb: ${adbPath ?? 'not found'}`,
@@ -175,7 +182,10 @@ export function deviceStatus(
         `available AVDs (${avds.length}):`,
         ...(avds.length ? avds.map((name) => `- ${name}`) : ['  (none)']),
       ];
-      return [text(lines.join('\n'))];
+      if (isAndroidSandbox()) return okAsync([text(lines.join('\n'))]);
+      return ResultAsync.fromSafePromise(deps.leases().overview(ctx.userId, devices)).map(
+        (overview) => [text([...lines, ...reservationLines(ctx.threadId, overview)].join('\n'))],
+      );
     },
   );
 }
@@ -192,55 +202,47 @@ export const startArgs = {
     .boolean()
     .optional()
     .describe('Run without a GUI window (-no-window). Default: false when a display is present.'),
-  wipeData: z.boolean().optional().describe('Cold boot with wiped user data (-wipe-data).'),
-  waitForBoot: z.boolean().optional().describe('Wait until sys.boot_completed=1 (default true).'),
+  waitForBoot: z
+    .boolean()
+    .optional()
+    .describe('Wait for the boot (default true). With false, you are woken when it is ready.'),
   timeoutMs: z
     .number()
     .int()
     .min(5_000)
     .max(180_000)
     .optional()
-    .describe('Boot timeout in ms (default 90000).'),
+    .describe('How long this call waits for the boot, in ms (default 90000).'),
 };
 
-function sleepMs(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-async function pollForBootedEmulator(
-  existingSerials: ReadonlySet<string>,
-  timeoutMs: number,
-  deps: DeviceAdbDeps,
-): Promise<string | null> {
-  const deadline = Date.now() + timeoutMs;
-  let candidateSerial: string | null = null;
-  while (Date.now() < deadline) {
-    await sleepMs(BOOT_POLL_INTERVAL_MS);
-    const devicesRes = await deps.listConnectedDevices();
-    if (devicesRes.isErr()) continue;
-    if (!candidateSerial) {
-      const added = devicesRes.value.find((d) => d.isEmulator && !existingSerials.has(d.serial));
-      if (added) candidateSerial = added.serial;
+function startText(avd: string, answer: StartAnswer): string {
+  switch (answer.kind) {
+    case 'ready': {
+      const other =
+        answer.avd && answer.avd !== avd
+          ? ` Your thread already had it; to use "${avd}" instead, call device_stop first.`
+          : '';
+      const lent = answer.reused
+        ? ' It was already running, so it may hold apps and data.'
+        : ' It starts from the AVD as the user left it: apps you installed on an earlier emulator are not there.';
+      return `${readyText(answer)}${lent}${other}`;
     }
-    if (!candidateSerial) continue;
-    const bootRes = await deps.runAdb(['shell', 'getprop', 'sys.boot_completed'], {
-      serial: candidateSerial,
-      timeoutMs: 5_000,
-    });
-    if (bootRes.isOk() && bootRes.value.trim() === '1') return candidateSerial;
+    case 'booting':
+      return (
+        `${answer.serial} is booting and reserved for this thread. End your turn: funny wakes ` +
+        'this thread when it is ready. Do not wait with sleep.'
+      );
+    case 'queued':
+      return [
+        `No emulator is free, so this thread is number ${answer.position} in line for "${avd}". End your turn: funny wakes this thread when its emulator has booted. Do not wait with sleep, do not start an emulator from a shell and do not use another thread's. You can do other work first, or leave the line with device_stop.`,
+        ...(answer.holders.length ? ['In use now:', ...answer.holders.map((h) => `- ${h}`)] : []),
+      ].join('\n');
   }
-  return null;
 }
 
 export function deviceStart(
   ctx: DeviceToolContext,
-  args: {
-    avd: string;
-    headless?: boolean;
-    wipeData?: boolean;
-    waitForBoot?: boolean;
-    timeoutMs?: number;
-  },
+  args: { avd: string; headless?: boolean; waitForBoot?: boolean; timeoutMs?: number },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return deps.listAvds().andThen((avds) => {
@@ -250,34 +252,21 @@ export function deviceStart(
         `Unknown AVD "${args.avd}". Available AVDs: ${avds.join(', ')}`,
       );
     }
-    return deps.listConnectedDevices().andThen((before) => {
-      const existing = new Set(before.map((d) => d.serial));
-      return deps
-        .spawnEmulatorAvd(args.avd, { headless: args.headless, wipeData: args.wipeData })
-        .andThen(({ pid }) => {
-          if (args.waitForBoot === false) {
-            return okAsync([
-              text(
-                `Started emulator "${args.avd}" (pid ${pid ?? '?'}). Use device_list to check when it is online.`,
-              ),
-            ]);
-          }
-          const timeout = args.timeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS;
-          return ResultAsync.fromSafePromise(
-            pollForBootedEmulator(existing, timeout, deps),
-          ).andThen((serial) => {
-            if (!serial) {
-              return fail(
-                'boot-timeout',
-                `Emulator "${args.avd}" did not finish booting within ${timeout} ms. Check device_list.`,
-              );
-            }
-            stateOf(ctx.threadId).serial = serial;
-            log.info('Android emulator booted', { namespace: NS, avd: args.avd, serial });
-            return okAsync([text(`Emulator "${args.avd}" booted and selected as ${serial}.`)]);
-          });
+    const { userId, threadId } = ctx;
+    const waitMs = args.waitForBoot === false ? 0 : (args.timeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS);
+    return deps
+      .leases()
+      .start({ userId, threadId, avd: args.avd, headless: args.headless }, waitMs)
+      .map((answer) => {
+        log.info('Android emulator asked for', {
+          namespace: NS,
+          threadId,
+          avd: args.avd,
+          outcome: answer.kind,
         });
-    });
+        const before = answer.notice ? `${answer.notice}\n` : '';
+        return [text(`${before}${startText(args.avd, answer)}`)];
+      });
   });
 }
 
@@ -286,7 +275,7 @@ export const stopArgs = {
     .string()
     .min(1)
     .optional()
-    .describe('Emulator serial (emulator-5554). Defaults to this thread’s active device.'),
+    .describe('Device serial (emulator-5554). Defaults to the device of this thread.'),
 };
 
 export function deviceStop(
@@ -294,13 +283,10 @@ export function deviceStop(
   args: { serial?: string },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
-  return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    deps.stopEmulatorDevice(serial).map(() => {
-      const state = stateOf(ctx.threadId);
-      if (state.serial === serial) state.serial = null;
-      return [text(`Stopped emulator ${serial}.`)];
-    }),
-  );
+  return deps
+    .leases()
+    .stop(ctx.threadId, args.serial)
+    .map((done) => [text(done)]);
 }
 
 // ── device_screenshot ───────────────────────────────────────

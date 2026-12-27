@@ -59,6 +59,7 @@ export function isRunnerUserEventType(type: string): boolean {
     type === 'desktop-session:stream-state' ||
     type === 'device-session:stream' ||
     type === 'device-session:stream-state' ||
+    type === 'device-session:leases' ||
     type === 'clone:progress' ||
     type === 'activity:progress' ||
     type === 'git:refs-updated'

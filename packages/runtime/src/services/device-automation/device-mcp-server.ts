@@ -44,13 +44,18 @@ const DEVICE_MCP_SERVER_NAME = 'funny_device';
 
 const DEVICE_INSTRUCTIONS =
   'These tools operate Android emulators and connected physical Android devices via adb. ' +
-  'Flow: call device_list to see connected devices and available AVDs → if none is running, ' +
-  'call device_start with an AVD name → install/launch your app with device_act ' +
+  'Other threads share this computer, so an emulator is reserved for one thread at a time. ' +
+  'Flow: build your app first → when it is ready to install, call device_start with an AVD name ' +
+  'from device_list, which gives you an emulator of your own → install/launch it with device_act ' +
   '(install_apk / launch_app) → inspect native UI via device_snapshot (returns @eN refs with ' +
   'coordinates) or take device_screenshot for visual/game/WebGL screens → act with device_act ' +
   '(tap by ref or x/y, swipe, type, key) → verify with device_snapshot, device_screenshot, or ' +
-  'device_logs (adb logcat). Always stop emulators you started when finished unless the user ' +
-  'wants to keep them open.';
+  'device_logs (adb logcat) → call device_stop as soon as you are done. ' +
+  'If device_start says you are in line, end your turn: funny wakes this thread when its ' +
+  'emulator has booted. Your emulator starts from the AVD as the user left it and keeps nothing ' +
+  'afterwards. If you run adb from a shell, always pass the serial you were given ' +
+  '(adb -s emulator-5554 …), never the serial of another thread. Never start or stop an emulator ' +
+  'from a shell.';
 
 const SANDBOX_DEVICE_INSTRUCTIONS =
   'These tools operate the Android that runs in this sandbox via adb. It is always on and is ' +
@@ -102,19 +107,22 @@ function deviceToolDefinitions(ctx: DeviceToolContext): AgentToolDefinition[] {
     },
     {
       name: 'device_list',
-      description: 'List connected Android devices (emulators and physical) and available AVDs.',
+      description:
+        'List connected Android devices (emulators and physical), which thread uses each one, who waits in line, and the available AVDs.',
       schema: {},
       run: (_args, extra) => respond(deviceList(ctx), extra),
     },
     {
       name: 'device_start',
-      description: 'Start an Android Virtual Device (AVD) and wait for it to finish booting.',
+      description:
+        'Reserve an Android emulator for this thread: boots one from an AVD, or puts the thread in line when as many run as the user allows (end your turn then; you are woken when it is ready). Call it when your app is ready to install, not before.',
       schema: startArgs,
       run: (args, extra) => respond(deviceStart(ctx, args), extra),
     },
     {
       name: 'device_stop',
-      description: 'Stop a running Android emulator (emulator-* serial only).',
+      description:
+        'Give back the emulator or device this thread uses (an emulator started for it is stopped), or leave the line for one. Never stops the emulator of another thread or of the user.',
       schema: stopArgs,
       run: (args, extra) => respond(deviceStop(ctx, args), extra),
     },

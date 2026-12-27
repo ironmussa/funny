@@ -68,6 +68,8 @@ export interface RuntimeThreadRecord {
   agentProfileProvider?: string | null;
   contextRecoveryReason?: string | null;
   fileCheckpointingEnabled?: number | boolean | null;
+  /** `threads.archived`: 1 when the thread is archived. */
+  archived?: number | boolean | null;
   completedAt?: string | null;
 }
 

@@ -81,8 +81,11 @@ export interface RunRecord {
   legacyReplay: boolean;
   /** Write the run's progress; ignored once the run is terminal (e.g. stopped). */
   write(input: UpdateRunInput): Promise<void>;
-  /** Move the run into its review or merge step (a compare-and-set on the stored state). */
-  enterStage(stage: FactoryRunStage): Promise<void>;
+  /**
+   * Move the run into its review or merge step (a compare-and-set on the stored
+   * state): null once it moved, else why not, and the step ends with that.
+   */
+  enterStage(stage: FactoryRunStage): Promise<string | null>;
   /** Record the options a step ran with, once it has its thread. */
   noteStepOptions(entry: StepOptionsEntry): Promise<void>;
   /** Add the hosts the sandbox refused to the step's recorded options (its newest on `threadId`). */

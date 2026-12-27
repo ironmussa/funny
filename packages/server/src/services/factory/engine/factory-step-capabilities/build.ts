@@ -23,6 +23,7 @@ import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-ru
 import {
   createAccountPausesRepository,
   hasUnhandledComments,
+  IN_FLIGHT_STATES,
   NO_FREE_SLOT,
   noteGateOutcome,
   noteGateResolution,
@@ -101,8 +102,17 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
     write: attempt.record,
     enterStage: async (stage) => {
       const entered = await deps.runs.enterStage(run.id, stage);
+      if (entered.isErr() || entered.value) return null;
+      const stored = await deps.runs.get(run.id);
+      const state = stored.isOk() ? stored.value?.state : undefined;
+      // Still in flight, in a state that does not lead here: the step fails and
+      // the run is parked. Aborted, it would write no end and be resumed forever.
+      if (IN_FLIGHT_STATES.some((inFlight) => inFlight === state)) {
+        return `The run cannot enter its ${stage} step from the state "${state}".`;
+      }
       // Stopped or parked elsewhere: stop driving it.
-      if (entered.isOk() && !entered.value) controller.abort();
+      controller.abort();
+      return 'The run was stopped.';
     },
     noteStepOptions: async (entry) => {
       attempt.stepOptions.push(entry);

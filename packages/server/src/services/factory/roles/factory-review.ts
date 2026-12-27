@@ -609,8 +609,8 @@ export interface FactoryReviewerDeps {
   /** Set only the `funny/review` status of a carried verdict; whether it was set. */
   publishStatus?(verdict: FactoryReviewVerdict): Promise<boolean>;
   record(input: UpdateRunInput): Promise<void>;
-  /** Move the run into its review step (a compare-and-set on the stored state). */
-  enterReview(): Promise<void>;
+  /** Move the run into its review step (a compare-and-set on the stored state): null, or why not. */
+  enterReview(): Promise<string | null>;
   count(event: string): Promise<void>;
   /** A stored verdict as the review gate's decision on its commit (openspec factory-gate-outcomes). */
   noteVerdict?(verdict: FactoryReviewVerdict, passed: boolean): Promise<void>;
@@ -951,7 +951,8 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
           error: 'The run has no pull request yet: review needs one opened by an earlier step.',
         };
       }
-      await deps.enterReview();
+      const refused = await deps.enterReview();
+      if (refused) return { ok: false, error: refused };
       for (let attempt = 0; attempt < MAX_HEAD_CHANGES; attempt++) {
         const head = await deps.headSha();
         if (head.isErr()) return { ok: false, error: head.error };

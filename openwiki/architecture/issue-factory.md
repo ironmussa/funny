@@ -515,6 +515,10 @@ for high risk offers the approval, never a retry.
    run another writer took out of flight (held by triage, ended by a step, stopped, merged, on
    hold) is left alone, and a run that cannot be read then writes nothing (logged; a restart
    resumes it). `factory-flow-runs-settle.ts` performs the outcome it names.
+   A review or merge step enters its state first (`enterStage`), from a state with a pull
+   request or from `queued` when the run has one (reopened, or admitted again, with its
+   journal). Refused, the step ends there and asks nothing of GitHub: a run still in flight is
+   parked at the step, and only a run another writer stopped or parked is left without an end.
    **No change**: when `create_pr` finds no PR and the branch has no commits ahead of the
    default branch, the run comments the agent's last message on the issue and removes its
    worktrees (the flow stops there). With nothing left behind the run ends as `no_change`, a

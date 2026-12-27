@@ -225,6 +225,10 @@ export function createFactoryRunsRepository(
      * has a pull request and a flow driving it (`STAGE_TRANSITIONS`), a
      * compare-and-set. Resolves whether it moved; false for a run that was
      * stopped, parked or never opened a pull request.
+     *
+     * A `queued` run with a pull request may enter too: it was reopened, or
+     * admitted again, with its journal, so the flow resumes at this step and no
+     * earlier one wrote its state.
      */
     enterStage(
       runId: string,
@@ -233,9 +237,11 @@ export function createFactoryRunsRepository(
     ): ResultAsync<boolean, FactoryRunsError> {
       const { from, to } = STAGE_TRANSITIONS[stage];
       const changes = changesFor({ ...input, state: to })!;
-      return updateFrom(runId, changes, from).andThen((moved) =>
-        afterStateWrite(runId, { state: to }, moved),
-      );
+      return updateFrom(runId, changes, from)
+        .andThen((moved) =>
+          moved ? okAsync(true) : updateFrom(runId, changes, ['queued'], { withPr: true }),
+        )
+        .andThen((moved) => afterStateWrite(runId, { state: to }, moved));
     },
 
     /**

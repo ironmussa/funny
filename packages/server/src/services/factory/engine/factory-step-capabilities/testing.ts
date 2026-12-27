@@ -129,10 +129,11 @@ function recordOfHost(deps: StepTestHost): RunRecord {
     legacyReplay: deps.legacyReplay ?? true,
     write: (input) => deps.record(input),
     // Absent (tests): the state is written like any other progress.
-    enterStage: async (stage: FactoryRunStage) =>
-      deps.enterStage
-        ? deps.enterStage(stage)
-        : deps.record({ state: stage === 'review' ? 'reviewing' : 'merging' }),
+    enterStage: async (stage: FactoryRunStage) => {
+      if (deps.enterStage) return (await deps.enterStage(stage)) ?? null;
+      await deps.record({ state: stage === 'review' ? 'reviewing' : 'merging' });
+      return null;
+    },
     noteStepOptions: orElse(deps.recordStepOptions, undefined),
     noteRefusedHosts: orElse(deps.recordRefusedHosts, undefined),
     noteRoleThread: orElse(deps.recordRoleThread, undefined),
@@ -415,9 +416,9 @@ export interface StepTestHost {
   /**
    * Move the run into its review or merge step: a compare-and-set on the
    * stored state (`enterStage` of the runs repository). Absent (tests): the
-   * state is written like any other progress.
+   * state is written like any other progress. A string refuses the step.
    */
-  enterStage?(stage: FactoryRunStage): Promise<void>;
+  enterStage?(stage: FactoryRunStage): Promise<string | null | void>;
   /** Proof start/poll through the runner. */
   proof?: FactoryProofDeps;
   /** Factory steps (a flow's command, integrate) start/poll through the runner. */

@@ -178,6 +178,71 @@ describe('a flow run ends by its stored run', () => {
     expect(run?.mergeWait).toBeNull();
   });
 
+  /** `github` counting what the merge step asks of the host. */
+  function countingHost() {
+    const calls = { heads: 0, merges: 0 };
+    // SAFETY: as `github` above.
+    const host: FactoryGithubPort = {
+      ...github,
+      pullRequests: {
+        ...github.pullRequests,
+        pullHead: () => {
+          calls.heads++;
+          return okAsync({ sha: 'head-1', baseRef: 'main', autoMerge: false });
+        },
+        merge: () => {
+          calls.merges++;
+          return okAsync({
+            kind: 'merged' as const,
+            method: 'squash' as const,
+            branchDeleted: true,
+          });
+        },
+      },
+    } as never;
+    return { host, calls };
+  }
+
+  test('a run reopened with its journal merges from `queued`, instead of being resumed every tick', async () => {
+    const { runs, job } = await seedRun();
+    await runs.updateInFlight(job.run.id, { state: 'waiting_human' });
+    // CI came back, or a Retry: with its journal the flow resumes at the merge.
+    const reopened = await runs.reopen(job.run, ['impl-1'], { keepJournal: true });
+    expect(reopened._unsafeUnwrap()).toBe('reopened');
+    const run = (await runs.get(job.run.id))._unsafeUnwrap()!;
+    expect(run.state).toBe('queued');
+    const { host, calls } = countingHost();
+    await runToEnd(runs, host, { ...job, run }, []);
+
+    expect(calls.merges).toBe(1);
+    expect((await runs.get(run.id))._unsafeUnwrap()?.state).toBe('merged');
+  });
+
+  test('a run in flight whose state does not lead to the merge is parked, and asks nothing of the host', async () => {
+    const { runs, job } = await seedRun();
+    await runs.updateInFlight(job.run.id, { state: 'working' });
+    const run = (await runs.get(job.run.id))._unsafeUnwrap()!;
+    const { host, calls } = countingHost();
+    const notified: string[] = [];
+    await runToEnd(runs, host, { ...job, run }, notified);
+
+    expect(calls).toEqual({ heads: 0, merges: 0 });
+    const ended = (await runs.get(run.id))._unsafeUnwrap();
+    expect(ended?.state).toBe('waiting_human');
+    expect(ended?.failureReason).toContain('cannot enter its merge step');
+    expect(notified).toHaveLength(1);
+  });
+
+  test('a run stopped before its merge asks nothing of the host and stays stopped', async () => {
+    const { runs, job } = await seedRun();
+    await runs.updateInFlight(job.run.id, { state: 'stopped' });
+    const { host, calls } = countingHost();
+    await runToEnd(runs, host, job, []);
+
+    expect(calls).toEqual({ heads: 0, merges: 0 });
+    expect((await runs.get(job.run.id))._unsafeUnwrap()?.state).toBe('stopped');
+  });
+
   test('a run that cannot be read when its flow ends writes nothing', async () => {
     const { runs, job } = await seedRun();
     const notified: string[] = [];

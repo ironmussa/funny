@@ -61,18 +61,26 @@ export function moveRun(
 
 /**
  * Write `changes` to one run only while its stored state is one of `from` (a
- * compare-and-set). Resolves whether the run was written.
+ * compare-and-set), and with `withPr` only while it has a pull request.
+ * Resolves whether the run was written.
  */
 export function updateFrom(
   runId: string,
   changes: Partial<Row>,
   from: readonly FactoryRunState[],
+  { withPr = false }: { withPr?: boolean } = {},
 ): ResultAsync<boolean, FactoryRunsError> {
   return ResultAsync.fromPromise(
     db
       .update(factoryRuns)
       .set(changes)
-      .where(and(eq(factoryRuns.id, runId), inArray(factoryRuns.state, [...from])))
+      .where(
+        and(
+          eq(factoryRuns.id, runId),
+          inArray(factoryRuns.state, [...from]),
+          withPr ? isNotNull(factoryRuns.prUrl) : undefined,
+        ),
+      )
       .returning({ id: factoryRuns.id, factoryId: factoryRuns.factoryId }),
     storage,
   ).map((rows) => {

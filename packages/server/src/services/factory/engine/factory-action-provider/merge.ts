@@ -174,7 +174,12 @@ export function createMergeStep(
    */
   async function beforeMerge(opts: MergeOpts): Promise<ActionResult | null> {
     state.atMerge = true;
-    await record.enterStage('merge');
+    const refused = await record.enterStage('merge');
+    if (refused) {
+      // Nothing more is read or written on the host for a run that is not merging.
+      requeueBatch(opts);
+      return { ok: false, error: refused };
+    }
     await links.clearMergeWait();
     const retarget = await stacking.retargetIfLanded();
     if (retarget === 'retargeted') {

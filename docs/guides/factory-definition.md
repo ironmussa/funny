@@ -19,6 +19,7 @@ A push to the repository must never turn a member's factory on, switch it to aut
 - `enabled`
 - `mode`
 - `pr_comments`, `pr_comments_since`, `pr_comment_bots`
+- `usage_hold_percent` (it is about the member's own provider login)
 
 ## Extension keys
 

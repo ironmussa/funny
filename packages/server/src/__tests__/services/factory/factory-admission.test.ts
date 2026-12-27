@@ -87,6 +87,7 @@ function pass(
     incidents?: Record<string, string>;
     accountLimit?: { resetsAt: string | null };
     ciLimit?: AdmissionPass['ciLimit'];
+    usageHold?: AdmissionPass['usageHold'];
   } = {},
 ): AdmissionPass {
   return admissionPass({
@@ -100,6 +101,7 @@ function pass(
     incidents: new Map(Object.entries(over.incidents ?? {})),
     accountLimit: over.accountLimit ?? null,
     ciLimit: over.ciLimit ?? null,
+    usageHold: over.usageHold ?? null,
     now: NOW,
   });
 }
@@ -306,6 +308,41 @@ describe('one queued run', () => {
       ciLimit: { causes: ['billing'] },
     });
     expect(decide(p, queued, {}).verdict).toEqual(waits({ kind: 'account-limit', blockers: [] }));
+  });
+
+  // Issue #799.
+  test("the account's usage at the threshold holds new runs, trigger runs too, before any read", () => {
+    const issueRun = run();
+    const trigger = run({ issueNumber: null, source: 'schedule' });
+    const resetsAt = '2026-11-30T14:40:00.000Z';
+    const p = pass([issueRun, trigger], { usageHold: { resetsAt } });
+    for (const queued of [issueRun, trigger]) {
+      const { verdict, asked } = decide(p, queued, {});
+      expect(verdict).toEqual(waits({ kind: 'account-usage', blockers: [], detail: resetsAt }));
+      expect(asked).toEqual([]);
+    }
+    expect(
+      decide(pass([issueRun], { usageHold: { resetsAt: null } }), issueRun, {}).verdict,
+    ).toEqual(waits({ kind: 'account-usage', blockers: [] }));
+  });
+
+  test("the account's usage does not hold a run that started before", () => {
+    const withThreads = run({ threadIds: ['t-1'] });
+    const withPullRequest = run({ issueNumber: 11, prUrl: `https://github.com/${REPO}/pull/9` });
+    const p = pass([withThreads, withPullRequest], { usageHold: { resetsAt: null } });
+    expect(decide(p, withThreads, {}).verdict).toMatchObject({ kind: 'start' });
+    expect(decide(p, withPullRequest, {}).verdict).toMatchObject({ kind: 'start' });
+  });
+
+  test("the limits that already stop agents or CI are said before the account's usage", () => {
+    const queued = run();
+    const usageHold = { resetsAt: null };
+    const limited = pass([queued], { usageHold, accountLimit: { resetsAt: null } });
+    expect(decide(limited, queued, {}).verdict).toMatchObject({
+      waitReason: { kind: 'account-limit' },
+    });
+    const noCi = pass([queued], { usageHold, ciLimit: { causes: ['billing'] } });
+    expect(decide(noCi, queued, {}).verdict).toMatchObject({ waitReason: { kind: 'ci-limit' } });
   });
 
   test('a base incident holds only the runs on that branch', () => {

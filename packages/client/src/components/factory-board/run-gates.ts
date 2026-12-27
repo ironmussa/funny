@@ -331,9 +331,18 @@ const NEEDS_A_PERSON_FIRST: ReadonlySet<FactoryWaitReason['kind']> = new Set([
   'ci-limit',
 ]);
 
+/** A wait on a limit that holds every new run, or null for any other wait. */
+function limitWaitLabel(t: TFunction, kind: FactoryWaitReason['kind']): string | null {
+  if (kind === 'ci-limit') return t('factoryBoard.wait.ciLimit', 'GitHub is not running CI');
+  if (kind === 'account-usage') {
+    return t('factoryBoard.wait.accountUsage', '5-hour usage at the threshold');
+  }
+  return null;
+}
+
 function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
   // A wait on other issues reads as everywhere else: "Waiting for #X · cause" / "Blocked by #X · cause".
-  const short = factoryWaitShortLabel(t, reason);
+  const short = factoryWaitShortLabel(t, reason) ?? limitWaitLabel(t, reason.kind);
   if (short) return short;
   switch (reason.kind) {
     case 'circular':
@@ -358,8 +367,6 @@ function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
         'base branch `{{branch}}` no longer exists on GitHub',
         { branch: reason.detail ?? '' },
       );
-    case 'ci-limit':
-      return t('factoryBoard.wait.ciLimit', 'GitHub is not running CI');
     default:
       // A wait on issues with no issue listed: the full sentence.
       return factoryWaitReasonText(t, reason);

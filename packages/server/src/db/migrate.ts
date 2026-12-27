@@ -3870,6 +3870,24 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'device_max_emulators', 'INTEGER NOT NULL', '1');
     },
   },
+  {
+    // The 5-hour usage at which a factory admits nothing new, and the last reading per login (#799).
+    name: '202612272021_factory_account_usage',
+    async up() {
+      await ctx().addColumn('factory_settings', 'usage_hold_percent', 'INTEGER');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_account_usage (
+          user_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          profile_id TEXT NOT NULL,
+          utilization REAL,
+          resets_at TEXT,
+          read_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, provider, profile_id)
+        )
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

@@ -36,6 +36,7 @@ import {
   type RunControlFailure,
   publicAccountPause,
   settingsFailure,
+  shownUsageHold,
   storageFailure,
   type FactoryPortDeps,
   type FactoryScope,
@@ -458,7 +459,7 @@ export function runPortMethods(
       });
       const factoryId = await settings.factoryId(userId, projectId);
       if (factoryId.isOk() && factoryId.value) await reschedule(factoryId.value, projectId);
-      // An open incident or account-limit pause stays shown after a save: the answer carries it too.
+      // An open incident, account-limit pause or usage hold stays shown after a save: the answer carries it too.
       const incident =
         factoryId.isOk() && factoryId.value
           ? await incidents.activeForFactory(factoryId.value)
@@ -467,9 +468,10 @@ export function runPortMethods(
       const accountLimit = publicAccountPause(
         (await accountPauses.activeForUser(userId)).unwrapOr([]),
       );
-      return saved.asyncMap((view) =>
-        withStageAgentViews({ ...view, incident: paused, accountLimit }),
-      );
+      return saved.asyncMap(async (view) => {
+        const usageHold = await shownUsageHold(userId, view, accountLimit);
+        return withStageAgentViews({ ...view, incident: paused, accountLimit, usageHold });
+      });
     },
 
     async dropOverride(userId, projectId, field) {

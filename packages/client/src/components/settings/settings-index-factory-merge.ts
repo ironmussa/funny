@@ -9,6 +9,15 @@ import type { SettingsIndexEntry } from './settings-index';
 
 export const FACTORY_MERGE_ENTRIES = [
   {
+    id: 'factory.usageHold',
+    scope: 'project',
+    page: 'factory',
+    kind: 'row',
+    title: 'settings.projectFactoryUsageHold',
+    description: 'settings.projectFactoryUsageHoldDesc',
+    keywords: ['usage', 'limit', 'quota', 'account', 'threshold', 'uso', 'cuota'],
+  },
+  {
     id: 'factory.autoMerge',
     scope: 'project',
     page: 'factory',

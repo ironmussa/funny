@@ -9,6 +9,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
 import { log } from '../../lib/logger.js';
+import { forgetAccountUsage } from '../../services/factory/runs/index.js';
 import { storageFailure, type FactoryPortDeps, type FactoryScope } from './factory-port-shared.js';
 
 export function accountLimitPortMethods(
@@ -33,8 +34,12 @@ export function accountLimitPortMethods(
           )
           .andThen(({ factoryId, open }) =>
             ResultAsync.combine(
-              open.map((pause) =>
-                accountPauses.resume({ userId, provider: pause.provider }).mapErr(storageFailure),
+              open.map(({ provider }) =>
+                accountPauses
+                  .resume({ userId, provider })
+                  .mapErr(storageFailure)
+                  // Before the next tick: the reading that came with the limit would hold the queue in its place.
+                  .map(() => forgetAccountUsage({ userId, provider })),
               ),
             ).map(() => {
               audit({

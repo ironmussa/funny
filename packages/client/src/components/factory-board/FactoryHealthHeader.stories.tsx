@@ -1,3 +1,4 @@
+import { USAGE_HOLD_REASON } from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
@@ -71,6 +72,7 @@ const SETTINGS = {
   label: 'factory',
   flowName: 'issue-to-merge',
   maxConcurrent: 4,
+  usageHoldPercent: 90,
   autoMerge: 'low_risk',
   sensitivePaths: [],
   sizeGateEnabled: false,
@@ -188,6 +190,44 @@ export const WithAccountLimitUnknownReset: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       await within(canvasElement).findByTestId('factory-view-account-limit-p1-title'),
+    ).toHaveTextContent('reset time unknown');
+  },
+};
+
+/** The account's 5-hour usage reached the factory's threshold: nothing new starts (issue #799). */
+export const WithUsageHold: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      blockedReason: `${USAGE_HOLD_REASON} is at 93 %.`,
+      usageHold: { utilization: 93.4, threshold: 90, resetsAt: '2026-11-23T14:40:00.000Z' },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByTestId('factory-view-account-usage-p1');
+    await expect(notice).toHaveTextContent('No new runs start');
+    await expect(notice).toHaveTextContent('93%');
+    // It is not the red notice of a factory that cannot run.
+    await expect(canvas.queryByTestId('factory-view-blocked-p1')).toBeNull();
+  },
+};
+
+/** The provider gave no reset time with the usage. */
+export const WithUsageHoldUnknownReset: Story = {
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      usageHold: { utilization: 100, threshold: 90, resetsAt: null },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByTestId('factory-view-account-usage-p1'),
     ).toHaveTextContent('reset time unknown');
   },
 };

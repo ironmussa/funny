@@ -32,6 +32,13 @@ export { finishRoleThreadStage } from './factory-thread-stage.js';
 export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';
 export {
+  ACCOUNT_EVENT,
+  type AccountUsageReading,
+  accountUsageOf,
+  forgetAccountUsage,
+  recordAccountUsage,
+} from './factory-account-usage.js';
+export {
   createPrCommentsRepository,
   hasUnhandledComments,
   MAX_PR_COMMENT_TRIAGES,

@@ -115,6 +115,7 @@ const WAIT_REASON_SCHEMA = z.object({
     'base-incident',
     'base-missing',
     'account-limit',
+    'account-usage',
     'ci-limit',
   ]),
   blockers: z.array(z.number().int()),

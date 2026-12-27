@@ -1,4 +1,5 @@
 import {
+  DEFAULT_USAGE_HOLD_PERCENT,
   DEFAULT_FACTORY_BATCH,
   DEFAULT_LANE_BRANCH_PREFIX,
   DEFAULT_LANE_LABEL_PREFIX,
@@ -8,15 +9,15 @@ import {
   LOW_RISK_LINES_RANGE,
   MAX_SENSITIVE_PATHS,
   MAX_SIZE_IGNORED_PATHS,
-  MERGE_STAGE,
   type FactoryFlowProblem,
   type FactoryFlowValidation,
   type FactorySettings,
-  type FactoryStepOverrides,
   factoryBaseBranchSchema,
   factoryCommitSpecPathSchema,
   factoryLaneBranchPrefixSchema,
   factoryLaneLabelPrefixSchema,
+  USAGE_HOLD_PERCENT_RANGE,
+  usageHoldPercentSchema,
 } from '@funny/shared/contracts/factory';
 /**
  * @domain subdomain: Issue Factory
@@ -34,7 +35,6 @@ import {
  */
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import { errorMessage } from '@funny/shared/errors';
-import { KNOWN_PROVIDER_IDS, providerModelProblem } from '@funny/shared/models';
 import { and, eq, exists, inArray, notInArray, or } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -66,11 +66,12 @@ import {
   tooBigOf,
 } from './factory-settings-row.js';
 import { parseStageAgents, stageAgentsProblem } from './factory-stage-agent-rules.js';
+import { validateStageLimits, validateStepOverrides } from './factory-step-rules.js';
 
-/** A factory's settings as the server reads them: the contract, without what it looks up apart (the incident, the account-limit pause). */
+/** A factory's settings as the server reads them: the contract, without what it looks up apart (the incident, the account-limit pause, the usage hold). */
 export type FactorySettingsView = Omit<
   FactorySettings,
-  'incident' | 'accountLimit' | 'stageAgentViews'
+  'incident' | 'accountLimit' | 'usageHold' | 'stageAgentViews'
 >;
 
 export type FactorySettingsError =
@@ -146,6 +147,7 @@ const configOf = (row: Row): FactoryConfig => ({
   label: row.label,
   flowName: row.flowName,
   maxConcurrent: row.maxConcurrent,
+  usageHoldPercent: row.usageHoldPercent ?? DEFAULT_USAGE_HOLD_PERCENT,
   autoMerge: autoMergeOf(row),
   sensitivePaths: sensitivePathsOf(row),
   sizeGateEnabled: row.sizeGateEnabled === 1,
@@ -219,6 +221,10 @@ const SAVE_RULES: readonly SaveRule[] = [
     maxConcurrent !== undefined && outside(maxConcurrent, 1, 20)
       ? 'maxConcurrent must be between 1 and 20'
       : null,
+  ({ usageHoldPercent }) =>
+    usageHoldPercent !== undefined && !usageHoldPercentSchema.safeParse(usageHoldPercent).success
+      ? `usageHoldPercent must be a whole number between ${USAGE_HOLD_PERCENT_RANGE.min} and ${USAGE_HOLD_PERCENT_RANGE.max}`
+      : null,
   ({ autoMerge }) =>
     autoMerge !== undefined && autoMerge !== 'low_risk' && autoMerge !== 'all'
       ? 'autoMerge must be low_risk or all'
@@ -258,46 +264,13 @@ function validate(input: SaveFactorySettingsInput): FactorySettingsError | null 
   return invalid ?? stageAgentsProblem(input.stageAgents);
 }
 
-/** Each override's provider is known and its model runs on it (the runtime's rule). */
-function validateStepOverrides(
-  overrides: FactoryStepOverrides | undefined,
-): FactorySettingsError | null {
-  if (overrides === undefined) return null;
-  for (const [stepId, override] of Object.entries(overrides)) {
-    if (override.provider && !KNOWN_PROVIDER_IDS.includes(override.provider)) {
-      return {
-        kind: 'invalid',
-        message: `Step ${stepId}: unknown provider "${override.provider}"`,
-      };
-    }
-    const problem = providerModelProblem(override.provider ?? 'claude', override.model);
-    if (problem) return { kind: 'invalid', message: `Step ${stepId}: ${problem}` };
-  }
-  return null;
-}
-
-function validateStageLimits(
-  limits: Record<string, number> | undefined,
-): FactorySettingsError | null {
-  if (limits === undefined) return null;
-  if (MERGE_STAGE in limits) {
-    return {
-      kind: 'invalid',
-      message: 'The merge limit cannot be changed: merges are one at a time per repository',
-    };
-  }
-  const invalid = Object.values(limits).some(
-    (limit) => !Number.isInteger(limit) || limit < 1 || limit > 20,
-  );
-  return invalid ? { kind: 'invalid', message: 'A stage limit must be between 1 and 20' } : null;
-}
-
 /** A new factory starts manual: it admits only the issues sent to it. */
 const DEFAULTS: FactoryConfig = {
   mode: 'manual',
   label: 'ready-for-agent',
   flowName: 'issue-to-merge',
   maxConcurrent: 2,
+  usageHoldPercent: DEFAULT_USAGE_HOLD_PERCENT,
   autoMerge: 'low_risk',
   sensitivePaths: [],
   sizeGateEnabled: false,
@@ -330,6 +303,7 @@ function mergeConfig(input: SaveFactorySettingsInput, base: FactoryConfig): Fact
     label: pick('label'),
     flowName: pick('flowName'),
     maxConcurrent: pick('maxConcurrent'),
+    usageHoldPercent: pick('usageHoldPercent'),
     autoMerge: pick('autoMerge'),
     sensitivePaths: pick('sensitivePaths'),
     sizeGateEnabled: pick('sizeGateEnabled'),
@@ -388,6 +362,7 @@ function buildRow(
     label: config.label,
     flowName: config.flowName,
     maxConcurrent: config.maxConcurrent,
+    usageHoldPercent: config.usageHoldPercent,
     autoMerge: config.autoMerge,
     sensitivePaths: JSON.stringify(config.sensitivePaths),
     sizeGateEnabled: config.sizeGateEnabled ? 1 : 0,
@@ -517,6 +492,7 @@ const COLUMNS_OF: Record<keyof FactoryConfig, readonly (keyof Row)[]> = {
   label: ['label'],
   flowName: ['flowName'],
   maxConcurrent: ['maxConcurrent'],
+  usageHoldPercent: ['usageHoldPercent'],
   autoMerge: ['autoMerge'],
   sensitivePaths: ['sensitivePaths'],
   sizeGateEnabled: ['sizeGateEnabled'],

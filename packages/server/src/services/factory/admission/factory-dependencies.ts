@@ -56,6 +56,7 @@ type BlockerStatus = Exclude<
   | 'base-incident'
   | 'base-missing'
   | 'ci-limit'
+  | 'account-usage'
 >;
 
 /** The reasons shown first when several blockers hold the issue: the most actionable. */

@@ -24,6 +24,7 @@ import {
 } from '../runs/index.js';
 import { getWatchedFactory, type WatchedFactory } from '../settings/index.js';
 import { accountLimitBlockedReason } from './factory-account-limit.js';
+import { usageHoldReason } from './factory-account-usage.js';
 import { ciLimitBlockedReason } from './factory-ci-limit.js';
 import type { FactoryEngine, FactoryWatcherContext, TickHolds } from './factory-watcher-state.js';
 
@@ -86,7 +87,8 @@ async function missingOwnBase(
 /**
  * Why the factory cannot make progress this tick, or null: an incident on its
  * own base branch first, then its enabler's account usage limit, then GitHub
- * not running the repository's CI, else that branch being gone from GitHub.
+ * not running the repository's CI, then the account's usage at the factory's
+ * threshold (null for a paused factory), else that branch being gone from GitHub.
  */
 export async function factoryBlockedReason(
   w: FactoryWatcherContext,
@@ -97,8 +99,10 @@ export async function factoryBlockedReason(
   if (holds.ownIncident) return holds.ownIncident;
   // A paused factory starts nothing anyway: GitHub's limit is not what holds it.
   const ciLimit = factory.enabled ? holds.ciLimit : null;
-  const pause = queuePauseOf({ accountLimit: holds.accountPause, ciLimit });
+  const { accountPause: accountLimit, usageHold } = holds;
+  const pause = queuePauseOf({ accountLimit, ciLimit, usageHold });
   if (pause?.kind === 'account-limit') return accountLimitBlockedReason(pause);
-  if (pause) return ciLimitBlockedReason(pause.limit);
+  if (pause?.kind === 'ci-limit') return ciLimitBlockedReason(pause.limit);
+  if (usageHold) return usageHoldReason(usageHold);
   return missingOwnBase(w, factory, repo);
 }

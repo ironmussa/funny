@@ -24,6 +24,7 @@ import { processFactoryEngine } from '../../services/factory/engine/index.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
 import { createAccountPausesRepository } from '../../services/factory/runs/index.js';
+import { accountEvent, sendAccountEvent } from '../helpers/account-usage-event.js';
 import {
   buildFactorySpec,
   proofReadyFlowFiles,
@@ -1429,6 +1430,59 @@ describe('factory over tRPC', () => {
         404,
       );
       expect((await pauses.active(ALICE))._unsafeUnwrap()).not.toBeNull();
+    });
+  });
+
+  // Issue #799.
+  describe("the account's 5-hour usage", () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const settingsOf = async () => (await query('alice', 'settings', { projectId: 'p1' })).body;
+
+    test('the threshold is 90 by default and saved as a whole percentage from 1 to 100', async () => {
+      expect((await save('alice', { projectId: 'p1', enabled: true })).body.usageHoldPercent).toBe(
+        90,
+      );
+      for (const usageHoldPercent of [0, 101, 50.5, '80']) {
+        const refused = await save('alice', { projectId: 'p1', enabled: true, usageHoldPercent });
+        expect(refused.status).toBe(400);
+      }
+      for (const usageHoldPercent of [1, 100, 75]) {
+        const saved = await save('alice', { projectId: 'p1', enabled: true, usageHoldPercent });
+        expect(saved.body.usageHoldPercent).toBe(usageHoldPercent);
+      }
+      // A save that does not name it keeps it.
+      await save('alice', { projectId: 'p1', enabled: true, maxConcurrent: 3 });
+      expect((await settingsOf()).usageHoldPercent).toBe(75);
+    });
+
+    test('the settings carry the hold at the threshold, for its own member only', async () => {
+      await save('alice', { projectId: 'p1', enabled: true, usageHoldPercent: 80 });
+      await save('bob', { projectId: 'bob-project', enabled: true, usageHoldPercent: 80 });
+      expect((await settingsOf()).usageHold).toBeNull();
+      await sendAccountEvent('alice', accountEvent(80, resetsAt));
+      const hold = { utilization: 80, threshold: 80, resetsAt };
+      expect((await settingsOf()).usageHold).toEqual(hold);
+      expect((await query('bob', 'settings', { projectId: 'bob-project' })).body.usageHold).toBe(
+        null,
+      );
+      expect((await save('alice', { projectId: 'p1', enabled: true })).body.usageHold).toEqual(
+        hold,
+      );
+      expect((await save('alice', { projectId: 'p1', enabled: false })).body.usageHold).toBeNull();
+    });
+
+    test('a limit that was reached is shown instead, and Resume now leaves nothing holding', async () => {
+      await save('alice', { projectId: 'p1', enabled: true });
+      await sendAccountEvent('alice', accountEvent(100, resetsAt));
+      (
+        await createAccountPausesRepository().noteLimit(
+          { userId: 'alice', provider: 'claude' },
+          { resetsAt, window: 'five_hour' },
+        )
+      )._unsafeUnwrap();
+      expect(await settingsOf()).toMatchObject({ accountLimit: { resetsAt }, usageHold: null });
+      const resumed = await mutate('alice', 'resumeAccountLimit', { projectId: 'p1' });
+      expect(resumed.body).toMatchObject({ accountLimit: null, usageHold: null });
     });
   });
 

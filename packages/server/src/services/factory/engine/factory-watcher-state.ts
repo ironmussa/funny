@@ -9,7 +9,7 @@
  */
 
 import type { ConcurrencyGate } from '@funny/pipelines';
-import type { FactoryOwnStage } from '@funny/shared/contracts/factory';
+import type { FactoryOwnStage, FactoryUsageHold } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { and, eq } from 'drizzle-orm';
 import { type Result } from 'neverthrow';
@@ -211,13 +211,15 @@ export interface CiLimitLook {
 
 /**
  * What holds a tick's admissions: incidents on base branches, the enabler's
- * account limit, GitHub limits on the repository's CI.
+ * account limit, GitHub limits on the repository's CI, the enabler's account
+ * usage at the factory's threshold.
  */
 export interface TickHolds {
   ownIncident: string | null;
   incidents: Map<string, string>;
   accountPause: AccountPause | null;
   ciLimit: CiLimitPause | null;
+  usageHold: FactoryUsageHold | null;
 }
 
 /** The part of a tick in progress. */

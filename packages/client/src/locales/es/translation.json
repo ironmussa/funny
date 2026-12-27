@@ -1162,6 +1162,9 @@
     "projectFactoryFlowDesc": "El flujo por defecto: preseleccionado al enviar issues y usado para las que tienen la etiqueta",
     "projectFactoryConcurrency": "Máximo en curso",
     "projectFactoryConcurrencyDesc": "Cuántas issues se procesan a la vez",
+    "projectFactoryUsageHold": "Retener ejecuciones nuevas con este uso de 5 horas (%)",
+    "projectFactoryUsageHoldDesc": "No empieza nada nuevo mientras el uso de 5 horas de tu cuenta esté en este porcentaje o por encima. Las ejecuciones en curso siguen, y la cola vuelve a empezar sola",
+    "projectFactoryUsageHoldInvalid": "Usa un porcentaje entero de {{min}} a {{max}}",
     "projectFactoryAutoMerge": "Merge automático",
     "projectFactoryAutoMergeLow": "Riesgo bajo",
     "projectFactoryAutoMergeAll": "Todos",
@@ -2531,6 +2534,9 @@
       "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
       "accountLimit": "Límite de uso de la cuenta hasta las {{time}}",
       "accountLimitUnknown": "Límite de uso de la cuenta, hora de reinicio desconocida",
+      "accountUsage": "el uso de 5 horas de la cuenta está en el umbral del factory hasta las {{time}}",
+      "accountUsageUnknown": "el uso de 5 horas de la cuenta está en el umbral del factory, hora de reinicio desconocida",
+      "usageHold": "Retenida: {{usage}}",
       "ciLimit": "GitHub no está ejecutando el CI de este repositorio ({{limits}}). El aviso del factory dice qué cambiar"
     },
     "queuePosition": "{{label}} · #{{position}}",
@@ -2774,6 +2780,10 @@
       "triggerRemoved": "Programación eliminada",
       "triggerSaved": "Programación guardada",
       "changeKind": "Tipo de cambio guardado"
+    },
+    "accountUsage": {
+      "title": "No empiezan ejecuciones nuevas: {{usage}}",
+      "body": "La cuenta ha usado el {{used}}% de su ventana de 5 horas, y este factory no empieza nada nuevo a partir del {{threshold}}%. Las ejecuciones en curso siguen, y las que están en cola empiezan solas cuando baje el uso."
     },
     "accountLimit": {
       "title": "Factory en pausa: {{limit}}",
@@ -3022,7 +3032,8 @@
       "laneInvalid": "Label de feature no utilizable",
       "baseIncident": "{{branch}} está en rojo",
       "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
-      "ciLimit": "GitHub no ejecuta el CI"
+      "ciLimit": "GitHub no ejecuta el CI",
+      "accountUsage": "Uso de 5 horas en el umbral"
     },
     "problem": {
       "highRiskAdvice": "Revisa el pull request y luego aprueba el merge aquí.",

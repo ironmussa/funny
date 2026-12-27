@@ -48,17 +48,24 @@ export interface QueueLimits {
   accountLimit: { resetsAt: string | null } | null;
   /** GitHub does not run the repository's CI. */
   ciLimit: CiLimitPause | null;
+  /** The enabler's 5-hour account usage reached the factory's threshold (issue #799). */
+  usageHold: { resetsAt: string | null } | null;
 }
 
 /** The one limit a paused queue names. */
 export type QueuePause =
   | { kind: 'account-limit'; resetsAt: string | null }
-  | { kind: 'ci-limit'; limit: CiLimitPause };
+  | { kind: 'ci-limit'; limit: CiLimitPause }
+  | { kind: 'account-usage'; resetsAt: string | null };
 
-/** Which limit pauses the queue, or null: the account's first, since no agent can run at all. */
-export function queuePauseOf({ accountLimit, ciLimit }: QueueLimits): QueuePause | null {
+/**
+ * Which limit pauses the queue, or null: the account's first, since no agent
+ * can run at all, and its usage last, which only keeps that from happening.
+ */
+export function queuePauseOf({ accountLimit, ciLimit, usageHold }: QueueLimits): QueuePause | null {
   if (accountLimit) return { kind: 'account-limit', resetsAt: accountLimit.resetsAt };
-  return ciLimit ? { kind: 'ci-limit', limit: ciLimit } : null;
+  if (ciLimit) return { kind: 'ci-limit', limit: ciLimit };
+  return usageHold ? { kind: 'account-usage', resetsAt: usageHold.resetsAt } : null;
 }
 
 /** What one pass knows before reading anything: built from the factory's runs. */
@@ -145,6 +152,7 @@ export function admissionPass(input: {
   incidents: ReadonlyMap<string, string>;
   accountLimit?: { resetsAt: string | null } | null;
   ciLimit?: CiLimitPause | null;
+  usageHold?: { resetsAt: string | null } | null;
   now: number;
 }): AdmissionPass {
   // Newest first: the first run seen for an issue is its latest.
@@ -170,6 +178,7 @@ export function admissionPass(input: {
     incidents: input.incidents,
     accountLimit: input.accountLimit ?? null,
     ciLimit: input.ciLimit ?? null,
+    usageHold: input.usageHold ?? null,
   };
 }
 
@@ -183,23 +192,28 @@ const baseIncident = (branch: string): FactoryWaitReason => ({
   detail: branch,
 });
 
-const accountLimitWait = (resetsAt: string | null): FactoryWaitReason => ({
-  kind: 'account-limit',
+const accountWait = (
+  kind: 'account-limit' | 'account-usage',
+  resetsAt: string | null,
+): FactoryWaitReason => ({
+  kind,
   blockers: [],
   ...(resetsAt ? { detail: resetsAt } : null),
 });
 
 /**
  * Why `run` waits for the limit that pauses the queue, or null. The account's
- * holds every run. GitHub's on CI holds new work only: a run that started
- * before (a retry or an approval put it back in the queue) goes on, since its
- * work is already spent and the parked run itself comes back this way.
+ * holds every run. GitHub's on CI and the account's usage hold new work only: a
+ * run that started before (a retry or an approval put it back in the queue)
+ * goes on, since its work is already spent and the parked run itself comes back
+ * this way.
  */
 export function pauseWaitFor(limits: QueueLimits, run: FactoryRunView): FactoryWaitReason | null {
   const pause = queuePauseOf(limits);
   if (!pause) return null;
-  if (pause.kind === 'account-limit') return accountLimitWait(pause.resetsAt);
+  if (pause.kind === 'account-limit') return accountWait(pause.kind, pause.resetsAt);
   if (run.prUrl !== null || threadsOf(run).length > 0) return null;
+  if (pause.kind === 'account-usage') return accountWait(pause.kind, pause.resetsAt);
   return { kind: 'ci-limit', blockers: [], detail: listCiBlockedCauses(pause.limit.causes) };
 }
 
@@ -410,9 +424,10 @@ function holdStep(
 
 /**
  * What happens to one queued run, or the fact needed to say. In order: no
- * limit pauses new work (the account's, then GitHub's on CI), its flow must be proof-ready, its issue open, its lane usable, its base branch
- * free of incidents, its blockers finished (or one to stack on), and its
- * likely paths free.
+ * limit pauses new work (the account's, then GitHub's on CI, then the account's
+ * usage), its flow must be proof-ready, its issue open, its lane usable, its
+ * base branch free of incidents, its blockers finished (or one to stack on),
+ * and its likely paths free.
  */
 export function decideQueuedRun(
   pass: AdmissionPass,

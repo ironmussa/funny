@@ -3,7 +3,7 @@
  * factory-lanes), without React: which lane a choice names, the branches a
  * send reads, the blockers it waits on, and how its result is reported.
  */
-import type { FactoryLane } from '@funny/shared/contracts/factory';
+import { type FactoryLane, isUsageHoldReason } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
 import { toast } from '@/components/ui/toast';
@@ -143,7 +143,8 @@ export function sendBlockedReason(t: TFunction, settings: FactorySettings): stri
   if (!settings.enabled) {
     return t('factory.pausedSend', 'The factory is paused. Resume it in the project settings.');
   }
-  return settings.blockedReason;
+  // The usage hold only keeps queued issues waiting: sending them still works.
+  return isUsageHoldReason(settings.blockedReason) ? null : settings.blockedReason;
 }
 
 export function reportSend(t: TFunction, result: FactorySubmitResult): void {

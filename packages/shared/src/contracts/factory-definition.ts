@@ -54,6 +54,9 @@ export const FACTORY_MEMBER_ONLY_KEYS = new Set([
   'prCommentsSince',
   'pr_comment_bots',
   'prCommentBots',
+  // It is about the member's own provider login, not the repository.
+  'usage_hold_percent',
+  'usageHoldPercent',
 ]);
 
 /** Every `FactorySettings` field that `.funny/factory.yaml` may supply a default for. */

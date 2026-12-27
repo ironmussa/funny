@@ -1,3 +1,4 @@
+import { DEFAULT_USAGE_HOLD_PERCENT, isUsageHoldReason } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 /**
  * The issue factory for a project (change issue-factory): a per-user running /
@@ -10,6 +11,7 @@ import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FactoryAccountUsageBanner } from '@/components/factory-board/FactoryAccountUsageBanner';
 import { GithubConnectNotice } from '@/components/github-connect/GithubConnectNotice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -32,6 +34,7 @@ import { ProjectFactorySpecRows } from './ProjectFactorySpecRows';
 import { ProjectFactoryStageAgents } from './ProjectFactoryStageAgents';
 import { ProjectFactoryStepOptions } from './ProjectFactoryStepOptions';
 import { ProjectFactoryTriggers } from './ProjectFactoryTriggers';
+import { ProjectFactoryUsageHoldRow } from './ProjectFactoryUsageHoldRow';
 import { SegmentedControl, ProjectSettingRow } from './setting-primitives';
 
 type OnOff = 'on' | 'off';
@@ -44,6 +47,7 @@ type FactoryForm = Pick<
   | 'label'
   | 'flowName'
   | 'maxConcurrent'
+  | 'usageHoldPercent'
   | 'autoMerge'
   | 'sensitivePaths'
   | 'sizeGateEnabled'
@@ -74,6 +78,7 @@ const DEFAULT_FORM: FactoryForm = {
   label: 'ready-for-agent',
   flowName: 'issue-to-merge',
   maxConcurrent: 2,
+  usageHoldPercent: DEFAULT_USAGE_HOLD_PERCENT,
   autoMerge: 'low_risk',
   sensitivePaths: [],
   sizeGateEnabled: false,
@@ -106,13 +111,14 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
   const { holdPathsAwaitingApproval, baseBranch, sizeGateEnabled } = settings;
   const { laneLabelPrefix, laneBranchPrefix, commitSpecPath } = settings;
   const { laneFinishBranch, prComments, prCommentBots, stageAgents } = settings;
-  const { overlapIgnoredPaths } = settings;
+  const { overlapIgnoredPaths, usageHoldPercent } = settings;
   return {
     enabled,
     mode,
     label,
     flowName,
     maxConcurrent,
+    usageHoldPercent,
     autoMerge,
     sensitivePaths,
     sizeGateEnabled,
@@ -397,6 +403,12 @@ function FactoryEnabledRows({
         />
       </ProjectSettingRow>
 
+      <ProjectFactoryUsageHoldRow
+        usageHoldPercent={form.usageHoldPercent}
+        rowKey={rowKey}
+        onSave={(input) => save({ enabled, ...input })}
+      />
+
       <ProjectFactoryBaseBranch
         projectId={projectId}
         baseBranch={form.baseBranch}
@@ -468,10 +480,18 @@ function FactoryOverviewRows({
       {settings.incident && (
         <ProjectFactoryIncident projectId={projectId} incident={settings.incident} />
       )}
-      {/* An incident says why itself; any other reason is shown as the watcher wrote it. */}
-      {settings.blockedReason && !settings.incident && (
-        <FactoryAlert testId="settings-factory-blocked">{settings.blockedReason}</FactoryAlert>
+      {settings.usageHold && (
+        <FactoryAccountUsageBanner
+          usageHold={settings.usageHold}
+          testId="settings-factory-account-usage"
+        />
       )}
+      {/* An incident and the usage hold say why themselves; any other reason is shown as the watcher wrote it. */}
+      {settings.blockedReason &&
+        !settings.incident &&
+        !isUsageHoldReason(settings.blockedReason) && (
+          <FactoryAlert testId="settings-factory-blocked">{settings.blockedReason}</FactoryAlert>
+        )}
     </>
   );
 }

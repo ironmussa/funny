@@ -331,6 +331,8 @@ for high risk offers the approval, never a retry.
    the checks of the same commit have a verdict again it retries the run at its CI step
    (`resumeBlockedCi` in `factory-run-control.ts`, which never restarts the implementation).
    A push since, or a check blocked for another reason, still waits for a person.
+   While such a run is parked, no queued run starts (see [GitHub not running the repository's
+   CI](#github-not-running-the-repositorys-ci-issue-823)).
    1a. **Triage** (the `triage` step, first; change `factory-agent-roles`): see `factory-triage.ts`
    above. The contract goes to the implementing agent's first prompt
    (`{{triage.json.contract}}`), to the reviewer beside the issue, and its risk hints to
@@ -883,6 +885,39 @@ of failing its runs:
   a banner on the factory board (`FactoryAccountLimitBanner`).
 - Every transition is logged (`namespace: 'factory'`) and counted (`factory.account_limit`,
   attribute `transition`).
+
+## GitHub not running the repository's CI (issue #823)
+
+A limit on the repository owner's GitHub account (Actions budget, artifact storage, billing) stops
+the checks of every pull request, so a run started then spends its triage, worktree and
+implementation only to stop at CI. The queue pauses while a parked run shows such a limit:
+
+- **What starts it.** On each tick, `reconcileParked` looks at the runs parked now. One in
+  `waiting_human` whose reason is a blocked CI verdict naming a limit (`blockedByHostLimit`), and
+  whose checks the recovery still waits on or re-runs, holds the queue (`engine/factory-ci-limit.ts`).
+  It asks GitHub nothing of its own: it reuses the batch reads of the recovery (`pullStates`,
+  `blockedCiStates`).
+- **What waits.** `decideQueuedRun` gives every queued run, trigger runs included, the `ci-limit`
+  wait reason, whose detail lists the limits (`ciBlockedCausesListed`); no agent starts and no
+  schedule trigger fires. Runs in
+  flight go on, and so does a run back in the queue after a retry or an approval (it has threads or
+  a pull request). The factory's `blockedReason` names the limit and what to change on GitHub; an
+  incident on its own base and the account usage limit are said first.
+- **What ends it.** Nothing is stored, so it ends with its last run: the blocked checks have a
+  verdict (the run resumes at CI and the queue starts on the same tick), or the run was stopped,
+  closed, merged or taken over. The wait reason is taken off then, also while every slot is taken.
+  The checks run again because the watcher re-runs them every 15 minutes.
+- **When they cannot be re-run** (the App's installation did not accept `actions: write`, GitHub
+  refuses, or no check links to a workflow run), the checks stay blocked after the limit is lifted,
+  so the run holds the queue only for two hours after it parked (`REFUSED_RERUN_HOLD_MS`). New runs
+  then start, and one the limit stops again holds the queue as long once more. `blockedReason` says
+  so, with the time, and that a person can re-run the checks on GitHub or retry the parked run
+  sooner. A re-run GitHub did not answer counts as neither.
+- **Which blocked runs do not count.** One whose pull request head moved past the blocked commit,
+  one with a check no limit explains, one whose checks have a verdict but could not be resumed,
+  and one parked by a check waiting for approval or a commit status in `error`.
+- **When GitHub cannot be read,** a run counts as it did at the last tick; after a restart, as the
+  queue's stored wait reasons say.
 
 ## Restarts and races
 

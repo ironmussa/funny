@@ -60,9 +60,9 @@ export function createRemoteThreadManager(): IThreadManager {
       return remoteGetThreadMessages(opts);
     },
 
-    async insertMessage(data) {
+    async insertMessage(data, options) {
       const { remoteInsertMessage } = await import('./remote-thread-data-client.js');
-      return remoteInsertMessage(data);
+      return remoteInsertMessage(data, options);
     },
 
     async updateMessage(id: string, content: string | { content: string; images?: string | null }) {
@@ -75,24 +75,24 @@ export function createRemoteThreadManager(): IThreadManager {
       return remoteDeleteMessagesAfter(threadId, anchorMessageId);
     },
 
-    async insertToolCall(data) {
+    async insertToolCall(data, options) {
       const { remoteInsertToolCall } = await import('./remote-thread-data-client.js');
-      return remoteInsertToolCall(data);
+      return remoteInsertToolCall(data, options);
     },
 
-    async updateToolCallOutput(id: string, output: string) {
+    async updateToolCallOutput(id, output, options) {
       const { remoteUpdateToolCallOutput } = await import('./remote-thread-data-client.js');
-      return remoteUpdateToolCallOutput(id, output);
+      return remoteUpdateToolCallOutput(id, output, options);
     },
 
-    async findToolCall(messageId: string, name: string, input: string) {
+    async findToolCall(messageId, name, input, options) {
       const { remoteFindToolCall } = await import('./remote-thread-data-client.js');
-      return remoteFindToolCall(messageId, name, input);
+      return remoteFindToolCall(messageId, name, input, options);
     },
 
-    async getToolCall(id: string) {
+    async getToolCall(id, options) {
       const { remoteGetToolCall } = await import('./remote-thread-data-client.js');
-      return remoteGetToolCall(id);
+      return remoteGetToolCall(id, options);
     },
   };
 }

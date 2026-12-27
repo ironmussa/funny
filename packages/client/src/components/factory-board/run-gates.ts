@@ -7,7 +7,6 @@
  * skipped proof (of any commit: the detail panel says which), and CI rounds
  * that are over (their history is in the detail panel; only running CI shows).
  */
-import type { CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { encodeFactoryRunReason, type FactoryRunReason } from '@funny/shared/contracts/factory';
 import { displayRiskReason, isFactoryRunEnded } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
@@ -15,6 +14,7 @@ import type { TFunction } from 'i18next';
 import type { FactoryRun } from '@/lib/api/factory';
 import type { FactoryWaitReason } from '@/lib/api/factory';
 import {
+  ciBlockedCauseLabel,
   factoryRunReasonDetail,
   factoryRunReasonText,
   factoryRunReviewLabel,
@@ -113,18 +113,6 @@ function stepFailedLabel(t: TFunction, run: GateRun, reason: string): string {
   return sentenceCase(
     t('factoryBoard.problem.stepFailed', '{{step}} failed', { step: step.replace(/[-_]+/g, ' ') }),
   );
-}
-
-/** The short name of a GitHub limit that kept CI from running, for the problem's title. */
-function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
-  switch (cause) {
-    case 'actions-budget':
-      return t('factoryBoard.problem.ciCause.actionsBudget', 'Actions budget');
-    case 'artifact-quota':
-      return t('factoryBoard.problem.ciCause.artifactQuota', 'Artifact storage full');
-    default:
-      return t('factoryBoard.problem.ciCause.billing', 'GitHub billing');
-  }
 }
 
 /** What stopped a parked run, for the error icon on its card: what it is, what to do, the full reason. */
@@ -337,6 +325,12 @@ const BLOCKING_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set([
   'base-missing',
 ]);
 
+/** Waits that end by themselves once a person acted elsewhere: an approval, a limit on GitHub. */
+const NEEDS_A_PERSON_FIRST: ReadonlySet<FactoryWaitReason['kind']> = new Set([
+  'paths-awaiting-approval',
+  'ci-limit',
+]);
+
 function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
   // A wait on other issues reads as everywhere else: "Waiting for #X · cause" / "Blocked by #X · cause".
   const short = factoryWaitShortLabel(t, reason);
@@ -364,6 +358,8 @@ function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
         'base branch `{{branch}}` no longer exists on GitHub',
         { branch: reason.detail ?? '' },
       );
+    case 'ci-limit':
+      return t('factoryBoard.wait.ciLimit', 'GitHub is not running CI');
     default:
       // A wait on issues with no issue listed: the full sentence.
       return factoryWaitReasonText(t, reason);
@@ -376,11 +372,7 @@ function waitChip(t: TFunction, run: GateRun): FactoryGateChip | null {
   const kind = run.waitReason.kind;
   return {
     id: 'wait',
-    tone: BLOCKING_WAITS.has(kind)
-      ? 'fail'
-      : kind === 'paths-awaiting-approval'
-        ? 'warn'
-        : 'neutral',
+    tone: BLOCKING_WAITS.has(kind) ? 'fail' : NEEDS_A_PERSON_FIRST.has(kind) ? 'warn' : 'neutral',
     label: waitLabel(t, run.waitReason),
     detail: factoryWaitReasonText(t, run.waitReason),
     stale: false,

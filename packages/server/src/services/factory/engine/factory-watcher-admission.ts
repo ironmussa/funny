@@ -25,6 +25,7 @@ import {
   labelledRunsOutOfAutomaticMode,
   mayQueueAgain,
   mergeInKey,
+  pauseWaitFor,
   planAdmissionRound,
   sameWaitReason,
   takesLabelledIssues,
@@ -33,6 +34,7 @@ import {
   type AdmissionNeed,
   type AdmissionPass,
   type LabelledQueueChanges,
+  type QueueLimits,
   type QueuedRunVerdict,
 } from '../admission/index.js';
 import { loadFactoryFlow } from '../flow/index.js';
@@ -52,6 +54,7 @@ import {
   reportBlocked,
   type FactoryWatcherContext,
   type LaunchMode,
+  type TickHolds,
 } from './factory-watcher-state.js';
 
 /** How long admission waits for a run's first agent before counting it as started. */
@@ -105,14 +108,13 @@ export async function admitWork(
   factory: WatchedFactory,
   tick: TickReads,
   mode: LaunchMode,
-  incidents: ReadonlyMap<string, string> = new Map(),
-  accountLimit: { resetsAt: string | null } | null = null,
+  holds: TickHolds,
 ): Promise<void> {
   if (w.stopped) return;
   const { repo } = tick.reader;
   await syncLabelledQueue(w, factory, repo);
   const facts = noFacts();
-  await fillSlots(w, factory, tick, mode, incidents, accountLimit, facts);
+  await fillSlots(w, factory, tick, mode, holds, facts);
   // After every verdict of the tick was acted on: the notice decides nothing.
   await noteUnlinkedBlockers(w, factory.id, {
     reader: tick.reader,
@@ -128,24 +130,26 @@ async function fillSlots(
   factory: WatchedFactory,
   tick: TickReads,
   mode: LaunchMode,
-  incidents: ReadonlyMap<string, string>,
-  accountLimit: { resetsAt: string | null } | null,
+  { incidents, accountPause: accountLimit, ciLimit }: TickHolds,
   facts: FactsRead,
 ): Promise<void> {
   const { repo } = tick.reader;
-  // While the account's limit holds, the runs it cut keep their slots: every
-  // queued run is still decided, so each says why it waits. None starts.
-  const slots = accountLimit ? 1 : await freeSlots(w, factory);
+  const listed = await w.runs.queue(factory.id);
+  if (listed.isErr()) return;
+  // Before the slots are counted: a full factory (the runs the account's limit
+  // cut keep their slots) says why its queue waits too, and takes it back.
+  const queue = await syncPauseWaits(w, listed.value, { accountLimit, ciLimit });
+  const slots = await freeSlots(w, factory);
   if (slots <= 0) return;
   const all = await w.runs.list(factory.id);
-  const queue = await w.runs.queue(factory.id);
-  if (all.isErr() || queue.isErr()) return;
+  if (all.isErr()) return;
   const pass = admissionPass({
     factory,
     repo,
     runs: all.value,
     incidents,
     accountLimit,
+    ciLimit,
     now: Date.now(),
   });
   const reads: AdmissionReads = {
@@ -153,13 +157,39 @@ async function fillSlots(
     repo,
     reader: tick.reader,
     tick,
-    queue: queue.value,
+    queue,
     pass,
     facts,
     contained: new Map(),
     existing: new Map(),
   };
-  await admitQueue(w, mode, queue.value, slots, reads);
+  await admitQueue(w, mode, queue, slots, reads);
+}
+
+/** The waits a paused queue gives its runs. */
+const PAUSE_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set(['account-limit', 'ci-limit']);
+
+/**
+ * Store on each queued run the limit that holds it (`pauseWaitFor`), and take
+ * it off the ones no limit holds, whether or not a slot is free: once the
+ * pause ends, no run behind a full factory keeps naming it. The queue as stored.
+ */
+async function syncPauseWaits(
+  w: FactoryWatcherContext,
+  queue: readonly FactoryRunView[],
+  limits: QueueLimits,
+): Promise<FactoryRunView[]> {
+  const synced: FactoryRunView[] = [];
+  for (const run of queue) {
+    const waitReason = pauseWaitFor(limits, run);
+    if (!waitReason && !(run.waitReason && PAUSE_WAITS.has(run.waitReason.kind))) {
+      synced.push(run);
+      continue;
+    }
+    await noteWaitReason(w, run, waitReason);
+    synced.push({ ...run, waitReason });
+  }
+  return synced;
 }
 
 async function freeSlots(w: FactoryWatcherContext, factory: WatchedFactory): Promise<number> {

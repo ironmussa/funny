@@ -13,6 +13,7 @@ export {
   blockedAtHead,
   blockedByHostLimit,
   nextBlockedCiStep,
+  type BlockedCiStep,
 } from './blocked-ci.js';
 export { withClosingReference, withoutCodeSpans } from './closing-reference.js';
 export type {

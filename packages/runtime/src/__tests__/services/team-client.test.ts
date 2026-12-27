@@ -136,9 +136,11 @@ describe('team-client', () => {
   test('remoteSaveThreadEvent waits for the gRPC persistence acknowledgement', async () => {
     await initTeamMode('http://127.0.0.1:3001');
     await expect(remoteSaveThreadEvent('t1', 'evt', { x: 1 })).resolves.toBeUndefined();
-    expect(h.request).toHaveBeenCalledWith('data:save_thread_event', {
-      payload: { threadId: 't1', eventType: 'evt', data: { x: 1 } },
-    });
+    expect(h.request).toHaveBeenCalledWith(
+      'data:save_thread_event',
+      { payload: { threadId: 't1', eventType: 'evt', data: { x: 1 } } },
+      undefined,
+    );
   });
 
   test('data operations reject before gRPC initialization', async () => {
@@ -164,11 +166,13 @@ describe('team-client', () => {
     await initTeamMode('http://127.0.0.1:3001');
     await remoteUpdateMessage('m1', 'Hello');
     await remoteUpdateMessage('m1', 'Hello world');
-    expect(h.request).not.toHaveBeenCalledWith('data:update_message', expect.anything());
+    expect(h.request).not.toHaveBeenCalledWith('data:update_message', expect.anything(), undefined);
     await advanceTimersByTimeAsync(110);
-    expect(h.request).toHaveBeenCalledWith('data:update_message', {
-      payload: { messageId: 'm1', content: 'Hello world' },
-    });
+    expect(h.request).toHaveBeenCalledWith(
+      'data:update_message',
+      { payload: { messageId: 'm1', content: 'Hello world' } },
+      undefined,
+    );
     flushPendingMessageUpdates();
   });
 

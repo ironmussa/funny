@@ -56,6 +56,11 @@
  * turn that runs `probeWindowMs`, or finishes, without the limit got past it
  * (`passed`). A restarted server's wait finds the same failed thread and
  * waits again, so nothing here depends on memory across a restart.
+ *
+ * A failed turn's reason is the error its runner stored for that turn
+ * (`dbReadFailure`). The runner writes the status before it sends the event
+ * with the error, so a failed thread without one is read a few times more
+ * before the step says that no cause was reported.
  */
 
 import { refusedConnectionsIn, type RefusedConnection } from '@funny/core/agents';
@@ -98,6 +103,9 @@ export type ThreadOutcome = {
   reason?: string;
 };
 
+/** The outcome of a wait whose run was stopped. */
+const CANCELLED: ThreadOutcome = { status: 'cancelled', reason: 'The run was stopped.' };
+
 /** The statuses that end a step's turn. `interrupted` is not one: the thread is resumed. */
 const TERMINAL = new Set(['completed', 'failed', 'stopped']);
 
@@ -127,6 +135,17 @@ const PROBE_WINDOW_MS = 90 * 1000;
 
 /** How far the runner's clock may be behind the server's when a resume is matched to its interruption. */
 const RESUME_CLOCK_SLACK_MS = 60 * 1000;
+
+/** How many times, and how far apart, a failed turn without an error is read again. */
+const FAILURE_REREADS = 5;
+const FAILURE_REREAD_MS = 1000;
+
+/**
+ * A failed turn nothing explains. It starts as every plain failure does:
+ * `scripts/factory-failures.ts` groups runs by those words.
+ */
+const NO_CAUSE_REASON =
+  'The agent thread ended failed and no cause was reported. Open the thread to see what happened, then retry the run.';
 
 /** How often a waiter re-reads the thread without a signal. */
 const POLL_MS = 30 * 1000;
@@ -222,8 +241,8 @@ export interface ThreadWaitsDeps {
   /** Whether the thread has a message its agent has not answered since `completedAt`. */
   readPendingInput?: (threadId: string, completedAt: string) => Promise<boolean>;
   readOutput?: (threadId: string) => Promise<string>;
-  /** Why the thread's last turn failed, when its runner said. */
-  readFailure?: (threadId: string) => Promise<string | null>;
+  /** Why the thread's last turn failed, when its runner said; `since`: when its follow-up was sent. */
+  readFailure?: (threadId: string, since?: string) => Promise<string | null>;
   /** The thread's newest message; read only when `quietAnswerMs` is set. */
   readActivity?: (threadId: string) => Promise<ThreadActivity | null>;
   /** The thread's resumes since its agent's last message (the crash-loop count). */
@@ -465,19 +484,20 @@ export async function lastThreadMessage(threadId: string): Promise<string | null
 
 const AGENT_ERROR_SCHEMA = z.object({ error: z.string() });
 
-/**
- * The last error the thread's agent reported (`agent:error`) since `since`, or
- * null: what a failed turn says that its outcome does not.
- */
-export async function lastAgentError(threadId: string, since: string): Promise<string | null> {
+/** The `error` of the thread's newest `eventType` event, stored at `since` or later; null without one. */
+async function newestEventError(
+  threadId: string,
+  eventType: string,
+  since?: string,
+): Promise<string | null> {
   const [row] = await db
     .select({ data: threadEvents.data })
     .from(threadEvents)
     .where(
       and(
         eq(threadEvents.threadId, threadId),
-        eq(threadEvents.eventType, 'agent:error'),
-        gte(threadEvents.createdAt, since),
+        eq(threadEvents.eventType, eventType),
+        since ? gte(threadEvents.createdAt, since) : undefined,
       ),
     )
     .orderBy(desc(threadEvents.createdAt))
@@ -485,6 +505,14 @@ export async function lastAgentError(threadId: string, since: string): Promise<s
   if (!row) return null;
   const parsed = parseStoredJson(AGENT_ERROR_SCHEMA, row.data, 'thread_events.data');
   return parsed.ok ? parsed.value.error : null;
+}
+
+/**
+ * The last error the thread's agent reported (`agent:error`) since `since`, or
+ * null: what a failed turn says that its outcome does not.
+ */
+export async function lastAgentError(threadId: string, since: string): Promise<string | null> {
+  return newestEventError(threadId, 'agent:error', since);
 }
 
 /**
@@ -523,38 +551,50 @@ export async function refusedConnectionsSince(
 const MAX_FAILURE_CHARS = 300;
 
 /**
- * Why the thread's last turn failed, as its runner stored it with the result
- * (`agent:result`: a provider's refusal such as a usage limit, an API error),
- * on one line, or null. Without it a run's failure only said that its thread
- * failed, and a usage limit could not be told from a crash.
+ * When the thread's last turn started: its newest prompt, or the end of a
+ * background command, which wakes the agent without one. `sentAt` (the
+ * follow-up a wait is for) counts when it is later: that turn may have failed
+ * before its prompt was stored. The server's clock writes all three, and the
+ * events compared with them.
  */
-async function dbReadFailure(threadId: string): Promise<string | null> {
-  const error = (await lastEventError(threadId, 'agent:result')) ?? (await setupFailure(threadId));
+async function lastTurnStart(threadId: string, sentAt?: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ at: messages.timestamp })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.threadId, threadId),
+        or(eq(messages.role, 'user'), eq(messages.author, 'background')),
+      ),
+    )
+    .orderBy(desc(messages.timestamp))
+    .limit(1);
+  if (!row || !sentAt) return row?.at ?? sentAt;
+  return row.at > sentAt ? row.at : sentAt;
+}
+
+/**
+ * Why the thread's last turn failed, on one line, or null: the error its
+ * runner stored with the result (`agent:result`: a provider's refusal such as
+ * a usage limit, an API error), else the one of an agent that ended or could
+ * not start (`agent:error`), else its worktree setup's (a failed
+ * `worktree:created`, openspec worktree-setup-queue, D5: no agent ran). An
+ * agent's error of an earlier turn is never the reason of this one.
+ */
+async function dbReadFailure(threadId: string, sentAt?: string): Promise<string | null> {
+  const since = await lastTurnStart(threadId, sentAt);
+  const error =
+    oneLine(await newestEventError(threadId, 'agent:result', since)) ??
+    oneLine(await newestEventError(threadId, 'agent:error', since)) ??
+    // Stored after the thread's first prompt or before it: only a follow-up bounds it.
+    oneLine(await newestEventError(threadId, 'worktree:created', sentAt));
   if (!error) return null;
   return error.length > MAX_FAILURE_CHARS ? `${error.slice(0, MAX_FAILURE_CHARS - 1)}…` : error;
 }
 
-/** The `error` of the thread's newest `eventType` event, whitespace collapsed; null without one. */
-async function lastEventError(threadId: string, eventType: string): Promise<string | null> {
-  const [row] = await db
-    .select({ data: threadEvents.data })
-    .from(threadEvents)
-    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, eventType)))
-    .orderBy(desc(threadEvents.createdAt))
-    .limit(1);
-  if (!row) return null;
-  const parsed = parseStoredJson(AGENT_ERROR_SCHEMA, row.data, 'thread_events.data');
-  const error = parsed.ok ? parsed.value.error.replace(/\s+/g, ' ').trim() : '';
-  return error || null;
-}
-
-/**
- * Why a thread failed before any agent ran: its required worktree setup
- * failed (the runner's failed `worktree:created`, openspec
- * worktree-setup-queue, D5). Null otherwise.
- */
-async function setupFailure(threadId: string): Promise<string | null> {
-  return lastEventError(threadId, 'worktree:created');
+/** `text` with its whitespace collapsed; null when nothing is left. */
+function oneLine(text: string | null): string | null {
+  return text?.replace(/\s+/g, ' ').trim() || null;
 }
 
 const ACCOUNT_LIMIT_RESULT_SCHEMA = z.object({
@@ -603,7 +643,8 @@ export async function readLastTurn(threadId: string): Promise<LastTurn | null> {
 }
 
 /** Why a thread failed, as `wait` reports it: its agent's error, else its setup's. */
-export const threadFailureReason = dbReadFailure;
+export const threadFailureReason = (threadId: string): Promise<string | null> =>
+  dbReadFailure(threadId);
 
 const dbReadOutput = async (threadId: string): Promise<string> =>
   (await lastThreadMessage(threadId)) ?? '';
@@ -626,10 +667,47 @@ function interruptionCount(
   return history.resumesSinceProgress + (resumed ? 0 : 1);
 }
 
+/**
+ * Reads the outcome of a thread whose turn ended. A failed turn nothing
+ * explains yet is read again for a few seconds: the runner stores the status
+ * first, and that write wakes the wait.
+ */
+function outcomeReader(
+  deps: Required<Pick<ThreadWaitsDeps, 'readOutput' | 'readFailure' | 'sleep'>>,
+) {
+  async function failureOf(
+    threadId: string,
+    signal: AbortSignal,
+    sentAt: string | undefined,
+  ): Promise<string | null> {
+    let failure = await deps.readFailure(threadId, sentAt);
+    for (let read = 0; !failure && read < FAILURE_REREADS; read += 1) {
+      await deps.sleep(FAILURE_REREAD_MS, signal).catch(() => undefined);
+      if (signal.aborted) return null;
+      failure = await deps.readFailure(threadId, sentAt);
+    }
+    return failure;
+  }
+
+  return async function finished(
+    threadId: string,
+    thread: ThreadRecord,
+    signal: AbortSignal,
+    after?: WaitAfter,
+  ): Promise<ThreadOutcome> {
+    // SAFETY: look() calls this only once finishedAfter held, so status is one of TERMINAL's.
+    const status = thread.status as ThreadOutcome['status'];
+    if (status === 'completed') return { status, output: await deps.readOutput(threadId) };
+    if (status !== 'failed') return { status };
+    const failure = await failureOf(threadId, signal, after?.sentAt);
+    if (signal.aborted) return CANCELLED;
+    return { status, reason: failure ? `The agent thread failed: ${failure}` : NO_CAUSE_REASON };
+  };
+}
+
 export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const readThread = deps.readThread ?? dbReadThread;
   const readOutput = deps.readOutput ?? dbReadOutput;
-  const readFailure = deps.readFailure ?? dbReadFailure;
   const readWakeSources = deps.readWakeSources ?? dbReadWakeSources;
   const readPendingInput = deps.readPendingInput ?? dbReadPendingInput;
   const readActivity = deps.readActivity ?? dbReadActivity;
@@ -638,6 +716,11 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const probeWindowMs = deps.probeWindowMs ?? PROBE_WINDOW_MS;
   const quietAnswerMs = deps.quietAnswerMs;
   const sleep = deps.sleep ?? interruptibleSleep;
+  const finished = outcomeReader({
+    readOutput,
+    readFailure: deps.readFailure ?? dbReadFailure,
+    sleep,
+  });
   const now = deps.now ?? Date.now;
   const pollMs = deps.pollMs ?? POLL_MS;
   const staleMs = deps.staleMs ?? THREAD_STALE_MS;
@@ -648,14 +731,6 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const finishedAfter = (thread: ThreadRecord, after?: WaitAfter) =>
     TERMINAL.has(thread.status) &&
     (after === undefined || (thread.completedAt ?? null) !== after.completedAt);
-
-  async function finished(threadId: string, thread: ThreadRecord): Promise<ThreadOutcome> {
-    // SAFETY: look() calls this only once finishedAfter held, so status is one of TERMINAL's four.
-    const status = thread.status as ThreadOutcome['status'];
-    if (status === 'completed') return { status, output: await readOutput(threadId) };
-    const failure = status === 'failed' ? await readFailure(threadId) : null;
-    return failure ? { status, reason: `The agent thread failed: ${failure}` } : { status };
-  }
 
   /**
    * Running for longer than `staleMs` since it started (or was followed up, or
@@ -828,6 +903,8 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
       await hooks.hit(seen);
     }
     if (!(await hooks.mayContinue(seen))) return true;
+    // Before it is sent: a turn that fails at once must not have failed before it.
+    const sentAt = new Date(now()).toISOString();
     const sent = await hooks.continue(threadId);
     if (sent.isErr()) {
       wait.continueFailures = (wait.continueFailures ?? 0) + 1;
@@ -839,7 +916,7 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     }
     wait.continueFailures = 0;
     // The continued turn is what the step waits for now.
-    wait.after = { completedAt: thread.completedAt ?? null, sentAt: new Date(now()).toISOString() };
+    wait.after = { completedAt: thread.completedAt ?? null, sentAt };
     wait.before = undefined;
     wait.continued = { sentAt: now() };
     log.info('Issue factory continued a thread after the account usage limit', {
@@ -870,7 +947,11 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     await hooks.passed(limit.seen);
   }
 
-  async function look(threadId: string, wait: WaitState): Promise<ThreadOutcome | null> {
+  async function look(
+    threadId: string,
+    wait: WaitState,
+    signal: AbortSignal,
+  ): Promise<ThreadOutcome | null> {
     const thread = await readThread(threadId);
     if (!thread) {
       return { status: 'missing', reason: `The agent thread ${threadId} no longer exists.` };
@@ -879,7 +960,7 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
       if (await waitsOnLimit(threadId, thread, wait)) return null;
       await judgeContinued(thread, wait, true);
       await showWaiting(wait, false);
-      return finished(threadId, thread);
+      return finished(threadId, thread, signal, wait.after);
     }
     await judgeContinued(thread, wait, false);
     const { outcome, history } = await interruption(threadId, thread, wait);
@@ -915,8 +996,8 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   ): Promise<ThreadOutcome> {
     const wait: WaitState = { after, hooks };
     for (;;) {
-      if (signal.aborted) return { status: 'cancelled', reason: 'The run was stopped.' };
-      const outcome = await look(threadId, wait);
+      if (signal.aborted) return CANCELLED;
+      const outcome = await look(threadId, wait, signal);
       if (outcome) return outcome;
       await nap(threadId, signal);
     }

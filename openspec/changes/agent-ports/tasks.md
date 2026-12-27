@@ -15,6 +15,6 @@
 
 ## 3. Finish
 
-- [ ] 3.1 On an isolated instance: two worktree threads of one project start a `strictPort` server at the same time
+- [x] 3.1 On an isolated instance: two worktree threads of one project start a `strictPort` server at the same time
 - [x] 3.2 Docs: `openwiki/domain/threads-and-worktrees.md`, CLAUDE.md
-- [ ] 3.3 `bun run lint`, `bun run typecheck`, affected suites
+- [x] 3.3 `bun run lint`, `bun run typecheck`, affected suites

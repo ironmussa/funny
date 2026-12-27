@@ -126,6 +126,9 @@ mock.module('node:fs', () => ({
 }));
 
 mock.module('@funny/core/ports', () => ({
+  portVariables: () => ({}),
+  readWorktreePorts: () => [],
+  worktreePortEnv: () => ({}),
   syncClaudeProjectAssets: (...args: unknown[]) => mocks.syncClaudeProjectAssets(...args),
 }));
 

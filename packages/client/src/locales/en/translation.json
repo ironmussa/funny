@@ -2369,6 +2369,9 @@
       "INTERNAL": "Failed to create the thread. The server may be experiencing issues.",
       "BAD_REQUEST": "Could not create the thread. Please check your settings."
     },
+    "stopThread": {
+      "INTERNAL": "Could not stop the thread. It may still be running. Please try again."
+    },
     "createProject": {
       "BAD_REQUEST": "{{message}}",
       "CONFLICT": "{{message}}",

@@ -2579,7 +2579,8 @@
       "notPushed": "Fez commit, mas nunca fez push: sem pull request",
       "prComments": "Sem merge: o pull request tem comentários a tratar",
       "runnerInterrupted": "Aguardando o runner retomar o agente",
-      "proofImpossible": "Só mudaram testes, então a prova de regressão não pode ser feita"
+      "proofImpossible": "Só mudaram testes, então a prova de regressão não pode ser feita",
+      "proofRunnerOffline": "Sem comprovação: o runner estava offline. Tente de novo quando ele voltar"
     },
     "reasonDetail": {
       "highRisk": "Este factory só faz merge sozinho de mudanças de risco baixo, e esta é de risco alto: {{reasons}}. Revise o pull request e faça o merge você, ou mude \"Merge automático\" para \"Todos\" nas configurações do factory.",
@@ -2592,7 +2593,8 @@
       "prComments": "Os revisores comentaram no pull request depois da última vez que o factory o olhou. O factory está lendo os comentários: responde às perguntas e envia as mudanças pedidas ao implementador, que envia um novo commit que é verificado e revisado de novo.",
       "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar.",
       "accountLimit": "A conta que executa os agentes deste factory atingiu o limite de uso enquanto o agente trabalhava nesta etapa. A execução mantém a etapa e o trabalho: o factory continua o agente quando o limite reiniciar, ou quando você escolher Retomar agora.",
-      "proofImpossible": "A issue pede uma mudança de comportamento, mas o pull request só muda testes. A fábrica comprova uma correção executando seus testes sem a mudança, e aqui nada mais mudou, então nenhuma comprovação foi executada. Se o código está certo e só os testes estavam errados, indique que só mudam testes: a fábrica os executa várias vezes e continua. O fluxo do repositório precisa permitir isso (`change_kinds`). Caso contrário, peça a correção ao agente."
+      "proofImpossible": "A issue pede uma mudança de comportamento, mas o pull request só muda testes. A fábrica comprova uma correção executando seus testes sem a mudança, e aqui nada mais mudou, então nenhuma comprovação foi executada. Se o código está certo e só os testes estavam errados, indique que só mudam testes: a fábrica os executa várias vezes e continua. O fluxo do repositório precisa permitir isso (`change_kinds`). Caso contrário, peça a correção ao agente.",
+      "proofRunnerOffline": "A fábrica executa os testes da mudança no seu runner antes de fazer o merge, e o runner ficou offline por mais tempo do que a fábrica espera. Não há nada de errado com a mudança. Tente a execução de novo quando o runner estiver online: a prova de regressão é executada outra vez."
     },
     "approveMerge": "Aprovar e fazer merge",
     "lintCleanup": "Limpeza de lint",

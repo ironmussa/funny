@@ -5,6 +5,7 @@ import { stubGlobal } from '@funny/test-kit';
 
 interface GrpcOptions {
   endpoint?: string;
+  onActivated?: () => void;
   onDisconnected?: (error?: Error) => void;
 }
 
@@ -26,7 +27,7 @@ const originalFetch = globalThis.fetch;
 
 mock.module('../../services/grpc-team-transport.js', () => ({
   GrpcTeamTransport: class {
-    constructor(options: { endpoint?: string; onDisconnected?: (error?: Error) => void }) {
+    constructor(options: GrpcOptions) {
       h.grpcOptions = options;
     }
 
@@ -65,6 +66,7 @@ mock.module('../../services/runner-credentials.js', () => ({
   saveRunnerCredentials: vi.fn(),
 }));
 
+import { whenFirstSessionActive } from '../../services/first-session.js';
 import { remoteSaveThreadEvent } from '../../services/remote-thread-data-client.js';
 import {
   initTeamMode,
@@ -97,6 +99,19 @@ describe('team-client gRPC routing', () => {
     globalThis.fetch = originalFetch;
     delete process.env.RUNNER_AUTH_SECRET;
     delete process.env.RUNNER_GRPC_ENDPOINT;
+  });
+
+  test('the first session is active once the server answered, not when the transport starts', async () => {
+    let active = false;
+    void whenFirstSessionActive().then(() => (active = true));
+    await initTeamMode('http://127.0.0.1:3001');
+    await Bun.sleep(0);
+    expect(h.start).toHaveBeenCalled();
+    expect(active).toBe(false);
+
+    h.grpcOptions?.onActivated?.();
+    await Bun.sleep(0);
+    expect(active).toBe(true);
   });
 
   test('requires a configured non-empty gRPC endpoint', () => {

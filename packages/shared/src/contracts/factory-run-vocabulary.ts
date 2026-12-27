@@ -264,6 +264,13 @@ export type FactoryRunFixedReasonKind =
    * factory-change-kinds, D4).
    */
   | 'proof-impossible'
+  /**
+   * Its regression proof did not run or end because the runner stayed offline
+   * past the proof's grace: nothing is wrong with the change, and a retry
+   * proves it once the runner is online. Unlike `runner-interrupted`, the run
+   * is parked and nothing resumes it.
+   */
+  | 'proof-runner-offline'
   /** Its pull request was closed without a merge. */
   | 'pr-closed'
   /** Its pull request has comments the factory has not acted on (openspec factory-pr-comments). */
@@ -294,6 +301,7 @@ export const FACTORY_RUN_REASON_TEXT = {
   'needs-info': 'needs info',
   'no-verdict': 'review gave no verdict',
   'proof-impossible': 'only tests changed',
+  'proof-runner-offline': 'runner offline for the regression proof',
   'pr-closed': 'Its pull request was closed without a merge.',
   'pr-comments': 'pull request comments',
   'runner-interrupted': 'waiting for the runner',
@@ -322,6 +330,7 @@ export const FACTORY_RUN_REASON_DELIVERY = {
   'needs-info': false,
   'no-verdict': false,
   'proof-impossible': false,
+  'proof-runner-offline': false,
   'pr-closed': false,
   'pr-comments': true,
   'runner-interrupted': false,

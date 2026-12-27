@@ -157,7 +157,12 @@ message UpdateProfile { google.protobuf.Struct updates = 1; }
 message ResolveAgentExecutionProfile { string project_id = 1; }
 message GetBuiltinProviders {}
 message SetBuiltinProviders { repeated string active = 1; }
-message MarkAndListStaleThreads {}
+message MarkAndListStaleThreads {
+  // Answer the stale threads without marking them, so a lost answer loses nothing.
+  bool list_only = 1;
+  // Mark only these, of the runner's stale threads; empty means all of them.
+  repeated string thread_ids = 2;
+}
 message WatcherInsert { string thread_id = 1; google.protobuf.Struct watcher = 2; }
 message WatcherGet { string watcher_id = 1; }
 message WatcherGetLiveByThreadKey { string thread_id = 1; string key = 2; }

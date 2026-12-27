@@ -142,6 +142,8 @@ export interface FactoryFlowRunsDeps {
   proof?: (userId: string, threadId: string) => FactoryProofDeps;
   /** Time between two looks at a proof, or at its commit (tests). */
   proofPollMs?: number;
+  /** How long a proof waits for a runner that is offline (tests). */
+  proofOfflineGraceMs?: number;
   /** Factory steps (a flow's command, integrate) through the enabler's runner. */
   steps?: (userId: string) => FactoryStepDeps;
   /**

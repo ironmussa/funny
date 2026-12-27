@@ -462,10 +462,18 @@ describe('data-handler handleDataMessageWithAck', () => {
       provider: 'claude',
     });
 
+    const listed = await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:mark_and_list_stale_threads',
+      listOnly: true,
+    });
+    expect(listed.marked).toBe(false);
+    expect(listed.threads).toHaveLength(2);
+
     const res = await handleDataMessageWithAck('runner-1', 'user-1', {
       type: 'data:mark_and_list_stale_threads',
     });
 
+    expect(res.marked).toBe(true);
     expect(res.type).toBe('data:mark_and_list_stale_threads_response');
     expect(res.threads.map((t: { id: string }) => t.id).sort()).toEqual(['stale-1', 'stale-2']);
 

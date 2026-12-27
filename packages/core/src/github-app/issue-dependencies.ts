@@ -4,7 +4,7 @@
  * caller's repository client and therefore its token.
  */
 
-import { okAsync, type ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
 
 import type { GithubCallError, RepoGithub } from './repo-github.js';
 
@@ -17,7 +17,7 @@ export interface IssueBlocker {
   open: boolean;
 }
 
-interface RestBlocker {
+interface RestRelatedIssue {
   number: number;
   state?: string;
   /** `https://api.github.com/repos/{owner}/{name}`. */
@@ -25,10 +25,10 @@ interface RestBlocker {
 }
 
 const PAGE_SIZE = 100;
-/** Longer lists are cut (10 000 blockers). */
+/** Longer lists of blockers are cut (10 000); one of sub-issues is an error. */
 const MAX_PAGES = 100;
 
-const repoOf = (blocker: RestBlocker, fallback: string): string => {
+const repoOf = (blocker: RestRelatedIssue, fallback: string): string => {
   const match = blocker.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/);
   return (match?.[1] ?? fallback).toLowerCase();
 };
@@ -40,9 +40,12 @@ export function issueBlockers(
   number: number,
 ): ResultAsync<IssueBlocker[], GithubCallError> {
   const path = `/repos/${repo}/issues/${number}/dependencies/blocked_by`;
-  const page = (n: number, acc: RestBlocker[]): ResultAsync<RestBlocker[], GithubCallError> =>
+  const page = (
+    n: number,
+    acc: RestRelatedIssue[],
+  ): ResultAsync<RestRelatedIssue[], GithubCallError> =>
     github
-      .json<RestBlocker[]>(repo, 'GET', `${path}?per_page=${PAGE_SIZE}&page=${n}`)
+      .json<RestRelatedIssue[]>(repo, 'GET', `${path}?per_page=${PAGE_SIZE}&page=${n}`)
       .andThen((items) =>
         items.length < PAGE_SIZE || n >= MAX_PAGES
           ? okAsync([...acc, ...items])
@@ -109,5 +112,40 @@ export function addSubIssue(
     github
       .json(repo, 'POST', `/repos/${repo}/issues/${parent}/sub_issues`, { sub_issue_id: id })
       .map(() => undefined),
+  );
+}
+
+/**
+ * Every sub-issue of issue `parent` in `repo`, open or closed; one of unknown
+ * state is open. An error when a page cannot be read or there are too many:
+ * the caller must not take a part of them for all.
+ */
+export function subIssuesOf(
+  github: RepoGithub,
+  repo: string,
+  parent: number,
+): ResultAsync<Array<{ number: number; state: 'open' | 'closed' }>, GithubCallError> {
+  const read = (
+    page: number,
+    before: RestRelatedIssue[],
+  ): ResultAsync<RestRelatedIssue[], GithubCallError> =>
+    github
+      .json<RestRelatedIssue[]>(
+        repo,
+        'GET',
+        `/repos/${repo}/issues/${parent}/sub_issues?per_page=${PAGE_SIZE}&page=${page}`,
+      )
+      .andThen((items) => {
+        if (!Array.isArray(items)) {
+          return errAsync({ message: `GitHub's sub-issues of #${parent} are not a list` });
+        }
+        const all = [...before, ...items];
+        if (items.length < PAGE_SIZE) return okAsync(all);
+        return page < MAX_PAGES
+          ? read(page + 1, all)
+          : errAsync({ message: `#${parent} has more sub-issues than can be read` });
+      });
+  return read(1, []).map((subs) =>
+    subs.map(({ number, state }) => ({ number, state: state === 'closed' ? 'closed' : 'open' })),
   );
 }

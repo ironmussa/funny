@@ -622,6 +622,149 @@ describe('automation scheduler', () => {
       expect(launcher.calls).toEqual([]);
     });
 
+    // #680: an edit reschedules only in the process that handled it, so a peer's
+    // job keeps the old pattern until its own tick finds out.
+    describe('a tick of a job whose schedule a peer edited', () => {
+      const OLD = '0 */6 * * *';
+      const NEW = '0 */2 * * *';
+      const at = (hour: number) => new Date(Date.UTC(2030, 0, 1, hour));
+      const occurrences: Record<string, Date[]> = {
+        [OLD]: [at(6), at(12), at(18)],
+        [NEW]: [at(2), at(4), at(6), at(8), at(10), at(12)],
+      };
+
+      /** Start this process with the OLD pattern; its jobs follow a clock the test moves. */
+      const start = async () => {
+        let clock = at(0);
+        const made: Array<{ pattern: string; stopped: boolean; tick: () => Promise<void> }> = [];
+        const createJob = (pattern: string, onTick: () => Promise<void>): AutomationJob => {
+          if (!occurrences[pattern]) throw new Error('invalid pattern');
+          const job = { pattern, stopped: false, tick: onTick };
+          made.push(job);
+          return {
+            stop: () => (job.stopped = true),
+            // Like croner, a stopped job has no next run.
+            nextRun: () =>
+              job.stopped ? null : (occurrences[pattern]?.find((time) => time > clock) ?? null),
+          };
+        };
+        seedAutomation(t.db, { id: 'on', projectId: 'p1', userId: 'alice', schedule: OLD });
+        const launcher = fakeLauncher('ok', register);
+        const { recorded, activities } = fakeActivities();
+        await startAutomationScheduler({
+          ports,
+          createJob,
+          launch: launcher.launch,
+          activities,
+        });
+        return {
+          launcher,
+          recorded,
+          live: () => made.filter((job) => !job.stopped),
+          /** The clock reaches `time` and the last job made for `pattern` ticks. */
+          reach: (pattern: string, time: Date) => {
+            clock = time;
+            return made
+              .filter((job) => job.pattern === pattern)
+              .at(-1)!
+              .tick();
+          },
+        };
+      };
+      /** What the peer that handled the edit wrote: the schedule, then its next run. */
+      const editedByPeer = (schedule: string, nextRunAt: Date) =>
+        t.db.update(schema.automations).set({ schedule, nextRunAt: nextRunAt.toISOString() }).run();
+      const claims = () => t.db.select().from(schema.automationOccurrenceClaims).all();
+
+      test('starts no run and follows the new schedule from then on', async () => {
+        const { launcher, recorded, live, reach } = await start();
+        editedByPeer(NEW, at(8));
+
+        await reach(OLD, at(6));
+
+        expect(launcher.calls).toEqual([]);
+        expect(runs()).toEqual([]);
+        expect(recorded).toEqual([]);
+        expect(claims()).toEqual([]);
+        expect(automation('on').nextRunAt).toBe(at(8).toISOString());
+        expect(live().map((job) => job.pattern)).toEqual([NEW]);
+        expect(scheduledAutomationCount()).toBe(1);
+
+        await reach(NEW, at(8));
+
+        expect(launcher.calls).toHaveLength(1);
+        expect(automation('on').nextRunAt).toBe(at(10).toISOString());
+      });
+
+      test('leaves an occurrence both patterns have to the peer with the new job', async () => {
+        const { launcher, reach } = await start();
+        editedByPeer(NEW, at(6));
+
+        await reach(OLD, at(6));
+        expect(automation('on').nextRunAt).toBe(at(6).toISOString());
+
+        // The peer's own timer, whose job had the new pattern before 06:00.
+        await reach(NEW, at(6));
+        await reach(NEW, at(6));
+
+        expect(launcher.calls).toHaveLength(1);
+        expect(runs()).toHaveLength(1);
+        expect(automation('on').nextRunAt).toBe(at(8).toISOString());
+      });
+
+      test('racing a reschedule in this process leaves one job with the new schedule', async () => {
+        const { launcher, live, reach } = await start();
+        editedByPeer(NEW, at(8));
+
+        await Promise.all([
+          reach(OLD, at(6)),
+          rescheduleAutomation('on'),
+          reach(OLD, at(6)),
+          rescheduleAutomation('on'),
+        ]);
+
+        expect(launcher.calls).toEqual([]);
+        expect(live().map((job) => job.pattern)).toEqual([NEW]);
+        expect(scheduledAutomationCount()).toBe(1);
+        expect(automation('on').nextRunAt).toBe(at(8).toISOString());
+      });
+
+      test('a schedule that cannot be read drops the job and tells the owner', async () => {
+        const { launcher, recorded, live, reach } = await start();
+        editedByPeer('not a cron', at(8));
+
+        await reach(OLD, at(6));
+
+        expect(launcher.calls).toEqual([]);
+        expect(live()).toEqual([]);
+        expect(scheduledAutomationCount()).toBe(0);
+        expect(recorded.map((r) => r.spec.kind)).toEqual(['automation.unscheduled']);
+      });
+
+      test('an automation a peer disabled drops the job and keeps its next run time', async () => {
+        const { launcher, live, reach } = await start();
+        t.db.update(schema.automations).set({ enabled: 0 }).run();
+
+        await reach(OLD, at(6));
+
+        expect(launcher.calls).toEqual([]);
+        expect(live()).toEqual([]);
+        expect(scheduledAutomationCount()).toBe(0);
+        expect(automation('on').nextRunAt).toBe(at(6).toISOString());
+      });
+
+      test('an automation a peer deleted drops the job', async () => {
+        const { launcher, live, reach } = await start();
+        t.db.delete(schema.automations).run();
+
+        await reach(OLD, at(6));
+
+        expect(launcher.calls).toEqual([]);
+        expect(live()).toEqual([]);
+        expect(scheduledAutomationCount()).toBe(0);
+      });
+    });
+
     test('reschedule follows a schedule change; disabling clears nextRunAt', async () => {
       seedAutomation(t.db, { id: 'a', projectId: 'p1', schedule: '0 9 * * *' });
       const cron = fakeCron();

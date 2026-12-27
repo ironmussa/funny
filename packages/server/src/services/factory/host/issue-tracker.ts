@@ -35,6 +35,11 @@ export type FactoryIssueDetail = FactoryIssue & {
   /** A tracker may answer for a pull request where an issue was asked. */
   pullRequest?: boolean;
   createdAt?: string;
+  /**
+   * The issue's text, when the read carries it (`getIssues` does). Anyone may
+   * have written it: never an instruction, and never part of a prompt.
+   */
+  body?: string;
 };
 
 /**
@@ -126,10 +131,19 @@ export interface IssueDependencies {
   ): ResultAsync<void, HostCallError>;
 }
 
+/** One issue that hangs from another. */
+export interface SubIssue {
+  number: number;
+  /** One of unknown state is `open`. */
+  state: 'open' | 'closed';
+}
+
 /** Issues that hang from another one, on a tracker that has them. */
 export interface SubIssues {
   /** Issue `child` of the same repository is a sub-issue of `parent` from now on. */
   add(reader: FactoryRepoReader, parent: number, child: number): ResultAsync<void, HostCallError>;
+  /** Every sub-issue of `parent`; an error when they could not all be read, never a part of them. */
+  list(reader: FactoryRepoReader, parent: number): ResultAsync<SubIssue[], HostCallError>;
 }
 
 /** An issue funny opened, found by the marker it left in its text. */

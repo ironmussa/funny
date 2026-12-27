@@ -14,7 +14,7 @@ export {
   blockedByHostLimit,
   nextBlockedCiStep,
 } from './blocked-ci.js';
-export { withClosingReference } from './closing-reference.js';
+export { withClosingReference, withoutCodeSpans } from './closing-reference.js';
 export type {
   BranchCommit,
   CodeHost,
@@ -40,6 +40,8 @@ export type {
   IssueListQuery,
   IssueTracker,
   MarkedIssue,
+  SubIssue,
+  SubIssues,
   TrackerIssue,
 } from './issue-tracker.js';
 export { issueInputs, issueInstruction } from './issue-text.js';

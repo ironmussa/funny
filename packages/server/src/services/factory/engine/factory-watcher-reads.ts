@@ -55,6 +55,16 @@ export async function readIssuesNow(
   numbers: readonly number[],
   why: string,
 ): Promise<Map<number, FactoryIssueDetail>> {
+  return (await tryReadIssues(github, reader, numbers, why)) ?? new Map();
+}
+
+/** As `readIssuesNow`, for a caller that tells a failed read (null) from issues that are not there. */
+export async function tryReadIssues(
+  github: Pick<FactoryHost, 'getIssues'>,
+  reader: FactoryRepoReader,
+  numbers: readonly number[],
+  why: string,
+): Promise<Map<number, FactoryIssueDetail> | null> {
   if (numbers.length === 0) return new Map();
   const read = await github.getIssues(reader, numbers);
   if (read.isOk()) return read.value;
@@ -65,5 +75,5 @@ export async function readIssuesNow(
     issues: numbers,
     error: read.error.message,
   });
-  return new Map();
+  return null;
 }

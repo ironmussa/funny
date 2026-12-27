@@ -4,6 +4,7 @@
  */
 export {
   type FactoryProofDeps,
+  PROOF_POLL_MS,
   type ProofResultBody,
   proofAllowsMerge,
   proofCheckOf,
@@ -12,3 +13,4 @@ export {
   regressionTestRequired,
   withRefusal,
 } from './factory-proof-runner.js';
+export { isProofReason, proofNotRepeated, withProofChoices } from './factory-proof-stop.js';

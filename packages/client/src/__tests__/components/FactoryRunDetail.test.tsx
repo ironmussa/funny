@@ -184,6 +184,27 @@ describe('answering a gate', () => {
   });
 });
 
+// Issue #798.
+describe('blockers named only in the text', () => {
+  const notice = () => screen.queryByTestId('factory-run-detail-unlinked-blockers');
+
+  test.each(['requested', 'working'] as const)('are shown on a %s run', (state) => {
+    renderBody(queueRun({ state, unlinkedBlockers: { named: [4, 5, 6], unlinked: [5, 6] } }));
+    expect(notice()).toHaveTextContent('#5, #6');
+    expect(notice()).toHaveTextContent('named in the text');
+    expect(notice()).toHaveTextContent('not linked');
+    expect(notice()).not.toHaveTextContent('#4');
+  });
+
+  test('nothing is shown when there is nothing to name, or an older server does not say', () => {
+    for (const unlinkedBlockers of [undefined, null, { named: [4], unlinked: [] }]) {
+      const { unmount } = renderBody(queueRun({ state: 'requested', unlinkedBlockers }));
+      expect(notice()).toBeNull();
+      unmount();
+    }
+  });
+});
+
 // Openspec factory-change-kinds, D5.
 describe('the kind of change', () => {
   const triage = {

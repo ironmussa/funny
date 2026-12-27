@@ -74,8 +74,9 @@ function rememberThreadRunner(entry: CachedThreadRunner): void {
 
 // Any change to runner roles / project pins / grants can invalidate a cached
 // route — drop them all (cheap: the cache only saves one DB round-trip). Entries
-// are also tagged with the policy version, so a change made on another server
-// instance invalidates them on the next sync.
+// are also tagged with the policy version read before the route was resolved, so
+// a change made on another server instance invalidates them on the next sync, and
+// one made here while a route was being resolved refuses that route (#679).
 onRunnerScopeChange(() => threadRunnerCache.clear());
 
 function threadCacheKey(userId: string, threadId: string): string {
@@ -394,16 +395,20 @@ export function describeResolutionFailure(reason: RunnerResolutionFailure): Reso
 }
 
 /**
- * Cache a thread → runner mapping (called when threads are created).
+ * Cache a thread → runner mapping (called when threads are created or forked).
+ *
+ * `policyVersion` is the one `syncRunnerPolicyVersion` returned before the
+ * runner was selected and certified, never the current one: the runner's
+ * answer is awaited in between, and a policy changed meanwhile must leave this
+ * route out of date (#678).
  */
-export function cacheThreadRunner(threadId: string, userId: string, runnerId: string): void {
-  rememberThreadRunner({
-    threadId,
-    userId,
-    runnerId,
-    // Called right after the route was certified, which synced the version.
-    policyVersion: currentRunnerPolicyVersion(),
-  });
+export function cacheThreadRunner(
+  threadId: string,
+  userId: string,
+  runnerId: string,
+  policyVersion: number,
+): void {
+  rememberThreadRunner({ threadId, userId, runnerId, policyVersion });
 }
 
 /**

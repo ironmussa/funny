@@ -578,6 +578,8 @@ export const factoryRuns = pgTable('factory_runs', {
   queueOrder: integer('queue_order'),
   /** JSON: why a `requested` run is not admitted yet (a blocker), or null. */
   waitReason: text('wait_reason'),
+  /** JSON `FactoryUnlinkedBlockers`: blockers its issue names only in its text; null before that was looked at. */
+  unlinkedBlockers: text('unlinked_blockers'),
   /** When the run left the queue (`requested` → `queued`). */
   admittedAt: text('admitted_at'),
   /** JSON array of the flow's step names, in order: the run's step chain in the thread view. */
@@ -1464,6 +1466,8 @@ export const userProfiles = pgTable('user_profiles', {
   desktopCursorEnabled: integer('desktop_cursor_enabled').notNull().default(1),
   /** 1 = the user's agents may run headed desktop actions (their real mouse and keyboard); off by default. */
   desktopHeadedEnabled: integer('desktop_headed_enabled').notNull().default(0),
+  /** Android emulators that run at once before an agent waits in line (device-emulator-queue). */
+  deviceMaxEmulators: integer('device_max_emulators').notNull().default(1),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

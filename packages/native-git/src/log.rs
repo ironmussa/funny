@@ -148,20 +148,23 @@ pub async fn get_commit_body(cwd: String, hash: String) -> napi::Result<String> 
 }
 
 /// Collect peeled commit IDs for all remote-tracking branches (`refs/remotes/*`).
-pub(crate) fn collect_remote_tips(repo: &gix::Repository) -> Vec<gix::ObjectId> {
-  let Ok(refs) = repo.references() else {
-    return Vec::new();
-  };
-  let Ok(remote_refs) = refs.remote_branches() else {
-    return Vec::new();
-  };
+/// A symbolic ref whose target is gone (an old `origin/HEAD`) is left out, as
+/// git does; any other ref that cannot be read is an error.
+pub(crate) fn collect_remote_tips(repo: &gix::Repository) -> Result<Vec<gix::ObjectId>, String> {
+  let failed = |e: String| format!("Failed to read remote refs: {e}");
+  let refs = repo.references().map_err(|e| failed(e.to_string()))?;
+  let remote_refs = refs.remote_branches().map_err(|e| failed(e.to_string()))?;
   let mut tips = Vec::new();
-  for r in remote_refs.flatten() {
-    if let Ok(peeled) = r.into_fully_peeled_id() {
-      tips.push(peeled.detach());
+  for r in remote_refs {
+    let r = r.map_err(|e| failed(e.to_string()))?;
+    let symbolic = r.target().try_id().is_none();
+    match r.into_fully_peeled_id() {
+      Ok(peeled) => tips.push(peeled.detach()),
+      Err(_) if symbolic => {}
+      Err(e) => return Err(failed(e.to_string())),
     }
   }
-  tips
+  Ok(tips)
 }
 
 /// Collect peeled commit IDs for all local branches (`refs/heads/*`).
@@ -182,22 +185,26 @@ pub(crate) fn collect_local_branch_tips(repo: &gix::Repository) -> Vec<gix::Obje
 }
 
 /// Count commits reachable from `tips` that are not reachable from `hidden`,
-/// matching `git rev-list --count <tips> --not <hidden>`.
+/// matching `git rev-list --count <tips> --not <hidden>`. A commit that cannot be
+/// read is an error, never a smaller count. (A `String`: `napi::Error` does not
+/// link in the unit tests.)
 pub(crate) fn count_commits_excluding(
   repo: &gix::Repository,
   tips: impl IntoIterator<Item = gix::ObjectId>,
   hidden: impl IntoIterator<Item = gix::ObjectId>,
-) -> u32 {
-  let Ok(iter) = repo.rev_walk(tips).with_hidden(hidden).all() else {
-    return 0;
-  };
+) -> Result<u32, String> {
+  let failed = |e: String| format!("Failed to count commits: {e}");
+  let iter = repo
+    .rev_walk(tips)
+    .with_hidden(hidden)
+    .all()
+    .map_err(|e| failed(e.to_string()))?;
   let mut count: u32 = 0;
-  for ci in iter {
-    if ci.is_ok() {
-      count = count.saturating_add(1);
-    }
+  for commit in iter {
+    commit.map_err(|e| failed(e.to_string()))?;
+    count = count.saturating_add(1);
   }
-  count
+  Ok(count)
 }
 
 /// Commits of any local branch or checkout `HEAD` that no remote-tracking branch
@@ -208,9 +215,10 @@ pub async fn get_local_only_hashes(cwd: String, limit: u32) -> napi::Result<Vec<
   with_repo(&cwd, |repo| {
     let mut tips = collect_local_branch_tips(repo);
     tips.extend(checkout_heads(repo)?);
+    let remote_tips = collect_remote_tips(repo).map_err(napi::Error::from_reason)?;
     let iter = repo
       .rev_walk(tips)
-      .with_hidden(collect_remote_tips(repo))
+      .with_hidden(remote_tips)
       .sorting(gix::revision::walk::Sorting::ByCommitTime(
         gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
       ))
@@ -228,7 +236,7 @@ pub async fn get_local_only_hashes(cwd: String, limit: u32) -> napi::Result<Vec<
 #[napi]
 pub async fn get_unpulled_hashes(cwd: String) -> napi::Result<Vec<String>> {
   with_repo(&cwd, |repo| {
-    let remote_tips = collect_remote_tips(repo);
+    let remote_tips = collect_remote_tips(repo).map_err(napi::Error::from_reason)?;
     if remote_tips.is_empty() {
       return Ok(Vec::new());
     }
@@ -251,4 +259,50 @@ pub async fn get_unpulled_hashes(cwd: String) -> napi::Result<Vec<String>> {
 
     Ok(unpulled)
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::path::Path;
+  use std::process::Command;
+
+  fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+      .args(["-c", "user.name=Test", "-c", "user.email=test@test.com"])
+      .args(args)
+      .current_dir(dir)
+      .output()
+      .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+  }
+
+  #[test]
+  fn an_unreadable_commit_is_an_error_not_a_smaller_count() {
+    let dir = std::env::temp_dir().join(format!("native-git-count-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["commit", "-q", "--allow-empty", "-m", "init"]);
+    let base = git(&dir, &["rev-parse", "HEAD"]);
+    let more = |parent: &str| git(&dir, &["commit-tree", "-p", parent, "-m", "more", "HEAD^{tree}"]);
+    let lost = more(&base);
+    let tip = more(&lost);
+    git(&dir, &["update-ref", "refs/remotes/origin/one", &tip]);
+    // An old origin/HEAD whose branch was renamed: git leaves it out too.
+    git(&dir, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone"]);
+
+    let oid = |hex: &str| gix::ObjectId::from_hex(hex.as_bytes()).unwrap();
+    let count = || {
+      let repo = gix::open(&dir).unwrap();
+      let tips = collect_remote_tips(&repo).unwrap();
+      assert_eq!(tips, vec![oid(&tip)]);
+      count_commits_excluding(&repo, tips, [oid(&base)])
+    };
+    assert_eq!(count(), Ok(2));
+
+    std::fs::remove_file(dir.join(".git/objects").join(&lost[..2]).join(&lost[2..])).unwrap();
+    assert!(count().unwrap_err().contains("Failed to count commits"));
+    std::fs::remove_dir_all(&dir).unwrap();
+  }
 }

@@ -173,6 +173,17 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   const { startAgentJobs } = await import('../services/agent-job-manager.js');
   startAgentJobs();
 
+  // Android devices reserved by threads, and the line for an emulator: kept in a
+  // file, compared here with what still runs (openspec `device-emulator-queue`).
+  const { startDeviceLeases } =
+    await import('../services/device-automation/device-lease-runtime.js');
+  startDeviceLeases().catch((err) => {
+    log.error('Failed to resume the device reservations', {
+      namespace: 'server',
+      error: errorMessage(err),
+    });
+  });
+
   // End check runs whose owner process died (a restart, a reboot, a killed job):
   // their progress file would say `running` forever and every card that shows
   // one re-reads it every second.

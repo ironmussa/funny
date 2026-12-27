@@ -23,7 +23,7 @@ interface ModelSpec {
   path: string;
   expect: 'pass' | 'fail';
   invariant: string;
-  status: 'verified' | 'fixed-in-666' | 'open-issue';
+  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'open-issue';
   issue?: number;
   codeRefs: readonly CodeRef[];
 }
@@ -75,14 +75,13 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/scheduler/stale-pattern.tla.ts',
-    expect: 'fail',
-    invariant: 'everyNewOccurrenceRuns',
-    status: 'open-issue',
-    issue: 680,
+    expect: 'pass',
+    invariant: 'everyNewOccurrenceRuns, noRunOnOldSchedule',
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/automation-scheduler.ts',
-        symbols: ['rescheduleAutomation', 'recordNextRun'],
+        symbols: ['rescheduleAutomation', 'recordNextRun', 'replaceStaleJob'],
       },
     ],
   },
@@ -124,14 +123,18 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/runners/scope-cache-bump.tla.ts',
-    expect: 'fail',
+    expect: 'pass',
     invariant: 'noStaleAllowServed',
-    status: 'open-issue',
-    issue: 679,
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/runner-scope.ts',
-        symbols: ['invalidateRunnerScope', 'currentRunnerPolicyVersion'],
+        symbols: [
+          'invalidateRunnerScope',
+          'syncRunnerPolicyVersion',
+          'currentRunnerPolicyVersion',
+          'localEpoch',
+        ],
       },
     ],
   },
@@ -149,14 +152,17 @@ const MODELS: readonly ModelSpec[] = [
   },
   {
     path: 'formal/runners/thread-route-tag.tla.ts',
-    expect: 'fail',
+    expect: 'pass',
     invariant: 'cachedRouteIsCurrentPolicy',
-    status: 'open-issue',
-    issue: 678,
+    status: 'verified',
     codeRefs: [
       {
+        file: 'packages/server/src/modules/threads/infrastructure/runner-adapters.ts',
+        symbols: ['resolveWith', 'syncRunnerPolicyVersion'],
+      },
+      {
         file: 'packages/server/src/services/runner-resolver.ts',
-        symbols: ['cacheThreadRunner', 'currentRunnerPolicyVersion'],
+        symbols: ['cacheThreadRunner', 'cachedThreadRunner', 'currentRunnerPolicyVersion'],
       },
     ],
   },
@@ -248,12 +254,31 @@ const MODELS: readonly ModelSpec[] = [
     path: 'formal/threads/sandbox-put.tla.ts',
     expect: 'fail',
     invariant: 'noLeakedMachine',
-    status: 'open-issue',
-    issue: 681,
+    status: 'fixed-in-681',
     codeRefs: [
       {
         file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-service.ts',
-        symbols: ['nextGeneration', 'provision'],
+        symbols: ['createEnqueue', 'replaceableRow', 'acquireMachine'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-store.ts',
+        symbols: ['onConflictDoUpdate', 'ofGeneration'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/sandbox-put-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noLeakedMachine',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-service.ts',
+        symbols: ['createEnqueue', 'replaceableRow', 'acquireMachine'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-store.ts',
+        symbols: ['onConflictDoUpdate', 'ofGeneration'],
       },
     ],
   },

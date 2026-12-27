@@ -20,6 +20,8 @@ export interface IssueState {
   /** When it last changed (an edit, a comment, a label). */
   updatedAt: string;
   labels: string[];
+  /** Its text; empty for a pull request, whose text is not read. */
+  body: string;
 }
 
 interface GraphqlIssue {
@@ -31,6 +33,8 @@ interface GraphqlIssue {
   createdAt: string;
   updatedAt: string;
   labels: { nodes: Array<{ name: string } | null> | null } | null;
+  /** Asked of an issue only. */
+  body?: string;
 }
 
 /** An issue carries at most 100 labels, so one page has them all. */
@@ -46,6 +50,7 @@ function stateOf(raw: GraphqlIssue): IssueState {
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     labels: (raw.labels?.nodes ?? []).flatMap((label) => (label ? [label.name] : [])),
+    body: raw.body ?? '',
   };
 }
 
@@ -63,7 +68,7 @@ export function issueStates(
     what: 'issues',
     alias: 'issue',
     select: (n) =>
-      `issueOrPullRequest(number: ${n}) { kind: __typename ... on Issue { ${FIELDS} } ... on PullRequest { ${FIELDS} } }`,
+      `issueOrPullRequest(number: ${n}) { kind: __typename ... on Issue { ${FIELDS} body } ... on PullRequest { ${FIELDS} } }`,
     map: stateOf,
   });
 }

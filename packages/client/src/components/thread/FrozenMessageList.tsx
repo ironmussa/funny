@@ -26,17 +26,12 @@ import {
   useGroupedRenderItems,
   useListFontConfig,
   usePretextWarmup,
-} from './MemoizedMessageList.hooks';
-import { createRowEstimateCache } from './MemoizedMessageList.measurement';
+} from './message-list-hooks';
 import {
   UserMessageRenderer,
   VirtualRowContent,
   type VirtualRowContentProps,
-} from './MemoizedMessageList.renderers';
-import type {
-  MemoizedMessageListProps,
-  MessageListScrollAnchor,
-} from './MemoizedMessageList.types';
+} from './message-list-renderers';
 import {
   buildItemIndexMap,
   buildRowKeyIndexMap,
@@ -44,7 +39,9 @@ import {
   getRowSectionId,
   type MessageItem,
   type VirtualRow,
-} from './MemoizedMessageList.virtualRows';
+} from './message-list-rows';
+import type { MessageListProps, MessageListScrollAnchor } from './message-list-types';
+import { createRowEstimateCache } from './message-row-estimates';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
 import { useVirtualWindow, type VirtualWindow } from './use-virtual-window';
@@ -339,7 +336,7 @@ function useFrozenListScroll({
   rowIndexByKey,
   rowIndexOfItem,
 }: {
-  scrollRef: MemoizedMessageListProps['scrollRef'];
+  scrollRef: MessageListProps['scrollRef'];
   containerRef: RefObject<HTMLDivElement | null>;
   virtualWindow: VirtualWindow;
   rowIndexByKey: ReadonlyMap<string, number>;
@@ -347,9 +344,7 @@ function useFrozenListScroll({
   rowIndexOfItem: (id: string) => number | undefined;
 }) {
   // ── Scroll anchoring (native): capture the top-most visible row + its offset,
-  // restore by nudging scrollTop so the same row lands at the same place. Shares
-  // the `[data-virtual-row-key]` contract with the virtual list, so thread-switch
-  // position restore wired through MessageStream works unchanged.
+  // restore by nudging scrollTop so the same row lands at the same place.
   const scrollAnchorRef = useRef<MessageListScrollAnchor | null>(null);
 
   const captureVisibleAnchor = useCallback((): MessageListScrollAnchor | null => {
@@ -493,7 +488,7 @@ function useFrozenRowModel({
   threadId,
   sessionChanges,
 }: Pick<
-  MemoizedMessageListProps,
+  MessageListProps,
   'messages' | 'threadEvents' | 'compactionEvents' | 'threadStatus' | 'threadId' | 'sessionChanges'
 >) {
   const groupedItems = useGroupedRenderItems(
@@ -546,7 +541,7 @@ function useFrozenRowEstimates(
   const { fontConfig } = useListFontConfig();
   const containerWidth = useContainerWidth(containerRef);
   const usesEstimates = useContext(OffscreenRowSkippingContext);
-  usePretextWarmup(groupedItems, fontConfig, undefined, usesEstimates);
+  usePretextWarmup(groupedItems, fontConfig, usesEstimates);
   // An estimate only seeds a row's height until the browser has rendered it
   // (`contain-intrinsic-size: auto` then remembers the real one), so it is
   // computed once per row content and layout, not on every render.
@@ -558,7 +553,7 @@ function useFrozenRowEstimates(
 }
 
 /** The value of `FrozenViewerContext`: the scroll root and its shared near-observer. */
-function useFrozenViewerValue(scrollRef: MemoizedMessageListProps['scrollRef']) {
+function useFrozenViewerValue(scrollRef: MessageListProps['scrollRef']) {
   // Created on the first message that asks, in an effect: the scroll viewport
   // element exists by then, and a ref is not read during render.
   const nearObserverRef = useRef<ObserveNear | null>(null);
@@ -574,10 +569,10 @@ function useFrozenViewerValue(scrollRef: MemoizedMessageListProps['scrollRef']) 
   return useMemo(() => ({ scrollRootRef: scrollRef, observeNear }), [scrollRef, observeNear]);
 }
 
-/** The list's imperative handle, the same contract as the virtual list's. */
+/** The list's imperative handle. */
 function useFrozenListHandle(
-  ref: MemoizedMessageListProps['ref'],
-  scrollRef: MemoizedMessageListProps['scrollRef'],
+  ref: MessageListProps['ref'],
+  scrollRef: MessageListProps['scrollRef'],
   scroll: ReturnType<typeof useFrozenListScroll>,
   rowIndexOfItem: (id: string) => number | undefined,
 ) {
@@ -670,9 +665,8 @@ function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLast
 /**
  * Frozen viewer — the in-flow list renderer of every thread.
  *
- * Unlike `MemoizedMessageList` (absolute-positioned TanStack Virtual rows +
- * hand-rolled scroll anchoring), rows are in normal document flow, so native
- * `overflow-anchor` keeps the position stable during prepends and streaming.
+ * Rows are in normal document flow, so native `overflow-anchor` keeps the
+ * position stable during prepends and streaming.
  *
  * Only the rows in view and a buffer around them are mounted
  * (`useVirtualWindow`); each run of the others is one spacer of their height.
@@ -686,17 +680,14 @@ function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLast
  * skipped offscreen and have no estimate: an unmounted row counts as
  * `UNMEASURED_ROW_HEIGHT_PX` until it has been mounted once.
  *
- * This reuses the existing per-row renderer (`VirtualRowContent`) and the same
- * imperative handle contract as the virtual list, so it drops into
- * `MessageStream` with the surrounding chrome untouched. It also
- * provides `FrozenViewerContext`, which makes assistant markdown freeze to
+ * It provides `FrozenViewerContext`, which makes assistant markdown freeze to
  * static HTML offscreen (`FrozenMessage`) so memory stays bounded by the visible
- * rows. The sticky section header is still pending (§6.7).
+ * rows.
  */
 export const FrozenMessageList = memo(function FrozenMessageList({
   ref,
   ...props
-}: MemoizedMessageListProps) {
+}: MessageListProps) {
   const { scrollRef } = props;
   const pendingToolCalls = usePendingToolCallIds(props.messages, props.threadStatus);
   const model = useFrozenRowModel(props);

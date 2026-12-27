@@ -14,7 +14,7 @@ function directoryArgument(): string {
 }
 
 const directory = directoryArgument();
-const web = parseBenchmarkResult(await Bun.file(resolve(directory, 'web-virtual.json')).json());
+const web = parseBenchmarkResult(await Bun.file(resolve(directory, 'web-frozen.json')).json());
 const gpuix = parseBenchmarkResult(await Bun.file(resolve(directory, 'gpuix.json')).json());
 const comparison = createRendererComparison(web, gpuix);
 

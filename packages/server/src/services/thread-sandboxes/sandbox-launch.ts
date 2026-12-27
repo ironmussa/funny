@@ -197,8 +197,11 @@ export async function startQueuedSandbox(
   { threadId, payload }: SandboxQueueEntry,
   ports: SandboxLaunchPorts,
 ): Promise<Result<ThreadSandboxRow, ProvisionError>> {
+  const placed = await sqlThreadSandboxStore.get(threadId);
+  if (placed.isErr()) return err({ kind: 'storage', message: placed.error });
+  const generation = placed.value?.generation;
   const fail = async (message: string): Promise<Result<ThreadSandboxRow, ProvisionError>> => {
-    await sqlThreadSandboxStore.transition(threadId, 'FAIL', { error: message });
+    await sqlThreadSandboxStore.transition(threadId, 'FAIL', { error: message }, { generation });
     return err({ kind: 'connection', message });
   };
   const { launch } = payload;
@@ -271,7 +274,13 @@ export async function prepareSandboxLaunch(
         fromPerson: options?.fromPerson,
       });
       if (queued.isErr()) {
-        await sqlThreadSandboxStore.transition(threadId, 'FAIL', { error: queued.error });
+        const { generation } = recorded.value;
+        await sqlThreadSandboxStore.transition(
+          threadId,
+          'FAIL',
+          { error: queued.error },
+          { generation },
+        );
         return err({ kind: 'storage', message: queued.error });
       }
       sandboxGate()?.poke(connectionId);

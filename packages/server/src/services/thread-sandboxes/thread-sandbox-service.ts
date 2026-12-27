@@ -17,6 +17,11 @@
  * States move only through events of the shared sandbox machine
  * (`@funny/shared/sandbox-machine`), applied atomically by the store.
  *
+ * A request can be replaced while its attempt runs (a retry on another server,
+ * #681). Every write of an attempt names the generation it was given at its
+ * start, so a replaced one fails at its next write, destroys the machine it
+ * made and leaves the newer request's row and runners alone.
+ *
  * The preparation is an Effect program. Steps are lazy and run strictly in
  * order; the machine is a scoped resource destroyed on any failure *or*
  * interruption (the thread deleted mid-setup aborts `input.signal`). A ready
@@ -65,6 +70,7 @@ import {
   DEFAULT_POLL_MS,
   DEFAULT_SANDBOX_LIFETIME_MS,
   exitFailure,
+  freeDeadMachine,
   providerCall,
   revokeRunners,
   sandboxError,
@@ -180,15 +186,53 @@ const waitSandboxRunning = (
     ).mapErr(sandboxError),
   );
 
-/** A setup that fails revokes what its machine was given before the machine is destroyed. */
+/**
+ * A setup that fails revokes what its machine was given before the machine is
+ * destroyed. Runners are the thread's, not an attempt's: once a newer request
+ * replaced this one (and revoked them itself), they are the newer one's.
+ */
 const endingAccessOnFailure = <A, R>(
   deps: Pick<ThreadSandboxDeps, 'revokeRunners'>,
-  threadId: string,
+  ops: ReturnType<typeof sandboxOps>,
+  { threadId, generation }: ThreadSandboxRow,
   effect: Effect.Effect<A, ProvisionError, R>,
-) =>
-  Effect.onExit(effect, (exit) =>
-    Exit.isSuccess(exit) ? Effect.void : Effect.ignore(revokeRunners(deps, threadId)),
+) => {
+  const endAccess = Effect.gen(function* () {
+    // Unreadable: revoke, since a copy of the credentials may be out there.
+    const stored = yield* Effect.catch(ops.get(threadId), () => Effect.succeed(null));
+    if (stored && stored.generation !== generation) return;
+    yield* revokeRunners(deps, threadId);
+  });
+  return Effect.onExit(effect, (exit) =>
+    Exit.isSuccess(exit) ? Effect.void : Effect.ignore(endAccess),
   );
+};
+
+/** Destroy the machine a setup that failed made, and forget it. Never fails. */
+const destroyFailedMachine = (
+  ops: ReturnType<typeof sandboxOps>,
+  row: ThreadSandboxRow,
+  provider: SandboxProvider,
+  handle: SandboxHandle,
+) =>
+  Effect.gen(function* () {
+    yield* Effect.tapError(
+      ops.call(() => provider.destroy(handle)),
+      (error) =>
+        // The row of a replaced attempt does not name this machine: only this log does.
+        Effect.sync(() =>
+          log.warn('Could not destroy the machine of a failed sandbox setup', {
+            namespace: 'thread-sandboxes',
+            threadId: row.threadId,
+            provider: provider.id,
+            sandboxId: handle.sandboxId,
+            error: error.message,
+          }),
+        ),
+    );
+    // Gone: the reconciler has nothing left to release.
+    yield* ops.attempt(row).update({ sandboxId: null });
+  }).pipe(Effect.ignore);
 
 /** The variant and size to create, refused when the provider does not declare them. */
 const machineFor = (
@@ -212,17 +256,9 @@ const machineFor = (
 };
 
 /** How a request for a sandbox is checked and recorded. */
-function createEnqueue(
-  deps: ThreadSandboxDeps,
-  ops: ReturnType<typeof sandboxOps>,
-  control: ReturnType<typeof createThreadSandboxControl>,
-) {
-  /** Best effort: if it fails, the provider lifetime cap still bounds the old machine. */
-  const releaseMachine = (row: ThreadSandboxRow) =>
-    Effect.ignore(fromResult(() => control.release(row.threadId)));
-
-  /** Refuse a thread with an active sandbox; otherwise yield the next row generation. */
-  const nextGeneration = (threadId: string) =>
+function createEnqueue(deps: ThreadSandboxDeps, ops: ReturnType<typeof sandboxOps>) {
+  /** Refuse a thread with an active sandbox; otherwise yield the row to replace, if any. */
+  const replaceableRow = (threadId: string) =>
     Effect.gen(function* () {
       const existing = yield* ops.get(threadId);
       // SAFETY: thread_sandboxes.state is written only by the store's put ('queued') and transition (a machine rule's target).
@@ -232,21 +268,46 @@ function createEnqueue(
           message: `thread already has a ${existing.state} sandbox`,
         });
       }
-      // Every sandbox enrolls its own runner: end the earlier ones' access, also
-      // when their machine is already gone, or nothing would track them.
-      yield* revokeRunners(deps, threadId);
-      // The new row replaces the old one: release a machine it still holds first
-      // (a failed setup whose cleanup did not finish), or nothing would track it.
-      if (existing?.sandboxId && existing.state !== 'lost') {
-        yield* releaseMachine(existing);
+      return existing;
+    });
+
+  /**
+   * Replace the row that was read with the new request, unless another request
+   * did it first. What ends the old sandbox is ordered around that write:
+   * before it, only its machine, which no other request can use (`failed` is
+   * final for a generation); after it, the thread's runners and tokens, which
+   * may be the winner's when this request lost.
+   */
+  const record = (row: ThreadSandboxRow, replaced: ThreadSandboxRow | null) =>
+    Effect.gen(function* () {
+      // A failed setup whose cleanup did not finish: once replaced, nothing would
+      // track its machine. Best effort: the provider lifetime cap still bounds it.
+      if (replaced?.sandboxId && replaced.state === 'failed') {
+        yield* Effect.ignore(freeDeadMachine(deps, ops, replaced, replaced.sandboxId));
       }
-      return (existing?.generation ?? -1) + 1;
+      const recorded = yield* fromResult(() =>
+        deps.store
+          .put(row, replaced?.generation ?? null)
+          .mapErr((message): ProvisionError => ({ kind: 'storage', message })),
+      );
+      if (!recorded) {
+        return yield* Effect.fail<ProvisionError>({
+          kind: 'already-provisioned',
+          message: 'another request already started a sandbox for this thread',
+        });
+      }
+      // Every sandbox enrolls its own runner: end the earlier ones' access, also
+      // when their machine is already gone, or nothing would track them. Nothing
+      // starts this sandbox yet: it joins the line once it is recorded.
+      yield* Effect.tapError(revokeRunners(deps, row.threadId), (error) =>
+        ops.attempt(row).settle('FAIL', { error: error.message }),
+      );
     });
 
   /** Check the request and record the sandbox as waiting for a place. */
   return (input: ProvisionInput) =>
     Effect.gen(function* () {
-      const generation = yield* nextGeneration(input.threadId);
+      const replaced = yield* replaceableRow(input.threadId);
       const { provider } = yield* fromResult(() =>
         providerForConnection(deps.connections, input.userId, input.connectionId),
       );
@@ -268,13 +329,11 @@ function createEnqueue(
         runnerLink: deps.runnerLink.kind,
         state: 'queued',
         error: null,
-        generation,
+        generation: (replaced?.generation ?? -1) + 1,
         createdAt: now,
         updatedAt: now,
       };
-      yield* fromResult(() =>
-        deps.store.put(row).mapErr((message): ProvisionError => ({ kind: 'storage', message })),
-      );
+      yield* record(row, replaced);
       return row;
     });
 }
@@ -282,7 +341,7 @@ function createEnqueue(
 export function createThreadSandboxService(deps: ThreadSandboxDeps) {
   const control = createThreadSandboxControl(deps);
   const ops = sandboxOps(deps);
-  const enqueue = createEnqueue(deps, ops, control);
+  const enqueue = createEnqueue(deps, ops);
   const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
 
   const waitRunning = (provider: SandboxProvider, handle: SandboxHandle) =>
@@ -294,6 +353,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
    */
   const checkoutProject = (
     input: ProvisionInput,
+    row: ThreadSandboxRow,
     provider: SandboxProvider,
     handle: SandboxHandle,
     commands: RunnerCommands,
@@ -315,7 +375,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
         });
       }
       const parent = checkout.path.replace(/\/[^/]+\/?$/, '') || '/';
-      yield* ops.transition(input.threadId, 'BOOTSTRAP');
+      yield* ops.attempt(row).transition('BOOTSTRAP');
       yield* exec(provider, handle, commands.projectParent(parent), 'project directory setup');
       yield* fromResult(() =>
         requestCheckout({
@@ -354,15 +414,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
         }),
       ),
       (handle, exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.void
-          : Effect.ignore(
-              Effect.andThen(
-                ops.call(() => provider.destroy(handle)),
-                // Gone: the reconciler has nothing left to release.
-                ops.update(input.threadId, { sandboxId: null }),
-              ),
-            ),
+        Exit.isSuccess(exit) ? Effect.void : destroyFailedMachine(ops, row, provider, handle),
     );
 
   /** Bring the sandbox up: machine, runner, connection, checkout. Yields the runner id. */
@@ -378,7 +430,8 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
     Effect.scoped(
       endingAccessOnFailure(
         deps,
-        input.threadId,
+        ops,
+        row,
         Effect.gen(function* () {
           const envFile = runnerEnvFile({
             ...runnerLinkEnv(deps.runnerLink, row),
@@ -395,16 +448,18 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             });
           }
 
+          const attempt = ops.attempt(row);
           const commands = runnerCommandsFor(sandboxVariantOf(row.variant));
           step('Creating the machine');
           const handle = yield* acquireMachine(input, row, provider, template);
-          yield* ops.update(input.threadId, { sandboxId: handle.sandboxId });
+          // Refused once a newer request replaced this one: the scope then destroys the machine.
+          yield* attempt.update({ sandboxId: handle.sandboxId });
           yield* waitRunning(provider, handle);
 
           // No template: install the runner on the fly.
           if (!template) {
             step('Installing the runner');
-            yield* ops.transition(input.threadId, 'INSTALL');
+            yield* attempt.transition('INSTALL');
             if (commands.variantScript) {
               const install = scriptCommand(commands.variantScript, {});
               yield* exec(provider, handle, install, `${row.variant} setup`);
@@ -417,7 +472,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           if (provider.keepAwake) yield* providerCall(() => provider.keepAwake!(handle));
           // The connect timeout starts here, once the runner is started.
           step('Connecting the runner');
-          yield* ops.transition(input.threadId, 'CONNECT');
+          yield* attempt.transition('CONNECT');
           const runnerId = yield* waitForSandboxRunner(
             deps,
             input.threadId,
@@ -425,8 +480,8 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           );
 
           step('Checking out the project');
-          yield* checkoutProject(input, provider, handle, commands);
-          yield* ops.transition(input.threadId, 'READY', { runnerId, error: null });
+          yield* checkoutProject(input, row, provider, handle, commands);
+          yield* attempt.transition('READY', { runnerId, error: null });
           return runnerId;
         }),
       ),
@@ -450,7 +505,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
    */
   const settleStart = (row: ThreadSandboxRow, error: ProvisionError) => {
     if (error.kind === 'refused') {
-      return ops.settle(row.threadId, 'REQUEUE', {
+      return ops.attempt(row).settle('REQUEUE', {
         generation: row.generation + 1,
         llmTokenHash: null,
         error: null,
@@ -463,7 +518,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
       kind: error.kind,
       error: error.message,
     });
-    return ops.settle(row.threadId, 'FAIL', { error: error.message });
+    return ops.attempt(row).settle('FAIL', { error: error.message });
   };
 
   /** Prepare the machine of a sandbox that has a place (`provisioning`). */
@@ -477,7 +532,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
           const variant = sandboxVariantOf(placed.variant);
           const llm = mintLlmProxyToken();
           const access = { llmTokenHash: llm.hash, runnerLink: deps.runnerLink.kind };
-          yield* ops.update(input.threadId, access);
+          yield* ops.attempt(placed).update(access);
           const row = { ...placed, ...access };
           const [template, { token }] = yield* Effect.all(
             [

@@ -1,0 +1,196 @@
+/**
+ * @domain subdomain: Device Automation
+ * @domain subdomain-type: supporting
+ * @domain type: adapter
+ * @domain layer: infrastructure
+ * @domain depends: device-leases, device-adb, RuntimeServiceProvider, ThreadMessaging, WSBroker
+ *
+ * This runner's device reservations (`device-leases.ts`) on the real machine:
+ * adb, the emulator, its processes, the threads on the server and their agents.
+ */
+
+import { mkdirSync, readFileSync } from 'fs';
+import { createServer } from 'net';
+import { join } from 'path';
+
+import { DEFAULT_DEVICE_MAX_EMULATORS } from '@funny/shared/contracts/profile';
+import { errorMessage } from '@funny/shared/errors';
+
+import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
+import { metric, recordHistogram } from '../../lib/telemetry.js';
+import { isTurnOpen } from '../agent-runner-control.js';
+import { getServices } from '../service-registry.js';
+import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
+import { wsBroker } from '../ws-broker.js';
+import {
+  listConnectedDevices,
+  runAdb,
+  spawnEmulatorAvd,
+  stopEmulatorDevice,
+} from './device-adb.js';
+import type { DeviceLeaseDeps, LeaseThread } from './device-lease-book.js';
+import { fileLeaseStore } from './device-lease-store.js';
+import { createDeviceLeases, type DeviceLeases } from './device-leases.js';
+import { isAndroidSandbox } from './sandbox-android.js';
+
+const NS = 'device-leases';
+const TAIL_LINES = 15;
+const TAIL_CHARS = 2_000;
+/** Statuses of a thread that is at work, a command that holds it included. */
+const WORKING = new Set<string>(['setting_up', 'pending', 'running']);
+
+const logFileOf = (serial: string) => join(DATA_DIR, 'device-emulators', `${serial}.log`);
+
+/** Whether `pid` still runs the emulator of `avd`; pids are reused, so Linux checks its command. */
+export function isEmulatorProcess(pid: number, avd: string): boolean {
+  try {
+    if (process.platform === 'linux') {
+      const command = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
+      return command[command.indexOf('-avd') + 1] === avd && command.includes('-avd');
+    }
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function outputTail(serial: string): string {
+  try {
+    const lines = readFileSync(logFileOf(serial), 'utf8').trimEnd().split('\n');
+    return lines.slice(-TAIL_LINES).join('\n').slice(-TAIL_CHARS);
+  } catch {
+    return '';
+  }
+}
+
+function portFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+}
+
+/** An open Device panel asks every 3 s; a changed setting may take this long to be seen. */
+const LIMIT_FRESH_MS = 10_000;
+/** The last limit read for each user, also for when the server does not answer. */
+const lastLimit = new Map<string, { value: number; readAt: number }>();
+
+async function maxEmulators(userId: string): Promise<number> {
+  const last = lastLimit.get(userId);
+  if (last && Date.now() - last.readAt < LIMIT_FRESH_MS) return last.value;
+  try {
+    const profile = await getServices().profile.getProfile(userId);
+    const value = profile?.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS;
+    lastLimit.set(userId, { value, readAt: Date.now() });
+    return value;
+  } catch (error) {
+    log.warn('Could not read how many emulators may run; using the last known', {
+      namespace: NS,
+      userId,
+      error: errorMessage(error),
+    });
+    return last?.value ?? DEFAULT_DEVICE_MAX_EMULATORS;
+  }
+}
+
+async function threadOf(threadId: string): Promise<LeaseThread | null> {
+  try {
+    const thread = await getServices().threads.getThread(threadId);
+    if (!thread) return { title: threadId, activity: 'gone' };
+    const title = thread.title ?? threadId;
+    if (thread.archived) return { title, activity: 'gone' };
+    return { title, activity: WORKING.has(thread.status ?? '') ? 'working' : 'idle' };
+  } catch {
+    // The server did not answer: that says nothing about the thread.
+    return null;
+  }
+}
+
+async function wake(userId: string, threadId: string, content: string): Promise<boolean> {
+  const { sendMessage } = await import('../thread-service/messaging.js');
+  const { withWakeHeld } = await import('../thread-service/rewind-claims.js');
+  // Behind an open turn it waits in the queue; it never interrupts one.
+  const sent = await withWakeHeld(threadId, async () =>
+    sendMessage({
+      threadId,
+      userId,
+      content,
+      forceQueue: isTurnOpen(threadId),
+      deliverWhileJobRuns: true,
+    }),
+  );
+  if (sent.isErr()) {
+    log.error('Could not wake a thread about its emulator', {
+      namespace: NS,
+      threadId,
+      error: sent.error.message,
+    });
+  }
+  return sent.isOk();
+}
+
+function deps(): DeviceLeaseDeps {
+  mkdirSync(join(DATA_DIR, 'device-emulators'), { recursive: true, mode: 0o700 });
+  return {
+    store: fileLeaseStore(),
+    now: Date.now,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    devices: listConnectedDevices,
+    avdOf: async (serial) => {
+      const name = await runAdb(['emu', 'avd', 'name'], { serial, timeoutMs: 5_000 });
+      return name.isOk() ? name.value.split(/\r?\n/)[0].trim() || null : null;
+    },
+    booted: async (serial) => {
+      const booted = await runAdb(['shell', 'getprop', 'sys.boot_completed'], {
+        serial,
+        timeoutMs: 5_000,
+      });
+      return booted.isOk() && booted.value.trim() === '1';
+    },
+    portFree,
+    start: (avd, { headless, port }) =>
+      spawnEmulatorAvd(avd, { headless }, { port, logFile: logFileOf(`emulator-${port}`) }),
+    stop: stopEmulatorDevice,
+    alive: isEmulatorProcess,
+    kill: (pid, force) => {
+      try {
+        process.kill(pid, force ? 'SIGKILL' : 'SIGTERM');
+      } catch {
+        // It exited in the meantime.
+      }
+    },
+    outputTail,
+    maxEmulators,
+    thread: threadOf,
+    wake,
+    changed: (userIds) => {
+      for (const userId of userIds) {
+        wsBroker.emitToUser(userId, { type: 'device-session:leases', threadId: '', data: {} });
+      }
+    },
+    onWaited: (ms) => recordHistogram('device.lease.wait.duration', ms, { unit: 'ms' }),
+    onLine: (length) => metric('device.lease.line', length, { unit: '1', type: 'gauge' }),
+    onEnded: (reason) => {
+      metric('device.lease.ended', 1, { unit: '1', type: 'sum', attributes: { reason } });
+      log.info('Device reservation ended', { namespace: NS, reason });
+    },
+  };
+}
+
+let leases: DeviceLeases | null = null;
+
+/** The reservations of this runner, read from its file the first time. */
+export function deviceLeases(): DeviceLeases {
+  leases ??= createDeviceLeases(deps());
+  return leases;
+}
+
+/** Keep the reservations and the line of the previous run. A sandbox's Android has neither. */
+export async function startDeviceLeases(): Promise<void> {
+  if (isAndroidSandbox()) return;
+  shutdownManager.register('device-leases', () => leases?.close(), ShutdownPhase.SERVICES);
+  await deviceLeases().resume();
+}

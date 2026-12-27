@@ -1174,6 +1174,8 @@ describe('merge brings the branch up to date with its base first', () => {
     queue?: {
       enqueue?: { kind: 'queued' } | { kind: 'head-moved' } | { kind: 'refused'; reason: string };
       state: 'merged' | 'not-queued' | 'closed';
+      /** The state from the second time it is enqueued on (default: `state`). */
+      afterRetry?: 'merged';
     };
     /**
      * The flow proves the regression test: the runner proves the implementing
@@ -1233,7 +1235,8 @@ describe('merge brings the branch up to date with its base first', () => {
           },
           state: () => {
             events.push('queue-read');
-            return okAsync({ kind: script.queue?.state ?? 'merged', position: null });
+            const again = enqueued.length > 1 ? script.queue?.afterRetry : undefined;
+            return okAsync({ kind: again ?? script.queue?.state ?? 'merged', position: null });
           },
         },
         baseChanges: () =>
@@ -2010,11 +2013,31 @@ describe('merge brings the branch up to date with its base first', () => {
       expect(merges).toEqual([]);
     });
 
-    test('taken out of the queue for no reason the factory can show: the run is left for a person', async () => {
-      const { merge, followUps } = lane({ queue: { state: 'not-queued' } });
+    // #815 (2026-12-27): a test that failed once in the queue kept the run waiting for hours.
+    test('taken out of the queue though its checks pass: it enters the queue again by itself', async () => {
+      const { merge, enqueued } = lane({ queue: { state: 'not-queued', afterRetry: 'merged' } });
+      expect(await merge()).toMatchObject({ ok: true, metadata: { via: 'merge-queue' } });
+      expect(enqueued).toEqual([SHA_A, SHA_A]);
+    });
+
+    test('it enters again at the commit that has the base, with the review carried to it', async () => {
+      const { merge, enqueued, reviews } = lane({
+        behind: { [SHA_A]: 1 },
+        updates: { [SHA_A]: SHA_M },
+        parents: { [SHA_M]: [SHA_A, BASE_1] },
+        queue: { state: 'not-queued', afterRetry: 'merged' },
+      });
+      expect(await merge()).toMatchObject({ ok: true, metadata: { via: 'merge-queue' } });
+      expect(enqueued).toEqual([SHA_A, SHA_M]);
+      expect(reviews()).toMatchObject([{ sha: SHA_A }, { sha: SHA_M, carriedFrom: SHA_A }]);
+    });
+
+    test('taken out of the queue twice though its checks pass: the run is left for a person', async () => {
+      const { merge, followUps, enqueued } = lane({ queue: { state: 'not-queued' } });
       const result = await merge();
       expect(result.ok).toBe(false);
-      expect(result.error).toContain("GitHub's merge queue removed the pull request");
+      expect(result.error).toContain("GitHub's merge queue removed the pull request twice");
+      expect(enqueued).toEqual([SHA_A, SHA_A]);
       expect(followUps).toEqual([]);
     });
 

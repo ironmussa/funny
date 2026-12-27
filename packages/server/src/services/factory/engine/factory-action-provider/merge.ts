@@ -41,6 +41,10 @@ interface MergeStepLinks {
   clearMergeWait(): Promise<void>;
 }
 
+/** Why the run stops when GitHub took its pull request out and it could not be brought up to date. */
+const removedAndStale = (error: string): string =>
+  `GitHub's merge queue removed the pull request, and it could not be brought up to date: ${error}`;
+
 /** `merge`: the gates on entry, then the merge on the current base. */
 /** The capabilities `merge` takes (openspec factory-step-capabilities, D3). */
 export type MergeStepCapabilities = Pick<
@@ -66,9 +70,13 @@ export function createMergeStep(
    * there (green on an old base proves nothing about the base as it is now),
    * or the result `merge` ends with instead.
    */
-  async function upToDate(opts: MergeOpts, sha: string): Promise<string | ActionResult> {
+  async function upToDate(
+    opts: MergeOpts,
+    sha: string,
+    failure: (error: string) => string = (error) => error,
+  ): Promise<string | ActionResult> {
     const current = await lane.bringUpToDate();
-    if (current.kind === 'failed') return { ok: false, error: current.error };
+    if (current.kind === 'failed') return { ok: false, error: failure(current.error) };
     if (current.kind === 'sent-back') return sentBack(current.why, current.feedback);
     for (const step of current.carried) await carryChecks(step.from, step.to);
     // The gates passed for this commit, but a comment may have come since (a
@@ -80,9 +88,11 @@ export function createMergeStep(
   /**
    * Merge `sha` through GitHub's merge queue. Taken out of the queue, the
    * branch is brought up to date here, so what failed with the base shows on
-   * the pull request's own checks and goes to the implementing agent.
+   * the pull request's own checks and goes to the implementing agent. When its
+   * checks pass there, nothing is left to fix: it enters the queue once more by
+   * itself (a test that fails only sometimes, #815), then waits for a person.
    */
-  async function throughQueue(opts: MergeOpts, sha: string): Promise<ActionResult> {
+  async function throughQueue(opts: MergeOpts, sha: string, again = false): Promise<ActionResult> {
     if (opts.requireRegressionProof !== false) {
       const config = opts.regressionProof;
       if (!config || config.rules.length === 0) return PROOF_NOT_CONFIGURED;
@@ -98,15 +108,26 @@ export function createMergeStep(
       return { ok: true, output: 'merged', metadata: { outcome: 'merged', via: 'merge-queue' } };
     }
     if (end.kind === 'failed') return { ok: false, error: end.error };
-    const current = await lane.bringUpToDate();
-    if (current.kind === 'sent-back') return sentBack(current.why, current.feedback);
-    return {
-      ok: false,
-      error:
-        current.kind === 'failed'
-          ? `GitHub's merge queue removed the pull request, and it could not be brought up to date: ${current.error}`
-          : "GitHub's merge queue removed the pull request, though its checks pass on the current base. A test that fails only sometimes can cause this: see the queue's failed check on the pull request, then retry.",
-    };
+    if (again) {
+      const current = await lane.bringUpToDate();
+      if (current.kind === 'sent-back') return sentBack(current.why, current.feedback);
+      return {
+        ok: false,
+        error:
+          current.kind === 'failed'
+            ? removedAndStale(current.error)
+            : "GitHub's merge queue removed the pull request twice, though its checks pass on the current base. A test that fails only sometimes can cause this: see the queue's failed check on the pull request, then retry.",
+      };
+    }
+    const next = await upToDate(opts, sha, removedAndStale);
+    if (!isString(next)) return next;
+    log.info('Issue factory puts a pull request back in the merge queue', {
+      namespace: 'factory',
+      runId: scope.runId,
+      sha: next,
+    });
+    await count(state.metrics, { event: 'merge_queue_reentered' });
+    return throughQueue(opts, next, true);
   }
 
   /**

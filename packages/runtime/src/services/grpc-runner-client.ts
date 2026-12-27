@@ -211,10 +211,31 @@ export class RunnerGrpcClient {
     return this.epoch;
   }
 
+  /**
+   * `false` when there is no session or the write buffer is full: the writer
+   * must wait (`waitForDrain`) before it produces more.
+   */
   send(name: RunnerGrpcStreamName, message: RunnerGrpcWireMessage): boolean {
+    return this.write(name, message) === 'writable';
+  }
+
+  /**
+   * `false` only when there is no session. A message written to a full buffer
+   * was accepted and goes out once it drains, so it must not be sent again.
+   */
+  deliver(name: RunnerGrpcStreamName, message: RunnerGrpcWireMessage): boolean {
+    return this.write(name, message) !== 'no-session';
+  }
+
+  private write(
+    name: RunnerGrpcStreamName,
+    message: RunnerGrpcWireMessage,
+  ): 'writable' | 'full' | 'no-session' {
     const stream = this.streams.get(name);
-    if (!stream || !this.epoch) return false;
-    return stream.write({ session: { sessionEpoch: this.epoch }, ...message });
+    if (!stream || !this.epoch) return 'no-session';
+    return stream.write({ session: { sessionEpoch: this.epoch }, ...message })
+      ? 'writable'
+      : 'full';
   }
 
   /**

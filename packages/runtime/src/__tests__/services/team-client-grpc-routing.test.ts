@@ -66,8 +66,12 @@ mock.module('../../services/runner-credentials.js', () => ({
   saveRunnerCredentials: vi.fn(),
 }));
 
-import { whenFirstSessionActive } from '../../services/first-session.js';
 import { remoteSaveThreadEvent } from '../../services/remote-thread-data-client.js';
+import {
+  isServerSessionActive,
+  onServerSessionActive,
+  whenFirstSessionActive,
+} from '../../services/server-session.js';
 import {
   initTeamMode,
   requireRunnerGrpcEndpoint,
@@ -112,6 +116,27 @@ describe('team-client gRPC routing', () => {
     h.grpcOptions?.onActivated?.();
     await Bun.sleep(0);
     expect(active).toBe(true);
+  });
+
+  test('tells each activation, and that the session ended', async () => {
+    const listener = vi.fn();
+    const unsubscribe = onServerSessionActive(listener);
+    await initTeamMode('http://127.0.0.1:3001');
+    expect(isServerSessionActive()).toBe(false);
+
+    h.grpcOptions?.onActivated?.();
+    expect(isServerSessionActive()).toBe(true);
+    h.grpcOptions?.onDisconnected?.(new Error('reset'));
+    expect(isServerSessionActive()).toBe(false);
+    h.grpcOptions?.onActivated?.();
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    shutdownTeamMode();
+    expect(isServerSessionActive()).toBe(false);
+    unsubscribe();
+    h.grpcOptions?.onActivated?.();
+    expect(listener).toHaveBeenCalledTimes(2);
+    h.grpcOptions?.onDisconnected?.();
   });
 
   test('requires a configured non-empty gRPC endpoint', () => {

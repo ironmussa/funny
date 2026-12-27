@@ -70,21 +70,26 @@ mock.module('../../services/shutdown-manager.js', () => ({
   ShutdownPhase: { SERVICES: 'services' },
 }));
 
+import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
+import { log } from '../../lib/logger.js';
 import {
   createOrReschedule,
   startAgentWatchers,
   stopAgentWatchers,
 } from '../../services/agent-watcher-manager.js';
+import { noteSessionActive, noteSessionEnded } from '../../services/server-session.js';
 import { claimRewind, releaseRewind } from '../../services/thread-service/rewind-claims.js';
 
 beforeEach(() => {
   stopAgentWatchers();
+  noteSessionActive();
   rows.clear();
   emitToUser.mockClear();
 });
 
 afterEach(() => {
   stopAgentWatchers();
+  noteSessionEnded();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -257,6 +262,127 @@ describe('watcher scanner lifecycle', () => {
     expect(listDue).not.toHaveBeenCalled();
     await advanceTimersByTimeAsync(1);
     expect(listDue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('watcher scans while the server is away (#819)', () => {
+  const timedOut = () =>
+    new DataRequestTimeoutError(
+      'data:watcher_list_pending',
+      'Data request timed out waiting for runner connection (watchers)',
+    );
+  const snooze = () =>
+    createOrReschedule({
+      threadId: 't1',
+      userId: 'u',
+      key: 'build',
+      label: 'build',
+      delayMs: 60_000,
+    });
+  const scanLogs = () => ({
+    errors: vi.spyOn(log, 'error').mockImplementation(() => log),
+    warnings: vi.spyOn(log, 'warn').mockImplementation(() => log),
+  });
+
+  test('a runner started before its server asks nothing, and re-arms once it is reached', async () => {
+    vi.useFakeTimers();
+    noteSessionEnded();
+    const { errors, warnings } = scanLogs();
+    const listPending = vi.spyOn(fakeWatchers, 'listPendingWatchers').mockRejectedValue(timedOut());
+
+    startAgentWatchers();
+    await advanceTimersByTimeAsync(300_000);
+    expect(listPending).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).not.toHaveBeenCalled();
+
+    listPending.mockResolvedValue([]);
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(listPending).toHaveBeenCalledTimes(1);
+  });
+
+  test('a watcher that came due during a disconnection fires on the reconnection', async () => {
+    vi.useFakeTimers();
+    const { sendMessage } = await import('../../services/thread-service/messaging.js');
+    mocked(sendMessage).mockClear();
+    mocked(sendMessage).mockReturnValueOnce(okAsync({ ok: true }));
+    const listDue = vi.spyOn(fakeWatchers, 'listDueWatchers');
+    startAgentWatchers();
+    const watcher = await snooze();
+
+    noteSessionEnded();
+    await advanceTimersByTimeAsync(300_000);
+    expect(listDue).not.toHaveBeenCalled();
+
+    noteSessionActive();
+    await advanceTimersByTimeAsync(1);
+    expect(rows.get(watcher.id).status).toBe('fired');
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test('the due scan and the re-arm share one warning per outage', async () => {
+    vi.useFakeTimers();
+    const { errors, warnings } = scanLogs();
+    startAgentWatchers();
+    await snooze();
+    const listDue = vi.spyOn(fakeWatchers, 'listDueWatchers').mockRejectedValue(timedOut());
+    const listPending = vi.spyOn(fakeWatchers, 'listPendingWatchers').mockRejectedValue(timedOut());
+    await advanceTimersByTimeAsync(80_000);
+    expect(listDue.mock.calls.length).toBeGreaterThan(1);
+    expect(listPending.mock.calls.length).toBeGreaterThan(1);
+    expect(warnings).toHaveBeenCalledTimes(1);
+
+    // The server answers again, and is lost a second time.
+    listDue.mockResolvedValue([]);
+    listPending.mockResolvedValue([]);
+    await advanceTimersByTimeAsync(5_000);
+    listPending.mockRejectedValue(timedOut());
+    noteSessionEnded();
+    noteSessionActive();
+    await advanceTimersByTimeAsync(1);
+    expect(warnings).toHaveBeenCalledTimes(2);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  test('any other failure is still an error, and tried again', async () => {
+    vi.useFakeTimers();
+    const { errors } = scanLogs();
+    vi.spyOn(fakeWatchers, 'listPendingWatchers').mockRejectedValue(new Error('no such table'));
+    startAgentWatchers();
+    await flushMicrotasks();
+    expect(errors).toHaveBeenCalledWith(
+      'Failed to re-arm watcher scanner',
+      expect.objectContaining({ error: 'no such table' }),
+    );
+    await advanceTimersByTimeAsync(5_000);
+    expect(errors).toHaveBeenCalledTimes(2);
+  });
+
+  test('a session that comes back during a re-arm starts another only after it', async () => {
+    const first = Promise.withResolvers<never[]>();
+    const listPending = vi
+      .spyOn(fakeWatchers, 'listPendingWatchers')
+      .mockReturnValueOnce(first.promise);
+    startAgentWatchers();
+    noteSessionEnded();
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(listPending).toHaveBeenCalledTimes(1);
+
+    first.resolve([]);
+    await flushMicrotasks();
+    expect(listPending).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stopped scanner ignores the reconnection', async () => {
+    const listPending = vi.spyOn(fakeWatchers, 'listPendingWatchers');
+    noteSessionEnded();
+    startAgentWatchers();
+    stopAgentWatchers();
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(listPending).not.toHaveBeenCalled();
   });
 });
 

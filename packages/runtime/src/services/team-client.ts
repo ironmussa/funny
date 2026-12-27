@@ -36,7 +36,6 @@ import { log } from '../lib/logger.js';
 import { clearRunnerKeys, configureRunnerKeys } from '../lib/runner-keys.js';
 import { getAvailableProviders, resolveProviderAvailability } from '../utils/provider-detection.js';
 import { reconcileActivities } from './activity-tracker.js';
-import { noteSessionActive } from './first-session.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 import { GrpcTeamTransport, type GrpcTerminalCommand } from './grpc-team-transport.js';
 import { configureProviderAdvertisement } from './provider-advertisement.js';
@@ -51,6 +50,7 @@ import {
 } from './runner-connection-supervisor.js';
 import type { RunnerControlCommandResult } from './runner-control-dispatcher.js';
 import { RunnerEnrollmentClient } from './runner-enrollment-client.js';
+import { noteSessionActive, noteSessionEnded } from './server-session.js';
 import { getServices } from './service-registry.js';
 import { startAgentCommandSchema, type StartAgentCommand } from './start-agent-command.js';
 
@@ -364,6 +364,7 @@ async function connectGrpc(endpoint: string): Promise<void> {
       noteSessionActive();
     },
     onDisconnected: (error) => {
+      noteSessionEnded();
       log.warn('Runner gRPC session disconnected', {
         namespace: 'runner',
         error: error?.message,
@@ -456,6 +457,8 @@ export async function initTeamMode(serverUrl: string): Promise<void> {
 export function shutdownTeamMode(): void {
   if (state.unsubscribeBroker) state.unsubscribeBroker();
   state.connection?.shutdown('runner mode shutdown');
+  // A deliberate shutdown is not reported as a disconnection.
+  noteSessionEnded();
   state.connection = null;
   configureRemoteDataTransport(null);
 

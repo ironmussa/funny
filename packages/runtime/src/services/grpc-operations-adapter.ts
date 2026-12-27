@@ -58,6 +58,7 @@ type PendingOperation = {
 };
 
 export interface GrpcOperationSender {
+  /** Whether a session took the message; `true` also when its write buffer is full. */
   send(name: 'operations', message: RunnerGrpcWireMessage): boolean;
 }
 

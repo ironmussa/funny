@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { EventEmitter } from 'node:events';
 
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { advanceTimersByTimeAsync, expectRejection } from '@funny/test-kit';
@@ -16,9 +17,25 @@ mock.module('../../services/grpc-operation-outbox.js', () => ({
 }));
 
 import { DataRequestTimeoutError } from '../../lib/data-request-timeout-error.js';
+import { GrpcEventReplayStore } from '../../services/grpc-event-replay-store.js';
 import { GrpcOperationOutbox } from '../../services/grpc-operation-outbox.js';
 import { GrpcOperationsAdapter } from '../../services/grpc-operations-adapter.js';
-import type { RunnerGrpcWireMessage } from '../../services/grpc-runner-client.js';
+import type {
+  RunnerGrpcDuplexStream,
+  RunnerGrpcWireMessage,
+} from '../../services/grpc-runner-client.js';
+import { GrpcTeamTransport } from '../../services/grpc-team-transport.js';
+
+/** A stream that takes every message and answers that its write buffer is full. */
+class FullStream extends EventEmitter implements RunnerGrpcDuplexStream {
+  readonly writes: RunnerGrpcWireMessage[] = [];
+  write(message: RunnerGrpcWireMessage): boolean {
+    this.writes.push(message);
+    return false;
+  }
+  end(): void {}
+  cancel(): void {}
+}
 
 describe('GrpcOperationsAdapter request lifecycle', () => {
   let adapter: GrpcOperationsAdapter;
@@ -182,5 +199,96 @@ describe('GrpcOperationsAdapter request lifecycle', () => {
     await result;
     expect(outbox.discard).not.toHaveBeenCalled();
     expect(outbox.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('operations over a session whose write buffer is full (#819)', () => {
+  let transport: GrpcTeamTransport;
+  let outbox: GrpcOperationOutbox;
+  let streams: Map<string, FullStream>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    streams = new Map();
+    outbox = new GrpcOperationOutbox(':memory:');
+    transport = new GrpcTeamTransport({
+      endpoint: 'grpc.example.test:50051',
+      token: 'runner-token',
+      runner: { instanceId: 'r', name: 'r', hostname: 'h', operatingSystem: 'linux' },
+      transportFactory: () => ({
+        open: (name) => {
+          const stream = new FullStream();
+          streams.set(name, stream);
+          return stream;
+        },
+        close: () => {},
+      }),
+      outbox,
+      events: new GrpcEventReplayStore(':memory:'),
+      handleTunnel: async () => new Response('hi'),
+    });
+    transport.start();
+  });
+
+  afterEach(() => {
+    transport.shutdown();
+    vi.useRealTimers();
+  });
+
+  const activate = () =>
+    streams
+      .get('control')!
+      .emit('data', { hello: { sessionEpoch: '1', heartbeatInterval: '15s' } });
+
+  test('a write that returns false was delivered: 15 seconds for the answer', async () => {
+    activate();
+    let failure = 'none';
+    const settled = transport
+      .request('data:job_list_running', { payload: {} })
+      .catch((error: Error) => (failure = error.message));
+    expect(streams.get('operations')!.writes).toHaveLength(1);
+    await advanceTimersByTimeAsync(15_000);
+    expect(failure).toBe('Data request timed out (data:job_list_running)');
+    await settled;
+  });
+
+  test('a mutation written to a full buffer is noted in the outbox and confirmed', async () => {
+    activate();
+    const result = transport.request('data:update_thread', { threadId: 't1', updates: {} });
+    const { metadata } = streams.get('operations')!.writes[0]!;
+    expect(outbox.markAttempt).toHaveBeenCalledWith(metadata.idempotencyKey);
+    streams
+      .get('operations')!
+      .emit('data', { correlationId: metadata.correlationId, success: { acknowledgement: {} } });
+    await result;
+    expect(outbox.confirm).toHaveBeenCalledWith(metadata.idempotencyKey);
+  });
+
+  test('a tunnel response still waits for the buffer to drain', async () => {
+    activate();
+    const tunnel = streams.get('tunnel')!;
+    tunnel.writes.length = 0;
+    tunnel.emit('data', { tunnelId: 'x', requestStart: { method: 'GET', path: '/' } });
+    tunnel.emit('data', { tunnelId: 'x', end: {} });
+    await advanceTimersByTimeAsync(1);
+    expect(tunnel.writes).toEqual([expect.objectContaining({ responseStart: expect.anything() })]);
+
+    tunnel.emit('drain');
+    await advanceTimersByTimeAsync(1);
+    expect(tunnel.writes[1]).toMatchObject({ data: { sequence: '1' } });
+    expect(tunnel.writes).toHaveLength(2);
+  });
+
+  test('without a session it was not sent, and goes out on activation', async () => {
+    const result = expectRejection(
+      transport.request('data:get_thread', { threadId: 't1' }),
+      'Data request timed out (data:get_thread)',
+    );
+    await advanceTimersByTimeAsync(29_000);
+    expect(streams.has('operations')).toBe(false);
+    activate();
+    expect(streams.get('operations')!.writes).toHaveLength(1);
+    await advanceTimersByTimeAsync(15_000);
+    await result;
   });
 });

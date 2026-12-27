@@ -71,7 +71,7 @@ export class GrpcTeamTransport {
     const onActivated = options.onActivated;
     const onDisconnected = options.onDisconnected;
     this.operations = new GrpcOperationsAdapter(
-      { send: (_name, message) => this.client.send('operations', message) },
+      { send: (_name, message) => this.client.deliver('operations', message) },
       options.outbox ?? new GrpcOperationOutbox(),
     );
     this.control = new RunnerControlDispatcher(

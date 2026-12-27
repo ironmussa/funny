@@ -548,8 +548,14 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
    * is not a service) is not stale: its command survives the runner, and the
    * job scanner wakes its agent when the command ends or turns out to be gone
    * (openspec `thread-running-while-command-holds`).
+   *
+   * `listOnly` marks nothing, so a runner that lost the answer can ask again;
+   * it then marks the ones it will resume by naming them in `threadIds`.
    */
-  async function markAndListStaleThreads(runnerId: string): Promise<any[]> {
+  async function markAndListStaleThreads(
+    runnerId: string,
+    options: { listOnly?: boolean; threadIds?: string[] } = {},
+  ): Promise<any[]> {
     const heldByCommand = db
       .select({ id: schema.jobs.id })
       .from(schema.jobs)
@@ -567,11 +573,12 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
       eq(schema.threads.runnerId, runnerId),
       ne(schema.threads.provider, 'external'),
       notExists(heldByCommand),
+      options.threadIds?.length ? inArray(schema.threads.id, options.threadIds) : undefined,
     );
 
     const stale = await dbAll(db.select().from(schema.threads).where(staleCondition));
 
-    if (stale.length > 0) {
+    if (stale.length > 0 && !options.listOnly) {
       await dbRun(
         db
           .update(schema.threads)

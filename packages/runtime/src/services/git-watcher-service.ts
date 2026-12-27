@@ -41,6 +41,8 @@ import {
   type RepositoryChange,
   type RepositoryWatch,
 } from '@funny/core/git';
+import { createConcurrencyLimiter } from '@funny/shared/async';
+import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { unwatchFilesOf, watchFilesOf } from './checkout-file-watches.js';
@@ -618,38 +620,63 @@ function closeAllWatchers(): void {
  */
 const ACTIVE_STATUSES = new Set(['running', 'waiting', 'pending']);
 
-export async function rehydrateWatchers(): Promise<void> {
+/** Project thread lists asked for at the same time, just after the runner connects. */
+const REHYDRATE_CONCURRENCY = 4;
+
+/**
+ * Each project stands alone: the threads of one are watched even when another
+ * one's list fails. Then it rejects, once every project was tried; call it again
+ * with the same `done` to ask only for the projects that failed.
+ */
+export async function rehydrateWatchers(
+  done: Set<string> = new Set(),
+  signal?: AbortSignal,
+): Promise<void> {
   const projects = await getServices().projects.listProjects('');
   const { remoteListProjectThreads } = await import('./remote-project-identity-client.js');
-
-  // Fetch threads for all projects in parallel
-  const projectThreads = await Promise.all(
-    projects.map(async (project) => {
-      const threads = await remoteListProjectThreads(project.id);
-      return { project, threads };
-    }),
-  );
-
+  const limit = createConcurrencyLimiter(REHYDRATE_CONCURRENCY);
+  const failures: string[] = [];
   let total = 0;
-  for (const { project, threads } of projectThreads) {
-    for (const thread of threads) {
-      // Only watch threads that have an active agent run
-      if (!ACTIVE_STATUSES.has(thread.status ?? '')) continue;
-      void startWatching(
-        project.id,
-        project.path,
-        thread.id,
-        thread.userId,
-        thread.worktreePath ?? null,
-      );
-      total++;
-    }
-  }
+
+  await Promise.all(
+    projects
+      .filter((project) => !done.has(project.id))
+      .map(async (project) => {
+        try {
+          const threads = await limit(async () =>
+            signal?.aborted ? [] : remoteListProjectThreads(project.id),
+          );
+          if (signal?.aborted) return;
+          // Only watch threads that have an active agent run
+          const active = threads.filter((thread) => ACTIVE_STATUSES.has(thread.status ?? ''));
+          await Promise.all(
+            active.map((thread) =>
+              startWatching(
+                project.id,
+                project.path,
+                thread.id,
+                thread.userId,
+                thread.worktreePath ?? null,
+              ),
+            ),
+          );
+          done.add(project.id);
+          total += active.length;
+        } catch (error) {
+          failures.push(`${project.id}: ${errorMessage(error)}`);
+        }
+      }),
+  );
 
   if (total > 0) {
     log.info(`Git watcher: rehydrated ${total} thread(s) across ${projects.length} project(s)`, {
       namespace: 'git-watcher',
     });
+  }
+  if (failures.length > 0) {
+    throw new Error(
+      `Could not watch the threads of ${failures.length} project(s): ${failures.join('; ')}`,
+    );
   }
 }
 

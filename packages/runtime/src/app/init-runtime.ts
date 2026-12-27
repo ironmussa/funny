@@ -4,7 +4,7 @@ import {
   getStatusSummary,
   pruneStaleWorktreeSafeDirectories,
 } from '@funny/core/git';
-import { AUTO_RESUME_MESSAGE_AUTHOR, type AgentModel, type PermissionMode } from '@funny/shared';
+import type { AgentModel, PermissionMode } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import type { Hono } from 'hono';
 
@@ -13,14 +13,14 @@ import { invalidateGitStatusCacheByProject } from '../routes/git.js';
 import { threadHasHoldingJob } from '../services/agent-job-manager.js';
 import { isTurnOpen } from '../services/agent-runner-control.js';
 import { startAgent } from '../services/agent-runner.js';
-import { autoResumeRecoveryReason } from '../services/agent-startup/recover-context.js';
-import { rehydrateWatchers } from '../services/git-watcher-service.js';
+import { whenFirstSessionActive } from '../services/first-session.js';
 import { registerAllHandlers } from '../services/handlers/handler-registry.js';
 import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { activateProviderTools } from '../services/provider-setup.js';
 import * as ptyManager from '../services/pty-manager.js';
 import { getServices, setServices } from '../services/service-registry.js';
-import { shutdownManager } from '../services/shutdown-manager.js';
+import { shutdownManager, ShutdownPhase } from '../services/shutdown-manager.js';
+import { startStartupRecovery } from '../services/startup-recovery.js';
 import * as tm from '../services/thread-manager.js';
 import { wsBroker } from '../services/ws-broker.js';
 import type { HonoEnv } from '../types/hono-env.js';
@@ -156,13 +156,6 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   });
   await initTeamMode(process.env.TEAM_SERVER_URL!);
 
-  rehydrateWatchers().catch((err) => {
-    log.error('Failed to rehydrate git watchers', {
-      namespace: 'server',
-      error: errorMessage(err),
-    });
-  });
-
   // Start the agent-watcher scanner (deferred-wake "snooze"). Pending rows in
   // the server DB are picked up on the next heartbeat — no in-memory rehydrate.
   const { startAgentWatchers } = await import('../services/agent-watcher-manager.js');
@@ -201,97 +194,8 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   const lagMonitor = startEventLoopLagMonitor(metric);
   shutdownManager.register('event-loop-lag', () => lagMonitor.stop());
 
-  autoResumeStaleThreads().catch((err) => {
-    log.error('Failed to auto-resume stale threads', {
-      namespace: 'server',
-      error: errorMessage(err),
-    });
-  });
-}
-
-/** The prompt the runner sends to resume a thread its restart interrupted. */
-const AUTO_RESUME_PROMPT = 'continue';
-
-/**
- * On startup, find threads that were running when the runtime crashed,
- * mark them as interrupted, and automatically resume each one.
- */
-async function autoResumeStaleThreads(): Promise<void> {
-  const { remoteMarkAndListStaleThreads } =
-    await import('../services/remote-thread-data-client.js');
-  const staleThreads = await remoteMarkAndListStaleThreads();
-  if (staleThreads.length === 0) return;
-
-  log.info(`Auto-resuming ${staleThreads.length} interrupted thread(s)`, {
-    namespace: 'server',
-    count: staleThreads.length,
-    threadIds: staleThreads.map((t: any) => t.id),
-  });
-
-  for (const thread of staleThreads) {
-    try {
-      let cwd = thread.worktreePath;
-      if (!cwd) {
-        const pathResult = await getServices().projects.resolveProjectPath(
-          thread.projectId,
-          thread.userId,
-        );
-        if (pathResult.isErr()) {
-          log.warn('Cannot auto-resume thread — failed to resolve project path', {
-            namespace: 'server',
-            threadId: thread.id,
-            error: pathResult.error.message,
-          });
-          continue;
-        }
-        cwd = pathResult.value;
-      }
-
-      // Interrupted before its agent saved a session: rebuild the context, or
-      // the agent would receive only `continue` and not the user's request.
-      const recoveryReason = autoResumeRecoveryReason(thread);
-      if (recoveryReason) {
-        await tm.updateThread(thread.id, { contextRecoveryReason: recoveryReason });
-      }
-
-      // This prompt is the runner's, not the user's: it is marked so the UI
-      // shows a resume divider instead of a user card. The interrupted-resume
-      // system note tells the agent what happened.
-      await tm.insertMessage({
-        threadId: thread.id,
-        role: 'user',
-        content: AUTO_RESUME_PROMPT,
-        model: thread.model,
-        permissionMode: thread.permissionMode,
-        author: AUTO_RESUME_MESSAGE_AUTHOR,
-      });
-      const resumed = await startAgent(
-        thread.id,
-        AUTO_RESUME_PROMPT,
-        cwd,
-        thread.model,
-        thread.permissionMode,
-        undefined,
-        undefined,
-        undefined,
-        thread.provider,
-        undefined,
-        true, // skipMessageInsert: the marked message above is the turn's prompt
-      );
-      if (resumed.isErr()) throw new Error(resumed.error.message);
-
-      log.info('Auto-resumed thread', {
-        namespace: 'server',
-        threadId: thread.id,
-        model: thread.model,
-        provider: thread.provider,
-      });
-    } catch (err) {
-      log.error('Failed to auto-resume thread', {
-        namespace: 'server',
-        threadId: thread.id,
-        error: errorMessage(err),
-      });
-    }
-  }
+  // Not awaited: they wait for the server, however long it is away.
+  const recovery = startStartupRecovery(whenFirstSessionActive());
+  // Before the agents are stopped, so none is resumed after them.
+  shutdownManager.register('startup-recovery', () => recovery.stop(), ShutdownPhase.SERVER);
 }

@@ -45,6 +45,8 @@ export interface RetryOptions extends AsyncOptions {
   /** Errors for which this returns false are rethrown immediately. */
   while?: (cause: unknown) => boolean;
   onRetry?: (cause: unknown, retry: number, delayMs: number) => void;
+  /** Let the process exit while only the wait before a retry is pending. */
+  unref?: boolean;
   /** Injected wait for deterministic tests; defaults to Effect's interruptible clock. */
   sleep?: (ms: number) => PromiseLike<void>;
 }
@@ -78,7 +80,8 @@ export function retryAsync<A>(
         return ms > 0 ? Effect.promise(() => wait(ms)) : Effect.void;
       })
     : Schedule.modifyDelay(base, (meta) => Effect.succeed(delayFor(meta)));
-  return run(Effect.retry(once, schedule), options);
+  const program = Effect.retry(once, schedule);
+  return run(options.unref ? withUnrefTimers(program) : program, options);
 }
 
 /** Interruptible backoff/polling wait. UI animation timing should stay browser-native. */
@@ -183,6 +186,19 @@ export function scheduleTask(
   return { cancel: () => controller.abort(), done };
 }
 
+/** Run a program on a clock whose timers do not keep the process alive. */
+function withUnrefTimers<A>(program: Effect.Effect<A, unknown>): Effect.Effect<A, unknown> {
+  return Effect.clockWith((clock) =>
+    Effect.provideService(
+      program,
+      Clock.Clock,
+      // SAFETY: Object.create(clock) inherits every Clock method from the live clock
+      // through its prototype; only `sleep` is overridden.
+      Object.assign(Object.create(clock) as Clock.Clock, { sleep: unrefSleep }),
+    ),
+  );
+}
+
 /** Clock whose timers do not keep the process alive (`setTimeout(...).unref()`). */
 function unrefSleep(duration: Duration.Duration): Effect.Effect<void> {
   return Effect.callback<void>((resume) => {
@@ -219,17 +235,7 @@ export function scheduleRepeating(
     Effect.sleep(intervalMs),
     Effect.repeat(runOnce, Schedule.spaced(intervalMs)),
   );
-  const program = options.unref
-    ? Effect.clockWith((clock) =>
-        Effect.provideService(
-          loop,
-          Clock.Clock,
-          // SAFETY: Object.create(clock) inherits every Clock method from the live clock
-          // through its prototype; only `sleep` is overridden.
-          Object.assign(Object.create(clock) as Clock.Clock, { sleep: unrefSleep }),
-        ),
-      )
-    : loop;
+  const program = options.unref ? withUnrefTimers(loop) : loop;
   const done = run(Effect.asVoid(program), { signal: controller.signal }).catch((error) => {
     if (!controller.signal.aborted) throw error;
   });

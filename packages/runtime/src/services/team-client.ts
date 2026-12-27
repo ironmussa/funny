@@ -36,6 +36,7 @@ import { log } from '../lib/logger.js';
 import { clearRunnerKeys, configureRunnerKeys } from '../lib/runner-keys.js';
 import { getAvailableProviders, resolveProviderAvailability } from '../utils/provider-detection.js';
 import { reconcileActivities } from './activity-tracker.js';
+import { noteSessionActive } from './first-session.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 import { GrpcTeamTransport, type GrpcTerminalCommand } from './grpc-team-transport.js';
 import { configureProviderAdvertisement } from './provider-advertisement.js';
@@ -360,6 +361,7 @@ async function connectGrpc(endpoint: string): Promise<void> {
       // The server interrupts this runner's activities that are not listed
       // (track-background-activities, design D4).
       void reconcileActivities();
+      noteSessionActive();
     },
     onDisconnected: (error) => {
       log.warn('Runner gRPC session disconnected', {

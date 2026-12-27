@@ -79,15 +79,18 @@ class FakeFitAddon {
 class FakeAddon {
   dispose() {}
 }
+let xtermDownloadError: Error | null = null;
 mock.module('@/components/terminal/xterm-utils', () => ({
-  getXtermModules: () =>
-    Promise.resolve({
+  getXtermModules: async () => {
+    if (xtermDownloadError) throw xtermDownloadError;
+    return {
       Terminal: FakeTerminal,
       FitAddon: FakeFitAddon,
       WebLinksAddon: FakeAddon,
       SearchAddon: FakeAddon,
       WebglAddon: FakeAddon,
-    }),
+    };
+  },
   createXterm: () => ({ terminal: new FakeTerminal(), fitAddon: new FakeFitAddon() }),
   useTerminalFontFamily: () => {},
   createResizeScheduler: () => ({ schedule: () => {}, dispose: () => {} }),
@@ -152,6 +155,7 @@ function openMenu(el: HTMLElement) {
 beforeEach(() => {
   sent.length = 0;
   opened.length = 0;
+  xtermDownloadError = null;
   scope = { scopeId: 'p1', scratchThreadId: null, worktreePath: null };
   useSettingsStore.setState({
     availableShells: [{ id: 'bash', label: 'Bash', path: '/bin/bash' }],
@@ -369,5 +373,27 @@ describe('TerminalPanel', () => {
 
     expect(await screen.findByText('Failed to spawn PTY: no such directory')).toBeInTheDocument();
     expect(sent.filter((s) => s.command.case === 'spawn')).toEqual([]);
+  });
+
+  test('a terminal whose code cannot be downloaded says so and offers a reload', async () => {
+    // Regression: it stayed on "Starting terminal…" forever.
+    xtermDownloadError = new TypeError(
+      'Failed to fetch dynamically imported module: /@xterm_xterm.js?v=119f4dcd',
+    );
+    seed([tab({ id: 'pty', type: 'pty', commandId: undefined })]);
+    renderPanel();
+
+    expect(await screen.findByTestId('terminal-reload-page')).toBeInTheDocument();
+    expect(screen.queryByTestId('terminal-loading-spinner')).toBeNull();
+    expect(sent.filter((s) => s.command.case === 'spawn')).toEqual([]);
+  });
+
+  test('any other failure to open the terminal shows its message, with no reload', async () => {
+    xtermDownloadError = new Error('WebGL exploded');
+    seed([tab({ id: 'pty', type: 'pty', commandId: undefined })]);
+    renderPanel();
+
+    expect(await screen.findByText('WebGL exploded')).toBeInTheDocument();
+    expect(screen.queryByTestId('terminal-reload-page')).toBeNull();
   });
 });

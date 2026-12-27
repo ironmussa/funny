@@ -1734,6 +1734,8 @@
     "processExited": "[Processo finalizado]",
     "stop": "Parar",
     "loading": "Iniciando terminal...",
+    "loadFailed": "Não foi possível baixar o terminal. Verifique sua conexão e recarregue a página.",
+    "reloadPage": "Recarregar página",
     "bellNotification": "Bell em \"{{label}}\"",
     "sendSignal": "Enviar sinal",
     "uptime": "Tempo ativo",

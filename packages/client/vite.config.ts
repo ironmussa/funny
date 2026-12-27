@@ -235,6 +235,14 @@ export default defineConfig(({ mode }) => {
         'socket.io-client',
         'lucide-react',
         '@monaco-editor/react',
+        // The terminal imports xterm the first time one opens (xterm-utils.ts).
+        // Found then, it re-optimized the dependencies under the running tab,
+        // whose request for the old file failed.
+        '@xterm/xterm',
+        '@xterm/addon-fit',
+        '@xterm/addon-search',
+        '@xterm/addon-web-links',
+        '@xterm/addon-webgl',
         '@abbacchio/browser-transport',
         '@abbacchio/browser-transport/react',
       ],

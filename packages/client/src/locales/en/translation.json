@@ -1743,6 +1743,8 @@
     "processExited": "[Process exited]",
     "stop": "Stop",
     "loading": "Starting terminal...",
+    "loadFailed": "The terminal could not be downloaded. Check your connection, then reload the page.",
+    "reloadPage": "Reload page",
     "bellNotification": "Bell in \"{{label}}\"",
     "sendSignal": "Send signal",
     "uptime": "Uptime",

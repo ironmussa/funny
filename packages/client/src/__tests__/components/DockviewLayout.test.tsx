@@ -76,6 +76,8 @@ type MockDockviewApi = {
   onDidActivePanelChange: ReturnType<typeof vi.fn>;
   onDidRemovePanel: ReturnType<typeof vi.fn>;
   onDidLayoutChange: ReturnType<typeof vi.fn>;
+  onWillMutateLayout: ReturnType<typeof vi.fn>;
+  onDidMutateLayout: ReturnType<typeof vi.fn>;
   toJSON: ReturnType<typeof vi.fn>;
   fromJSON: ReturnType<typeof vi.fn>;
 };
@@ -162,6 +164,8 @@ function createMockDockviewApi(): MockDockviewApi {
     onDidActivePanelChange: vi.fn(),
     onDidRemovePanel: vi.fn(),
     onDidLayoutChange: vi.fn(),
+    onWillMutateLayout: vi.fn(() => ({ dispose: vi.fn() })),
+    onDidMutateLayout: vi.fn(() => ({ dispose: vi.fn() })),
     toJSON: vi.fn(() => ({ grid: {}, panels: {} })),
     fromJSON: vi.fn(),
   };

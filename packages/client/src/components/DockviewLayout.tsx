@@ -38,6 +38,7 @@ import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
 import type { BottomTabSpec } from './dockview/types';
 import { useKeepDockWidthsOnGridResize } from './dockview/use-keep-dock-widths';
+import { useKeepScrollPositions } from './dockview/use-keep-scroll-positions';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
 import { useLayoutPanelOps } from './dockview/use-layout-panel-ops';
 import { useLayoutPropRefs } from './dockview/use-layout-prop-refs';
@@ -211,6 +212,7 @@ export function DockviewLayout({
 
   useLeftPaneSync(apiRef, leftPaneOpen);
   useKeepDockWidthsOnGridResize(apiRef);
+  useKeepScrollPositions(apiRef);
 
   useLayoutBottomPaneSync({ apiRef, refs, ops, bottomTabs, activeBottomTab, bottomPaneOpen });
 

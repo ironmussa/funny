@@ -1007,6 +1007,8 @@
     "desktopCursorDesc": "While an agent acts on your desktop, your screen shows its cursor, outlines the element it acts on and says what it is doing. Only on this computer, nothing is captured, and your own pointer and keyboard are not used. Not available on Wayland.",
     "desktopHeaded": "Let agents use my mouse and keyboard",
     "desktopHeadedDesc": "When an action cannot be done in the background (some dropdowns and menus), the agent may retry it with your real mouse and keyboard, bringing the window to the front. It tells you first, and the panel marks those actions. Avoid using the computer while it does.",
+    "deviceEmulators": "Android emulators at the same time",
+    "deviceEmulatorsDesc": "How many emulators may run at once on your computer. When all are in use, an agent waits in line and continues when its emulator is ready. Each one uses several GB of memory. You can always start another from the Device panel.",
     "appearance": "Appearance",
     "theme": "Theme",
     "themeDesc": "Choose a color theme for the interface",

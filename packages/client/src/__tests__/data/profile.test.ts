@@ -44,6 +44,7 @@ function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopFramesEnabled: true,
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
+    deviceMaxEmulators: 1,
     createdAt: '2026-11-09T00:00:00.000Z',
     updatedAt: '2026-11-09T00:00:00.000Z',
     ...overrides,

@@ -114,6 +114,11 @@ export interface UserProfile {
    * real mouse and keyboard, after the headless one was refused. Off by default.
    */
   desktopHeadedEnabled: boolean;
+  /**
+   * How many Android emulators may run at once on the user's runner before an
+   * agent that wants one waits in line (openspec `device-emulator-queue`).
+   */
+  deviceMaxEmulators: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -141,4 +146,5 @@ export interface UpdateProfileRequest {
   desktopFramesEnabled?: boolean;
   desktopCursorEnabled?: boolean;
   desktopHeadedEnabled?: boolean;
+  deviceMaxEmulators?: number;
 }

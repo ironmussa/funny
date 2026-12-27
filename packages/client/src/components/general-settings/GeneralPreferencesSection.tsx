@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { AllowedBrowseRootsSetting } from '@/components/settings/AllowedBrowseRootsSetting';
 import { DesktopAppSettings } from '@/components/settings/DesktopAppSettings';
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
+import { DeviceEmulatorsSetting } from '@/components/settings/DeviceEmulatorsSetting';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -342,6 +343,7 @@ export function GeneralPreferencesSection() {
       <NotificationSoundRow />
       <AllowedBrowseRootsSetting />
       <DesktopToolsSetting />
+      <DeviceEmulatorsSetting />
       <DesktopAppSettings />
     </div>
   );

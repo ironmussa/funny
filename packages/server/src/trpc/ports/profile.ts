@@ -4,7 +4,10 @@
  */
 
 import { failure, type ProfilePort } from '@funny/api';
-import { DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES } from '@funny/shared/contracts/profile';
+import {
+  DEFAULT_DEVICE_MAX_EMULATORS,
+  DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
+} from '@funny/shared/contracts/profile';
 import { err, ok } from 'neverthrow';
 
 import * as ps from '../../services/profile-service.js';
@@ -30,6 +33,7 @@ const defaultProfile = (userId: string) => ({
   desktopFramesEnabled: true,
   desktopCursorEnabled: true,
   desktopHeadedEnabled: false,
+  deviceMaxEmulators: DEFAULT_DEVICE_MAX_EMULATORS,
 });
 
 export const profilePort: ProfilePort = {

@@ -1006,6 +1006,8 @@
     "desktopCursorDesc": "Mientras un agente actúa en tu escritorio, tu pantalla muestra su cursor, marca el elemento que toca y dice qué está haciendo. Solo en este equipo: no se captura nada y no usa tu mouse ni tu teclado. No disponible en Wayland.",
     "desktopHeaded": "Dejar que los agentes usen mi mouse y teclado",
     "desktopHeadedDesc": "Cuando una acción no se puede hacer en segundo plano (algunas listas desplegables y menús), el agente puede repetirla con tu mouse y teclado reales y traer la ventana al frente. Te avisa antes, y el panel marca esas acciones. Evita usar el equipo mientras lo hace.",
+    "deviceEmulators": "Emuladores de Android a la vez",
+    "deviceEmulatorsDesc": "Cuántos emuladores pueden estar abiertos a la vez en tu equipo. Si todos están en uso, el agente espera en la cola y continúa cuando su emulador está listo. Cada uno usa varios GB de memoria. Tú siempre puedes abrir otro desde el panel Dispositivo.",
     "appearance": "Apariencia",
     "theme": "Tema",
     "themeDesc": "Elige un tema de color para la interfaz",

@@ -14,6 +14,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildFactoryRun } from '@/data/factory/testing';
+import { getDataLayer } from '@/data/runtime';
 import { buildThread } from '@/data/threads/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
 import type { FactoryQueueRun, FactoryRun, FactorySettings } from '@/lib/api/factory';
@@ -207,6 +208,19 @@ const renderSettled = async (ui: ReactElement) => {
 const clickSettled = (target: string | HTMLElement) =>
   act(async () => {
     fireEvent.click(typeof target === 'string' ? screen.getByTestId(target) : target);
+  });
+
+/**
+ * Lets the requests the rendered cards made end inside act: a thread's status pin
+ * asks which threads have a held message, and renders again with the answer.
+ */
+const settleRequests = () =>
+  act(async () => {
+    const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const { queryClient } = getDataLayer();
+    while (queryClient.isFetching() > 0) await nextTurn();
+    // query-core tells its readers on a timer, one turn after the request ended.
+    await nextTurn();
   });
 
 beforeEach(() => {
@@ -582,7 +596,7 @@ describe('FactoryBoard', () => {
     expect(target).toContain('left=factory');
   });
 
-  test('the card links the latest thread the run started: the reviewer after the implementer', () => {
+  test('the card links the latest thread the run started: the reviewer after the implementer', async () => {
     mocks.threads['t-impl'] = buildThread({ id: 't-impl', title: '[Factory] #434 Thread recap' });
     const run = queueRun('r1', 'reviewing', {
       threadIds: ['t-impl'],
@@ -590,6 +604,7 @@ describe('FactoryBoard', () => {
       roleThreads: [{ role: 'review', threadId: 't-rev', startedAt: recent() }],
     });
     renderBoard([run]);
+    await settleRequests();
     expect(screen.getByTestId('factory-board-last-thread-r1').getAttribute('aria-label')).toBe(
       'Reviewer',
     );
@@ -859,7 +874,7 @@ describe('state dot and selection', () => {
     );
   });
 
-  test('a run whose triage is still working shows the triage thread pin, not the run dot', () => {
+  test('a run whose triage is still working shows the triage thread pin, not the run dot', async () => {
     mocks.threads = { 't-tri': buildThread({ id: 't-tri', projectId: 'p1', status: 'running' }) };
     renderBoard([
       queueRun('triaging', 'triaging', {
@@ -867,6 +882,7 @@ describe('state dot and selection', () => {
         roleThreads: [{ role: 'triage', threadId: 't-tri', startedAt: recent() }],
       }),
     ]);
+    await settleRequests();
     expect(screen.queryByTestId('factory-board-dot-triaging')).toBeNull();
   });
 
@@ -1756,12 +1772,15 @@ describe('FactoryBoard Delivery', () => {
     );
   });
 
-  test('with its finish pull request open the card offers to update it', () => {
+  test('with its finish pull request open the card offers to update it', async () => {
     renderWithLanes(merged, [posthog()]);
     const button = screen.getByTestId('factory-lane-delivery-finish-posthog');
     expect(button).toHaveTextContent('Update pull request');
     fireEvent.click(button);
     expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog');
+    // The button is off while the request runs, and on again once it is answered.
+    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   test("the card's lanes button opens the lanes popup", () => {

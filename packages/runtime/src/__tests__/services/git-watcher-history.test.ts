@@ -7,10 +7,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
-import { getNativeGit } from '@funny/core/git';
+import { getNativeGit, nativeRepositoryMonitorCount } from '@funny/core/git';
 import type { WSEvent } from '@funny/shared';
 
 import { startWatching, stopWatching, watchHistory } from '../../services/git-watcher-service.js';
+import { shutdownManager } from '../../services/shutdown-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 
 const TMP = resolve(tmpdir(), 'runtime-git-watcher-history-' + Date.now());
@@ -49,7 +50,10 @@ async function sentDuring(action: () => void) {
 }
 
 describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit graph', () => {
+  let monitorsBefore = 0;
+
   beforeAll(async () => {
+    monitorsBefore = nativeRepositoryMonitorCount();
     mkdirSync(MAIN, { recursive: true });
     git(MAIN, 'init', '-b', 'master');
     git(MAIN, 'config', 'user.email', 'test@test.com');
@@ -59,7 +63,16 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
     await watchHistory(PROJECT, MAIN, 'u1');
   });
 
-  afterAll(() => rmSync(TMP, { recursive: true, force: true }));
+  // A graph once read is followed until the runner stops, so stop it: the native
+  // monitors would outlive this file in a worker that runs others after it.
+  afterAll(async () => {
+    try {
+      await shutdownManager.run('hard');
+      expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
+    } finally {
+      rmSync(TMP, { recursive: true, force: true });
+    }
+  });
 
   test('a commit with no agent running is told', async () => {
     expect(

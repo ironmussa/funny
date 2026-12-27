@@ -15,18 +15,22 @@ import {
   runChangeKind,
 } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
+import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
+import type { CiLimitPause } from '../admission/index.js';
 import { loadFactoryFlow } from '../flow/index.js';
 import {
   blockedAtHead,
   blockedByHostLimit,
   nextBlockedCiStep,
   prNumberOf,
+  type BlockedCiStep,
   type FactoryPullState,
   type CiState,
   type FailingCheck,
+  type HostAccessError,
 } from '../host/index.js';
 import {
   proofAllowsMerge,
@@ -46,6 +50,7 @@ import {
 } from '../runs/index.js';
 import { type WatchedFactory } from '../settings/index.js';
 import { proofPlanOf } from '../test-guard/index.js';
+import { ciLimitPauseOf, refusedHoldEnd, type CiHold } from './factory-ci-limit.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import type { TickReads } from './factory-watcher-reads.js';
 import {
@@ -62,24 +67,29 @@ import {
  * flow: a run with no recorded pull request (its flow has no `create_pr` step)
  * is looked up by its branch. Best effort: a pull request that cannot be read
  * now is looked at again on the next tick.
+ *
+ * Resolves the pause of the queue those runs call for: a run still parked at
+ * CI by a GitHub limit says the repository's CI does not run (issue #823).
  */
 export async function reconcileParked(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
   reads: TickReads,
-): Promise<void> {
+): Promise<CiLimitPause | null> {
   const { repo } = reads.reader;
-  if (w.stopped) return;
+  if (w.stopped) return null;
   const parked = await w.runs.awaitingPullRequest(factory.id);
-  if (parked.isErr()) return;
+  if (parked.isErr()) return w.ciLimits.get(factory.id)?.pause ?? null;
+  const looks = new Map<string, CiHold>();
   const states = await pullStatesOf(w, factory, repo, parked.value);
   if (states !== 'unread') {
     const blockedCi = await blockedCiOf(w, factory, repo, parked.value, states);
     for (const run of parked.value) {
-      await reconcileRun(w, factory, reads, run, states, blockedCi);
+      looks.set(run.id, await reconcileRun(w, factory, reads, run, states, blockedCi));
     }
   }
   await cleanUpMergedOutside(w, factory, repo);
+  return ciLimitPauseOf(w, factory.id, parked.value, looks);
 }
 
 /**
@@ -470,7 +480,7 @@ async function pullRequestOf(
   return saved.isOk() && saved.value ? found.value.number : null;
 }
 
-/** Close one parked run when its pull request is merged or closed. */
+/** Close one parked run when its pull request is merged or closed; whether it holds the queue. */
 async function reconcileRun(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
@@ -478,20 +488,19 @@ async function reconcileRun(
   run: FactoryRunView,
   states: Map<number, FactoryPullState> | null,
   blockedCi: Map<number, CiState> | null,
-): Promise<void> {
+): Promise<CiHold> {
   const { repo } = reads.reader;
   const number = await pullRequestOf(w, factory, repo, run);
-  if (number === null) return;
+  if (number === null) return 'unread';
   const pr = await pullStateOf(w, factory, repo, number, states);
-  if (!pr) return;
+  if (!pr) return 'unread';
   if (pr.state === 'open') {
-    if (await stopUnprovedAutoMerge(w, factory, repo, run, number, pr)) return;
+    if (await stopUnprovedAutoMerge(w, factory, repo, run, number, pr)) return 'free';
     await reproveMovedHead(w, factory, reads, run, number, pr);
-    await recoverBlockedCi(w, factory, repo, run, number, pr, blockedCi);
-    return;
+    return recoverBlockedCi(w, factory, repo, run, number, pr, blockedCi);
   }
   const closed = await w.runs.closeParked(run.id, pr.state);
-  if (closed.isErr() || !closed.value) return;
+  if (closed.isErr() || !closed.value) return 'free';
   log.info('Issue factory run closed: its pull request was finished outside the factory', {
     namespace: 'factory',
     factoryId: factory.id,
@@ -499,9 +508,10 @@ async function reconcileRun(
     issue: run.issueNumber,
     pullRequest: pr.state,
   });
-  if (pr.state !== 'merged') return;
+  if (pr.state !== 'merged') return 'free';
   await cleanupMergedFor(w.deps, factory.userId, threadsOf(run));
   await closeSupersededFor(w, factory, repo, run.id);
+  return 'free';
 }
 
 /**
@@ -527,14 +537,26 @@ async function pullStateOf(
   return head.isOk() ? { state: 'open', ...head.value } : null;
 }
 
-/** When each parked run's blocked checks were last re-run, by run id. */
-const lastReruns = new Map<string, number>();
+/** Each parked run's last re-run of its blocked checks, by run id. */
+const lastReruns = new Map<string, { at: number; refused: boolean }>();
+
+/**
+ * What a recovery step says of the queue: only checks that still do not run hold
+ * it, and for a limited time when they could not be re-run (nothing would then
+ * show that the limit was lifted).
+ */
+function holdOf(run: FactoryRunView, ci: CiState, step: BlockedCiStep): CiHold {
+  if (step.kind === 'skip' || step.kind === 'resume') return 'free';
+  if (ci.kind !== 'blocked' || !lastReruns.get(run.id)?.refused) return 'holds';
+  return Date.now() < refusedHoldEnd(run) ? 'holds-for-now' : 'free';
+}
 
 /**
  * A run parked at CI that a GitHub limit kept from running: re-run its blocked
  * checks, then retry it at its CI step once they have a verdict again
  * (`factory-blocked-ci.ts`). Best effort: anything GitHub does not answer is
- * looked at again on the next tick.
+ * looked at again on the next tick. A run it still waits on holds the queue; one
+ * it leaves to a person, or whose checks have a verdict, does not.
  */
 async function recoverBlockedCi(
   w: FactoryWatcherContext,
@@ -544,24 +566,25 @@ async function recoverBlockedCi(
   number: number,
   head: FactoryPullState,
   blockedCi: Map<number, CiState> | null,
-): Promise<void> {
+): Promise<CiHold> {
   if (run.state !== 'waiting_human' || !blockedByHostLimit(run.failureReason)) {
     lastReruns.delete(run.id);
-    return;
+    return 'free';
   }
-  if (!blockedAtHead(run.failureReason, head.sha)) return;
+  if (!blockedAtHead(run.failureReason, head.sha)) return 'free';
   const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
   const ci = await blockedCiStateOf(w, pr, blockedCi);
-  if (!ci) return;
+  if (!ci) return 'unread';
   const step = nextBlockedCiStep({
     reason: run.failureReason,
     head: head.sha,
     ci,
-    lastRerunAt: lastReruns.get(run.id) ?? null,
+    lastRerunAt: lastReruns.get(run.id)?.at ?? null,
     now: Date.now(),
   });
   if (step.kind === 'rerun') await rerunBlockedChecks(w, factory, run, pr, step.checks);
   else if (step.kind === 'resume') await resumeAtCi(w, factory, run);
+  return holdOf(run, ci, step);
 }
 
 /** A blocked run's CI from the tick's batch read, else read alone; null when unread now. */
@@ -575,6 +598,33 @@ async function blockedCiStateOf(
   return ci.isOk() ? ci.value : null;
 }
 
+/** A re-run the host may accept later (it did not answer, or its call limit is used up). */
+const mayAcceptLater = (error: HostAccessError) =>
+  error.failure === 'transient' || error.failure === 'rate-limited';
+
+/**
+ * Ask the host to re-run a parked run's blocked checks and remember whether it
+ * took it: `refused` when it cannot or had no workflow run to re-run. A failure
+ * that may pass changes nothing of what the last re-run said. Null: the host
+ * re-runs nothing.
+ */
+async function askRerun(
+  w: FactoryWatcherContext,
+  run: FactoryRunView,
+  pr: { repo: string; number: number; userId: string; projectId: string },
+  checks: FailingCheck[],
+): Promise<Result<number, HostAccessError> | null> {
+  const last = { at: Date.now(), refused: lastReruns.get(run.id)?.refused ?? false };
+  // Marked before the call: a refusal is not asked again on every tick.
+  lastReruns.set(run.id, last);
+  const rerun = (await w.deps.github.pullRequests.rerunBlockedChecks?.(pr, checks)) ?? null;
+  if (!rerun) last.refused = true;
+  else if (rerun.isOk()) last.refused = rerun.value === 0;
+  else if (!mayAcceptLater(rerun.error)) last.refused = true;
+  return rerun;
+}
+
+/** Re-run a parked run's blocked checks, and record what came of it. */
 async function rerunBlockedChecks(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
@@ -582,10 +632,8 @@ async function rerunBlockedChecks(
   pr: { repo: string; number: number; userId: string; projectId: string },
   checks: FailingCheck[],
 ): Promise<void> {
-  if (!w.deps.github.pullRequests.rerunBlockedChecks) return;
-  // Marked before the call: a refusal is not asked again on every tick.
-  lastReruns.set(run.id, Date.now());
-  const rerun = await w.deps.github.pullRequests.rerunBlockedChecks(pr, checks);
+  const rerun = await askRerun(w, run, pr, checks);
+  if (!rerun) return;
   if (rerun.isOk() && rerun.value === 0) {
     // Nothing was asked of the host: saying "re-ran" would be false.
     log.warn('Issue factory found no workflow run to re-run for the blocked checks', {

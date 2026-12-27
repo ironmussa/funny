@@ -48,6 +48,8 @@ const run = (over: Partial<FactoryRunView> = {}): FactoryRunView =>
     waitReason: null,
     stackedOn: null,
     mergeSha: null,
+    threadIds: [],
+    reviews: [],
     requestedRoute: null,
     failureReason: null,
     completedAt: null,
@@ -84,6 +86,7 @@ function pass(
     holdPathsAwaitingApproval?: boolean;
     incidents?: Record<string, string>;
     accountLimit?: { resetsAt: string | null };
+    ciLimit?: AdmissionPass['ciLimit'];
   } = {},
 ): AdmissionPass {
   return admissionPass({
@@ -96,6 +99,7 @@ function pass(
     runs,
     incidents: new Map(Object.entries(over.incidents ?? {})),
     accountLimit: over.accountLimit ?? null,
+    ciLimit: over.ciLimit ?? null,
     now: NOW,
   });
 }
@@ -269,6 +273,39 @@ describe('one queued run', () => {
     expect(
       decide(pass([issueRun], { accountLimit: { resetsAt: null } }), issueRun, {}).verdict,
     ).toEqual(waits({ kind: 'account-limit', blockers: [] }));
+  });
+
+  // Issue #823: the factory kept starting issues whose checks could not run either.
+  test("a GitHub limit on the repository's CI holds new runs, trigger runs too, before any read", () => {
+    const issueRun = run();
+    const trigger = run({ issueNumber: null, source: 'schedule' });
+    const p = pass([issueRun, trigger], {
+      ciLimit: { causes: ['actions-budget', 'artifact-quota'] },
+    });
+    for (const queued of [issueRun, trigger]) {
+      const { verdict, asked } = decide(p, queued, {});
+      expect(verdict).toEqual(
+        waits({ kind: 'ci-limit', blockers: [], detail: 'actions-budget, artifact-quota' }),
+      );
+      expect(asked).toEqual([]);
+    }
+  });
+
+  test('a GitHub limit does not hold a run that started before and is back in the queue', () => {
+    const withThreads = run({ threadIds: ['t-1'] });
+    const withPullRequest = run({ issueNumber: 11, prUrl: `https://github.com/${REPO}/pull/9` });
+    const p = pass([withThreads, withPullRequest], { ciLimit: { causes: ['billing'] } });
+    expect(decide(p, withThreads, {}).verdict).toMatchObject({ kind: 'start' });
+    expect(decide(p, withPullRequest, {}).verdict).toMatchObject({ kind: 'start' });
+  });
+
+  test("the account's usage limit is said before a GitHub limit", () => {
+    const queued = run();
+    const p = pass([queued], {
+      accountLimit: { resetsAt: null },
+      ciLimit: { causes: ['billing'] },
+    });
+    expect(decide(p, queued, {}).verdict).toEqual(waits({ kind: 'account-limit', blockers: [] }));
   });
 
   test('a base incident holds only the runs on that branch', () => {

@@ -44,6 +44,7 @@ const KINDS: Record<Kind, true> = {
   'base-incident': true,
   'base-missing': true,
   'account-limit': true,
+  'ci-limit': true,
 };
 
 const VERB_TEXT = { waiting: 'Waiting for', blocked: 'Blocked by' } as const;
@@ -68,6 +69,22 @@ describe('the words for a run held by other issues', () => {
 
   test.each(issueKinds)('%s: only a run that needs a person is red', (kind) => {
     expect(waitChip(kind)?.tone === 'fail').toBe(factoryWaitVerb(kind) === 'blocked');
+  });
+
+  test("a wait on GitHub's limits names them, and is not red: it starts by itself", () => {
+    const waitReason: FactoryWaitReason = {
+      kind: 'ci-limit',
+      blockers: [],
+      detail: 'actions-budget, artifact-quota',
+    };
+    expect(factoryWaitReasonText(t, waitReason)).toBe(
+      'GitHub is not running this repository’s CI (Actions budget, Artifact storage full). The factory’s notice says what to change',
+    );
+    const run = buildFactoryRun({ state: 'requested', waitReason });
+    expect(factoryRunGateChips(t, run).find((chip) => chip.id === 'wait')).toMatchObject({
+      label: 'GitHub is not running CI',
+      tone: 'warn',
+    });
   });
 
   test('a wait on the same files says so after the issue', () => {

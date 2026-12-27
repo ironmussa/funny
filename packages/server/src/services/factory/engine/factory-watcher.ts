@@ -204,6 +204,7 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
     busy: new Set(),
     tickPhases: new Map(),
     blockedReasons: new Map(),
+    ciLimits: new Map(),
     reproving: new Map(),
     stopped: false,
   };
@@ -349,19 +350,21 @@ async function runEnabledSteps(
   factory: WatchedFactory,
   reads: TickReads,
   mode: LaunchMode,
-  { ownIncident, incidents, accountPause }: TickHolds,
+  holds: TickHolds,
 ): Promise<void> {
   const { repo } = reads.reader;
+  const { ownIncident, accountPause, ciLimit } = holds;
   // A broken "Merge into" branch is not carried into the lanes (D6).
   enterTickPhase(w, factory.id, 'lane sync');
   if (!ownIncident) await syncLanes(w, factory, repo, mode);
   // Once a day, the lanes are tried against each other on the enabler's runner (D7).
   await checkLanesAgainstEachOther(w, factory);
   enterTickPhase(w, factory.id, 'triggers');
-  // The enabler's agents cannot run while their account's limit holds: no trigger fires.
-  if (!ownIncident && !accountPause) await queueDueTriggers(w, factory);
+  // No trigger fires while a limit pauses the queue: its run would only wait
+  // there, and the next occurrences would be skipped as if it were working.
+  if (!ownIncident && !accountPause && !ciLimit) await queueDueTriggers(w, factory);
   enterTickPhase(w, factory.id, 'admission');
-  await admitWork(w, factory, reads, mode, incidents, accountPause);
+  await admitWork(w, factory, reads, mode, holds);
 }
 
 async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
@@ -393,19 +396,17 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   const ownIncident = await resolveOwnIncident(w, factory, target.repo, incidents);
   // The enabler's account usage limit pauses every factory of theirs (openspec
   // factory-account-limit-pause, D4): moved along here, then it holds admissions.
-  const holds = { ownIncident, incidents, accountPause: await accountPauseOf(w, factory) };
-  await reportBlocked(
-    w,
-    factory.id,
-    await factoryBlockedReason(w, factory, target.repo, ownIncident, holds.accountPause),
-  );
+  const accountPause = await accountPauseOf(w, factory);
   enterTickPhase(w, id, 'parked runs');
-  await reconcileParked(w, factory, reads);
+  // The parked runs also say whether GitHub runs the repository's CI (issue #823).
+  const ciLimit = await reconcileParked(w, factory, reads);
+  const holds: TickHolds = { ownIncident, incidents, accountPause, ciLimit };
+  await reportBlocked(w, factory.id, await factoryBlockedReason(w, factory, target.repo, holds));
   enterTickPhase(w, id, 'pull request comments');
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);
   // A lane's finish pull request: its review decision, and its comments as follow-up issues.
   await sweepLaneCommentsOf(w, factory, target.repo, target.mode, laneRows);
-  await measureFactory(w, factory, reads, target.mode, holds.accountPause !== null);
+  await measureFactory(w, factory, reads, target.mode, accountPause !== null);
   enterTickPhase(w, id, 'answered issues');
   await retriageAnswered(w, factory, reads.reader);
   await closeParentsOf(w, factory, reads.reader);

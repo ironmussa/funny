@@ -27,6 +27,7 @@ import {
   type StartThreadInput,
 } from '../../runner-thread-launcher.js';
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
+import type { CiLimitPause } from '../admission/index.js';
 import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
 import { type FactoryHost } from '../host/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
@@ -191,6 +192,8 @@ export interface FactoryWatcherContext {
   tickPhases: Map<string, TickPhase>;
   /** Last reason written per factory, so a steady state writes nothing each tick. */
   blockedReasons: Map<string, string | null>;
+  /** What the last tick found of GitHub limits on each factory's CI (`factory-ci-limit.ts`). */
+  ciLimits: Map<string, CiLimitLook>;
   /** Parked runs whose moved head is being proved, by run id. */
   reproving: Map<string, AbortController>;
   /**
@@ -200,11 +203,21 @@ export interface FactoryWatcherContext {
   stopped: boolean;
 }
 
-/** What holds a tick's admissions: incidents on base branches, the enabler's account limit. */
+/** The parked runs that say GitHub does not run the CI, and the pause they make (null: none). */
+export interface CiLimitLook {
+  runIds: ReadonlySet<string>;
+  pause: CiLimitPause | null;
+}
+
+/**
+ * What holds a tick's admissions: incidents on base branches, the enabler's
+ * account limit, GitHub limits on the repository's CI.
+ */
 export interface TickHolds {
   ownIncident: string | null;
   incidents: Map<string, string>;
   accountPause: AccountPause | null;
+  ciLimit: CiLimitPause | null;
 }
 
 /** The part of a tick in progress. */

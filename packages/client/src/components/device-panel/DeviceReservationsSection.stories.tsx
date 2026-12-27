@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router-dom';
 
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
+import { cn } from '@/lib/utils';
 
 const since = Date.parse('2026-12-26T12:00:00Z');
 
@@ -41,9 +42,9 @@ const meta = {
     },
   },
   decorators: [
-    (Story) => (
+    (Story, { parameters }) => (
       <MemoryRouter>
-        <div className="bg-background text-foreground w-96 border">
+        <div className={cn('bg-background text-foreground w-96 border', parameters.themeClass)}>
           <Story />
         </div>
       </MemoryRouter>
@@ -56,12 +57,4 @@ type Story = StoryObj<typeof meta>;
 
 export const HeldAndWaiting: Story = {};
 
-export const Dark: Story = {
-  decorators: [
-    (Story) => (
-      <div className="dark theme-one-dark">
-        <Story />
-      </div>
-    ),
-  ],
-};
+export const Dark: Story = { parameters: { themeClass: 'dark theme-one-dark' } };

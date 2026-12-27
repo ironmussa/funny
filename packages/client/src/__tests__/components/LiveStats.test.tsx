@@ -144,8 +144,9 @@ describe('LiveStats', () => {
     show();
     fireEvent.click(stat('waiting'));
     const row = await screen.findByTestId('live-stats-thread-t2');
-    expect(row).toHaveTextContent('Asking');
-    expect(row).toHaveTextContent('Project p1');
+    // The project's folder and name first, then the title, as in the thread's header.
+    expect(row).toHaveTextContent(/^Project p1\/Asking$/);
+    expect(screen.getByTestId('powerline-segment-project').querySelector('svg')).not.toBeNull();
     fireEvent.click(row);
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t2');
   });

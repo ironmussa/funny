@@ -40,7 +40,7 @@ export function ProjectDefaultModelSetting({
           'Provider and model for new threads in this project',
         )}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ModelCombobox
             value={selectedProject.defaultProvider || DEFAULT_PROVIDER}
             onChange={(v) => {

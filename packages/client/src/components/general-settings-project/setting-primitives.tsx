@@ -12,22 +12,25 @@ interface RowProps {
   children: ReactNode;
 }
 
-/** Setting row: label/description on the left, control on the right. */
+/**
+ * Setting row: label/description on the left, control on the right, or under
+ * them where both do not fit (a phone).
+ */
 export function ProjectSettingRow({ settingId, title, description, children }: RowProps) {
   const dimmed = useSettingDimmed(settingId);
   return (
     <div
       className={cn(
-        'border-border/50 flex items-center justify-between gap-4 border-b px-4 py-3.5 last:border-b-0',
+        'border-border/50 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 last:border-b-0',
         dimmed && 'opacity-50 transition-opacity',
       )}
       data-setting-id={settingId ?? undefined}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="text-foreground text-sm font-medium">{title}</p>
         <p className="text-muted-foreground mt-0.5 text-xs">{description}</p>
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="max-w-full shrink-0">{children}</div>
     </div>
   );
 }

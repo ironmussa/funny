@@ -288,7 +288,10 @@ for high risk offers the approval, never a retry.
    not have, and the output reports no other load error:
    `runtime/services/regression-proof-missing-module.ts`); a timeout or any other load error is
    inconclusive, and its finding names a missing module it could read. `Regression proof failed` (the agent can fix it) is retried
-   with the implementer, `Regression proof unavailable` is not. When the implementer's turn leaves
+   with the implementer, `Regression proof unavailable` is not. A runner that is offline when the
+   proof starts, starts again or is polled is waited for (`PROOF_OFFLINE_GRACE_MS`, 3 minutes);
+   past that the run is parked with `proof-runner-offline`, which frees the merge lane, and a retry
+   proves it again. When the implementer's turn leaves
    the pull request at the failed commit, that commit is not proved again (`sameAsFailed`,
    `engine/factory-action-provider/proof.ts`): the step ends with `Regression proof not run again`,
    the verdict and the agent's last message, a text no `should_retry` matches

@@ -1069,17 +1069,17 @@ describe('factory action provider "no change" outcome', () => {
 describe('factory action provider regression proof outcomes', () => {
   const rules = [{ globs: ['**/*.test.ts'], command: 'bun test {{files}}' }];
 
-  function proving(result: Record<string, unknown>, over: { aborted?: boolean } = {}) {
+  function proving(result: Record<string, unknown>, over: { stopped?: boolean } = {}) {
     const bodies: Array<Record<string, unknown>> = [];
     const cancelled: string[] = [];
     const controller = new AbortController();
-    if (over.aborted) controller.abort();
     const { provider } = providerWith({
       threadIds: ['t1'],
       signal: controller.signal,
       proof: {
         startProof: async (_threadId, body) => {
           bodies.push(body);
+          if (over.stopped) controller.abort();
           return ok({ proofId: 'p1', state: 'running' });
         },
         pollProof: async () => ok({ state: 'done', result }),
@@ -1118,7 +1118,7 @@ describe('factory action provider regression proof outcomes', () => {
   });
 
   test('a stopped run stops the proof on the runner', async () => {
-    const { provider, cancelled } = proving({ verdict: 'pass' }, { aborted: true });
+    const { provider, cancelled } = proving({ verdict: 'pass' }, { stopped: true });
     const result = await provider.regressionProof!({ rules });
     expect(result.error).toContain('stopped');
     expect(cancelled).toEqual(['p1']);

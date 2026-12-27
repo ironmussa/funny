@@ -39,7 +39,7 @@ export interface FactoryProofDeps {
   cancelProof?(threadId: string, proofId: string): Promise<void>;
   /** How often a running proof is polled (tests shorten it). */
   pollMs?: number;
-  /** How long the runner may stay unreachable before the wait ends (tests shorten it). */
+  /** How long the runner may stay unreachable before a wait for it ends (tests shorten it). */
   offlineGraceMs?: number;
 }
 
@@ -47,9 +47,10 @@ export interface FactoryProofDeps {
 export const PROOF_POLL_MS = 5_000;
 
 /**
- * How long the runner may stay unreachable while a proof runs. A runner that
- * restarts (a deploy, a dev reload) is offline for a few seconds and then
- * answers `proof-not-found`, which starts the job again.
+ * How long the runner may stay unreachable when a proof is started, or while
+ * it runs. A runner that restarts (a deploy, a dev reload) is offline for a few
+ * seconds; one that lost a running proof then answers `proof-not-found`, which
+ * starts the job again. Bounded: `merge` holds the repository's merge lane.
  */
 const PROOF_OFFLINE_GRACE_MS = 180_000;
 
@@ -84,8 +85,8 @@ const HEAD_ONLY_RUNS = {
 
 export type ProofRun =
   | { kind: 'result'; result: ProofResultBody }
-  /** It could not run or be read: no verdict. */
-  | { kind: 'unavailable'; why: string };
+  /** It could not run or be read: no verdict. `runnerOffline`: the runner stayed away past the grace. */
+  | { kind: 'unavailable'; why: string; runnerOffline: boolean };
 
 /** What a caller proves, besides the flow's own options. */
 interface ProofSubject {
@@ -134,35 +135,93 @@ export async function proveOnRunner(
 ): Promise<ProofRun> {
   const timeoutMs = opts.timeoutMs ?? 600_000;
   const body = proofJobBody(opts, timeoutMs, subject);
-  const started = await proof.startProof(threadId, body);
-  if (started.isErr()) return unavailable(`could not start: ${started.error}`);
+  const waits: ProofWaits = {
+    pollMs: proof.pollMs ?? PROOF_POLL_MS,
+    graceMs: proof.offlineGraceMs ?? PROOF_OFFLINE_GRACE_MS,
+    signal,
+  };
+  const started = await startWhenOnline(proof, threadId, body, waits);
+  if (started.kind === 'not-started') return notStarted('could not start', started);
   const job: PolledJob = {
     threadId,
     body,
     kind: subject.kind ?? 'behavior',
-    proofId: started.value.proofId,
+    proofId: started.proofId,
     restarted: false,
     offlineSince: null,
+    // The runner's budget plus slack for its git fetch and cleanup, from when the proof started.
+    deadline: Date.now() + timeoutMs + 60_000,
   };
-  const pollMs = proof.pollMs ?? PROOF_POLL_MS;
-  const graceMs = proof.offlineGraceMs ?? PROOF_OFFLINE_GRACE_MS;
-  // The runner's budget plus slack for its git fetch and cleanup.
-  const deadline = Date.now() + timeoutMs + 60_000;
   let wait = 0;
 
-  while (Date.now() < deadline) {
+  while (Date.now() < job.deadline) {
     await interruptibleSleep(wait, signal).catch(() => undefined);
     if (signal.aborted) break;
-    const look = await pollProofJob(proof, job, graceMs);
+    const look = await pollProofJob(proof, job, waits);
     if (look.kind === 'done') return look.run;
-    wait = look.kind === 'restarted' ? 0 : pollMs;
+    wait = look.kind === 'restarted' ? 0 : waits.pollMs;
   }
 
   await proof.cancelProof?.(threadId, job.proofId);
-  return unavailable(signal.aborted ? 'the run was stopped.' : 'timed out waiting for the proof.');
+  return unavailable(signal.aborted ? RUN_STOPPED : 'timed out waiting for the proof.');
 }
 
-const unavailable = (why: string): ProofRun => ({ kind: 'unavailable', why });
+const RUN_STOPPED = 'the run was stopped.';
+
+const unavailable = (why: string, runnerOffline = false): ProofRun => ({
+  kind: 'unavailable',
+  why,
+  runnerOffline,
+});
+
+/** How the waits for a proof's runner go. */
+interface ProofWaits {
+  /** Time between two tries. */
+  pollMs: number;
+  /** How long the runner may stay unreachable. */
+  graceMs: number;
+  signal: AbortSignal;
+}
+
+type ProofStart =
+  | { kind: 'started'; proofId: string }
+  /** The run was stopped, the runner stayed away past the grace, or it refused (`error`). */
+  | { kind: 'not-started'; cause: 'stopped' | 'offline' | 'refused'; error: string };
+
+const notStarted = (
+  what: string,
+  { cause, error }: Extract<ProofStart, { kind: 'not-started' }>,
+): ProofRun =>
+  cause === 'stopped' ? unavailable(error) : unavailable(`${what}: ${error}`, cause === 'offline');
+
+/**
+ * Start the proof, trying again while the runner cannot be reached, for up to
+ * the grace. Such a request never reached the runner, so none starts twice; any
+ * other error ends the wait. Nothing is started once the run was stopped.
+ */
+async function startWhenOnline(
+  proof: FactoryProofDeps,
+  threadId: string,
+  body: RegressionProofJobBody,
+  { pollMs, graceMs, signal }: ProofWaits,
+): Promise<ProofStart> {
+  let offlineSince: number | null = null;
+  while (!signal.aborted) {
+    const started = await proof.startProof(threadId, body);
+    if (started.isOk()) return { kind: 'started', proofId: started.value.proofId };
+    const { error } = started;
+    if (!isRunnerOffline(error)) return { kind: 'not-started', cause: 'refused', error };
+    offlineSince ??= Date.now();
+    if (Date.now() - offlineSince >= graceMs) {
+      return { kind: 'not-started', cause: 'offline', error };
+    }
+    await interruptibleSleep(pollMs, signal).catch(() => undefined);
+  }
+  return { kind: 'not-started', cause: 'stopped', error: RUN_STOPPED };
+}
+
+/** Whether a request failed because the runner could not be reached. */
+const isRunnerOffline = (error: string) => error.startsWith(RUNNER_UNAVAILABLE_PREFIX);
 
 /** The proof job being waited for; `proofId` changes when it is started again. */
 interface PolledJob {
@@ -174,28 +233,30 @@ interface PolledJob {
   restarted: boolean;
   /** When the runner stopped answering, while it stays unreachable. */
   offlineSince: number | null;
+  /** When the wait for its verdict ends. */
+  deadline: number;
 }
 
 type JobLook = { kind: 'done'; run: ProofRun } | { kind: 'running' } | { kind: 'restarted' };
 
 /**
  * One look at the job: its verdict, still running, or started again. An
- * unreachable runner counts as running for `graceMs`: it is usually
+ * unreachable runner counts as running for the grace: it is usually
  * restarting, and once back it answers `proof-not-found`.
  */
 async function pollProofJob(
   proof: FactoryProofDeps,
   job: PolledJob,
-  graceMs: number,
+  waits: ProofWaits,
 ): Promise<JobLook> {
   const polled = await proof.pollProof(job.threadId, job.proofId);
-  if (polled.isErr() && polled.error.startsWith(RUNNER_UNAVAILABLE_PREFIX)) {
+  if (polled.isErr() && isRunnerOffline(polled.error)) {
     job.offlineSince ??= Date.now();
-    if (Date.now() - job.offlineSince < graceMs) return { kind: 'running' };
-    return { kind: 'done', run: unavailable(`poll failed: ${polled.error}`) };
+    if (Date.now() - job.offlineSince < waits.graceMs) return { kind: 'running' };
+    return { kind: 'done', run: unavailable(`poll failed: ${polled.error}`, true) };
   }
   job.offlineSince = null;
-  if (polled.isErr()) return restartLostJob(proof, job, polled.error);
+  if (polled.isErr()) return restartLostJob(proof, job, polled.error, waits);
   if (polled.value.state !== 'done') return { kind: 'running' };
   const parsed = PROOF_RESULT.safeParse(polled.value.result);
   return {
@@ -215,19 +276,28 @@ const provedKind = (
   asked: FactoryChangeKind,
 ): FactoryChangeKind => (result.mode === 'head-only' ? asked : 'behavior');
 
-/** The runner lost the job (it restarted): start it once more; any other error ends the wait. */
+/**
+ * The runner lost the job (it restarted): start it once more, waiting for a
+ * runner that went away again; any other error ends the wait.
+ */
 async function restartLostJob(
   proof: FactoryProofDeps,
   job: PolledJob,
   error: string,
+  waits: ProofWaits,
 ): Promise<JobLook> {
   if (error !== 'proof-not-found' || job.restarted) {
     return { kind: 'done', run: unavailable(`poll failed: ${error}`) };
   }
   job.restarted = true;
-  const again = await proof.startProof(job.threadId, job.body);
-  if (again.isErr()) return { kind: 'done', run: unavailable(`could not restart: ${again.error}`) };
-  job.proofId = again.value.proofId;
+  const asked = Date.now();
+  const again = await startWhenOnline(proof, job.threadId, job.body, waits);
+  if (again.kind === 'not-started') {
+    return { kind: 'done', run: notStarted('could not restart', again) };
+  }
+  job.proofId = again.proofId;
+  // The wait for the runner is not the proof's time, or it would be started only to be stopped.
+  job.deadline += Date.now() - asked;
   return { kind: 'restarted' };
 }
 

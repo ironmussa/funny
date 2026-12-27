@@ -55,6 +55,7 @@ const FAILURE_KINDS: ReadonlySet<FactoryRunReasonKind> = new Set<FactoryRunReaso
   'not-pushed',
   'no-verdict',
   'proof-impossible',
+  'proof-runner-offline',
 ]);
 
 /** The words of a GitHub route that say what was asked for; any other part may be private. */

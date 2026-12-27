@@ -6,6 +6,7 @@ export {
   type FactoryProofDeps,
   PROOF_POLL_MS,
   type ProofResultBody,
+  type ProofRun,
   proofAllowsMerge,
   proofCheckOf,
   proofRecordOf,

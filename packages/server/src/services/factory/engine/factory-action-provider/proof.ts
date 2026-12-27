@@ -30,6 +30,7 @@ import {
   regressionTestRequired,
   withRefusal,
   type ProofResultBody,
+  type ProofRun,
 } from '../../proof/index.js';
 import type { RegressionProofRecord } from '../../runs/index.js';
 import { proofPlanOf, type ProofPlan } from '../../test-guard/index.js';
@@ -85,6 +86,59 @@ type ClaimedPlan = ProofPlan & { claimed: FactoryChangeKind };
 const proofKind = (proof: Pick<RegressionProofRecord, 'kind'>): FactoryChangeKind =>
   proof.kind ?? 'behavior';
 
+/** The ways a proof that did not run leaves its run for a person: nothing was proved, so nothing merges. */
+function createProofHolds(
+  { state, count, signal }: ActionCore,
+  run: ProofCapabilities['record'],
+  headSha: () => Promise<string | null>,
+) {
+  async function hold(
+    kind: 'proof-impossible' | 'proof-runner-offline',
+    error: string,
+  ): Promise<ActionResult> {
+    const reason = FACTORY_RUN_REASON_TEXT[kind];
+    await run.write({ state: 'waiting_human', failureReason: reason });
+    await count(state.metrics, { event: `regression_${kind.replaceAll('-', '_')}` });
+    await run.gates.decided({
+      gate: 'regression_proof',
+      headSha: await headSha(),
+      outcome: 'hold',
+      reason,
+    });
+    return { ok: false, error, metadata: { outcome: 'held', reason } };
+  }
+
+  return {
+    /**
+     * Only tests changed for a change of behavior: they cannot fail on the base,
+     * where the proof copies them, so no agent can fix it. The run waits for a
+     * person, who may say it is a change to tests only.
+     */
+    impossible: (plan: ProofPlan) =>
+      hold(
+        'proof-impossible',
+        [
+          'Only tests changed, so they cannot fail without the change and no regression proof was run.',
+          plan.refusal,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      ),
+    /**
+     * A proof with no verdict. A runner that was offline past the grace parks the
+     * run: waiting on would hold the merge lane. A stopped run is not parked: it
+     * ended, or a restarted server resumes it.
+     */
+    unavailable: async ({ why, runnerOffline }: Extract<ProofRun, { kind: 'unavailable' }>) =>
+      runnerOffline && !signal.aborted
+        ? hold(
+            'proof-runner-offline',
+            `Regression proof unavailable: the runner was offline (${why}). Nothing is wrong with the change: retry the run once the runner is online.`,
+          )
+        : proofUnavailable(why),
+  };
+}
+
 export function createProofGate(core: ActionCore, caps: ProofCapabilities, links: ProofGateLinks) {
   const { scope, threadIds, state, count, signal } = core;
   const { record: run, threads, issue, gates } = caps;
@@ -93,6 +147,7 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
   const { lane } = links;
   /** The issue's labels as last read: read again before a commit is not proved again. */
   let labels = issue.labels;
+  const holds = createProofHolds(core, run, pullHeadSha);
   /** Run the proof on the runner, record and publish it, and map its verdict to the step's result. */
   async function runRegressionProof(opts: RegressionProofOpts): Promise<ActionResult> {
     const proof = threads.proof;
@@ -102,14 +157,14 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     const plan = await planProof(opts);
     const reused = await reusedProof(regressionTestRequired(opts, labels), plan);
     if (reused) return reused;
-    if (plan.impossible) return proofImpossible(plan);
+    if (plan.impossible) return holds.impossible(plan);
     const failed = state.failedProof;
     if (failed && (await sameAsFailed(failed, plan, opts, proof.pollMs)))
       return notRepeated(failed);
     const proved = await proveOnRunner(proof, threadId, opts, signal, { kind: plan.kind });
     if (proved.kind === 'unavailable') {
       state.failedProof = null;
-      return proofUnavailable(proved.why);
+      return holds.unavailable(proved);
     }
     return proofVerdict(proved.result, regressionTestRequired(opts, labels), plan);
   }
@@ -169,33 +224,6 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     const files = pr ? await port.changedFiles(pr) : null;
     const claimed = await gates.changeKind();
     return { ...proofPlanOf(claimed, opts, files?.isOk() ? files.value : null), claimed };
-  }
-
-  /**
-   * Only tests changed for a change of behavior: they cannot fail on the base,
-   * where the proof copies them, so no agent can fix it. The run waits for a
-   * person, who may say it is a change to tests only.
-   */
-  async function proofImpossible(plan: ProofPlan): Promise<ActionResult> {
-    const reason = FACTORY_RUN_REASON_TEXT['proof-impossible'];
-    await run.write({ state: 'waiting_human', failureReason: reason });
-    await count(state.metrics, { event: 'regression_proof_impossible' });
-    await run.gates.decided({
-      gate: 'regression_proof',
-      headSha: await pullHeadSha(),
-      outcome: 'hold',
-      reason,
-    });
-    return {
-      ok: false,
-      error: [
-        'Only tests changed, so they cannot fail without the change and no regression proof was run.',
-        plan.refusal,
-      ]
-        .filter(Boolean)
-        .join(' '),
-      metadata: { outcome: 'held', reason },
-    };
   }
 
   /** The pull request's head commit now; null when there is no pull request or it cannot be read. */

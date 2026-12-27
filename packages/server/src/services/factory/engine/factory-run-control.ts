@@ -44,6 +44,7 @@ import {
   isFactoryRunAwaitingApproval,
   offeredFactoryRunControls,
   type FactoryRunControl,
+  type FactoryRunReasonKind,
   implementingThreadOf,
   isBehaviorNeutralLintCleanup,
   type FactoryChangeKind,
@@ -342,6 +343,13 @@ function lintCleanupWord(
   return { kind: 'not-lint-cleanup', userId, at: new Date().toISOString() };
 }
 
+/** The kinds of reason that are the regression proof's own. */
+const PROOF_REASON_KINDS: ReadonlySet<FactoryRunReasonKind> = new Set<FactoryRunReasonKind>([
+  'proof-impossible',
+  'proof-runner-offline',
+  'proof-failed-on-head',
+]);
+
 /**
  * Whether a run waits on its regression proof, so a new kind of change sends
  * it back to prove its head: the proof failed, was not repeated for a commit
@@ -351,17 +359,11 @@ function lintCleanupWord(
 function waitsOnProof(run: FactoryRunView, kind: FactoryChangeKind): boolean {
   if (run.state !== 'waiting_human') return false;
   const reason = decodeFactoryRunReason(run.failureReason);
-  switch (reason?.kind) {
-    case undefined:
-      return run.regressionProof !== null && (run.regressionProof.kind ?? 'behavior') !== kind;
-    case 'proof-impossible':
-    case 'proof-failed-on-head':
-      return true;
-    case 'message':
-      return isProofReason(reason.text);
-    default:
-      return false;
+  if (!reason) {
+    return run.regressionProof !== null && (run.regressionProof.kind ?? 'behavior') !== kind;
   }
+  if (reason.kind === 'message') return isProofReason(reason.text);
+  return PROOF_REASON_KINDS.has(reason.kind);
 }
 
 /**

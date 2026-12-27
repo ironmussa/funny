@@ -12,8 +12,11 @@ import {
 } from '@/components/terminal/xterm-utils';
 import { showAgentNotification } from '@/hooks/use-notifications';
 import { sendTerminalRealtime } from '@/hooks/use-ws';
+import { createClientLogger } from '@/lib/client-logger';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { useTerminalStore } from '@/stores/terminal-store';
+
+const log = createClientLogger('terminal');
 
 type TerminalStoreState = ReturnType<typeof useTerminalStore.getState>;
 
@@ -27,7 +30,12 @@ export interface WebXtermSessionOptions {
   initialCommand?: string;
   /** Set once the initial command has been written, so it is never sent twice. */
   initialCommandSentRef: RefObject<boolean>;
-  send: (event: { type: 'DATA_RECEIVED' } | { type: 'TERM_READY' }) => void;
+  send: (
+    event:
+      | { type: 'DATA_RECEIVED' }
+      | { type: 'TERM_READY' }
+      | { type: 'TAB_ERROR'; error: string },
+  ) => void;
   registerPtyCallback: TerminalStoreState['registerPtyCallback'];
   unregisterPtyCallback: TerminalStoreState['unregisterPtyCallback'];
 }
@@ -94,7 +102,7 @@ export function mountWebXterm(options: WebXtermSessionOptions): () => void {
   /** The container while the mount is live; `null` once cancelled or detached. */
   const liveContainer = () => (cancelled ? null : containerRef.current);
 
-  (async () => {
+  const mount = async () => {
     const modules = await getXtermModules();
     const container = liveContainer();
     if (!container) return;
@@ -228,7 +236,14 @@ export function mountWebXterm(options: WebXtermSessionOptions): () => void {
       // reload too, which would destroy persistent (tmux) sessions. The kill
       // is sent explicitly when the user closes the tab via handleCloseTab.
     };
-  })();
+  };
+  // Without this the tab stays on "Starting terminal…" forever: the machine
+  // waits for TERM_READY before it asks the runner for a shell.
+  mount().catch((error) => {
+    log.error('terminal mount failed', { ptyId: id, error });
+    if (cancelled) return;
+    send({ type: 'TAB_ERROR', error: error instanceof Error ? error.message : String(error) });
+  });
 
   return () => {
     cancelled = true;

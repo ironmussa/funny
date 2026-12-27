@@ -89,6 +89,18 @@ describe('planEnv — the order of the layers', () => {
       env: undefined,
     },
     {
+      name: "the worktree's ports are the lowest layer",
+      given: {
+        worktreePorts: [
+          { groupName: 'web', port: 4174, envVars: ['PORT', 'WEB_PORT'] },
+          { groupName: 'api', port: 8081, envVars: ['API_PORT'] },
+        ],
+        secrets: [{ name: 'PORT', value: '9000' }],
+      },
+      layers: ['worktree-ports', 'project-secrets'],
+      env: { PORT: '9000', WEB_PORT: '4174', API_PORT: '8081' },
+    },
+    {
       name: 'secrets alone (a thread with no user)',
       given: { secrets: [{ name: 'STRIPE_KEY', value: 'sk' }] },
       layers: ['project-secrets'],
@@ -352,6 +364,20 @@ describe('planSession — sparse checkout', () => {
   test('a full checkout gets no block', () => {
     expect(planSession(inputs({ sparseExcluded: [] })).systemPrefix).toBeUndefined();
     expect(planSession(inputs({})).systemPrefix).toBeUndefined();
+  });
+});
+
+describe('planSession — ports', () => {
+  test('names the ports of the worktree and their variables', () => {
+    const { systemPrefix } = planSession(
+      inputs({ worktreePorts: [{ groupName: 'web', port: 4174, envVars: ['PORT'] }] }),
+    );
+    expect(systemPrefix).toContain('[PORTS]');
+    expect(systemPrefix).toContain('- web: 4174 ($PORT)');
+  });
+
+  test('a thread with no ports gets no block', () => {
+    expect(planSession(inputs({ worktreePorts: [] })).systemPrefix).toBeUndefined();
   });
 });
 

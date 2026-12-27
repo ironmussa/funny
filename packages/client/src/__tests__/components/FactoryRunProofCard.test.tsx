@@ -162,7 +162,10 @@ describe('FactoryRunProofCard', () => {
     );
     const pr = screen.getByTestId('factory-run-proof-later-run-pr');
     expect(pr).toHaveTextContent('#443');
-    expect(pr).toHaveAttribute('href', 'https://github.com/ironmussa/funny/pull/443');
+    expect(screen.getByTestId('factory-run-proof-later-run-pr-external')).toHaveAttribute(
+      'href',
+      'https://github.com/ironmussa/funny/pull/443',
+    );
   });
 
   test('no later-run note while the run is still going, or when none came after it', () => {

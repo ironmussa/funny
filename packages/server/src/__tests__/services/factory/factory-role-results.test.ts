@@ -46,6 +46,10 @@ describe('lastJsonBlock', () => {
   test('an unclosed block runs to the end', () => {
     expect(lastJsonBlock('```json\n{"a":1}')).toBe('{"a":1}');
   });
+
+  test('a last line break written as \\n still closes the block', () => {
+    expect(lastJsonBlock('```json\n{"a":"x\\n"}\\n```')).toBe('{"a":"x\\n"}');
+  });
 });
 
 describe('parseRoleResult', () => {

@@ -4,9 +4,7 @@
  * merged in the last day, and over the last week how often a first review
  * passed, how often merge held a run, and the median time to merge.
  */
-import type { FactoryRun } from '@funny/shared/contracts/factory';
-
-import { factoryReviewPassed } from '@/lib/factory-run-labels';
+import { reviewAllowsMerge, type FactoryRun } from '@funny/shared/contracts/factory';
 
 import { placeFactoryRuns } from './board-columns';
 
@@ -55,7 +53,7 @@ export function summarizeFactoryHealth(runs: readonly FactoryRun[], now: number)
     firstPassReviewRate:
       reviewed.length === 0
         ? null
-        : reviewed.filter((run) => factoryReviewPassed(run.reviews[0]!)).length / reviewed.length,
+        : reviewed.filter((run) => reviewAllowsMerge(run.reviews[0]!)).length / reviewed.length,
     mergeHolds: lastWeek.reduce((sum, run) => sum + run.metrics.mergeHolds, 0),
     medianToMergeMs: median(mergeTimes),
   };

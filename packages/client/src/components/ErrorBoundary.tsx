@@ -3,6 +3,7 @@ import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { isModuleLoadFailure } from '@/lib/module-load-error';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -34,11 +35,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       // React.lazy caches a rejected import. Resetting this boundary alone
       // would immediately throw the same error, so offer an explicit reload.
-      const moduleLoadFailed =
-        this.state.error !== null &&
-        /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Loading chunk [\w-]+ failed|Unable to preload CSS/i.test(
-          this.state.error.message,
-        );
+      const moduleLoadFailed = isModuleLoadFailure(this.state.error?.message);
       return (
         <div
           className="flex size-full flex-1 flex-col items-center justify-center gap-3 p-6 text-center"

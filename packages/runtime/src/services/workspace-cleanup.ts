@@ -16,7 +16,6 @@
  * that imports `removeWorktree`, `removeBranch` or `pruneOrphanWorktrees`.
  */
 import { existsSync } from 'fs';
-import { rm } from 'fs/promises';
 import { basename, normalize, resolve } from 'path';
 
 import {
@@ -29,7 +28,9 @@ import {
   invalidateStatusCache,
   isRegisteredWorktreePath,
   pruneOrphanWorktrees,
+  pruneWorktreeRecords,
   removeBranch,
+  removeTree,
   removeWorktree,
 } from '@funny/core/git';
 import type { ActivityEffect, ActivityOrigin } from '@funny/shared';
@@ -46,6 +47,7 @@ import {
 import { removeThreadSecretFiles } from './agent-startup/secret-files.js';
 import { stopCommandsByCwd } from './command-runner.js';
 import { removeThreadCheckpoints } from './git-checkpoints.js';
+import { stopLeftoverProcesses } from './leftover-processes.js';
 import { projectSearchRegistry } from './project-search-registry.js';
 import { killPtysUnderPath } from './pty-manager.js';
 import { forgetProjectIndex } from './symbol-index-service.js';
@@ -89,9 +91,12 @@ export interface WorkspaceCleanupDeps {
   removeWorktree: typeof removeWorktree;
   removeBranch: typeof removeBranch;
   pruneOrphanWorktrees: typeof pruneOrphanWorktrees;
+  pruneWorktreeRecords: typeof pruneWorktreeRecords;
   branchRemovalFacts: typeof branchRemovalFacts;
   deleteRemoteBranch: typeof deleteRemoteBranch;
   stopCommandsByCwd: (cwd: string) => Promise<string[]>;
+  /** Stops what a thread's agent started inside a folder and left running. */
+  stopLeftoverProcesses: (dir: string) => Promise<string[]>;
   killPtysUnderPath: (dir: string) => string[];
   invalidateSearchIndex: (cwd: string) => Promise<void>;
   /** Evicts the cached symbol index of a removed directory (#408). */
@@ -109,6 +114,7 @@ export interface WorkspaceCleanupDeps {
   forgetThreadHead: (projectPath: string, threadId: string) => Promise<void>;
   /** Removes a thread's secret files (agent-secret-requests). */
   removeThreadSecretFiles: (userId: string, threadId: string) => Promise<void>;
+  now: () => number;
   trackActivity: typeof defaultTrackActivity;
   recordActivity: typeof defaultRecordActivity;
 }
@@ -126,9 +132,11 @@ const defaultDeps: WorkspaceCleanupDeps = {
   removeWorktree,
   removeBranch,
   pruneOrphanWorktrees,
+  pruneWorktreeRecords,
   branchRemovalFacts,
   deleteRemoteBranch,
   stopCommandsByCwd,
+  stopLeftoverProcesses,
   killPtysUnderPath,
   invalidateSearchIndex: (cwd) =>
     projectSearchRegistry.invalidate(cwd).match(
@@ -147,7 +155,10 @@ const defaultDeps: WorkspaceCleanupDeps = {
     invalidateStatusCache(dir);
     forgetGitWriteGeneration(dir);
   },
-  removeDirectory: (dir) => rm(dir, { recursive: true, force: true }),
+  removeDirectory: async (dir) => {
+    const removed = await removeTree(dir);
+    if (removed.isErr()) throw removed.error;
+  },
   pathExists: existsSync,
   removeThreadCheckpoints,
   forgetThreadHead: async (projectPath, threadId) => {
@@ -155,9 +166,16 @@ const defaultDeps: WorkspaceCleanupDeps = {
     if (forgotten.isErr()) throw forgotten.error;
   },
   removeThreadSecretFiles: (userId, threadId) => removeThreadSecretFiles(userId, threadId),
+  now: Date.now,
   trackActivity: defaultTrackActivity,
   recordActivity: defaultRecordActivity,
 };
+
+/**
+ * How long an orphan folder that could not be removed is left alone: the list
+ * of worktrees is read often, and each read would try it again.
+ */
+const ORPHAN_RETRY_MS = 10 * 60_000;
 
 /** Cleanups after which the thread itself is gone. */
 const THREAD_GONE_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
@@ -167,6 +185,100 @@ const THREAD_GONE_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
 
 function samePath(a: string, b: string): boolean {
   return normalize(resolve(a)).replace(/\/+$/, '') === normalize(resolve(b)).replace(/\/+$/, '');
+}
+
+/** The removal of orphan worktree folders, with its runs at work and its retries. */
+function createOrphanPrune(
+  deps: WorkspaceCleanupDeps,
+  stopProcessesUnder: (dir: string, effects: ActivityEffect[]) => Promise<void>,
+) {
+  /** The removal of a project's orphan folders at work, by project path. */
+  const orphanRuns = new Map<string, Promise<number>>();
+  /** When an orphan folder that could not be removed may be tried again. */
+  const orphanRetryAt = new Map<string, number>();
+
+  async function removeOrphanFolders(
+    request: Pick<WorkspaceCleanupRequest, 'userId' | 'projectId' | 'projectPath'>,
+  ): Promise<number> {
+    const stopped: ActivityEffect[] = [];
+    const pruned = await deps.pruneOrphanWorktrees(request.projectPath, {
+      skip: (dir) => (orphanRetryAt.get(dir) ?? 0) > deps.now(),
+      beforeRemove: (dir) => stopProcessesUnder(dir, stopped),
+      onFailure: (dir, error) => {
+        orphanRetryAt.set(dir, deps.now() + ORPHAN_RETRY_MS);
+        log.warn('Could not remove an orphan worktree folder', {
+          namespace: 'workspace-cleanup',
+          projectId: request.projectId,
+          dir,
+          retryInMs: ORPHAN_RETRY_MS,
+          error: error.message,
+        });
+      },
+    });
+    if (pruned.isErr()) {
+      log.warn('Failed to prune orphan worktrees', {
+        namespace: 'workspace-cleanup',
+        projectId: request.projectId,
+        error: pruned.error.message,
+      });
+      return 0;
+    }
+    const removed = pruned.value;
+    for (const dir of removed) orphanRetryAt.delete(dir);
+    if (removed.length > 0) {
+      // Not awaited: the report retries while disconnected.
+      void deps.recordActivity(
+        {
+          kind: 'workspace.prune',
+          userId: request.userId,
+          projectId: request.projectId,
+          title:
+            removed.length === 1
+              ? 'Removed 1 orphan worktree folder'
+              : `Removed ${removed.length} orphan worktree folders`,
+          input: {},
+          origin: 'implicit',
+        },
+        {
+          ok: true,
+          effects: [
+            ...stopped,
+            ...removed.map((dir) => ({ effect: 'directory-removed' as const, target: dir })),
+          ],
+        },
+      );
+    }
+    return removed.length;
+  }
+
+  /**
+   * Drops git's records of worktrees that are gone, then removes the folders of
+   * the project's worktree bases that git no longer registers. It resolves once
+   * the records are right, so the worktrees can be listed: the folders, which
+   * can take minutes, go on in the background, one run per project
+   * (`finished`). Records `workspace.prune` only when it removed something.
+   */
+  async function pruneOrphans(
+    request: Pick<WorkspaceCleanupRequest, 'userId' | 'projectId' | 'projectPath'>,
+  ): Promise<{ finished: Promise<number> }> {
+    await deps.pruneWorktreeRecords(request.projectPath);
+    const running = orphanRuns.get(request.projectPath);
+    if (running) return { finished: running };
+    const finished = removeOrphanFolders(request)
+      .catch((error) => {
+        log.warn('Failed to prune orphan worktrees', {
+          namespace: 'workspace-cleanup',
+          projectId: request.projectId,
+          error: messageOf(error),
+        });
+        return 0;
+      })
+      .finally(() => orphanRuns.delete(request.projectPath));
+    orphanRuns.set(request.projectPath, finished);
+    return { finished };
+  }
+
+  return pruneOrphans;
 }
 
 export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> = {}) {
@@ -248,6 +360,17 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
     for (const terminal of deps.killPtysUnderPath(dir)) {
       effects.push({ effect: 'terminal-closed', target: terminal });
     }
+    // Last: a dev server the agent put in the background is in neither list,
+    // and a file it holds open keeps the folder from being removed.
+    const leftovers = await deps.stopLeftoverProcesses(dir).catch((error): string[] => {
+      log.warn('Failed to stop leftover processes before removal', {
+        namespace: 'workspace-cleanup',
+        dir,
+        error: messageOf(error),
+      });
+      return [];
+    });
+    for (const command of leftovers) effects.push({ effect: 'command-stopped', target: command });
     deps.forgetSymbolIndex(dir);
     deps.forgetGitCaches(dir);
     await deps.invalidateSearchIndex(dir);
@@ -395,40 +518,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
     );
   }
 
-  /**
-   * Removes the folders of the project's worktree bases that git no longer
-   * registers. Records `workspace.prune` only when it removed something.
-   */
-  function pruneOrphans(request: {
-    userId: string;
-    projectId: string;
-    projectPath: string;
-  }): ResultAsync<number, DomainError> {
-    return deps.pruneOrphanWorktrees(request.projectPath).map(async (removed) => {
-      if (removed.length > 0) {
-        // Not awaited: the report retries while disconnected, and listing the
-        // worktrees must not wait for it.
-        void deps.recordActivity(
-          {
-            kind: 'workspace.prune',
-            userId: request.userId,
-            projectId: request.projectId,
-            title:
-              removed.length === 1
-                ? 'Removed 1 orphan worktree folder'
-                : `Removed ${removed.length} orphan worktree folders`,
-            input: {},
-            origin: 'implicit',
-          },
-          {
-            ok: true,
-            effects: removed.map((dir) => ({ effect: 'directory-removed' as const, target: dir })),
-          },
-        );
-      }
-      return removed.length;
-    });
-  }
+  const pruneOrphans = createOrphanPrune(deps, stopProcessesUnder);
 
   /**
    * Removes a scratch thread's directory (the caller derives it with

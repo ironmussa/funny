@@ -105,17 +105,19 @@ function DependencyLine({
   icon: Icon,
   tone,
   testId,
+  compact = false,
   children,
 }: {
   icon: typeof Link2;
   tone: string | false;
   testId: string;
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
     <p className={cn('flex items-start gap-1', tone)} data-testid={testId}>
       <Icon className="icon-xs mt-0.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
+      <span className={cn('min-w-0', compact && 'line-clamp-2')}>{children}</span>
     </p>
   );
 }
@@ -133,10 +135,13 @@ function DependencyLines({
   onSelect,
   testIdPrefix,
   plain = false,
+  compact = false,
 }: Props & {
   note: DependencyNote;
   /** In a tooltip: the tooltip's own text color, as every other chip's tooltip. */
   plain?: boolean;
+  /** On a card: two lines at most for each. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const links = { factoryId: run.factoryId, dependencies, onSelect, testIdPrefix };
@@ -145,7 +150,12 @@ function DependencyLines({
   return (
     <>
       {note.stuckBlockers.length > 0 && (
-        <DependencyLine icon={AlertTriangle} tone={warning} testId={`${testIdPrefix}-stuck-behind`}>
+        <DependencyLine
+          icon={AlertTriangle}
+          tone={warning}
+          compact={compact}
+          testId={`${testIdPrefix}-stuck-behind`}
+        >
           {t('factoryBoard.deps.stuckBehind', 'Stuck behind')}{' '}
           <IssueLinks issues={note.stuckBlockers} {...links} />
           {': '}
@@ -153,7 +163,12 @@ function DependencyLines({
         </DependencyLine>
       )}
       {note.waitingFor.length > 0 && (
-        <DependencyLine icon={Link2} tone={muted} testId={`${testIdPrefix}-waiting-for`}>
+        <DependencyLine
+          icon={Link2}
+          tone={muted}
+          compact={compact}
+          testId={`${testIdPrefix}-waiting-for`}
+        >
           {t('factoryBoard.deps.waitingFor', 'Waiting for')}{' '}
           <IssueLinks issues={note.waitingFor} {...links} />
           {note.waitingCause && ` · ${note.waitingCause}`}
@@ -163,6 +178,7 @@ function DependencyLines({
         <DependencyLine
           icon={Link2}
           tone={note.holding ? warning : muted}
+          compact={compact}
           testId={`${testIdPrefix}-blocks`}
         >
           {holdWord(t, note)} <IssueLinks issues={note.blocks} {...links} />
@@ -202,13 +218,24 @@ function chipOf(t: TFunction, note: DependencyNote) {
   };
 }
 
-/** The note as lines of text (the run's detail panel). */
-export function FactoryRunDependencyNote(props: Props) {
-  const note = useDependencyNote(props.run, props.dependencies);
-  if (!note) return null;
+/** The note as lines of text: the run's detail panel, and (`compact`) the phases board's card. */
+export function FactoryRunDependencyNote({
+  compact = false,
+  ...props
+}: Props & { compact?: boolean }) {
+  const found = useDependencyNote(props.run, props.dependencies);
+  // The card's own chip already says "Waiting for #N to merge" for a stacked run.
+  const said = compact && props.run.activeWait?.kind === 'blocker';
+  const note = found && said ? { ...found, waitingFor: [] } : found;
+  if (!note || note.stuckBlockers.length + note.waitingFor.length + note.blocks.length === 0) {
+    return null;
+  }
   return (
-    <div className="flex flex-col gap-1 text-xs" data-testid={props.testIdPrefix}>
-      <DependencyLines note={note} {...props} />
+    <div
+      className={cn('flex flex-col', compact ? 'gap-0.5 text-2xs leading-tight' : 'gap-1 text-xs')}
+      data-testid={props.testIdPrefix}
+    >
+      <DependencyLines note={note} compact={compact} {...props} />
     </div>
   );
 }

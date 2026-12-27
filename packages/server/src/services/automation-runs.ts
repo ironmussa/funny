@@ -43,21 +43,30 @@ const SUMMARY_MAX_CHARS = 500;
  * wait for review. A failure is also said in the run's thread, unless the
  * thread itself failed (`shownByThread`) and says why. `run.threadId` is null
  * when its agent never started, though its thread may exist: that one is removed.
+ * An `interrupted` run can go on (`onAutomationThreadTerminal`).
  */
 export async function endRun(
   automation: { id: string; userId: string },
   run: { id: string; threadId: string | null },
   status: 'completed' | 'failed',
-  end: { summary: string; at?: Date; decided?: boolean; shownByThread?: boolean },
+  end: {
+    summary: string;
+    at?: Date;
+    decided?: boolean;
+    shownByThread?: boolean;
+    interrupted?: boolean;
+  },
 ): Promise<boolean> {
   const hasFindings = status === 'completed' && run.threadId !== null;
   const summary = end.summary.slice(0, SUMMARY_MAX_CHARS);
-  const completedAt = (end.at ?? new Date()).toISOString();
+  const at = end.at ?? new Date();
+  const completedAt = at.toISOString();
   const quiet = status === 'completed' && !hasFindings;
   const ended = await automationRepo.transitionRun(run.id, status, {
     hasFindings: hasFindings ? 1 : 0,
     summary,
     completedAt,
+    interruptedAt: end.interrupted ? completedAt : null,
     ...(quiet ? { triageStatus: 'reviewed' } : null),
   });
   if (!ended) return false;
@@ -70,7 +79,7 @@ export async function endRun(
     threadId: run.threadId ?? '',
     data: { automationId: automation.id, runId: run.id, status, hasFindings, summary },
   });
-  void clearRunWorkspace(run.id);
+  void clearRunWorkspace(run.id, at);
   return true;
 }
 
@@ -91,9 +100,36 @@ async function postFailure(
 /** A server has this long to open a run's issues, and an agent to answer again; then the sweep acts. */
 const OPENING_MS = 30 * 60_000;
 
+const INTERRUPTED_SUMMARY =
+  'The runner stopped while the agent worked. Continue its thread to finish the run.';
+
+/** Whether an interrupted run can be resumed by a completed thread. */
+function canResumeInterrupted(
+  run: Pick<typeof schema.automationRuns.$inferSelect, 'status' | 'interruptedAt'>,
+  status: string,
+): boolean {
+  return status === 'completed' && run.status === 'failed' && run.interruptedAt !== null;
+}
+
+/** Build the `endRun` arguments for a terminal thread status. */
+function terminalRunEnd(status: string, refusedReplyId: string | null, reply: Reply, at?: Date) {
+  const interrupted = status === 'interrupted';
+  if (status === 'completed' || refusedReplyId === null) {
+    const summary = interrupted ? INTERRUPTED_SUMMARY : (reply?.content ?? 'No summary available');
+    return { summary, shownByThread: true, interrupted, at };
+  }
+  return {
+    summary: `No issue was opened: the agent's answer was not valid, and it ended ${status} when asked again.`,
+    interrupted,
+    at,
+  };
+}
+
 /**
  * Complete the automation run attached to `threadId`, if any. Idempotent: only
- * a run still `running` is updated; any other thread is ignored.
+ * a run still `running` is updated; any other thread is ignored. A run that
+ * failed because its agent was interrupted is taken up again when the agent
+ * completes after all: its owner continued the thread.
  */
 export async function onAutomationThreadTerminal(
   threadId: string,
@@ -101,12 +137,23 @@ export async function onAutomationThreadTerminal(
   issueDeps: AutomationIssuesDeps = liveIssueDeps,
 ): Promise<void> {
   const run = await automationRepo.getRunByThreadId(threadId);
-  if (!run || run.status !== 'running') return;
+  if (!run) return;
+  const goesOn = canResumeInterrupted(run, status);
+  if (run.status !== 'running' && !goesOn) return;
   const automation = await automationRepo.getAutomation(run.automationId);
   if (!automation) return;
 
   const reply = await lastAssistantReply(threadId);
   if (status === 'completed' && isRepeatedEnd(run, reply, issueDeps)) return;
+  if (
+    goesOn &&
+    !(await automationRepo.transitionRun(run.id, 'running', {
+      interruptedAt: null,
+      completedAt: null,
+    }))
+  ) {
+    return;
+  }
 
   if (status === 'completed' && automation.issuesConfig !== null && (await wasGivenFindings(run))) {
     // Only the process that takes it opens issues: a thread may end twice.
@@ -115,15 +162,13 @@ export async function onAutomationThreadTerminal(
     await openIssuesAndEnd(issueDeps, automation, { ...run, threadId }, reply);
     return;
   }
+
+  const nextStatus = status === 'completed' ? 'completed' : 'failed';
   const ended = await endRun(
     automation,
     { id: run.id, threadId },
-    status === 'completed' ? 'completed' : 'failed',
-    status === 'completed' || run.refusedReplyId === null
-      ? { summary: reply?.content ?? 'No summary available', shownByThread: true }
-      : {
-          summary: `No issue was opened: the agent's answer was not valid, and it ended ${status} when asked again.`,
-        },
+    nextStatus,
+    terminalRunEnd(status, run.refusedReplyId, reply, issueDeps.now?.()),
   );
   // Ended meanwhile (the stale sweep, or a second terminal event): that
   // outcome stands and its notification has already been sent.

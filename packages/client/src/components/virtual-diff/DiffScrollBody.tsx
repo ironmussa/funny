@@ -286,7 +286,10 @@ export function DiffScrollBody({
       data-testid={testId}
     >
       <div
-        className="relative min-h-0 flex-1 overflow-hidden"
+        className={cn(
+          'relative min-h-0 flex-1 overflow-hidden',
+          areaProps.edgeFade && !areaProps.needsHScroll && 'scroll-fade-frame',
+        )}
         style={{
           '--diff-scrollbar-gutter': '12px',
           '--vdiff-row-height': `${areaProps.rowContent.rowHeight}px`,

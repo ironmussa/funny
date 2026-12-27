@@ -27,7 +27,7 @@ const OPEN_GATE: FactoryGateAnswer = {
 describe('FactoryGateCard', () => {
   test('renders message, commit SHA, and sends approve or reject with comment', () => {
     const onAnswer = vi.fn();
-    render(<FactoryGateCard gate={OPEN_GATE} onAnswer={onAnswer} />);
+    render(<FactoryGateCard prUrl={null} gate={OPEN_GATE} onAnswer={onAnswer} />);
 
     expect(screen.getByTestId('factory-gate-sha')).toHaveTextContent('abcdef1');
     expect(screen.getByTestId('factory-gate-message')).toHaveTextContent('database migration');

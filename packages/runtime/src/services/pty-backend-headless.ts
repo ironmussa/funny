@@ -15,6 +15,7 @@
  *     restore headless terminal state on startup, re-spawn PTY)
  */
 
+import { worktreePortEnv } from '@funny/core/ports';
 import { buildChildEnv, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { Terminal as HeadlessTerminal } from '@xterm/headless';
@@ -140,7 +141,8 @@ export class HeadlessPtyBackend implements PtyBackend {
         cwd: cwd || process.cwd(),
         // pty-manager already builds `env` from buildChildEnv(); scrub again as
         // defense in depth so no caller can reintroduce runner secrets (M8).
-        env: scrubSensitiveEnv(env),
+        // The scrub drops port variables: the worktree's own go back.
+        env: { ...scrubSensitiveEnv(env), ...worktreePortEnv(cwd) },
         terminal: {
           cols: effectiveCols,
           rows: effectiveRows,
@@ -390,7 +392,7 @@ export class HeadlessPtyBackend implements PtyBackend {
       // Spawn a fresh PTY process
       const proc = Bun.spawn([exe, ...args], {
         cwd: cwd || process.cwd(),
-        env: buildChildEnv(),
+        env: buildChildEnv(cwd ? worktreePortEnv(cwd) : undefined),
         terminal: {
           cols: effectiveCols,
           rows: effectiveRows,

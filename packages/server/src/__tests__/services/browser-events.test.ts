@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 
+import { BrowserSessionFrameCodec } from '@funny/shared/browser-v1/interactive';
+
 import {
   broadcast,
   getConnectedBrowserUserIds,
@@ -149,9 +151,10 @@ describe('browser-events Socket.IO delivery', () => {
     });
   });
 
-  test('moves browser frames to bounded principal-scoped HTTP references', () => {
+  test('delivers normal browser frames inline as binary JPEG without touching the resource store', () => {
     const sink = new FakeBrowserEventSink();
     setBrowserEventSink(sink);
+    const beforeUsage = browserV1ResourceStore.usage('alice').count;
     relayToUser('alice', {
       type: 'browser-session:frame',
       threadId: '',
@@ -165,20 +168,49 @@ describe('browser-events Socket.IO delivery', () => {
       browserV1Interactive: {
         payload: {
           case: 'browserSession',
-          value: { payload: { case: 'frame', value: { sequence: 1n } } },
+          value: {
+            payload: {
+              case: 'frame',
+              value: {
+                sequence: 1n,
+                codec: BrowserSessionFrameCodec.JPEG,
+                keyframe: true,
+              },
+            },
+          },
         },
       },
     });
     const interactive = publication?.browserV1Interactive;
-    const frame =
+    const framePayload =
       interactive?.payload.case === 'browserSession' &&
       interactive.payload.value.payload.case === 'frame'
-        ? interactive.payload.value.payload.value.frame
+        ? interactive.payload.value.payload.value
         : undefined;
-    const resourceId = frame?.resource?.id ?? '';
-    expect(
-      Buffer.from(browserV1ResourceStore.get(resourceId, 'alice')?.bytes ?? []).toString(),
-    ).toBe('jpeg');
+    expect(framePayload?.frame).toBeUndefined();
+    expect(Buffer.from(framePayload?.data ?? []).toString()).toBe('jpeg');
+    expect(browserV1ResourceStore.usage('alice').count).toBe(beforeUsage);
+  });
+
+  test('falls back to principal-scoped HTTP references for oversized browser frames', () => {
+    const sink = new FakeBrowserEventSink();
+    setBrowserEventSink(sink);
+    const oversized = Buffer.alloc(1_600_000, 0x42);
+    relayToUser('alice', {
+      type: 'browser-session:frame',
+      threadId: '',
+      data: { sessionId: 'browser-big', data: oversized.toString('base64') },
+    });
+
+    const interactive = sink.publications[0]?.browserV1Interactive;
+    const framePayload =
+      interactive?.payload.case === 'browserSession' &&
+      interactive.payload.value.payload.case === 'frame'
+        ? interactive.payload.value.payload.value
+        : undefined;
+    const resourceId = framePayload?.frame?.resource?.id ?? '';
+    expect(framePayload?.data?.byteLength ?? 0).toBe(0);
+    expect(browserV1ResourceStore.get(resourceId, 'alice')?.bytes.byteLength).toBe(1_600_000);
     expect(browserV1ResourceStore.get(resourceId, 'bob')).toBeUndefined();
   });
 

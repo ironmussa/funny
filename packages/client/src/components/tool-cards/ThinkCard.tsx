@@ -9,6 +9,7 @@ import { showsCallSummary } from './call-summary';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
+  TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
   ToolCardSummary,
   ToolCardTime,
@@ -92,7 +93,7 @@ export function ThinkCard({
       </button>
       {expanded && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-          <div className="px-4 py-3" data-testid="think-card-content">
+          <div className={TOOL_CARD_BODY} data-testid="think-card-content">
             <div className={markdownProseClassName}>
               <Suspense
                 fallback={

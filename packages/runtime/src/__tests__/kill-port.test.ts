@@ -4,8 +4,10 @@
 // The script kills when it is imported, so it runs here as a child process, on
 // ports the kernel picked and against processes these tests started.
 import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { DEFAULT_RUNNER_PORT } from '../kill-port-target.js';
 
@@ -49,19 +51,27 @@ async function freePort(): Promise<number> {
   return typeof address === 'object' && address ? address.port : 0;
 }
 
-async function runKillPort(port: number) {
+async function runKillPort(port: number, hostRunnerPort = '') {
   // Without a usable argument the script falls back to the developer's runner.
   if (!Number.isInteger(port) || port <= 0 || port === DEFAULT_RUNNER_PORT) {
     throw new Error(`Refusing to run kill-port on port ${port}`);
   }
   const child = Bun.spawn([process.execPath, KILL_PORT, String(port)], {
-    env: { ...process.env, HOST: '127.0.0.1', RUNNER_PORT: String(port) },
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      RUNNER_PORT: String(port),
+      FUNNY_HOST_RUNNER_PORT: hostRunnerPort,
+    },
     stdout: 'pipe',
-    stderr: 'inherit',
+    stderr: 'pipe',
   });
   started.push(child);
-  const output = await new Response(child.stdout).text();
-  return { exitCode: await child.exited, output };
+  const [output, errors] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  return { exitCode: await child.exited, output, errors };
 }
 
 /** Whether the process is still running a moment after the script ended. */
@@ -85,6 +95,27 @@ describe.skipIf(process.platform === 'win32')('kill-port', () => {
     expect(await isAlive(client.child)).toBe(true);
   });
 
+  test('regression: refuses the port of the runner the command runs on, and kills nothing', async () => {
+    // An agent's `npm run dev` in packages/runtime killed the runner it lived on.
+    const runner = await start(LISTENER);
+
+    const { exitCode, errors } = await runKillPort(Number(runner.printed), runner.printed);
+
+    expect(exitCode).toBe(1);
+    expect(errors).toContain('belongs to the funny runner this command runs on');
+    expect(await isAlive(runner.child)).toBe(true);
+  });
+
+  test('frees another port for a command of a runner, as a dev instance needs', async () => {
+    const other = await start(LISTENER);
+    const port = Number(other.printed);
+
+    const { exitCode } = await runKillPort(port, String(port + 1));
+
+    expect(exitCode).toBe(0);
+    expect(await isAlive(other.child)).toBe(false);
+  });
+
   test('kills nothing and ends at once when the port is free', async () => {
     const nearby = await start(LISTENER);
     const port = await freePort();
@@ -100,3 +131,28 @@ describe.skipIf(process.platform === 'win32')('kill-port', () => {
     expect(await isAlive(nearby.child)).toBe(true);
   });
 });
+
+test('regression: a runner started without kill-port refuses its host runner port too', async () => {
+  // The port is shared (`reusePort`): it would start and take over the connection.
+  const dataDir = mkdtempSync(join(tmpdir(), 'funny-host-runner-'));
+  const port = String(await freePort());
+  const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../index.ts')], {
+    env: {
+      ...process.env,
+      RUNNER_PORT: port,
+      FUNNY_HOST_RUNNER_PORT: port,
+      FUNNY_DATA_DIR: dataDir,
+      // Nothing listens there: a runner that did start would reach no server.
+      TEAM_SERVER_URL: 'http://127.0.0.1:9',
+    },
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  started.push(child);
+  try {
+    expect(await new Response(child.stderr).text()).toContain(`Port ${port} belongs to`);
+    expect(await child.exited).toBe(1);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+}, 20_000);

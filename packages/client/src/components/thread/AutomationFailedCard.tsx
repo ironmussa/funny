@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody } from './EventCard';
 
 export function AutomationFailedCard({ event }: { event: ThreadEvent }) {
   const { t } = useTranslation();
@@ -21,17 +21,19 @@ export function AutomationFailedCard({ event }: { event: ThreadEvent }) {
   if (!data) return null;
 
   return (
-    <EventCard className="space-y-1" data-testid={`automation-failed-card-${event.id}`}>
-      <EventCardHeader>
-        <X className="text-status-error icon-sm shrink-0" />
+    <EventCard tone="error" padding="none" data-testid={`automation-failed-card-${event.id}`}>
+      <EventCardBar>
+        <X className="text-destructive icon-sm shrink-0" />
         <span className="text-foreground font-medium">
           {t('thread.automationFailed', 'The automation run failed')}
         </span>
         <span className="thread-timestamp text-muted-foreground ml-auto">
           {timeAgo(event.createdAt, t, now)}
         </span>
-      </EventCardHeader>
-      <p className="text-foreground whitespace-pre-wrap">{data.message}</p>
+      </EventCardBar>
+      <EventCardBody className="text-foreground break-words whitespace-pre-wrap">
+        {data.message}
+      </EventCardBody>
     </EventCard>
   );
 }

@@ -6,11 +6,8 @@
  * project's run list, the footer indicator's popover and the failure card in
  * the thread. Renders the buttons only; the caller lays them out.
  */
-import {
-  lintCleanupSource,
-  lintCleanupVetoed,
-  displayRiskReason,
-} from '@funny/shared/contracts/factory';
+import { lintCleanupSource, lintCleanupVetoed } from '@funny/shared/contracts/factory';
+import type { TFunction } from 'i18next';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -32,16 +29,13 @@ import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import { ENDED_FACTORY_STATES, isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
+import { pullRequestNumber } from '@/lib/pull-request-url';
 import { toastError } from '@/lib/toast-error';
 
 import { FactoryHoldDialog } from './FactoryHoldDialog';
 import { useFactoryRetry } from './FactoryRetryDialog';
-
-/** The number of a GitHub pull request URL, or null. */
-export function pullRequestNumber(url: string): number | null {
-  const match = url.match(/\/pull\/(\d+)/)?.[1];
-  return match ? Number(match) : null;
-}
+import { FactoryRiskReasons } from './FactoryRiskReasons';
+import { FactoryRunText } from './FactoryRunText';
 
 /**
  * Whether a retry is offered. The server decides it from the stored run: not
@@ -58,7 +52,7 @@ export function canStopFactoryRun(run: Pick<FactoryRun, 'controls'>): boolean {
 }
 
 /** The run that replaced a run: the newest run of the same issue. */
-export type FactoryRunReplacement = Pick<FactoryRun, 'issueNumber' | 'prUrl'>;
+export type FactoryRunReplacement = Pick<FactoryRun, 'issueNumber' | 'prUrl' | 'state'>;
 
 /**
  * Whether the member may close the pull request of a replaced run: the server
@@ -114,15 +108,20 @@ function useSplitAction(projectId: string, run: FactoryRun): OfferedAction {
     void controlFactoryRun('split', projectId, run.id)
       .andTee(() => toast.success(t('factory.toast.split', 'Run split')))
       .orTee((error) => toastError(error, 'factory'));
+  const named = (text: string) => (
+    <FactoryRunText text={text} run={run} projectId={projectId} onGitHub />
+  );
   const dialog = (
     <ConfirmDialog
       open={confirmingSplit}
       onOpenChange={setConfirmingSplit}
-      title={t('factory.splitTitle', 'Split issue #{{issue}}?', { issue: run.issueNumber })}
-      description={t(
-        'factory.splitBody',
-        'The factory opens one issue per part, with the description of #{{issue}} for context, and queues them. #{{issue}} gets the list and leaves the factory. No agent runs for this.',
-        { issue: run.issueNumber },
+      title={named(t('factory.splitTitle', 'Split issue #{{issue}}?', { issue: run.issueNumber }))}
+      description={named(
+        t(
+          'factory.splitBody',
+          'The factory opens one issue per part, with the description of #{{issue}} for context, and queues them. #{{issue}} gets the list and leaves the factory. No agent runs for this.',
+          { issue: run.issueNumber },
+        ),
       )}
       warning={
         <ol className="list-decimal space-y-1.5 pl-4" data-testid="factory-split-parts">
@@ -317,7 +316,8 @@ function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
       <FactoryHoldDialog
         open={asking}
         onOpenChange={setAsking}
-        issueNumber={run.issueNumber}
+        projectId={projectId}
+        run={run}
         onConfirm={(reason) => {
           setAsking(false);
           void holdFactoryRun(projectId, run.id, reason)
@@ -327,6 +327,45 @@ function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
       />
     ),
   };
+}
+
+function replacedPullRequests(
+  run: FactoryRun,
+  prNumber: number,
+  prState: PRState,
+  replacedBy: FactoryRunReplacement | null | undefined,
+  newerPr: number | null,
+) {
+  const refs: Array<{ number: number; url: string; state: PRState }> = [];
+  if (run.prUrl) refs.push({ number: prNumber, url: run.prUrl, state: prState });
+  if (replacedBy?.prUrl && newerPr !== null) {
+    refs.push({
+      number: newerPr,
+      url: replacedBy.prUrl,
+      state: replacedBy.state === 'merged' ? 'MERGED' : 'OPEN',
+    });
+  }
+  return refs;
+}
+
+function closeReplacedPrDescription(
+  t: TFunction,
+  issue: number | null,
+  pr: number,
+  newer: number | null,
+): string {
+  if (newer === null) {
+    return t(
+      'factory.closeReplacedPrBodyNoPr',
+      'A newer run of issue #{{issue}} replaced this run. The factory comments on #{{pr}}, closes it and deletes its branch.',
+      { issue, pr },
+    );
+  }
+  return t(
+    'factory.closeReplacedPrBody',
+    'A newer run of issue #{{issue}} replaced this run with #{{newer}}. The factory comments on #{{pr}} with a link to #{{newer}}, closes it and deletes its branch.',
+    { issue, pr, newer },
+  );
 }
 
 /**
@@ -350,24 +389,24 @@ function useCloseReplacedPrAction(
     void closeFactoryReplacedPr(projectId, run.id, prNumber)
       .andTee(() => toast.success(t('factory.toast.prClosed', 'Pull request closed')))
       .orTee((error) => toastError(error, 'factory'));
+  const pullRequests = replacedPullRequests(run, prNumber, prState, replacedBy, newerPr);
+  const named = (text: string) => (
+    <FactoryRunText
+      text={text}
+      run={run}
+      projectId={projectId}
+      pullRequests={pullRequests}
+      onGitHub
+    />
+  );
   const dialog = (
     <ConfirmDialog
       open={confirming}
       onOpenChange={setConfirming}
-      title={t('factory.closeReplacedPrTitle', 'Close pull request #{{pr}}?', { pr: prNumber })}
-      description={
-        newerPr === null
-          ? t(
-              'factory.closeReplacedPrBodyNoPr',
-              'A newer run of issue #{{issue}} replaced this run. The factory comments on #{{pr}}, closes it and deletes its branch.',
-              { issue: run.issueNumber, pr: prNumber },
-            )
-          : t(
-              'factory.closeReplacedPrBody',
-              'A newer run of issue #{{issue}} replaced this run with #{{newer}}. The factory comments on #{{pr}} with a link to #{{newer}}, closes it and deletes its branch.',
-              { issue: run.issueNumber, pr: prNumber, newer: newerPr },
-            )
-      }
+      title={named(
+        t('factory.closeReplacedPrTitle', 'Close pull request #{{pr}}?', { pr: prNumber }),
+      )}
+      description={named(closeReplacedPrDescription(t, run.issueNumber, prNumber, newerPr))}
       confirmLabel={t('factory.closeReplacedPr', 'Close pull request')}
       cancelLabel={t('common.cancel', 'Cancel')}
       onCancel={() => setConfirming(false)}
@@ -403,24 +442,32 @@ function useApproveMergeAction(projectId: string, run: FactoryRun): OfferedActio
         toastError(error, 'factoryApprove'),
       );
   const awaitsApproval = isFactoryRunAwaitingMergeApproval(run);
-  const reasons = (run.risk?.reasons ?? []).map(displayRiskReason);
+  const reasons = run.risk?.reasons ?? [];
   const dialog = awaitsApproval ? (
     <ConfirmDialog
       open={confirmingMerge}
       onOpenChange={setConfirmingMerge}
       title={t('factory.approveMergeTitle', 'Merge this high-risk change?')}
-      description={t(
-        'factory.approveMergeBody',
-        'The factory will merge commit {{sha}} of issue #{{issue}} once its checks, review and regression proof still pass. A new commit on the branch needs a new approval.',
-        { sha: run.risk?.headSha.slice(0, 7) ?? '', issue: run.issueNumber },
-      )}
-      warning={
+      description={
+        <FactoryRunText
+          run={run}
+          projectId={projectId}
+          commits={run.risk ? [run.risk.headSha] : []}
+          onGitHub
+          text={t(
+            'factory.approveMergeBody',
+            'The factory will merge commit {{sha}} of issue #{{issue}} once its checks, review and regression proof still pass. A new commit on the branch needs a new approval.',
+            { sha: run.risk?.headSha.slice(0, 7) ?? '', issue: run.issueNumber },
+          )}
+        />
+      }
+      details={
         reasons.length > 0 ? (
-          <ul className="space-y-1.5" data-testid="factory-approve-merge-reasons">
-            {reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
+          <FactoryRiskReasons
+            reasons={reasons}
+            prUrl={run.prUrl}
+            testId="factory-approve-merge-reasons"
+          />
         ) : undefined
       }
       confirmLabel={t('factory.approveMerge', 'Approve and merge')}

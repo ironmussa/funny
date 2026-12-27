@@ -208,6 +208,10 @@ issueRoutes.get('/issue', async (c) => {
       user: raw.user ? { login: raw.user.login, avatar_url: raw.user.avatar_url } : null,
       labels: (raw.labels ?? []).map((label) => ({ name: label.name, color: label.color })),
       comments: raw.comments ?? 0,
+      sub_issues_summary: raw.sub_issues_summary && {
+        total: raw.sub_issues_summary.total,
+        completed: raw.sub_issues_summary.completed,
+      },
       linkedBranch: null,
       linkedPR: null,
       suggestedBranchName: suggestBranchName(raw.number, raw.title),

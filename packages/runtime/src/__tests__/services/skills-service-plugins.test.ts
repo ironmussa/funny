@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe('plugin skills and commands', () => {
-  test('finds skills declared in plugin.json under a nested layout', () => {
+  test('finds skills declared in plugin.json under a nested layout', async () => {
     const installPath = installPlugin('nested', {
       '.claude-plugin/plugin.json': JSON.stringify({
         name: 'mattpocock-skills',
@@ -62,9 +62,11 @@ describe('plugin skills and commands', () => {
     const names = listPluginCommands({ claudeConfigDir: configDir }).map((s) => s.name);
     expect(names.sort()).toEqual(['mattpocock-skills:implement', 'mattpocock-skills:tdd']);
 
-    const resources = listSkillResourcesForProvider('claude', undefined, {
-      claudeConfigDir: configDir,
-    }).filter((r) => r.origin === 'claude-plugin');
+    const resources = (
+      await listSkillResourcesForProvider('claude', undefined, {
+        claudeConfigDir: configDir,
+      })
+    ).filter((r) => r.origin === 'claude-plugin');
     expect(resources.map((r) => [r.kind, r.name, r.description]).sort()).toEqual([
       ['skill', 'mattpocock-skills:implement', 'Implement a spec'],
       ['skill', 'mattpocock-skills:tdd', 'Test-driven development'],
@@ -86,7 +88,7 @@ describe('plugin skills and commands', () => {
     expect(names.sort()).toEqual(['grouped:implement', 'grouped:review']);
   });
 
-  test('keeps the default commands/ and skills/ folders and adds manifest commands', () => {
+  test('keeps the default commands/ and skills/ folders and adds manifest commands', async () => {
     const installPath = installPlugin('flat', {
       '.claude-plugin/plugin.json': JSON.stringify({
         name: 'flat',
@@ -102,9 +104,11 @@ describe('plugin skills and commands', () => {
     const names = listPluginCommands({ claudeConfigDir: configDir }).map((s) => s.name);
     expect(names.sort()).toEqual(['flat:commit', 'flat:plan', 'flat:release', 'flat:ship']);
 
-    const commands = listCustomCommandResourcesForProvider('claude', undefined, {
-      claudeConfigDir: configDir,
-    }).filter((r) => r.origin === 'claude-plugin');
+    const commands = (
+      await listCustomCommandResourcesForProvider('claude', undefined, {
+        claudeConfigDir: configDir,
+      })
+    ).filter((r) => r.origin === 'claude-plugin');
     expect(commands.map((r) => r.name).sort()).toEqual([
       'flat:commit',
       'flat:release',

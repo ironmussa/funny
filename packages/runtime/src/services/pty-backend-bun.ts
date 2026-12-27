@@ -8,6 +8,7 @@
  * No child helper process needed. Available on Linux/macOS (Bun ≥ 1.3.5).
  */
 
+import { worktreePortEnv } from '@funny/core/ports';
 import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import type { Subprocess } from 'bun';
 
@@ -56,7 +57,8 @@ export class BunPtyBackend implements PtyBackend {
         cwd: cwd || process.cwd(),
         // pty-manager already builds `env` from buildChildEnv(); scrub again as
         // defense in depth so no caller can reintroduce runner secrets (M8).
-        env: scrubSensitiveEnv(env),
+        // The scrub drops port variables: the worktree's own go back.
+        env: { ...scrubSensitiveEnv(env), ...worktreePortEnv(cwd) },
         terminal: {
           cols: cols || 80,
           rows: rows || 24,

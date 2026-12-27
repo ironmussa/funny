@@ -6,7 +6,12 @@ import {
   factoryRunBranch,
   factoryRunBranchProblem,
 } from '@funny/shared/contracts/factory';
-import type { FactoryRun, FactorySettings, FactorySpec } from '@funny/shared/contracts/factory';
+import type {
+  FactoryApprovalRequest,
+  FactoryRun,
+  FactorySettings,
+  FactorySpec,
+} from '@funny/shared/contracts/factory';
 import {
   factoryRunActiveWait,
   NO_FACTORY_RUN_WAIT_CONTEXT,
@@ -14,7 +19,7 @@ import {
 
 import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
-import { factorySettingsQuery } from './queries';
+import { factoryApprovalRequestsQuery, factoryRunsQuery, factorySettingsQuery } from './queries';
 
 /**
  * A complete `FactoryRun` for tests and stories (a merged label run); overrides
@@ -113,4 +118,15 @@ export function seedFactorySettings(
   layer: DataLayer = getDataLayer(),
 ): void {
   layer.queryClient.setQueryData(factorySettingsQuery(projectId).queryKey, settings);
+}
+
+/** Seed a project's runs, and what its agents asked to approve, into their cached reads. */
+export function seedFactoryRuns(
+  projectId: string,
+  runs: FactoryRun[],
+  requests: FactoryApprovalRequest[] = [],
+  layer: DataLayer = getDataLayer(),
+): void {
+  layer.queryClient.setQueryData(factoryRunsQuery(projectId).queryKey, runs);
+  layer.queryClient.setQueryData(factoryApprovalRequestsQuery(projectId).queryKey, requests);
 }

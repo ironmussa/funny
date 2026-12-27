@@ -33,7 +33,7 @@ export const SHARED_EVENT_TYPES = [
 
 const ITEM_TYPES = ['ISSUE_COMMENT', ...SHARED_EVENT_TYPES].join(', ');
 
-const ACTOR = 'actor { login avatarUrl }';
+const ACTOR = 'actor { __typename login avatarUrl }';
 const REF_FIELDS = 'number title url state repository { nameWithOwner }';
 
 /** The GraphQL fragments of the shared event types, for `SHARED_EVENT_TYPES`. */
@@ -58,8 +58,8 @@ export const SHARED_EVENT_FRAGMENTS = `
             }
             ... on ReopenedEvent { id createdAt ${ACTOR} }
             ... on RenamedTitleEvent { id createdAt ${ACTOR} previousTitle currentTitle }
-            ... on AssignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { login avatarUrl } } }
-            ... on UnassignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { login avatarUrl } } }
+            ... on AssignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { __typename login avatarUrl } } }
+            ... on UnassignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { __typename login avatarUrl } } }
             ... on ReferencedEvent { id createdAt ${ACTOR} commit { oid url messageHeadline } }`;
 
 const ISSUE_TIMELINE_QUERY = `
@@ -72,7 +72,7 @@ const ISSUE_TIMELINE_QUERY = `
             kind: __typename
             ... on IssueComment {
               databaseId
-              author { login avatarUrl }
+              author { __typename login avatarUrl }
               authorAssociation
               body
               createdAt

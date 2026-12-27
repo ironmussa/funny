@@ -365,6 +365,8 @@ export const automationRuns = sqliteTable('automation_runs', {
   // The agent's reply that was not valid ('' when it had none): it is asked
   // again only while this is null, so once.
   refusedReplyId: text('refused_reply_id'),
+  // When the runner's shutdown cut its agent off: only such a failed run goes on.
+  interruptedAt: text('interrupted_at'),
   // When the worktree or sandbox made for the run was removed: null while there may be one.
   workspaceClearedAt: text('workspace_cleared_at'),
   // The version of its repository definition that it follows.

@@ -166,8 +166,8 @@ function handlePtySpawn(data: any, userId: string, send: (msg: any) => void): vo
     sendError('Access denied: directory not in a registered project');
   };
 
-  const doSpawn = () => {
-    const directory = requireWorkingDirectory(resolvedCwd);
+  const doSpawn = async () => {
+    const directory = await requireWorkingDirectory(resolvedCwd);
     if (directory.isErr()) {
       sendError(directory.error.message);
       return;
@@ -206,7 +206,7 @@ function handlePtySpawn(data: any, userId: string, send: (msg: any) => void): vo
         .projects.listProjects(userId)
         .then((userProjects) => {
           if (!isCwdAllowed(userProjects)) return denyAccess();
-          doSpawn();
+          return doSpawn();
         });
     })
     .catch((err) => {

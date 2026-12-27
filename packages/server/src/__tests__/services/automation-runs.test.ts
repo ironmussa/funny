@@ -91,6 +91,31 @@ describe('onAutomationThreadTerminal', () => {
     },
   );
 
+  test('an interrupted run completes when its owner continues the thread', async () => {
+    seedRun('r1', 't1');
+    await onAutomationThreadTerminal('t1', 'interrupted');
+    expect(run('r1')).toMatchObject({ status: 'failed', interruptedAt: expect.any(String) });
+    expect(run('r1').summary).toContain('Continue its thread');
+    seedMessage(t.db, { threadId: 't1', role: 'assistant', content: 'Done after all' });
+
+    await onAutomationThreadTerminal('t1', 'completed');
+
+    expect(run('r1')).toMatchObject({
+      status: 'completed',
+      summary: 'Done after all',
+      interruptedAt: null,
+    });
+  });
+
+  test.each(['failed', 'stopped'])('a run that ended %s does not go on', async (status) => {
+    seedRun('r1', 't1');
+    await onAutomationThreadTerminal('t1', status);
+
+    await onAutomationThreadTerminal('t1', 'completed');
+
+    expect(run('r1').status).toBe('failed');
+  });
+
   test('a second terminal update is a no-op', async () => {
     seedRun('r1', 't1');
     await onAutomationThreadTerminal('t1', 'completed');

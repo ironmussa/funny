@@ -90,7 +90,7 @@ describe.skipIf(!getNativeGit()?.monitorRepository)('git watcher for the commit 
   });
 
   test('the end of the last thread does not stop it', async () => {
-    startWatching(PROJECT, MAIN, 'thread-1', 'u1', null);
+    await startWatching(PROJECT, MAIN, 'thread-1', 'u1', null);
     stopWatching(PROJECT, 'thread-1');
     expect(await sentDuring(() => git(MAIN, 'branch', 'later'))).toEqual(toldAbout(['later']));
   });

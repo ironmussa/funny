@@ -58,6 +58,18 @@ export const PARENT_BRANCH_LABEL_MAX_CHARS = 40;
 // Upper bound on how many commits the active-filter background pager will pull
 // in, so filtering a huge repo can't page the entire history into memory.
 export const FILTER_MAX_SCAN = 2000;
+// Past FILTER_MAX_SCAN a filtered list pages only while its end is in view. A few
+// matches never fill the view, so that has an upper bound too.
+const FILTER_MAX_SCAN_IN_VIEW = 20_000;
+
+/**
+ * Whether the graph asks for older commits when the end of its list comes into view.
+ * A filtered one does so only once the background pager is done (`FILTER_MAX_SCAN`).
+ */
+export function pagesAtListEnd(isFiltering: boolean, loadedCount: number): boolean {
+  if (!isFiltering) return true;
+  return loadedCount >= FILTER_MAX_SCAN && loadedCount < FILTER_MAX_SCAN_IN_VIEW;
+}
 
 // Variable row heights: the title sits on one line, so ref-less rows are a
 // single tight line; each branch/tag chip gets its own line above. Computed

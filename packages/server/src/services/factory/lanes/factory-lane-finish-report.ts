@@ -25,9 +25,12 @@
  * body is that state, so a person who removes a block (or rewrites the body)
  * takes that part over, and the factory leaves it alone.
  */
+import {
+  laneFinishAnalysisSchema,
+  type LaneFinishAnalysis,
+} from '@funny/shared/contracts/factory-role-answers';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Result } from 'neverthrow';
-import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
@@ -396,34 +399,7 @@ function ciText(runs: LaneCheckRun[], sha: string): string | null {
 
 // ── The analysis agent ─────────────────────────────────────────
 
-/** What the analysis agent answers, as one fenced json block. */
-export const laneFinishAnalysisSchema = z
-  .object({
-    summary: z.string().min(1).max(8000),
-    door: z.enum(['one-way', 'two-way']),
-    doorReason: z.string().min(1).max(1000),
-    blastRadius: z.enum(['narrow', 'moderate', 'wide']),
-    risks: z
-      .array(z.object({ area: z.string().min(1).max(200), risk: z.string().min(1).max(1000) }))
-      .max(20),
-    /** The review of the lane as a whole, on the two axes of the `code-review` skill. */
-    findings: z
-      .array(
-        z.object({
-          axis: z.enum(['spec', 'standards']),
-          severity: z.enum(['critical', 'high', 'medium', 'low']),
-          title: z.string().min(1).max(300),
-          detail: z.string().max(2000).optional(),
-          path: z.string().max(500).optional(),
-          /** Standards only: the written rule it breaks. Absent: a code smell. */
-          rule: z.string().max(500).optional(),
-        }),
-      )
-      .max(40)
-      .default([]),
-  })
-  .strict();
-export type LaneFinishAnalysis = z.infer<typeof laneFinishAnalysisSchema>;
+export { laneFinishAnalysisSchema, type LaneFinishAnalysis };
 
 /** The read-only agent that analyses a finish's diff. Absent: the server's text stays. */
 export interface LaneFinishAnalyst {

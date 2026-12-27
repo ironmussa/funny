@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { BranchRemovalFacts } from '@funny/core/git';
 import { badRequest, internal } from '@funny/shared/errors';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { createActivityTracker } from '../../services/activity-tracker.js';
 import {
@@ -38,6 +38,11 @@ function setup(overrides: Partial<WorkspaceCleanupDeps> = {}) {
       calls.push('stop-commands');
       return ['dev server'];
     },
+    stopLeftoverProcesses: async () => {
+      calls.push('stop-leftovers');
+      return ['vite'];
+    },
+    pruneWorktreeRecords: () => okAsync(undefined),
     killPtysUnderPath: () => {
       calls.push('kill-ptys');
       return ['zsh'];
@@ -96,6 +101,7 @@ describe('cleanupWorkspace', () => {
     expect(calls).toEqual([
       'stop-commands',
       'kill-ptys',
+      'stop-leftovers',
       'invalidate',
       'remove-worktree',
       'remove-branch',
@@ -113,6 +119,7 @@ describe('cleanupWorkspace', () => {
       effects: [
         { effect: 'command-stopped', target: 'dev server' },
         { effect: 'terminal-closed', target: 'zsh' },
+        { effect: 'command-stopped', target: 'vite' },
         { effect: 'worktree-removed', target: WORKTREE },
         { effect: 'branch-deleted', target: 'feature' },
       ],
@@ -226,7 +233,7 @@ describe('pruneOrphans', () => {
       projectId: 'p1',
       projectPath: PROJECT,
     });
-    expect(result._unsafeUnwrap()).toBe(2);
+    expect(await result.finished).toBe(2);
     await tracker.flush();
     expect(reports).toHaveLength(1);
     expect(reports[0].payload).toMatchObject({
@@ -242,8 +249,62 @@ describe('pruneOrphans', () => {
 
   test('records nothing when nothing was removed', async () => {
     const { cleanup, reports } = setup();
-    await cleanup.pruneOrphans({ userId: 'u1', projectId: 'p1', projectPath: PROJECT });
+    const run = await cleanup.pruneOrphans({
+      userId: 'u1',
+      projectId: 'p1',
+      projectPath: PROJECT,
+    });
+    await run.finished;
     expect(reports).toHaveLength(0);
+  });
+
+  const PRUNE = { userId: 'u1', projectId: 'p1', projectPath: PROJECT };
+
+  test('does not wait for the folders, and runs once per project', async () => {
+    let runs = 0;
+    let finish: (dirs: string[]) => void = () => {};
+    const { cleanup } = setup({
+      pruneOrphanWorktrees: () => {
+        runs++;
+        return ResultAsync.fromSafePromise(new Promise<string[]>((r) => (finish = r)));
+      },
+    });
+    // Both resolve while the first removal is still at work.
+    const first = await cleanup.pruneOrphans(PRUNE);
+    const second = await cleanup.pruneOrphans(PRUNE);
+    expect(runs).toBe(1);
+    finish(['/w/a']);
+    expect(await Promise.all([first.finished, second.finished])).toEqual([1, 1]);
+    const third = await cleanup.pruneOrphans(PRUNE);
+    expect(runs).toBe(2);
+    finish([]);
+    await third.finished;
+  });
+
+  test('stops what runs in a folder first, and leaves a failed one alone for a while', async () => {
+    let now = 1_000;
+    const tried: string[] = [];
+    const { cleanup, calls } = setup({
+      now: () => now,
+      pruneOrphanWorktrees: (_project, options) =>
+        ResultAsync.fromSafePromise(
+          (async () => {
+            if (options?.skip?.('/w/busy')) return [];
+            await options?.beforeRemove?.('/w/busy');
+            tried.push('/w/busy');
+            options?.onFailure?.('/w/busy', internal('in use'));
+            return [];
+          })(),
+        ),
+    });
+    const prune = async () => (await cleanup.pruneOrphans(PRUNE)).finished;
+    await prune();
+    expect(calls).toContain('stop-leftovers');
+    await prune();
+    expect(tried).toHaveLength(1);
+    now += 11 * 60_000;
+    await prune();
+    expect(tried).toHaveLength(2);
   });
 });
 

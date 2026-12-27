@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'bu
 import { githubGateway } from '@funny/core/github-api';
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 
-import { FRESH_TTL_MS, githubApiFetch } from '../../routes/github/helpers.js';
+import { FRESH_TTL_MS, githubApiFetch, githubGraphQL } from '../../routes/github/helpers.js';
 
 const TOKEN = 'gho_test_token';
 
@@ -190,5 +190,34 @@ describe('githubApiFetch caching', () => {
     const calls = githubCalls();
     expect(calls).toHaveLength(1);
     expect(new Headers(calls[0][1]?.headers).has('authorization')).toBe(false);
+  });
+
+  test('caches read-only GraphQL queries within FRESH_TTL_MS and invalidates on mutations', async () => {
+    ghQueue.push(
+      ghResponse({ data: { viewer: { login: 'ada' } } }),
+      ghResponse({ data: { ok: true } }),
+      ghResponse({ data: { viewer: { login: 'grace' } } }),
+    );
+    const query = 'query Viewer { viewer { login } }';
+    type ViewerData = { viewer: { login: string } };
+
+    const [a, b] = await Promise.all([
+      githubGraphQL<ViewerData>(query, {}, TOKEN),
+      githubGraphQL<ViewerData>(query, {}, TOKEN),
+    ]);
+    expect(a).toEqual({ viewer: { login: 'ada' } });
+    expect(b).toEqual({ viewer: { login: 'ada' } });
+    expect(githubCalls()).toHaveLength(1);
+
+    // Still cached inside FRESH_TTL_MS.
+    expect(await githubGraphQL<ViewerData>(query, {}, TOKEN)).toEqual({ viewer: { login: 'ada' } });
+    expect(githubCalls()).toHaveLength(1);
+
+    // A mutation invalidates the GraphQL read cache.
+    await githubGraphQL('mutation DoThing { ok }', {}, TOKEN);
+    expect(await githubGraphQL<ViewerData>(query, {}, TOKEN)).toEqual({
+      viewer: { login: 'grace' },
+    });
+    expect(githubCalls()).toHaveLength(3);
   });
 });

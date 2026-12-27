@@ -34,6 +34,14 @@ export interface PullRequestTarget {
    * blocker's branch.
    */
   missingBase?: () => Promise<string | null>;
+  /**
+   * A stacked run whose blocker already merged leaves the blocker's branch,
+   * which GitHub may have deleted, for the run's own base; `baseRef` is where
+   * its pull request merges now. `not-stacked`: there is none to leave.
+   */
+  leaveLandedBlocker?: (
+    baseRef: string,
+  ) => Promise<'retargeted' | 'not-stacked' | { error: string }>;
 }
 
 /** `create_pr`: find the agent's pull request, or end the run with no change. */
@@ -107,6 +115,9 @@ export function createPullRequestStep(
    */
   async function retargetIfMisdirected(baseRef: string | undefined): Promise<string | null> {
     if (!baseRef || !target) return null;
+    const left = (await target.leaveLandedBlocker?.(baseRef)) ?? 'not-stacked';
+    if (left === 'retargeted') return null;
+    if (left !== 'not-stacked') return left.error;
     const base = await target.base();
     if (!base || base.isErr() || base.value === baseRef) return null;
     const retarget = pullRequest.retarget;

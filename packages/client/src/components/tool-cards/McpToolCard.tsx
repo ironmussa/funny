@@ -35,6 +35,7 @@ import { errorPreview, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
+  TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
   ToolCardSummary,
   ToolCardTime,
@@ -50,6 +51,8 @@ interface Props {
   /** The call is still in progress (`pendingToolCallIds`). */
   running?: boolean;
   hideLabel?: boolean;
+  /** A row of an open group, which says what its call did even once finished. */
+  inGroup?: boolean;
   displayTime: string | null;
 }
 
@@ -72,9 +75,10 @@ function useMcpCardData(
   output: string | undefined,
   expanded: boolean,
 ) {
-  const summary = useMemo(() => getMcpSummary(parsed, mcp), [parsed, mcp]);
   const codeInput = useMemo(() => getCodeInput(parsed, mcp.tool), [parsed, mcp.tool]);
   const result = useMemo(() => parseMcpResult(output), [output]);
+  const resultText = useMemo(() => resultTextOf(result, output), [result, output]);
+  const summary = useMemo(() => getMcpSummary(parsed, mcp, resultText), [parsed, mcp, resultText]);
   const otherInputs = useMemo(
     () => otherMcpInputs(parsed, [codeInput?.key, summary?.key]),
     [parsed, codeInput, summary],
@@ -83,7 +87,6 @@ function useMcpCardData(
     if (expanded || !output) return null;
     return errorPreview(output, result);
   }, [expanded, output, result]);
-  const resultText = useMemo(() => resultTextOf(result, output), [result, output]);
   const isError = result?.isError ?? false;
   const childThreadId = isError ? null : spawnedThreadId(mcp, resultText);
   return { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId };
@@ -95,7 +98,15 @@ function useMcpCardData(
  * result envelope rendered as its content (markdown, images, resources)
  * rather than raw JSON — the raw output stays one click away.
  */
-export function McpToolCard({ mcp, parsed, output, running, hideLabel, displayTime }: Props) {
+export function McpToolCard({
+  mcp,
+  parsed,
+  output,
+  running,
+  hideLabel,
+  inGroup,
+  displayTime,
+}: Props) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId } =
@@ -114,13 +125,16 @@ export function McpToolCard({ mcp, parsed, output, running, hideLabel, displayTi
       <McpToolCardHeader
         label={label}
         summaryText={
-          showsCallSummary({ running, expanded, hideLabel }) ? (summary?.text ?? null) : null
+          showsCallSummary({ running, expanded, hideLabel: hideLabel || inGroup })
+            ? (summary?.text ?? null)
+            : null
         }
         summaryCode={mcpHeaderCode(summary?.key, codeInput)}
         preview={preview}
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
-        hideLabel={hideLabel}
+        // Without a summary the row would be blank: it keeps its name.
+        hideLabel={hideLabel && !!summary}
         isError={isError}
         durationMs={result?.durationMs ?? null}
         running={running}
@@ -181,7 +195,7 @@ function McpToolCardBody({
   const [raw, setRaw] = useState(false);
   return (
     <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-      <div className="space-y-2 px-3 pt-1.5 pb-2">
+      <div className={cn(TOOL_CARD_BODY, 'space-y-2')}>
         {isBrowserTool(mcp) && <ShowInBrowserPanelButton />}
         <BrowserRecordingPreview mcp={mcp} resultText={resultText} isError={isError} />
         {codeInput && (

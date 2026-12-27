@@ -10,13 +10,16 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { IssueChip } from '@/components/IssueChip';
 import {
   IssuesFactorySendDialog,
   type IssueFactory,
 } from '@/components/issues/IssueFactoryControls';
+import { RefText } from '@/components/RefText';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { toastError } from '@/lib/toast-error';
@@ -147,6 +150,7 @@ export function IssuesSelectionBar({
     onDeleted,
   );
   const [sending, setSending] = useState(false);
+  const repoUrl = useProjectGitHubRepoUrl(projectId);
   const sendOff = sendOffReason(t, factory, sendable);
 
   return (
@@ -192,9 +196,22 @@ export function IssuesSelectionBar({
         open={confirming}
         onOpenChange={setConfirming}
         title={t('issues.deleteTitle', { count: selected.length })}
-        description={t('issues.deleteDesc', {
-          issues: selected.map((n) => `#${n}`).join(', '),
-        })}
+        description={
+          <RefText
+            text={t('issues.deleteDesc', { issues: selected.map((n) => `#${n}`).join(', ') })}
+            refs={selected.map((number) => ({
+              text: `#${number}`,
+              chip: (
+                <IssueChip
+                  number={number}
+                  githubUrl={repoUrl && `${repoUrl}/issues/${number}`}
+                  showStateIcon={false}
+                  data-testid={`issues-delete-${number}`}
+                />
+              ),
+            }))}
+          />
+        }
         warning={t('issues.deleteWarning')}
         cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('issues.delete')}

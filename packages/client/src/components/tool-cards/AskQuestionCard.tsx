@@ -26,13 +26,14 @@ import { reduceQuestionTab } from '@/components/tool-cards/question-tab-state';
 import { useEditorDictation } from '@/hooks/use-editor-dictation';
 import { useSlashSkills } from '@/hooks/use-slash-skills';
 import { createClientLogger } from '@/lib/client-logger';
-import { cn } from '@/lib/utils';
 
 import {
   OtherAnswerEditor,
+  OtherAnswerText,
   QuestionActions,
   QuestionChoice,
   QuestionChoices,
+  QuestionSizer,
   QuestionTabs,
 } from './AskQuestionCardParts';
 import {
@@ -168,26 +169,6 @@ function buildAnswerText(
     }
   });
   return parts.join('\n\n');
-}
-
-/** Max height needed across all tabs (including "Other" option and textarea). */
-function computeMaxContentHeight(
-  questions: Question[],
-  selections: Map<number, Set<number>>,
-): number {
-  return questions.reduce((max, q, qIndex) => {
-    // Base height: options + "Other" button
-    const optionsCount = q.options.length + 1; // +1 for "Other"
-    let height = optionsCount * 40; // approximate height per option (py-1.5 + gap)
-
-    // Add height for "Other" textarea if selected for this question
-    const qSelections = selections.get(qIndex);
-    if (qSelections?.has(OTHER_INDEX)) {
-      height += 70; // textarea min-height + margins
-    }
-
-    return Math.max(max, height);
-  }, 0);
 }
 
 function slideVariants(prefersReducedMotion: boolean | null) {
@@ -366,11 +347,6 @@ export const AskQuestionCard = memo(function AskQuestionCard({
   const isOtherSelected = activeSelections.has(OTHER_INDEX);
   const otherText = otherTexts.get(activeTab) || '';
 
-  const maxContentHeight = useMemo(
-    () => computeMaxContentHeight(questions, selections),
-    [questions, selections],
-  );
-
   const allAnswered = questions.every((_, i) => isQuestionAnswered(selections, otherTexts, i));
   const currentTabAnswered = isQuestionAnswered(selections, otherTexts, activeTab);
 
@@ -424,12 +400,24 @@ export const AskQuestionCard = memo(function AskQuestionCard({
         )}
 
         {/* AnimatePresence remains mounted so both tab changes and fallback transitions can exit. */}
-        <div className="relative overflow-hidden">
+        <div className="relative grid grid-cols-1 overflow-hidden">
+          {!rawAnswerFallback &&
+            questions.length > 1 &&
+            questions.map((q, i) => (
+              <QuestionSizer
+                key={q.header}
+                question={q}
+                otherLabel={t('tools.other')}
+                otherText={selections.get(i)?.has(OTHER_INDEX) ? (otherTexts.get(i) ?? '') : null}
+                submitted={submitted}
+                hasDictation={hasAssemblyaiKey}
+              />
+            ))}
           <AnimatePresence mode="wait" initial={false} custom={slideDirection}>
             {rawAnswerFallback ? (
               <m.div key="raw-answer" className="px-3 py-2">
-                <p className="text-foreground text-xs leading-relaxed">{questions[0]?.question}</p>
-                <div className="border-border/40 bg-background/50 text-muted-foreground mt-1.5 rounded-md border px-2.5 py-1.5 text-xs">
+                <p className="text-foreground text-sm leading-relaxed">{questions[0]?.question}</p>
+                <div className="border-border/40 bg-background/50 text-muted-foreground mt-1.5 rounded-md border px-2.5 py-1.5 text-sm">
                   {rawAnswerFallback}
                 </div>
               </m.div>
@@ -442,20 +430,11 @@ export const AskQuestionCard = memo(function AskQuestionCard({
                 animate="center"
                 exit="exit"
                 transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: 'easeOut' }}
-                className="space-y-2 px-3 py-2"
+                className="col-start-1 row-start-1 min-w-0 space-y-2 px-3 py-2"
               >
-                <p className="text-foreground text-xs leading-relaxed">{activeQ.question}</p>
+                <p className="text-foreground text-sm leading-relaxed">{activeQ.question}</p>
 
-                {/* Options — use min-height from the tallest question to prevent layout shift (only when interactive) */}
-                <div
-                  className={cn(
-                    'space-y-1',
-                    !submitted &&
-                      maxContentHeight > 0 &&
-                      'min-h-[var(--ask-question-options-min-height)]',
-                  )}
-                  style={{ '--ask-question-options-min-height': `${maxContentHeight}px` }}
-                >
+                <div className="space-y-1">
                   <QuestionChoices
                     multiSelect={activeQ.multiSelect}
                     selected={activeSelections}
@@ -505,26 +484,24 @@ export const AskQuestionCard = memo(function AskQuestionCard({
                     />
                   )}
                   {isOtherSelected && submitted && otherText.trim() && (
-                    <div className="border-border/40 bg-background/50 text-muted-foreground rounded-md border px-2.5 py-1.5 text-xs opacity-70">
-                      {otherText}
-                    </div>
+                    <OtherAnswerText text={otherText} />
                   )}
                 </div>
-
-                {/* Action buttons */}
-                {onRespond && !submitted && (
-                  <QuestionActions
-                    showContinue={isOtherSelected && !isLastTab}
-                    canContinue={currentTabAnswered}
-                    onContinue={() => goToTab(activeTab + 1)}
-                    canSubmit={allAnswered}
-                    onSubmit={handleSubmit}
-                  />
-                )}
               </m.div>
             )}
           </AnimatePresence>
         </div>
+
+        {/* Outside the sliding panel, so the buttons keep their place between tabs. */}
+        {!rawAnswerFallback && onRespond && !submitted && (
+          <QuestionActions
+            showContinue={isOtherSelected && !isLastTab}
+            canContinue={currentTabAnswered}
+            onContinue={() => goToTab(activeTab + 1)}
+            canSubmit={allAnswered}
+            onSubmit={handleSubmit}
+          />
+        )}
       </div>
     </EventCard>
   );

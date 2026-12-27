@@ -9,7 +9,7 @@ import {
 describe('automation run machine', () => {
   const table: [to: AutomationRunState, from: AutomationRunState[]][] = [
     ['checking', []],
-    ['running', ['checking', 'opening']],
+    ['running', ['checking', 'failed', 'opening']],
     ['opening', ['running']],
     ['completed', ['checking', 'opening', 'running']],
     ['failed', ['checking', 'opening', 'running']],

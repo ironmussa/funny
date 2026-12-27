@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import { PRBadge } from '@/components/PRBadge';
+import { SubIssuesBadge } from '@/components/SubIssuesBadge';
 import { LabelBadge } from '@/components/ui/label-badge';
 
 function toPRBadgeState(state: string): 'OPEN' | 'MERGED' | 'CLOSED' {
@@ -131,7 +132,7 @@ export function IssueLinkBadges({
   );
 }
 
-/** Label, linked-branch, and linked-PR badges shown in an issue's metadata row. */
+/** Sub-issue progress, label, linked-branch, and linked-PR badges shown in an issue's metadata row. */
 export function IssueBadges({
   issue,
   projectId,
@@ -141,6 +142,7 @@ export function IssueBadges({
 }) {
   return (
     <>
+      <SubIssuesBadge issue={issue} />
       <IssueLabelBadges issue={issue} />
       <IssueLinkBadges issue={issue} projectId={projectId} />
     </>

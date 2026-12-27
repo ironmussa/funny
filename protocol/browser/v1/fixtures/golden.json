@@ -237,5 +237,25 @@
       }
     },
     "wireHex": "121b08031a1762726f777365722d617564696f3a7468726561643a74315a0e0a097468726561643a7431f20100"
+  },
+  {
+    "name": "browser_session_frame_inline",
+    "messageType": "browser.v1.InteractiveEnvelope",
+    "protoJson": {
+      "delivery": {
+        "deliveryClass": "DELIVERY_CLASS_COALESCIBLE",
+        "coalescingKey": "browser-frame:thread:t1"
+      },
+      "browserSession": {
+        "browserSessionId": "thread:t1",
+        "frame": {
+          "sequence": "1",
+          "data": "anBlZw==",
+          "codec": "BROWSER_SESSION_FRAME_CODEC_JPEG",
+          "keyframe": true
+        }
+      }
+    },
+    "wireHex": "121b08031a1762726f777365722d6672616d653a7468726561643a74315a1a0a097468726561643a743182010c08011a046a70656720012801"
   }
 ]

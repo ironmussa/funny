@@ -76,6 +76,12 @@ describe('browser session diagnostics', () => {
     expect(getLatestFrame('session-a')).toBe('base64-payload');
     expect(getBrowserSessionDiagnostics().totals.framesReceived).toBe(1);
 
+    const binary = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    ingestBrowserSessionFrame('session-a', binary);
+    expect(getLatestFrame('session-a')).toBe(binary);
+    expect(getBrowserSessionDiagnostics().totals.framesReceived).toBe(2);
+    expect(getBrowserSessionDiagnostics().totals.latestPayloadBase64Chars).toBe(4);
+
     clearLatestFrame('session-a');
     expect(getLatestFrame('session-a')).toBeNull();
     expect(getBrowserSessionDiagnostics().trackedSessions).toEqual([]);

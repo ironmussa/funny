@@ -35,12 +35,12 @@ const PR_EVENT_TYPES = [
 
 const ITEM_TYPES = [...SHARED_EVENT_TYPES, ...PR_EVENT_TYPES].join(', ');
 
-const ACTOR = 'actor { login avatarUrl }';
+const ACTOR = 'actor { __typename login avatarUrl }';
 const REVIEWER = `requestedReviewer {
                 kind: __typename
                 ... on User { login avatarUrl }
                 ... on Mannequin { login avatarUrl }
-                ... on Bot { login avatarUrl }
+                ... on Bot { __typename login avatarUrl }
                 ... on Team { name avatarUrl }
               }`;
 

@@ -198,7 +198,7 @@ export function requireSteerableThreadCwdFromContext(
  * history commands, but changes and graph context become misleading/incomplete.
  */
 export async function requireGitWorkingTree(cwd: string): Promise<Result<void, DomainError>> {
-  const directory = requireWorkingDirectory(cwd);
+  const directory = await requireWorkingDirectory(cwd);
   if (directory.isErr()) return err(directory.error);
   const result = await gitRead(['rev-parse', '--is-inside-work-tree'], {
     cwd,

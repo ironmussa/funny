@@ -53,17 +53,6 @@ export function resolveAgentResources(
     phase === 'settings' ? Object.keys(PROVIDER_RESOURCE_DESCRIPTORS) : [provider];
 
   const candidates: AgentResource[] = [];
-  for (const p of providersToScan) {
-    const d = getProviderResourceDescriptor(p);
-    if (d.skills !== 'none') {
-      candidates.push(...listSkillResourcesForProvider(p, projectPath, { claudeConfigDir }));
-    }
-    if (d.customCommands !== 'none') {
-      candidates.push(
-        ...listCustomCommandResourcesForProvider(p, projectPath, { claudeConfigDir }),
-      );
-    }
-  }
 
   // This prompt command ships with the pinned Claude SDK. Make it available
   // before the first turn, when there is no live session command catalog yet.
@@ -101,9 +90,31 @@ export function resolveAgentResources(
       ? listMcpServers(projectPath, provider, { claudeConfigDir })
       : okAsync<McpServer[], DomainError>([]);
 
-  return mcpResult
-    .orElse(() => okAsync<McpServer[], DomainError>([])) // MCP listing failure → no MCP, not a hard error
-    .map((servers) => finalize({ candidates, mcp: servers, descriptor, provider, model }));
+  const fsCandidates = ResultAsync.fromSafePromise(
+    (async (): Promise<AgentResource[]> => {
+      const scanPromises: Promise<AgentResource[]>[] = [];
+      for (const p of providersToScan) {
+        const d = getProviderResourceDescriptor(p);
+        if (d.skills !== 'none') {
+          scanPromises.push(listSkillResourcesForProvider(p, projectPath, { claudeConfigDir }));
+        }
+        if (d.customCommands !== 'none') {
+          scanPromises.push(
+            listCustomCommandResourcesForProvider(p, projectPath, { claudeConfigDir }),
+          );
+        }
+      }
+      const scanned = (await Promise.all(scanPromises)).flat();
+      return [...scanned, ...candidates];
+    })(),
+  );
+
+  return ResultAsync.combine([
+    fsCandidates,
+    mcpResult.orElse(() => okAsync<McpServer[], DomainError>([])), // MCP listing failure → no MCP, not a hard error
+  ]).map(([allCandidates, servers]) =>
+    finalize({ candidates: allCandidates, mcp: servers, descriptor, provider, model }),
+  );
 }
 
 function finalize(args: {

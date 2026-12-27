@@ -56,7 +56,9 @@ describe('FactoryRunControls: splitting a run parked as too large', () => {
 
     fireEvent.click(screen.getByTestId('controls-split'));
     expect(mocks.control).not.toHaveBeenCalled();
-    expect(await screen.findByText('Split issue #464?')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Split issue/ })).toHaveTextContent(
+      'Split issue #464?',
+    );
     const parts = within(screen.getByTestId('factory-split-parts')).getAllByRole('listitem');
     expect(parts.map((item) => item.textContent)).toEqual(PARTS);
 

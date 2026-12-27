@@ -4,10 +4,12 @@
  * lists. These tests pin the mapping to the REST shape the client reads and
  * the PR links handed to `linkIssues`.
  */
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
+import { EMPTY_ISSUE_FILTERS } from '../../routes/github/issue-filters.js';
 import { linkIssues } from '../../routes/github/issue-links.js';
 import {
+  fetchIssuesWithLinks,
   type IssuesWithLinksData,
   issueSearchQuery,
   mapIssuesWithLinks,
@@ -37,7 +39,9 @@ function issueNode(number: number, closedBy: PR[] = []) {
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
     comments: { totalCount: 3 },
+    subIssuesSummary: { total: 2, completed: 1 },
     author: { login: 'octo', avatarUrl: 'https://avatars/octo' },
+    assignees: { nodes: [{ login: 'juan', avatarUrl: 'https://avatars/juan' }] },
     labels: { nodes: [{ name: 'bug', color: 'd73a4a' }] },
     closedByPullRequestsReferences: { nodes: closedBy },
   };
@@ -88,8 +92,10 @@ describe('mapIssuesWithLinks', () => {
         updated_at: '2026-01-02T00:00:00Z',
         html_url: 'https://github.com/acme/widget/issues/7',
         user: { login: 'octo', avatar_url: 'https://avatars/octo' },
+        assignees: [{ login: 'juan', avatar_url: 'https://avatars/juan' }],
         labels: [{ name: 'bug', color: 'd73a4a' }],
         comments: 3,
+        sub_issues_summary: { total: 2, completed: 1 },
       },
     ]);
   });
@@ -131,5 +137,65 @@ describe('mapIssuesWithLinks', () => {
     );
     expect(pullRequests).toHaveLength(1);
     expect(pullRequests[0].closes).toEqual([1, 2]);
+  });
+});
+
+/**
+ * GitHub leaves some repositories out of its search index and answers an empty
+ * search, with no error, for issues that exist. The unfiltered panel showed
+ * "No open issues" for such a repository.
+ */
+describe('fetchIssuesWithLinks', () => {
+  const fetchSpy = spyOn(globalThis, 'fetch');
+  afterEach(() => fetchSpy.mockReset());
+
+  const noPage = { hasNextPage: false, endCursor: null };
+  /** A GitHub whose search finds nothing in the repository its list has an issue of. */
+  function unindexedRepository() {
+    const sent: Array<{ query: string; variables: Record<string, unknown> }> = [];
+    const answer = async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      const pullRequests = { nodes: [] };
+      const answered = body.query.includes('search(')
+        ? { search: { pageInfo: noPage, nodes: [] }, repository: { pullRequests } }
+        : { repository: { issues: { pageInfo: noPage, nodes: [issueNode(33)] }, pullRequests } };
+      return Response.json({ data: answered });
+    };
+    // SAFETY: Bun's `fetch` type also carries `preconnect`, which nothing here calls.
+    fetchSpy.mockImplementation(answer as typeof fetch);
+    return sent;
+  }
+
+  const page = { state: 'open', perPage: 30, cursor: null } as const;
+
+  test('without filters lists the issues of a repository the search does not index', async () => {
+    const sent = unindexedRepository();
+    const { issues } = await fetchIssuesWithLinks('acme', 'unindexed', {
+      ...page,
+      token: 'list-token',
+      filters: { ...EMPTY_ISSUE_FILTERS, sort: 'most-commented' },
+    });
+    expect(issues.map((i) => i.number)).toEqual([33]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].variables).toMatchObject({
+      states: ['OPEN'],
+      field: 'COMMENTS',
+      direction: 'DESC',
+      first: 30,
+      after: null,
+    });
+  });
+
+  test('with a filter asks the search', async () => {
+    const sent = unindexedRepository();
+    await fetchIssuesWithLinks('acme', 'unindexed', {
+      ...page,
+      token: 'search-token',
+      filters: { ...EMPTY_ISSUE_FILTERS, labels: ['bug'] },
+    });
+    expect(sent.map((s) => s.variables.q)).toEqual([
+      'repo:acme/unindexed is:issue state:open label:bug sort:created-desc',
+    ]);
   });
 });

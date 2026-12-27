@@ -21,6 +21,7 @@ import {
 import {
   BrowserSessionAgentActionKind,
   BrowserSessionController,
+  BrowserSessionFrameCodec,
   type BrowserSessionMessageSchema,
   BrowserSessionPointerKind,
   InteractiveEnvelopeSchema,
@@ -66,6 +67,13 @@ const browserFrameSequences = new Map<string, Map<string, bigint>>();
 const FRAME_SESSIONS_PER_USER = 64;
 /** The longest browser session id a runner may send. */
 const MAX_BROWSER_SESSION_ID_LENGTH = 256;
+/**
+ * Frames up to this size travel inline inside the binary `browser.v1` frame
+ * (avoiding HTTP GET round-trips, SHA-256 hashing, and resource-store retention).
+ * Larger frames fall back to an authorized HTTP resource reference so the
+ * 2 MiB `browser.v1` carrier cap is never exceeded.
+ */
+const MAX_INLINE_BROWSER_FRAME_BYTES = 1_500_000;
 
 function nextFrameSequence(userId: string, sessionId: string): bigint {
   const sessions = browserFrameSequences.get(userId) ?? new Map<string, bigint>();
@@ -117,7 +125,6 @@ export function relayToUser(userId: string, event: BrowserEvent): void {
     return;
   }
   if (event.type === 'desktop-session:stream') {
-    // A JPEG's bytes never travel in the event (a reference does); video frames do.
     const frame = desktopStreamPublication(userId, event);
     if (frame) browserEvents?.toUser(userId, frame);
     return;
@@ -299,7 +306,23 @@ function coalescedMapping(name: string, sessionId: string, payload: BrowserSessi
 function frameMapping({ userId, sessionId, data }: BrowserSessionContext): BrowserSessionMapping {
   const coalescingKey = `browser-frame:${sessionId}`;
   const encoded = isString(data.data) ? data.data.replace(/^data:[^,]+,/, '') : '';
-  const resource = browserV1ResourceStore.put(userId, Buffer.from(encoded, 'base64'), 'image/jpeg');
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.byteLength <= MAX_INLINE_BROWSER_FRAME_BYTES) {
+    const sequence = nextFrameSequence(userId, sessionId);
+    return sessionMapping(
+      {
+        case: 'frame',
+        value: {
+          sequence,
+          data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+          codec: BrowserSessionFrameCodec.JPEG,
+          keyframe: true,
+        },
+      },
+      { ...COALESCIBLE, coalescingKey },
+    );
+  }
+  const resource = browserV1ResourceStore.put(userId, bytes, 'image/jpeg');
   if (!resource) {
     const status = create(StatusSchema, {
       code: StatusCode.RESOURCE_EXHAUSTED,

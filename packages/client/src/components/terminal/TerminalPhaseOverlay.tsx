@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { LoadingState } from '@/components/ui/loading-state';
+import { isModuleLoadFailure } from '@/lib/module-load-error';
 import type { TerminalRenderPhase } from '@/machines/terminal-spawn-machine';
 
 /** Overlay for a web PTY tab's spawn phase: error, exited (restart), waiting or loading. */
@@ -18,12 +19,32 @@ export function TerminalPhaseOverlay({
   const { t } = useTranslation();
 
   if (phase === 'error') {
+    const moduleLoadFailed = isModuleLoadFailure(error);
     return (
-      <div className="bg-background absolute inset-0 flex items-center justify-center">
+      <div className="bg-background absolute inset-0 flex flex-col items-center justify-center gap-2">
         <div className="text-destructive flex items-center gap-2 text-xs">
           <AlertCircle className="icon-base shrink-0" />
-          <span>{error}</span>
+          <span>
+            {moduleLoadFailed
+              ? t(
+                  'terminal.loadFailed',
+                  'The terminal could not be downloaded. Check your connection, then reload the page.',
+                )
+              : error}
+          </span>
         </div>
+        {moduleLoadFailed && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => window.location.reload()}
+            gap="snug"
+            data-testid="terminal-reload-page"
+          >
+            <RotateCcw className="icon-xs" />
+            {t('terminal.reloadPage', 'Reload page')}
+          </Button>
+        )}
       </div>
     );
   }

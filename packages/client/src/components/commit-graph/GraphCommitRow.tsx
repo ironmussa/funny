@@ -243,6 +243,31 @@ function useControlsOnReach() {
   return { controlsMounted, reachHandlers: { onPointerEnter: mount, onFocus: mount } };
 }
 
+/**
+ * The row's own background. The hover shows what a click opens: a row without
+ * chips lights up whole, and one with chips only from a branch line whose click
+ * opens the commit too. Over its title, `CommitLineHighlight` shows instead, and
+ * a line with its own click (`data-own-click`) lights up by itself.
+ */
+function rowHighlightClass(selected: boolean, hasRefs: boolean): string {
+  if (selected) return 'bg-sidebar-accent text-sidebar-accent-foreground';
+  return hasRefs
+    ? 'hover:has-[[data-ref-line]:not([data-own-click]):hover]:bg-accent/50'
+    : 'hover:bg-accent/50';
+}
+
+/** The hover of the commit's own line, in a row with branch lines above it. */
+function CommitLineHighlight({ top }: { top: number }) {
+  return (
+    <div
+      aria-hidden
+      className="bg-accent/50 pointer-events-none absolute inset-x-0 top-[var(--commit-line-top)] bottom-0 -z-10 opacity-0 group-hover/commit-row:opacity-100 group-has-[[data-ref-line]:hover]/commit-row:opacity-0"
+      style={{ '--commit-line-top': `${top}px` }}
+      data-testid="graph-commit-line-highlight"
+    />
+  );
+}
+
 /** One commit row: graph gutter + subject/refs + author avatar, hash, link. */
 export function GraphCommitRow({
   row,
@@ -369,8 +394,8 @@ export function GraphCommitRow({
         }}
         {...reachHandlers}
         className={cn(
-          'group relative flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
-          selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-accent/50',
+          'group group/commit-row relative isolate flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
+          rowHighlightClass(selected, hasRefs),
           // The base commit a focused branch starts from: there, but not part of the branch.
           entry.boundary && 'text-muted-foreground',
         )}
@@ -382,6 +407,9 @@ export function GraphCommitRow({
         data-boundary={entry.boundary ? 'true' : undefined}
         data-testid={`graph-commit-${entry.shortHash}`}
       >
+        {hasRefs && !selected && (
+          <CommitLineHighlight top={titleYForRow(entry, rowHeight) - titleLineH / 2 - 3} />
+        )}
         {/* Leader line tying the branch/tag chip to its commit node, so it's
             unambiguous which node the powerline belongs to. The node is raised to
             the chip's level (see nodeYFrac), so this is a straight horizontal line
@@ -830,6 +858,11 @@ function GraphCommitRefsLine({
         searchQuery={searchQuery}
         searchCaseSensitive={searchCaseSensitive}
         threadBranch={threadBranch}
+        hasOwnClick={(gitRef) =>
+          gitRef.kind === 'local' &&
+          !!onSelectUncommittedBranch &&
+          !!branchUncommittedStats?.has(gitRef.name)
+        }
         onRefLineClick={(gitRef) => {
           const uncommitted =
             gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;

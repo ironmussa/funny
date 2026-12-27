@@ -13,7 +13,7 @@ import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import { factoryRunCardTitle, factoryRunRef, factoryRunStateLabel } from '@/lib/factory-run-labels';
+import { factoryRunCardTitle, factoryRunRef } from '@/lib/factory-run-labels';
 import { cn } from '@/lib/utils';
 
 import { FactoryNowContext, useFactoryNow } from './factory-now';
@@ -29,6 +29,7 @@ import {
   placeFactoryRunPhases,
   sortFactoryRunsByAttention,
 } from './run-phases';
+import { factoryRunStateChip } from './run-state-chip';
 import { formatStepDuration } from './step-timings';
 
 /** Rows the list adds each time its end scrolls into view. */
@@ -226,7 +227,7 @@ function StepperRowStatus({ run, place }: { run: FactoryQueueRun; place: Factory
         {step && <span className="text-muted-foreground font-mono font-normal"> · {step}</span>}
       </span>
       <span className="text-muted-foreground truncate">
-        {factoryRunStateLabel(t, run.state)} · {formatStepDuration(factoryRunIdleMs(run, now))}
+        {factoryRunStateChip(t, run).label} · {formatStepDuration(factoryRunIdleMs(run, now))}
       </span>
     </span>
   );

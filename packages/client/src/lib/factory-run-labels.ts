@@ -10,6 +10,8 @@ import {
   factoryRunRunsNothing,
   isFactoryRunInFlight,
   isFactoryRunSettled,
+  reviewAllowsMerge,
+  type FactoryReviewFinding,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
@@ -812,15 +814,21 @@ export function factoryRunReasonDetail(t: TFunction, run: DetailRun): string | n
   return detail ? detail(t, run) : t('factoryBoard.problem.other', 'Problem');
 }
 
-/**
- * Whether a review verdict lets the change go on: a pass, or a fail whose
- * findings are all below high (nothing that sends it back).
- */
-export function factoryReviewPassed(review: FactoryRun['reviews'][number]): boolean {
-  const blocking = review.findings.some(
-    (finding) => finding.severity === 'critical' || finding.severity === 'high',
+const FINDING_SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
+
+/** The badge tone of a review finding's severity. */
+export const FINDING_SEVERITY_TONE = {
+  critical: 'danger',
+  high: 'danger',
+  medium: 'warning',
+  low: 'neutral',
+} as const;
+
+/** A review's findings, the most severe first. */
+export function findingsBySeverity(findings: readonly FactoryReviewFinding[]) {
+  return findings.toSorted(
+    (a, b) => FINDING_SEVERITY_RANK[a.severity] - FINDING_SEVERITY_RANK[b.severity],
   );
-  return review.verdict === 'pass' || (review.findings.length > 0 && !blocking);
 }
 
 /** The run's review as a short label: the verdict of its newest reviewed commit, or null. */
@@ -830,7 +838,7 @@ export function factoryRunReviewLabel(
 ): { text: string; passed: boolean } | null {
   const last = run.reviews.at(-1);
   if (!last) return null;
-  const passed = factoryReviewPassed(last);
+  const passed = reviewAllowsMerge(last);
   return {
     passed,
     text: passed

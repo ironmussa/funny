@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitChip } from '@/components/CommitChip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -200,12 +201,7 @@ export function ProjectFactoryDefinitionPanel({
           <div className="bg-card rounded-lg border p-3" data-testid="factory-definition-sources">
             {definition?.present && definition.commit ? (
               <div className="mb-2 flex justify-end">
-                <span
-                  className="text-muted-foreground font-mono text-xs"
-                  data-testid="factory-definition-commit"
-                >
-                  {definition.commit.slice(0, 7)}
-                </span>
+                <CommitChip sha={definition.commit} data-testid="factory-definition-commit" />
               </div>
             ) : null}
             <div className="divide-border divide-y">

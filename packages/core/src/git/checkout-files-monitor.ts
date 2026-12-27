@@ -8,7 +8,7 @@
 import { internal, type DomainError } from '@funny/shared/errors';
 import { err, type Result } from 'neverthrow';
 
-import { type NativeWatch, openNativeMonitor } from './native-monitor.js';
+import { type NativeWatch, openNativeMonitor, openNativeMonitorAsync } from './native-monitor.js';
 import { getNativeGit, type NativeCheckoutFilesChange } from './native.js';
 
 export type CheckoutFilesWatch = NativeWatch;
@@ -39,4 +39,28 @@ export function watchCheckoutFiles(
       else if (change.changed) listener.onChange();
     },
   );
+}
+
+/**
+ * Async variant of `watchCheckoutFiles`: opens the repository, reads its index
+ * and starts the watcher off the JS event loop. Falls back to the sync variant
+ * on older native builds.
+ */
+export async function watchCheckoutFilesAsync(
+  cwd: string,
+  maxDirectories: number,
+  listener: CheckoutFilesListener,
+): Promise<Result<CheckoutFilesWatch, DomainError>> {
+  const native = getNativeGit();
+  if (native?.monitorCheckoutFilesAsync) {
+    const monitor = native.monitorCheckoutFilesAsync;
+    return openNativeMonitorAsync<NativeCheckoutFilesChange>(
+      (report) => monitor(cwd, maxDirectories, report),
+      (change) => {
+        if (change.stopped !== undefined) listener.onStopped(change.stopped);
+        else if (change.changed) listener.onChange();
+      },
+    );
+  }
+  return watchCheckoutFiles(cwd, maxDirectories, listener);
 }

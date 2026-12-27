@@ -58,6 +58,7 @@ import { compilePattern } from './job-check-in.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
 import { isScratchThread } from './thread-context.js';
+import { commandCwd } from './thread-cwd.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThread } from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
@@ -354,7 +355,10 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
         cwd: z
           .string()
           .optional()
-          .describe('Working directory to run in (defaults to the runner cwd).'),
+          .describe(
+            "Working directory to run in (defaults to the thread's directory; a relative path " +
+              'is taken from it).',
+          ),
         label: z.string().optional().describe('Short human-readable label shown in the UI.'),
         checkInMinutes: z
           .number()
@@ -400,11 +404,18 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
             isError: true,
           };
         }
+        const cwd = await commandCwd(threadId, args.cwd);
+        if (cwd.isErr()) {
+          return {
+            content: [{ type: 'text' as const, text: `${cwd.error} Nothing was launched.` }],
+            isError: true,
+          };
+        }
         const job = await spawnJob({
           threadId,
           userId,
           command: args.command,
-          cwd: args.cwd,
+          cwd: cwd.value,
           label: args.label,
           kind: args.service ? 'service' : 'command',
           checkIn: {

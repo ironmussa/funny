@@ -6,7 +6,7 @@ import { processError, badRequest, internal, type DomainError } from '@funny/sha
 import { errAsync, ResultAsync } from 'neverthrow';
 
 import { git, gitRemote, gitOptional, type GitIdentityOptions } from './base.js';
-import { getCurrentBranch } from './branch.js';
+import { getCurrentBranch, invalidateRemoteUrlCache } from './branch.js';
 import { toDomainError } from './errors.js';
 import { gitRead, gitWrite, execute, ProcessExecutionError } from './process.js';
 
@@ -81,6 +81,7 @@ export function setOrigin(cwd: string, url: string): ResultAsync<void, DomainErr
           result.stderr,
         );
       }
+      invalidateRemoteUrlCache(cwd);
     })(),
     toDomainError,
   );

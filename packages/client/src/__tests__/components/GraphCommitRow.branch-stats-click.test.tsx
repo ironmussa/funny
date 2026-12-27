@@ -167,6 +167,28 @@ describe('GraphCommitRow: the uncommitted stats beside each branch of a commit',
     expect(screen.getByTestId('graph-commit-stats-abc1234').textContent).toBe('#12· 21');
   });
 
+  // The hover follows the click: a line that opens its own changes lights up by
+  // itself, and the commit's highlight does not cover the branch lines.
+  test('only a branch line with its own click is marked for its own hover', () => {
+    renderRow({
+      onSelectUncommittedBranch: mock((_stats: BranchUncommittedStatsDTO) => {}),
+      branchUncommittedStats: new Map([['feat/8-gate', stats('feat/8-gate', 12)]]),
+    });
+
+    expect(screen.getByTestId('graph-ref-line-feat/8-gate').dataset.ownClick).toBe('true');
+    expect(
+      screen.getByTestId('graph-ref-line-feat/9-repeatable-turn').dataset.ownClick,
+    ).toBeUndefined();
+    expect(screen.getByTestId('graph-commit-line-highlight')).toBeTruthy();
+  });
+
+  test('a selected row, or one without branches, has no highlight of its commit line', () => {
+    renderRow({ selected: true });
+    renderRow({ entry: { ...entry, refs: [] } });
+
+    expect(screen.queryByTestId('graph-commit-line-highlight')).toBeNull();
+  });
+
   test('the commit title still selects the commit', () => {
     const onSelect = mock(() => {});
     renderRow({ onSelect });

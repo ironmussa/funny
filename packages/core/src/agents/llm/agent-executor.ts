@@ -23,6 +23,7 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 
 import { createDebugLogger } from '../../debug.js';
 import { executeShell } from '../../git/process.js';
+import { worktreePortEnv } from '../../ports/worktree-ports.js';
 import { isJsonPayloadObject } from '../json-payload.js';
 import type { AgentRole, AgentContext, AgentResult, Finding } from './agent-context.js';
 import { createBrowserTools, type BrowserToolsHandle } from './browser-tools.js';
@@ -503,6 +504,7 @@ function createTools(cwd: string, role: AgentRole, context: AgentContext): Tools
           cwd,
           timeout: timeout ?? 30_000,
           reject: false,
+          env: worktreePortEnv(cwd),
         });
         const parts: string[] = [];
         if (result.stdout) parts.push(result.stdout);

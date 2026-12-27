@@ -46,6 +46,7 @@ describe('the environment of an instance', () => {
     PATH: '/usr/bin',
     HOME: '/home/me',
     FUNNY_THREAD_ID: 't-1',
+    FUNNY_HOST_RUNNER_PORT: '3003',
     FUNNY_DATA_DIR: '/home/me/.funny',
     CLAUDECODE: '1',
     PORT: '9999',
@@ -91,6 +92,7 @@ describe('the environment of an instance', () => {
     expect(env.PATH).toBe('/usr/bin');
     expect(env.HOME).toBe('/home/me');
     expect(env.FUNNY_THREAD_ID).toBeUndefined();
+    expect(env.FUNNY_HOST_RUNNER_PORT).toBeUndefined();
     expect(env.CLAUDECODE).toBeUndefined();
   });
 

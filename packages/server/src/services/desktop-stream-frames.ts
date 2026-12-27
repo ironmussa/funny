@@ -5,14 +5,14 @@
  * @domain layer: application
  *
  * A live desktop stream frame (`desktop-session:stream`) arrives from the
- * runner with its bytes inline.
+ * runner with its bytes inline (base64).
  *
- * A video frame (H.264) goes on to the browser inline, through the check every
- * stream's video shares (video-stream-frames.ts). A JPEG's bytes never travel
- * in the event: the server keeps them as a short-lived resource of the
- * runner's user (the same store and route as the browser panel's frames, with
- * their own rate limit) and sends a reference the panel fetches, skipping
- * frames it fell behind on.
+ * - Video frames (`h264`) travel to the browser as native Socket.IO binary
+ *   `Buffer` attachments through `video-stream-frames.ts`.
+ * - Normal JPEG frames (up to `MAX_INLINE_DESKTOP_JPEG_BYTES`) also travel
+ *   inline as Socket.IO binary `Buffer` attachments, skipping SHA-256 hashing,
+ *   resource-store retention and an extra HTTP GET round-trip. Oversized JPEG
+ *   frames fall back to `/api/browser-v1/resources/<id>`.
  */
 import { z } from 'zod';
 
@@ -22,6 +22,8 @@ import { relayedFrameHeader, relayedVideoFrame, streamFrameHeader } from './vide
 
 /** A desktop frame larger than this is dropped (960 px JPEGs are ~50 KB). */
 const MAX_DESKTOP_FRAME_BYTES = 2 * 1024 * 1024;
+/** JPEG frames up to this size travel inline as a Socket.IO binary attachment. */
+const MAX_INLINE_DESKTOP_JPEG_BYTES = 1_500_000;
 
 type Store = Pick<typeof browserV1ResourceStore, 'put'>;
 
@@ -59,6 +61,18 @@ export function desktopStreamPublication(
   }
   const bytes = Buffer.from(data.data, 'base64');
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_DESKTOP_FRAME_BYTES) return null;
+  if (bytes.byteLength <= MAX_INLINE_DESKTOP_JPEG_BYTES) {
+    return {
+      type: 'desktop-session:stream',
+      threadId: '',
+      data: {
+        ...relayedFrameHeader(data),
+        ...origin,
+        codec: 'jpeg',
+        data: bytes,
+      },
+    };
+  }
   const resource = store.put(userId, bytes, 'image/jpeg');
   if (!resource) return null;
   return {

@@ -5,6 +5,7 @@
  *
  *   its agent never started   thread and workspace go, the run stays
  *   its agent worked          the thread stays for the inbox, without workspace
+ *   its agent was interrupted its worktree stays for a while: the owner may go on
  *
  * `automation_runs.workspace_cleared_at` says it is done. What could not be
  * removed (the runner is offline) is tried again by the hourly sweep.
@@ -109,6 +110,12 @@ export async function waitForWorkspace(
 /** A run whose workspace could not be removed in this time is left alone. */
 const CLEAR_ATTEMPTS_MS = 14 * 24 * 60 * 60_000;
 
+/** The worktree of an interrupted run is kept this long for its owner to go on. */
+const INTERRUPTED_KEEP_MS = 3 * 24 * 60 * 60_000;
+
+const mayGoOn = (interruptedAt: string | null, now: Date): boolean =>
+  interruptedAt !== null && now.getTime() - Date.parse(interruptedAt) < INTERRUPTED_KEEP_MS;
+
 /**
  * The thread's worktree, with the branch funny made for it. The branch its row
  * names follows the checkout: a check that switched to a branch of the member
@@ -173,8 +180,20 @@ async function discardThread(
   });
 }
 
+/** Whether an ended run's thread still needs its workspace kept for now. */
+function keepWorkspaceForNow(thread: ThreadRow, interruptedAt: string | null, now: Date): boolean {
+  return isThreadInUse(thread.status) || (!inSandbox(thread) && mayGoOn(interruptedAt, now));
+}
+
+/** Remove the sandbox or worktree of an ended run's thread. */
+async function retireRunWorkspace(ports: RunnerPorts, thread: ThreadRow): Promise<boolean> {
+  // A sandbox thread stays readable, and a later message of its owner opens a new machine.
+  if (inSandbox(thread)) return retireThreadSandbox(thread.id);
+  return removeWorkspace(ports, thread.userId, await runWorkspace(thread));
+}
+
 /** Remove the workspace of an ended run, once. One that is still in use waits for the sweep. */
-async function clearRun(ports: RunnerPorts, runId: string): Promise<void> {
+async function clearRun(ports: RunnerPorts, runId: string, now: Date): Promise<void> {
   const run = await automationRepo.uncleanedRun(runId);
   if (!run) return;
   const cleared = (change: { threadId?: null } = {}) =>
@@ -184,21 +203,17 @@ async function clearRun(ports: RunnerPorts, runId: string): Promise<void> {
   if (!(await agentStarted(thread))) {
     return discardThread(ports, thread, () => cleared({ threadId: null }));
   }
-  if (isThreadInUse(thread.status)) return;
-  // A sandbox thread stays readable, and a later message of its owner opens a new machine.
-  const removed = inSandbox(thread)
-    ? await retireThreadSandbox(thread.id)
-    : await removeWorkspace(ports, thread.userId, await runWorkspace(thread));
-  if (removed) await cleared();
+  if (keepWorkspaceForNow(thread, run.interruptedAt, now)) return;
+  if (await retireRunWorkspace(ports, thread)) await cleared();
 }
 
 const removals = new Set<Promise<void>>();
 
 /** Remove an ended run's workspace in the background. Never fails: the sweep tries again. */
-export function clearRunWorkspace(runId: string): Promise<void> {
+export function clearRunWorkspace(runId: string, now = new Date()): Promise<void> {
   const ports = runRunnerPorts();
   if (!ports) return Promise.resolve();
-  const removal: Promise<void> = clearRun(ports, runId)
+  const removal: Promise<void> = clearRun(ports, runId, now)
     .catch((error) => {
       log.error("The workspace of an automation's run could not be removed", {
         namespace: ns,
@@ -217,7 +232,7 @@ export const workspacesSettled = async (): Promise<void> => void (await Promise.
 /** Try again the ended runs whose workspace is still there. */
 export async function clearEndedWorkspaces(now: Date): Promise<void> {
   const since = new Date(now.getTime() - CLEAR_ATTEMPTS_MS).toISOString();
-  for (const id of await automationRepo.uncleanedRuns(since)) await clearRunWorkspace(id);
+  for (const id of await automationRepo.uncleanedRuns(since)) await clearRunWorkspace(id, now);
 }
 
 /** Remove the thread prepared for a run that no longer exists, or ended without it. */

@@ -1,5 +1,6 @@
 import type { AgentProvider } from '@funny/shared';
 
+import { hostRunnerEnv } from '../../lib/host-runner-port.js';
 import { getServices } from '../service-registry.js';
 
 /** Environment variables to add to an agent subprocess. */
@@ -56,17 +57,17 @@ async function loadGitIdentityEnv(userId: string): Promise<EnvVars> {
   };
 }
 
-/**
- * Resolve per-user API keys, git identity and the assets dir for agent
- * subprocesses. Returns undefined when nothing applies (no user, or no
- * configured values) so the orchestrator keeps the inherited environment.
- */
 /** `$BROWSER` → open URLs in the thread's browser session (see open-url-bridge). */
 async function loadBrowserOpenEnv(userId: string, threadId: string): Promise<EnvVars> {
   const { browserOpenEnv } = await import('../browser-automation/open-url-bridge.js');
   return browserOpenEnv(userId, threadId);
 }
 
+/**
+ * Resolve per-user API keys, git identity, the assets dir and the runner's own
+ * port for agent subprocesses. Returns undefined without a user, so the
+ * orchestrator keeps the inherited environment.
+ */
 export async function buildAgentEnv(input: {
   threadId: string;
   userId?: string;
@@ -81,8 +82,9 @@ export async function buildAgentEnv(input: {
     ...llmProxyEnv(provider),
     ...(await loadGitIdentityEnv(userId)),
     ...(await loadBrowserOpenEnv(userId, threadId)),
+    ...hostRunnerEnv(),
   };
   // Created and checked by `usableAssetsDir`.
   if (assetsDir) env.FUNNY_ASSETS_DIR = assetsDir;
-  return Object.keys(env).length > 0 ? env : undefined;
+  return env;
 }

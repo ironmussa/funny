@@ -28,9 +28,9 @@ const REPORT_EVERY_MS = 30_000;
  * the refused one when none came since: a page that stopped changing would
  * otherwise keep an old picture.
  */
-export function createLatestFrameFetcher(options: {
-  fetch: (url: string) => Promise<string>;
-  deliver: (sessionId: string, data: string) => void;
+export function createLatestFrameFetcher<T = string>(options: {
+  fetch: (url: string) => Promise<T>;
+  deliver: (sessionId: string, data: T) => void;
   /** `lost`: the frames that failed since the last report, this one included. */
   onError: (cause: unknown, lost: number) => void;
   now?: () => number;

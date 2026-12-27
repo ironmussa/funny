@@ -25,14 +25,12 @@ import { type ComponentProps, memo, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BOARD_CARD_TITLE_CLASS, BoardCard } from '@/components/board/BoardCard';
-import { IssueChip } from '@/components/IssueChip';
 import { KanbanCard } from '@/components/kanban/KanbanCard';
 import { PRBadge } from '@/components/PRBadge';
 import {
   type FactoryRunAction,
   type FactoryRunActionId,
   type FactoryRunReplacement,
-  pullRequestNumber,
   useFactoryRunActions,
 } from '@/components/thread/FactoryRunControls';
 import { Button } from '@/components/ui/button';
@@ -43,10 +41,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
-import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
+import { pullRequestNumber } from '@/lib/pull-request-url';
 import { useThreadById } from '@/lib/thread-selectors';
 
 import { factoryRunActivityAt } from './board-columns';
@@ -54,6 +52,7 @@ import { FactoryTimeAgo } from './factory-now';
 import { FactoryRunBranchFlow } from './FactoryRunBranchFlow';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
+import { FactoryRunIssueChip } from './FactoryRunIssueChip';
 import { FactoryRunProblemIcon } from './FactoryRunProblemIcon';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
 import {
@@ -66,53 +65,6 @@ import { factoryRunThreadLinks } from './run-detail/thread-links';
 import { useFactoryRunPrState } from './run-pr-state';
 import { timeInCurrentStep } from './step-timings';
 import { FactoryRunTimeInStep } from './StepTimeBadges';
-
-/**
- * The issue's state as the run implies it: a merged run's pull request closes
- * its issue; any other run leaves it open.
- */
-function factoryRunIssueClosed(run: Pick<FactoryQueueRun, 'state'>): boolean {
-  return run.state === 'merged';
-}
-
-/**
- * The issue's GitHub address: beside its pull request when the run has one,
- * else in the project's repository; `undefined` when neither is known.
- */
-export function factoryRunIssueUrl(
-  prUrl: string | null,
-  repoUrl: string | undefined,
-  issueNumber: number,
-): string | undefined {
-  if (prUrl) {
-    const fromPr = prUrl.replace(/\/pull\/\d+(?:\/.*)?$/, `/issues/${issueNumber}`);
-    if (fromPr !== prUrl) return fromPr;
-  }
-  return repoUrl ? `${repoUrl.replace(/\/+$/, '')}/issues/${issueNumber}` : undefined;
-}
-
-/**
- * The run's issue number on the card footer, beside the PR; nothing for runs
- * without an issue.
- */
-export function FactoryRunIssueChip({
-  run,
-}: {
-  run: Pick<FactoryQueueRun, 'id' | 'issueNumber' | 'prUrl' | 'projectId' | 'state'>;
-}) {
-  // Without a pull request yet, the issue's address comes from the project's remote.
-  const repoUrl = useProjectGitHubRepoUrl(run.prUrl ? null : run.projectId);
-  if (run.issueNumber === null) return null;
-  return (
-    <IssueChip
-      projectId={run.projectId}
-      number={run.issueNumber}
-      closed={factoryRunIssueClosed(run)}
-      githubUrl={factoryRunIssueUrl(run.prUrl, repoUrl, run.issueNumber)}
-      data-testid={`factory-board-issue-${run.id}`}
-    />
-  );
-}
 
 /** The thread a card opens: the implementing one, else the run's latest. */
 export function factoryRunCardThread(
@@ -192,27 +144,63 @@ const ACTION_ICON: Record<FactoryRunActionId, typeof Check> = {
 const CARD_BUTTON_ACTIONS: ReadonlySet<FactoryRunActionId> = new Set(['approve-merge']);
 
 /**
- * The card's action buttons, under its footer, when the server offers one of
+ * What a stopped run most likely needs, the first one offered: the phases
+ * board shows it as a button. A run whose issue waits for an answer or a spec
+ * gets none: a retry there would only ask again.
+ */
+const STOPPED_BUTTON_ACTIONS: readonly FactoryRunActionId[] = [
+  'approve-merge',
+  'split',
+  'tests-only',
+  'release',
+  'mark-done',
+  'retry',
+];
+
+function stoppedRunButton(
+  run: Pick<FactoryQueueRun, 'state'>,
+  actions: readonly FactoryRunAction[],
+): FactoryRunAction[] {
+  for (const id of STOPPED_BUTTON_ACTIONS) {
+    const action = actions.find((one) => one.id === id);
+    if (!action) continue;
+    const asksAgain = run.state === 'needs_info' || run.state === 'needs_spec';
+    return id === 'retry' && asksAgain ? [] : [action];
+  }
+  return [];
+}
+
+/**
+ * The card's action buttons, under its footer, the card's whole width and in the
+ * primary color: the run waits for this one click. Shown when the server offers one of
  * them for the run now (`controls`, read through the run's actions).
  */
 export function FactoryRunCardButtons({
   run,
   actions,
+  stopped = false,
 }: {
   run: FactoryQueueRun;
   actions: readonly FactoryRunAction[];
+  /** In the phases board's Stopped column: show the one action that moves it on. */
+  stopped?: boolean;
 }) {
-  const shown = actions.filter((action) => CARD_BUTTON_ACTIONS.has(action.id));
+  const shown = stopped
+    ? stoppedRunButton(run, actions)
+    : actions.filter((action) => CARD_BUTTON_ACTIONS.has(action.id));
   if (shown.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="mt-1 flex flex-col gap-1">
       {shown.map((action) => {
         const Icon = ACTION_ICON[action.id];
         return (
           <Button
             key={action.id}
-            variant="secondary"
             size="xs"
+            gap="snug"
+            // One look for the whole Stopped column, whatever each run needs.
+            variant={stopped ? 'outline' : 'default'}
+            className="w-full"
             data-testid={`factory-board-button-${action.id}-${run.id}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -337,7 +325,7 @@ function QueuedFactoryRunCard({
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />
-          <FactoryRunIssueChip run={run} />
+          <FactoryRunIssueChip run={run} projectId={run.projectId} />
           {dependencyIcon}
           {/* A run with no thread has no git status to carry its pull request. */}
           {prNumber !== null && (
@@ -453,7 +441,7 @@ function ThreadFactoryRunCard({
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />
-          <FactoryRunIssueChip run={run} />
+          <FactoryRunIssueChip run={run} projectId={run.projectId} />
           {dependencyIcon}
         </>
       }

@@ -124,3 +124,25 @@ export const BranchWithEverything: Story = {
     },
   },
 };
+
+/**
+ * The hover shows what a click opens: the title line alone, the first branch's
+ * line alone (it opens that branch's changes), or the whole row from the second
+ * one, whose click opens the commit.
+ */
+export const HoverPerLine: Story = {
+  args: {
+    shared: { ...base, onSelectUncommittedBranch: noop },
+    row: {
+      ...BranchWithEverything.args!.row!,
+      rowHeight: 82,
+      entry: {
+        ...entry,
+        refs: [
+          { name: 'funny/hilo-yaml', kind: 'local' },
+          { name: 'funny/clean', kind: 'local' },
+        ],
+      },
+    },
+  },
+};

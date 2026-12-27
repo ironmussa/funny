@@ -42,6 +42,7 @@ import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/
 import { deviceStreamVideo } from '@/lib/realtime/device-stream';
 import { setVisibleInterval } from '@/lib/visible-interval';
 import { useDeviceReservationsStore } from '@/stores/device-reservations-store';
+import { useDeviceUsageStore } from '@/stores/device-usage-store';
 import { useStreamQuality } from '@/stores/stream-quality-store';
 
 /** How long to wait before looking again while the tab is hidden or a frame failed. */
@@ -118,6 +119,8 @@ function useDeviceStatus(shown: boolean) {
 
   const applyStatus = useCallback((value: DeviceStatusDTO) => {
     setLoadError(null);
+    // The sidebar's phone marks would lead here, to a panel with no device.
+    if (value.devices.length === 0) useDeviceUsageStore.getState().clearAll();
     // A poll that finds nothing new keeps the same object, so nothing re-renders.
     setStatus((prev) => (prev && JSON.stringify(prev) === JSON.stringify(value) ? prev : value));
     const online = value.devices.filter((d) => d.state === 'device');

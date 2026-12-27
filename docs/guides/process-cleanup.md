@@ -86,6 +86,8 @@ Runs before `Bun.serve()` on Windows. Detects ghost sockets by checking if liste
 
 On Linux and macOS it kills only the processes listening on the port, never one that is just connected to it (`lsof -t -iTCP:<port> -sTCP:LISTEN`; without `lsof` it finds nothing to kill). Which PIDs are chosen from the output of `netstat` and `lsof` is decided in `kill-port-pids.ts`, which has no side effects and is tested with saved output. Do not import `kill-port.ts` in a test: it does its work on import.
 
+It refuses, with exit code 1 and before it kills anything, the port of the runner it was started from (`lib/host-runner-port.ts`). An agent's shell, its `funny_run_command` jobs and its checks carry that port in `FUNNY_HOST_RUNNER_PORT`, so an agent's `bun run dev` cannot kill the runner it lives on. `index.ts` makes the same check, because the port is shared (`reusePort`) and a second runner would take over the first one's server connection. `bun run dev:instance` has its own port and drops the variable.
+
 ### Layer 4: Vite proxy timeout
 
 **File:** `packages/client/vite.config.ts:46`

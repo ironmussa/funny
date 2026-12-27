@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, realpathSync } from 'fs';
-import { mkdir, rm, stat } from 'fs/promises';
+import { mkdir, stat } from 'fs/promises';
 import { homedir } from 'os';
 import { resolve, dirname, basename, normalize, join, isAbsolute } from 'path';
 
@@ -13,6 +13,7 @@ import { toDomainError } from './errors.js';
 import { getNativeGit } from './native.js';
 import { validatePath } from './path-validation.js';
 import { gitRead, gitWrite, nativeGitWrite } from './process.js';
+import { removeTree } from './remove-tree.js';
 
 /** Inputs typed as strings can still arrive as anything from an untyped caller. */
 function isString<T>(value: T): value is T & string {
@@ -865,13 +866,12 @@ export function removeWorktree(
       // that swaps the variable between then and now.
       const recheck = assertWorktreeInProjectBase(projectPath, worktreePath);
       if (recheck) throw recheck;
-      await rm(worktreePath, { recursive: true, force: true });
+      const removed = await removeTree(worktreePath);
       await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
 
-      if (existsSync(worktreePath)) {
-        throw internal(
-          `Failed to remove worktree directory: ${worktreePath} — ${result.stderr.trim()}`,
-        );
+      if (removed.isErr() || existsSync(worktreePath)) {
+        const reason = removed.isErr() ? removed.error.message : result.stderr.trim();
+        throw internal(`Failed to remove worktree directory: ${worktreePath} — ${reason}`);
       }
       await forgetSafeDirectory(worktreePath);
     })(),
@@ -976,7 +976,7 @@ export function removeBranch(
  * For linked worktrees, `.git` is a file containing `gitdir: <path>`.
  * For the main worktree, `.git` is the directory itself.
  */
-function resolveGitDir(worktreePath: string): string {
+export function resolveGitDir(worktreePath: string): string {
   const gitPath = join(worktreePath, '.git');
   try {
     const content = readFileSync(gitPath, 'utf-8');
@@ -1079,24 +1079,50 @@ export function listOrphanWorktrees(projectPath: string): ResultAsync<string[], 
 }
 
 /**
+ * Drops git's records of worktrees whose folder is gone (`git worktree prune`).
+ * Quick, and it deletes no working files.
+ */
+export function pruneWorktreeRecords(projectPath: string): ResultAsync<void, DomainError> {
+  return ResultAsync.fromPromise(
+    gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false }),
+    toDomainError,
+  ).map(() => undefined);
+}
+
+export interface PruneOrphanOptions {
+  /** Folders to leave alone this time (one that could not be removed a moment ago). */
+  skip?: (dir: string) => boolean;
+  /** Runs before a folder is removed, to stop what still uses it. */
+  beforeRemove?: (dir: string) => Promise<void>;
+  /** A folder that could not be removed whole. */
+  onFailure?: (dir: string, error: DomainError) => void;
+}
+
+/**
  * Prune orphan worktrees for a given project path.
  * Runs `git worktree prune` to clean up stale bookkeeping entries,
  * then removes any leftover directories under the worktree base that
  * are no longer registered with git. Resolves to the directories it removed.
+ * It can take minutes (a `node_modules` on a slow disk): do not wait for it in
+ * a request.
  */
-export function pruneOrphanWorktrees(projectPath: string): ResultAsync<string[], DomainError> {
+export function pruneOrphanWorktrees(
+  projectPath: string,
+  options: PruneOrphanOptions = {},
+): ResultAsync<string[], DomainError> {
   return ResultAsync.fromPromise(
     (async () => {
-      // Run git worktree prune to clean stale entries
-      await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
+      await pruneWorktreeRecords(projectPath);
       const pruned: string[] = [];
       for (const dirPath of await orphanWorktreeDirs(projectPath)) {
-        try {
-          await rm(dirPath, { recursive: true, force: true });
-          pruned.push(dirPath);
-        } catch {
-          // Best-effort cleanup
-        }
+        if (options.skip?.(dirPath)) continue;
+        // The folders before this one may have taken minutes: ask git again, so
+        // a worktree made in the meantime is never taken for an orphan.
+        if (!(await orphanWorktreeDirs(projectPath)).includes(dirPath)) continue;
+        await options.beforeRemove?.(dirPath);
+        const removed = await removeTree(dirPath);
+        if (removed.isOk()) pruned.push(dirPath);
+        else options.onFailure?.(dirPath, removed.error);
       }
       return pruned;
     })(),

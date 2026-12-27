@@ -137,7 +137,9 @@ export function EditFileInlineDiff({
       <div
         ref={slotRef}
         className={cn(
-          'border-border/40 max-h-[50vh] overflow-hidden border-t',
+          // The height is the diff's rows: with the border inside it, a diff that
+          // fits had 1px to scroll, so it faded its edges and took the wheel.
+          'border-border/40 box-content max-h-[50vh] overflow-hidden border-t',
           slotHeight !== undefined && 'h-[var(--edit-file-diff-slot-height)]',
         )}
         style={{

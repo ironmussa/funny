@@ -89,16 +89,10 @@ let teardownTimer: ReturnType<typeof setTimeout> | null = null;
 const terminalInputOrdinals = createInputOrdinals();
 const TEARDOWN_DEFER_MS = 100;
 
-async function authorizedResourceBase64(url: string): Promise<string> {
+async function authorizedResourceBytes(url: string): Promise<Uint8Array> {
   const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
   if (!response.ok) throw new FrameFetchError(response.status);
-  const blob = await response.blob();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error ?? new Error('resource-read-failed'));
-    reader.onload = () => resolve(String(reader.result ?? '').split(',', 2)[1] ?? '');
-    reader.readAsDataURL(blob);
-  });
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 function isString(value: unknown): value is string {
@@ -156,8 +150,8 @@ function connect() {
       dispatchRealtimeEvent(payload.value.eventType, threadId, data);
     }
   });
-  const browserFrames = createLatestFrameFetcher({
-    fetch: authorizedResourceBase64,
+  const browserFrames = createLatestFrameFetcher<Uint8Array>({
+    fetch: authorizedResourceBytes,
     deliver: (sessionId, data) =>
       dispatchRealtimeEvent('browser-session:frame', '', { sessionId, data }),
     onError: (error, lost) =>
@@ -166,6 +160,17 @@ function connect() {
         error: error instanceof Error ? error.message : String(error),
       }),
   });
+  const handleBrowserFrame = (
+    sessionId: string,
+    frame: { data: Uint8Array; frame?: { authorizedUrl?: string } },
+  ) => {
+    if (frame.data.byteLength > 0) {
+      dispatchRealtimeEvent('browser-session:frame', '', { sessionId, data: frame.data });
+      return;
+    }
+    const frameUrl = frame.frame?.authorizedUrl;
+    if (frameUrl) browserFrames.push(sessionId, frameUrl);
+  };
   realtimePort.onInteractive((message) => {
     const payload = message.payload;
     if (payload.case === 'terminal') {
@@ -195,8 +200,7 @@ function connect() {
     if (payload.case === 'browserSession') {
       const browser = payload.value;
       if (browser.payload.case === 'frame') {
-        const frameUrl = browser.payload.value.frame?.authorizedUrl;
-        if (frameUrl) browserFrames.push(browser.browserSessionId, frameUrl);
+        handleBrowserFrame(browser.browserSessionId, browser.payload.value);
         return;
       }
       const event = browserSessionEventFromV1(browser, message.metadata?.requestId);
@@ -445,6 +449,9 @@ const realtimeController = createRealtimeController({
   connected: () => activeSocket?.connected === true,
   routeEligible: routeNeedsThreadResync,
   clock: Date.now,
+  // Reconnects always resync immediately; while the socket stays connected,
+  // avoid re-downloading full thread histories on rapid Alt+Tab focus changes.
+  minimumFocusIntervalMs: 30_000,
   actions: {
     refreshForFocus: refreshThreadsOnFocus,
     refreshForReconnect: () => {

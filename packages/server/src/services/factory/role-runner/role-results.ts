@@ -17,6 +17,7 @@
  */
 
 import { parseStoredJson } from '@funny/shared/json-validation';
+import { closeLastJsonFence } from '@funny/shared/lib/json-fence';
 import { err, ok, type Result } from 'neverthrow';
 import type { z } from 'zod';
 
@@ -44,7 +45,7 @@ export const READ_ONLY_SHELL_RULE =
  * its opening one; an unclosed block runs to the end of the message.
  */
 export function lastJsonBlock(message: string): string | null {
-  const lines = message.split(/\r?\n/);
+  const lines = closeLastJsonFence(message).split(/\r?\n/);
   let last: string | null = null;
   let index = 0;
   while (index < lines.length) {

@@ -91,6 +91,84 @@ export function QuestionChoices({
   );
 }
 
+/** The box of one option; `QuestionSizer` repeats it to take the same height. */
+const CHOICE_ROW = 'flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left';
+
+function ChoiceText({ label, description }: { label: string; description?: string }) {
+  return (
+    <span className="min-w-0">
+      <span className="text-foreground block text-sm font-medium">{label}</span>
+      {description && (
+        <span className="text-muted-foreground block text-xs leading-snug">{description}</span>
+      )}
+    </span>
+  );
+}
+
+/** The "Other" text of an answered question. */
+export function OtherAnswerText({ text }: { text: string }) {
+  return (
+    <div className="border-border/40 bg-background/50 text-muted-foreground rounded-md border px-2.5 py-1.5 text-sm opacity-70">
+      {text}
+    </div>
+  );
+}
+
+/**
+ * An invisible copy of a question's content. The card puts one per question in
+ * the grid cell of the question shown, so the cell is always as tall as the
+ * tallest one and changing tabs does not move what is under the card.
+ */
+export function QuestionSizer({
+  question,
+  otherLabel,
+  otherText,
+  submitted,
+  hasDictation,
+}: {
+  question: Question;
+  otherLabel: string;
+  /** The "Other" text while that option is picked, else `null`. */
+  otherText: string | null;
+  submitted: boolean;
+  hasDictation: boolean;
+}) {
+  return (
+    <div
+      aria-hidden
+      data-testid="ask-question-sizer"
+      className="pointer-events-none invisible col-start-1 row-start-1 space-y-2 px-3 py-2"
+    >
+      <p className="text-sm leading-relaxed">{question.question}</p>
+      <div className="space-y-1">
+        {[...question.options, { label: otherLabel, description: '' }].map((option) => (
+          <div key={option.label} className={CHOICE_ROW}>
+            <span className="size-4 shrink-0" />
+            <ChoiceText label={option.label} description={option.description} />
+          </div>
+        ))}
+        {otherText !== null && submitted && otherText.trim() && (
+          <OtherAnswerText text={otherText} />
+        )}
+        {otherText !== null && !submitted && (
+          <div className="rounded-md border">
+            <div className="px-2.5 py-1.5">
+              <div className="max-h-[120px] min-h-[40px] overflow-hidden text-sm whitespace-pre-wrap">
+                {otherText}
+              </div>
+            </div>
+            {hasDictation && (
+              <div className="border-t py-0.5">
+                <div className="size-8" />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** One row of `QuestionChoices`: a predefined option or the "Other" option. */
 export function QuestionChoice({
   index,
@@ -116,7 +194,8 @@ export function QuestionChoice({
     <label
       data-testid={testId}
       className={cn(
-        'flex w-full cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors',
+        CHOICE_ROW,
+        'cursor-pointer transition-colors',
         isSelected
           ? 'border-primary/50 bg-primary/10'
           : 'border-border/40 bg-background/50 hover:border-border hover:bg-accent/30',
@@ -142,15 +221,10 @@ export function QuestionChoice({
               isSelected ? 'text-primary' : 'text-muted-foreground',
             )}
           />
-          <span className="text-foreground text-xs font-medium">{label}</span>
+          <span className="text-foreground text-sm font-medium">{label}</span>
         </span>
       ) : (
-        <span className="min-w-0">
-          <span className="text-foreground block text-xs font-medium">{label}</span>
-          {description && (
-            <span className="text-muted-foreground block text-xs leading-snug">{description}</span>
-          )}
-        </span>
+        <ChoiceText label={label} description={description} />
       )}
     </label>
   );
@@ -294,14 +368,14 @@ export function QuestionActions({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center pt-1">
+    <div className="flex items-center px-3 pt-1 pb-2">
       {/* Continue button for "Other" option — shown when user needs to advance manually */}
       {showContinue && (
         <button
           onClick={onContinue}
           disabled={!canContinue}
           className={cn(
-            'flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
+            'flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
             canContinue
               ? 'bg-primary/15 text-primary hover:bg-primary/25'
               : 'bg-muted text-muted-foreground cursor-not-allowed',
@@ -317,7 +391,7 @@ export function QuestionActions({
         onClick={onSubmit}
         disabled={!canSubmit}
         className={cn(
-          'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ml-auto',
+          'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ml-auto',
           canSubmit
             ? 'bg-primary text-primary-foreground hover:bg-primary/90'
             : 'bg-muted text-muted-foreground cursor-not-allowed',

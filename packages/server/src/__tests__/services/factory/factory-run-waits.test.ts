@@ -159,6 +159,23 @@ describe('what a run waits for, in the run lists', () => {
     expect((await listed(factoryId))[0]?.activeWait).toBeNull();
   });
 
+  test('a stacked run whose checks passed waits for the run it is stacked on (#796 behind #772)', async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const started = await runs.start({
+      factoryId,
+      issueNumber: 796,
+      threadIds: ['t'],
+      state: 'waiting_ci',
+      currentStep: 'ci',
+    });
+    const { id } = started._unsafeUnwrap();
+    const stackedOn = { runId: 'b', issueNumber: 772, branch: 'factory/b', retargeted: false };
+    (await runs.update(id, { stackedOn, mergeWait: { kind: 'blocker' } }))._unsafeUnwrap();
+
+    expect((await listed(factoryId))[0]?.activeWait).toEqual({ kind: 'blocker', issue: 772 });
+  });
+
   test("a merging run in GitHub's merge queue carries its position", async () => {
     const factoryId = await factoryFor('alice', 'p1');
     const id = await atMerge(factoryId, 591, 'merging');

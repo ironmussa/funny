@@ -157,6 +157,72 @@ describe('factory action provider', () => {
       // The board sees where it really merges, not where it should.
       expect(storedPrBase()).toBe('main');
     });
+
+    // #772 (2026-12-26): stacked on #787, which merged and whose branch GitHub deleted.
+    describe('of a run stacked on another one', () => {
+      const stackedOn = {
+        runId: 'blocker',
+        issueNumber: 787,
+        branch: 'factory/issue-787-blocker',
+        retargeted: false,
+      };
+      function stackedPr(baseRef: string, blocker: 'merged' | 'in-flight', missing?: string) {
+        const targets: string[] = [];
+        const { provider } = providerWith({
+          github: {
+            ...defaultGithub(),
+            findPullRequest: () =>
+              okAsync({ number: 9, url: 'https://github.com/o/r/pull/9', baseRef }),
+          },
+          defaultBranch: () => okAsync('main'),
+          stackedOn,
+          blockerState: async () => blocker,
+          missingBase: async () => missing ?? null,
+          record: async (update) => {
+            written.push({ ...update });
+          },
+          retarget: async (base) => {
+            targets.push(base);
+            return base === stackedOn.branch && blocker === 'merged'
+              ? err('GitHub answered 422')
+              : ok(undefined);
+          },
+        });
+        return { provider, targets };
+      }
+      const storedStack = () => written.filter((update) => 'stackedOn' in update).at(-1)?.stackedOn;
+
+      test("that merged stays on the run's base, never the deleted branch", async () => {
+        const { provider, targets } = stackedPr('main', 'merged');
+        expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({ ok: true });
+        expect(targets).toEqual([]);
+        expect(storedPrBase()).toBe('main');
+        expect(storedStack()).toEqual({ ...stackedOn, retargeted: true });
+      });
+
+      test("that merged is moved from its branch to the run's base", async () => {
+        const { provider, targets } = stackedPr(stackedOn.branch, 'merged');
+        expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({ ok: true });
+        expect(targets).toEqual(['main']);
+        expect(storedStack()).toEqual({ ...stackedOn, retargeted: true });
+      });
+
+      test("that merged still parks when the run's own base is gone", async () => {
+        const { provider, targets } = stackedPr(stackedOn.branch, 'merged', 'main');
+        expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({
+          ok: false,
+          metadata: { outcome: 'base_missing' },
+        });
+        expect(targets).toEqual([]);
+      });
+
+      test('that is in flight is pointed at its branch', async () => {
+        const { provider, targets } = stackedPr('main', 'in-flight', 'main');
+        expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({ ok: true });
+        expect(targets).toEqual([stackedOn.branch]);
+        expect(storedStack()).toBeUndefined();
+      });
+    });
   });
 
   test('a replayed step that a later step continued on the same thread does not wait on it', async () => {

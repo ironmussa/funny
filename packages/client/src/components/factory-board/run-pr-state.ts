@@ -7,12 +7,12 @@
 import type { PRDetail } from '@funny/shared';
 import { useEffect } from 'react';
 
-import { pullRequestNumber } from '@/components/thread/FactoryRunControls';
 import { usePRDetail } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { ENDED_FACTORY_STATES } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
+import { pullRequestNumber } from '@/lib/pull-request-url';
 
 type RunPrFields = Pick<FactoryQueueRun, 'state' | 'prUrl'>;
 

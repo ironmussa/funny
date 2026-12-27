@@ -403,6 +403,8 @@ export const automationRuns = pgTable('automation_runs', {
   // The agent's reply that was not valid ('' when it had none): it is asked
   // again only while this is null, so once.
   refusedReplyId: text('refused_reply_id'),
+  // When the runner's shutdown cut its agent off: only such a failed run goes on.
+  interruptedAt: text('interrupted_at'),
   // When the worktree or sandbox made for the run was removed: null while there may be one.
   workspaceClearedAt: text('workspace_cleared_at'),
   // The version of its repository definition that it follows.
@@ -647,9 +649,9 @@ export const factoryRuns = pgTable('factory_runs', {
   requestedRoute: text('requested_route'),
   /**
    * JSON `FactoryMergeWait`: where a merging run's merge waits, as its merge
-   * lane records it (CI on the updated branch, GitHub's merge queue), or that
-   * the run's CI reads wait for GitHub, in `wait_ci` too; null otherwise
-   * (openspec factory-run-waits).
+   * lane records it (CI on the updated branch, GitHub's merge queue), that
+   * the run's CI reads wait for GitHub, or the wait of a `waiting_ci` run for
+   * the one it is stacked on; null otherwise (openspec factory-run-waits).
    */
   mergeWait: text('merge_wait'),
   /**

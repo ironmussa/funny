@@ -15,6 +15,7 @@
  *     any project exists.
  */
 import { realpathSync, statSync } from 'fs';
+import { realpath } from 'node:fs/promises';
 import { homedir, platform } from 'os';
 import { basename, dirname, isAbsolute, normalize, parse as parsePath, resolve, sep } from 'path';
 
@@ -48,6 +49,24 @@ function realpathOrAnchor(target: string): string {
     } catch {
       const parent = dirname(current);
       if (parent === current) return resolve(target); // hit root, give up
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+  return resolve(target);
+}
+
+/** Async variant of `realpathOrAnchor` so HTTP route checks never block the event loop on slow mounts. */
+async function realpathOrAnchorAsync(target: string): Promise<string> {
+  let current = normalize(resolve(target));
+  const missing: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    try {
+      const real = await realpath(current);
+      return missing.length === 0 ? real : resolve(real, ...missing.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return resolve(target);
       missing.push(basename(current));
       current = parent;
     }
@@ -124,7 +143,7 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
   // (which must run BEFORE realpath because Windows realpath behaves
   // differently). The realpath check runs after.
   const lexicalTarget = normalize(resolve(path));
-  const realTarget = realpathOrAnchor(path);
+  const realTarget = await realpathOrAnchorAsync(path);
 
   if (platform() === 'win32') {
     if (!/^[a-z]:[\\/]/i.test(lexicalTarget)) return deny(403, 'Access denied');
@@ -145,7 +164,7 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
   }
 
   const home = normalize(resolve(homedir()));
-  const realHome = realpathOrAnchor(home);
+  const realHome = await realpathOrAnchorAsync(home);
   const roots = allowedBrowseRoots(home);
 
   // Must live under $HOME or an allowed root. The REALPATH decides (also
@@ -182,7 +201,7 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
   // forms so a symlink can't masquerade. Inside an allowed root, any path
   // through a credential directory name is refused.
   if (
-    isCredentialPath(lexicalTarget, realTarget, home) ||
+    (await isCredentialPath(lexicalTarget, realTarget, home)) ||
     (viaRoot && (hasCredentialSegment(realTarget) || hasCredentialSegment(lexicalTarget)))
   ) {
     log.warn('Blocked browse request for credential dir', {
@@ -209,10 +228,14 @@ export async function requirePickerPath(path: string): Promise<Response | null> 
   return null;
 }
 
-function isCredentialPath(lexicalTarget: string, realTarget: string, home: string): boolean {
+async function isCredentialPath(
+  lexicalTarget: string,
+  realTarget: string,
+  home: string,
+): Promise<boolean> {
   for (const dir of BLOCKED_HOME_DIRS) {
     const credPath = normalize(resolve(home, dir));
-    const realCredPath = realpathOrAnchor(credPath);
+    const realCredPath = await realpathOrAnchorAsync(credPath);
     if (
       isUnder(lexicalTarget, credPath) ||
       isUnder(realTarget, credPath) ||
@@ -336,12 +359,19 @@ function allowedBrowseRoots(home: string): string[] {
  * True when the target is inside the project or one of its worktree bases,
  * both lexically and after resolving symlinks.
  */
-function isInProjectScope(lexicalTarget: string, realTarget: string, base: string): boolean {
+async function isInProjectScope(
+  lexicalTarget: string,
+  realTarget: string,
+  base: string,
+): Promise<boolean> {
   const projectPath = normalize(resolve(base));
   const scopes = [projectPath, ...getWorktreeBasePaths(projectPath).map((p) => normalize(p))];
-  return scopes.some(
-    (scope) => isUnder(lexicalTarget, scope) && isUnder(realTarget, realpathOrAnchor(scope)),
-  );
+  for (const scope of scopes) {
+    // Check lexical containment first so non-matching projects skip realpath I/O completely.
+    if (!isUnder(lexicalTarget, scope)) continue;
+    if (isUnder(realTarget, await realpathOrAnchorAsync(scope))) return true;
+  }
+  return false;
 }
 
 /**
@@ -360,13 +390,15 @@ export async function requireProjectPath(path: string, userId: string): Promise<
   // then call file/git endpoints on `proj/sneaky/passwd` — without realpath
   // the lexical check passes because the path starts with the project dir.
   const lexicalTarget = normalize(resolve(path));
-  const realTarget = realpathOrAnchor(path);
+  const realTarget = await realpathOrAnchorAsync(path);
   const projects = await getServices().projects.listProjects(userId);
   for (const project of projects) {
     // For owned projects this is the project's path; for shared (collaborator)
     // projects the caller works out of their OWN `localPath`, so authorize both.
     const bases = [project.path, project.localPath].filter((b): b is string => !!b);
-    if (bases.some((base) => isInProjectScope(lexicalTarget, realTarget, base))) return null;
+    for (const base of bases) {
+      if (await isInProjectScope(lexicalTarget, realTarget, base)) return null;
+    }
   }
 
   log.warn('Rejected path outside user projects', {

@@ -29,7 +29,7 @@
  * thread in the project.
  */
 
-import { existsSync } from 'fs';
+import { access } from 'node:fs/promises';
 import { join } from 'path';
 
 import {
@@ -37,7 +37,7 @@ import {
   getGraphRefsFingerprint,
   getRefFingerprint,
   movedBranches,
-  watchRepository,
+  watchRepositoryAsync,
   type RepositoryChange,
   type RepositoryWatch,
 } from '@funny/core/git';
@@ -91,6 +91,10 @@ interface ProjectWatcher {
   graphRefs?: string;
   /** Native monitors keyed by checkout path (the project and each worktree). */
   monitors: Map<string, RepositoryWatch>;
+  /** In-flight monitor opens per checkout so concurrent callers share one open. */
+  pendingMonitors: Map<string, Promise<boolean>>;
+  /** Set when `closeWatcher` tears down this watcher so late opens close cleanly. */
+  closed: boolean;
   /** Debounce timer for batching rapid changes */
   debounceTimer: ReturnType<typeof setTimeout> | null;
   /** Project path (for resolving .git/) */
@@ -102,6 +106,17 @@ interface ProjectWatcher {
 }
 
 const projectWatchers = new Map<string, ProjectWatcher>();
+/** In-flight project watcher opens so concurrent callers share one open. */
+const pendingProjectWatchers = new Map<string, Promise<ProjectWatcher | undefined>>();
+
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Checkouts whose monitor reported a failure, to log it once until it recovers. */
 const degradedCheckouts = new Set<string>();
@@ -113,18 +128,18 @@ const unwatchedProjects = new Set<string>();
  * Start watching a project's git state for external changes.
  * If the project is already being watched, just registers the thread.
  */
-export function startWatching(
+export async function startWatching(
   projectId: string,
   projectPath: string,
   threadId: string,
   userId: string,
   worktreePath: string | null,
-): void {
+): Promise<void> {
   const existing = projectWatchers.get(projectId);
-  const pw = existing ?? openWatcher(projectId, projectPath);
-  if (!pw) return;
+  const pw = existing ?? (await openWatcher(projectId, projectPath));
+  if (!pw || pw.closed) return;
   // A run reads the thread's base branch again: it may have changed since the last one.
-  registerThread(projectId, pw, threadId, {
+  await registerThread(projectId, pw, threadId, {
     userId,
     worktreePath,
     agent: true,
@@ -141,12 +156,12 @@ export function startWatching(
 }
 
 /** Add a reason to follow a thread, keeping what is known of it on the same checkout. */
-function registerThread(
+async function registerThread(
   projectId: string,
   pw: ProjectWatcher,
   threadId: string,
   meta: ThreadMeta,
-): void {
+): Promise<void> {
   const known = pw.threads.get(threadId);
   const moved = known !== undefined && known.worktreePath !== meta.worktreePath;
   pw.threads.set(threadId, {
@@ -155,7 +170,7 @@ function registerThread(
     fingerprint: moved ? undefined : known?.fingerprint,
   });
   if (moved) releaseCheckout(pw, checkoutOf(pw, known));
-  if (meta.worktreePath) watchCheckout(projectId, pw, meta.worktreePath);
+  if (meta.worktreePath) await watchCheckout(projectId, pw, meta.worktreePath);
 }
 
 const checkoutOf = (pw: ProjectWatcher, meta: ThreadMeta) => meta.worktreePath ?? pw.projectPath;
@@ -164,16 +179,17 @@ const checkoutOf = (pw: ProjectWatcher, meta: ThreadMeta) => meta.worktreePath ?
  * Follow a thread open on a screen, agent or not: its git state and its files.
  * Idempotent, called at every renewal of the lease.
  */
-export function followOpenThread(checkout: OpenCheckout): FollowedCheckout {
+export async function followOpenThread(checkout: OpenCheckout): Promise<FollowedCheckout> {
   const { projectId, projectPath, threadId, userId, worktreePath } = checkout;
-  const pw = projectWatchers.get(projectId) ?? openWatcher(projectId, projectPath);
-  if (!pw) return { followed: false, files: false };
-  registerThread(projectId, pw, threadId, { userId, worktreePath, open: true });
+  const pw = projectWatchers.get(projectId) ?? (await openWatcher(projectId, projectPath));
+  if (!pw || pw.closed) return { followed: false, files: false };
+  await registerThread(projectId, pw, threadId, { userId, worktreePath, open: true });
   void rememberGraphRefs(pw);
   const cwd = worktreePath ?? pw.projectPath;
+  const files = await watchFilesOf(cwd, () => onFilesChange(projectId, cwd));
   return {
     followed: pw.monitors.has(cwd),
-    files: watchFilesOf(cwd, () => onFilesChange(projectId, cwd)),
+    files,
   };
 }
 
@@ -201,8 +217,8 @@ export async function watchHistory(
   projectPath: string,
   userId: string,
 ): Promise<boolean> {
-  const pw = projectWatchers.get(projectId) ?? openWatcher(projectId, projectPath);
-  if (!pw) return false;
+  const pw = projectWatchers.get(projectId) ?? (await openWatcher(projectId, projectPath));
+  if (!pw || pw.closed) return false;
   pw.historyReaders.add(userId);
   await rememberGraphRefs(pw);
   return true;
@@ -219,32 +235,49 @@ async function rememberGraphRefs(pw: ProjectWatcher): Promise<void> {
  * Create a project's watcher; undefined when it has no `.git` or no native
  * monitor can follow it. Nothing is kept then, so the next caller tries again.
  */
-function openWatcher(projectId: string, projectPath: string): ProjectWatcher | undefined {
-  const pw: ProjectWatcher = {
-    threads: new Map(),
-    historyReaders: new Set(),
-    monitors: new Map(),
-    debounceTimer: null,
-    projectPath,
-    refreshing: false,
-    refreshPending: false,
-  };
+async function openWatcher(
+  projectId: string,
+  projectPath: string,
+): Promise<ProjectWatcher | undefined> {
+  const existing = projectWatchers.get(projectId);
+  if (existing) return existing;
+  const inFlight = pendingProjectWatchers.get(projectId);
+  if (inFlight) return inFlight;
 
-  const gitDir = join(projectPath, '.git');
-  if (!existsSync(gitDir)) {
-    reportUnwatched(projectId, 'the project folder has no .git');
-    return undefined;
-  }
+  const task = (async (): Promise<ProjectWatcher | undefined> => {
+    const pw: ProjectWatcher = {
+      threads: new Map(),
+      historyReaders: new Set(),
+      monitors: new Map(),
+      pendingMonitors: new Map(),
+      closed: false,
+      debounceTimer: null,
+      projectPath,
+      refreshing: false,
+      refreshPending: false,
+    };
 
-  if (!watchCheckout(projectId, pw, projectPath)) {
-    reportUnwatched(projectId, 'no native monitor');
-    return undefined;
-  }
+    const gitDir = join(projectPath, '.git');
+    if (!(await pathExists(gitDir))) {
+      reportUnwatched(projectId, 'the project folder has no .git');
+      return undefined;
+    }
 
-  unwatchedProjects.delete(projectId);
-  projectWatchers.set(projectId, pw);
-  log.info(`Git watcher: started for project ${projectId}`, { namespace: 'git-watcher' });
-  return pw;
+    if (!(await watchCheckout(projectId, pw, projectPath))) {
+      reportUnwatched(projectId, 'no native monitor');
+      return undefined;
+    }
+
+    unwatchedProjects.delete(projectId);
+    projectWatchers.set(projectId, pw);
+    log.info(`Git watcher: started for project ${projectId}`, { namespace: 'git-watcher' });
+    return pw;
+  })().finally(() => {
+    if (pendingProjectWatchers.get(projectId) === task) pendingProjectWatchers.delete(projectId);
+  });
+
+  pendingProjectWatchers.set(projectId, task);
+  return task;
 }
 
 /** Once per project: an open thread asks again at every renewal of its lease. */
@@ -262,19 +295,41 @@ function reportUnwatched(projectId: string, reason: string): void {
  * Start the native monitor of one checkout, once. False when there is none
  * (no native monitor, or a checkout it cannot open, such as a removed worktree).
  */
-function watchCheckout(projectId: string, pw: ProjectWatcher, checkout: string): boolean {
+async function watchCheckout(
+  projectId: string,
+  pw: ProjectWatcher,
+  checkout: string,
+): Promise<boolean> {
   if (pw.monitors.has(checkout)) return true;
-  const watch = watchRepository(checkout, (change) =>
-    onCheckoutChange(projectId, checkout, change),
-  );
-  if (watch.isErr()) {
-    log.debug(`Git watcher: no native monitor for ${checkout}: ${watch.error.message}`, {
-      namespace: 'git-watcher',
-    });
-    return false;
-  }
-  pw.monitors.set(checkout, watch.value);
-  return true;
+  const inFlight = pw.pendingMonitors.get(checkout);
+  if (inFlight) return inFlight;
+
+  const task = (async () => {
+    const watch = await watchRepositoryAsync(checkout, (change) =>
+      onCheckoutChange(projectId, checkout, change),
+    );
+    if (watch.isErr()) {
+      log.debug(`Git watcher: no native monitor for ${checkout}: ${watch.error.message}`, {
+        namespace: 'git-watcher',
+      });
+      return false;
+    }
+    const stillNeeded =
+      !pw.closed &&
+      (checkout === pw.projectPath ||
+        [...pw.threads.values()].some((meta) => checkoutOf(pw, meta) === checkout));
+    if (!stillNeeded || pw.monitors.has(checkout)) {
+      watch.value.close();
+      return pw.monitors.has(checkout);
+    }
+    pw.monitors.set(checkout, watch.value);
+    return true;
+  })().finally(() => {
+    if (pw.pendingMonitors.get(checkout) === task) pw.pendingMonitors.delete(checkout);
+  });
+
+  pw.pendingMonitors.set(checkout, task);
+  return task;
 }
 
 function onCheckoutChange(projectId: string, checkout: string, change: RepositoryChange): void {
@@ -402,7 +457,7 @@ export const MISSING_CHECKOUT_FINGERPRINT = 'missing';
  * the project. If the folder comes back, its fingerprint changes again.
  */
 export async function checkoutFingerprint(cwd: string, refs: string[]): Promise<string | null> {
-  if (!existsSync(cwd)) return MISSING_CHECKOUT_FINGERPRINT;
+  if (!(await pathExists(cwd))) return MISSING_CHECKOUT_FINGERPRINT;
   const result = await getRefFingerprint(cwd, refs);
   return result.isOk() ? result.value : null;
 }
@@ -529,6 +584,7 @@ function emitForThreads(
 
 /** Close all watchers for a project and clean up */
 function closeWatcher(projectId: string, pw: ProjectWatcher): void {
+  pw.closed = true;
   if (pw.debounceTimer) {
     clearTimeout(pw.debounceTimer);
     pw.debounceTimer = null;
@@ -579,7 +635,7 @@ export async function rehydrateWatchers(): Promise<void> {
     for (const thread of threads) {
       // Only watch threads that have an active agent run
       if (!ACTIVE_STATUSES.has(thread.status ?? '')) continue;
-      startWatching(
+      void startWatching(
         project.id,
         project.path,
         thread.id,

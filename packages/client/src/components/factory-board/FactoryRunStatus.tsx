@@ -38,6 +38,8 @@ const WAITS_ON_PERSON: ReadonlySet<FactoryQueueRun['state']> = new Set([
 
 /** Whether the card shows the thread's live pin (spinner while working) rather than the run's dot. */
 function showsThreadPin(run: FactoryQueueRun, thread: Thread | undefined): thread is Thread {
+  // Stacked on a run that has not merged: nothing works on it, unless its agent does.
+  if (run.activeWait?.kind === 'blocker' && thread?.status !== 'running') return false;
   return Boolean(thread) && !ENDED_FACTORY_STATES.has(run.state) && !WAITS_ON_PERSON.has(run.state);
 }
 

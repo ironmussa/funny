@@ -103,6 +103,7 @@ import {
   isPreparingTurn,
   releaseRewind,
 } from '../../services/thread-service/rewind-claims.js';
+import { worktreeWithPorts } from '../helpers/worktree-ports.js';
 
 let dir: string;
 beforeAll(() => {
@@ -172,7 +173,7 @@ describe('jobEnv', () => {
   test('regression: a command finds the thread secret files where the agent is told to read them', () => {
     // The agent reads a requested secret as "$FUNNY_SECRET_FILES_DIR/<id>"; a
     // command started by the runner had no such variable, and read "/<id>".
-    const dir = jobEnv('thread-1', 'user-1').FUNNY_SECRET_FILES_DIR;
+    const dir = jobEnv('thread-1', 'user-1', tmpdir()).FUNNY_SECRET_FILES_DIR;
     expect(dir).toBeDefined();
     expect(dir?.endsWith(join('secret-files', 'user-1', 'thread-1'))).toBe(true);
   });
@@ -182,10 +183,38 @@ describe('jobEnv', () => {
     const before = process.env.FUNNY_SECRET_FILES_DIR;
     process.env.FUNNY_SECRET_FILES_DIR = '/elsewhere/another-thread';
     try {
-      expect(jobEnv('../other', 'user-1').FUNNY_SECRET_FILES_DIR).toBeUndefined();
+      expect(jobEnv('../other', 'user-1', tmpdir()).FUNNY_SECRET_FILES_DIR).toBeUndefined();
     } finally {
       if (before === undefined) delete process.env.FUNNY_SECRET_FILES_DIR;
       else process.env.FUNNY_SECRET_FILES_DIR = before;
+    }
+  });
+
+  test('regression: names the port of the runner that started the command', () => {
+    // A runner started by a command killed the runner it ran on.
+    const before = process.env.RUNNER_PORT;
+    process.env.RUNNER_PORT = '4123';
+    try {
+      expect(jobEnv('thread-1', 'user-1', tmpdir()).FUNNY_HOST_RUNNER_PORT).toBe('4123');
+    } finally {
+      if (before === undefined) delete process.env.RUNNER_PORT;
+      else process.env.RUNNER_PORT = before;
+    }
+  });
+
+  test("carries the ports of the worktree it runs in, never the runner's own", () => {
+    const before = process.env.PORT;
+    process.env.PORT = '5002';
+    const { root, worktree } = worktreeWithPorts([
+      { groupName: 'web', port: 4174, envVars: ['PORT'] },
+    ]);
+    try {
+      expect(jobEnv('thread-1', 'user-1', worktree).PORT).toBe('4174');
+      expect(jobEnv('thread-1', 'user-1', root).PORT).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      if (before === undefined) delete process.env.PORT;
+      else process.env.PORT = before;
     }
   });
 
@@ -193,7 +222,7 @@ describe('jobEnv', () => {
     const before = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'runner-secret';
     try {
-      expect(jobEnv('thread-1', 'user-1').RUNNER_AUTH_SECRET).toBeUndefined();
+      expect(jobEnv('thread-1', 'user-1', tmpdir()).RUNNER_AUTH_SECRET).toBeUndefined();
     } finally {
       if (before === undefined) delete process.env.RUNNER_AUTH_SECRET;
       else process.env.RUNNER_AUTH_SECRET = before;

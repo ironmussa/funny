@@ -161,6 +161,9 @@ mock.module('@funny/core/git', () => ({
 }));
 
 mock.module('@funny/core/ports', () => ({
+  portVariables: () => ({}),
+  readWorktreePorts: () => [],
+  worktreePortEnv: () => ({}),
   setupWorktree: mocks.setupWorktree,
   worktreeSparseExclude: () => ({ patterns: [], ignored: [] }),
 }));

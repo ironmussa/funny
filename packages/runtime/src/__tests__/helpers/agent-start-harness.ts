@@ -89,6 +89,9 @@ mock.module('@funny/core/git', () => ({
 }));
 
 mock.module('@funny/core/ports', () => ({
+  portVariables: () => ({}),
+  readWorktreePorts: () => [],
+  worktreePortEnv: () => ({}),
   syncClaudeProjectAssets: (...args: unknown[]) => edges.syncClaudeProjectAssets(...args),
 }));
 

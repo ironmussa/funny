@@ -1,3 +1,4 @@
+import type { PortAllocation } from '@funny/core/ports';
 import { secretNamesPromptBlock, type SecretValue } from '@funny/shared/project-secrets';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
@@ -61,6 +62,20 @@ function toolPolicyBlock(policy: ToolPolicyId | undefined): string | undefined {
   return policy === 'orchestrator' ? ORCHESTRATOR_BLOCK : undefined;
 }
 
+/** The ports of the thread's worktree, so the agent does not make one up (openspec `agent-ports`). */
+function worktreePortsBlock(ports: readonly PortAllocation[]): string | undefined {
+  if (ports.length === 0) return undefined;
+  return [
+    '[PORTS]',
+    "These ports are reserved for this worktree and set in your environment. Start its servers on them, never on another thread's port or one you choose:",
+    ...ports.map(({ groupName, port, envVars }) => {
+      const names = envVars.map((name) => `$${name}`).join(', ');
+      return `- ${groupName}: ${port}${names ? ` (${names})` : ''}`;
+    }),
+    '[/PORTS]',
+  ].join('\n');
+}
+
 /** What an agent held to a network policy cannot do, and what it must read itself. */
 function networkBlock(allow: readonly string[]): string {
   const hosts = allow.length > 0 ? `reach only ${allow.join(', ')}` : 'have no network access';
@@ -88,6 +103,8 @@ export function buildSystemPrefix(parts: {
   toolPolicy?: ToolPolicyId;
   /** The paths a sparse worktree leaves off disk (worktree-sparse-checkout). */
   sparseExcluded?: readonly string[];
+  /** The ports of its worktree. */
+  worktreePorts?: readonly PortAllocation[];
   /** The hosts its commands may reach, when its factory stage limits them. */
   network?: { allow: readonly string[] };
 }): string | undefined {
@@ -104,6 +121,7 @@ export function buildSystemPrefix(parts: {
       secretFiles ? secretFilesPromptBlock(secretFiles) : undefined,
       parts.network ? networkBlock(parts.network.allow) : undefined,
       sparseExcluded ? sparseCheckoutPromptBlock(sparseExcluded) : undefined,
+      worktreePortsBlock(parts.worktreePorts ?? []),
       resumePrefix,
     ]
       .filter(Boolean)

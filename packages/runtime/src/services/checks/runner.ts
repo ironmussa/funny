@@ -21,6 +21,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { worktreePortEnv } from '@funny/core/ports';
 import { runAsync, sleep } from '@funny/shared/async';
 import {
   cleanLine,
@@ -47,6 +48,7 @@ import {
   type TestProgress,
 } from '@funny/shared/test-progress';
 
+import { HOST_RUNNER_PORT_VAR, runnerPort } from '../../lib/host-runner-port.js';
 import { claimRun, releaseRun } from './run-owner.js';
 import type { CheckPlan, CheckStep } from './toolchain.js';
 import { killWindowsTree } from './windows-tree.js';
@@ -128,6 +130,9 @@ export function checkEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
   const child = buildChildEnv({ ...env, CI: env.CI ?? '1', FORCE_COLOR: '0' });
+  // Set here when the runner runs the check itself; a background check is a
+  // job, which already carries it.
+  child[HOST_RUNNER_PORT_VAR] ??= String(runnerPort());
   for (const name of AGENT_MARKERS) delete child[name];
   return child;
 }
@@ -162,7 +167,7 @@ async function runStep(
     {
       cwd,
       windowsVerbatimArguments: isWindows,
-      env: checkEnv(env),
+      env: checkEnv({ ...worktreePortEnv(cwd), ...env }),
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     },

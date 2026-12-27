@@ -61,6 +61,31 @@ const behind = (holderIssue: number | null): FactoryRunWaitContext => ({
   mergeLane: { holderIssue },
 });
 
+describe('a stacked run at the end of its CI', () => {
+  const stacked = (over: Partial<FactoryRunWaitInput> = {}) =>
+    factoryRunActiveWait(
+      atMerge({
+        state: 'waiting_ci',
+        currentStep: 'ci',
+        mergeWait: { kind: 'blocker' },
+        stackedOn: { issueNumber: 772, retargeted: false },
+        ...over,
+      }),
+      NO_FACTORY_RUN_WAIT_CONTEXT,
+    );
+
+  test('waits for the run it is stacked on, by its issue', () => {
+    expect(stacked()).toEqual({ kind: 'blocker', issue: 772 });
+  });
+
+  test('waits for nothing here while its checks run, once retargeted, or in another state', () => {
+    expect(stacked({ mergeWait: null })).toBeNull();
+    expect(stacked({ stackedOn: { issueNumber: 772, retargeted: true } })).toBeNull();
+    expect(stacked({ state: 'failed' })).toBeNull();
+    expect(stacked({ state: 'merging', currentStep: 'merge' })).toBeNull();
+  });
+});
+
 describe('what an admitted run waits for (factoryRunActiveWait)', () => {
   test('review passed at merge, queued for the merge lane: names the holder', () => {
     expect(factoryRunActiveWait(atMerge(), behind(591))).toEqual({

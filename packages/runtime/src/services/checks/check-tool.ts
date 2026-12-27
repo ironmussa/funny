@@ -29,8 +29,8 @@ import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
 import { ensurePrivateDirectory } from '../../lib/private-directory.js';
 import type { AgentToolDefinition, AgentToolExtra, AgentToolResult } from '../agent-mcp-http.js';
-import { getServices } from '../service-registry.js';
-import { resolveThreadCwd, tmpAssetsPathFor } from '../thread-context.js';
+import { tmpAssetsPathFor } from '../thread-context.js';
+import { threadCwd } from '../thread-cwd.js';
 import { wsBroker } from '../ws-broker.js';
 import { recordCheckRun } from './check-run-metric.js';
 import { acquireChecksPlace, type ChecksPlace } from './checks-queue.js';
@@ -93,19 +93,6 @@ const text = (body: string, isError = false): AgentToolResult => ({
   content: [{ type: 'text', text: body }],
   isError: isError || undefined,
 });
-
-/** The thread's working directory (its worktree, project or scratch dir). */
-async function threadCwd(
-  threadId: string,
-): Promise<{ cwd: string; projectPath: string | null } | null> {
-  const thread = await getServices().threads.getThread(threadId);
-  if (!thread) return null;
-  const project = thread.projectId
-    ? await getServices().projects.getProject(thread.projectId)
-    : null;
-  const cwd = resolveThreadCwd(thread, project ? { path: project.path } : null);
-  return cwd.isOk() ? { cwd: cwd.value, projectPath: project?.path ?? null } : null;
-}
 
 /** Where a run's progress file goes: the user's previewable-assets dir. */
 function progressPathFor(userId: string, runId: string): Result<string, string> {

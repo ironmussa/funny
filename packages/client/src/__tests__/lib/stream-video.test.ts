@@ -163,4 +163,12 @@ describe('stream video', () => {
     video.push(frame(1, true));
     expect(decoders).toHaveLength(2);
   });
+
+  test('decodes binary Uint8Array and ArrayBuffer frames directly without base64', () => {
+    video.push({ seq: 1, at: 1, key: true, data: KEY });
+    video.push({ seq: 2, at: 2, key: false, data: DELTA.slice().buffer });
+    expect(decoders).toHaveLength(1);
+    expect(decoders[0]!.configs).toEqual(['avc1.42c020']);
+    expect(decoders[0]!.decoded).toEqual(['key', 'delta']);
+  });
 });

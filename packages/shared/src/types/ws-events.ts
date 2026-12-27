@@ -670,9 +670,13 @@ export interface WSDesktopStreamFrameData {
   codec?: 'jpeg' | 'h264';
   /** `h264` only: a keyframe, decodable without the frames before it. */
   key?: boolean;
-  /** The frame, base64. A JPEG's bytes never reach the browser (`url` does). */
-  data?: string;
-  /** `jpeg`, server → browser only: where to fetch the frame (`/api/browser-v1/resources/<id>`). */
+  /**
+   * Encoded frame bytes: base64 from the runner, delivered as a Socket.IO
+   * binary attachment (`Uint8Array` / `ArrayBuffer`) to the browser. Oversized
+   * JPEG frames fall back to `url`.
+   */
+  data?: string | Uint8Array | ArrayBuffer;
+  /** `jpeg`, server → browser fallback for oversized frames (`/api/browser-v1/resources/<id>`). */
   url?: string;
 }
 
@@ -709,7 +713,8 @@ export interface WSDeviceStreamFrameData {
   at: number;
   /** A keyframe, decodable without the frames before it. */
   key: boolean;
-  data: string;
+  /** H.264 Annex B access unit (base64 from runner; binary attachment to browser). */
+  data: string | Uint8Array | ArrayBuffer;
 }
 
 /** Where a device's live video is: frames are coming, it was stopped, or the device cannot make it. */

@@ -1,15 +1,17 @@
 /**
- * A frame of a device's live video goes to the browser inline with only its
- * declared fields; a frame no device sends is dropped.
+ * A frame of a device's live video goes to the browser inline as a binary
+ * `Buffer` attachment with only its declared fields; a frame no device sends
+ * is dropped.
  */
 import { describe, expect, test } from 'bun:test';
 
 import { deviceStreamPublication } from '../../services/device-stream-frames.js';
 
-const frame = Buffer.from([0, 0, 0, 1, 0x65, 0xb8, 1]).toString('base64');
+const frameBytes = Buffer.from([0, 0, 0, 1, 0x65, 0xb8, 1]);
+const frame = frameBytes.toString('base64');
 
 describe('deviceStreamPublication', () => {
-  test('sends the frame on with its declared fields only', () => {
+  test('sends the frame on as a binary Buffer with its declared fields only', () => {
     const out = deviceStreamPublication({
       type: 'device-session:stream',
       data: {
@@ -33,9 +35,10 @@ describe('deviceStreamPublication', () => {
         height: 1600,
         at: 9,
         key: true,
-        data: frame,
+        data: frameBytes,
       },
     });
+    expect(out).toMatchObject({ data: { data: expect.any(Buffer) } });
   });
 
   test('drops a frame without bytes or without its device', () => {

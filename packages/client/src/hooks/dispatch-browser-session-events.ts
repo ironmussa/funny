@@ -22,7 +22,10 @@ import {
   resolveBrowserSessionRequest,
   type BrowserSessionResult,
 } from '@/lib/browser-session-client';
-import { ingestBrowserSessionFrame } from '@/lib/browser-session-frames';
+import {
+  type BrowserSessionFramePayload,
+  ingestBrowserSessionFrame,
+} from '@/lib/browser-session-frames';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
 import { useBrowserDownloadsStore } from '@/stores/browser-downloads-store';
@@ -135,7 +138,7 @@ function handleClosed(d: BrowserSessionClosedData): void {
 /** One handler per inbound browser-session event type. */
 const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
   Object.entries({
-    'browser-session:frame': (d: { sessionId: string; data: string }) =>
+    'browser-session:frame': (d: { sessionId: string; data: BrowserSessionFramePayload }) =>
       ingestBrowserSessionFrame(d.sessionId, d.data),
 
     'browser-session:ready': handleReady,

@@ -172,7 +172,7 @@ describe('DeviceStreamManager', () => {
       [2, false],
     ]);
     expect(frames()[0]).toMatchObject({ serial: 'emulator-5554', width: 720, height: 1600 });
-    expect([...Buffer.from(frames()[1]!.data, 'base64')]).toEqual(delta(2));
+    expect(frames()[1]!.data).toBe(Buffer.from(delta(2)).toString('base64'));
     manager.stopAll();
   });
 

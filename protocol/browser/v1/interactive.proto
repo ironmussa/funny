@@ -240,9 +240,22 @@ message BrowserSessionConsole {
   uint64 occurred_at_ms = 6;
 }
 
+enum BrowserSessionFrameCodec {
+  BROWSER_SESSION_FRAME_CODEC_UNSPECIFIED = 0;
+  BROWSER_SESSION_FRAME_CODEC_JPEG = 1;
+  BROWSER_SESSION_FRAME_CODEC_H264 = 2;
+}
+
 message BrowserSessionFrame {
   uint64 sequence = 1;
+  // HTTP reference fallback when the encoded frame exceeds the inline socket budget.
   LargeResourceReference frame = 2;
+  // Inline encoded frame bytes (JPEG today; H.264 Annex B access unit when codec is H264).
+  bytes data = 3;
+  BrowserSessionFrameCodec codec = 4;
+  bool keyframe = 5;
+  uint32 width = 6;
+  uint32 height = 7;
 }
 
 message BrowserSessionClose {

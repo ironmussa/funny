@@ -17,20 +17,29 @@ import {
 } from './browser-session-diagnostics';
 import { markMemoryPhase } from './memory-phase';
 
-const latestFrameBySession = new Map<string, string>();
+/** Encoded JPEG frame payload: raw bytes from inline `browser.v1` frames or legacy base64. */
+export type BrowserSessionFramePayload = Uint8Array | string;
+
+const latestFrameBySession = new Map<string, BrowserSessionFramePayload>();
 
 /** Called by the WS event dispatcher when a `browser-session:frame` arrives. */
-export function ingestBrowserSessionFrame(sessionId: string, base64Jpeg: string): void {
+export function ingestBrowserSessionFrame(
+  sessionId: string,
+  frame: BrowserSessionFramePayload,
+): void {
   // The first frame is when the session starts costing memory. Marking here
   // rather than per frame keeps this a phase boundary, not a 30 fps event.
   if (!latestFrameBySession.has(sessionId)) markMemoryPhase('browser-session-open');
 
-  recordBrowserSessionFrame(sessionId, base64Jpeg.length);
-  latestFrameBySession.set(sessionId, base64Jpeg);
+  recordBrowserSessionFrame(
+    sessionId,
+    frame instanceof Uint8Array ? frame.byteLength : frame.length,
+  );
+  latestFrameBySession.set(sessionId, frame);
   window.dispatchEvent(new CustomEvent('browser-session:frame', { detail: { sessionId } }));
 }
 
-export function getLatestFrame(sessionId: string): string | null {
+export function getLatestFrame(sessionId: string): BrowserSessionFramePayload | null {
   return latestFrameBySession.get(sessionId) ?? null;
 }
 
@@ -44,11 +53,11 @@ export function clearLatestFrame(sessionId: string): void {
 
 /**
  * Subscribe to frames for one session. Returns an unsubscribe function. Calls
- * `onFrame(base64)` whenever a new frame arrives for the given sessionId.
+ * `onFrame(frame)` whenever a new frame arrives for the given sessionId.
  */
 export function subscribeToFrames(
   sessionId: string,
-  onFrame: (base64: string) => void,
+  onFrame: (frame: BrowserSessionFramePayload) => void,
 ): () => void {
   const listener = (e: Event) => {
     // SAFETY: 'browser-session:frame' is only dispatched by notifyFrame above, as a

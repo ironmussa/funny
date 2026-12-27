@@ -128,8 +128,8 @@ describe('desktop stream', () => {
     expect(frame?.userId).toBe('u1');
     expect(frame?.data).toMatchObject({ seq: 1, width: 960, height: 600, codec: 'jpeg' });
     expect(frame?.type === 'stream' ? frame.data.key : null).toBeUndefined();
-    expect(Buffer.from(frame?.type === 'stream' ? (frame.data.data ?? '') : '', 'base64')).toEqual(
-      Buffer.from([0xff, 0xd8, 1, 2, 3]),
+    expect(frame?.type === 'stream' ? frame.data.data : undefined).toBe(
+      Buffer.from([0xff, 0xd8, 1, 2, 3]).toString('base64'),
     );
     expect(events.filter((e) => e.type === 'state').map((e) => e.data.state)).toEqual([
       'starting',

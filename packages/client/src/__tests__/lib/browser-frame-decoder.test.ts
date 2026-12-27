@@ -85,4 +85,17 @@ describe('createFrameDecoder', () => {
     h.decoder.push('f3');
     expect(h.pending).toHaveLength(0);
   });
+
+  test('supports binary Uint8Array frames without base64 conversion', async () => {
+    const drawn: Uint8Array[] = [];
+    const decoder = createFrameDecoder<{ bytes: Uint8Array; close(): void }, Uint8Array>({
+      decode: async (bytes) => ({ bytes, close: () => {} }),
+      draw: (frame) => drawn.push(frame.bytes),
+    });
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    decoder.push(jpeg);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(drawn).toEqual([jpeg]);
+  });
 });

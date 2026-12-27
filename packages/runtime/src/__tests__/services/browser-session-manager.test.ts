@@ -86,6 +86,7 @@ describe('BrowserSessionManager lifecycle', () => {
       maxHeight: 540,
       quality: 60,
       everyNthFrame: 1,
+      maxFps: 12,
     });
     // A resize within the same width step changes nothing.
     await stream(910);

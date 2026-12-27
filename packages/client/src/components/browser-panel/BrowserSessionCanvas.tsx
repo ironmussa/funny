@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 
-import { createFrameDecoder, decodeJpegBase64 } from '@/lib/browser-frame-decoder';
+import { createFrameDecoder, decodeJpegFrame } from '@/lib/browser-frame-decoder';
 import {
   recordBrowserSessionDecodeCompleted,
   recordBrowserSessionDecodeFailed,
   recordBrowserSessionDecodeStarted,
   recordBrowserSessionDecodeSuperseded,
 } from '@/lib/browser-session-diagnostics';
-import { subscribeToFrames } from '@/lib/browser-session-frames';
+import { type BrowserSessionFramePayload, subscribeToFrames } from '@/lib/browser-session-frames';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { useStreamSettings } from './use-stream-settings';
@@ -40,8 +40,8 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
 
     // One frame decodes at a time; frames that arrive meanwhile are replaced by
     // the newest, so a slow decode never queues up stale frames (see the module).
-    const decoder = createFrameDecoder({
-      decode: decodeJpegBase64,
+    const decoder = createFrameDecoder<ImageBitmap, BrowserSessionFramePayload>({
+      decode: decodeJpegFrame,
       draw: (bitmap) => {
         // The canvas holds the frame at its own size, which follows the panel
         // (`useStreamSettings`), not the page viewport: CSS scales it to fit,
@@ -56,7 +56,7 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
       onFailed: () => recordBrowserSessionDecodeFailed(sessionId),
       onSkipped: () => recordBrowserSessionDecodeSuperseded(sessionId),
     });
-    const unsub = subscribeToFrames(sessionId, (base64) => decoder.push(base64));
+    const unsub = subscribeToFrames(sessionId, (frame) => decoder.push(frame));
 
     return () => {
       unsub();

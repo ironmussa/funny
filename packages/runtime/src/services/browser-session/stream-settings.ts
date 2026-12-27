@@ -29,6 +29,8 @@ export interface ScreencastPlan {
   /** JPEG quality, 0–100. */
   quality: number;
   everyNthFrame: number;
+  /** Maximum frames per second acknowledged to Chrome's screencast. */
+  maxFps: number;
 }
 
 export const DEFAULT_STREAM_SETTINGS: StreamSettings = { quality: 'auto', display: null };
@@ -54,6 +56,7 @@ export function planScreencast(
     maxHeight: viewport.height,
     quality: profile.jpegQuality,
     everyNthFrame: 1,
+    maxFps: profile.maxFps,
   };
   if (profile.size === 'viewport' || !settings.display) return full;
 
@@ -73,6 +76,7 @@ export function planScreencast(
     maxHeight: Math.ceil((viewport.height * width) / viewport.width),
     quality: profile.jpegQuality,
     everyNthFrame: profile.everyNthFrame,
+    maxFps: profile.maxFps,
   };
 }
 
@@ -82,7 +86,8 @@ function samePlan(a: ScreencastPlan | null, b: ScreencastPlan): boolean {
     a.maxWidth === b.maxWidth &&
     a.maxHeight === b.maxHeight &&
     a.quality === b.quality &&
-    a.everyNthFrame === b.everyNthFrame
+    a.everyNthFrame === b.everyNthFrame &&
+    a.maxFps === b.maxFps
   );
 }
 

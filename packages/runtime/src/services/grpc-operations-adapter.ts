@@ -13,6 +13,7 @@ import { nanoid } from 'nanoid';
 import { log } from '../lib/logger.js';
 import { GrpcOperationOutbox } from './grpc-operation-outbox.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
+import { ServerTimeoutError } from './server-session.js';
 
 const OPERATION_TIMEOUT_MS = 15_000;
 const CONNECTION_TIMEOUT_MS = 30_000;
@@ -57,6 +58,7 @@ type PendingOperation = {
 };
 
 export interface GrpcOperationSender {
+  /** Whether a session took the message; `true` also when its write buffer is full. */
   send(name: 'operations', message: RunnerGrpcWireMessage): boolean;
 }
 
@@ -153,7 +155,9 @@ export class GrpcOperationsAdapter {
         // This deadline is reset after delivery; unref keeps it from owning process lifetime.
         timer: setTimeout(() => {
           item.reject(
-            new Error(`Data request timed out waiting for runner connection (${eventType})`),
+            new ServerTimeoutError(
+              `Data request timed out waiting for runner connection (${eventType})`,
+            ),
           );
         }, CONNECTION_TIMEOUT_MS),
         idempotencyKey,
@@ -255,7 +259,7 @@ export class GrpcOperationsAdapter {
       if (pending) {
         clearTimeout(pending.timer);
         pending.timer = setTimeout(() => {
-          pending.reject(new Error(`Data request timed out (${pending.eventType})`));
+          pending.reject(new ServerTimeoutError(`Data request timed out (${pending.eventType})`));
         }, OPERATION_TIMEOUT_MS);
         pending.timer.unref?.();
       }

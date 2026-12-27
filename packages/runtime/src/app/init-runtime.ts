@@ -13,11 +13,11 @@ import { invalidateGitStatusCacheByProject } from '../routes/git.js';
 import { threadHasHoldingJob } from '../services/agent-job-manager.js';
 import { isTurnOpen } from '../services/agent-runner-control.js';
 import { startAgent } from '../services/agent-runner.js';
-import { whenFirstSessionActive } from '../services/first-session.js';
 import { registerAllHandlers } from '../services/handlers/handler-registry.js';
 import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { activateProviderTools } from '../services/provider-setup.js';
 import * as ptyManager from '../services/pty-manager.js';
+import { whenFirstSessionActive } from '../services/server-session.js';
 import { getServices, setServices } from '../services/service-registry.js';
 import { shutdownManager, ShutdownPhase } from '../services/shutdown-manager.js';
 import { startStartupRecovery } from '../services/startup-recovery.js';
@@ -157,12 +157,12 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   await initTeamMode(process.env.TEAM_SERVER_URL!);
 
   // Start the agent-watcher scanner (deferred-wake "snooze"). Pending rows in
-  // the server DB are picked up on the next heartbeat — no in-memory rehydrate.
+  // the server DB are read at each active session — no in-memory rehydrate.
   const { startAgentWatchers } = await import('../services/agent-watcher-manager.js');
   startAgentWatchers();
 
   // Start the agent-job scanner (detached background processes). Running jobs
-  // are re-derived from their exitfile/pid on the next scan — restart-robust.
+  // are re-derived from their exitfile/pid at each active session — restart-robust.
   const { startAgentJobs } = await import('../services/agent-job-manager.js');
   startAgentJobs();
 

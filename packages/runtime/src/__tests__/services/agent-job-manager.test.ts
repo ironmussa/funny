@@ -78,6 +78,7 @@ mock.module('../../services/agent-startup/secret-files.js', () => ({
 }));
 
 import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
 import {
   cancelJob,
   cancelThreadJobs,
@@ -97,6 +98,11 @@ import {
 } from '../../services/agent-job-manager.js';
 import { recordJobPid, recordTaskOutputFile } from '../../services/job-files.js';
 import { keepJobSecrets, noteRunSecrets } from '../../services/job-secrets.js';
+import {
+  noteSessionActive,
+  noteSessionEnded,
+  ServerTimeoutError,
+} from '../../services/server-session.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 import {
   claimRewind,
@@ -114,8 +120,10 @@ beforeAll(() => {
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
+beforeEach(() => noteSessionActive());
 afterEach(() => {
   stopAgentJobs();
+  noteSessionEnded();
   fakeJobs.listRunningJobs.mockReset();
   fakeJobs.listRunningJobs.mockResolvedValue([]);
   fakeJobs.getJob.mockReset();
@@ -290,6 +298,117 @@ describe('job scanner lifecycle', () => {
 
     await advanceTimersByTimeAsync(5_000);
     expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('job scans while the server is away (#819)', () => {
+  const timedOut = () =>
+    new ServerTimeoutError('Data request timed out waiting for runner connection (job list)');
+  const scanLogs = () => ({
+    errors: vi.spyOn(log, 'error').mockImplementation(() => log),
+    warnings: vi.spyOn(log, 'warn').mockImplementation(() => log),
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test('a runner started before its server asks nothing, and scans once it is reached', async () => {
+    vi.useFakeTimers();
+    noteSessionEnded();
+    const { errors, warnings } = scanLogs();
+    fakeJobs.listRunningJobs.mockRejectedValue(timedOut());
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(300_000);
+    expect(fakeJobs.listRunningJobs).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).not.toHaveBeenCalled();
+
+    fakeJobs.listRunningJobs.mockResolvedValue([]);
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(1);
+  });
+
+  test('a command that ended during a disconnection is recorded on the reconnection', async () => {
+    vi.useFakeTimers();
+    mkdirSync(join(dir, 'ended-away'), { recursive: true });
+    const job = { id: 'ended-away', threadId: 't-away', userId: 'u1', command: 'true' };
+    fakeJobs.listRunningJobs.mockResolvedValue([{ ...job, pid: process.pid }]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    recordJobPid('ended-away', process.pid);
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+
+    noteSessionEnded();
+    writeFileSync(join(dir, 'ended-away', 'exit'), 'EXIT=0\n');
+    await advanceTimersByTimeAsync(300_000);
+    expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(1);
+
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(2);
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith(
+      'ended-away',
+      expect.objectContaining({ status: 'exited', exitCode: 0 }),
+    );
+  });
+
+  test('timeouts warn once per outage, never as an error', async () => {
+    vi.useFakeTimers();
+    const { errors, warnings } = scanLogs();
+    fakeJobs.listRunningJobs.mockRejectedValue(timedOut());
+    startAgentJobs();
+    await advanceTimersByTimeAsync(20_000);
+    expect(fakeJobs.listRunningJobs.mock.calls.length).toBeGreaterThan(3);
+    expect(warnings).toHaveBeenCalledTimes(1);
+
+    // The server answers again, and is lost a second time.
+    fakeJobs.listRunningJobs.mockResolvedValue([]);
+    await advanceTimersByTimeAsync(5_000);
+    fakeJobs.listRunningJobs.mockRejectedValue(timedOut());
+    noteSessionEnded();
+    noteSessionActive();
+    await advanceTimersByTimeAsync(20_000);
+    expect(warnings).toHaveBeenCalledTimes(2);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  test('any other failure is still an error, and tried again', async () => {
+    vi.useFakeTimers();
+    const { errors } = scanLogs();
+    fakeJobs.listRunningJobs.mockRejectedValue(new Error('no such table: jobs'));
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(errors).toHaveBeenCalledWith(
+      'Job scan failed',
+      expect.objectContaining({ error: 'no such table: jobs' }),
+    );
+    await advanceTimersByTimeAsync(5_000);
+    expect(errors).toHaveBeenCalledTimes(2);
+  });
+
+  test('a session that comes back during a scan starts no second one beside it', async () => {
+    vi.useFakeTimers();
+    const first = Promise.withResolvers<never[]>();
+    fakeJobs.listRunningJobs.mockReturnValueOnce(first.promise);
+    startAgentJobs();
+    noteSessionEnded();
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(1);
+
+    first.resolve([]);
+    await advanceTimersByTimeAsync(5_000);
+    expect(fakeJobs.listRunningJobs).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stopped scanner ignores the reconnection', async () => {
+    noteSessionEnded();
+    startAgentJobs();
+    stopAgentJobs();
+    noteSessionActive();
+    await flushMicrotasks();
+    expect(fakeJobs.listRunningJobs).not.toHaveBeenCalled();
   });
 });
 

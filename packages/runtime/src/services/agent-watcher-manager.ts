@@ -27,6 +27,8 @@ import { nanoid } from 'nanoid';
 
 import { log } from '../lib/logger.js';
 import { isAgentRunning } from './agent-runner-control.js';
+import { createScanFailureLog } from './scan-failure-log.js';
+import { isServerSessionActive, onServerSessionActive } from './server-session.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { sendMessage } from './thread-service/messaging.js';
@@ -50,6 +52,12 @@ let scannerDueAt: number | null = null;
 let started = false;
 /** Re-entrancy guard so a slow scan can't overlap the next heartbeat. */
 let scanning = false;
+/** The same guard for the read that re-arms the timer: a request made during it runs after it. */
+let rearming = false;
+let rearmRequested = false;
+let unsubscribeSession: (() => void) | null = null;
+/** Shared by the due scan and the re-arm, so one outage is one warning. */
+const scanFailures = createScanFailureLog(NS);
 
 type WatcherEventType =
   | 'watcher:created'
@@ -150,12 +158,15 @@ async function createOrRescheduleNow(args: CreateOrRescheduleArgs): Promise<Watc
 
 // ── Scanner ──────────────────────────────────────────────────────
 
+/** Without a session nothing is asked: the next active session re-arms (`startAgentWatchers`). */
 async function scanOnce(): Promise<void> {
-  if (scanning) return;
+  if (scanning || !started || !isServerSessionActive()) return;
   scanning = true;
   try {
     const now = Date.now();
     const due = await getServices().watchers.listDueWatchers(now);
+    scanFailures.answered();
+    if (!started) return;
     for (const w of due) {
       await withWakeHeld(w.threadId, () => fire(w, now)).catch((err) => {
         log.error('Watcher fire failed', {
@@ -166,10 +177,7 @@ async function scanOnce(): Promise<void> {
       });
     }
   } catch (err) {
-    log.error('Watcher scan failed', {
-      namespace: NS,
-      error: errorMessage(err),
-    });
+    scanFailures.failed('Watcher scan failed', err);
   } finally {
     scanning = false;
     void rearmScanner();
@@ -192,7 +200,12 @@ function armScannerAt(dueAt: number): void {
 }
 
 async function rearmScanner(): Promise<void> {
-  if (!started || scanning) return;
+  if (!started || scanning || !isServerSessionActive()) return;
+  if (rearming) {
+    rearmRequested = true;
+    return;
+  }
+  rearming = true;
   try {
     const pending = await getServices().watchers.listPendingWatchers();
     if (!started) return;
@@ -200,13 +213,18 @@ async function rearmScanner(): Promise<void> {
       (earliest, watcher) => Math.min(earliest, watcher.nextWakeAt),
       Number.POSITIVE_INFINITY,
     );
+    // With a watcher already due, the scan that follows says whether the outage is over.
+    if (nextWakeAt > Date.now()) scanFailures.answered();
     if (Number.isFinite(nextWakeAt)) armScannerAt(nextWakeAt);
   } catch (err) {
-    log.error('Failed to re-arm watcher scanner', {
-      namespace: NS,
-      error: errorMessage(err),
-    });
+    scanFailures.failed('Failed to re-arm watcher scanner', err);
     armScannerAt(Date.now() + SCAN_RETRY_MS);
+  } finally {
+    rearming = false;
+    if (rearmRequested) {
+      rearmRequested = false;
+      void rearmScanner();
+    }
   }
 }
 
@@ -279,18 +297,23 @@ async function setStatus(watcher: Watcher, status: WatcherStatus): Promise<boole
 // ── Lifecycle ────────────────────────────────────────────────────
 
 /**
- * Rehydrate a one-shot timer for the earliest pending watcher. With no pending
+ * Rehydrate a one-shot timer for the earliest pending watcher, at each session
+ * with the server (the first one and every reconnection). With no pending
  * rows there is no timer and no recurring DB query while the runtime is idle.
  */
 export function startAgentWatchers(): void {
   if (started) return;
   started = true;
+  unsubscribeSession = onServerSessionActive(() => void rearmScanner());
   void rearmScanner();
   log.info('Agent watcher scanner started', { namespace: NS, mode: 'on-demand' });
 }
 
 export function stopAgentWatchers(): void {
   started = false;
+  unsubscribeSession?.();
+  unsubscribeSession = null;
+  rearmRequested = false;
   if (scanner) {
     clearTimeout(scanner);
     scanner = null;

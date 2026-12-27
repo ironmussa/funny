@@ -63,6 +63,8 @@ import { jobDir, localJob, recordJobPid } from './job-files.js';
 import { buildLogTail } from './job-log-tail.js';
 import { readLogChunk, readLogSpan, sealJobLog } from './job-log.js';
 import { jobRedaction, keepJobSecrets } from './job-secrets.js';
+import { createScanFailureLog } from './scan-failure-log.js';
+import { isServerSessionActive, onServerSessionActive } from './server-session.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { resolveThreadCwd } from './thread-context.js';
@@ -102,6 +104,8 @@ let scanner: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let scanning = false;
 let scanRequested = false;
+let unsubscribeSession: (() => void) | null = null;
+const scanFailures = createScanFailureLog(NS);
 
 function emit(
   userId: string,
@@ -320,13 +324,20 @@ export function deriveStatus(job: Pick<Job, 'pid' | 'exitPath'>): DerivedJobStat
 
 // ── Scanner (poll running jobs → detect completion → wake) ────────
 
+/** Without a session nothing is asked: the next active session scans (`startAgentJobs`). */
 async function scanOnce(): Promise<void> {
-  if (scanning) return;
+  if (!started || !isServerSessionActive()) return;
+  if (scanning) {
+    scanRequested = true;
+    return;
+  }
   scanning = true;
   scanRequested = false;
   let hasRunningJobs = false;
   try {
     const running = await getServices().jobs.listRunningJobs();
+    scanFailures.answered();
+    if (!started) return;
     forgetWatchesExcept(running);
     for (const listed of running) {
       const job = localJob(listed);
@@ -360,10 +371,7 @@ async function scanOnce(): Promise<void> {
   } catch (err) {
     // A transient repository error must not permanently disable monitoring.
     hasRunningJobs = true;
-    log.error('Job scan failed', {
-      namespace: NS,
-      error: errorMessage(err),
-    });
+    scanFailures.failed('Job scan failed', err);
   } finally {
     scanning = false;
     if (hasRunningJobs || scanRequested) armScanner();
@@ -986,18 +994,22 @@ export async function readJobLog(
 // ── Lifecycle ────────────────────────────────────────────────────
 
 /**
- * Rehydrate running jobs once, then poll only while at least one job is active.
+ * Rehydrate running jobs at each session with the server (the first one and
+ * every reconnection), then poll only while at least one job is active.
  * With no running rows there is no timer and no recurring idle DB query.
  */
 export function startAgentJobs(): void {
   if (started) return;
   started = true;
+  unsubscribeSession = onServerSessionActive(() => void scanOnce());
   void scanOnce();
   log.info('Agent job scanner started', { namespace: NS, heartbeatMs: HEARTBEAT_MS });
 }
 
 export function stopAgentJobs(): void {
   started = false;
+  unsubscribeSession?.();
+  unsubscribeSession = null;
   // Kept in memory only: the runner going down loses them (the thread is resumed).
   pendingWakes.clear();
   scanRequested = false;

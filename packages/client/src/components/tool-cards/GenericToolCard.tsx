@@ -19,6 +19,7 @@ import { ToolContentArea } from './MobileContentPreview';
 import { errorPreview, OutputPreviewLine } from './output-preview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
+  TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
   TOOL_CARD_TONE,
   ToolCardSummary,
@@ -145,12 +146,12 @@ export function GenericToolCard({
       {expanded && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
           {isTodo && todos ? (
-            <div className="px-3 pb-2">
+            <div className={TOOL_CARD_BODY}>
               <TodoList todos={todos} />
             </div>
           ) : (
-            <div className="px-3 pb-2">
-              <div className="mt-1.5 space-y-1.5">
+            <div className={TOOL_CARD_BODY}>
+              <div className="space-y-1.5">
                 {Object.entries(parsed).map(([key, value]) => (
                   <div key={key}>
                     <div className="text-muted-foreground mb-0.5 text-xs font-semibold uppercase">

@@ -274,7 +274,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
                 <WorkflowEventCard key={evt.id} event={evt} />
               ))}
               {status.error && innerEvents.length === 0 && (
-                <div className="px-3 py-1.5">
+                <div className="px-3 py-2">
                   <ScrollArea variant="destructive" className="max-h-40">
                     <pre className="text-destructive/80 text-compact p-2 font-mono wrap-break-word whitespace-pre-wrap">
                       {status.error}

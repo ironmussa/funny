@@ -3,6 +3,12 @@ import type { ComponentProps, ComponentPropsWithoutRef } from 'react';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
+/**
+ * The padding of what an open tool card shows under its header: the same in
+ * every card, and the same as `EventCardBody`.
+ */
+export const TOOL_CARD_BODY = 'px-3 py-2';
+
 /** A tool card's header row, and the group its parts below react to. */
 export const TOOL_CARD_HEADER = 'group/tool-header hover:bg-accent/30';
 

@@ -11,8 +11,6 @@ const TONE = {
 
 const PADDING = {
   default: 'px-3 py-2',
-  /** A card with actions or a form. */
-  roomy: 'p-3',
   /** A card whose parts pad themselves: `EVENT_CARD_TOGGLE`, or `EventCardBar` over `EventCardBody`. */
   none: 'max-w-full overflow-hidden',
 } as const;

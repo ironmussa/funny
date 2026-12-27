@@ -35,6 +35,7 @@ import { errorPreview, OutputPreviewLine } from './output-preview';
 import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
+  TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
   ToolCardSummary,
   ToolCardTime,
@@ -194,7 +195,7 @@ function McpToolCardBody({
   const [raw, setRaw] = useState(false);
   return (
     <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-      <div className="space-y-2 px-3 pt-1.5 pb-2">
+      <div className={cn(TOOL_CARD_BODY, 'space-y-2')}>
         {isBrowserTool(mcp) && <ShowInBrowserPanelButton />}
         <BrowserRecordingPreview mcp={mcp} resultText={resultText} isError={isError} />
         {codeInput && (

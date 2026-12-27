@@ -37,7 +37,7 @@ export function AnswerCardRow({
         {aside}
       </div>
       <CollapsibleContent>
-        <div className="px-3 pb-3 pl-8">{children}</div>
+        <div className="px-3 pb-2 pl-8">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   );

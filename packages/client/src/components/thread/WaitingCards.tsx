@@ -38,7 +38,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   };
 
   return (
-    <EventCard padding="roomy" className="space-y-2.5">
+    <EventCard className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <Clock className="icon-sm text-status-warning shrink-0" />
         {t('thread.waitingForResponse')}
@@ -108,7 +108,7 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="provider-error-card" padding="roomy" className="space-y-2.5">
+    <EventCard data-testid="provider-error-card" className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-error shrink-0" />
         {t('thread.providerErrorWaiting', 'The provider returned an error. Retry when ready.')}
@@ -138,7 +138,7 @@ export function CodexSdkApprovalUnavailableCard() {
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="codex-sdk-approval-unavailable" padding="roomy" className="space-y-2">
+    <EventCard data-testid="codex-sdk-approval-unavailable" className="space-y-2">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-warning shrink-0" />
         {t(
@@ -164,7 +164,7 @@ export function PermissionContinuationLostCard() {
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="permission-continuation-lost" padding="roomy" className="space-y-2">
+    <EventCard data-testid="permission-continuation-lost" className="space-y-2">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <AlertTriangle className="icon-sm text-status-warning shrink-0" />
         {t('thread.permissionContinuationLostTitle', 'The approval request could not be resumed.')}
@@ -261,7 +261,7 @@ export function PermissionApprovalCard({
   };
 
   return (
-    <EventCard padding="roomy" className="space-y-2.5">
+    <EventCard className="space-y-2.5">
       <div className="text-foreground flex items-center gap-2 text-xs font-medium">
         <ShieldQuestion className="icon-sm text-status-warning shrink-0" />
         {t('thread.permissionRequired')}

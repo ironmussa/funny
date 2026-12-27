@@ -9,7 +9,7 @@
  * @domain layer: domain
  */
 
-import type { CiBlockedCause } from '@funny/shared/ci-blocked-cause';
+import { listCiBlockedCauses, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import type { FactoryStackedOn, FactoryWaitReason } from '@funny/shared/contracts/factory';
 
 import type { FactoryIssueDetail } from '../host/index.js';
@@ -34,10 +34,35 @@ export interface AdmissionBase {
 /** GitHub limits keep the repository's CI from running, and a parked run shows it (issue #823). */
 export interface CiLimitPause {
   causes: readonly CiBlockedCause[];
+  /**
+   * When the queue goes on whatever the checks say (ISO 8601): the factory
+   * could not re-run them, so nobody would see the limit lifted. Absent: it
+   * re-runs them, and the pause ends with their verdict.
+   */
+  until?: string;
+}
+
+/** The limits that pause a factory's new work. */
+export interface QueueLimits {
+  /** The enabler's account usage limit (openspec factory-account-limit-pause). */
+  accountLimit: { resetsAt: string | null } | null;
+  /** GitHub does not run the repository's CI. */
+  ciLimit: CiLimitPause | null;
+}
+
+/** The one limit a paused queue names. */
+export type QueuePause =
+  | { kind: 'account-limit'; resetsAt: string | null }
+  | { kind: 'ci-limit'; limit: CiLimitPause };
+
+/** Which limit pauses the queue, or null: the account's first, since no agent can run at all. */
+export function queuePauseOf({ accountLimit, ciLimit }: QueueLimits): QueuePause | null {
+  if (accountLimit) return { kind: 'account-limit', resetsAt: accountLimit.resetsAt };
+  return ciLimit ? { kind: 'ci-limit', limit: ciLimit } : null;
 }
 
 /** What one pass knows before reading anything: built from the factory's runs. */
-export interface AdmissionPass {
+export interface AdmissionPass extends QueueLimits {
   factory: Pick<WatchedFactory, 'flowName' | 'dependencies'> &
     Partial<Pick<WatchedFactory, 'overlapIgnoredPaths'>>;
   /** The factory's repository (`owner/name`). */
@@ -53,13 +78,6 @@ export interface AdmissionPass {
   approvalHold: { now: number } | null;
   /** Open sentinel incidents on this repository, keyed by base branch (D6). */
   incidents: ReadonlyMap<string, string>;
-  /**
-   * The enabler's account usage limit, while its pause holds (openspec
-   * factory-account-limit-pause): every queued run waits. Null: none.
-   */
-  accountLimit: { resetsAt: string | null } | null;
-  /** While GitHub does not run the repository's CI, no new work starts (`ciLimitWaitFor`). */
-  ciLimit: CiLimitPause | null;
 }
 
 /** What has been read this pass. A missing key has not been read yet. */
@@ -172,17 +190,17 @@ const accountLimitWait = (resetsAt: string | null): FactoryWaitReason => ({
 });
 
 /**
- * Why `run` waits while GitHub does not run the repository's CI, or null: its
- * checks could not run either, so its work would stop there. A run that
- * started before (a retry or an approval put it back in the queue) goes on: its
- * work is already spent, and the parked run itself comes back this way.
+ * Why `run` waits for the limit that pauses the queue, or null. The account's
+ * holds every run. GitHub's on CI holds new work only: a run that started
+ * before (a retry or an approval put it back in the queue) goes on, since its
+ * work is already spent and the parked run itself comes back this way.
  */
-export function ciLimitWaitFor(
-  limit: CiLimitPause | null,
-  run: FactoryRunView,
-): FactoryWaitReason | null {
-  if (!limit || run.prUrl !== null || threadsOf(run).length > 0) return null;
-  return { kind: 'ci-limit', blockers: [], detail: limit.causes.join(', ') };
+export function pauseWaitFor(limits: QueueLimits, run: FactoryRunView): FactoryWaitReason | null {
+  const pause = queuePauseOf(limits);
+  if (!pause) return null;
+  if (pause.kind === 'account-limit') return accountLimitWait(pause.resetsAt);
+  if (run.prUrl !== null || threadsOf(run).length > 0) return null;
+  return { kind: 'ci-limit', blockers: [], detail: listCiBlockedCauses(pause.limit.causes) };
 }
 
 /** A queued trigger run (one without an issue): it starts unless its base branch has an incident. */
@@ -402,12 +420,9 @@ export function decideQueuedRun(
   facts: AdmissionFacts,
 ): Decided<QueuedRunVerdict> {
   const { issueNumber } = run;
-  // The account's agents cannot run: nothing starts, whatever else holds.
-  if (pass.accountLimit) {
-    return { kind: 'wait', waitReason: accountLimitWait(pass.accountLimit.resetsAt) };
-  }
-  const ciLimit = ciLimitWaitFor(pass.ciLimit, run);
-  if (ciLimit) return { kind: 'wait', waitReason: ciLimit };
+  // Nothing else is read for a run a limit holds.
+  const paused = pauseWaitFor(pass, run);
+  if (paused) return { kind: 'wait', waitReason: paused };
   if (issueNumber === null) return decideTriggerRun(pass, run, facts);
   const proof = proofStep(pass, run, facts);
   if (!('next' in proof)) return ended(proof);

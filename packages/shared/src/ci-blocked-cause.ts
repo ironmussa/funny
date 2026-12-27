@@ -38,9 +38,15 @@ const CI_BLOCKED_CAUSES: readonly CiBlockedCause[] = [
   'billing',
 ];
 
-/** The causes a wait's detail lists (`causes.join(', ')`), in a stable order. */
+const CAUSE_SEPARATOR = ', ';
+
+/** The causes as a wait's detail lists them; `ciBlockedCausesListed` reads them back. */
+export const listCiBlockedCauses = (causes: readonly CiBlockedCause[]): string =>
+  causes.join(CAUSE_SEPARATOR);
+
+/** The causes a wait's detail lists (`listCiBlockedCauses`), in a stable order. */
 export function ciBlockedCausesListed(detail: string): CiBlockedCause[] {
-  const listed = detail.split(', ');
+  const listed = detail.split(CAUSE_SEPARATOR);
   return CI_BLOCKED_CAUSES.filter((cause) => listed.includes(cause));
 }
 

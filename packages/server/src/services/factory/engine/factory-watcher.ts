@@ -353,15 +353,16 @@ async function runEnabledSteps(
   holds: TickHolds,
 ): Promise<void> {
   const { repo } = reads.reader;
-  const { ownIncident, accountPause } = holds;
+  const { ownIncident, accountPause, ciLimit } = holds;
   // A broken "Merge into" branch is not carried into the lanes (D6).
   enterTickPhase(w, factory.id, 'lane sync');
   if (!ownIncident) await syncLanes(w, factory, repo, mode);
   // Once a day, the lanes are tried against each other on the enabler's runner (D7).
   await checkLanesAgainstEachOther(w, factory);
   enterTickPhase(w, factory.id, 'triggers');
-  // The enabler's agents cannot run while their account's limit holds: no trigger fires.
-  if (!ownIncident && !accountPause) await queueDueTriggers(w, factory);
+  // No trigger fires while a limit pauses the queue: its run would only wait
+  // there, and the next occurrences would be skipped as if it were working.
+  if (!ownIncident && !accountPause && !ciLimit) await queueDueTriggers(w, factory);
   enterTickPhase(w, factory.id, 'admission');
   await admitWork(w, factory, reads, mode, holds);
 }

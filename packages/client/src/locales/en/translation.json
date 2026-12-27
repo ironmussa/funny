@@ -2537,7 +2537,7 @@
       "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
       "accountLimit": "Account usage limit until {{time}}",
       "accountLimitUnknown": "Account usage limit, reset time unknown",
-      "ciLimit": "GitHub is not running this repository’s CI ({{limits}}). It starts by itself once the limit is lifted"
+      "ciLimit": "GitHub is not running this repository’s CI ({{limits}}). The factory’s notice says what to change"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "In your issue factory",

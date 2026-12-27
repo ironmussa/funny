@@ -2531,7 +2531,7 @@
       "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub",
       "accountLimit": "Límite de uso de la cuenta hasta las {{time}}",
       "accountLimitUnknown": "Límite de uso de la cuenta, hora de reinicio desconocida",
-      "ciLimit": "GitHub no está ejecutando el CI de este repositorio ({{limits}}). Empezará por sí sola cuando se levante el límite"
+      "ciLimit": "GitHub no está ejecutando el CI de este repositorio ({{limits}}). El aviso del factory dice qué cambiar"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "En tu factory de issues",

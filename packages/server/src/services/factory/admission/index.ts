@@ -5,16 +5,18 @@
  */
 export {
   admissionPass,
-  ciLimitWaitFor,
   decideQueuedRun,
   mergeInKey,
+  pauseWaitFor,
   planAdmissionRound,
   proofNotConfigured,
+  queuePauseOf,
   type AdmissionBase,
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
   type CiLimitPause,
+  type QueueLimits,
   type QueuedRunVerdict,
 } from './factory-admission.js';
 export {

@@ -59,6 +59,7 @@ import {
   createFactorySettingsService,
   listEnabledFactories,
 } from '../../../services/factory/settings/factory-settings.js';
+import { createFactoryTriggersRepository } from '../../../services/factory/settings/factory-triggers.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
 import {
@@ -209,6 +210,8 @@ interface GithubScript {
   pullStatesUnread?: boolean;
   /** What the batch read of blocked checks answers for each pull request (default pending). */
   blockedCi?: CiState | 'unread';
+  /** What re-running blocked checks answers: workflow runs asked (default 1), or GitHub's failure. */
+  rerun?: number | 'forbidden' | 'transient';
   /** The pull request on each branch in any state (lookups with `state: 'all'`). */
   branchPrs?: Record<string, { number: number; url: string }>;
   /** Whether the run's branch has commits the default branch does not (default true). */
@@ -512,6 +515,12 @@ function fakeGithub(
     });
   }
   if (script.batchPullReads) {
+    port.pullRequests.rerunBlockedChecks = () => {
+      const rerun = script.rerun ?? 1;
+      return typeof rerun === 'number'
+        ? okAsync(rerun)
+        : errAsync({ kind: 'github-error' as const, message: 'GitHub refused', failure: rerun });
+    };
     port.pullRequests.pullStates = batchPullStates;
     port.pullRequests.blockedCiStates = (_owner: unknown, numbers: readonly number[]) => {
       port.ciReads.push([...numbers]);
@@ -4082,6 +4091,7 @@ describe('factory operator controls', () => {
         maxConcurrent?: number;
         resume?: (run: FactoryRunView) => Promise<boolean>;
         before?: (factoryId: string) => Promise<void>;
+        beforeTick?: (parked: FactoryRunView) => unknown;
       } = {},
     ) {
       const factoryId = await enableFactory({ maxConcurrent: opts.maxConcurrent ?? 2 });
@@ -4090,6 +4100,7 @@ describe('factory operator controls', () => {
         failureReason: opts.reason ?? blockedBy(BUDGET),
       });
       await opts.before?.(factoryId);
+      opts.beforeTick?.(parked);
       const script: GithubScript = {
         batchPullReads: true,
         head: { sha: HEAD, autoMerge: false },
@@ -4152,6 +4163,7 @@ describe('factory operator controls', () => {
 
     test('checks with a verdict end the pause even when the run could not be resumed', async () => {
       const { script, tick, started } = await paused({ resume: async () => false });
+      expect(started()).toEqual([]);
       script.blockedCi = { kind: 'green' };
       await tick();
       expect(started()).toEqual(startsIssue8);
@@ -4159,6 +4171,7 @@ describe('factory operator controls', () => {
 
     test('stopping the only blocked run ends the pause', async () => {
       const { tick, started, blockedReason, parked } = await paused();
+      expect(started()).toEqual([]);
       (await createFactoryRunsRepository().stopMany([parked.id]))._unsafeUnwrap();
       await tick();
       expect(started()).toEqual(startsIssue8);
@@ -4178,9 +4191,81 @@ describe('factory operator controls', () => {
 
     test('taking the only blocked run over ends the pause', async () => {
       const { tick, started, parked } = await paused();
+      expect(started()).toEqual([]);
       (await createFactoryRunsRepository().reopen(parked, ['t-1']))._unsafeUnwrap();
       await tick();
       expect(started()).toEqual(startsIssue8);
+    });
+
+    const HOUR = 60 * 60 * 1000;
+    /** Make the parked run look parked `ms` ago. */
+    const parkedAgo = (runId: string, ms: number) =>
+      testDb.sqlite
+        .query('UPDATE factory_runs SET completed_at = ? WHERE id = ?')
+        .run(new Date(Date.now() - ms).toISOString(), runId);
+
+    // The old results stay blocked after the limit is lifted: only new work can tell.
+    test.each([
+      ['refused by GitHub', 'forbidden'],
+      ['with no workflow run to ask', 0],
+    ] as const)('a re-run %s holds the queue for two hours, and says so', async (_why, rerun) => {
+      const { tick, started, blockedReason, parked } = await paused({
+        script: { rerun },
+        beforeTick: (run) => parkedAgo(run.id, HOUR),
+      });
+      expect(started()).toEqual([]);
+      const said = await blockedReason();
+      expect(said).toContain('could not re-run the blocked checks');
+      expect(said).toContain('retry the parked run');
+
+      parkedAgo(parked.id, 2 * HOUR + 60_000);
+      await tick();
+
+      expect(started()).toEqual(startsIssue8);
+      expect(await blockedReason()).toBeNull();
+      expect((await runById(parked.id)).state).toBe('waiting_human');
+    });
+
+    test.each([1, 'transient'] as const)(
+      'a re-run answered %s holds the queue however long the limit lasts',
+      async (rerun) => {
+        const { started, blockedReason } = await paused({
+          script: { rerun },
+          beforeTick: (run) => parkedAgo(run.id, 24 * HOUR),
+        });
+        expect(started()).toEqual([]);
+        expect(await blockedReason()).toContain('goes on by itself once the checks run again');
+      },
+    );
+
+    test('no schedule trigger fires during the pause; it does once it ends', async () => {
+      const { script, tick, factoryId } = await paused({
+        before: async (id) => {
+          // Saved a minute ago: its occurrence has come.
+          const triggers = createFactoryTriggersRepository({
+            newId: () => 'trigger-1',
+            now: () => new Date(Date.now() - 61_000),
+          });
+          const trigger = {
+            factoryId: id,
+            name: 'nightly',
+            schedule: '* * * * *',
+            flowName: 'issue-to-merge',
+            inputs: {},
+            enabled: true,
+          };
+          (await triggers.save(trigger))._unsafeUnwrap();
+        },
+      });
+      const scheduled = async () =>
+        (await createFactoryRunsRepository().list(factoryId))
+          ._unsafeUnwrap()
+          .filter((run) => run.source === 'schedule').length;
+      expect(await scheduled()).toBe(0);
+
+      script.blockedCi = { kind: 'green' };
+      await tick();
+      expect(await scheduled()).toBe(1);
     });
 
     test('a pull request pushed since the block does not hold the queue', async () => {

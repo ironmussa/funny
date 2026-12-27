@@ -16,6 +16,7 @@
 import { factoryBaseMissingText } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
+import { queuePauseOf } from '../admission/index.js';
 import {
   type createFactoryRunsRepository,
   followsFactoryBase,
@@ -91,11 +92,13 @@ export async function factoryBlockedReason(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
-  { ownIncident, accountPause, ciLimit }: TickHolds,
+  holds: TickHolds,
 ): Promise<string | null> {
-  if (ownIncident) return ownIncident;
-  if (accountPause) return accountLimitBlockedReason(accountPause);
-  // A paused factory starts nothing anyway: the pause is not what holds it.
-  if (ciLimit && factory.enabled) return ciLimitBlockedReason(ciLimit);
+  if (holds.ownIncident) return holds.ownIncident;
+  // A paused factory starts nothing anyway: GitHub's limit is not what holds it.
+  const ciLimit = factory.enabled ? holds.ciLimit : null;
+  const pause = queuePauseOf({ accountLimit: holds.accountPause, ciLimit });
+  if (pause?.kind === 'account-limit') return accountLimitBlockedReason(pause);
+  if (pause) return ciLimitBlockedReason(pause.limit);
   return missingOwnBase(w, factory, repo);
 }

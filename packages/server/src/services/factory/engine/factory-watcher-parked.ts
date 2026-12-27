@@ -15,6 +15,7 @@ import {
   runChangeKind,
 } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
+import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
@@ -29,6 +30,7 @@ import {
   type FactoryPullState,
   type CiState,
   type FailingCheck,
+  type HostAccessError,
 } from '../host/index.js';
 import {
   proofAllowsMerge,
@@ -48,7 +50,7 @@ import {
 } from '../runs/index.js';
 import { type WatchedFactory } from '../settings/index.js';
 import { proofPlanOf } from '../test-guard/index.js';
-import { ciLimitPauseOf, type CiHold } from './factory-ci-limit.js';
+import { ciLimitPauseOf, refusedHoldEnd, type CiHold } from './factory-ci-limit.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import type { TickReads } from './factory-watcher-reads.js';
 import {
@@ -535,16 +537,19 @@ async function pullStateOf(
   return head.isOk() ? { state: 'open', ...head.value } : null;
 }
 
-/** When each parked run's blocked checks were last re-run, by run id. */
-const lastReruns = new Map<string, number>();
+/** Each parked run's last re-run of its blocked checks, by run id. */
+const lastReruns = new Map<string, { at: number; refused: boolean }>();
 
-/** What each recovery step says of the queue: only checks that still do not run hold it. */
-const HOLD_OF_STEP: Readonly<Record<BlockedCiStep['kind'], CiHold>> = {
-  rerun: 'holds',
-  wait: 'holds',
-  resume: 'free',
-  skip: 'free',
-};
+/**
+ * What a recovery step says of the queue: only checks that still do not run hold
+ * it, and for a limited time when they could not be re-run (nothing would then
+ * show that the limit was lifted).
+ */
+function holdOf(run: FactoryRunView, ci: CiState, step: BlockedCiStep): CiHold {
+  if (step.kind === 'skip' || step.kind === 'resume') return 'free';
+  if (ci.kind !== 'blocked' || !lastReruns.get(run.id)?.refused) return 'holds';
+  return Date.now() < refusedHoldEnd(run) ? 'holds-for-now' : 'free';
+}
 
 /**
  * A run parked at CI that a GitHub limit kept from running: re-run its blocked
@@ -574,12 +579,12 @@ async function recoverBlockedCi(
     reason: run.failureReason,
     head: head.sha,
     ci,
-    lastRerunAt: lastReruns.get(run.id) ?? null,
+    lastRerunAt: lastReruns.get(run.id)?.at ?? null,
     now: Date.now(),
   });
   if (step.kind === 'rerun') await rerunBlockedChecks(w, factory, run, pr, step.checks);
   else if (step.kind === 'resume') await resumeAtCi(w, factory, run);
-  return HOLD_OF_STEP[step.kind];
+  return holdOf(run, ci, step);
 }
 
 /** A blocked run's CI from the tick's batch read, else read alone; null when unread now. */
@@ -593,6 +598,33 @@ async function blockedCiStateOf(
   return ci.isOk() ? ci.value : null;
 }
 
+/** A re-run the host may accept later (it did not answer, or its call limit is used up). */
+const mayAcceptLater = (error: HostAccessError) =>
+  error.failure === 'transient' || error.failure === 'rate-limited';
+
+/**
+ * Ask the host to re-run a parked run's blocked checks and remember whether it
+ * took it: `refused` when it cannot or had no workflow run to re-run. A failure
+ * that may pass changes nothing of what the last re-run said. Null: the host
+ * re-runs nothing.
+ */
+async function askRerun(
+  w: FactoryWatcherContext,
+  run: FactoryRunView,
+  pr: { repo: string; number: number; userId: string; projectId: string },
+  checks: FailingCheck[],
+): Promise<Result<number, HostAccessError> | null> {
+  const last = { at: Date.now(), refused: lastReruns.get(run.id)?.refused ?? false };
+  // Marked before the call: a refusal is not asked again on every tick.
+  lastReruns.set(run.id, last);
+  const rerun = (await w.deps.github.pullRequests.rerunBlockedChecks?.(pr, checks)) ?? null;
+  if (!rerun) last.refused = true;
+  else if (rerun.isOk()) last.refused = rerun.value === 0;
+  else if (!mayAcceptLater(rerun.error)) last.refused = true;
+  return rerun;
+}
+
+/** Re-run a parked run's blocked checks, and record what came of it. */
 async function rerunBlockedChecks(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
@@ -600,10 +632,8 @@ async function rerunBlockedChecks(
   pr: { repo: string; number: number; userId: string; projectId: string },
   checks: FailingCheck[],
 ): Promise<void> {
-  if (!w.deps.github.pullRequests.rerunBlockedChecks) return;
-  // Marked before the call: a refusal is not asked again on every tick.
-  lastReruns.set(run.id, Date.now());
-  const rerun = await w.deps.github.pullRequests.rerunBlockedChecks(pr, checks);
+  const rerun = await askRerun(w, run, pr, checks);
+  if (!rerun) return;
   if (rerun.isOk() && rerun.value === 0) {
     // Nothing was asked of the host: saying "re-ran" would be false.
     log.warn('Issue factory found no workflow run to re-run for the blocked checks', {

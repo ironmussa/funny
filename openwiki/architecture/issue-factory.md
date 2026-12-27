@@ -898,15 +898,21 @@ implementation only to stop at CI. The queue pauses while a parked run shows suc
   It asks GitHub nothing of its own: it reuses the batch reads of the recovery (`pullStates`,
   `blockedCiStates`).
 - **What waits.** `decideQueuedRun` gives every queued run, trigger runs included, the `ci-limit`
-  wait reason, whose detail lists the limits (`ciBlockedCausesListed`); no agent starts. Runs in
+  wait reason, whose detail lists the limits (`ciBlockedCausesListed`); no agent starts and no
+  schedule trigger fires. Runs in
   flight go on, and so does a run back in the queue after a retry or an approval (it has threads or
   a pull request). The factory's `blockedReason` names the limit and what to change on GitHub; an
   incident on its own base and the account usage limit are said first.
 - **What ends it.** Nothing is stored, so it ends with its last run: the blocked checks have a
   verdict (the run resumes at CI and the queue starts on the same tick), or the run was stopped,
   closed, merged or taken over. The wait reason is taken off then, also while every slot is taken.
-  The checks run again because the watcher re-runs them every 15 minutes; where the GitHub App may
-  not do that, a person re-runs them on GitHub or retries the parked run.
+  The checks run again because the watcher re-runs them every 15 minutes.
+- **When they cannot be re-run** (the App's installation did not accept `actions: write`, GitHub
+  refuses, or no check links to a workflow run), the checks stay blocked after the limit is lifted,
+  so the run holds the queue only for two hours after it parked (`REFUSED_RERUN_HOLD_MS`). New runs
+  then start, and one the limit stops again holds the queue as long once more. `blockedReason` says
+  so, with the time, and that a person can re-run the checks on GitHub or retry the parked run
+  sooner. A re-run GitHub did not answer counts as neither.
 - **Which blocked runs do not count.** One whose pull request head moved past the blocked commit,
   one with a check no limit explains, one whose checks have a verdict but could not be resumed,
   and one parked by a check waiting for approval or a commit status in `error`.

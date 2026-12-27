@@ -21,11 +21,11 @@ import { log } from '../../../lib/logger.js';
 import { permanentIssueRefusals } from '../../automation-permanent-issues.js';
 import {
   admissionPass,
-  ciLimitWaitFor,
   labelledQueueChanges,
   labelledRunsOutOfAutomaticMode,
   mayQueueAgain,
   mergeInKey,
+  pauseWaitFor,
   planAdmissionRound,
   sameWaitReason,
   takesLabelledIssues,
@@ -33,8 +33,8 @@ import {
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
-  type CiLimitPause,
   type LabelledQueueChanges,
+  type QueueLimits,
   type QueuedRunVerdict,
 } from '../admission/index.js';
 import { loadFactoryFlow } from '../flow/index.js';
@@ -136,11 +136,10 @@ async function fillSlots(
   const { repo } = tick.reader;
   const listed = await w.runs.queue(factory.id);
   if (listed.isErr()) return;
-  // Before the slots are counted: a full factory says it too, and takes it back.
-  const queue = await syncCiLimitWaits(w, listed.value, accountLimit ? null : ciLimit);
-  // While the account's limit holds, the runs it cut keep their slots: every
-  // queued run is still decided, so each says why it waits. None starts.
-  const slots = accountLimit ? 1 : await freeSlots(w, factory);
+  // Before the slots are counted: a full factory (the runs the account's limit
+  // cut keep their slots) says why its queue waits too, and takes it back.
+  const queue = await syncPauseWaits(w, listed.value, { accountLimit, ciLimit });
+  const slots = await freeSlots(w, factory);
   if (slots <= 0) return;
   const all = await w.runs.list(factory.id);
   if (all.isErr()) return;
@@ -167,20 +166,23 @@ async function fillSlots(
   await admitQueue(w, mode, queue, slots, reads);
 }
 
+/** The waits a paused queue gives its runs. */
+const PAUSE_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set(['account-limit', 'ci-limit']);
+
 /**
- * Store `ci-limit` on the queued runs it holds and take it off the others,
- * whether or not a slot is free: once the pause ends, no run behind a full
- * factory keeps saying that GitHub does not run the CI. The queue as stored.
+ * Store on each queued run the limit that holds it (`pauseWaitFor`), and take
+ * it off the ones no limit holds, whether or not a slot is free: once the
+ * pause ends, no run behind a full factory keeps naming it. The queue as stored.
  */
-async function syncCiLimitWaits(
+async function syncPauseWaits(
   w: FactoryWatcherContext,
   queue: readonly FactoryRunView[],
-  limit: CiLimitPause | null,
+  limits: QueueLimits,
 ): Promise<FactoryRunView[]> {
   const synced: FactoryRunView[] = [];
   for (const run of queue) {
-    const waitReason = ciLimitWaitFor(limit, run);
-    if (!waitReason && run.waitReason?.kind !== 'ci-limit') {
+    const waitReason = pauseWaitFor(limits, run);
+    if (!waitReason && !(run.waitReason && PAUSE_WAITS.has(run.waitReason.kind))) {
       synced.push(run);
       continue;
     }

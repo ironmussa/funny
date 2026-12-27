@@ -306,7 +306,7 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
     case 'ci-limit':
       return t(
         'factory.wait.ciLimit',
-        'GitHub is not running this repository’s CI ({{limits}}). It starts by itself once the limit is lifted',
+        'GitHub is not running this repository’s CI ({{limits}}). The factory’s notice says what to change',
         {
           limits: ciBlockedCausesListed(detail)
             .map((cause) => ciBlockedCauseLabel(t, cause))

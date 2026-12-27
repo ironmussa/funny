@@ -78,7 +78,7 @@ describe('the words for a run held by other issues', () => {
       detail: 'actions-budget, artifact-quota',
     };
     expect(factoryWaitReasonText(t, waitReason)).toBe(
-      'GitHub is not running this repository’s CI (Actions budget, Artifact storage full). It starts by itself once the limit is lifted',
+      'GitHub is not running this repository’s CI (Actions budget, Artifact storage full). The factory’s notice says what to change',
     );
     const run = buildFactoryRun({ state: 'requested', waitReason });
     expect(factoryRunGateChips(t, run).find((chip) => chip.id === 'wait')).toMatchObject({

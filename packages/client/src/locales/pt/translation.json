@@ -2500,7 +2500,7 @@
       "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub",
       "accountLimit": "Limite de uso da conta até {{time}}",
       "accountLimitUnknown": "Limite de uso da conta, horário de reinício desconhecido",
-      "ciLimit": "O GitHub não está executando o CI deste repositório ({{limits}}). Começará sozinha quando o limite for removido"
+      "ciLimit": "O GitHub não está executando o CI deste repositório ({{limits}}). O aviso do factory diz o que mudar"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "No seu factory de issues",

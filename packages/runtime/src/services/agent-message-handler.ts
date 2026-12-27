@@ -15,6 +15,7 @@ import type {
   WSContextUsageData,
   WSEvent,
 } from '@funny/shared';
+import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { isObject } from '../lib/value-guards.js';
@@ -26,7 +27,11 @@ import {
   loadLatestTurn,
   persistChangedFilesSummary as persistSessionChanges,
 } from './agent-message-handler/changed-files-summary.js';
-import type { HandlerProject, MessageHandlerContext } from './agent-message-handler/context.js';
+import {
+  UNTIL_ANSWERED,
+  type HandlerProject,
+  type MessageHandlerContext,
+} from './agent-message-handler/context.js';
 import {
   endHeldTurn,
   heldByCommand,
@@ -511,11 +516,10 @@ export class AgentMessageHandler {
       void this.threadManager.updateMessage(msgId, textContent);
     } else {
       // New message: must insert first to get the DB-generated msgId
-      msgId = await this.threadManager.insertMessage({
-        threadId,
-        role: 'assistant',
-        content: textContent,
-      });
+      msgId = await this.threadManager.insertMessage(
+        { threadId, role: 'assistant', content: textContent },
+        UNTIL_ANSWERED,
+      );
       this.state.markOwnMessage(threadId, msgId);
       await this.emitWS(threadId, 'agent:message', {
         messageId: msgId,
@@ -608,7 +612,14 @@ export class AgentMessageHandler {
     const cliMap = this.state.cliToDbMsgId.get(threadId) ?? new Map<string, string>();
     this.state.cliToDbMsgId.set(threadId, cliMap);
 
-    await this.reopenContinuedTurn(threadId, cliMsgId, cliMap);
+    // A failed status write must not lose the message; the next new one tries again.
+    await this.reopenContinuedTurn(threadId, cliMsgId, cliMap).catch((err) => {
+      log.warn('Failed to reopen the run of a continued turn', {
+        namespace: 'agent',
+        threadId,
+        error: errorMessage(err),
+      });
+    });
 
     // Combine all text blocks into a single string
     const textContent = decodeUnicodeEscapes(

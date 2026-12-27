@@ -102,6 +102,16 @@ export type PipelineUpdate = Partial<typeof pipelines.$inferInsert>;
 /** Pipeline run fields the runtime writes: columns of the `pipeline_runs` table. */
 export type PipelineRunUpdate = Partial<typeof pipelineRuns.$inferInsert>;
 
+/** How a call to the server waits for its answer. */
+export interface ServerCallOptions {
+  /**
+   * Send the operation again, with the same idempotency key, until the server
+   * answers it, instead of failing after 15 seconds without an answer. For what
+   * an agent did, which nobody can send again.
+   */
+  untilAnswered?: boolean;
+}
+
 // ── Thread query / mutation ────────────────────────────────────
 
 export interface IThreadQuery {
@@ -124,17 +134,20 @@ export interface IThreadQuery {
 // ── Message repository ──────────────────────────────────────────
 
 export interface IMessageRepository {
-  insertMessage(data: {
-    threadId: string;
-    role: string;
-    content: string;
-    images?: string | null;
-    model?: string | null;
-    permissionMode?: string | null;
-    effort?: string | null;
-    author?: string | null;
-    timestamp?: string | null;
-  }): string | Promise<string>;
+  insertMessage(
+    data: {
+      threadId: string;
+      role: string;
+      content: string;
+      images?: string | null;
+      model?: string | null;
+      permissionMode?: string | null;
+      effort?: string | null;
+      author?: string | null;
+      timestamp?: string | null;
+    },
+    options?: ServerCallOptions,
+  ): string | Promise<string>;
   updateMessage(
     id: string,
     data: string | { content: string; images?: string | null },
@@ -147,20 +160,31 @@ export interface IMessageRepository {
 // ── Tool call repository ────────────────────────────────────────
 
 export interface IToolCallRepository {
-  insertToolCall(data: {
-    messageId: string;
-    name: string;
-    input: string;
-    author?: string | null;
-    parentToolCallId?: string | null;
-  }): string | Promise<string>;
-  updateToolCallOutput(id: string, output: string): void | Promise<void>;
+  insertToolCall(
+    data: {
+      messageId: string;
+      name: string;
+      input: string;
+      author?: string | null;
+      parentToolCallId?: string | null;
+    },
+    options?: ServerCallOptions,
+  ): string | Promise<string>;
+  updateToolCallOutput(
+    id: string,
+    output: string,
+    options?: ServerCallOptions,
+  ): void | Promise<void>;
   findToolCall(
     messageId: string,
     name: string,
     input: string,
+    options?: ServerCallOptions,
   ): { id: string } | undefined | Promise<{ id: string } | undefined>;
-  getToolCall(id: string):
+  getToolCall(
+    id: string,
+    options?: ServerCallOptions,
+  ):
     | { id: string; name: string; input: string | null; output?: string | null }
     | undefined
     | Promise<

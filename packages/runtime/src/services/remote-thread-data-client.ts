@@ -11,12 +11,14 @@ import type {
   EnqueueMessageInput,
   RuntimeThreadInsert,
   RuntimeThreadUpdate,
+  ServerCallOptions,
   ThreadEventData,
 } from './server-interfaces.js';
 
 export type RemoteDataRequest = <Body extends object>(
   eventType: DataOperationName,
   payload: Body,
+  options?: ServerCallOptions,
 ) => Promise<any>;
 
 /** Filters of a message search (`runner.v2.SearchThreads`). */
@@ -46,12 +48,18 @@ export class RemoteThreadDataClient {
     private readonly now: () => number = Date.now,
   ) {}
 
-  async insertMessage(data: DataInsertMessage['payload']): Promise<string> {
-    return (await this.request('data:insert_message', { payload: data })).messageId;
+  async insertMessage(
+    data: DataInsertMessage['payload'],
+    options?: ServerCallOptions,
+  ): Promise<string> {
+    return (await this.request('data:insert_message', { payload: data }, options)).messageId;
   }
 
-  async insertToolCall(data: DataInsertToolCall['payload']): Promise<string> {
-    return (await this.request('data:insert_tool_call', { payload: data })).toolCallId;
+  async insertToolCall(
+    data: DataInsertToolCall['payload'],
+    options?: ServerCallOptions,
+  ): Promise<string> {
+    return (await this.request('data:insert_tool_call', { payload: data }, options)).toolCallId;
   }
 
   async updateThread(threadId: string, updates: RuntimeThreadUpdate): Promise<void> {
@@ -96,8 +104,16 @@ export class RemoteThreadDataClient {
     });
   }
 
-  async updateToolCallOutput(toolCallId: string, output: string): Promise<void> {
-    await this.request('data:update_tool_call_output', { payload: { toolCallId, output } });
+  async updateToolCallOutput(
+    toolCallId: string,
+    output: string,
+    options?: ServerCallOptions,
+  ): Promise<void> {
+    await this.request(
+      'data:update_tool_call_output',
+      { payload: { toolCallId, output } },
+      options,
+    );
   }
 
   async getThread(threadId: string): Promise<any> {
@@ -183,12 +199,17 @@ export class RemoteThreadDataClient {
     return Array.isArray(response?.results) ? response.results : [];
   }
 
-  async getToolCall(toolCallId: string): Promise<any> {
-    return (await this.request('data:get_tool_call', { toolCallId }))?.toolCall ?? null;
+  async getToolCall(toolCallId: string, options?: ServerCallOptions): Promise<any> {
+    return (await this.request('data:get_tool_call', { toolCallId }, options))?.toolCall ?? null;
   }
-  async findToolCall(messageId: string, name: string, input: string): Promise<any> {
+  async findToolCall(
+    messageId: string,
+    name: string,
+    input: string,
+    options?: ServerCallOptions,
+  ): Promise<any> {
     return (
-      (await this.request('data:find_tool_call', { payload: { messageId, name, input } }))
+      (await this.request('data:find_tool_call', { payload: { messageId, name, input } }, options))
         ?.toolCall ?? null
     );
   }

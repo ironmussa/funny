@@ -205,7 +205,7 @@ export function accountPauseOf(
 }
 
 /** Why the factory admits nothing while its enabler's account limit lasts. */
-export function accountLimitBlockedReason(pause: AccountPause): string {
+export function accountLimitBlockedReason(pause: Pick<AccountPause, 'resetsAt'>): string {
   const until = pause.resetsAt ? ` until ${pause.resetsAt}` : ', reset time unknown';
   return `The ${ACCOUNT_LIMIT_WAIT} of the member who turned the factory on was reached${until}. Runs cut by it wait in place and continue after it; nothing new starts until then.`;
 }

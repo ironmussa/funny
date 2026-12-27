@@ -16,15 +16,16 @@
 import { factoryBaseMissingText } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
+import { queuePauseOf } from '../admission/index.js';
 import {
-  type AccountPause,
   type createFactoryRunsRepository,
   followsFactoryBase,
   type FactoryRunView,
 } from '../runs/index.js';
 import { getWatchedFactory, type WatchedFactory } from '../settings/index.js';
 import { accountLimitBlockedReason } from './factory-account-limit.js';
-import type { FactoryEngine, FactoryWatcherContext } from './factory-watcher-state.js';
+import { ciLimitBlockedReason } from './factory-ci-limit.js';
+import type { FactoryEngine, FactoryWatcherContext, TickHolds } from './factory-watcher-state.js';
 
 /** What the move writes through: a compare-and-set on the stored base. */
 type RetryBaseRuns = Pick<ReturnType<typeof createFactoryRunsRepository>, 'replaceBase'>;
@@ -84,17 +85,20 @@ async function missingOwnBase(
 
 /**
  * Why the factory cannot make progress this tick, or null: an incident on its
- * own base branch first, then its enabler's account usage limit, else that
- * branch being gone from GitHub.
+ * own base branch first, then its enabler's account usage limit, then GitHub
+ * not running the repository's CI, else that branch being gone from GitHub.
  */
 export async function factoryBlockedReason(
   w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
-  ownIncident: string | null,
-  accountPause: AccountPause | null = null,
+  holds: TickHolds,
 ): Promise<string | null> {
-  if (ownIncident) return ownIncident;
-  if (accountPause) return accountLimitBlockedReason(accountPause);
+  if (holds.ownIncident) return holds.ownIncident;
+  // A paused factory starts nothing anyway: GitHub's limit is not what holds it.
+  const ciLimit = factory.enabled ? holds.ciLimit : null;
+  const pause = queuePauseOf({ accountLimit: holds.accountPause, ciLimit });
+  if (pause?.kind === 'account-limit') return accountLimitBlockedReason(pause);
+  if (pause) return ciLimitBlockedReason(pause.limit);
   return missingOwnBase(w, factory, repo);
 }

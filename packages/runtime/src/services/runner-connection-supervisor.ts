@@ -5,13 +5,18 @@ import { RUNNER_GRPC_WS_PATH } from '@funny/shared/runner-protocol';
 import { parseGrpcEndpoint } from './grpc-endpoint.js';
 import type { GrpcTeamTransport } from './grpc-team-transport.js';
 import { isWebSocketEndpoint } from './grpc-websocket-bridge.js';
+import type { ServerCallOptions } from './server-interfaces.js';
 
 export type RunnerConnectionOptions = ConstructorParameters<typeof GrpcTeamTransport>[0];
 
 export interface SupervisedRunnerTransport {
   start(): void;
   shutdown(reason?: string): void;
-  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any>;
+  request<Body extends object>(
+    eventType: DataOperationName,
+    input: Body,
+    options?: ServerCallOptions,
+  ): Promise<any>;
   publish(event: WSEvent): void;
 }
 
@@ -65,9 +70,13 @@ export class RunnerConnectionSupervisor {
     this.transport.start();
   }
 
-  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any> {
+  request<Body extends object>(
+    eventType: DataOperationName,
+    input: Body,
+    options?: ServerCallOptions,
+  ): Promise<any> {
     if (!this.transport) throw new Error('gRPC runner transport not initialized');
-    return this.transport.request(eventType, input);
+    return this.transport.request(eventType, input, options);
   }
 
   publish(event: WSEvent): void {

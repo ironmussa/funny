@@ -929,7 +929,13 @@ export interface FactoryWaitReason {
      * The enabler's provider account hit its usage limit (openspec
      * factory-account-limit-pause): `detail` is the reset time (ISO 8601), absent when unknown.
      */
-    | 'account-limit';
+    | 'account-limit'
+    /**
+     * GitHub does not run the repository's CI (Actions budget, artifact
+     * storage, billing): a run of the factory is parked at CI by it. `detail`
+     * lists the limits (`ciBlockedCausesListed`).
+     */
+    | 'ci-limit';
   blockers: number[];
   /** What a lane reason is about: the lanes it matches, or why its lane cannot be used. */
   detail?: string;

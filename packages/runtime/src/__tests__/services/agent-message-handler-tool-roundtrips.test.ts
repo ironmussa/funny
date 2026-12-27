@@ -78,6 +78,9 @@ function toolResults(...results: ResultArgs[]): CLIMessage {
 
 const toolResult = (...result: ResultArgs): CLIMessage => toolResults(result);
 
+/** Every call the handler makes to save or look up a card waits for the server (#820). */
+const WAITS = { untilAnswered: true };
+
 const DENIAL = 'Claude requested permissions to use Bash';
 
 describe('AgentMessageHandler — tool call round trips', () => {
@@ -91,7 +94,7 @@ describe('AgentMessageHandler — tool call round trips', () => {
     expect(tm.findToolCall).not.toHaveBeenCalled();
     expect(tm.getToolCall).not.toHaveBeenCalled();
     const toolCallId = await tm.insertToolCall.mock.results[0].value;
-    expect(tm.updateToolCallOutput).toHaveBeenCalledWith(toolCallId, 'file contents');
+    expect(tm.updateToolCallOutput).toHaveBeenCalledWith(toolCallId, 'file contents', WAITS);
     expect(emitted.map((e) => e.type)).toEqual(['agent:tool_call', 'agent:tool_output']);
   });
 
@@ -103,7 +106,7 @@ describe('AgentMessageHandler — tool call round trips', () => {
 
     await handler.handle(THREAD_ID, toolUse('cli-old', 'tu-old', 'Read'));
 
-    expect(tm.findToolCall).toHaveBeenCalledWith('msg-old', 'Read', '{}');
+    expect(tm.findToolCall).toHaveBeenCalledWith('msg-old', 'Read', '{}', WAITS);
     expect(tm.insertToolCall).not.toHaveBeenCalled();
     expect(state.processedToolUseIds.get(THREAD_ID)?.get('tu-old')).toBe('tc-old');
 
@@ -120,13 +123,13 @@ describe('AgentMessageHandler — tool call round trips', () => {
     tm.getToolCall.mockResolvedValueOnce({ name: 'AskUserQuestion', output: null });
     state.pendingUserInput.delete(THREAD_ID);
     await handler.handle(THREAD_ID, toolResult('tu-ask', 'the answer'));
-    expect(tm.getToolCall).toHaveBeenCalledWith(askId);
+    expect(tm.getToolCall).toHaveBeenCalledWith(askId, WAITS);
 
     // Known tool_use id whose name was lost (e.g. state restored from elsewhere).
     state.processedToolUseIds.get(THREAD_ID)!.set('tu-unknown', 'tc-unknown');
     tm.getToolCall.mockResolvedValueOnce({ name: 'Read', input: '{}' });
     await handler.handle(THREAD_ID, toolResult('tu-unknown', 'ok'));
-    expect(tm.getToolCall).toHaveBeenCalledWith('tc-unknown');
+    expect(tm.getToolCall).toHaveBeenCalledWith('tc-unknown', WAITS);
   });
 
   test('a tool that can change files reports the checkout changed, a read does not', async () => {
@@ -206,8 +209,8 @@ describe('AgentMessageHandler — tool call round trips', () => {
     await handler.handle(THREAD_ID, toolResults(['tu-1', 'one'], ['tu-2', 'two']));
 
     expect(tm.updateToolCallOutput.mock.calls as unknown[]).toEqual([
-      [first, 'one'],
-      [second, 'two'],
+      [first, 'one', WAITS],
+      [second, 'two', WAITS],
     ]);
     expect(
       emitted.filter((event) => event.type === 'agent:tool_output').map((event) => event.data),

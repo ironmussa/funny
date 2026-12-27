@@ -86,4 +86,32 @@ describe('markAndListStaleThreads', () => {
     expect(stale.map((row) => row.id)).toEqual(['t-later']);
     expect(statusOf('t-later')).toBe('interrupted');
   });
+
+  test('listOnly answers the stale threads and marks none, however often it is asked', async () => {
+    thread('t-list-1', 'r-4');
+    thread('t-list-2', 'r-4');
+    for (let asked = 0; asked < 2; asked++) {
+      const stale = await repos.threads().markAndListStaleThreads('r-4', { listOnly: true });
+      expect(stale.map((row) => row.id).sort()).toEqual(['t-list-1', 't-list-2']);
+    }
+    expect(statusOf('t-list-1')).toBe('running');
+    expect(statusOf('t-list-2')).toBe('running');
+  });
+
+  test("threadIds marks only those, and only among the runner's own stale threads", async () => {
+    thread('t-named', 'r-5');
+    thread('t-working', 'r-5');
+    thread('t-done', 'r-5', 'completed');
+    thread('t-foreign', 'r-6');
+
+    const stale = await repos
+      .threads()
+      .markAndListStaleThreads('r-5', { threadIds: ['t-named', 't-done', 't-foreign'] });
+
+    expect(stale.map((row) => row.id)).toEqual(['t-named']);
+    expect(statusOf('t-named')).toBe('interrupted');
+    expect(statusOf('t-working')).toBe('running');
+    expect(statusOf('t-done')).toBe('completed');
+    expect(statusOf('t-foreign')).toBe('running');
+  });
 });

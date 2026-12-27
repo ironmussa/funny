@@ -360,11 +360,18 @@ describe('scheduleRepeating', () => {
     expect(errors.length).toBeGreaterThanOrEqual(2);
   });
 
-  test('unref lets the process exit while only the schedule is pending', async () => {
+  test.each([
+    ['the schedule', 'scheduleRepeating', '() => {}, 60_000, {'],
+    [
+      'the wait before a retry',
+      'retryAsync',
+      "async () => { throw new Error('down'); }, { delayMs: () => 60_000,",
+    ],
+  ])('unref lets the process exit while only %s is pending', async (_what, name, args) => {
     const asyncModule = fileURLToPath(new URL('../async.ts', import.meta.url));
     const script = (unref: boolean) =>
-      `import { scheduleRepeating } from ${JSON.stringify(asyncModule)};
-       scheduleRepeating(() => {}, 60_000, { unref: ${unref} });`;
+      `import { ${name} } from ${JSON.stringify(asyncModule)};
+       ${name}(${args} unref: ${unref} });`;
     const exitsWithin = async (unref: boolean, ms: number) => {
       const proc = Bun.spawn([process.execPath, '-e', script(unref)], {
         stdout: 'ignore',

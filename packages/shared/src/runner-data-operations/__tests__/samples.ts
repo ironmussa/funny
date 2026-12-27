@@ -334,6 +334,18 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
     kind: 'markAndListStaleThreads',
     cases: [
       { body: {}, value: {}, received: {}, request: { type: 'data:mark_and_list_stale_threads' } },
+      {
+        body: { listOnly: true },
+        value: { listOnly: true },
+        received: { listOnly: true },
+        request: { type: 'data:mark_and_list_stale_threads', listOnly: true },
+      },
+      {
+        body: { threadIds: ['t1', 't2'] },
+        value: { threadIds: ['t1', 't2'] },
+        received: { threadIds: ['t1', 't2'] },
+        request: { type: 'data:mark_and_list_stale_threads', threadIds: ['t1', 't2'] },
+      },
     ],
   },
   'data:save_thread_event': {

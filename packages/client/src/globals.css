@@ -1055,9 +1055,12 @@ mark.md-search-match[data-active='true'] {
     --terminal-selection: #cccccc;
   }
 
-  /* The git state icons' default tones (400) are for dark surfaces. */
+  /* The default tones (400) of the git state and waiting icons are for dark
+     surfaces. A waiting thread's clock takes the orange of its "Waiting for
+     your response" line. */
   .theme-monochrome,
   .theme-sunrise {
+    --thread-icon-waiting: hsl(var(--status-warning));
     --git-icon-unpushed: hsl(217 80% 42%);
     --git-icon-pushed: hsl(142 72% 26%);
     --git-icon-merged: hsl(263 60% 45%);

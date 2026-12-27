@@ -1163,6 +1163,9 @@
     "projectFactoryFlowDesc": "The default flow: preselected when you send issues, and run for labelled ones",
     "projectFactoryConcurrency": "Max in flight",
     "projectFactoryConcurrencyDesc": "How many issues run at once",
+    "projectFactoryUsageHold": "Hold new runs at 5-hour usage (%)",
+    "projectFactoryUsageHoldDesc": "Nothing new starts while your account's 5-hour usage is at this percentage or above. Runs in progress go on, and the queue starts again by itself",
+    "projectFactoryUsageHoldInvalid": "Use a whole percentage from {{min}} to {{max}}",
     "projectFactoryAutoMerge": "Merges by itself",
     "projectFactoryAutoMergeLow": "Low risk",
     "projectFactoryAutoMergeAll": "All",
@@ -2537,6 +2540,9 @@
       "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
       "accountLimit": "Account usage limit until {{time}}",
       "accountLimitUnknown": "Account usage limit, reset time unknown",
+      "accountUsage": "the account's 5-hour usage is at the factory's threshold until {{time}}",
+      "accountUsageUnknown": "the account's 5-hour usage is at the factory's threshold, reset time unknown",
+      "usageHold": "Held: {{usage}}",
       "ciLimit": "GitHub is not running this repository’s CI ({{limits}}). The factory’s notice says what to change"
     },
     "queuePosition": "{{label}} · #{{position}}",
@@ -2780,6 +2786,10 @@
       "triggerRemoved": "Schedule removed",
       "triggerSaved": "Schedule saved",
       "changeKind": "Kind of change set"
+    },
+    "accountUsage": {
+      "title": "No new runs start: {{usage}}",
+      "body": "The account has used {{used}}% of its 5-hour window, and this factory starts nothing new from {{threshold}}%. Runs in progress go on, and queued ones start by themselves when the usage goes down."
     },
     "accountLimit": {
       "title": "Factory paused: {{limit}}",
@@ -3028,7 +3038,8 @@
       "laneInvalid": "Feature label not usable",
       "baseIncident": "{{branch}} is red",
       "baseMissing": "base branch `{{branch}}` no longer exists on GitHub",
-      "ciLimit": "GitHub is not running CI"
+      "ciLimit": "GitHub is not running CI",
+      "accountUsage": "5-hour usage at the threshold"
     },
     "problem": {
       "highRiskAdvice": "Review the pull request, then approve the merge here.",

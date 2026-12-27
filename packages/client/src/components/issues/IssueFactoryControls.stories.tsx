@@ -70,6 +70,7 @@ const settings = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   label: 'ready-for-agent',
   flowName: 'issue-to-merge',
   maxConcurrent: 2,
+  usageHoldPercent: 90,
   autoMerge: 'low_risk',
   sensitivePaths: [],
   sizeGateEnabled: false,

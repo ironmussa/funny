@@ -148,6 +148,8 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'factory_incidents',
       'factory_approval_requests',
       'factory_pr_comments',
+      'factory_account_pauses',
+      'factory_account_usage',
       'factory_batch_attempts',
       'factory_batches',
       'project_runner_grants',

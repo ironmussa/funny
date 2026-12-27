@@ -64,6 +64,7 @@ describe('split shared entry points keep their exports', () => {
       'codeTours',
       'designs',
       'factoryAccountPauses',
+      'factoryAccountUsage',
       'factoryApprovalRequests',
       'factoryBatchAttempts',
       'factoryBatches',

@@ -1,16 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { FactoryLane } from '@funny/shared/contracts/factory';
+import { type FactoryLane, USAGE_HOLD_REASON } from '@funny/shared/contracts/factory';
+import i18next from 'i18next';
 
 import {
   KEEP_LANE,
   NEW_LANE,
   activeLanesOf,
   blockersOutside,
+  sendBlockedReason,
   sendBranchesOf,
   sendLaneChoice,
   summaryLaneOf,
 } from '@/components/issues/issue-factory-send';
+import type { FactorySettings } from '@/lib/api/factory';
 
 function lane(overrides: Partial<FactoryLane>): FactoryLane {
   // SAFETY: the functions under test read only the fields set here.
@@ -127,5 +130,16 @@ describe('issue factory send decisions', () => {
     ];
     expect(blockersOutside(blockers, [1, 2])).toEqual([7]);
     expect(blockersOutside(undefined, [1])).toEqual([]);
+  });
+
+  // Issue #799: the hold keeps queued issues waiting, it does not refuse them.
+  test('a send is not blocked by the usage hold, and still is by a real problem', () => {
+    const i18n = i18next.createInstance();
+    void i18n.init({ lng: 'en', resources: {}, initAsync: false });
+    // SAFETY: only `enabled` and `blockedReason` are read.
+    const reasonOf = (blockedReason: string | null) =>
+      sendBlockedReason(i18n.t, { enabled: true, blockedReason } as FactorySettings);
+    expect(reasonOf(`${USAGE_HOLD_REASON} is at 95 %.`)).toBeNull();
+    expect(reasonOf('The runner is offline')).toBe('The runner is offline');
   });
 });

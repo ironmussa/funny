@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
+import { USAGE_HOLD_REASON } from '@funny/shared/contracts/factory';
 import { act, fireEvent as rtlFireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -116,6 +117,7 @@ const configured = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   label: 'ready-for-agent',
   flowName: 'issue-to-merge',
   maxConcurrent: 2,
+  usageHoldPercent: 90,
   autoMerge: 'low_risk',
   sensitivePaths: [],
   sizeGateEnabled: false,
@@ -259,6 +261,37 @@ describe('ProjectFactorySetting', () => {
       target: { value: '99' },
     });
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  // Issue #799.
+  test('the 5-hour usage threshold is shown and saved', async () => {
+    mocks.settings = configured({ usageHoldPercent: 85 });
+    render(<ProjectFactorySetting projectId="p1" />);
+    const input = screen.getByTestId('settings-factory-usage-hold');
+    expect(input).toHaveValue(85);
+    await fireEvent.blur(input, { target: { value: '70' } });
+    expect(mocks.save).toHaveBeenCalledWith({
+      projectId: 'p1',
+      enabled: true,
+      usageHoldPercent: 70,
+    });
+  });
+
+  test.each(['0', '101', '50.5', ''])('a threshold of "%s" is not saved', async (value) => {
+    mocks.settings = configured();
+    render(<ProjectFactorySetting projectId="p1" />);
+    await fireEvent.blur(screen.getByTestId('settings-factory-usage-hold'), { target: { value } });
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  test('the usage hold is a notice, not a problem of the factory', async () => {
+    mocks.settings = configured({
+      blockedReason: `${USAGE_HOLD_REASON} is at 95 %.`,
+      usageHold: { utilization: 95, threshold: 90, resetsAt: null },
+    });
+    render(<ProjectFactorySetting projectId="p1" />);
+    expect(screen.getByTestId('settings-factory-account-usage')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-factory-blocked')).toBeNull();
   });
 
   test('a refused save shows the error and puts the saved value back in the input', async () => {

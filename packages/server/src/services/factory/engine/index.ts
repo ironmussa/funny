@@ -2,6 +2,7 @@
  * The public entry of the factory's `engine` module (openspec
  * factory-module-boundaries): the only file code outside the module imports.
  */
+export { accountUsageHold } from './factory-account-usage.js';
 export { resolveFactoryHost } from './factory-host.js';
 export { liveFindingTools } from './factory-finding-tools.js';
 export { liveRunWakeTools } from './factory-run-wakes.js';

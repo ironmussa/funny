@@ -130,7 +130,7 @@ async function fillSlots(
   factory: WatchedFactory,
   tick: TickReads,
   mode: LaunchMode,
-  { incidents, accountPause: accountLimit, ciLimit }: TickHolds,
+  { incidents, accountPause: accountLimit, ciLimit, usageHold }: TickHolds,
   facts: FactsRead,
 ): Promise<void> {
   const { repo } = tick.reader;
@@ -138,7 +138,7 @@ async function fillSlots(
   if (listed.isErr()) return;
   // Before the slots are counted: a full factory (the runs the account's limit
   // cut keep their slots) says why its queue waits too, and takes it back.
-  const queue = await syncPauseWaits(w, listed.value, { accountLimit, ciLimit });
+  const queue = await syncPauseWaits(w, listed.value, { accountLimit, ciLimit, usageHold });
   const slots = await freeSlots(w, factory);
   if (slots <= 0) return;
   const all = await w.runs.list(factory.id);
@@ -150,6 +150,7 @@ async function fillSlots(
     incidents,
     accountLimit,
     ciLimit,
+    usageHold,
     now: Date.now(),
   });
   const reads: AdmissionReads = {
@@ -167,7 +168,11 @@ async function fillSlots(
 }
 
 /** The waits a paused queue gives its runs. */
-const PAUSE_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set(['account-limit', 'ci-limit']);
+const PAUSE_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set([
+  'account-limit',
+  'ci-limit',
+  'account-usage',
+]);
 
 /**
  * Store on each queued run the limit that holds it (`pauseWaitFor`), and take

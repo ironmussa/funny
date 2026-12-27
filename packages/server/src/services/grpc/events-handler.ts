@@ -12,6 +12,7 @@ import { threadEvents } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
 import { forgetBrowserFrames, relayToThreadStream, relayToUser } from '../browser-events.js';
 import { canRunnerActOnThread } from '../data-scope.js';
+import { ACCOUNT_EVENT, recordAccountUsage } from '../factory/runs/index.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import { sandboxVariantOfThread } from '../thread-sandboxes/thread-sandbox-store.js';
 import {
@@ -113,6 +114,19 @@ function defaultPublishEvent(context: RunnerGrpcCallContext, event: AcceptedAgen
   };
   if (context.principal.userId) relayToUser(context.principal.userId, browserEvent);
   relayToThreadStream(event.scope.threadId, browserEvent);
+}
+
+/**
+ * Keep the provider usage an account event reports, which an issue factory's
+ * admissions look at. The user comes from the runner's credential, never from
+ * the event.
+ */
+async function keepAccountUsage(
+  { principal: { userId } }: RunnerGrpcCallContext,
+  event: AcceptedAgentEvent,
+): Promise<void> {
+  if (!userId || event.eventType !== ACCOUNT_EVENT) return;
+  await recordAccountUsage(userId, event.data, event.occurredAt);
 }
 
 /** A wire uint64: the protobuf codec gives a bigint or string, the JSON codec a string or number. */
@@ -486,7 +500,10 @@ export function createEventsHandler(
               if (relayed) await applyEvent(context, event);
             },
           );
-          if (result.kind === 'accepted' && relayed) publishEvent(context, event);
+          if (result.kind === 'accepted' && relayed) {
+            publishEvent(context, event);
+            await keepAccountUsage(context, event);
+          }
           if (closed) return;
           if (result.kind === 'out_of_order') {
             call.write({

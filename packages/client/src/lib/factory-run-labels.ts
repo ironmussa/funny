@@ -215,6 +215,26 @@ export function accountLimitText(t: TFunction, resetsAt: string | null | undefin
   return t('factory.wait.accountLimit', 'Account usage limit until {{time}}', { time });
 }
 
+/**
+ * The member's 5-hour account usage is at the factory's threshold (issue #799):
+ * until its reset, in local time, when known. Not the limit itself: nothing was cut.
+ */
+export function accountUsageText(t: TFunction, resetsAt: string | null | undefined): string {
+  const at = resetsAt ? new Date(resetsAt) : null;
+  if (!at || Number.isNaN(at.getTime())) {
+    return t(
+      'factory.wait.accountUsageUnknown',
+      "the account's 5-hour usage is at the factory's threshold, reset time unknown",
+    );
+  }
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return t(
+    'factory.wait.accountUsage',
+    "the account's 5-hour usage is at the factory's threshold until {{time}}",
+    { time },
+  );
+}
+
 /** The short name of a GitHub limit that kept CI from running, for a problem's title or a wait. */
 export function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
   switch (cause) {
@@ -224,6 +244,32 @@ export function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string
       return t('factoryBoard.problem.ciCause.artifactQuota', 'Artifact storage full');
     default:
       return t('factoryBoard.problem.ciCause.billing', 'GitHub billing');
+  }
+}
+
+/** Why a queued issue waits for a limit that holds the whole queue. */
+function limitWaitText(
+  t: TFunction,
+  kind: 'account-limit' | 'account-usage' | 'ci-limit',
+  detail: string,
+): string {
+  switch (kind) {
+    case 'account-limit':
+      return accountLimitText(t, detail);
+    case 'account-usage':
+      return t('factory.wait.usageHold', 'Held: {{usage}}', {
+        usage: accountUsageText(t, detail),
+      });
+    case 'ci-limit':
+      return t(
+        'factory.wait.ciLimit',
+        'GitHub is not running this repository’s CI ({{limits}}). The factory’s notice says what to change',
+        {
+          limits: ciBlockedCausesListed(detail)
+            .map((cause) => ciBlockedCauseLabel(t, cause))
+            .join(', '),
+        },
+      );
   }
 }
 
@@ -301,23 +347,13 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
       return t('factory.wait.baseMissing', 'base branch `{{branch}}` no longer exists on GitHub', {
         branch: detail,
       });
-    case 'account-limit':
-      return accountLimitText(t, reason.detail);
-    case 'ci-limit':
-      return t(
-        'factory.wait.ciLimit',
-        'GitHub is not running this repository’s CI ({{limits}}). The factory’s notice says what to change',
-        {
-          limits: ciBlockedCausesListed(detail)
-            .map((cause) => ciBlockedCauseLabel(t, cause))
-            .join(', '),
-        },
-      );
     case 'proof-not-configured':
       return t(
         'factory.wait.proofNotConfigured',
         'Regression proof not configured: its flow has no proof rules, so it would never merge',
       );
+    default:
+      return limitWaitText(t, reason.kind, detail);
   }
 }
 

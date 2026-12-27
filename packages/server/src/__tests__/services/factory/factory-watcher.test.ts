@@ -31,6 +31,7 @@ import {
 import {
   type CreatePoll,
   MAX_ATTEMPTS,
+  rescheduleFactory,
   scheduledFactoryCount,
   startFactoryWatcher,
   stopFactoryWatcher,
@@ -62,6 +63,7 @@ import {
 import { createFactoryTriggersRepository } from '../../../services/factory/settings/factory-triggers.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
+import { accountEvent, sendAccountEvent } from '../../helpers/account-usage-event.js';
 import {
   fakeFetch,
   launchedThread,
@@ -568,6 +570,7 @@ async function enableFactory(
   opts: {
     label?: string;
     maxConcurrent?: number;
+    usageHoldPercent?: number;
     flowName?: string;
     mode?: 'manual' | 'automatic';
     stageLimits?: Record<string, number>;
@@ -2206,6 +2209,183 @@ describe('factory watcher', () => {
     expect(launcher.calls.filter(isImplementerLaunch).map((call) => call.body.title)).toEqual([
       '[Factory] #2 b',
     ]);
+  });
+
+  // Issue #799: before the limit cuts the runs in flight, nothing new starts.
+  describe("the enabler's 5-hour usage", () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const report = (utilization: number, over = {}) =>
+      sendAccountEvent('alice', accountEvent(utilization, resetsAt, over));
+    const usageWait: FactoryWaitReason = {
+      kind: 'account-usage',
+      blockers: [],
+      detail: resetsAt,
+    };
+
+    async function watchTwo(opts: Parameters<typeof enableFactory>[0] = {}) {
+      const factoryId = await enableFactory({ maxConcurrent: 1, ...opts });
+      const poll = fakePoll();
+      const launcher = fakeLauncher();
+      await startWatcherWithProof({
+        ports,
+        github: fakeGithub('acme/repo', [
+          { number: 2, title: 'b', url: 'u/2' },
+          { number: 3, title: 'c', url: 'u/3' },
+        ]),
+        createPoll: poll.createPoll,
+        launch: launcher.launch,
+        resolveRuntime,
+        waitThread: pendingThreads,
+      });
+      const runOf = async (issue: number) =>
+        (await createFactoryRunsRepository().list(factoryId))
+          ._unsafeUnwrap()
+          .find((run) => run.issueNumber === issue)!;
+      const blockedReason = async () =>
+        (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap()!.blockedReason;
+      const started = () =>
+        launcher.calls.filter(isImplementerLaunch).map((call) => call.body.title);
+      // A save schedules the factory again: the last poll is the live one.
+      const tick = () => poll.ticks.at(-1)!();
+      return { factoryId, tick, runOf, blockedReason, started };
+    }
+
+    test.each([90, 97.5])('at %p %% nothing new starts, and the factory says why', async (used) => {
+      await report(used);
+      const { tick, runOf, blockedReason, started } = await watchTwo();
+      await tick();
+      expect(started()).toEqual([]);
+      expect(await runOf(2)).toMatchObject({ state: 'requested', waitReason: usageWait });
+      const said = await blockedReason();
+      expect(said).toContain('5-hour usage');
+      expect(said).toContain('90 %');
+      expect(said).toContain(resetsAt);
+      expect(said).not.toMatch(/limit|was reached|cut/i);
+    });
+
+    test('below the threshold runs start', async () => {
+      await report(89);
+      const { tick, started, blockedReason } = await watchTwo();
+      await tick();
+      expect(started()).toEqual(['[Factory] #2 b']);
+      expect(await blockedReason()).toBeNull();
+    });
+
+    test("the weekly window and another member's usage do not hold", async () => {
+      await sendAccountEvent(
+        'alice',
+        accountEvent(null, null, {
+          usage: {
+            windows: [
+              { key: 'five_hour', utilization: 10, resetsAt },
+              { key: 'seven_day', utilization: 100, resetsAt },
+              { key: 'seven_day_opus', utilization: 100, resetsAt },
+            ],
+            extraUsage: { utilization: 100 },
+          },
+        }),
+      );
+      await sendAccountEvent('bob', accountEvent(100, resetsAt));
+      const { tick, started } = await watchTwo();
+      await tick();
+      expect(started()).toEqual(['[Factory] #2 b']);
+    });
+
+    test('a run in flight goes on; the queue says why it waits though no slot is free, until the usage drops', async () => {
+      const { tick, runOf, started, blockedReason } = await watchTwo();
+      await tick();
+      expect(started()).toEqual(['[Factory] #2 b']);
+      const inFlight = (await runOf(2)).state;
+
+      await report(95);
+      await tick();
+      expect((await runOf(2)).state).toBe(inFlight);
+      expect((await runOf(3)).waitReason).toEqual(usageWait);
+
+      await report(20);
+      await tick();
+      expect((await runOf(3)).waitReason).toBeNull();
+      expect(await blockedReason()).toBeNull();
+      expect(started()).toEqual(['[Factory] #2 b']);
+    });
+
+    test('a queued run that had already started goes on', async () => {
+      await report(95);
+      const { factoryId, tick, runOf } = await watchTwo();
+      (
+        await createFactoryRunsRepository().start({
+          factoryId,
+          issueNumber: 2,
+          threadIds: ['t-old'],
+          state: 'requested',
+        })
+      )._unsafeUnwrap();
+      await tick();
+      expect((await runOf(2)).waitReason).toBeNull();
+      expect((await runOf(2)).state).not.toBe('requested');
+      expect((await runOf(3)).waitReason).toEqual(usageWait);
+    });
+
+    test('raising the threshold admits again, and any other save keeps the reason', async () => {
+      await report(92);
+      const { factoryId, tick, started, blockedReason } = await watchTwo();
+      await tick();
+      const settings = createFactorySettingsService();
+      const save = async (input: { usageHoldPercent?: number; label?: string }) => {
+        (await settings.save('alice', 'p1', { enabled: true, ...input }))._unsafeUnwrap();
+        await rescheduleFactory(factoryId);
+        await tick();
+      };
+      await save({ label: 'ready' });
+      expect(started()).toEqual([]);
+      expect(await blockedReason()).toContain('5-hour usage');
+
+      await save({ usageHoldPercent: 93 });
+      expect(started()).toEqual(['[Factory] #2 b']);
+      expect(await blockedReason()).toBeNull();
+    });
+
+    test('while the usage holds no trigger fires', async () => {
+      await report(95);
+      const { factoryId, tick } = await watchTwo();
+      const triggers = createFactoryTriggersRepository({
+        newId: () => 'trigger-1',
+        now: () => new Date(Date.now() - 61_000),
+      });
+      (
+        await triggers.save({
+          factoryId,
+          name: 'nightly',
+          schedule: '* * * * *',
+          flowName: 'issue-to-merge',
+          inputs: {},
+          enabled: true,
+        })
+      )._unsafeUnwrap();
+      const scheduled = async () =>
+        (await createFactoryRunsRepository().list(factoryId))
+          ._unsafeUnwrap()
+          .filter((run) => run.source === 'schedule').length;
+      await tick();
+      expect(await scheduled()).toBe(0);
+      await report(5);
+      await tick();
+      expect(await scheduled()).toBe(1);
+    });
+
+    test('an account-limit pause is the one shown when both apply', async () => {
+      await report(100);
+      (
+        await createAccountPausesRepository().noteLimit(
+          { userId: 'alice', provider: 'claude' },
+          { resetsAt, window: 'five_hour' },
+        )
+      )._unsafeUnwrap();
+      const { tick, runOf, blockedReason } = await watchTwo();
+      await tick();
+      expect((await runOf(2)).waitReason?.kind).toBe('account-limit');
+      expect(await blockedReason()).toContain('account usage limit');
+    });
   });
 
   // Change factory-agent-roles, D13: the factory's own limit for a stage.

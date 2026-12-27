@@ -67,7 +67,7 @@ describe('validateFactoryDefinition', () => {
   });
 
   test('refuses member-only keys such as enabled, mode, and pr_comments', () => {
-    for (const key of ['enabled', 'mode', 'pr_comments', 'pr_comment_bots']) {
+    for (const key of ['enabled', 'mode', 'pr_comments', 'pr_comment_bots', 'usage_hold_percent']) {
       const result = validateFactoryDefinition({ [key]: true });
       expect(result.ok).toBe(false);
       if (!result.ok) {

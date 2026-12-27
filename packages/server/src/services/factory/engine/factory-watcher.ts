@@ -69,6 +69,7 @@ import {
   type FactoryTriggersRepository,
 } from '../settings/index.js';
 import { accountPauseOf } from './factory-account-limit.js';
+import { accountUsageHold } from './factory-account-usage.js';
 import { startChangeRelay, stopChangeRelay } from './factory-change-relay.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
@@ -260,6 +261,8 @@ export async function rescheduleFactory(id: string): Promise<void> {
   const w = current;
   if (!w) return;
   unscheduleFactory(w, id);
+  // A save cleared the stored reason: the next tick writes the one that still holds.
+  w.blockedReasons.delete(id);
   const factory = await getWatchedFactory(id);
   if (factory && !w.stopped) schedule(w, factory);
 }
@@ -353,7 +356,7 @@ async function runEnabledSteps(
   holds: TickHolds,
 ): Promise<void> {
   const { repo } = reads.reader;
-  const { ownIncident, accountPause, ciLimit } = holds;
+  const { ownIncident, accountPause, ciLimit, usageHold } = holds;
   // A broken "Merge into" branch is not carried into the lanes (D6).
   enterTickPhase(w, factory.id, 'lane sync');
   if (!ownIncident) await syncLanes(w, factory, repo, mode);
@@ -362,7 +365,7 @@ async function runEnabledSteps(
   enterTickPhase(w, factory.id, 'triggers');
   // No trigger fires while a limit pauses the queue: its run would only wait
   // there, and the next occurrences would be skipped as if it were working.
-  if (!ownIncident && !accountPause && !ciLimit) await queueDueTriggers(w, factory);
+  if (!ownIncident && !accountPause && !ciLimit && !usageHold) await queueDueTriggers(w, factory);
   enterTickPhase(w, factory.id, 'admission');
   await admitWork(w, factory, reads, mode, holds);
 }
@@ -400,7 +403,9 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   enterTickPhase(w, id, 'parked runs');
   // The parked runs also say whether GitHub runs the repository's CI (issue #823).
   const ciLimit = await reconcileParked(w, factory, reads);
-  const holds: TickHolds = { ownIncident, incidents, accountPause, ciLimit };
+  // Before that limit is reached, the enabler's usage keeps new runs from starting (issue #799).
+  const usageHold = await accountUsageHold(factory);
+  const holds: TickHolds = { ownIncident, incidents, accountPause, ciLimit, usageHold };
   await reportBlocked(w, factory.id, await factoryBlockedReason(w, factory, target.repo, holds));
   enterTickPhase(w, id, 'pull request comments');
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);

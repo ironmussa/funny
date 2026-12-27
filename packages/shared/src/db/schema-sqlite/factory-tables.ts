@@ -31,6 +31,8 @@ export const factorySettings = sqliteTable(
     label: text('label').notNull().default('ready-for-agent'),
     flowName: text('flow_name').notNull().default('issue-to-merge'),
     maxConcurrent: integer('max_concurrent').notNull().default(2),
+    /** The account's 5-hour usage, in percent, at which no new run is admitted (issue #799); null: 90. */
+    usageHoldPercent: integer('usage_hold_percent'),
     /** Why the watcher cannot make progress now (runner offline, App missing…); null when it can. */
     blockedReason: text('blocked_reason'),
     /**
@@ -347,6 +349,32 @@ export const factoryAccountPauses = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+/**
+ * The last 5-hour usage a member's runner reported of a provider login (issue
+ * #799): one row per member, provider and execution profile, written only by
+ * `runs/factory-account-usage.ts`. An issue factory admits nothing new while
+ * its member's usage is at the factory's threshold.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryAccountUsage = sqliteTable(
+  'factory_account_usage',
+  {
+    userId: text('user_id').notNull(),
+    /** The agent provider the login belongs to (`claude`). */
+    provider: text('provider').notNull(),
+    /** The execution profile that names the login; empty: the runner's default login. */
+    profileId: text('profile_id').notNull(),
+    /** Percent of the 5-hour window used; null when the provider did not say. */
+    utilization: real('utilization'),
+    /** When the window resets (ISO 8601), or null when unknown. */
+    resetsAt: text('resets_at'),
+    /** When the runner read it (ISO 8601). */
+    readAt: text('read_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider, t.profileId] })],
 );
 
 /**

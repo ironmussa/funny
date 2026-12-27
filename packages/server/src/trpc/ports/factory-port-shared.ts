@@ -5,12 +5,17 @@
  */
 
 import { failure, type ApiFailure } from '@funny/api';
-import type { FactoryAccountLimitPause } from '@funny/shared/contracts/factory';
+import type {
+  FactoryAccountLimitPause,
+  FactorySettings,
+  FactoryUsageHold,
+} from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import {
+  accountUsageHold,
   createFactoryApprovalRequestsRepository,
   createFactoryQueue,
   type FactoryQueueError,
@@ -143,6 +148,18 @@ export function publicAccountPause(open: AccountPause[]): FactoryAccountLimitPau
   };
 }
 
+/**
+ * The account usage that keeps a running factory from admitting new runs, as
+ * the settings show it: not while an account-limit pause, which says more, does.
+ */
+export async function shownUsageHold(
+  userId: string,
+  view: Pick<FactorySettings, 'projectId' | 'enabled' | 'usageHoldPercent'>,
+  accountLimit: FactoryAccountLimitPause | null,
+): Promise<FactoryUsageHold | null> {
+  return accountLimit ? null : accountUsageHold({ ...view, userId });
+}
+
 /** The caller's factory lookups, as API results. */
 export function factoryScope({ settings, incidents, queue, accountPauses }: FactoryPortDeps) {
   /** The caller's factory for the project; 404 with `missing` when they have none. */
@@ -179,12 +196,14 @@ export function factoryScope({ settings, incidents, queue, accountPauses }: Fact
               accountPauses.activeForUser(userId).mapErr(storageFailure),
             ]),
           )
-          .map(([incident, overridden, loaded, paused]) => {
+          .map(async ([incident, overridden, loaded, paused]) => {
             const resolved = applyDefinitionToView(view, overridden, loaded);
+            const accountLimit = publicAccountPause(paused);
             return {
               ...resolved,
               incident: incident ? publicIncident(incident) : null,
-              accountLimit: publicAccountPause(paused),
+              accountLimit,
+              usageHold: await shownUsageHold(userId, resolved, accountLimit),
             };
           })
           .andThen((answer) => ResultAsync.fromSafePromise(withStageAgentViews(answer)));

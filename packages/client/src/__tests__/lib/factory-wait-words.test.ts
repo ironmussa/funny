@@ -44,6 +44,7 @@ const KINDS: Record<Kind, true> = {
   'base-incident': true,
   'base-missing': true,
   'account-limit': true,
+  'account-usage': true,
   'ci-limit': true,
 };
 
@@ -84,6 +85,27 @@ describe('the words for a run held by other issues', () => {
     expect(factoryRunGateChips(t, run).find((chip) => chip.id === 'wait')).toMatchObject({
       label: 'GitHub is not running CI',
       tone: 'warn',
+    });
+  });
+
+  // Issue #799.
+  test("a wait on the account's 5-hour usage says until when, not that the limit was reached", () => {
+    const detail = '2026-12-27T19:40:00.000Z';
+    const time = new Date(detail).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const waitReason: FactoryWaitReason = { kind: 'account-usage', blockers: [], detail };
+    const text = factoryWaitReasonText(t, waitReason);
+    expect(text).toContain('5-hour usage');
+    expect(text).toContain(time);
+    expect(text).not.toMatch(/limit|reached|cut/i);
+    expect(factoryWaitReasonText(t, { kind: 'account-usage', blockers: [] })).toContain(
+      'reset time unknown',
+    );
+    // It starts by itself: neither red nor waiting for a person.
+    const run = buildFactoryRun({ state: 'requested', waitReason });
+    expect(factoryRunGateChips(t, run).find((chip) => chip.id === 'wait')).toMatchObject({
+      label: '5-hour usage at the threshold',
+      tone: 'neutral',
+      detail: text,
     });
   });
 

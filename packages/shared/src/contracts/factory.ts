@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 
+import { type FactoryAccountHolds, usageHoldPercentSchema } from './factory-account.js';
 import type { FactoryMemberChangeKind } from './factory-change-kind.js';
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
 import type { FactoryMergeCheck } from './factory-outcomes.js';
@@ -37,6 +38,7 @@ import type {
 } from './factory-stage-agents.js';
 import type { FactoryUnlinkedBlockers } from './factory-unlinked-blockers.js';
 
+export * from './factory-account.js';
 export * from './factory-spec.js';
 export * from './factory-change-kind.js';
 export * from './factory-run-vocabulary.js';
@@ -380,6 +382,7 @@ export const saveFactorySettingsInput = z
     label: label.optional(),
     flowName: flowName.optional(),
     maxConcurrent: z.number().int().min(1).max(20).optional(),
+    usageHoldPercent: usageHoldPercentSchema.optional(),
     autoMerge: z.enum(['low_risk', 'all']).optional(),
     sensitivePaths: z.array(z.string().trim().min(1).max(200)).max(MAX_SENSITIVE_PATHS).optional(),
     /** Whether a change's size makes it high risk (off by default). */
@@ -435,7 +438,7 @@ export const saveFactorySettingsInput = z
 
 export type SaveFactorySettingsInput = z.input<typeof saveFactorySettingsInput>;
 
-export interface FactorySettings {
+export interface FactorySettings extends FactoryAccountHolds {
   projectId: string;
   /** Running (true) or paused (false); separate from the mode. */
   enabled: boolean;
@@ -444,6 +447,11 @@ export interface FactorySettings {
   label: string;
   flowName: string;
   maxConcurrent: number;
+  /**
+   * The member's 5-hour account usage, in percent, at which the factory admits
+   * no new run (issue #799). Member-only: it is about their own login.
+   */
+  usageHoldPercent: number;
   /** Which reviewed changes the factory merges by itself. */
   autoMerge: FactoryAutoMerge;
   /** Globs that make a change high risk, besides the default list. */
@@ -521,24 +529,7 @@ export interface FactorySettings {
    * not look it up.
    */
   incident?: FactoryIncident | null;
-  /**
-   * The member's provider account usage limit that pauses their factories
-   * (openspec factory-account-limit-pause), or null. Absent on answers that
-   * do not look it up.
-   */
-  accountLimit?: FactoryAccountLimitPause | null;
   updatedAt: string;
-}
-
-/** An open account-limit pause, as a member sees it. */
-export interface FactoryAccountLimitPause {
-  /** `probing`: one waiting run is checking whether the limit lifted. */
-  state: 'paused' | 'probing';
-  /** When the provider said the limit resets (ISO 8601), or null when unknown. */
-  resetsAt: string | null;
-  /** The provider's limit window (`five_hour`, `seven_day`, …), when known. */
-  window: string | null;
-  openedAt: string;
 }
 
 /** Who put a run on hold, why, when, and from which state. */
@@ -930,6 +921,11 @@ export interface FactoryWaitReason {
      * factory-account-limit-pause): `detail` is the reset time (ISO 8601), absent when unknown.
      */
     | 'account-limit'
+    /**
+     * The enabler's 5-hour account usage reached the factory's threshold
+     * (issue #799): `detail` is the reset time (ISO 8601), absent when unknown.
+     */
+    | 'account-usage'
     /**
      * GitHub does not run the repository's CI (Actions budget, artifact
      * storage, billing): a run of the factory is parked at CI by it. `detail`

@@ -2292,6 +2292,10 @@
     },
     "serverOutdated": "Esta página precisa de algo que este servidor ainda não tem: o servidor usa uma versão anterior do funny. Reinicie ou atualize o servidor e tente novamente.",
     "networkError": "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+    "originNotAllowed": {
+      "title": "As atualizações ao vivo estão desativadas",
+      "description": "Esta página está aberta em {{origin}}, um endereço que o servidor não permite. Abra o funny em um endereço permitido ou peça a um administrador para adicionar este a CORS_ORIGIN."
+    },
     "agentNetwork": {
       "dnsFailure": "Conexão perdida — não foi possível resolver o servidor da API. Verifique sua conexão com a internet e tente novamente.",
       "noInternet": "Sem conexão com a internet. Verifique sua rede e tente novamente.",

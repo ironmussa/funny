@@ -148,6 +148,22 @@ describe('profile router: utility model and thread recap', () => {
     expect((await caller().profile.get()).threadRecapMinAbsenceMinutes).toBe(15);
   });
 
+  test('one emulator at a time by default; a saved limit is kept and 0 or 9 refused', async () => {
+    expect((await caller().profile.get()).deviceMaxEmulators).toBe(1);
+
+    // First write (insert), then an existing row (update).
+    expect((await caller().profile.update({ deviceMaxEmulators: 3 })).deviceMaxEmulators).toBe(3);
+    await caller().profile.update({ deviceMaxEmulators: 2 });
+    await caller().profile.update({ gitName: 'Alice' });
+
+    for (const bad of [0, 9, 1.5]) {
+      await expect(caller().profile.update({ deviceMaxEmulators: bad })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+    }
+    expect((await caller().profile.get()).deviceMaxEmulators).toBe(2);
+  });
+
   test('an invalid utility model is refused with 400 and the stored value is kept', async () => {
     await caller().profile.update({ utilityModel: { provider: 'anthropic', model: 'claude' } });
 

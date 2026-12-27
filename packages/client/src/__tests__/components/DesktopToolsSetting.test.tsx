@@ -22,6 +22,7 @@ let availability: { availability?: DesktopAvailability; loading: boolean; failed
 mock.module('@/data/runner/hooks', () => ({ useDesktopAvailability: () => availability }));
 
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
+import { DeviceEmulatorsSetting } from '@/components/settings/DeviceEmulatorsSetting';
 import { profileQuery, writeProfile } from '@/data/profile/queries';
 import { getDataLayer } from '@/data/runtime';
 
@@ -49,6 +50,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopFramesEnabled: true,
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
+    deviceMaxEmulators: 1,
     createdAt: '2026-11-29T00:00:00.000Z',
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
@@ -159,5 +161,22 @@ describe('DesktopToolsSetting', () => {
     };
     render(<DesktopToolsSetting />);
     expect(screen.getByText(/settings\.desktopToolsAvailable/)).toBeInTheDocument();
+  });
+});
+
+describe('DeviceEmulatorsSetting', () => {
+  test('shows the saved limit and saves another as a number', async () => {
+    writeProfile(profile({ deviceMaxEmulators: 2 }));
+    updateProfile.mockReturnValue(okAsync(profile({ deviceMaxEmulators: 4 })));
+    render(<DeviceEmulatorsSetting />);
+
+    const select = screen.getByTestId('settings-device-emulators');
+    expect(select).toHaveTextContent('2');
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    const option = await screen.findByTestId('settings-device-emulators-4');
+    fireEvent.keyDown(option, { key: 'Enter' });
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ deviceMaxEmulators: 4 }));
+    await waitFor(() => expect(select).toHaveTextContent('4'));
   });
 });

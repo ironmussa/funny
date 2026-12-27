@@ -91,6 +91,12 @@ export const DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES = 5;
 /** Accepted range for `threadRecapMinAbsenceMinutes`: one minute to one day. */
 export const THREAD_RECAP_MIN_ABSENCE_LIMITS = { min: 1, max: 1440 } as const;
 
+/** Default number of Android emulators that run at once (device-emulator-queue). */
+export const DEFAULT_DEVICE_MAX_EMULATORS = 1;
+
+/** Accepted range for `deviceMaxEmulators`. */
+export const DEVICE_MAX_EMULATORS_LIMITS = { min: 1, max: 8 } as const;
+
 export const updateProfileBody = z.object({
   gitName: z.string().optional(),
   gitEmail: z.string().optional(),
@@ -109,6 +115,12 @@ export const updateProfileBody = z.object({
   desktopFramesEnabled: z.boolean().optional(),
   desktopCursorEnabled: z.boolean().optional(),
   desktopHeadedEnabled: z.boolean().optional(),
+  deviceMaxEmulators: z
+    .number()
+    .int()
+    .min(DEVICE_MAX_EMULATORS_LIMITS.min)
+    .max(DEVICE_MAX_EMULATORS_LIMITS.max)
+    .optional(),
   threadRecapMinAbsenceMinutes: z
     .number()
     .int()

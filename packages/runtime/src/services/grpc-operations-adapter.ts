@@ -14,9 +14,24 @@ import { DataRequestTimeoutError } from '../lib/data-request-timeout-error.js';
 import { log } from '../lib/logger.js';
 import { GrpcOperationOutbox } from './grpc-operation-outbox.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
+import type { ServerCallOptions } from './server-interfaces.js';
 
 const OPERATION_TIMEOUT_MS = 15_000;
 const CONNECTION_TIMEOUT_MS = 30_000;
+/** Wait before each new try of an operation sent `untilAnswered`: 1 s, doubled up to this. */
+const RETRY_BASE_MS = 1_000;
+const RETRY_MAX_MS = 10_000;
+/**
+ * How long a server that does answer may keep refusing an `untilAnswered`
+ * operation with "try again" before the caller is told. A server that crashed
+ * between claiming a key and saving its outcome answers that for the key's
+ * whole retention, which would hold the thread's messages for a day.
+ */
+const REFUSED_RETRY_LIMIT_MS = 10 * 60_000;
+
+function retryDelayMs(failedTries: number): number {
+  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failedTries - 1));
+}
 
 /** A `data:x` operation of the runner data operation catalog. */
 export type RunnerOperationEventType = DataOperationName;
@@ -53,8 +68,18 @@ type PendingOperation = {
   value: JsonObject;
   resolve(value: RunnerOperationOutcome): void;
   reject(error: Error): void;
-  timer: ReturnType<typeof setTimeout>;
+  /** The one wait in progress: for a session, for the answer, or before the next try. */
+  timer?: ReturnType<typeof setTimeout>;
   idempotencyKey?: string;
+  untilAnswered: boolean;
+  /** Tries that ended without an outcome since the last session became active. */
+  failedTries: number;
+  /** Whether `timer` is the wait before the next try. */
+  backingOff: boolean;
+  /** Whether the outbox row already counts a delivery of this caller. */
+  attemptNoted: boolean;
+  /** Since when the server answers every try with a retryable failure. */
+  refusedSince?: number;
 };
 
 export interface GrpcOperationSender {
@@ -122,6 +147,8 @@ function failureError(
 export class GrpcOperationsAdapter {
   private readonly pending = new Map<string, PendingOperation>();
   private readonly deliveryKeys = new Map<string, string>();
+  /** `untilAnswered` operations the server did not settle in time; one warning while not empty. */
+  private readonly overdue = new Set<PendingOperation>();
   private shuttingDown = false;
 
   constructor(
@@ -129,7 +156,17 @@ export class GrpcOperationsAdapter {
     private readonly outbox: GrpcOperationOutbox = new GrpcOperationOutbox(),
   ) {}
 
-  request<Body extends object>(eventType: RunnerOperationEventType, input: Body): Promise<any> {
+  /**
+   * Sends one operation and waits for its outcome. Without an answer in time
+   * the caller is told it failed and the write is dropped; with
+   * `untilAnswered` the caller keeps waiting while the same operation is sent
+   * again, so it is never both told of a failure and saved later.
+   */
+  request<Body extends object>(
+    eventType: RunnerOperationEventType,
+    input: Body,
+    options: ServerCallOptions = {},
+  ): Promise<any> {
     // A caller outside the type checker (a test double, a stale build) still gets a clear error.
     const declared = dataOperationNamed(eventType);
     if (!declared) throw new Error(`Unsupported gRPC runner operation: ${String(eventType)}`);
@@ -147,6 +184,7 @@ export class GrpcOperationsAdapter {
       const cleanup = () => {
         this.pending.delete(correlationId);
         this.deliveryKeys.delete(correlationId);
+        this.overdue.delete(item);
         clearTimeout(item.timer);
       };
       const item: PendingOperation = {
@@ -165,19 +203,15 @@ export class GrpcOperationsAdapter {
           if (idempotencyKey && !this.shuttingDown) this.outbox.discard(idempotencyKey);
           reject(error);
         },
-        // This deadline is reset after delivery; unref keeps it from owning process lifetime.
-        timer: setTimeout(() => {
-          item.reject(
-            new DataRequestTimeoutError(
-              eventType,
-              `Data request timed out waiting for runner connection (${eventType})`,
-            ),
-          );
-        }, CONNECTION_TIMEOUT_MS),
         idempotencyKey,
+        untilAnswered: options.untilAnswered === true,
+        failedTries: 0,
+        backingOff: false,
+        attemptNoted: false,
       };
-      item.timer.unref?.();
       this.pending.set(correlationId, item);
+      // Replaced by the answer's deadline once a session takes the operation.
+      this.awaitConnection(item);
       try {
         this.send(correlationId, operation.kind, operation.value, idempotencyKey);
       } catch (error) {
@@ -190,6 +224,8 @@ export class GrpcOperationsAdapter {
 
   activated(): void {
     for (const [correlationId, item] of this.pending) {
+      item.failedTries = 0;
+      item.refusedSince = undefined;
       this.send(correlationId, item.kind, item.value, item.idempotencyKey);
     }
     const liveKeys = new Set(
@@ -205,8 +241,11 @@ export class GrpcOperationsAdapter {
         detail,
       });
     };
-    for (const item of this.outbox.replayable({ onDropped: reportDropped })) {
-      if (liveKeys.has(item.idempotencyKey)) continue;
+    const replay = this.outbox.replayable({
+      isLive: (key) => liveKeys.has(key),
+      onDropped: reportDropped,
+    });
+    for (const item of replay) {
       try {
         // SAFETY: the outbox holds only the operation values `request` enqueued,
         // which `mapRunnerOperation` returned as JSON objects.
@@ -227,21 +266,40 @@ export class GrpcOperationsAdapter {
   receive(message: RunnerGrpcWireMessage): void {
     const correlationId = String(message.correlationId ?? '');
     const pending = this.pending.get(correlationId);
+    if (message.failure?.retryable === true && this.keepsWaiting(correlationId, message.failure)) {
+      return;
+    }
     const deliveryKey = this.deliveryKeys.get(correlationId);
     this.deliveryKeys.delete(correlationId);
     if (deliveryKey && (message.success || message.failure)) this.outbox.confirm(deliveryKey);
-    if (message.failure) {
-      if (!pending) return;
-      if (message.failure.code === FailureCode.NOT_FOUND) {
-        const missing = missingOperationResult(pending.kind);
-        if (missing !== undefined) return pending.resolve(missing);
-      }
-      pending.reject(failureError(pending.eventType, message.failure));
-      return;
-    }
-    if (message.success && pending) {
+    if (!pending) return;
+    if (message.failure) this.settleFailure(pending, message.failure);
+    else if (message.success) {
       pending.resolve(mapRunnerOperationOutcome(pending.kind, message.success));
     }
+  }
+
+  /** Whether an operation the server answered "try again" to is left unsettled, its row kept. */
+  private keepsWaiting(correlationId: string, failure: { message?: unknown }): boolean {
+    const pending = this.pending.get(correlationId);
+    if (!pending) {
+      // A row of an earlier process has no caller: it waits for the next session.
+      this.deliveryKeys.delete(correlationId);
+      return true;
+    }
+    if (!pending.untilAnswered) return false;
+    this.refused(correlationId, pending, String(failure.message ?? ''));
+    return true;
+  }
+
+  private settleFailure(
+    pending: PendingOperation,
+    failure: { code?: unknown; message?: unknown },
+  ): void {
+    const missing =
+      failure.code === FailureCode.NOT_FOUND ? missingOperationResult(pending.kind) : undefined;
+    if (missing !== undefined) pending.resolve(missing);
+    else pending.reject(failureError(pending.eventType, failure));
   }
 
   shutdown(): void {
@@ -254,12 +312,83 @@ export class GrpcOperationsAdapter {
     this.outbox.close();
   }
 
+  /** (Re)start the operation's one timer; unref keeps it from owning process lifetime. */
+  private arm(item: PendingOperation, delayMs: number, elapsed: () => void): void {
+    clearTimeout(item.timer);
+    item.timer = setTimeout(elapsed, delayMs);
+    item.timer.unref?.();
+  }
+
+  private awaitConnection(item: PendingOperation): void {
+    this.arm(item, CONNECTION_TIMEOUT_MS, () => {
+      const error = new DataRequestTimeoutError(
+        item.eventType,
+        `Data request timed out waiting for runner connection (${item.eventType})`,
+      );
+      // `activated` sends an operation that is still pending.
+      if (item.untilAnswered) this.noteOverdue(item, error.message);
+      else item.reject(error);
+    });
+  }
+
+  private awaitAnswer(correlationId: string, item: PendingOperation): void {
+    this.arm(item, OPERATION_TIMEOUT_MS, () => {
+      const error = new DataRequestTimeoutError(
+        item.eventType,
+        `Data request timed out (${item.eventType})`,
+      );
+      if (!item.untilAnswered) return item.reject(error);
+      item.refusedSince = undefined;
+      this.retryLater(correlationId, item, error.message);
+    });
+  }
+
+  /** The server answered "try again" to an `untilAnswered` operation. */
+  private refused(correlationId: string, item: PendingOperation, reason: string): void {
+    // The late refusal of a try already given up: the next one is on its way.
+    if (item.backingOff) return;
+    item.refusedSince ??= Date.now();
+    if (Date.now() - item.refusedSince >= REFUSED_RETRY_LIMIT_MS) {
+      item.reject(new Error(`The server kept refusing ${item.eventType}: ${reason}`));
+      return;
+    }
+    this.retryLater(correlationId, item, reason);
+  }
+
+  private retryLater(correlationId: string, item: PendingOperation, reason: string): void {
+    this.noteOverdue(item, reason);
+    item.failedTries += 1;
+    item.backingOff = true;
+    this.arm(item, retryDelayMs(item.failedTries), () => {
+      item.backingOff = false;
+      try {
+        // The same correlation ID: the answer to any try settles the operation.
+        const sent = this.send(correlationId, item.kind, item.value, item.idempotencyKey);
+        if (!sent) this.awaitConnection(item);
+      } catch (error) {
+        item.reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  private noteOverdue(item: PendingOperation, reason: string): void {
+    if (this.overdue.size === 0) {
+      log.warn('No outcome from the server for an agent operation; sending it until it answers', {
+        namespace: 'runner-grpc',
+        operation: item.eventType,
+        error: reason,
+      });
+    }
+    this.overdue.add(item);
+  }
+
+  /** Whether a session took the operation. */
   private send(
     correlationId: string,
     kind: string,
     value: JsonObject,
     idempotencyKey?: string,
-  ): void {
+  ): boolean {
     const sent = this.sender.send('operations', {
       metadata: {
         correlationId,
@@ -268,24 +397,19 @@ export class GrpcOperationsAdapter {
       },
       [kind]: wireValueOf(kind, value),
     });
-    if (sent) {
-      const pending = this.pending.get(correlationId);
-      if (pending) {
-        clearTimeout(pending.timer);
-        pending.timer = setTimeout(() => {
-          pending.reject(
-            new DataRequestTimeoutError(
-              pending.eventType,
-              `Data request timed out (${pending.eventType})`,
-            ),
-          );
-        }, OPERATION_TIMEOUT_MS);
-        pending.timer.unref?.();
-      }
+    if (!sent) return false;
+    const pending = this.pending.get(correlationId);
+    if (pending) {
+      pending.backingOff = false;
+      this.awaitAnswer(correlationId, pending);
     }
-    if (sent && idempotencyKey) {
+    if (idempotencyKey) {
       this.deliveryKeys.set(correlationId, idempotencyKey);
-      this.outbox.markAttempt(idempotencyKey);
+      // The cap on attempts is for rows nobody waits for: the tries of a long
+      // outage must not use it up, or the next process would drop the row.
+      if (!pending?.attemptNoted) this.outbox.markAttempt(idempotencyKey);
+      if (pending?.untilAnswered) pending.attemptNoted = true;
     }
+    return true;
   }
 }

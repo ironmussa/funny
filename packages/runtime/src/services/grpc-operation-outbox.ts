@@ -80,6 +80,8 @@ export interface OutboxReplayOptions {
   ttlMs?: number;
   maxAttempts?: number;
   pageSize?: number;
+  /** A row this process still delivers itself: neither yielded nor removed. */
+  isLive?: (idempotencyKey: string) => boolean;
   /** Told about every row removed instead of replayed. */
   onDropped?: (idempotencyKey: string, reason: OutboxDropReason, detail?: string) => void;
 }
@@ -233,6 +235,7 @@ export class GrpcOperationOutbox {
 
   /** The row as an operation, or `null` after deleting and reporting it. */
   private replayableRow(row: OutboxRow, options: OutboxReplayOptions): GrpcOutboxOperation | null {
+    if (options.isLive?.(row.idempotency_key)) return null;
     const checked = rejectReplay(row, options) ?? readRow(row);
     if ('operation' in checked) return checked.operation;
     this.confirm(row.idempotency_key);

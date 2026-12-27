@@ -21,7 +21,7 @@ import {
   type FactoryFlowError,
 } from '../flow/index.js';
 import { withProofChoices } from '../proof/index.js';
-import { threadsOf, type UpdateRunInput } from '../runs/index.js';
+import { HIGH_RISK_HOLD, threadsOf, type UpdateRunInput } from '../runs/index.js';
 import {
   failureReason,
   flowOf,
@@ -94,12 +94,23 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
 
   const notify = deps.notify ?? sendPush;
 
-  /** Tell the enabler their run waits for them; best-effort. */
-  async function noticeWaiting(job: FactoryRunJob, why: string): Promise<void> {
+  /**
+   * Tell the enabler their run waits for them; best-effort. `heldFor` is the
+   * reason the run is held with: a merge that waits for an approval says so.
+   * The link opens the run on the factory board, where it is approved or retried.
+   */
+  async function noticeWaiting(
+    job: FactoryRunJob,
+    why: string,
+    heldFor: string | null = null,
+  ): Promise<void> {
+    const approval = heldFor === HIGH_RISK_HOLD;
+    // Without the flow's own prefix (`merge[merge] failed:`): a phone shows two lines.
+    const said = approval ? why.replace(/^.*?(?=the change is high risk)/i, '') : why;
     await notify(job.factory.userId, {
-      title: `${subjectOf(job)} needs you`,
-      body: why.length > 200 ? `${why.slice(0, 199)}…` : why,
-      url: `/projects/${job.factory.projectId}`,
+      title: `${subjectOf(job)} ${approval ? 'waits for your approval to merge' : 'needs you'}`,
+      body: said.length > 200 ? `${said.slice(0, 199)}…` : said,
+      url: `/factory?projects=${job.factory.projectId}&run=${job.run.id}`,
       tag: `factory-run-${job.run.id}`,
     }).catch((cause: unknown) =>
       log.warn('Issue factory notification failed', {
@@ -155,7 +166,9 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
     job: FactoryRunJob,
     settlement: Settlement,
     step: string | null,
-    error?: string,
+    error: string | undefined,
+    /** The reason the run is stored as held with. */
+    heldFor: string | null,
   ): Promise<void> {
     const { run } = job;
     switch (settlement.kind) {
@@ -165,7 +178,7 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
         return dropUnstarted(job, error);
       case 'parked-by-step':
         await updateInFlight(run.id, { currentStep: step });
-        await noticeWaiting(job, error ?? 'It waits for you.');
+        await noticeWaiting(job, error ?? 'It waits for you.', heldFor);
         return;
       case 'parked-at-step':
         return park(job, step, error);
@@ -227,7 +240,13 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
         })
       : { kind: 'none' };
     const tried = run?.regressionProof?.agentTried === true;
-    await perform(job, settlement, step, withProofChoices(error, tried, proof));
+    await perform(
+      job,
+      settlement,
+      step,
+      withProofChoices(error, tried, proof),
+      run?.failureReason ?? null,
+    );
     const end = flowEndLog(result, settlement.kind, error);
     log[end.level](end.message, {
       ...details,

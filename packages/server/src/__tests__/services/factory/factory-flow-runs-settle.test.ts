@@ -99,6 +99,12 @@ async function seedRun() {
   return { runs, job };
 }
 
+interface FactoryNotice {
+  title: string;
+  body: string;
+  url: string;
+}
+
 /** Run the job's flow to its end over `runs` and `githubPort`. */
 async function runToEnd(
   runs: ReturnType<typeof createFactoryRunsRepository>,
@@ -106,12 +112,14 @@ async function runToEnd(
   job: Awaited<ReturnType<typeof seedRun>>['job'],
   notified: string[],
   yaml = MERGE_ONLY_YAML,
+  notices: FactoryNotice[] = [],
 ) {
   const flowRuns = createFactoryFlowRuns({
     runs,
     github: githubPort,
     notify: async (_userId, notice) => {
       notified.push(notice.body);
+      notices.push(notice);
     },
     launch: async () => {
       throw new Error('no agent expected');
@@ -157,6 +165,40 @@ describe('a flow run ends by its stored run', () => {
     expect(run?.state).toBe('waiting_human');
     expect(run?.currentStep).toBe('merge');
     expect(notified).toHaveLength(1);
+  });
+
+  // #799 (2026-12-27) waited more than two hours for an approval.
+  test('a merge held as high risk tells the enabler once that it waits for their approval', async () => {
+    const { runs, job } = await seedRun();
+    // SAFETY: as `github` above.
+    const risky: FactoryGithubPort = {
+      ...github,
+      pullRequests: {
+        ...github.pullRequests,
+        changedFiles: () =>
+          okAsync({
+            files: [
+              {
+                path: 'src/db/migrate.ts',
+                status: 'modified',
+                additions: 1,
+                deletions: 0,
+                patch: '+x',
+              },
+            ],
+            truncated: false,
+          }),
+      },
+    } as never;
+    const notices: FactoryNotice[] = [];
+    await runToEnd(runs, risky, job, [], MERGE_ONLY_YAML, notices);
+
+    const run = (await runs.get(job.run.id))._unsafeUnwrap();
+    expect(run).toMatchObject({ state: 'waiting_human', failureReason: 'high risk' });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.title).toBe('Issue #1 waits for your approval to merge');
+    expect(notices[0]!.body).toStartWith('the change is high risk (touches a sensitive path');
+    expect(notices[0]!.url).toBe(`/factory?projects=p1&run=${job.run.id}`);
   });
 
   test('a step entered again drops the wait an earlier attempt left recorded (#771)', async () => {

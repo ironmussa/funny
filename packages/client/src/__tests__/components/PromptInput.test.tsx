@@ -4,6 +4,8 @@ import { mocked } from '@funny/test-kit';
 import { act, screen, fireEvent, waitFor, type RenderResult } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
+import { MOBILE_QUERY } from '@/hooks/use-mobile';
+
 import { expectInstance } from '../helpers/builders-components';
 import { installTestDataLayer } from '../helpers/data-layer-harness';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
@@ -272,7 +274,7 @@ beforeEach(() => {
 
 function mockMobileViewport() {
   return vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-    matches: query === '(max-width: 767px)',
+    matches: query === MOBILE_QUERY,
     media: query,
     onchange: null,
     addListener: vi.fn(),

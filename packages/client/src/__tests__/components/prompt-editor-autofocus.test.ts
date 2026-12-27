@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test';
 
 import { canAutofocusEditor, isBehindOpenDialog } from '@/components/prompt-editor/autofocus';
+import { MOBILE_QUERY } from '@/hooks/use-mobile';
 
 function mount(html: string) {
   document.body.innerHTML = html;
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 describe('canAutofocusEditor on a touch screen', () => {
-  test.each(['(max-width: 767px)', '(hover: none) and (pointer: coarse)'])(
+  test.each([MOBILE_QUERY, '(hover: none) and (pointer: coarse)'])(
     'the prompt never opens the on-screen keyboard by itself: %s',
     (matching) => {
       const editor = mount('<div contenteditable="true" data-editor></div>');

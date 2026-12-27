@@ -6,6 +6,7 @@ import { ModelSelect, ModeSelect } from '@/components/PromptSelectors';
 import { BranchPicker, SearchablePicker } from '@/components/SearchablePicker';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { MOBILE_QUERY } from '@/hooks/use-mobile';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
@@ -58,7 +59,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
     value: (query: string) => ({
       get matches() {
-        return query === '(max-width: 767px)' && viewport < 768;
+        return query === MOBILE_QUERY && viewport < 768;
       },
       media: query,
       addEventListener: (_: string, listener: () => void) => listeners.add(listener),

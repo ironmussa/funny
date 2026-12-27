@@ -24,7 +24,7 @@ window.addEventListener(
 );
 import { domAnimation, LazyMotion } from 'motion/react';
 import { ThemeProvider } from 'next-themes';
-import React, { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
@@ -32,6 +32,7 @@ import { AppShellSkeleton } from './components/AppShellSkeleton';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoadingState } from './components/ui/loading-state';
 import { TooltipProvider } from './components/ui/tooltip';
+import { isMobileViewport, useIsMobile } from './hooks/use-mobile';
 import { useSessionProfile } from './hooks/use-session-profile';
 import { resolveClientLogLevel } from './lib/client-logger';
 import { keepHotUpdatesLocal } from './lib/console-capture';
@@ -111,16 +112,8 @@ const SetupWizard = lazy(() =>
   import('./components/SetupWizard').then((m) => ({ default: m.SetupWizard })),
 );
 
-// Matches Tailwind's `md` breakpoint (768px)
-const mobileQuery = window.matchMedia('(max-width: 767px)');
-const subscribe = (cb: () => void) => {
-  mobileQuery.addEventListener('change', cb);
-  return () => mobileQuery.removeEventListener('change', cb);
-};
-const getSnapshot = () => mobileQuery.matches;
-
 function ResponsiveShell() {
-  const isMobile = useSyncExternalStore(subscribe, getSnapshot);
+  const isMobile = useIsMobile();
   return <Suspense fallback={<AppShellSkeleton />}>{isMobile ? <MobilePage /> : <App />}</Suspense>;
 }
 
@@ -165,7 +158,7 @@ if (!formToken) {
   onBeforeSignOut(finishUiStateSync);
   onAccountSwitched(stopUiStateSync);
   startSessionDataPrefetch();
-  if (!mobileQuery.matches) void preloadAppModule();
+  if (!isMobileViewport()) void preloadAppModule();
 }
 
 function AuthGate() {

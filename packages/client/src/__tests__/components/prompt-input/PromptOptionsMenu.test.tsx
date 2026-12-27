@@ -7,6 +7,7 @@ import {
   PromptOptionsMenu,
   type PromptOptionSection,
 } from '@/components/prompt-input/PromptOptionsMenu';
+import { MOBILE_QUERY } from '@/hooks/use-mobile';
 
 import { renderWithProviders } from '../../helpers/render';
 
@@ -29,7 +30,7 @@ function mockMobileViewport() {
   const real = window.matchMedia.bind(window);
   return spyOn(window, 'matchMedia').mockImplementation((query) => ({
     ...real(query),
-    matches: query === '(max-width: 767px)',
+    matches: query === MOBILE_QUERY,
   }));
 }
 

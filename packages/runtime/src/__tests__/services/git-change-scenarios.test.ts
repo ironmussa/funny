@@ -41,6 +41,11 @@ function git(cwd: string, ...args: string[]): void {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// The native module counts for the whole process, and a worker runs several
+// files in one: what an earlier file left open is not this file's.
+let monitorsBefore = 0;
+let fileMonitorsBefore = 0;
+
 let worktrees = 0;
 /** A thread on its own worktree, so no test waits for another's throttle. */
 function newThread(): { threadId: string; cwd: string } {
@@ -83,6 +88,8 @@ async function toldDuring(action: () => void) {
 
 describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () => {
   beforeAll(() => {
+    monitorsBefore = nativeRepositoryMonitorCount();
+    fileMonitorsBefore = nativeCheckoutFilesMonitorCount();
     mkdirSync(MAIN);
     git(MAIN, 'init', '-b', 'master');
     git(MAIN, 'config', 'user.email', 'test@test.com');
@@ -102,7 +109,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
   afterEach(() => {
     sweepLeases(Date.now() + LEASE_MS + 1);
     for (let i = 1; i <= worktrees; i++) forgetThread(PROJECT, `t${i}`);
-    expect(nativeRepositoryMonitorCount()).toBe(0);
+    expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
   });
 
   afterAll(() => {
@@ -209,18 +216,18 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     await open(thread, 'tab-1');
     await open(thread, 'tab-2');
     closeCheckout(thread.threadId, 'tab-1');
-    expect(nativeRepositoryMonitorCount()).toBe(2); // the project and the worktree
+    expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore + 2); // the project and the worktree
     closeCheckout(thread.threadId, 'tab-2');
-    expect(nativeRepositoryMonitorCount()).toBe(0);
+    expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
   });
 
   test('a lease nobody renews ends, a renewed one does not', async () => {
     const thread = newThread();
     await open(thread);
     sweepLeases(Date.now() + LEASE_MS - 1_000);
-    expect(nativeRepositoryMonitorCount()).toBe(2);
+    expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore + 2);
     sweepLeases(Date.now() + LEASE_MS + 1);
-    expect(nativeRepositoryMonitorCount()).toBe(0);
+    expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
   });
 
   test('over the limit of checkouts, one more keeps its git state followed', async () => {
@@ -241,7 +248,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
       native!.monitorRepository = undefined;
       native!.monitorRepositoryAsync = undefined;
       expect(await open(newThread())).toEqual({ followed: false, files: false });
-      expect(nativeCheckoutFilesMonitorCount()).toBe(0);
+      expect(nativeCheckoutFilesMonitorCount()).toBe(fileMonitorsBefore);
     } finally {
       native!.monitorRepository = monitorRepository;
       native!.monitorRepositoryAsync = monitorRepositoryAsync;

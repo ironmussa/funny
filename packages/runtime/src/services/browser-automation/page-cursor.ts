@@ -19,7 +19,7 @@
 
 import type { BrowserSessionAgentAction, BrowserSessionPointerKind } from '@funny/shared';
 
-import type { CdpAudioClient } from './page-audio.js';
+import type { CdpScriptClient } from './page-audio.js';
 
 declare global {
   interface Window {
@@ -179,10 +179,10 @@ function cursorHook(): void {
 
 const HOOK = `(${cursorHook.toString()})();`;
 
-const installed = new WeakSet<CdpAudioClient>();
+const installed = new WeakSet<CdpScriptClient>();
 
 /** Make the page able to draw the agent's actions, in this and every later document. */
-export async function installPageCursor(client: CdpAudioClient): Promise<void> {
+export async function installPageCursor(client: CdpScriptClient): Promise<void> {
   if (!installed.has(client)) {
     installed.add(client);
     await client.addInitScript(HOOK);
@@ -194,7 +194,7 @@ export async function installPageCursor(client: CdpAudioClient): Promise<void> {
 
 /** Draw where the agent's pointer goes. Best effort, never awaited by the action. */
 export function drawPagePointer(
-  client: CdpAudioClient,
+  client: CdpScriptClient,
   point: { x: number; y: number },
   kind: BrowserSessionPointerKind,
 ): void {
@@ -203,6 +203,6 @@ export function drawPagePointer(
 }
 
 /** Draw an agent action's effect (label, drag trail, scroll arrow). Best effort. */
-export function drawPageAction(client: CdpAudioClient, action: BrowserSessionAgentAction): void {
+export function drawPageAction(client: CdpScriptClient, action: BrowserSessionAgentAction): void {
   void client.execute(`window.funnyAgentCursor?.action(${JSON.stringify(action)})`).catch(() => {});
 }

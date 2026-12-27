@@ -2,8 +2,9 @@ import { EventEmitter } from 'events';
 
 import { sleep as effectSleep } from '@funny/shared/async';
 import CDP from 'chrome-remote-interface';
-import { okAsync, ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { FrameScripts } from './frame-scripts.js';
 import { NetworkActivity } from './network-activity.js';
 
 /**
@@ -64,6 +65,9 @@ export interface WindowInsets {
   height: number;
 }
 
+/** The desktop relay's own page command (`packages/desktop/src/relay/cdp-relay.ts`). */
+const TAB_AUDIO_METHOD = 'Funny.setAudioMuted';
+
 export class ChromeSession extends EventEmitter {
   private client: CDP.Client | null = null;
   private options: Required<
@@ -82,6 +86,7 @@ export class ChromeSession extends EventEmitter {
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
   private windowInsets: WindowInsets | null = null;
   private readonly networkActivity = new NetworkActivity();
+  private frameScripts: FrameScripts | null = null;
 
   constructor(options: ChromeSessionOptions = {}) {
     super();
@@ -364,6 +369,35 @@ export class ChromeSession extends EventEmitter {
   async removeInitScript(identifier: string): Promise<void> {
     if (!this.client || !this.connected) return;
     await this.client.Page.removeScriptToEvaluateOnNewDocument({ identifier });
+  }
+
+  /**
+   * Run `source` in every cross-origin frame, now and later; replaces the
+   * previous one. Not for a tab of the desktop relay: it does not pass on the
+   * events of nested frames, which would then wait at their start for good.
+   */
+  setFrameScript(source: string): ResultAsync<void, Error> {
+    const client = this.client;
+    if (!client || !this.connected) return errAsync(new Error('Not connected'));
+    this.frameScripts ??= new FrameScripts(client);
+    return this.frameScripts.set(source);
+  }
+
+  /**
+   * Mute the whole tab with funny's desktop relay (`TAB_AUDIO_METHOD`). False
+   * when the browser has no such command: Chrome itself, or an older desktop app.
+   */
+  async setTabMuted(muted: boolean): Promise<boolean> {
+    if (!this.client || !this.connected) return false;
+    // SAFETY: `send` takes any method name at run time; the library's types list
+    // only the protocol's own commands, and the relay's answer is not read.
+    const relay = this.client as CDP.Client & {
+      send(method: typeof TAB_AUDIO_METHOD, params: { muted: boolean }): Promise<void>;
+    };
+    return relay.send(TAB_AUDIO_METHOD, { muted }).then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Answer the page's open `alert` / `confirm` / `prompt` / `beforeunload` dialog. */

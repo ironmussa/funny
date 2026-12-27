@@ -229,6 +229,11 @@ export class EmbeddedTabManager implements RelayAdapter {
     const wc = view.webContents;
     wc.setBackgroundThrottling(false);
     wc.setUserAgent(this.userAgent);
+    // A popup is as muted as the page that opened it, before the runner attaches to it.
+    const opener = openerId ? this.tabs.get(openerId) : undefined;
+    if (opener && !opener.isDestroyed()) {
+      wc.setAudioMuted(opener.view.webContents.isAudioMuted());
+    }
     const targetId = await this.resolveTargetId(wc);
     const inputGuard = createUserInputGuard();
 
@@ -249,6 +254,7 @@ export class EmbeddedTabManager implements RelayAdapter {
       close: () => {
         if (!wc.isDestroyed()) wc.close();
       },
+      setAudioMuted: (muted) => wc.setAudioMuted(muted),
       focus: () => {
         if (!wc.isDestroyed()) wc.focus();
       },

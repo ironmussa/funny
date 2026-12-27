@@ -78,6 +78,7 @@ function createFakeTab(
 ) {
   let attached = false;
   let destroyed = false;
+  let audioMuted = false;
   let url = 'about:blank';
   // Chromium's screencast on Electron's one debugger session per tab.
   let screencast: CdpPayload | null = null;
@@ -120,6 +121,7 @@ function createFakeTab(
     emitDebuggerEvent(method: string, params: CdpPayload, childSessionId?: string): void;
     /** The settings of the tab's real screencast, or null when it is stopped. */
     screencast(): CdpPayload | null;
+    audioMuted(): boolean;
     commands: typeof commands;
   } = {
     targetId,
@@ -133,6 +135,10 @@ function createFakeTab(
     close: () => {
       destroyed = true;
     },
+    setAudioMuted: (muted) => {
+      audioMuted = muted;
+    },
+    audioMuted: () => audioMuted,
     screencast: () => screencast,
     commands,
     emitDebuggerEvent(method, params, childSessionId = '') {
@@ -307,6 +313,31 @@ describe('CdpRelayServer', () => {
     }
     expect(existsSync(resolveRelayDescriptorPath(runnerDir))).toBe(false);
     expect(readRelayDescriptor(takenOverDir)?.instanceId).toBe('other-instance');
+  });
+
+  test('regression: the runner mutes the whole tab natively, without sending it to the page', async () => {
+    const { adapter, tabs } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-relay-audio', adapter });
+    const descriptor = await relay.start();
+    const { targetId } = await adapter.createTab('about:blank', undefined, DEFAULT_PROFILE_KEY);
+    const tab = tabs.get(targetId)!;
+    const ws = await openWs(
+      `ws://127.0.0.1:${descriptor.port}/${descriptor.token}/devtools/page/${targetId}`,
+    );
+    try {
+      expect(await sendCdp(ws, 1, 'Funny.setAudioMuted', { muted: true })).toEqual({
+        id: 1,
+        result: {},
+      });
+      expect(tab.audioMuted()).toBe(true);
+      await sendCdp(ws, 2, 'Funny.setAudioMuted', { muted: false });
+      expect(tab.audioMuted()).toBe(false);
+      expect((await sendCdp(ws, 3, 'Funny.setAudioMuted', {})).error).toBeDefined();
+      expect(tab.commands.some((c) => c.method === 'Funny.setAudioMuted')).toBe(false);
+    } finally {
+      ws.close();
+      await relay.close();
+    }
   });
 
   test('isolates host window, refuses Browser.close and unknown methods, and translates browser/page CDP', async () => {

@@ -77,6 +77,22 @@ const PAGES: Record<string, string> = {
   '/downloads': `<title>Downloads</title><a href="/report.csv">Export CSV</a>`,
   '/audio': `<title>Audio</title><audio id="a" loop></audio>
     <iframe srcdoc="<audio id='b'></audio>"></iframe>`,
+  // Sound `document` cannot see: outside it, in a closed shadow root, and (in
+  // the test) all of that again in a frame of another site.
+  '/hidden-audio': `<title>Hidden audio</title><div id="h"></div><script>
+      const loose = new Audio();
+      loose.play().catch(() => {});
+      const shadow = document.createElement('audio');
+      document.getElementById('h').attachShadow({ mode: 'closed' }).append(shadow);
+      shadow.play().catch(() => {});
+      const state = () => [loose.muted, shadow.muted];
+      if (parent === window) {
+        onmessage = (e) => { window.framed = e.data };
+        const frame = document.createElement('iframe');
+        frame.src = 'http://localhost:' + location.port + '/hidden-audio';
+        document.body.append(frame);
+      } else setInterval(() => parent.postMessage(state(), '*'), 50);
+    </script>`,
   '/popup': `<title>Popup</title><h1>Popup page</h1>`,
   '/cursor': `<title>Cursor</title><button id="c" style="position:absolute;left:100px;top:100px;width:200px;height:80px" onclick="this.dataset.n = String(Number(this.dataset.n || 0) + 1)">Count</button>`,
   // browser-feedback-tools: a log, a log that imitates an instruction, a thrown
@@ -825,6 +841,35 @@ describeWithAgentBrowser('agent browser tools (real Chrome, agent-browser engine
         .map((event) => event.data.muted),
     ).toEqual([false, true, false]);
     await input(true);
+  }, 60_000);
+
+  test('regression: muting reaches sound outside the document and in cross-origin frames', async () => {
+    unwrap(await browserOpen(ctx, { url: `${base}/hidden-audio` }));
+    const sessionId = `thread:${ctx.threadId}`;
+    const expectMuted = (muted: boolean) =>
+      waitFor(async () => {
+        const states = await browserSessionManager.execute(
+          ctx.userId,
+          sessionId,
+          '[state(), window.framed]',
+        );
+        expect(states).toEqual([
+          [muted, muted],
+          [muted, muted],
+        ]);
+      });
+    const input = (muted: boolean) =>
+      browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'audio',
+        muted,
+      });
+
+    await expectMuted(true);
+    await input(false);
+    await expectMuted(false);
+    await input(true);
+    await expectMuted(true);
   }, 60_000);
 
   test('close ends the session', async () => {

@@ -131,6 +131,8 @@ export interface RelayTab {
   getUrl(): string;
   isDestroyed(): boolean;
   close(): void;
+  /** Mute or unmute everything the tab plays, frames included. */
+  setAudioMuted(muted: boolean): void;
   focus?(): void;
 }
 

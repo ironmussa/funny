@@ -538,7 +538,15 @@ class BrowserSessionManager {
       // The agent's actions are drawn in the page, on every engine and host (D13).
       await installPageCursor(chromeSession).catch(() => {});
       // Sessions start muted (`page-audio.ts`).
-      await applyCdpPageAudio(chromeSession, s.audioMuted).catch(() => {});
+      await applyCdpPageAudio(chromeSession, s.audioMuted, hostKindOf(s)).catch(
+        (cause: unknown) => {
+          log.warn('Could not apply the page audio state', {
+            namespace: NS,
+            sessionId: s.sessionId,
+            error: String(cause),
+          });
+        },
+      );
     } finally {
       // Always release the client we replaced, even when the new connect
       // throws — otherwise a failed re-attach (popup switch / tab restore)
@@ -551,7 +559,7 @@ class BrowserSessionManager {
   async setAudioMuted(s: BrowserSession, muted: boolean): Promise<void> {
     if (s.audioMuted === muted) return;
     s.audioMuted = muted;
-    await applyCdpPageAudio(chromeOf(s), muted);
+    await applyCdpPageAudio(chromeOf(s), muted, hostKindOf(s));
     this.emit(s, 'browser-session:audio', { sessionId: s.sessionId, muted });
   }
 

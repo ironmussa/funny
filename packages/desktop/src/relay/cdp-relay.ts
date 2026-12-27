@@ -17,6 +17,7 @@ import {
 } from './cdp-params.js';
 import { fromCdpCookie, toCdpCookie } from './cookies.js';
 import { readRelayDescriptor, removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
+import { runFunnyCommand } from './funny-commands.js';
 import { parseRelayPath, scopeAdapterToProfile } from './profile-scope.js';
 import { TabScreencasts } from './tab-screencast.js';
 import {
@@ -545,13 +546,9 @@ export class CdpRelayServer {
     if (!req) return;
     try {
       if (tab.isDestroyed()) throw new Error('Target closed');
-      const result = await this.screencasts.send(
-        tab,
-        ws,
-        req.method,
-        req.params ?? {},
-        req.sessionId,
-      );
+      const result =
+        runFunnyCommand(tab, req.method, req.params) ??
+        (await this.screencasts.send(tab, ws, req.method, req.params ?? {}, req.sessionId));
       this.sendJson(ws, { id: req.id, result: result ?? {} });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

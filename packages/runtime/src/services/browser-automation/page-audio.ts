@@ -4,15 +4,20 @@
  * Chromium has no per-tab mute in CDP, and `--mute-audio` silences the whole
  * browser for good. So muting happens inside the page: every `<audio>` /
  * `<video>` element is held muted, and every `AudioContext` suspended, until
- * the session is unmuted. The hook runs in the page's documents (its init
- * script runs before page scripts on each navigation), so a page cannot start
- * playing sound before it is muted.
+ * the session is unmuted. The hook runs in every document, cross-origin frames
+ * included (its init script runs before page scripts on each navigation), so a
+ * page cannot start playing sound before it is muted. Elements outside the
+ * document (`new Audio()`) and in shadow roots are held too: their events never
+ * reach `document`. A tab of the desktop app is muted by Electron instead.
  *
  * Sessions start muted: the panel streams pixels only, and the sound would
  * play on the runner host — also after the panel detached from the session.
  */
 
-import type { EvaluatedValue } from '@funny/core/chrome';
+import type { ChromeSession, EvaluatedValue } from '@funny/core/chrome';
+import type { BrowserSessionHostKind } from '@funny/shared';
+
+import { log } from '../../lib/logger.js';
 
 declare global {
   interface Window {
@@ -53,12 +58,61 @@ function audioHook(initial: boolean): void {
     }
   };
 
+  // Elements `document` cannot find or hear: outside the document, or in a
+  // shadow root. Weak, since a game makes a `new Audio()` per sound.
+  const tracked = new Set<WeakRef<HTMLMediaElement>>();
+  const known = new WeakSet<HTMLMediaElement>();
+  const forget = new FinalizationRegistry<WeakRef<HTMLMediaElement>>((ref) => tracked.delete(ref));
+  const track = (el: HTMLMediaElement) => {
+    if (!known.has(el)) {
+      known.add(el);
+      const ref = new WeakRef(el);
+      tracked.add(ref);
+      forget.register(el, ref);
+      el.addEventListener('play', () => holdElement(el));
+      el.addEventListener('volumechange', () => holdElement(el));
+    }
+    holdElement(el);
+  };
+  const mediaElements = () => {
+    const all = new Set(document.querySelectorAll<HTMLMediaElement>('audio, video'));
+    for (const ref of tracked) {
+      const el = ref.deref();
+      if (el) all.add(el);
+    }
+    return [...all];
+  };
+
   // `play` and `volumechange` do not bubble: listen in the capture phase.
   // SAFETY: `play` and `volumechange` are media events; the browser dispatches
   // them only with an HTMLMediaElement (audio / video) as the target.
   const mediaTarget = (e: Event) => e.target as HTMLMediaElement;
-  document.addEventListener('play', (e) => holdElement(mediaTarget(e)), true);
-  document.addEventListener('volumechange', (e) => holdElement(mediaTarget(e)), true);
+  const listen = (root: Document | ShadowRoot) => {
+    root.addEventListener('play', (e) => track(mediaTarget(e)), true);
+    root.addEventListener('volumechange', (e) => track(mediaTarget(e)), true);
+  };
+  listen(document);
+
+  const nativeAttachShadow = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function attachShadow(this: Element, init: ShadowRootInit) {
+    const root = nativeAttachShadow.call(this, init);
+    listen(root);
+    return root;
+  };
+  const nativePlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
+    // Anything else as `this` is the native method's error to throw.
+    if (this instanceof HTMLMediaElement) track(this);
+    return nativePlay.call(this);
+  };
+  // `new Audio(url)` with `autoplay` plays without a call to `play`.
+  window.Audio = new Proxy(window.Audio, {
+    construct(target, args, newTarget) {
+      const el: HTMLAudioElement = Reflect.construct(target, args, newTarget);
+      track(el);
+      return el;
+    },
+  });
 
   const NativeAudioContext = window.AudioContext;
   if (NativeAudioContext) {
@@ -87,14 +141,14 @@ function audioHook(initial: boolean): void {
     state: () => ({
       muted,
       contexts: [...contexts].map((ctx) => ctx.state),
-      media: [...document.querySelectorAll<HTMLMediaElement>('audio, video')].map((el) => ({
+      media: mediaElements().map((el) => ({
         muted: el.muted,
         paused: el.paused,
       })),
     }),
     set(next: boolean) {
       muted = next;
-      for (const el of document.querySelectorAll<HTMLMediaElement>('audio, video')) {
+      for (const el of mediaElements()) {
         if (muted) holdElement(el);
         else if (mutedByUs.has(el)) {
           el.muted = false;
@@ -120,8 +174,7 @@ function hookScript(muted: boolean): string {
 /**
  * Apply `muted` to the loaded documents: the main one directly, and the
  * same-origin frames through their own realm. A cross-origin frame runs in
- * another process that this page-level client does not reach; on this engine
- * its sound is not held.
+ * another process and gets the same expression through `setFrameScript`.
  */
 function applyExpression(muted: boolean): string {
   return `(() => {
@@ -139,25 +192,43 @@ function applyExpression(muted: boolean): string {
   })()`;
 }
 
-/** What a CDP page client needs for page audio. */
-export interface CdpAudioClient {
+/** What a CDP page client needs to run a script in the page's documents. */
+export interface CdpScriptClient {
   addInitScript(source: string): Promise<string>;
-  removeInitScript(identifier: string): Promise<void>;
   execute(expression: string): Promise<EvaluatedValue>;
 }
+
+/** What a CDP page client needs for page audio. */
+export type CdpAudioClient = CdpScriptClient &
+  Pick<ChromeSession, 'removeInitScript' | 'setFrameScript' | 'setTabMuted'>;
 
 const initScripts = new WeakMap<CdpAudioClient, string>();
 
 /**
- * Hold a page at `muted` through its CDP client: the init script of the new
+ * Hold a page at `muted` through its CDP client. The desktop app mutes the tab
+ * itself. Elsewhere the hook does: the init script of the new
  * documents is replaced by one with the new state (an init script is fixed
  * when added), and the loaded documents are set at once.
  */
-export async function applyCdpPageAudio(client: CdpAudioClient, muted: boolean): Promise<void> {
+export async function applyCdpPageAudio(
+  client: CdpAudioClient,
+  muted: boolean,
+  host: BrowserSessionHostKind,
+): Promise<void> {
+  if (host === 'embedded' && (await client.setTabMuted(muted))) return;
   const previous = initScripts.get(client);
   if (previous) await client.removeInitScript(previous).catch(() => {});
   initScripts.set(client, await client.addInitScript(hookScript(muted)));
   await client.execute(applyExpression(muted)).catch(() => {
     /* navigating; the init script applies the state */
   });
+  // A desktop app too old to mute its tab: its relay cannot follow frames either.
+  if (host === 'embedded') return;
+  const frames = await client.setFrameScript(applyExpression(muted));
+  if (frames.isErr()) {
+    log.warn('Could not set the audio of cross-origin frames', {
+      namespace: 'browser-page-audio',
+      error: frames.error.message,
+    });
+  }
 }

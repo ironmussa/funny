@@ -48,9 +48,14 @@ export {
   releaseIdleNativeRepositories,
   type NativeGitStatus,
 } from './native.js';
-export { watchCheckoutFiles, type CheckoutFilesWatch } from './checkout-files-monitor.js';
+export {
+  watchCheckoutFiles,
+  watchCheckoutFilesAsync,
+  type CheckoutFilesWatch,
+} from './checkout-files-monitor.js';
 export {
   watchRepository,
+  watchRepositoryAsync,
   type RepositoryChange,
   type RepositoryWatch,
 } from './repository-monitor.js';

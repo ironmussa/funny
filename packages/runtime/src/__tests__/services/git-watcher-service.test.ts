@@ -41,7 +41,7 @@ async function changedDuring(action: () => void): Promise<string[]> {
 }
 
 describe.skipIf(!nativeAvailable)('git watcher fingerprint filtering', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     mkdirSync(MAIN, { recursive: true });
     git(MAIN, 'init', '-b', 'master');
     git(MAIN, 'config', 'user.email', 'test@test.com');
@@ -57,8 +57,8 @@ describe.skipIf(!nativeAvailable)('git watcher fingerprint filtering', () => {
       }),
     );
 
-    startWatching(PROJECT, MAIN, 'thread-a', 'u1', WA);
-    startWatching(PROJECT, MAIN, 'thread-b', 'u1', WB);
+    await startWatching(PROJECT, MAIN, 'thread-a', 'u1', WA);
+    await startWatching(PROJECT, MAIN, 'thread-b', 'u1', WB);
   });
 
   afterAll(() => {

@@ -38,7 +38,7 @@ followRoutes.post('/:threadId/follow', async (c) => {
   const root = await requireProjectCwd(projectId, userId, c.get('organizationId'));
   if (root.isErr()) return resultToResponse(c, root);
   return c.json(
-    openCheckout(
+    await openCheckout(
       { projectId, projectPath: root.value, threadId, userId, worktreePath: worktreePath ?? null },
       viewerId,
     ),

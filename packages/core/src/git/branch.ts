@@ -2,6 +2,8 @@
  * Branch management: listing, detection, remote URL, init.
  */
 
+import { resolve } from 'path';
+
 import type { DomainError } from '@funny/shared/errors';
 import { processError, internal } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
@@ -241,15 +243,51 @@ export function getDefaultBranch(cwd: string): ResultAsync<string | null, Domain
 /**
  * Get the remote URL for origin
  */
-export function getRemoteUrl(cwd: string): ResultAsync<string | null, DomainError> {
-  const native = getNativeGit();
-  if (native) {
-    return ResultAsync.fromPromise(native.getRemoteUrl(cwd), (error) =>
-      processError(String(error), 1, ''),
-    );
+const REMOTE_URL_CACHE_TTL_MS = 5 * 60_000;
+const remoteUrlCache = new Map<string, { value: string | null; expiresAt: number }>();
+const remoteUrlInFlight = new Map<string, Promise<string | null>>();
+
+/** Drop cached `origin` remote URL for `cwd` (or all checkouts when omitted). */
+export function invalidateRemoteUrlCache(cwd?: string): void {
+  if (cwd === undefined) {
+    remoteUrlCache.clear();
+    remoteUrlInFlight.clear();
+    return;
   }
-  return ResultAsync.fromPromise(gitOptional(['remote', 'get-url', 'origin'], cwd), (error) =>
-    internal(String(error)),
+  const key = resolve(cwd);
+  remoteUrlCache.delete(key);
+  remoteUrlInFlight.delete(key);
+}
+
+/**
+ * Get the origin remote URL (cached per checkout for 5 min; invalidated on `setOrigin`).
+ */
+export function getRemoteUrl(cwd: string): ResultAsync<string | null, DomainError> {
+  const key = resolve(cwd);
+  const now = Date.now();
+  const cached = remoteUrlCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return ResultAsync.fromSafePromise(Promise.resolve(cached.value));
+  }
+  const inFlight = remoteUrlInFlight.get(key);
+  if (inFlight) {
+    return ResultAsync.fromPromise(inFlight, (error) => processError(String(error), 1, ''));
+  }
+
+  const native = getNativeGit();
+  const run = (
+    native ? native.getRemoteUrl(cwd) : gitOptional(['remote', 'get-url', 'origin'], cwd)
+  )
+    .then((value) => {
+      remoteUrlCache.set(key, { value, expiresAt: Date.now() + REMOTE_URL_CACHE_TTL_MS });
+      return value;
+    })
+    .finally(() => {
+      if (remoteUrlInFlight.get(key) === run) remoteUrlInFlight.delete(key);
+    });
+  remoteUrlInFlight.set(key, run);
+  return ResultAsync.fromPromise(run, (error) =>
+    native ? processError(String(error), 1, '') : internal(String(error)),
   );
 }
 

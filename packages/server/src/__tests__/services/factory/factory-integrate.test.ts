@@ -94,6 +94,51 @@ describe('integrate', () => {
     });
   });
 
+  // #820 and #823 (2026-12-27): the blocker merged, and GitHub deleted its branch, mid-step.
+  test("a blocker's branch that is gone is integrated as the default branch, once", async () => {
+    const gone = integrateResult({ outcome: 'failed', message: "couldn't find remote ref" });
+    const run = async (landed: boolean, results: Array<Record<string, unknown>>) => {
+      const bases: unknown[] = [];
+      const names = ['factory/issue-6-r0', 'main'];
+      const integration = createFactoryIntegrate({
+        steps: {
+          startStep: async (_threadId, body) => {
+            bases.push('baseBranch' in body && body.baseBranch);
+            return ok({ stepId: 's1', state: 'running' });
+          },
+          pollStep: async () => ok({ state: 'done', result: results.shift() ?? gone }),
+          pollMs: 1,
+        },
+        threadId: () => 'impl',
+        branch: 'factory/issue-7-r1',
+        defaultBranch: async () => ok(names.shift() ?? 'main'),
+        baseLanded: async (branch) => landed && branch !== 'main',
+        config: EMPTY_INTEGRATE_CONFIG,
+        signal: new AbortController().signal,
+        metrics: () => EMPTY_FACTORY_RUN_METRICS,
+        count: async () => {},
+        carry: async () => {},
+        mergeOnHost: async () => 'clean',
+        toImplementer: async () => null,
+        decided: async () => {},
+      });
+      return { result: await integration.integrate(), bases };
+    };
+    expect(await run(true, [gone, integrateResult()])).toMatchObject({
+      result: { ok: true, output: 'merged' },
+      bases: ['factory/issue-6-r0', 'main'],
+    });
+    expect(await run(true, [gone, gone])).toMatchObject({
+      result: { ok: false },
+      bases: ['factory/issue-6-r0', 'main'],
+    });
+    // The blocker is still at work: what failed is the step's own.
+    expect(await run(false, [gone])).toMatchObject({
+      result: { ok: false },
+      bases: ['factory/issue-6-r0'],
+    });
+  });
+
   test('a merge that settled nothing keeps the review of the commit before it', async () => {
     const { integration, carried, metrics } = setup(integrateResult());
     expect((await integration.integrate()).ok).toBe(true);

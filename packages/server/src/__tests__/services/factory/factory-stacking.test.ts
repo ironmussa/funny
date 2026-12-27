@@ -53,12 +53,35 @@ function stacking(states: BlockerState[], over: { retarget?: () => Promise<unkno
 
 describe('a stacked run', () => {
   test("builds on its blocker's branch until the blocker lands, then on the default branch", async () => {
-    const { stack } = stacking(['merged']);
+    const { stack } = stacking(['in-flight']);
     expect((await stack.base())?._unsafeUnwrap()).toBe('factory/issue-7-abcdef12');
     expect(stack.diffBase()).toBe('factory/issue-7-abcdef12');
     expect(await stack.retargetIfLanded()).toBe('retargeted');
     expect((await stack.base())?._unsafeUnwrap()).toBe('main');
     expect(stack.diffBase()).toBeNull();
+  });
+
+  test('starts from the default branch once the blocker merged, before it is retargeted', async () => {
+    const { stack, retargets } = stacking(['merged']);
+    expect((await stack.base())?._unsafeUnwrap()).toBe('main');
+    expect(retargets).toEqual([]);
+  });
+
+  test('integrates the default branch, retargeted first, once its blocker merged', async () => {
+    const { stack, retargets } = stacking(['merged']);
+    expect((await stack.integrationBase())._unsafeUnwrap()).toBe('main');
+    expect(retargets).toEqual(['main']);
+    expect(stack.onBlocker()).toBe(false);
+  });
+
+  // The blocker's run learns of its merge up to half a minute after GitHub deleted its branch.
+  test('a failed integration waits for the blocker to be recorded as merged, not for long', async () => {
+    const late = stacking(['in-flight', 'in-flight', 'merged']);
+    expect(await late.stack.landedDuring(on.branch)).toBe(true);
+    expect(await late.stack.landedDuring('main')).toBe(false);
+    const working = stacking(Array.from({ length: 20 }, () => 'in-flight' as const));
+    expect(await working.stack.landedDuring(on.branch)).toBe(false);
+    expect(await stacking(['gone']).stack.landedDuring(on.branch)).toBe(false);
   });
 
   test('waits at the end of ci while the blocker is in flight, and goes on once it merged', async () => {

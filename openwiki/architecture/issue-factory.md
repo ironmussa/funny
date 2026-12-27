@@ -431,7 +431,8 @@ for high risk offers the approval, never a retry.
    `merge` enqueues the pull request and lets go of the merge lane as soon as GitHub accepted
    it (`NodeRunInfo.releaseSlot`), so the next run enqueues while the first is tested and
    GitHub's queue can merge them together; a batch the gate gathered is requeued, each member
-   enqueuing itself. The serial path stays
+   enqueuing itself. A pull request GitHub took out of its queue is brought up to date; when its checks
+   pass there, it enters the queue once more by itself, and only a second removal parks the run. The serial path stays
    where pull requests must be up to date, where CI does not run on pushes to
    `factory/queue/**` (read from the default branch's workflows, `factory-readiness.ts`, or
    learned from a batch that got no check), and for a regenerable change (`merge.regenerate`,
@@ -463,7 +464,11 @@ for high risk offers the approval, never a retry.
    `integrate` first (`factory-stacking.ts`). While it waits, its row says so (`merge_wait`
    `blocker`), and the board shows "Waiting for #N to merge" instead of CI running. When the
    blocker merged before `create_pr` (a retry), that step leaves the blocker's branch, which
-   GitHub may have deleted, for the run's own base. Each push to the blocker's branch integrates the runs
+   GitHub may have deleted, for the run's own base. `integrate` retargets the pull request the same
+   way (`integrationBase`); when it fails on the blocker's branch while the blocker's run still reads
+   as in flight (GitHub deletes the branch up to half a minute before the run learns of the merge),
+   it waits for the merge to be recorded and integrates the default branch once
+   (`landedDuring`, #820 and #823). Each push to the blocker's branch integrates the runs
    stacked on it, so a squash merge of the blocker does not conflict with them.
    A **path overlap** stacks the same way (change `factory-stack-on-path-overlap`, #661): with
    `stack`, a queued run held only by `paths-overlap` with one issue, whose latest run has an

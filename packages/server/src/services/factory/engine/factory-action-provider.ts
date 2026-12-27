@@ -43,7 +43,6 @@
 
 import type { FactoryMergeWait } from '@funny/shared/contracts/factory-run-waits';
 import type { ActionProvider, ActionResult } from '@funny/workflows/compiler';
-import { errAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { createFactoryCiActions } from '../github/index.js';
@@ -267,7 +266,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     threadId: () => threadIds[0],
     branch: scope.branch,
     // A stacked run integrates its blocker's branch until the blocker landed.
-    defaultBranch: () => stacking.base() ?? errAsync({ message: 'the base branch is unknown' }),
+    defaultBranch: () => stacking.integrationBase(),
+    baseLanded: (branch) => stacking.landedDuring(branch),
     config: flow.integrate,
     signal,
     metrics: () => state.metrics,

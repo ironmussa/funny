@@ -40,6 +40,12 @@ export interface FactoryIntegrateDeps {
   branch: string;
   /** The repository's default branch, merged in. */
   defaultBranch?: () => PromiseLike<Result<string, { message: string }>>;
+  /**
+   * Asked when integrating `branch` failed: whether it was the branch of a
+   * blocker that merged meanwhile (GitHub deletes it), so `defaultBranch` now
+   * names another one to integrate instead.
+   */
+  baseLanded?: (branch: string) => Promise<boolean>;
   config: IntegrateConfig;
   signal: AbortSignal;
   metrics(): FactoryRunMetrics;
@@ -169,6 +175,30 @@ export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
     return { ok: true, output: result.outcome, metadata };
   }
 
+  /** Merge `base` into the run's branch on the runner: its result, or why the step fails. */
+  async function mergeOnRunner(
+    steps: FactoryStepDeps,
+    threadId: string,
+    base: string,
+  ): Promise<{ result: IntegrateStepResult } | { error: string }> {
+    const run = await runStepOnRunner(
+      steps,
+      threadId,
+      {
+        kind: 'integrate',
+        baseBranch: base,
+        branch: deps.branch,
+        regenerators: deps.config.regenerators,
+        checks: deps.config.checks,
+        timeoutMs: INTEGRATE_TIMEOUT_MS,
+      },
+      deps.signal,
+    );
+    if (run.kind === 'unavailable') return { error: `integrate could not run: ${run.why}` };
+    if (run.result.kind !== 'integrate') return { error: 'integrate: unexpected result.' };
+    return { result: run.result };
+  }
+
   return {
     /** What the integration merge `sha` settled, when this run made it and it settled something. */
     integrationOf: (sha: string): IntegrationScope | null => integrations.get(sha) ?? null,
@@ -191,25 +221,23 @@ export function createFactoryIntegrate(deps: FactoryIntegrateDeps) {
         return { ok: false, error: 'integrate: the base branch is unknown.' };
       const base = await deps.defaultBranch();
       if (base.isErr()) return { ok: false, error: `integrate: ${base.error.message}` };
-      const run = await runStepOnRunner(
-        deps.steps,
-        threadId,
-        {
-          kind: 'integrate',
-          baseBranch: base.value,
-          branch: deps.branch,
-          regenerators: deps.config.regenerators,
-          checks: deps.config.checks,
-          timeoutMs: INTEGRATE_TIMEOUT_MS,
-        },
-        deps.signal,
-      );
-      if (run.kind === 'unavailable')
-        return { ok: false, error: `integrate could not run: ${run.why}` };
-      if (run.result.kind !== 'integrate')
-        return { ok: false, error: 'integrate: unexpected result.' };
-      if (run.result.outcome !== 'conflict') await counted(run.result, false);
-      return resultOf(run.result, base.value);
+      let branch = base.value;
+      let merged = await mergeOnRunner(deps.steps, threadId, branch);
+      // Once: the branch it names next is the default one, which nobody deletes.
+      if (
+        'result' in merged &&
+        merged.result.outcome === 'failed' &&
+        (await deps.baseLanded?.(branch))
+      ) {
+        const next = await deps.defaultBranch();
+        if (next.isErr()) return { ok: false, error: `integrate: ${next.error.message}` };
+        branch = next.value;
+        merged = await mergeOnRunner(deps.steps, threadId, branch);
+      }
+      if ('error' in merged) return { ok: false, error: merged.error };
+      const { result } = merged;
+      if (result.outcome !== 'conflict') await counted(result, false);
+      return resultOf(result, branch);
     },
   };
 }

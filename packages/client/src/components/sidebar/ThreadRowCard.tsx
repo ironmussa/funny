@@ -1,4 +1,14 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
+import {
+  Bot,
+  Factory,
+  FolderX,
+  Globe,
+  type LucideIcon,
+  Monitor,
+  NotebookPen,
+  Smartphone,
+} from 'lucide-react';
 import { useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,16 +16,15 @@ import {
   BranchCardFrame,
   BranchChangesRow,
   BranchHoverCardContent,
-  BranchStateRow,
   UpdatedRow,
 } from '@/components/BranchDetailCard';
+import { type GitStat, GitStatGroup, GitStatIcon } from '@/components/git/GitStatChip';
 import { ThreadActionRunsList } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadPrSummary } from '@/components/thread/ThreadPrChip';
 import { ThreadBackgroundList } from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { TooltipsOff } from '@/components/ui/tooltip';
-import { branchSyncOf } from '@/lib/branch-state';
 import { visibleGitStats } from '@/lib/git-stats';
 import { useThreadById } from '@/lib/thread-selectors';
 import {
@@ -53,10 +62,9 @@ interface ThreadRowCardProps {
 
 /**
  * Everything about a row's thread in one card, the one the History graph's
- * branches have: its status in words with its time, a compact row's project and
- * branch (with a button to copy it), how the branch compares with origin, its
- * uncommitted changes, when it last changed, its pull request, and what it has
- * running. The row's icons are then only indicators: hovering or clicking one
+ * branches have: a compact row's project and branch (with a button to copy it),
+ * its uncommitted changes beside the row's other icons, when it last changed, its pull request, what it has
+ * running and, last, its status in words with its time. The row's icons are then only indicators: hovering or clicking one
  * opens nothing of its own (`TooltipsOff`). Opening the pull request or a
  * command's output from the card closes it.
  */
@@ -112,58 +120,83 @@ export function ThreadRowCardContent({
     // One font and weight for the whole card (the powerline's medium looked darker than the pull
     // request's line): only a command (`code`) keeps the monospace one.
     <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&_.font-mono:not(code)]:font-sans [&_.font-mono:not(code)]:font-normal [&>*+*]:border-t [&>*+*]:pt-2">
-      <ThreadRowCardBody thread={thread} details={details} status={status} />
+      <ThreadRowCardBody thread={thread} details={details} gitStatus={gitStatus} />
       {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
       <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
       <ThreadBackgroundList threadId={thread.id} onOpened={onOpened} />
-      <ThreadRowNotes thread={thread} gitStatus={gitStatus} />
+      {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
     </div>
   );
 }
 
-/** What the browser, desktop and device icons mean, for the ones the thread uses. */
-function useSurfaceNotes(thread: Thread): string[] {
+/**
+ * What else the row's icons say (who made the thread, what it uses), as the
+ * same icons: each one's words are its tooltip.
+ */
+function useThreadIcons({
+  thread,
+  gitStatus,
+}: Pick<ThreadRowCardProps, 'thread' | 'gitStatus'>): GitStat[] {
   const { t } = useTranslation();
   const surfaces = useLiveSurfaces(thread);
-  const notes: string[] = [];
-  if (surfaces.browser) notes.push(t('threadCard.browser'));
-  if (surfaces.desktop) notes.push(t('threadCard.desktop'));
-  if (surfaces.device) notes.push(t('threadCard.device'));
-  return notes;
-}
-
-/** What the row's other icons mean, a line each; nothing when it has none. */
-function ThreadRowNotes({ thread, gitStatus }: Pick<ThreadRowCardProps, 'thread' | 'gitStatus'>) {
-  const { t } = useTranslation();
-  const surfaceNotes = useSurfaceNotes(thread);
   const { createdBy } = thread;
-  const notes = [
-    createdBy && createdBy !== 'user' && t('thread.createdBy', { creator: createdBy }),
-    isFactoryThread(thread) && t('thread.factoryTooltip'),
-    isScratch(thread) && t('threadCard.scratch'),
-    rowReportsMissingWorktree(thread, gitStatus) && t('missingWorktree.rowTooltip'),
-    ...surfaceNotes,
-  ].filter(Boolean);
-  if (notes.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-0.5" data-testid={`thread-row-notes-${thread.id}`}>
-      {notes.map((note) => (
-        <span key={String(note)}>{note}</span>
-      ))}
-    </div>
+  const icons: Array<{ key: string; shown: boolean; icon: LucideIcon; label: string }> = [
+    {
+      key: 'created-by',
+      shown: !!createdBy && createdBy !== 'user',
+      icon: Bot,
+      label: t('thread.createdBy', { creator: createdBy }),
+    },
+    {
+      key: 'factory',
+      shown: isFactoryThread(thread),
+      icon: Factory,
+      label: t('thread.factoryTooltip'),
+    },
+    {
+      key: 'scratch',
+      shown: isScratch(thread),
+      icon: NotebookPen,
+      label: t('threadCard.scratch'),
+    },
+    {
+      key: 'missing-worktree',
+      shown: rowReportsMissingWorktree(thread, gitStatus),
+      icon: FolderX,
+      label: t('missingWorktree.rowTooltip'),
+    },
+    { key: 'browser', shown: surfaces.browser, icon: Globe, label: t('threadCard.browser') },
+    { key: 'desktop', shown: surfaces.desktop, icon: Monitor, label: t('threadCard.desktop') },
+    { key: 'device', shown: surfaces.device, icon: Smartphone, label: t('threadCard.device') },
+  ];
+  return icons.flatMap(({ key, shown, icon, label }) =>
+    shown
+      ? [
+          {
+            key,
+            node: (
+              <GitStatIcon
+                testId={`thread-row-icon-${key}-${thread.id}`}
+                className="text-muted-foreground"
+                icon={icon}
+                label={label}
+              />
+            ),
+          },
+        ]
+      : [],
   );
 }
 
 function ThreadRowCardBody({
   thread,
   details,
-  status,
-}: Pick<ThreadRowCardProps, 'thread' | 'details' | 'status'>) {
+  gitStatus,
+}: Pick<ThreadRowCardProps, 'thread' | 'details' | 'gitStatus'>) {
   const showsBranch = !!details && !isScratch(thread);
   return (
     <BranchCardFrame
       testId={`thread-row-details-${thread.id}`}
-      status={status}
       branch={showsBranch ? (resolveThreadBranch(thread) ?? thread.baseBranch) : undefined}
       renderPowerline={
         showsBranch
@@ -181,7 +214,7 @@ function ThreadRowCardBody({
           : undefined
       }
     >
-      {showsBranch && <ThreadRowGit thread={thread} gitStatus={details.gitStatus} />}
+      <ThreadRowChanges thread={thread} details={details} gitStatus={gitStatus} />
       <ThreadRowUpdated thread={thread} />
     </BranchCardFrame>
   );
@@ -198,27 +231,40 @@ function ThreadRowUpdated({ thread }: { thread: Thread }) {
   return <UpdatedRow at={updated} testId={`thread-row-updated-${thread.id}`} />;
 }
 
-/** The branch against origin and the uncommitted files, saying so when they are the project folder's and not the thread's. */
-function ThreadRowGit({ thread, gitStatus }: Pick<RowDetails, 'gitStatus'> & { thread: Thread }) {
+/**
+ * The uncommitted files, saying so when they are the project folder's and not
+ * the thread's, with the thread's icons beside them; the icons alone on their
+ * line when there are no changes.
+ */
+function ThreadRowChanges({
+  thread,
+  details,
+  gitStatus,
+}: Pick<ThreadRowCardProps, 'thread' | 'details' | 'gitStatus'>) {
   const { t } = useTranslation();
-  if (!gitStatus || isWorktreeMissing(thread, gitStatus)) return null;
-  const place = hasOwnCheckout(thread) ? undefined : t('threadCard.inProjectFolder');
+  const icons = useThreadIcons({ thread, gitStatus });
+  const iconsChip = icons.length > 0 && (
+    <GitStatGroup stats={icons} data-testid={`thread-row-icons-${thread.id}`} />
+  );
+  const changes = isScratch(thread) ? undefined : details?.gitStatus;
+  if (!changes || isWorktreeMissing(thread, changes) || !visibleGitStats(changes).dirty) {
+    return (
+      iconsChip && (
+        <>
+          <dt className="sr-only">{t('threadCard.details')}</dt>
+          <dd className="col-span-2 flex">{iconsChip}</dd>
+        </>
+      )
+    );
+  }
   return (
-    <>
-      <BranchStateRow
-        sync={branchSyncOf(gitStatus)}
-        place={place}
-        testId={`thread-row-branch-state-${thread.id}`}
-      />
-      {visibleGitStats(gitStatus).dirty && (
-        <BranchChangesRow
-          files={gitStatus.dirtyFileCount}
-          linesAdded={gitStatus.linesAdded}
-          linesDeleted={gitStatus.linesDeleted}
-          place={place}
-          testId={`thread-row-changes-${thread.id}`}
-        />
-      )}
-    </>
+    <BranchChangesRow
+      files={changes.dirtyFileCount}
+      linesAdded={changes.linesAdded}
+      linesDeleted={changes.linesDeleted}
+      place={hasOwnCheckout(thread) ? undefined : t('threadCard.inProjectFolder')}
+      trailing={iconsChip}
+      testId={`thread-row-changes-${thread.id}`}
+    />
   );
 }

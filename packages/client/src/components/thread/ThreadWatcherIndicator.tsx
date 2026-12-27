@@ -125,7 +125,7 @@ function WatchersList({ watchers, testId }: { watchers: Watcher[]; testId: strin
   const now = useSecondTick();
   return (
     <div className="flex max-w-sm flex-col gap-1 text-xs" data-testid={testId}>
-      <span className="font-medium">{watchersLabel(watchers.length)}</span>
+      <span className="font-medium">Watchers</span>
       {watchers.map((watcher) => (
         <div key={watcher.id} data-testid={`thread-watcher-${watcher.id}`}>
           <ActivityLine
@@ -196,9 +196,7 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
   const now = useSecondTick();
   return (
     <div className="flex max-w-sm flex-col gap-1 text-xs">
-      <span className="font-medium">
-        {jobs.length} background job{jobs.length === 1 ? '' : 's'} running
-      </span>
+      <span className="font-medium">Background</span>
       {jobs.map((job) => (
         <button
           type="button"

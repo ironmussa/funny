@@ -813,12 +813,11 @@
     "viewOnGithub": "Ver no GitHub"
   },
   "threadCard": {
+    "details": "Detalhes",
     "branch": "Branch",
     "changes": "Alterações",
     "updated": "Atualizado",
     "inProjectFolder": "na pasta do projeto",
-    "files_one": "{{count}} arquivo",
-    "files_other": "{{count}} arquivos",
     "scratch": "Conversa avulsa: sem projeto nem git",
     "browser": "Navegador aberto",
     "desktop": "Usa sua área de trabalho",

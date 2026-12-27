@@ -287,7 +287,7 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-branch-detail-feat/video').textContent).toBe(
       'feat/video' +
         'threadCard.branchAhead 2' +
-        'threadCard.changesthreadCard.files · +552 -295' +
+        'threadCard.changes25·+552-295' +
         `threadCard.updated${screen.getByTestId('graph-branch-detail-feat/video-updated').textContent}` +
         'Push',
     );

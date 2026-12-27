@@ -209,25 +209,10 @@ const SECTIONS: Array<{ title: string; states: CardState[] }> = [
   {
     title: 'Branch and changes',
     states: [
-      { label: 'Synced', thread: makeThread('synced'), gitStatus: makeGit() },
+      { label: 'No changes', thread: makeThread('no-changes'), gitStatus: makeGit() },
       {
-        label: 'Ahead',
-        thread: makeThread('ahead'),
-        gitStatus: makeGit({ state: 'unpushed', unpushedCommitCount: 3 }),
-      },
-      {
-        label: 'Behind',
-        thread: makeThread('behind'),
-        gitStatus: makeGit({ unpulledCommitCount: 4 }),
-      },
-      {
-        label: 'Diverged',
-        thread: makeThread('diverged'),
-        gitStatus: makeGit({ unpushedCommitCount: 3, unpulledCommitCount: 4 }),
-      },
-      {
-        label: 'Local only, with changes',
-        thread: makeThread('local-only'),
+        label: 'With changes',
+        thread: makeThread('with-changes'),
         gitStatus: makeGit({
           state: 'dirty',
           hasRemoteBranch: false,
@@ -389,9 +374,9 @@ function OpenCard({ thread, gitStatus, status, projectName = 'aries' }: CardStat
 }
 
 /**
- * The card a row of the thread list opens on hover: its status, project and
- * branch, git state, pull request, GitHub Actions runs, commands, watchers and
- * what the row's icons mean.
+ * The card a row of the thread list opens on hover: its project and branch,
+ * uncommitted changes, pull request, GitHub Actions runs, commands, watchers,
+ * what the row's icons mean and, last, its status.
  */
 const meta = {
   title: 'Sidebar/ThreadRowCard',

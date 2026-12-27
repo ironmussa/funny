@@ -10,6 +10,7 @@ import { Folder, GitBranch, type LucideIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { DiffStats } from '@/components/DiffStats';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { CopyButton } from '@/components/ui/copy-button';
 import { HoverCardContent } from '@/components/ui/hover-card';
@@ -144,48 +145,47 @@ export function BranchDetailRow({ label, children }: { label: string; children: 
   );
 }
 
-interface PlacedRowProps {
-  /** Said after the value when it is not the card's own (the project folder's). */
-  place?: string;
-  testId?: string;
-}
-
-const placeSuffix = (place?: string) => (place ? ` · ${place}` : '');
-
 /** How the branch compares with its copy on origin. */
-export function BranchStateRow({ sync, place, testId }: PlacedRowProps & { sync: BranchSync }) {
+export function BranchStateRow({ sync, testId }: { sync: BranchSync; testId?: string }) {
   const { t } = useTranslation();
   return (
     <BranchDetailRow label={t('threadCard.branch')}>
-      <span data-testid={testId}>
-        {branchStateLabel(t, sync)}
-        {placeSuffix(place)}
-      </span>
+      <span data-testid={testId}>{branchStateLabel(t, sync)}</span>
     </BranchDetailRow>
   );
 }
 
-/** The uncommitted files and lines. */
+/**
+ * The uncommitted files and lines, as the chip every other place shows them
+ * with. The chip says what it is: its label is only for screen readers.
+ */
 export function BranchChangesRow({
   files,
   linesAdded,
   linesDeleted,
   place,
+  trailing,
   testId,
-}: PlacedRowProps & { files: number; linesAdded: number; linesDeleted: number }) {
+}: {
+  files: number;
+  linesAdded: number;
+  linesDeleted: number;
+  /** Said after the chip when the changes are not the card's own (the project folder's). */
+  place?: string;
+  /** More chips on the same line. */
+  trailing?: ReactNode;
+  testId?: string;
+}) {
   const { t } = useTranslation();
   return (
-    <BranchDetailRow label={t('threadCard.changes')}>
-      <span data-testid={testId}>
-        {t('threadCard.files', { count: files })}
-        <span className="font-mono whitespace-nowrap">
-          {' · '}
-          <span className="text-diff-added">+{linesAdded}</span>{' '}
-          <span className="text-diff-removed">-{linesDeleted}</span>
-        </span>
-        {placeSuffix(place)}
-      </span>
-    </BranchDetailRow>
+    <>
+      <dt className="sr-only">{t('threadCard.changes')}</dt>
+      <dd className="col-span-2 flex flex-wrap items-center gap-1.5" data-testid={testId}>
+        <DiffStats dirtyFileCount={files} linesAdded={linesAdded} linesDeleted={linesDeleted} />
+        {place && <span>{place}</span>}
+        {trailing}
+      </dd>
+    </>
   );
 }
 

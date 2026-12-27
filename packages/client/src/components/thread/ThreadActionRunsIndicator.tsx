@@ -56,7 +56,7 @@ export function ActionRunsChip({
       }}
     >
       {note && <p className="text-muted-foreground mb-1 text-xs">{note}</p>}
-      <ActionRunsList label={label} runs={runs} />
+      <ActionRunsList runs={runs} />
     </ActivityChipPopover>
   );
 }
@@ -85,16 +85,14 @@ export function ThreadActionRunsList({
   const runs = useThreadActiveRuns(thread, gitStatus);
   const { detail } = usePRDetail(thread.projectId || undefined, gitStatus?.prNumber);
   if (runs.length === 0) return null;
-  return <ActionRunsList label={runsLabel(runs.length)} runs={runs} shownTitle={detail?.title} />;
+  return <ActionRunsList runs={runs} shownTitle={detail?.title} />;
 }
 
-/** The popover's body: the count, then a line per run with its status icon, workflow, title, state and time. */
+/** The popover's body: its title, then a line per run with its status icon, workflow, title, state and time. */
 function ActionRunsList({
-  label,
   runs,
   shownTitle,
 }: {
-  label: string;
   runs: ActionRun[];
   /** The pull request's title, when it is shown beside the list: a run does not repeat it. */
   shownTitle?: string;
@@ -102,7 +100,7 @@ function ActionRunsList({
   const now = useNow();
   return (
     <div className="flex flex-col gap-1 text-xs">
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">GitHub Actions</span>
       {runs.map((run) => (
         <div key={run.id} data-testid={`thread-action-run-${run.id}`}>
           <ActivityLine

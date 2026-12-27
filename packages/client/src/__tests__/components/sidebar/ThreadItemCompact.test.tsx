@@ -134,7 +134,7 @@ describe('compact ThreadItem', () => {
     expect(screen.getByTestId('thread-job-tooltip-j1')).toHaveTextContent(
       /^bun devRunning · 8 min$/,
     );
-    expect(popup).toHaveTextContent('2 watchers');
+    expect(popup).toHaveTextContent('Watchers');
     expect(screen.getByTestId('thread-watcher-w1')).toHaveTextContent('CI of the branch');
     expect(screen.getByTestId('thread-watcher-w2')).toHaveTextContent('Approval of the PR');
 
@@ -204,15 +204,44 @@ describe('compact ThreadItem', () => {
     );
     // Whole names, as the powerline: project / branch.
     expect(screen.getByTestId('thread-row-powerline-t1')).toHaveTextContent(/^funny\/main$/);
-    // The checkout is the project's, shared by its threads: both facts say so.
-    expect(screen.getByTestId('thread-row-branch-state-t1')).toHaveTextContent(
-      'Ahead 3 · threadCard.inProjectFolder',
-    );
-    expect(screen.getByTestId('thread-row-changes-t1')).toHaveTextContent(
-      'threadCard.files:64 · +10 -2 · threadCard.inProjectFolder',
-    );
+    // The diff chip, as everywhere else. The checkout is the project's, shared
+    // by its threads: the row says so.
+    const changes = screen.getByTestId('thread-row-changes-t1');
+    expect(changes).toHaveTextContent(/^64·\+10-2threadCard\.inProjectFolder$/);
+    expect(changes.querySelector('[data-slot=badge]')).toHaveTextContent('64·+10-2');
+    // How the branch compares with origin is not a thread's fact: the graph says it.
+    expect(details).not.toHaveTextContent('threadCard.branch');
     // Publishing and pushing stay in the History graph.
     expect(details.querySelectorAll('button')).toHaveLength(1);
+  });
+
+  test('the row’s card shows who made the thread as an icon beside the changes', async () => {
+    renderRow(
+      { mode: 'worktree', branch: 'feat/x', worktreePath: '/wt/feat-x', createdBy: 'pipeline' },
+      { gitStatus: status() },
+    );
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    const icons = await screen.findByTestId('thread-row-icons-t1');
+    expect(screen.getByTestId('thread-row-changes-t1')).toContainElement(icons);
+    expect(icons.querySelectorAll('svg')).toHaveLength(1);
+    // Its words are its tooltip, and for screen readers.
+    expect(icons.querySelector('.sr-only')).toHaveTextContent('thread.createdBy');
+  });
+
+  test('without changes the icons keep a line of their own, and no icon draws no line', async () => {
+    const { unmount } = renderRow({ isScratch: true, projectId: '' });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    expect(await screen.findByTestId('thread-row-icon-scratch-t1')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-row-changes-t1')).toBeNull();
+    unmount();
+
+    renderRow({ mode: 'local', branch: 'main' });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    expect(await screen.findByTestId('thread-row-details-t1')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-row-icons-t1')).toBeNull();
   });
 
   test('the row’s card copies the thread’s own branch', async () => {
@@ -228,7 +257,6 @@ describe('compact ThreadItem', () => {
     fireEvent.click(await screen.findByTestId('thread-row-details-t1-copy'));
     expect(writeText).toHaveBeenCalledWith('feat/x');
     expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.getByTestId('thread-row-branch-state-t1')).toHaveTextContent(/^Local only$/);
   });
 
   test('a scratch thread’s card has no branch to copy', async () => {
@@ -237,7 +265,6 @@ describe('compact ThreadItem', () => {
     fireEvent.mouseMove(row());
     expect(await screen.findByTestId('thread-row-updated-t1')).toBeInTheDocument();
     expect(screen.queryByTestId('thread-row-details-t1-copy')).toBeNull();
-    expect(screen.queryByTestId('thread-row-branch-state-t1')).toBeNull();
   });
 
   test('the row’s card says when the thread last changed, its last run included', async () => {

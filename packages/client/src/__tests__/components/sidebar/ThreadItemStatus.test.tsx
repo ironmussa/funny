@@ -98,7 +98,13 @@ describe('the status of a thread row', () => {
     renderRow({ status: 'failed', completedAt: DONE_AT }, props);
     fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
     fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
-    expect(await screen.findByTestId('thread-row-details-t1-status')).toHaveTextContent('· 2d');
+    const status = await screen.findByTestId('thread-row-status-t1');
+    expect(status).toHaveTextContent('· 2d');
+    // The card's last line, after everything else it holds.
+    expect(status.parentElement?.firstElementChild).toBe(
+      screen.getByTestId('thread-row-details-t1'),
+    );
+    expect(status.parentElement?.lastElementChild).toBe(status);
   });
 
   test('regression: a row outside the sidebar opens no card', async () => {

@@ -610,10 +610,10 @@ describe('IssuesTab and the issue factory', () => {
   };
 
   /**
-   * Selects the first issue. That mounts the selection bar, which asks for the
-   * repository's URL: its answer lands here, not after a test that no longer waits.
+   * Clicks the checkbox that starts a selection. That mounts the selection bar, which asks
+   * for the repository's URL: its answer lands here, not after a test that no longer waits.
    */
-  const selectFirst = async (testId: string) => {
+  const startSelection = async (testId: string) => {
     fireEvent.click(await screen.findByTestId(testId));
     await flushAsyncUpdates();
   };
@@ -625,14 +625,18 @@ describe('IssuesTab and the issue factory', () => {
   const confirmSend = async () => {
     fireEvent.click(screen.getByTestId('issues-factory-send'));
     await flushAsyncUpdates();
-    await waitFor(() => expect(screen.queryByTestId('issues-factory-dialog')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId('issues-factory-dialog')).not.toBeInTheDocument(),
+    );
   };
 
   /** Confirms the deletion and settles it, with the reload of the list it starts. */
   const confirmDelete = async () => {
     fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
     await flushAsyncUpdates();
-    await waitFor(() => expect(screen.queryByTestId('confirm-dialog-confirm')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-dialog-confirm')).not.toBeInTheDocument(),
+    );
   };
 
   test('without steer, issues have no checkbox', async () => {
@@ -645,7 +649,7 @@ describe('IssuesTab and the issue factory', () => {
   test('without a factory, a selection can be deleted but not sent', async () => {
     factory.settings = null;
     showIssues([issue(1)]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     expect(screen.getByTestId('issues-selection-delete')).toBeEnabled();
     expect(screen.getByTestId('issues-selection-send-factory')).toBeDisabled();
     expect(screen.queryByTestId('issues-factory-dialog')).toBeNull();
@@ -653,7 +657,7 @@ describe('IssuesTab and the issue factory', () => {
 
   test('a selection of only closed issues cannot be sent', async () => {
     showIssues([issue(1, 'closed')]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     expect(screen.getByTestId('issues-selection-send-factory')).toBeDisabled();
   });
 
@@ -679,7 +683,7 @@ describe('IssuesTab and the issue factory', () => {
 
   test('selected issues are sent with the chosen flow; a closed one is not sent', async () => {
     showIssues([issue(1), issue(2), issue(3, 'closed')]);
-    await selectFirst('issue-select-2');
+    await startSelection('issue-select-2');
     fireEvent.click(screen.getByTestId('issue-select-1'));
     fireEvent.click(screen.getByTestId('issue-select-3'));
 
@@ -690,8 +694,7 @@ describe('IssuesTab and the issue factory', () => {
     await waitFor(() =>
       expect(factory.send).toHaveBeenCalledWith('project-1', [2, 1], 'issue-to-merge', undefined),
     );
-    // The dialog closes; the sent issues leave the selection, the closed one stays, for a delete.
-    await waitFor(() => expect(screen.queryByTestId('issues-factory-dialog')).toBeNull());
+    // The sent issues leave the selection; the closed one stays, for a delete.
     expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
       'issues.selectedCount:1',
     );
@@ -699,7 +702,7 @@ describe('IssuesTab and the issue factory', () => {
 
   test('without a lane, the issues are sent as their labels say', async () => {
     showIssues([issue(1)]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     fireEvent.click(screen.getByTestId('issues-selection-send-factory'));
     await confirmSend();
     await waitFor(() =>
@@ -726,7 +729,7 @@ describe('IssuesTab and the issue factory', () => {
   test('a paused factory disables the send and says why', async () => {
     factory.settings = factorySettings({ enabled: false });
     showIssues([issue(1)]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     fireEvent.click(screen.getByTestId('issues-selection-send-factory'));
 
     expect(screen.getByTestId('issues-factory-send')).toBeDisabled();
@@ -736,7 +739,7 @@ describe('IssuesTab and the issue factory', () => {
   test('a factory that cannot work disables the send with its reason', async () => {
     factory.settings = factorySettings({ blockedReason: 'Waiting for your runner' });
     showIssues([issue(1)]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     fireEvent.click(screen.getByTestId('issues-selection-send-factory'));
 
     expect(screen.getByTestId('issues-factory-send')).toBeDisabled();
@@ -748,7 +751,7 @@ describe('IssuesTab and the issue factory', () => {
   test('warns when a selected issue depends on one outside the factory, and still sends', async () => {
     factory.blockers = [{ issue: 2, blockers: [{ issue: 1, inFactory: false }] }];
     showIssues([issue(1), issue(2)]);
-    await selectFirst('issue-select-2');
+    await startSelection('issue-select-2');
     fireEvent.click(screen.getByTestId('issues-selection-send-factory'));
 
     expect(screen.getByTestId('issues-factory-warning')).toHaveTextContent('#1');
@@ -756,14 +759,19 @@ describe('IssuesTab and the issue factory', () => {
   });
   test('a send takes at most 50 issues: past that, a checkbox adds nothing', async () => {
     showIssues(Array.from({ length: 51 }, (_, i) => issue(i + 1)));
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     // Select-all fills the selection to its limit in one render. A click per issue
-    // rendered the 51 rows 50 times, which passed the time limit on a busy machine.
+    // renders the 51 rows 50 times, which is slow on a busy machine.
     fireEvent.click(screen.getByTestId('issues-select-all'));
     expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
       'issues.selectedCount:50',
     );
     expect(screen.getByTestId('issue-select-51')).not.toBeChecked();
+    // A checkbox can add the 50th issue.
+    fireEvent.click(screen.getByTestId('issue-select-50'));
+    expect(screen.getByTestId('issue-select-50')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('issue-select-50'));
+    expect(screen.getByTestId('issue-select-50')).toBeChecked();
     // The limit is reached: the last issue's own checkbox adds nothing.
     fireEvent.click(screen.getByTestId('issue-select-51'));
 
@@ -785,7 +793,7 @@ describe('IssuesTab and the issue factory', () => {
     expect(box(1)).toHaveClass('opacity-0');
     expect(box(2)).toHaveClass('opacity-0');
 
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
 
     // The selected issue keeps its checkbox; the others keep their state icon.
     expect(box(1)).toHaveClass('opacity-100');
@@ -818,7 +826,7 @@ describe('IssuesTab and the issue factory', () => {
     await screen.findByTestId('issue-item-1');
     expect(screen.getByTestId('issues-filter-bar')).toBeInTheDocument();
 
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
 
     expect(screen.queryByTestId('issues-filter-bar')).toBeNull();
     const bar = screen.getByTestId('issues-selection-bar');
@@ -840,7 +848,7 @@ describe('IssuesTab and the issue factory', () => {
     const selectAll = () => screen.getByTestId('issues-select-all');
     expect(selectAll()).toHaveAttribute('aria-checked', 'false');
 
-    await selectFirst('issues-select-all');
+    await startSelection('issues-select-all');
     // #2 is in the factory: it has no checkbox, so select-all leaves it out.
     expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
       'issues.selectedCount:2',
@@ -871,7 +879,7 @@ describe('IssuesTab and the issue factory', () => {
   test('selected issues are deleted after a confirmation, and the list reloads', async () => {
     apiMock.githubDeleteIssues.mockReturnValue(okAsync({ deleted: [1, 3], failed: [] }));
     showIssues([issue(1), issue(2), issue(3, 'closed')]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     fireEvent.click(screen.getByTestId('issue-select-3'));
     const loads = apiMock.githubIssuesEnriched.mock.calls.length;
 
@@ -889,7 +897,7 @@ describe('IssuesTab and the issue factory', () => {
       okAsync({ deleted: [1], failed: [{ issueNumber: 2, message: 'Must be an admin' }] }),
     );
     showIssues([issue(1), issue(2)]);
-    await selectFirst('issue-select-1');
+    await startSelection('issue-select-1');
     fireEvent.click(screen.getByTestId('issue-select-2'));
 
     fireEvent.click(screen.getByTestId('issues-selection-delete'));

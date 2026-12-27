@@ -9,6 +9,7 @@
 
 import type { UserProfile } from '@funny/shared';
 import {
+  DEFAULT_DEVICE_MAX_EMULATORS,
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
   UtilityModelSetting,
 } from '@funny/shared/contracts/profile';
@@ -167,6 +168,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     desktopFramesEnabled: r.desktopFramesEnabled !== 0,
     desktopCursorEnabled: r.desktopCursorEnabled !== 0,
     desktopHeadedEnabled: r.desktopHeadedEnabled === 1,
+    deviceMaxEmulators: r.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -193,6 +195,7 @@ export async function upsertProfile(
     desktopFramesEnabled?: boolean;
     desktopCursorEnabled?: boolean;
     desktopHeadedEnabled?: boolean;
+    deviceMaxEmulators?: number;
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -235,6 +238,8 @@ export async function upsertProfile(
       set.desktopCursorEnabled = updates.desktopCursorEnabled ? 1 : 0;
     if (updates.desktopHeadedEnabled !== undefined)
       set.desktopHeadedEnabled = updates.desktopHeadedEnabled ? 1 : 0;
+    if (updates.deviceMaxEmulators !== undefined)
+      set.deviceMaxEmulators = updates.deviceMaxEmulators;
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -258,6 +263,7 @@ export async function upsertProfile(
       desktopFramesEnabled: updates.desktopFramesEnabled === false ? 0 : 1,
       desktopCursorEnabled: updates.desktopCursorEnabled === false ? 0 : 1,
       desktopHeadedEnabled: updates.desktopHeadedEnabled ? 1 : 0,
+      deviceMaxEmulators: updates.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS,
       createdAt: now,
       updatedAt: now,
     });

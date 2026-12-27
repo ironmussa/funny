@@ -12,6 +12,7 @@ describe('isRunnerUserEventType', () => {
   test('allows the live device video and its state', () => {
     expect(isRunnerUserEventType('device-session:stream')).toBe(true);
     expect(isRunnerUserEventType('device-session:stream-state')).toBe(true);
+    expect(isRunnerUserEventType('device-session:leases')).toBe(true);
     expect(isRunnerUserEventType('device-session:input')).toBe(false);
   });
 

@@ -527,6 +527,8 @@ export type WSEvent =
   | { type: 'desktop-session:stream-state'; threadId: ''; data: WSDesktopStreamStateData }
   | { type: 'device-session:stream'; threadId: ''; data: WSDeviceStreamFrameData }
   | { type: 'device-session:stream-state'; threadId: ''; data: WSDeviceStreamStateData }
+  /** Who uses or waits for the runner's Android devices changed: read `/api/device/status` again. */
+  | { type: 'device-session:leases'; threadId: ''; data: Record<string, never> }
   | { type: 'activity:updated'; threadId: ''; data: WSActivityUpdatedData }
   | { type: 'activity:removed'; threadId: ''; data: WSActivityRemovedData }
   | { type: 'activity:progress'; threadId: ''; data: WSActivityProgressData }

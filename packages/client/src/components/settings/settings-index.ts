@@ -153,6 +153,15 @@ const ENTRIES = [
       'overlay',
     ],
   },
+  {
+    id: 'general.device-emulators',
+    scope: 'preferences',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.deviceEmulators',
+    description: 'settings.deviceEmulatorsDesc',
+    keywords: ['android', 'emulator', 'emulador', 'avd', 'adb', 'device', 'queue', 'cola', 'fila'],
+  },
   ...DESKTOP_APP_ENTRIES,
 
   // ── Preferences › Models ──────────────────────────────────────────────

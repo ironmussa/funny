@@ -3856,6 +3856,13 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'unlinked_blockers', 'TEXT');
     },
   },
+  {
+    // How many Android emulators run at once on the user's runner (device-emulator-queue).
+    name: '202612270218_profile_device_max_emulators',
+    async up() {
+      await ctx().addColumn('user_profiles', 'device_max_emulators', 'INTEGER NOT NULL', '1');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

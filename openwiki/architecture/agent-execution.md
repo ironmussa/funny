@@ -208,6 +208,21 @@ sequenceDiagram
 - **The sign-in flow** is `runtime/services/mcp-oauth.ts`. It writes no header, and takes the `Authorization` header an older sign-in left in the project's own entry off the Claude configuration (an entry for all projects is the member's and stays). Server and token endpoint must use `https` (`mayCarryCredentials`), but for loopback. The other headers configured for a server are added by the relay.
 - A steer sharee's message and a prompt injection reach these servers through the owner's agent; the share dialog says so.
 
+## Android devices and the line for an emulator (`funny_device`)
+
+Several threads of one user share the devices of their runner, so a device belongs to one thread at a time (openspec `device-emulator-queue`). The runner decides: `runtime/services/device-automation/device-leases.ts` over a book kept in `<data dir>/device-leases.json`, with every change in one serialized step.
+
+- **Using a device reserves it.** A tool call on a free device (an emulator the user started, a phone) reserves it. A call on another thread's device changes nothing and names that thread.
+- **`device_start`** gives the thread an emulator while fewer run or start than `deviceMaxEmulators` (profile, 1 to 8, default 1; phones do not count, the user's own emulators do). Otherwise the thread joins the line: the agent ends its turn, and funny starts the emulator when a place frees, waits for the boot and wakes the thread through `sendMessage` with the serial, or with the reason it did not boot.
+- **An agent's emulator is clean.** It is a `-read-only` instance of the AVD on a console port funny picked, so several share one AVD and nothing installed is kept. It uses the GPU when it has no window and the machine has one. An emulator the user starts from the panel stays writable and holds its AVD alone: while a thread has it, others that want that AVD wait whatever the limit, and the panel's Start is refused while agents run copies of that AVD.
+- **When it ends** (a scan every 15 s): `device_stop`; the user's Release or Stop in the panel; the thread archived or deleted; its emulator exited, which the next call reports with the last output; or its turn over for 2 minutes with a thread in line, 15 without one. A working thread, or one held by a command, keeps it however long. A thread waiting for the user's answer is not working. Ending stops the emulator only when funny started it for the agent.
+- **A restart of the runner** keeps the line and the reservations whose emulator still runs the same AVD.
+- **Not enforced:** `adb` and `emulator` typed in a shell. The tools' instructions tell the agent to name its serial (`adb -s`) and not to start emulators there; one started that way counts towards the limit once `adb` lists it.
+- **Panel:** `GET /api/device/status` carries `reservations` (`@funny/shared/device-reservations`), `POST /api/device/release` and `/leave-line` end them, and `device-session:leases` tells the panel to read again.
+- An `android` sandbox has its own device and none of this.
+
+Metrics: `device.lease.wait.duration`, `device.lease.line`, `device.lease.ended` (by `reason`).
+
 ## Form artifacts and the `funny-artifact` command
 
 An **artifact** is something a member makes in funny and hands to someone else (openspec `form-artifacts`). The first type is `form`: a questionnaire in the `to-questionnaire` Markdown layout, parsed without a model (`@funny/shared/contracts/questionnaire-markdown`), that a person without an account answers one question per screen at `/f/<token>`.

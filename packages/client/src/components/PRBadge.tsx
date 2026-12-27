@@ -40,6 +40,8 @@ export interface PRBadgeProps {
   showExternalIcon?: boolean;
   /** On an inverted surface (the user's message card), where the state color does not read. */
   inverse?: boolean;
+  /** A click opened funny's PR view: what holds the chip can close. */
+  onOpened?: () => void;
   className?: string;
   'data-testid'?: string;
 }
@@ -78,6 +80,7 @@ function PRBadgeBody({
   projectId,
   showExternalIcon = !!prUrl,
   inverse = false,
+  onOpened,
   className,
   'data-testid': testId,
 }: Omit<PRBadgeProps, 'variant'>) {
@@ -101,6 +104,7 @@ function PRBadgeBody({
       event.preventDefault();
       event.stopPropagation();
       openGitHubItem({ kind: 'pr', projectId, number: prNumber, url: prUrl });
+      onOpened?.();
     };
     return (
       <span className={cn('inline-flex shrink-0 items-center gap-0.5', className)}>

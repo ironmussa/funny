@@ -99,6 +99,7 @@ describe('compact ThreadItem', () => {
       html_url: url,
       additions: 706,
       deletions: 153,
+      changed_files: 13,
     } as PRDetail;
     seedPR('p1', 52, { detail });
     seedBackgroundActivity({
@@ -128,8 +129,11 @@ describe('compact ThreadItem', () => {
     const popup = card.parentElement!;
     expect(popup).toContainElement(screen.getByTestId('thread-row-pr-t1'));
     expect(popup).toHaveTextContent('feat: narrowed snapshots');
-    expect(popup).toHaveTextContent('acme/app #52');
-    expect(popup).toHaveTextContent('+706-153');
+    // The chips every list shows a PR and its lines with.
+    expect(screen.getByTestId('thread-pr-chip-t1')).toHaveTextContent('#52');
+    expect(screen.getByTestId('thread-pr-chip-t1-icon-MERGED')).toBeInTheDocument();
+    expect(screen.getByTestId('thread-pr-chip-t1-external')).toHaveAttribute('href', url);
+    expect(screen.getByTestId('thread-row-pr-t1')).toHaveTextContent('13·+706-153');
     // How long it has run, not its process id or the second it started.
     expect(screen.getByTestId('thread-job-tooltip-j1')).toHaveTextContent(
       /^bun devRunning · 8 min$/,
@@ -146,6 +150,20 @@ describe('compact ThreadItem', () => {
       useGitHubItemViewerStore.getState().close();
       seedBackgroundActivity({});
     });
+  });
+
+  test('the card’s PR chip opens the pull request and closes the card', async () => {
+    const url = 'https://github.com/acme/app/pull/53';
+    renderRow(
+      { mode: 'local', branch: 'feat' },
+      { gitStatus: status({ prNumber: 53, prState: 'OPEN', prUrl: url }) },
+    );
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    fireEvent.click(await screen.findByTestId('thread-pr-chip-t1'));
+    expect(useGitHubItemViewerStore.getState().target).toMatchObject({ kind: 'pr', number: 53 });
+    await waitFor(() => expect(screen.queryByTestId('thread-row-pr-t1')).toBeNull());
+    act(() => useGitHubItemViewerStore.getState().close());
   });
 
   test('a worktree thread shows its own unpushed commits, not its branch', () => {

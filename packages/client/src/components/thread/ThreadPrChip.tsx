@@ -1,14 +1,12 @@
 import type { GitStatusInfo, PRDetail, Thread } from '@funny/shared';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
-import { GitHubExternalLink } from '@/components/GitHubExternalLink';
+import { PRBadge } from '@/components/PRBadge';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
-import { PR_STATE_ICON, PR_STATE_TEXT_CLASS, type PRState } from '@/lib/git-icons';
-import { parseGitHubPullRequestReference } from '@/lib/thread-title';
-import { cn } from '@/lib/utils';
+import type { PRState } from '@/lib/git-icons';
 import { openGitHubItem } from '@/stores/github-item-viewer-store';
 
 interface ThreadPrProps {
@@ -21,16 +19,9 @@ function detailState(detail: PRDetail): PRState {
   return detail.state === 'closed' ? 'CLOSED' : 'OPEN';
 }
 
-function stateLabel(t: TFunction, state: PRState, draft: boolean): string {
-  if (state === 'MERGED') return t('review.pullRequests.merged');
-  if (state === 'CLOSED') return t('review.pullRequests.closed');
-  return draft ? t('review.pullRequests.draft') : t('review.pullRequests.open');
-}
-
 /**
  * The thread's pull request in its row's card: the title, which
- * opens it in funny's PR view, then its state, `owner/repo #n` and the lines it
- * changes. Nothing without one.
+ * opens it in funny's PR view, then its chip and the lines it changes. Nothing without one.
  */
 export function ThreadPrSummary({
   thread,
@@ -57,7 +48,7 @@ interface PrSummaryProps {
   /** The state the thread's git status knows, until the detail answers. */
   prState: PRState;
   prUrl?: string;
-  /** The title opened the pull request in funny. */
+  /** The title or the chip opened the pull request in funny. */
   onOpened: () => void;
 }
 
@@ -86,10 +77,12 @@ function PrSummary({ threadId, projectId, prNumber, prState, prUrl, onOpened }: 
       )}
       <PrFacts
         threadId={threadId}
+        projectId={projectId}
         prNumber={prNumber}
         state={detail ? detailState(detail) : prState}
         detail={detail}
         url={url}
+        onOpened={onOpened}
       />
     </div>
   );
@@ -123,36 +116,42 @@ function PrTitle({
   );
 }
 
-/** The state, `owner/repo #n`, the link to GitHub and the lines it changes. */
+/** The PR chip and the lines it changes, as every list shows them. */
 function PrFacts({
   threadId,
+  projectId,
   prNumber,
   state,
   detail,
   url,
-}: Pick<PrSummaryProps, 'threadId' | 'prNumber'> & {
+  onOpened,
+}: Pick<PrSummaryProps, 'threadId' | 'projectId' | 'prNumber' | 'onOpened'> & {
   state: PRState;
   detail: ReturnType<typeof usePRDetail>['detail'];
   url?: string;
 }) {
   const { t } = useTranslation();
-  const repo = url ? parseGitHubPullRequestReference(url) : null;
-  const Icon = PR_STATE_ICON[state];
   return (
-    <div className="text-muted-foreground flex min-w-0 items-center gap-1.5">
-      <span className={cn('flex shrink-0 items-center gap-1', PR_STATE_TEXT_CLASS[state])}>
-        <Icon className="icon-xs" aria-hidden="true" />
-        {stateLabel(t, state, detail?.draft ?? false)}
-      </span>
-      <span aria-hidden="true">·</span>
-      <span className="truncate font-mono">
-        {repo && `${repo.owner}/${repo.repo} `}#{prNumber}
-      </span>
-      {url && <GitHubExternalLink url={url} data-testid={`thread-pr-github-${threadId}`} />}
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <PRBadge
+        prNumber={prNumber}
+        prState={state}
+        prUrl={url}
+        projectId={projectId}
+        onOpened={onOpened}
+        data-testid={`thread-pr-chip-${threadId}`}
+      />
+      {/* The chip draws a draft as any open PR. */}
+      {detail?.draft && state === 'OPEN' && (
+        <LabelBadge tone="neutral">{t('review.pullRequests.draft', 'Draft')}</LabelBadge>
+      )}
       {detail && (
-        <span className="ml-auto shrink-0">
-          <DiffStats bare linesAdded={detail.additions} linesDeleted={detail.deletions} />
-        </span>
+        <DiffStats
+          variant="pr"
+          dirtyFileCount={detail.changed_files}
+          linesAdded={detail.additions}
+          linesDeleted={detail.deletions}
+        />
       )}
     </div>
   );

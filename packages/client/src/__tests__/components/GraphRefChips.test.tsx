@@ -6,7 +6,10 @@ import { describe, expect, test, vi, setDefaultTimeout } from 'bun:test';
  */
 import { fireEvent, screen } from '@testing-library/react';
 
-import { BRANCH_CHIP_OUTLINE_CLASS } from '@/components/BranchBadge';
+import {
+  BRANCH_CHIP_HIGHLIGHT_CLASSES,
+  BRANCH_HIGHLIGHT_TEXT_CLASSES,
+} from '@/components/BranchBadge';
 import {
   GRAPH_REF_CHIP_GAP_PX,
   GRAPH_REF_CHIP_HEIGHT_PX,
@@ -236,21 +239,20 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-ref-chip-local:master')).not.toHaveAttribute(
       'data-thread-branch',
     );
-    // The arrow takes the chip's color, and the chip's outline is a darker
-    // shade of that same color (not the theme's primary).
+    // The arrow and the chip's fill are the same strong shade of the branch's
+    // own color (not the theme's primary).
     const marker = screen.getByTestId('graph-thread-branch-marker');
     const ownColor = branchColor('funny/fix-issues');
-    expect(marker.style.getPropertyValue('--graph-thread-marker-color')).toBe(ownColor);
-    expect(marker).toHaveClass('text-[color:var(--graph-thread-marker-color)]');
+    expect(marker.style.getPropertyValue('--branch-color')).toBe(ownColor);
+    expect(marker).toHaveClass(...BRANCH_HIGHLIGHT_TEXT_CLASSES.split(' '));
     const threadChip = screen.getByTestId('graph-ref-chip-local:funny/fix-issues');
     expect(threadChip.style.getPropertyValue('--branch-color')).toBe(ownColor);
-    // Inset: the refs line clips at the chip's height, so an outer ring is cut.
-    expect(threadChip).toHaveClass(BRANCH_CHIP_OUTLINE_CLASS);
-    // No border: a transparent one shows a rim of fill outside the outline.
+    expect(threadChip).toHaveClass(...BRANCH_CHIP_HIGHLIGHT_CLASSES.split(' '));
+    expect(threadChip).not.toHaveClass('bg-[color:var(--branch-color)]');
     expect(threadChip).toHaveClass('border-0');
     expect(threadChip).not.toHaveClass('border');
     const masterChip = screen.getByTestId('graph-ref-chip-local:master');
-    expect(masterChip).not.toHaveClass(BRANCH_CHIP_OUTLINE_CLASS);
+    expect(masterChip).toHaveClass('bg-[color:var(--branch-color)]');
   });
 
   test('stacks chips at the px height and gap the graph places its node with', () => {

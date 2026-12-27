@@ -1,3 +1,4 @@
+import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
 import { GRAPH_NODE_RADIUS, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import {
   GRAPH_REF_CHIP_GAP_PX,
@@ -10,6 +11,7 @@ import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
+import { cn } from '@/lib/utils';
 
 /** Gap between the gutter's right edge and the chips: gap-2 (8) + the info's pl-1 (4). */
 const GUTTER_TO_CHIP_PX = 12;
@@ -21,8 +23,9 @@ const ELBOW_RADIUS_PX = 3;
  * and when the node is scrolled out of the gutter viewport.
  *
  * The line ends at the first chip. When the open thread's branch is a later chip
- * of the same commit, an elbow in that branch's color drops from the line to its
+ * of the same commit, an elbow drops from the line to its
  * arrowhead, which would otherwise float with no shaft.
+ * The shaft and the elbow take the arrowhead's color: the highlighted chip's fill.
  */
 export function RefLeaderLine({
   graphRow,
@@ -67,13 +70,20 @@ export function RefLeaderLine({
   const elbowX = chipLeftX - GUTTER_TO_CHIP_PX;
   const threadChipY = y + threadRefIndex * (GRAPH_REF_CHIP_HEIGHT_PX + GRAPH_REF_CHIP_GAP_PX);
   return (
-    <svg className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+    <svg
+      className={cn(
+        'pointer-events-none absolute inset-0 overflow-visible',
+        BRANCH_HIGHLIGHT_TEXT_CLASSES,
+      )}
+      style={{ '--branch-color': threadBranch ? branchColor(threadBranch) : undefined }}
+      aria-hidden="true"
+    >
       <line
         x1={leaderLine.x1}
         y1={y}
         x2={x2}
         y2={y}
-        stroke={color}
+        stroke={emphasized ? 'currentColor' : color}
         strokeWidth={emphasized ? 3 : 1.6}
         strokeLinecap={emphasized ? 'butt' : 'round'}
       />
@@ -81,7 +91,7 @@ export function RefLeaderLine({
         <path
           d={`M${elbowX} ${y} V${threadChipY - ELBOW_RADIUS_PX} Q${elbowX} ${threadChipY} ${elbowX + ELBOW_RADIUS_PX} ${threadChipY} H${arrowBaseX}`}
           fill="none"
-          stroke={branchColor(refs[threadRefIndex].name)}
+          stroke="currentColor"
           strokeWidth={2}
           data-testid="graph-thread-branch-elbow"
         />

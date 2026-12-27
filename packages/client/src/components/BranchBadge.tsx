@@ -16,9 +16,9 @@ interface BranchBadgeProps {
    */
   variant?: 'badge' | 'plain';
   /**
-   * Outline the chip in a stronger shade of its own color, the way the History
+   * Fill the chip with a strong shade of its own color, the way the History
    * graph marks the open thread's branch. `highlightLabel` is read by screen
-   * readers and shown in the tooltip, since the outline alone says nothing.
+   * readers and shown in the tooltip, since the fill alone says nothing.
    */
   highlighted?: boolean;
   highlightLabel?: string;
@@ -57,8 +57,7 @@ export const BRANCH_CHIP_HEIGHT_PX = 15;
  */
 export const BRANCH_CHIP_CLASSES = cn(
   badgeVariants({ variant: 'outline', size: 'xs' }),
-  // No border: the badge's transparent 1px border shows the fill around the
-  // inset outline of the highlighted chip (a light rim outside the ring).
+  // No border: the chip is its fill alone, at the exact height the graph needs.
   'h-[var(--branch-chip-height)] w-auto min-w-0 shrink justify-start border-0 chip-text',
 );
 
@@ -90,16 +89,27 @@ export const BRANCH_CHIP_COLOR_CLASSES = cn(
 );
 
 /**
- * Outline of the highlighted chip (the open thread's branch), in a darker
- * shade of its color. Inset: an outer ring is clipped by rows that cut at the chip's exact
- * height.
+ * The fill of the highlighted chip (the open thread's branch), in its own hue
+ * but at the other end of the scale from the chips around it, so it stands out
+ * without a border. Goes after `BRANCH_CHIP_COLOR_CLASSES`, which it replaces.
+ * - Light themes: a dark shade of the branch's color with white text and icon.
+ * - Dark themes: a near-white tint of it with black text and icon.
  */
-export const BRANCH_CHIP_OUTLINE_CLASS =
-  '[box-shadow:inset_0_0_0_1.5px_color-mix(in_srgb,var(--branch-color)_65%,black)]';
+export const BRANCH_CHIP_HIGHLIGHT_CLASSES = cn(
+  'bg-[color:color-mix(in_oklab,var(--branch-color)_25%,white)] text-black',
+  'light-theme:bg-[color:color-mix(in_oklab,var(--branch-color)_50%,black)] light-theme:text-white light-theme:[&_svg]:text-white',
+);
 
-/** The chip's colors, outlined when it is the highlighted one. */
+/**
+ * The highlighted chip's fill as a text color, for what points at the chip (the
+ * History graph's arrow, drawn with `currentColor`). Set `--branch-color`.
+ */
+export const BRANCH_HIGHLIGHT_TEXT_CLASSES =
+  'text-[color:color-mix(in_oklab,var(--branch-color)_25%,white)] light-theme:text-[color:color-mix(in_oklab,var(--branch-color)_50%,black)]';
+
+/** The chip's colors, with a fill of its own when it is the highlighted one. */
 function branchChipColors(highlighted: boolean) {
-  return [BRANCH_CHIP_COLOR_CLASSES, highlighted && BRANCH_CHIP_OUTLINE_CLASS];
+  return [BRANCH_CHIP_COLOR_CLASSES, highlighted && BRANCH_CHIP_HIGHLIGHT_CLASSES];
 }
 
 /** The values of the CSS variables the classes read: the `xs` chip's height and, for a chip, its branch's color. */

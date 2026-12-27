@@ -9,7 +9,7 @@ import { screen } from '@testing-library/react';
 import {
   BRANCH_CHIP_COLOR_CLASSES,
   BRANCH_CHIP_HEIGHT_PX,
-  BRANCH_CHIP_OUTLINE_CLASS,
+  BRANCH_CHIP_HIGHLIGHT_CLASSES,
   BranchBadge,
 } from '@/components/BranchBadge';
 import { GRAPH_REF_CHIP_HEIGHT_PX } from '@/components/commit-graph/GraphRefChips';
@@ -86,9 +86,10 @@ describe('BranchBadge xs chip', () => {
       'min-w-0',
       'shrink',
       'font-mono',
-      BRANCH_CHIP_OUTLINE_CLASS,
+      ...BRANCH_CHIP_HIGHLIGHT_CLASSES.split(' '),
     );
-    // A border would show the fill outside the inset outline.
+    // The highlight replaces the wash, it does not stack with it.
+    expect(badge).not.toHaveClass('bg-[color:var(--branch-color)]');
     expect(badge).toHaveClass('border-0');
     expect(badge).not.toHaveClass('border');
     expect(badge).not.toHaveClass('shrink-0');

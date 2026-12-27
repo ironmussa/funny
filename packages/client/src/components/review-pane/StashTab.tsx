@@ -345,7 +345,7 @@ function StashSearchBar({
 
 /**
  * The stashes the filter keeps, in one list: this branch's first (branch chip
- * outlined), then the other branches' — each row names its branch, like the
+ * filled), then the other branches' — each row names its branch, like the
  * worktrees. Says so when none matches.
  */
 function StashList({
@@ -411,7 +411,7 @@ function StashRow({
   caseSensitive: boolean;
   /** The branch the stash was made on (shown on the row). */
   branch?: string;
-  /** The stash was made on the checked-out branch: its branch chip is outlined. */
+  /** The stash was made on the checked-out branch: its branch chip is filled. */
   current?: boolean;
   /** Set when the stash was made on another branch: popping it here is refused. */
   otherBranch?: string;

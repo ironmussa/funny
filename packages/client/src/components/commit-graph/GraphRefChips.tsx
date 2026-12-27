@@ -17,7 +17,8 @@ import {
   BRANCH_CHIP_CLASSES,
   BRANCH_CHIP_COLOR_CLASSES,
   BRANCH_CHIP_HEIGHT_PX,
-  BRANCH_CHIP_OUTLINE_CLASS,
+  BRANCH_CHIP_HIGHLIGHT_CLASSES,
+  BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
 import {
   BranchChangesRow,
@@ -115,8 +116,8 @@ function ThreadBranchMarker({ branch, color }: { branch: string; color: string }
         <span
           role="img"
           aria-label={label}
-          className="inline-flex shrink-0 items-center text-[color:var(--graph-thread-marker-color)]"
-          style={{ '--graph-thread-marker-color': color }}
+          className={cn('inline-flex shrink-0 items-center', BRANCH_HIGHLIGHT_TEXT_CLASSES)}
+          style={{ '--branch-color': color }}
           data-testid="graph-thread-branch-marker"
         >
           <svg
@@ -513,10 +514,8 @@ function GraphRefChip({
         BRANCH_CHIP_CLASSES,
         BRANCH_CHIP_COLOR_CLASSES,
         'max-w-full gap-0.5 px-1 transition-[filter] hover:brightness-90',
-        // The thread's chip is outlined in a darker shade of its own color. The
-        // ring is inset: the refs line clips at the chip's exact height, so an
-        // outer ring would be cut at the top and bottom.
-        isThreadBranch && BRANCH_CHIP_OUTLINE_CLASS,
+        // The thread's chip is filled with a strong shade of its own color.
+        isThreadBranch && BRANCH_CHIP_HIGHLIGHT_CLASSES,
       )}
       style={{
         '--branch-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px`,

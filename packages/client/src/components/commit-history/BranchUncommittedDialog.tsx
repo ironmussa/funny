@@ -8,13 +8,7 @@ import { DiffStats } from '@/components/DiffStats';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
-import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
-import { whilePending, withCleanup } from '@/lib/while-pending';
-import { useUIStore } from '@/stores/ui-store';
-
-import { type ActiveDiffView, DiffDetailBody } from './DiffDetailBody';
-
+import { openTool } from '@/components/workbench/workbench-controller';
 import type { GitView } from '@/data/git/ask';
 import {
   askDiffSummary,
@@ -22,6 +16,11 @@ import {
   askOtherCheckoutFileDiff,
   askOtherCheckoutSummary,
 } from '@/data/git/diffs';
+import { useAdjustOnChange } from '@/hooks/use-resettable-state';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { whilePending, withCleanup } from '@/lib/while-pending';
+
+import { type ActiveDiffView, DiffDetailBody } from './DiffDetailBody';
 
 interface Props {
   stats: BranchUncommittedStatsDTO | null;
@@ -228,7 +227,6 @@ export function BranchUncommittedDialog({
   onClose,
 }: Props) {
   const { t } = useTranslation();
-  const setReviewSubTab = useUIStore((s) => s.setReviewSubTab);
   const { files, filesLoading, view } = useBranchUncommittedData({
     branch: stats?.branch ?? null,
     worktreePath: stats?.worktreePath ?? '',
@@ -249,7 +247,7 @@ export function BranchUncommittedDialog({
     : '';
 
   const handleOpenChanges = () => {
-    setReviewSubTab('changes');
+    openTool('changes');
     onClose();
   };
 

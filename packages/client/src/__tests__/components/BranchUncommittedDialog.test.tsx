@@ -174,13 +174,15 @@ test('loads uncommitted files, auto-opens the first file diff, and switches file
 });
 
 test('shows Open in Changes only for the current checkout and uses branch endpoints for other worktrees', async () => {
-  useUIStore.setState({ reviewSubTab: 'graph' });
+  useUIStore.setState({ reviewSubTab: 'graph', openPanels: {} });
   const onClose = vi.fn();
   const { rerender } = renderDialog(baseStats, onClose);
 
   const openChangesBtn = screen.getByTestId('branch-uncommitted-open-changes');
   fireEvent.click(openChangesBtn);
   expect(useUIStore.getState().reviewSubTab).toBe('changes');
+  // The changes are shown, not only remembered as the last tab.
+  expect(useUIStore.getState().openPanels.right).toBe('review');
   expect(onClose).toHaveBeenCalledTimes(1);
 
   rerender(

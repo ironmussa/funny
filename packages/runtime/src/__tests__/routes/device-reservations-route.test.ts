@@ -17,6 +17,7 @@ import { DeviceLeaseWorld } from '../helpers/device-lease-world.js';
 let world: DeviceLeaseWorld;
 let leases: DeviceLeases;
 const touched = vi.fn((_serial: string) => okAsync(undefined));
+const spawned = vi.fn((_avd: string) => okAsync({ pid: 7 }));
 const stopped = vi.fn((serial: string) => world.deps().stop(serial));
 
 mock.module('../../services/device-automation/device-adb.js', () => ({
@@ -26,6 +27,7 @@ mock.module('../../services/device-automation/device-adb.js', () => ({
   listAvds: () => okAsync(['Pixel']),
   listConnectedDevices: () => okAsync(world.connected()),
   stopEmulatorDevice: stopped,
+  spawnEmulatorAvd: spawned,
 }));
 mock.module('../../services/device-automation/device-lease-runtime.js', () => ({
   deviceLeases: () => leases,
@@ -107,6 +109,14 @@ test('the panel acts on a device a thread holds', async () => {
   const response = await post('touch', { serial: 'emulator-5554', ops });
   expect(response.status).toBe(200);
   expect(touched).toHaveBeenCalledTimes(1);
+});
+
+test('the user’s start of an AVD that agents run copies of says who has it', async () => {
+  const refused = await post('start', { avd: 'Pixel' });
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).error).toContain('Title of A');
+  expect(spawned).not.toHaveBeenCalled();
+  expect((await post('start', { avd: 'Tablet' })).status).toBe(200);
 });
 
 test('stopping a held emulator from the panel is not reported as a crash', async () => {

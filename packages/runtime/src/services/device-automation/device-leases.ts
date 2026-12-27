@@ -157,6 +157,17 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
     stop: (threadId: string, serial?: string): ResultAsync<string, DeviceToolError> =>
       new ResultAsync(users.stop(threadId, serial)),
 
+    /**
+     * Why the user cannot start `avd` now, or null. The emulator refuses to run an
+     * AVD beside clean instances of it, and exits without a word to the panel.
+     */
+    async startProblem(avd: string): Promise<string | null> {
+      const lease = book.leases.find((held) => held.origin === 'agent' && held.avd === avd);
+      if (!lease) return null;
+      const title = await book.titleOf(lease.threadId);
+      return `The thread "${title}" is using a clean copy of ${avd} (${lease.serial}). Release it first to start your own.`;
+    },
+
     /** The user takes a device back from its thread. Answers whether its emulator stops with it. */
     release(serial: string): ResultAsync<boolean, DeviceToolError> {
       const lease = book.leaseOn(serial);

@@ -98,6 +98,19 @@ describe('starting an emulator', () => {
     expect(await state(world, leases)).toEqual({ held: {}, line: [] });
   });
 
+  test('while a thread has the user’s emulator, others wait for it: no copy runs beside it', async () => {
+    const world = new DeviceLeaseWorld();
+    world.limit = 3;
+    world.userEmulator('emulator-5554', AVD);
+    const leases = world.leases();
+    await startAndBoot(world, leases, 'A');
+    expect((await ask(leases, 'B'))._unsafeUnwrap()).toMatchObject({ kind: 'queued' });
+    expect([...world.machines.keys()]).toEqual(['emulator-5554']);
+    await leases.stop('A');
+    await world.advance(5_000);
+    expect(await state(world, leases)).toMatchObject({ held: { 'emulator-5554': 'B' }, line: [] });
+  });
+
   test('an emulator of another AVD the user left on counts towards the limit', async () => {
     const world = new DeviceLeaseWorld();
     world.userEmulator('emulator-5554', 'Pixel_8');

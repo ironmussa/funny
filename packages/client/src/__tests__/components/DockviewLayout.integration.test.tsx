@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, mock, spyOn } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, StrictMode } from 'react';
 
 import { STORAGE_KEY_LAYOUT } from '@/components/dockview/layout-ids';
 import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLayout';
@@ -102,6 +102,23 @@ test('real Dockview opens workbench tools as tabs and restores the saved layout'
     expect(screen.getByText('Commit buttons')).toBeVisible();
     expect(useWorkbenchStore.getState().openPanelIds).toEqual(['tool:changes', 'tool:history']);
   }, WAIT);
+}, 20_000);
+
+test('tools still open after StrictMode replays the effects of the layout', async () => {
+  // Regression: Dockview 8.11 keeps its instance and calls `onReady` only once,
+  // so the workbench stayed detached and opening any tool did nothing.
+  render(
+    <StrictMode>
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div>Thread content</div>}
+        workbench={workbenchOf({ desktop: 'Desktop screen' })}
+      />
+    </StrictMode>,
+  );
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  openTool('desktop');
+  await waitFor(() => expect(screen.getByText('Desktop screen')).toBeVisible(), WAIT);
 }, 20_000);
 
 test('switching from Changes to Pull Requests keeps Changes as it was', async () => {

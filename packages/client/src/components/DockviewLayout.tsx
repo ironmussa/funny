@@ -13,6 +13,7 @@ import {
   enableWorkbench,
   isLauncherPanelId,
   toolOfPanelId,
+  type WorkbenchDock,
 } from '@/components/workbench/workbench-controller';
 import { WorkbenchToolTab } from '@/components/workbench/WorkbenchToolTab';
 import type { ToolId } from '@/lib/tool-panels/registry';
@@ -191,23 +192,37 @@ export function DockviewLayout({
     // SAFETY: the ids were joined from `workbench.tools`, a ToolId list.
     return enableWorkbench(workbenchTools.split(',') as ToolId[]);
   }, [workbenchTools]);
+  const workbenchDockRef = useRef<WorkbenchDock | null>(null);
+  const detachWorkbenchRef = useRef<(() => void) | null>(null);
+  const attachWorkbench = useCallback(() => {
+    detachWorkbenchRef.current?.();
+    detachWorkbenchRef.current = workbenchDockRef.current
+      ? attachWorkbenchDock(workbenchDockRef.current)
+      : null;
+  }, []);
   const handleReady = useCallback(
     (event: DockviewReadyEvent) => {
       onReady(event);
       if (!workbenchRef.current) return;
-      detachWorkbenchRef.current?.();
-      detachWorkbenchRef.current = attachWorkbenchDock(
-        createDockviewWorkbenchDock(event.api, {
-          title: (toolId) => workbenchRef.current?.title(toolId) ?? toolId,
-          newTabTitle: () => workbenchRef.current?.newTabTitle ?? 'New tab',
-          rightWidth: () => readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidth,
-        }),
-      );
+      workbenchDockRef.current = createDockviewWorkbenchDock(event.api, {
+        title: (toolId) => workbenchRef.current?.title(toolId) ?? toolId,
+        newTabTitle: () => workbenchRef.current?.newTabTitle ?? 'New tab',
+        rightWidth: () => readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidth,
+      });
+      attachWorkbench();
     },
-    [initialRightWidth, onReady],
+    [attachWorkbench, initialRightWidth, onReady],
   );
-  const detachWorkbenchRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => detachWorkbenchRef.current?.(), []);
+  // Dockview keeps its instance across an effect cleanup that is not an unmount
+  // (StrictMode, a hidden `<Activity>`) and does not call `onReady` again: the
+  // dock let go of in the cleanup is attached again here.
+  useEffect(() => {
+    if (!detachWorkbenchRef.current) attachWorkbench();
+    return () => {
+      detachWorkbenchRef.current?.();
+      detachWorkbenchRef.current = null;
+    };
+  }, [attachWorkbench]);
   const openToolPanelIds = useWorkbenchStore((s) => s.openPanelIds);
 
   useLeftPaneSync(apiRef, leftPaneOpen);

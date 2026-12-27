@@ -32,5 +32,5 @@
 
 ## 6. Integration
 
-- [ ] 6.1 On an isolated instance with a real AVD, run three threads with the limit at 1 and then at 2; verify the order, the wakes, separate installed apps, and that a runner restart loses neither the holder nor the line
+- [x] 6.1 On an isolated instance with a real AVD, run three threads with the limit at 1 and then at 2; verify the order, the wakes, separate installed apps, and that a runner restart loses neither the holder nor the line
 - [x] 6.2 Run `bun run lint`, `bun run typecheck` and the affected suites; verify they pass

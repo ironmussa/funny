@@ -25,6 +25,7 @@ const parent: SpawnParentThread = {
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  permissionMode: null,
   lineage: OWN_LINEAGE,
 };
 
@@ -170,6 +171,7 @@ describe('createAgentSpawnThread', () => {
           prompt: 'Check the endpoint',
           mode: 'local',
           model: undefined,
+          permissionMode: 'confirmEdit',
           source: 'agent-spawn',
           parentThreadId: 't1',
         },
@@ -276,6 +278,18 @@ describe('a sandbox thread', () => {
       },
     ]);
     expect(launched).toEqual([]);
+  });
+
+  test("never gets a looser permission mode than its parent's", async () => {
+    const defaults = { name: 'funny', provider: 'claude', model: 'opus', permissionMode: null };
+    const { spawn, sandboxes, launched } = setup({
+      row: { ...parent, permissionMode: 'confirmEdit' },
+      projectDefaults: async () => defaults,
+    });
+    await spawn(sandbox());
+    await spawn(request());
+    expect(sandboxes[0]?.body.permissionMode).toBe('confirmEdit');
+    expect(launched[0]?.body).toMatchObject({ permissionMode: 'confirmEdit' });
   });
 
   test('starts in another project of the owner', async () => {

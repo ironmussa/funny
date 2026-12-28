@@ -8,8 +8,8 @@
 
 import { mkdir } from 'fs/promises';
 
-import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
-import { DEFAULT_MODEL } from '@funny/shared/models';
+import type { AgentProvider, AgentModel } from '@funny/shared';
+import { DEFAULT_MODEL, spawnedPermissionMode } from '@funny/shared/models';
 
 import { log } from '../../lib/logger.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
@@ -55,9 +55,10 @@ export async function createAndStartScratchThread(rawParams: CreateAndStartThrea
   // providers (pi, cursor, ...) are not in the AgentModel union and are passed through
   // unchanged by resolveModelId.
   const resolvedModel = (params.model || DEFAULT_MODEL) as AgentModel;
-  // SAFETY: params.permissionMode passed permissionModeSchema at the route, whose values
-  // are exactly the PermissionMode union.
-  const resolvedPermissionMode = (params.permissionMode || 'autoEdit') as PermissionMode;
+  const resolvedPermissionMode = spawnedPermissionMode(
+    params.permissionMode,
+    params.parentPermissionMode,
+  );
 
   log.info('createAndStartScratchThread called', {
     namespace: 'scratch-threads',

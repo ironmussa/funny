@@ -386,6 +386,21 @@ describe('createAndStartThread', () => {
     }
   });
 
+  test("a thread an agent starts is never in a looser mode than its parent's", async () => {
+    const result = await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Go',
+      parentPermissionMode: 'confirmEdit',
+    });
+    expect(result.isOk()).toBe(true);
+    // The project's own default is autoEdit.
+    expect(mocks.tm.createThread).toHaveBeenCalledWith(
+      expect.objectContaining({ permissionMode: 'confirmEdit' }),
+    );
+  });
+
   test('generates the title in the background, and answers without waiting for it', async () => {
     const result = await createAndStartThread({
       projectId: 'p-1',

@@ -41,6 +41,11 @@ export const THREAD_STAGE_VALUES = allOf<ThreadStage>()([
   'archived',
 ]);
 
+/** The stages an agent may move a thread to: only a person archives one. */
+export const AGENT_THREAD_STAGES: readonly ThreadStage[] = THREAD_STAGE_VALUES.filter(
+  (stage) => stage !== 'archived',
+);
+
 export const PERMISSION_MODE_VALUES = allOf<PermissionMode>()([
   'plan',
   'auto',

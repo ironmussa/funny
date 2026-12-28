@@ -156,6 +156,11 @@ async function currentThread(id: string) {
 export interface ThreadsPortOptions {
   /** The request's runner ports; without them an archive removes nothing. */
   runnerPorts?: RunnerPorts;
+  /**
+   * The mover is not a person (an agent): a worktree the settings remove loses
+   * its branch only when the branch is merged or has no commits.
+   */
+  keepUnmergedBranch?: boolean;
   /** Runs work that follows an answer (tests decide when, and await it). */
   background?: (task: () => Promise<void>) => void;
 }
@@ -196,6 +201,7 @@ function removeWorktreeWhenPutAway(
       userId: thread.userId,
       workspace,
       event,
+      keepUnmergedBranch: options.keepUnmergedBranch,
     });
   });
 }

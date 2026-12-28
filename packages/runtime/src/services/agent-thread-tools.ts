@@ -29,7 +29,7 @@ import {
   resolveRepoRelativePath,
 } from '@funny/core/git';
 import { THREAD_MESSAGE_MAX_LENGTH } from '@funny/shared/contracts/thread-messages';
-import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
+import { AGENT_THREAD_STAGES } from '@funny/shared/contracts/threads';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -355,14 +355,13 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
   };
 }
 
-/** The stages an agent may move a thread to (including `done` and `archived`). */
-const SETTABLE_STAGES: readonly string[] = THREAD_STAGE_VALUES;
+/** The stages an agent may move a thread to: only a person archives one. */
+const SETTABLE_STAGES: readonly string[] = AGENT_THREAD_STAGES;
 
 /**
  * `funny_thread_set_stage`: the server takes the owner from this thread's row,
- * refuses another user's, an already-archived (when moving elsewhere),
- * read-only or external thread, and moves or archives the target through the
- * kanban's writer.
+ * refuses another user's, an archived, read-only or external thread, and moves
+ * the target through the kanban's writer.
  */
 function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentToolDefinition {
   return {
@@ -370,17 +369,16 @@ function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentT
     description:
       "Move one of your owner's threads (this one or another, by id or funny link " +
       `…/threads/<id>) to a kanban stage: ${SETTABLE_STAGES.join(', ')}. Use "done" ` +
-      'for finished/ready threads; use "archived" only as a special case to archive ' +
-      'a thread (hides it from active lists and may remove its worktree/branch). The ' +
+      'for finished/ready threads. The ' +
       'board updates at once and the move is recorded in the thread’s stage history. ' +
-      'An agent cannot unarchive an archived thread, nor move a read-only or external one.',
+      'An agent cannot archive a thread, nor move an archived, read-only or external one.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       stage: z
         .string()
         .min(1)
         .describe(
-          `The new stage: ${SETTABLE_STAGES.join(', ')}. Prefer "done" for completed threads; use "archived" only when explicitly archiving.`,
+          `The new stage: ${SETTABLE_STAGES.join(', ')}. Prefer "done" for completed threads.`,
         ),
     },
     run: async (args) => {

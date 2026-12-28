@@ -1,8 +1,8 @@
 /**
  * `funny_thread_set_stage` on the server (`services/agent-thread-stage.ts`):
  * the owner comes from the sending thread's row, another user's thread reads
- * as not found, archived / read-only / external threads and unknown stages are
- * refused, and a move goes through the kanban's stage writer (stage, stage
+ * as not found, archived / read-only / external threads, archiving and unknown
+ * stages are refused, as is a sender that may not act for its owner, and a move goes through the kanban's stage writer (stage, stage
  * history, `thread:stage-changed`). Real database and threads port; only the
  * runner scope check is stubbed.
  */
@@ -36,6 +36,8 @@ describe('agent thread stage', () => {
   beforeAll(async () => {
     t = await createTestApp({ browserEvents });
     const { createAgentThreadStage } = await import('../../services/agent-thread-stage.js');
+    const { loadThreadRow } = await import('../../services/factory/engine/index.js');
+    const { lineHasSteerShare } = await import('../../services/thread-lineage.js');
     const { createThreadsPort } = await import('../../trpc/ports/threads.js');
     const { repos } = await import('../../db/repos.js');
     const threadRepo = repos.threads();
@@ -44,8 +46,9 @@ describe('agent thread stage', () => {
       loadThread: (id) => threadRepo.getThread(id),
       setStage: (userId, thread, stage, reason) =>
         createThreadsPort(browserEvents).setStage(userId, thread, stage, reason),
-      archiveThread: (userId, thread) =>
-        createThreadsPort(browserEvents).update(userId, thread, { archived: true }),
+      loadToolThread: loadThreadRow,
+      sandboxThreadOfRunner: async () => null,
+      hasSteerShare: lineHasSteerShare,
     });
   });
 
@@ -160,60 +163,47 @@ describe('agent thread stage', () => {
     expect(history()).toEqual([]);
   });
 
-  test('archives an owned thread: archived flag, stage history and thread:stage-changed', async () => {
-    const result = await move('target', 'archived');
-    expect(result._unsafeUnwrap()).toEqual({
-      threadId: 'target',
-      title: 'Target',
-      fromStage: 'backlog',
-      toStage: 'archived',
-      changed: true,
-    });
-    expect(await archivedOf('target')).toBe(1);
-    expect(await stageOf('target')).toBe('backlog');
-    const rows = history();
-    expect(rows.length).toBeGreaterThanOrEqual(1);
-    for (const row of rows) {
-      expect(row).toMatchObject({ threadId: 'target', fromStage: 'backlog', toStage: 'archived' });
-    }
-    expect(browserEvents.deliveries.at(-1)).toMatchObject({
-      target: 'user',
-      id: 'user-1',
-      event: {
-        type: 'thread:stage-changed',
-        threadId: 'target',
-        data: { fromStage: 'backlog', toStage: 'archived', projectId: 'p1' },
-      },
-    });
+  test('an agent cannot archive a thread', async () => {
+    const error = (await move('target', 'archived'))._unsafeUnwrapErr();
+    expect(error.kind).toBe('refused');
+    expect(await archivedOf('target')).toBe(0);
+    expect(history()).toEqual([]);
   });
 
-  test('archiving an already archived thread succeeds and records no transition', async () => {
-    seedThread(t.db, {
-      id: 'already-archived',
-      projectId: 'p1',
-      userId: 'user-1',
-      title: 'Old',
+  test.each([
+    ['the factory started', { source: 'factory' }, 'factory'],
+    ['is read-only', { readOnly: 1 }, 'read-only'],
+    ['runs in a sandbox', { runtime: 'sandbox' }, 'sandbox'],
+  ])('refuses a sender that %s', async (_name, fields, word) => {
+    seedThread(t.db, { id: 'held', projectId: 'p1', userId: 'user-1', ...fields });
+    const result = await setStage({
+      runnerId: 'r1',
+      runnerOwnerId: 'user-1',
+      threadId: 'held',
+      target: 'target',
       stage: 'done',
-      archived: 1,
     });
-    const result = await move('already-archived', 'archived');
-    expect(result._unsafeUnwrap()).toEqual({
-      threadId: 'already-archived',
-      title: 'Old',
-      fromStage: 'archived',
-      toStage: 'archived',
-      changed: false,
+    expect(result._unsafeUnwrapErr()).toMatchObject({ kind: 'refused' });
+    expect(result._unsafeUnwrapErr().message).toContain(word);
+    expect(await stageOf('target')).toBe('backlog');
+  });
+
+  test('refuses a sender someone else may steer', async () => {
+    const { repos } = await import('../../db/repos.js');
+    await repos.threadShares().createShare({
+      threadId: 'sender',
+      sharedWithUserId: 'user-2',
+      sharedByUserId: 'user-1',
+      level: 'steer',
     });
-    expect(history()).toEqual([]);
-    expect(browserEvents.deliveries).toEqual([]);
+    expect((await move('target', 'done'))._unsafeUnwrapErr().kind).toBe('refused');
+    expect(await stageOf('target')).toBe('backlog');
   });
 
   test('refuses an unknown stage, listing the allowed ones', async () => {
     const error = (await move('target', 'shipped'))._unsafeUnwrapErr();
     expect(error.kind).toBe('invalid');
-    expect(error.message).toContain(
-      'Use one of: backlog, planning, in_progress, review, done, archived.',
-    );
+    expect(error.message).toContain('Use one of: backlog, planning, in_progress, review, done.');
     expect(await stageOf('target')).toBe('backlog');
   });
 

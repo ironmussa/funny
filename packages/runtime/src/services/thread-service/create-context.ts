@@ -12,7 +12,7 @@
 
 import type { AgentProvider, AgentModel, PermissionMode, ImageAttachment } from '@funny/shared';
 import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
-import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
+import { DEFAULT_PROVIDER, getDefaultModel, spawnedPermissionMode } from '@funny/shared/models';
 import { limitedToolPolicy, type StoredToolPolicy } from '@funny/shared/tool-policy';
 import { nanoid } from 'nanoid';
 
@@ -48,6 +48,8 @@ export interface CreateAndStartThreadParams {
   provider?: string;
   model?: string;
   permissionMode?: string;
+  /** The mode of the thread whose agent starts this one, which is never looser. */
+  parentPermissionMode?: string | null;
   effort?: string;
   source?: string;
   baseBranch?: string;
@@ -215,11 +217,10 @@ function resolveRunDefaults(
     // the same way on project update; ids of dynamic-catalog providers (pi, cursor, ...) are
     // not in the AgentModel union and are passed through unchanged by resolveModelId.
     model: (params.model || projectModel || getDefaultModel(provider)) as AgentModel,
-    // SAFETY: params.permissionMode and projects.default_permission_mode are both
-    // validated with permissionModeSchema, whose values are exactly PermissionMode.
-    permissionMode: (params.permissionMode ||
-      project.defaultPermissionMode ||
-      'autoEdit') as PermissionMode,
+    permissionMode: spawnedPermissionMode(
+      params.permissionMode || project.defaultPermissionMode,
+      params.parentPermissionMode,
+    ),
   };
 }
 

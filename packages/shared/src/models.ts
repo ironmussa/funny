@@ -36,6 +36,32 @@ export const DEFAULT_THREAD_MODE: ThreadMode = 'local';
 export const DEFAULT_FOLLOW_UP_MODE: FollowUpMode = 'queue';
 export const DEFAULT_PERMISSION_MODE: PermissionMode = 'autoEdit';
 
+/** How much each mode holds an agent back, the loosest first. */
+const PERMISSION_MODE_STRICTNESS: Readonly<Record<PermissionMode, number>> = {
+  autoEdit: 0,
+  auto: 1,
+  confirmEdit: 2,
+  plan: 3,
+  ask: 4,
+};
+
+const isPermissionMode = (mode: string): mode is PermissionMode =>
+  Object.hasOwn(PERMISSION_MODE_STRICTNESS, mode);
+
+/**
+ * The mode a thread an agent starts gets: the one it would have, or its
+ * parent's when that one is stricter. An agent whose calls a person approves
+ * must not get them run by a child that asks nobody.
+ */
+export function spawnedPermissionMode(
+  own: string | null | undefined,
+  parent: string | null | undefined,
+): PermissionMode {
+  const mode = own && isPermissionMode(own) ? own : DEFAULT_PERMISSION_MODE;
+  if (!parent || !isPermissionMode(parent)) return mode;
+  return PERMISSION_MODE_STRICTNESS[parent] > PERMISSION_MODE_STRICTNESS[mode] ? parent : mode;
+}
+
 /**
  * Whether a follow-up waits for the running turn whatever the project's
  * follow-up mode: cutting a Claude turn that thinks for long can leave a

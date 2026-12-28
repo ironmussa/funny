@@ -109,4 +109,24 @@ describe('socketio router', () => {
     });
     expect(calls).toBe(2);
   });
+
+  test('catches and suppresses rejections thrown by event and RPC handlers', async () => {
+    const socket = createMockSocket();
+    registerSocketHandlers(socket, {
+      events: ['demo:fail'],
+      handler: async () => {
+        throw new Error('event boom');
+      },
+    });
+    registerSocketRpc(socket, 'demo:rpc-fail', {
+      handler: async () => {
+        throw new Error('rpc boom');
+      },
+    });
+
+    await expect(socket.trigger('demo:fail', { ok: true })).resolves.toBeUndefined();
+    await expect(
+      socket.triggerRpc('demo:rpc-fail', { ok: true }, () => {}),
+    ).resolves.toBeUndefined();
+  });
 });

@@ -7,7 +7,6 @@
  */
 import {
   MAX_PRS_PER_BULK,
-  MAX_VALUES_PER_BULK,
   type PRBulkAction,
   type PRBulkResult,
 } from '@funny/shared/contracts/github-prs';
@@ -17,19 +16,23 @@ import { z } from 'zod';
 import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { parseJsonBody } from '../../validation/request.js';
-import { githubApiFetch, githubRepoFor } from './helpers.js';
+import {
+  addAssigneesAction,
+  addLabelsAction,
+  addValuesRequest,
+  writeEach,
+  type BulkRepo,
+  type BulkWriteRequest,
+} from './bulk-write.js';
+import { githubRepoFor } from './helpers.js';
 
 export const prBulkRoutes = new Hono<HonoEnv>();
-
-// GitHub's limit on a label's name is 50 characters, on a login 39.
-const values = (max: number) =>
-  z.array(z.string().trim().min(1).max(max)).min(1).max(MAX_VALUES_PER_BULK);
 
 const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('close') }),
   z.object({ kind: z.literal('reopen') }),
-  z.object({ kind: z.literal('add-labels'), labels: values(50) }),
-  z.object({ kind: z.literal('add-assignees'), assignees: values(39) }),
+  addLabelsAction,
+  addAssigneesAction,
 ]);
 
 const bulkBodySchema = z.object({
@@ -38,71 +41,31 @@ const bulkBodySchema = z.object({
   action: actionSchema,
 });
 
-/** GitHub's error body: only its message is shown. */
-const githubErrorSchema = z.object({ message: z.string() });
-
-type Repo = { owner: string; repo: string; token: string };
-
 /** The GitHub request one pull request needs for the action. */
-function requestFor(repo: Repo, prNumber: number, action: PRBulkAction) {
-  const base = `/repos/${repo.owner}/${repo.repo}`;
-  switch (action.kind) {
-    case 'close':
-    case 'reopen':
-      return {
-        path: `${base}/pulls/${prNumber}`,
-        method: 'PATCH',
-        body: { state: action.kind === 'close' ? 'closed' : 'open' },
-      };
-    case 'add-labels':
-      return {
-        path: `${base}/issues/${prNumber}/labels`,
-        method: 'POST',
-        body: { labels: action.labels },
-      };
-    case 'add-assignees':
-      return {
-        path: `${base}/issues/${prNumber}/assignees`,
-        method: 'POST',
-        body: { assignees: action.assignees },
-      };
+function requestFor(repo: BulkRepo, prNumber: number, action: PRBulkAction): BulkWriteRequest {
+  if (action.kind === 'add-labels' || action.kind === 'add-assignees') {
+    return addValuesRequest(repo, prNumber, action);
   }
+  return {
+    path: `/repos/${repo.owner}/${repo.repo}/pulls/${prNumber}`,
+    method: 'PATCH',
+    body: { state: action.kind === 'close' ? 'closed' : 'open' },
+  };
 }
 
-async function updateOne(repo: Repo, prNumber: number, action: PRBulkAction) {
-  const req = requestFor(repo, prNumber, action);
-  try {
-    const res = await githubApiFetch(req.path, repo.token, {
-      method: req.method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body),
-    });
-    if (res.ok) return null;
-    const body = githubErrorSchema.safeParse(await res.json().catch(() => null));
-    return body.success ? body.data.message : `HTTP ${res.status}`;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-}
-
-/** One at a time: GitHub counts writes against a secondary rate limit. */
 async function updatePRs(
   c: Context<HonoEnv>,
-  repo: Repo,
+  repo: BulkRepo,
   prNumbers: number[],
   action: PRBulkAction,
 ): Promise<Response> {
-  const result: PRBulkResult = { updated: [], failed: [] };
-  for (const prNumber of prNumbers) {
-    const message = await updateOne(repo, prNumber, action);
-    if (message === null) result.updated.push(prNumber);
-    else result.failed.push({ prNumber, message });
-  }
-  if (result.updated.length === 0) {
-    return c.json(
-      { ...result, error: result.failed[0]?.message ?? 'No pull request was updated' },
-      502,
-    );
+  const { updated, failed } = await writeEach(repo, prNumbers, (n) => requestFor(repo, n, action));
+  const result: PRBulkResult = {
+    updated,
+    failed: failed.map(({ number, message }) => ({ prNumber: number, message })),
+  };
+  if (updated.length === 0) {
+    return c.json({ ...result, error: failed[0]?.message ?? 'No pull request was updated' }, 502);
   }
   return c.json(result);
 }

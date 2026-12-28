@@ -80,7 +80,7 @@ const RETRY_TARGETS = new Map<string, RetryTarget>(
     'github.write': (activity, deps) => {
       if (!activity.projectId) return false;
       deps.navigate(buildPath(`/projects/${activity.projectId}`));
-      // A pull request write is redone from its pull request; a publish or an issue delete from the project.
+      // A pull request write is redone from its pull request; a publish or an issue write from the project.
       if (
         activity.input.action === 'pr-merge' ||
         activity.input.action === 'pr-revert-file' ||

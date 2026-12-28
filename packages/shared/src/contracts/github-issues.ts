@@ -25,6 +25,22 @@ export interface AddIssueLabelsResult {
   failed: Array<{ issueNumber: number; message: string }>;
 }
 
+/** The most issues one bulk request takes (GitHub is written one issue at a time). */
+export const MAX_ISSUES_PER_BULK = 50;
+
+/** The actions GitHub's issue list offers on a selection: mark as, add labels, assign. */
+export type IssueBulkAction =
+  | { kind: 'close'; reason: 'completed' | 'not_planned' }
+  | { kind: 'reopen' }
+  | { kind: 'add-labels'; labels: string[] }
+  | { kind: 'add-assignees'; assignees: string[] };
+
+/** What `POST /api/github/issues-bulk` answers. */
+export interface IssueBulkResult {
+  updated: number[];
+  failed: Array<{ issueNumber: number; message: string }>;
+}
+
 /**
  * What `GET /api/github/item` answers: the issue or pull request a number of
  * the project's repository names (GitHub counts both with one sequence).

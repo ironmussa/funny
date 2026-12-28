@@ -2,7 +2,15 @@ import type { GitStatusInfo, Thread } from '@funny/shared';
 import { rootCheckoutKey } from '@funny/shared/git-checkout';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
-import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { canFetchGitStatus, isUnconfirmedThread, runsInSandbox } from '@/lib/thread-variant';
@@ -91,12 +99,36 @@ function threadsScopeKey(threads: readonly GitThread[], viewerId: string | null)
 }
 
 const NO_THREADS: Thread[] = [];
+/** The scope key of a view that shows no thread. */
+const NOTHING_SHOWN = '[]';
+
+/**
+ * A view that comes back after it was hidden asks again for its projects:
+ * nobody asked for what changed meanwhile. An answer still fresh is reused.
+ */
+function useAskOnReturn(scopeKey: string): void {
+  const wasHidden = useRef(false);
+  const shown = scopeKey !== NOTHING_SHOWN;
+  const comeBack = useStableCallback(() => {
+    if (!wasHidden.current) return;
+    for (const [projectId] of JSON.parse(scopeKey)) void fetchForProject(projectId);
+  });
+  useEffect(() => {
+    if (!shown) return undefined;
+    comeBack();
+    return () => {
+      wasHidden.current = true;
+    };
+  }, [shown, comeBack]);
+}
 
 /** Declare `threads` as shown by this view, and ask for the ones without a status. */
 function useDeclaredThreads(threads: readonly Thread[]): void {
   const layer = useDataLayer();
   // Registered before the request below is built, so it covers them.
-  useDeclaredScope(threadsScopeKey(threads, layer.userId));
+  const scopeKey = threadsScopeKey(threads, layer.userId);
+  useDeclaredScope(scopeKey);
+  useAskOnReturn(scopeKey);
   useEffect(() => {
     ensureStatusForThreads(threads, layer);
   }, [threads, layer]);

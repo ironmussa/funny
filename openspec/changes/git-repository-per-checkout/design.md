@@ -115,6 +115,35 @@ _Alternative._ Keeping three caches with a shared invalidation: they would still
 
 `fitness:client-git` fails on an import of `lib/api/git` outside `data/git/`, except for a list of today's files. It also fails when a listed file no longer needs to be there, so the list only shrinks. Step 5 deletes the list. The runner side gets the same for the raw native scan calls outside the coordinator.
 
+## Walkthrough
+
+Every scenario of the two specs, checked on 2026-12-28 in a `dev:instance` with a throwaway repository: two local threads on `main` with different bases, one on a branch not checked out, two in one worktree, one whose worktree is being prepared and one in a sandbox. Requests were counted in the browser. "Test" marks what was only checked by an automated test.
+
+| Scenario                                         | Result                                                                                                                                                          |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Graph and prompt bar                             | Passed: read on every animation frame through three edits, the two figures never differed                                                                       |
+| Project and local thread on the same folder      | Passed                                                                                                                                                          |
+| Two threads in one worktree                      | Passed                                                                                                                                                          |
+| Sandbox thread                                   | **Failed, fixed**: it showed the project folder's changes. The bug is older than this change: the server did not tell the runner which threads are in a sandbox |
+| Thread shared by another user                    | Test (`git-entries.test.ts`): it needs a second user with a runner of their own                                                                                 |
+| Worktree not created yet                         | Passed: no figures                                                                                                                                              |
+| Thread on a branch that is not checked out       | Passed: its commits, none of the folder's changes                                                                                                               |
+| Two base branches                                | Passed: same uncommitted lines, each its own base lines                                                                                                         |
+| Several views open together                      | Passed: no thread asked for twice                                                                                                                               |
+| Open thread also in the list                     | Passed                                                                                                                                                          |
+| Nobody looks                                     | **Failed, fixed**: the thread list asked while a view or the user hid the left pane. It now asks for nothing, and asks again when it comes back                 |
+| Commit from Changes                              | Passed                                                                                                                                                          |
+| Late answer                                      | Passed: an answer held until after the commit did not bring the old lines back                                                                                  |
+| The view is closed first                         | Passed, with a pull                                                                                                                                             |
+| Another thread is opened during the confirmation | Passed: only the confirmed thread's file was discarded                                                                                                          |
+| Discard fails                                    | Passed: one request, an error shown, the state read again                                                                                                       |
+| Older runner                                     | Test                                                                                                                                                            |
+| Status and uncommitted lines together            | Test, and the scan count of task 4.7                                                                                                                            |
+| Write during a scan                              | Test (`checkout-state.test.ts`)                                                                                                                                 |
+| Different folders                                | Test (`checkout-state.test.ts`)                                                                                                                                 |
+| Edit in a worktree                               | Passed: only that worktree was read again                                                                                                                       |
+| Earlier client                                   | Test                                                                                                                                                            |
+
 ## Risks / Trade-offs
 
 - [An action discards work in the wrong checkout] → D5: captured target, no retry, request-recording tests, moved last.

@@ -38,7 +38,7 @@ import { renderToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
 import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
-import { useActiveView } from '@/hooks/use-active-view';
+import { useActiveView, useNavigatorShown } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
 import { CENTER_PANEL_ATTR } from '@/hooks/use-center-panel-inset';
@@ -64,12 +64,10 @@ import {
   toolNeedsThread,
   showsWorkbench,
   viewAcceptsTool,
-  showsNavigator,
 } from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectStore } from '@/stores/project-store';
 import { ThreadProvider, useThreadViewSelect } from '@/stores/thread-context';
 import { setAppNavigate, useThreadStore } from '@/stores/thread-store';
@@ -570,8 +568,7 @@ export function App() {
   // --- Dockview panels ---
 
   const leftPanel = <LeftSidebar />;
-  // The user hid the left pane with its corner button (`PaneToggles`) or Ctrl+B.
-  const navigatorHidden = useNavigatorStore((s) => s.hidden);
+  const navigatorShown = useNavigatorShown();
 
   // A single view takes the whole window, with no tools around it; a composed
   // view shows only the docks it accepts (openspec `composed-views`). Each
@@ -640,7 +637,7 @@ export function App() {
                 initialRightWidth={Math.round(window.innerWidth * (reviewPaneWidth / 100))}
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
-                hideLeftPane={!showsNavigator(activeView) || navigatorHidden}
+                hideLeftPane={!navigatorShown}
               />
             </ReviewPaneStateProvider>
             <BoardOverlays

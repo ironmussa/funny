@@ -12,6 +12,7 @@ mock.module('@/lib/api/git', () => ({
   gitApi: { ...actualLibApiGit.gitApi, getGitStatuses },
 }));
 
+import { fetchForProject, markGitStatusStale } from '@/data/git/actions';
 import {
   useGitStatuses,
   useGitStatusForThread,
@@ -116,6 +117,32 @@ test('a hidden list declares nothing', () => {
   renderHook(() => useGitStatuses([buildThread({ id: 'a', projectId: 'py' })], false));
   expect(resolveThreadScope('py')).toBeNull();
   expect(getGitStatuses).not.toHaveBeenCalled();
+});
+
+// Nobody asked while it was hidden, so what it kept can be old.
+test('a list shown again asks for what became stale while it was hidden', async () => {
+  const threads = [buildThread({ id: 'a', projectId: 'pr' })];
+  seedGitStatus([[threads[0], changed(1)]]);
+  const { rerender } = renderHook(({ visible }) => useGitStatuses(threads, visible), {
+    initialProps: { visible: true },
+  });
+  await act(() => fetchForProject('pr'));
+  getGitStatuses.mockClear();
+
+  rerender({ visible: false });
+  markGitStatusStale(['pr']);
+  await act(() => fetchForProject('pr'));
+  expect(getGitStatuses).not.toHaveBeenCalled();
+
+  rerender({ visible: true });
+  await waitFor(() => expect(getGitStatuses).toHaveBeenCalledTimes(1));
+
+  // Hidden and shown with a fresh answer: nothing more to ask.
+  await act(() => fetchForProject('pr'));
+  rerender({ visible: false });
+  rerender({ visible: true });
+  await act(() => fetchForProject('pr'));
+  expect(getGitStatuses).toHaveBeenCalledTimes(1);
 });
 
 test('reading one row declares its thread', () => {

@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { parseRoute } from '@/hooks/route-parser';
 import { useLeftView } from '@/hooks/use-left-view';
-import { resolveActiveView, type ActiveView } from '@/lib/views/registry';
+import { resolveActiveView, showsNavigator, type ActiveView } from '@/lib/views/registry';
+import { useNavigatorStore } from '@/stores/navigator-store';
 import { useUIStore } from '@/stores/ui-store';
 
 /**
@@ -38,4 +39,15 @@ export function useActiveView(): ActiveView {
       }),
     [flags, route.liveColumns, route.workflowsProjectId, route.externalClaudeSessionId, leftView],
   );
+}
+
+/**
+ * Whether the left pane is on screen: the active view has one and the user did
+ * not hide it (`PaneToggles`, Ctrl+B). The pane stays mounted while it is not,
+ * so what it holds asks this before it requests anything.
+ */
+export function useNavigatorShown(): boolean {
+  const activeView = useActiveView();
+  const hidden = useNavigatorStore((s) => s.hidden);
+  return showsNavigator(activeView) && !hidden;
 }

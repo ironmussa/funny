@@ -18,6 +18,7 @@ import { useGitStatuses } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/views';
+import { useNavigatorShown } from '@/hooks/use-active-view';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -183,7 +184,7 @@ export function ThreadList({
     () => [...listed.flat, ...listed.groups.flatMap((group) => group.threads)],
     [listed],
   );
-  const gitStatusByThread = useGitStatuses(threads);
+  const gitStatusByThread = useGitStatuses(threads, useNavigatorShown());
 
   // Keep a ref to threads so handleSelect always reads the latest list.
   const threadsRef = useRef(threads);

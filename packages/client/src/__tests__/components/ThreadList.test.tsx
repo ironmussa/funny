@@ -6,11 +6,13 @@ import { errAsync, okAsync } from 'neverthrow';
 
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { ThreadList } from '@/components/sidebar/ThreadList';
+import { resetGitStatusScopes, resolveThreadScope } from '@/data/git/scopes';
 import { seedGitStatus } from '@/data/git/testing';
 import { projectRoleQuery } from '@/data/projects/role';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { getDataLayer } from '@/data/runtime';
 import { buildThread, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
+import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectOrderStore } from '@/stores/project-order-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -921,5 +923,24 @@ describe('ThreadList', () => {
     await waitFor(() => {
       expect(screen.getByTestId(`thread-pr-badge-${thread.id}`)).toHaveTextContent('#67');
     });
+  });
+
+  // The list stays mounted under a view with no left pane, and when the user hides it.
+  test('asks for no git status while the left pane is not on screen', () => {
+    useThreadStore.setState(
+      withThreadIndex({ ...seedThreads({ p1: [makeThread('t1')] }), scratchThreadIds: [] }),
+    );
+    resetGitStatusScopes();
+    useUIStore.setState({ analyticsOpen: true });
+    renderWithProviders(<ThreadList {...noopHandlers} />, { route: '/analytics' });
+    expect(resolveThreadScope('p1')).toBeNull();
+
+    act(() => useUIStore.setState({ analyticsOpen: false }));
+    expect(resolveThreadScope('p1')).toEqual(['t1']);
+
+    act(() => useNavigatorStore.getState().setHidden(true));
+    expect(resolveThreadScope('p1')).toBeNull();
+    act(() => useNavigatorStore.getState().setHidden(false));
+    expect(resolveThreadScope('p1')).toEqual(['t1']);
   });
 });

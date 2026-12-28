@@ -48,4 +48,5 @@
 ## 5. Close the rule
 
 - [x] 5.1 Delete the exception list and the duplicate `gitApi` methods without a caller; verify with `bun run lint`, `bun run typecheck` and the fallow audit
-- [ ] 5.2 Run the full client, core and runtime test suites and walk through every scenario of `git-checkout-state` in a `dev:instance`; record the result of each
+- [x] 5.2 Run the full client, core and runtime test suites and walk through every scenario of `git-checkout-state` in a `dev:instance`; record the result of each
+  - Client 6344, core 1551, runtime 4566 and server 5475 tests pass. Results per scenario are in design.md, Walkthrough: two failed and were fixed (a sandbox thread's figures, the hidden thread list).

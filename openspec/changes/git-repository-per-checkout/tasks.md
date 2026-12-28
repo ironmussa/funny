@@ -1,0 +1,45 @@
+# Tasks
+
+## 1. Checkout and branch status
+
+- [ ] 1.1 Add the checkout key function to `@funny/shared` (design D3) and verify with a table test over local, worktree, worktree being prepared, sandbox, shared, scratch and project-root cases
+- [ ] 1.2 Create `data/git/` with checkout and comparison entries and the pure join into `GitStatusInfo` (D2); verify with tests for a branch not checked out, two base branches, a detached `HEAD`, a missing worktree, and a late answer that must not win
+- [ ] 1.3 Add the request planner (D4) and verify with tests that count requests: list, graph and Changes together ask once; the open thread is not asked for apart; nothing on screen asks for nothing
+- [ ] 1.4 Move the readers of `data/git-status/` to `data/git/` and delete the old folder, including the separate project-root and `checkoutStats` rows; verify that `graph-chips-share-git-status.test.ts` and the present git-status tests pass, with a new test for project root and local thread sharing one entry
+- [ ] 1.5 Route `git:status` and `git:refs-updated` to the entries, mapping notices without a checkout to the shown keys; verify with event tests that use today's payloads
+- [ ] 1.6 Add `fitness:client-git` with its shrinking exception list to `bun run lint` (D8); verify with `--self-test` and by seeing it fail on a new direct call and on an exception no longer needed
+- [ ] 1.7 Update `CLAUDE.md` (data layer), `GLOSSARY.md` (checkout, branch comparison) and add an ADR; verify that every path they name exists
+- [ ] 1.8 In a `dev:instance`, edit, stage and commit from a terminal with the graph and the prompt bar visible; verify that both change together, and record the status requests in the network log before and after
+
+## 2. The other reads
+
+- [ ] 2.1 Move diff summary and file diffs out of `use-diff-data`, `use-file-tree-state`, `ChangedFilesSummary` and the tool cards; verify with their present tests and one where two views share a file's diff
+- [ ] 2.2 Move commit log, graph log, authors, commit detail and branch files (`use-commit-graph-log`, `use-graph-authors`, `use-graph-remote-data`, `CommitDetailDialog`, `BranchUncommittedDialog`, `ActivityPane`); verify that paging and scroll tests pass
+- [ ] 2.3 Move the stash list and stash diffs; verify that a stash made in one view appears in another without a request of its own
+- [ ] 2.4 Give the worktree list one source for `WorktreeSettings`, `use-worktree-branches` and `data/projects/worktrees`; verify that opening the graph and the Worktrees tool together lists worktrees once
+- [ ] 2.5 Remove the moved files from the exception list, update the data layer docs, and compare `ui.react_commit` on a built client before and after; verify that lint passes and report the figures
+
+## 3. Actions as commands
+
+- [ ] 3.1 Record today's requests (method, route, body) of every action, for thread and project, in tests; verify that they pass on the unchanged code
+- [ ] 3.2 Add the command layer with the typed table of what each command makes stale (D5); verify that a command with no entry fails the type check
+- [ ] 3.3 Move stage, unstage, ignore, commit, push, fetch, pull and branch creation; verify with 3.1 and a test that each refreshes every view its table names, also after the starting view is unmounted
+- [ ] 3.4 Move merge, rebase, cherry-pick, conflict resolution and the commit workflow; verify with 3.1 and tests of the conflict paths
+- [ ] 3.5 Move revert, discard, reset, checkout and the stash actions, one commit each; verify with 3.1 and tests that the confirmed target is used after another thread is opened, that each confirmation sends one request, and that a failure is not sent again
+- [ ] 3.6 In a `dev:instance` with a throwaway repository, run each action of 3.5 on a thread, a worktree and a project; verify with `git status` in a terminal that only the confirmed files changed
+- [ ] 3.7 Remove the moved files from the exception list and document commands in `CLAUDE.md`; verify that lint passes
+
+## 4. One scan and one notice in the runner
+
+- [ ] 4.1 Measure status, uncommitted lines and diff summary, apart and as one scan, on a small and a large repository in about a minute; write the figures and the choice of one or two levels into design.md D6
+- [ ] 4.2 Add the scan coordinator to `core/src/git/` and derive the three answers from it; verify with tests for concurrent questions, a write during a scan, two folders, a cancelled caller and a missing native module
+- [ ] 4.3 Compare each thread with its own base and send uncommitted and base lines as separate added fields; verify with a test of two local threads with different bases, which fails on today's code
+- [ ] 4.4 Replace the separate invalidations with `invalidateCheckout(cwd)`; verify that a test over every Git write reads the new state right after
+- [ ] 4.5 Add `checkouts` to both notices (D7) and use it in the client; verify new client with old payload, old client's fields in the new payload, and that a user who may not see a checkout gets no notice
+- [ ] 4.6 Add the runner side of the lint rule and update OpenWiki; verify with `--self-test`
+- [ ] 4.7 Check in a `dev:instance` with telemetry that opening a project scans each folder once; record scan count and time before and after
+
+## 5. Close the rule
+
+- [ ] 5.1 Delete the exception list and the duplicate `gitApi` methods without a caller; verify with `bun run lint`, `bun run typecheck` and the fallow audit
+- [ ] 5.2 Run the full client, core and runtime test suites and walk through every scenario of `git-checkout-state` in a `dev:instance`; record the result of each

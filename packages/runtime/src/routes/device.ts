@@ -6,6 +6,7 @@
  *
  * HTTP routes for the Device panel in the dock:
  * - GET  /api/device/status         — adb/emulator availability, connected devices, phones with a problem, AVDs, reservations
+ * - /api/device/pairing             — connect a phone over Wi-Fi (device-pairing.ts)
  * - POST /api/device/start          — launch an AVD detached
  * - POST /api/device/stop           — stop a running emulator-*
  * - POST /api/device/release        — take a device back from the thread that reserved it
@@ -54,6 +55,7 @@ import {
 import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
+import { devicePairingRoutes } from './device-pairing.js';
 
 export const deviceRoutes = new Hono<HonoEnv>();
 
@@ -89,6 +91,8 @@ deviceRoutes.get('/status', async (c) => {
       : await deviceLeases().overview(c.get('userId')!, devices),
   });
 });
+
+deviceRoutes.route('/pairing', devicePairingRoutes);
 
 const startBodySchema = z.object({
   avd: z.string().trim().min(1).max(200),

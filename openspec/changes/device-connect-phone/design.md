@@ -40,10 +40,10 @@ waiting ──found──▶ pairing ──paired──▶ connecting ──onli
 (any state that has not ended ──cancel──▶ cancelled)
 ```
 
-- `POST /api/device/pairing` starts one: `{ method: 'qr' }`, or `{ method: 'code', address, code }`. `GET` reads it, `DELETE` cancels it.
+- `POST /api/device/pairing` starts one: `{ method: 'qr' }`, or `{ method: 'code', address, code }`. `GET` reads it, `DELETE /api/device/pairing/:id` cancels it (by id, so a dialog that closes late does not cancel the next pairing).
 - A QR session lasts 2 minutes, then the dialog offers a new code. Starting another cancels the previous one.
 - The loop is an Effect with a timeout and interruption, which ends the running `adb` child.
-- After pairing it waits for adb to connect by itself, then runs `adb connect` on the announced address if it has not. A session is `connected` only when `adb devices` lists the phone as `device`.
+- After pairing it waits for adb to connect by itself, then runs `adb connect` on the announced address, or the one typed, if it has not. A session is `connected` only when `adb devices` lists the phone as `device`.
 
 In memory, not in the book: a session outlives neither its secret nor the open dialog. After a runner restart the read answers "none" and the dialog offers to start again.
 
@@ -55,7 +55,9 @@ The QR password is made with `crypto.randomBytes`, for one session. The runner r
 
 ### D4. The address is validated
 
-The manual address must be a literal IP and a port, in a private, link-local or shared (`100.64.0.0/10`, used by VPNs such as Tailscale) range. No host names. This keeps the route from being a way to make the runner dial arbitrary hosts, and an argument can never start with `-`.
+The manual address must be a literal IP and a port, in a private, link-local or shared (`100.64.0.0/10`, used by VPNs such as Tailscale) range. No host names. This keeps the route from being a way to make the runner dial arbitrary hosts, and an argument can never start with `-`. Loopback and the metadata address are refused too, and the same rule filters the addresses phones announce.
+
+A phone pairs on one port and connects on another. Discovery finds the second; when the network hides the phone, the form takes it as an optional second address (`connectAddress`).
 
 ### D5. When discovery does not work
 

@@ -8,10 +8,10 @@
 
 ## 2. Pairing on the runner
 
-- [ ] 2.1 Add the shared browser-safe types and schemas, with the private-address rule; verify with a table test of accepted and refused addresses (public, host name, leading `-`, IPv6)
-- [ ] 2.2 Let `runAdb` take standard input and `phone-pairing.ts` run a session on its transition table with Effect; verify with a fake adb: scan, code, wrong code, expiry, cancel ending the child, a second session replacing the first
-- [ ] 2.3 Add the pairing routes, per user and refused in a sandbox, with the `device.phone.pairing` metric; verify with route tests that another user gets "none", that `GET` never holds the payload, and that a failure's message and log hold no secret
-- [ ] 2.4 Document pairing in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`; verify that the paths named exist
+- [x] 2.1 Add the shared browser-safe types and schemas, with the private-address rule; verify with a table test of accepted and refused addresses (public, host name, leading `-`, IPv6)
+- [x] 2.2 Let `runAdb` take standard input and `phone-pairing.ts` run a session on its transition table with Effect; verify with a fake adb: scan, code, wrong code, expiry, cancel ending the child, a second session replacing the first
+- [x] 2.3 Add the pairing routes, per user and refused in a sandbox, with the `device.phone.pairing` metric; verify with route tests that another user gets "none", that `GET` never holds the payload, and that a failure's message and log hold no secret
+- [x] 2.4 Document pairing in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`; verify that the paths named exist
 
 ## 3. Connect phone dialog
 

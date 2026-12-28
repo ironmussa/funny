@@ -227,6 +227,18 @@ Several threads of one user share the devices of their runner, so a device belon
 
 Metrics: `device.lease.wait.duration`, `device.lease.line`, `device.lease.ended` (by `reason`).
 
+### Connecting a phone
+
+The Device panel's **Connect phone** button (openspec `device-connect-phone`, `client/components/device-panel/connect-phone/`) connects a physical Android phone to the user's runner over Wi-Fi, with a QR code or the phone's six-digit code, or by USB.
+
+- **Pairing** (`runtime/services/device-automation/phone-pairing.ts`, routes in `runtime/routes/device-pairing.ts`) is one session per user, in memory, on a transition table: `waiting → pairing → connecting → connected`, or `expired` (a QR code lasts 2 minutes), `failed`, `cancelled`. It is `connected` only when `adb devices` lists the phone as usable. A new one replaces the previous one, and closing the dialog cancels it, which ends the running `adb`.
+- **Secrets.** The QR code's password and the typed code go to adb by standard input (`secretInput` of `runAdb`), never as an argument. Only the answer that starts a pairing holds the QR text. Neither is logged, stored or given to an agent; a failure is a kind (`rejected`, `unreachable`, `not-connected`) and the client has the words.
+- **Addresses** are an IP and a port of a private, link-local or shared range (`isPhoneAddress`, `@funny/shared/phone-connect`), typed or announced. A phone listens on one port to pair and on another to connect, so a phone the network hides needs both.
+- **Discovery** is adb's own (`phone-discovery.ts`, `adb mdns`).
+- **Phones with a problem.** `GET /api/device/status` lists as `phoneProblems` the phones adb sees and cannot use (`unauthorized`, `offline`, `no-permissions`, `other`), and says with `phoneConnect` that the runner can connect one. A sandbox cannot.
+
+Metric: `device.phone.pairing` (by `method` and `result`).
+
 ## Form artifacts and the `funny-artifact` command
 
 An **artifact** is something a member makes in funny and hands to someone else (openspec `form-artifacts`). The first type is `form`: a questionnaire in the `to-questionnaire` Markdown layout, parsed without a model (`@funny/shared/contracts/questionnaire-markdown`), that a person without an account answers one question per screen at `/f/<token>`.

@@ -20,7 +20,7 @@ import { z } from 'zod';
 
 import {
   boxDataSchema,
-  snapshotDataSchema,
+  fullSnapshotDataSchema,
 } from '../../services/browser-engine/agent-browser-schemas.js';
 import {
   agentBrowserError,
@@ -55,8 +55,7 @@ beforeAll(() => {
     success: true,
     data: {
       lifecycle: { launched: false },
-      snapshot: '- button "Go" [ref=e1]',
-      refs: { e1: { role: 'button', name: 'Go' } },
+      snapshot: { kind: 'full', revision: 1, tree: '- button "Go" [ref=e1]', refs: {} },
     },
     error: null,
   });
@@ -96,18 +95,22 @@ describe('runAgentBrowser', () => {
   test('builds the argv with the session and --json before the flags and the command, and returns parsed data', async () => {
     setMode('snapshot');
     const session = daemonSessionName('thread:t1');
-    const result = await runAgentBrowser(['snapshot', '-i'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot', '-i'], fullSnapshotDataSchema, {
       user: user(),
       session,
       flags: ['--max-output', '40000'],
     });
-    expect(result._unsafeUnwrap().refs.e1).toEqual({ role: 'button', name: 'Go' });
+    expect(result._unsafeUnwrap().snapshot).toEqual({
+      kind: 'full',
+      revision: 1,
+      tree: '- button "Go" [ref=e1]',
+    });
     expect(lastCall().argv).toBe(`--session ${session} --json --max-output 40000 snapshot -i`);
   });
 
   test("points the CLI at the user's own 0700 socket directory", async () => {
     setMode('snapshot');
-    await runAgentBrowser(['snapshot'], snapshotDataSchema, { user: user(), session: 'host' });
+    await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, { user: user(), session: 'host' });
     const sockDir = socketDirFor(user());
     expect(lastCall().env).toBe(`${sockDir}|funny`);
     expect(statSync(sockDir).mode & 0o777).toBe(0o700);
@@ -133,7 +136,7 @@ describe('runAgentBrowser', () => {
 
   test('fails when the output has no JSON envelope', async () => {
     setMode('garbage');
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'host',
     });
@@ -153,7 +156,7 @@ describe('runAgentBrowser', () => {
 
   test('times out', async () => {
     setMode('slow');
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'host',
       timeoutMs: 200,
@@ -162,7 +165,7 @@ describe('runAgentBrowser', () => {
   });
 
   test('refuses a session name the runner did not build', async () => {
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'a b;rm',
     });
@@ -171,7 +174,7 @@ describe('runAgentBrowser', () => {
   });
 
   test('refuses a socket path that does not fit sun_path', async () => {
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: { userId: 'u', dataDir: join(dir, 'x'.repeat(120)) },
       session: 'host',
     });
@@ -182,7 +185,7 @@ describe('runAgentBrowser', () => {
     process.env.FUNNY_AGENT_BROWSER_BIN = join(dir, 'missing');
     resetAgentBrowserBinary();
     try {
-      const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+      const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
         user: user(),
         session: 'host',
       });

@@ -20,7 +20,12 @@ import { agentBrowserOptions, baselineDir } from '../browser-engine/agent-browse
 import {
   annotatedScreenshotSchema,
   boxDataSchema,
-  snapshotDataSchema,
+  deltaSnapshotDataSchema,
+  fullSnapshotDataSchema,
+  observedActionSchema,
+  type ActionObservation,
+  type DeltaSnapshot,
+  type FullSnapshot,
 } from '../browser-engine/agent-browser-schemas.js';
 import { runAgentBrowser } from '../browser-engine/agent-browser.js';
 import { chromeOf, type BrowserSession } from '../browser-session/session-record.js';
@@ -73,8 +78,17 @@ export interface PageDriver {
   settleAfterOpen(previousUrl: string, timeoutMs: number): Promise<void>;
   goto(url: string, timeoutMs: number): Promise<void>;
   history(action: 'back' | 'forward' | 'reload', timeoutMs: number): Promise<void>;
-  /** The accessibility snapshot with `[ref=eN]` markers. */
-  snapshot(scope: SnapshotScope, timeoutMs: number): Promise<string>;
+  /** Wait (bounded, never failing) for the page to have its document. */
+  waitForDocument(timeoutMs: number): Promise<void>;
+  /** The accessibility snapshot with `[ref=eN]` markers; what changes later is told against it. */
+  snapshot(scope: SnapshotScope, timeoutMs: number): Promise<FullSnapshot>;
+  /** What changed since the last snapshot of that scope (the whole tree when that is shorter). */
+  snapshotChanges(scope: SnapshotScope, timeoutMs: number): Promise<DeltaSnapshot>;
+  /**
+   * What the last action saw happen, on a driver that observes. Null when the
+   * action's last command reports nothing (a mouse press at coordinates).
+   */
+  lastObservation(): ActionObservation | null;
   /** A JPEG of the viewport, base64. */
   screenshot(timeoutMs: number): Promise<string>;
   annotatedScreenshot(timeoutMs: number): Promise<AnnotatedScreenshot>;
@@ -108,9 +122,17 @@ export interface PageDriver {
   colorScheme(scheme: 'light' | 'dark'): Promise<void>;
 }
 
-/** The driver of the session's engine. */
-export function pageDriverFor(s: BrowserSession): PageDriver {
-  return new AgentBrowserDriver(s);
+/** The driver of the session's engine; with `observe`, its actions also report what changed. */
+export function pageDriverFor(s: BrowserSession, options?: { observe: boolean }): PageDriver {
+  return new AgentBrowserDriver(s, options?.observe ?? false);
+}
+
+function scopeFlags(scope: SnapshotScope): string[] {
+  const flags: string[] = [];
+  if (scope.interactive) flags.push('--interactive');
+  if (scope.compact) flags.push('--compact');
+  if (scope.selector) flags.push('--selector', scope.selector);
+  return flags;
 }
 
 // ── agent-browser ──────────────────────────────────────────────────────────
@@ -127,15 +149,23 @@ const evalDataSchema = z.object({
 
 /** Runs the session daemon's commands; errors throw with the tools' codes in the message. */
 class AgentBrowserDriver implements PageDriver {
-  constructor(private readonly s: BrowserSession) {}
+  private observation: ActionObservation | null = null;
+
+  constructor(
+    private readonly s: BrowserSession,
+    private readonly observes: boolean,
+  ) {}
 
   private async cmd<S extends z.ZodType>(
     args: string[],
     schema: S,
     timeoutMs?: number,
+    extraFlags: string[] = [],
   ): Promise<z.output<S>> {
+    const options = agentBrowserOptions(this.s);
     const result = await runAgentBrowser(args, schema, {
-      ...agentBrowserOptions(this.s),
+      ...options,
+      flags: [...(options.flags ?? []), ...extraFlags],
       timeoutMs: timeoutMs === undefined ? undefined : timeoutMs + 5_000,
     });
     if (result.isErr()) {
@@ -147,6 +177,18 @@ class AgentBrowserDriver implements PageDriver {
 
   private async run(args: string[], timeoutMs?: number): Promise<void> {
     await this.cmd(args, z.unknown(), timeoutMs);
+  }
+
+  /** Run the command that does the action, and keep what it saw when this driver observes. */
+  private async act(args: string[], timeoutMs?: number): Promise<void> {
+    this.observation = null;
+    if (!this.observes) return this.run(args, timeoutMs);
+    const data = await this.cmd(args, observedActionSchema, timeoutMs, ['--observe']);
+    this.observation = data.observation ?? null;
+  }
+
+  lastObservation() {
+    return this.observation;
   }
 
   async url() {
@@ -168,6 +210,15 @@ class AgentBrowserDriver implements PageDriver {
     );
   }
 
+  async waitForDocument(timeoutMs: number) {
+    const ready = `document.readyState !== 'loading'`;
+    await this.until(
+      async () => (await this.evaluate(ready)) === true,
+      timeoutMs,
+      'The page to load',
+    ).catch(() => {});
+  }
+
   async goto(url: string, timeoutMs: number) {
     await this.run(['open', url], timeoutMs);
   }
@@ -177,11 +228,15 @@ class AgentBrowserDriver implements PageDriver {
   }
 
   async snapshot(scope: SnapshotScope, timeoutMs: number) {
-    const args = ['snapshot'];
-    if (scope.interactive) args.push('--interactive');
-    if (scope.compact) args.push('--compact');
-    if (scope.selector) args.push('--selector', scope.selector);
-    const { snapshot } = await this.cmd(args, snapshotDataSchema, timeoutMs);
+    // `--delta --full` makes it the base of the changes the next actions report.
+    const args = ['snapshot', '--delta', '--full', ...scopeFlags(scope)];
+    const { snapshot } = await this.cmd(args, fullSnapshotDataSchema, timeoutMs);
+    return snapshot;
+  }
+
+  async snapshotChanges(scope: SnapshotScope, timeoutMs: number) {
+    const args = ['snapshot', '--delta', ...scopeFlags(scope)];
+    const { snapshot } = await this.cmd(args, deltaSnapshotDataSchema, timeoutMs);
     return snapshot;
   }
 
@@ -218,7 +273,7 @@ class AgentBrowserDriver implements PageDriver {
     const args = [count === 2 ? 'dblclick' : 'click', `@${ref}`];
     if (button !== 'left') args.push('--button', button);
     if (modifiers.length > 0) args.push('--modifiers', modifiers.join(','));
-    await this.run(args, timeoutMs);
+    await this.act(args, timeoutMs);
   }
 
   async clickAt(point: Point, { count, button, modifiers }: ClickOptions) {
@@ -237,7 +292,7 @@ class AgentBrowserDriver implements PageDriver {
   }
 
   async hover(ref: string, timeoutMs: number) {
-    await this.run(['hover', `@${ref}`], timeoutMs);
+    await this.act(['hover', `@${ref}`], timeoutMs);
   }
 
   async moveTo(point: Point, steps?: number) {
@@ -247,29 +302,29 @@ class AgentBrowserDriver implements PageDriver {
   }
 
   async typeInto(ref: string, text: string, timeoutMs: number) {
-    await this.run(['type', `@${ref}`, '--', text], timeoutMs);
+    await this.act(['type', `@${ref}`, '--', text], timeoutMs);
   }
 
   async typeText(text: string) {
-    await this.run(['keyboard', 'type', '--', text]);
+    await this.act(['keyboard', 'type', '--', text]);
   }
 
   async fill(ref: string, text: string, timeoutMs: number) {
-    await this.run(['fill', `@${ref}`, '--', text], timeoutMs);
+    await this.act(['fill', `@${ref}`, '--', text], timeoutMs);
   }
 
   async select(ref: string, values: string[], timeoutMs: number) {
-    await this.run(['select', `@${ref}`, '--', ...values], timeoutMs);
+    await this.act(['select', `@${ref}`, '--', ...values], timeoutMs);
     return values;
   }
 
   async press(ref: string | null, key: string, timeoutMs: number) {
     if (ref) await this.run(['focus', `@${ref}`], timeoutMs);
-    await this.run(['press', '--', key], timeoutMs);
+    await this.act(['press', '--', key], timeoutMs);
   }
 
   async wheel(deltaX: number, deltaY: number) {
-    await this.run(['mouse', 'wheel', String(deltaY), String(deltaX)]);
+    await this.act(['mouse', 'wheel', String(deltaY), String(deltaX)]);
   }
 
   async mouseDown() {
@@ -281,12 +336,12 @@ class AgentBrowserDriver implements PageDriver {
   }
 
   async dragTo(ref: string, toRef: string, timeoutMs: number) {
-    await this.run(['drag', `@${ref}`, `@${toRef}`], timeoutMs);
+    await this.act(['drag', `@${ref}`, `@${toRef}`], timeoutMs);
   }
 
   async setFiles(ref: string, files: string[], timeoutMs: number) {
     // `upload` takes a leading `--` before all its operands (0.45.1).
-    await this.run(['upload', '--', `@${ref}`, ...files], timeoutMs);
+    await this.act(['upload', '--', `@${ref}`, ...files], timeoutMs);
   }
 
   async trackNavigation(fn: () => Promise<void>) {

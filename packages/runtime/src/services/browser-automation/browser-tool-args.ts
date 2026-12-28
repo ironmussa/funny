@@ -62,7 +62,10 @@ export const actArgs = {
     'drag',
     'upload',
   ]),
-  ref: z.string().optional().describe('Element ref from the latest browser_snapshot, e.g. "e12".'),
+  ref: z
+    .string()
+    .optional()
+    .describe('Element ref from the latest browser_snapshot or browser_act answer, e.g. "e12".'),
   x: z.number().optional().describe('Viewport x coordinate (CSS px), used when no ref is given.'),
   y: z.number().optional().describe('Viewport y coordinate (CSS px), used when no ref is given.'),
   modifiers: z
@@ -84,6 +87,12 @@ export const actArgs = {
     .union([z.object({ ref: z.string() }), pointArgs])
     .optional()
     .describe('Drop target for drag: a ref or viewport coordinates.'),
+  observe: z
+    .boolean()
+    .optional()
+    .describe(
+      'By default the answer says what the action changed on the page, with the new refs, failed or unfinished requests and page errors. Pass false for a step whose effect you do not need, such as filling several fields one after another.',
+    ),
 };
 
 export const evaluateArgs = {

@@ -33,6 +33,7 @@ import {
 import { downloadNote } from '../browser-session/downloads.js';
 import { hostKindOf } from '../browser-session/session-record.js';
 import { applyScreencast } from '../browser-session/stream-settings.js';
+import { observedText } from './action-observation.js';
 import type {
   actArgs,
   appearanceArgs,
@@ -52,6 +53,7 @@ import {
   type Point,
   type SnapshotScope,
 } from './page-driver.js';
+import { MAX_SNAPSHOT_CHARS } from './page-text.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
 
@@ -61,7 +63,6 @@ const NAVIGATION_TIMEOUT_MS = 30_000;
 const MAX_WAIT_MS = 60_000;
 /** Longest wait for an opened page before its summary is answered as it is. */
 const OPEN_LOAD_WAIT_MS = 10_000;
-export const MAX_SNAPSHOT_CHARS = 40_000;
 const MAX_EVALUATE_CHARS = 20_000;
 
 export type BrowserToolErrorCode =
@@ -426,8 +427,9 @@ export function browserSnapshot(
     requireNoDialog(s);
     return browserSessionManager.runExclusive(s, async () => {
       const driver = pageDriverFor(s);
-      const raw = await driver.snapshot(snapshotScope(args), ACTION_TIMEOUT_MS);
-      s.refs.recordSnapshot(raw);
+      const scope = snapshotScope(args);
+      const { tree: raw, revision } = await driver.snapshot(scope, ACTION_TIMEOUT_MS);
+      s.refs.recordSnapshot(raw, revision, scope);
       const snapshot =
         raw.length > MAX_SNAPSHOT_CHARS
           ? `${raw.slice(0, MAX_SNAPSHOT_CHARS)}\n[truncated — narrow it with interactive: true or a selector]`
@@ -667,12 +669,13 @@ const ACTIONS: Record<ActArgs['action'], (ctx: ActionContext) => Promise<string>
 
 function performAction(
   s: BrowserSession,
+  driver: PageDriver,
   args: ActArgs,
   toolCtx: BrowserToolContext,
 ): Promise<string> {
   const ctx: ActionContext = {
     s,
-    driver: pageDriverFor(s),
+    driver,
     target: args.ref ? checkedRef(s, args.ref) : null,
     label: args.ref ? `ref ${args.ref}` : `(${args.x}, ${args.y})`,
     args,
@@ -686,26 +689,35 @@ export function browserAct(ctx: BrowserToolContext, args: Args<typeof actArgs>):
     const s = requireSession(ctx);
     requireAgentControl(s);
     requireNoDialog(s);
+    const observe = args.observe !== false;
+    const driver = pageDriverFor(s, { observe });
     let description = '';
+    let answered = false;
     const outcome = await untilDialog(
       s,
-      browserSessionManager.runExclusive(s, () =>
-        pageDriverFor(s).trackNavigation(async () => {
-          description = await performAction(s, args, ctx);
-        }),
-      ),
+      browserSessionManager.runExclusive(s, async () => {
+        let epoch = 0;
+        const navigated = await driver.trackNavigation(async () => {
+          description = await performAction(s, driver, args, ctx);
+          epoch = s.refs.epoch;
+        });
+        // Once answered with a dialog, what the page did next is not reported, so not recorded.
+        const seen = observe && !answered ? await observedText(s, driver, epoch) : null;
+        return { navigated, seen };
+      }),
     );
+    answered = true;
     if (outcome === 'dialog') return [await pageSummary(s, [`${args.action} triggered a dialog.`])];
-    const navigated = outcome;
-    return [
-      await pageSummary(
-        s,
-        [
-          description,
-          navigated ? 'The page navigated; refs from earlier snapshots are now stale.' : '',
-        ].filter(Boolean),
-      ),
-    ];
+    const { navigated, seen } = outcome;
+    const summary = await pageSummary(
+      s,
+      [
+        description,
+        navigated ? 'The page navigated; refs from earlier snapshots are now stale.' : '',
+      ].filter(Boolean),
+    );
+    // Asked again: the user may have taken the page since it was read.
+    return seen && !userHoldsPage(s) ? [summary, text(seen)] : [summary];
   });
 }
 

@@ -148,6 +148,12 @@ const evalDataSchema = z.object({
 });
 
 /** Runs the session daemon's commands; errors throw with the tools' codes in the message. */
+interface CommandOptions {
+  extraFlags?: string[];
+  /** The command holds text typed into the page: keep it off the command line. */
+  privateArgs?: boolean;
+}
+
 class AgentBrowserDriver implements PageDriver {
   private observation: ActionObservation | null = null;
 
@@ -160,12 +166,13 @@ class AgentBrowserDriver implements PageDriver {
     args: string[],
     schema: S,
     timeoutMs?: number,
-    extraFlags: string[] = [],
+    { extraFlags = [], privateArgs = false }: CommandOptions = {},
   ): Promise<z.output<S>> {
     const options = agentBrowserOptions(this.s);
     const result = await runAgentBrowser(args, schema, {
       ...options,
       flags: [...(options.flags ?? []), ...extraFlags],
+      privateArgs,
       timeoutMs: timeoutMs === undefined ? undefined : timeoutMs + 5_000,
     });
     if (result.isErr()) {
@@ -175,16 +182,24 @@ class AgentBrowserDriver implements PageDriver {
     return result.value;
   }
 
-  private async run(args: string[], timeoutMs?: number): Promise<void> {
-    await this.cmd(args, z.unknown(), timeoutMs);
+  private async run(args: string[], timeoutMs?: number, privateArgs = false): Promise<void> {
+    await this.cmd(args, z.unknown(), timeoutMs, { privateArgs });
   }
 
   /** Run the command that does the action, and keep what it saw when this driver observes. */
-  private async act(args: string[], timeoutMs?: number): Promise<void> {
+  private async act(args: string[], timeoutMs?: number, privateArgs = false): Promise<void> {
     this.observation = null;
-    if (!this.observes) return this.run(args, timeoutMs);
-    const data = await this.cmd(args, observedActionSchema, timeoutMs, ['--observe']);
+    if (!this.observes) return this.run(args, timeoutMs, privateArgs);
+    const data = await this.cmd(args, observedActionSchema, timeoutMs, {
+      extraFlags: ['--observe'],
+      privateArgs,
+    });
     this.observation = data.observation ?? null;
+  }
+
+  /** Like `act`, for what is typed or chosen in a page: it may be a password. */
+  private actPrivately(args: string[], timeoutMs?: number): Promise<void> {
+    return this.act(args, timeoutMs, true);
   }
 
   lastObservation() {
@@ -302,25 +317,25 @@ class AgentBrowserDriver implements PageDriver {
   }
 
   async typeInto(ref: string, text: string, timeoutMs: number) {
-    await this.act(['type', `@${ref}`, '--', text], timeoutMs);
+    await this.actPrivately(['type', `@${ref}`, '--', text], timeoutMs);
   }
 
   async typeText(text: string) {
-    await this.act(['keyboard', 'type', '--', text]);
+    await this.actPrivately(['keyboard', 'type', '--', text]);
   }
 
   async fill(ref: string, text: string, timeoutMs: number) {
-    await this.act(['fill', `@${ref}`, '--', text], timeoutMs);
+    await this.actPrivately(['fill', `@${ref}`, '--', text], timeoutMs);
   }
 
   async select(ref: string, values: string[], timeoutMs: number) {
-    await this.act(['select', `@${ref}`, '--', ...values], timeoutMs);
+    await this.actPrivately(['select', `@${ref}`, '--', ...values], timeoutMs);
     return values;
   }
 
   async press(ref: string | null, key: string, timeoutMs: number) {
     if (ref) await this.run(['focus', `@${ref}`], timeoutMs);
-    await this.act(['press', '--', key], timeoutMs);
+    await this.actPrivately(['press', '--', key], timeoutMs);
   }
 
   async wheel(deltaX: number, deltaY: number) {

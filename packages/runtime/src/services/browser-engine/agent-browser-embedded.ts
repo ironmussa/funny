@@ -19,7 +19,7 @@ import { embeddedProfileEndpoint, probeDesktopRelay } from '../browser-automatio
 
 /** The desktop app's browser for one funny user. */
 export interface EmbeddedBrowser {
-  /** Browser-level DevTools URL of the user's profile on the relay (`--cdp`, watchers, closeTarget). */
+  /** Browser-level DevTools URL of the user's profile on the relay (`attachTo`, watchers, closeTarget). */
   browserUrl: string;
   /** The desktop app instance, so the panel of that app shows the tab natively. */
   instanceId: string;

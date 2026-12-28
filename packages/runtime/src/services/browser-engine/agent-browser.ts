@@ -183,10 +183,11 @@ function ensureSocketDir(user: AgentBrowserUser): string {
 }
 
 /** The environment that points the CLI at the user's own socket directory. */
-function agentBrowserEnv(user: AgentBrowserUser) {
+function agentBrowserEnv(user: AgentBrowserUser, attachTo: string | null | undefined) {
   return {
     AGENT_BROWSER_SOCKET_DIR: socketDirFor(user),
     AGENT_BROWSER_NAMESPACE: NAMESPACE,
+    ...(attachTo && { AGENT_BROWSER_CDP: attachTo }),
   };
 }
 
@@ -212,6 +213,22 @@ function parseAgentBrowserEnvelope(stdout: string): Envelope | null {
   return null;
 }
 
+const batchSchema = z.tuple([
+  z.object({ success: z.boolean(), result: z.unknown(), error: z.string().nullish() }),
+]);
+
+/** The answer to a batch of one command, as its own envelope; a refused batch answers a plain one. */
+function parseBatchEnvelope(stdout: string): Envelope | null {
+  for (const line of stdout.trim().split('\n').reverse()) {
+    if (!line.trim().startsWith('[')) continue;
+    const parsed = parseStoredJson(batchSchema, line.trim(), 'agent-browser batch output');
+    if (!parsed.ok) continue;
+    const [{ success, result, error }] = parsed.value;
+    return { success, data: result, error };
+  }
+  return parseAgentBrowserEnvelope(stdout);
+}
+
 /** A failed envelope's message → the tool error the agent reacts to. */
 export function agentBrowserError(message: string): BrowserToolError {
   const text = message.trim().slice(0, 1500) || 'the command failed';
@@ -235,8 +252,16 @@ export interface RunAgentBrowserOptions {
   user: AgentBrowserUser;
   /** The daemon session (`daemonSessionName(...)` or `HOST_SESSION`). */
   session: string;
-  /** Global flags placed before the command (`--profile`, `--cdp`, …). Built by the engine, never by the agent. */
+  /** Global flags placed before the command (`--profile`, `--pin-tab`, …). Built by the engine, never by the agent. */
   flags?: string[];
+  /**
+   * DevTools URL of the browser the session attaches to. It may carry a token,
+   * so it goes in the environment: every user of the machine can read a
+   * command line.
+   */
+  attachTo?: string | null;
+  /** The command holds text typed into a page: send it on standard input, never as arguments. */
+  privateArgs?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
 }
@@ -272,9 +297,12 @@ export function runAgentBrowser<S extends z.ZodType>(
     });
   }
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const { privateArgs = false } = options;
+  // A batch of one, read from standard input; its answer does not repeat the command.
+  const command = privateArgs ? ['batch', '--omit-command'] : args;
   // `--json` goes before the command: after a `--` boundary (text from the
   // agent) it would be read as literal text and typed into the page.
-  const argv = ['--session', options.session, '--json', ...(options.flags ?? []), ...args];
+  const argv = ['--session', options.session, '--json', ...(options.flags ?? []), ...command];
 
   const socketDir = Result.fromThrowable(
     () => ensureSocketDir(options.user),
@@ -292,7 +320,8 @@ export function runAgentBrowser<S extends z.ZodType>(
       reject: false,
       maxOutputBytes: MAX_OUTPUT_BYTES,
       skipPool: true,
-      env: agentBrowserEnv(options.user),
+      stdin: privateArgs ? JSON.stringify([args]) : undefined,
+      env: agentBrowserEnv(options.user, options.attachTo),
     }),
     (cause): BrowserToolError => {
       const message = cause instanceof Error ? cause.message : String(cause);
@@ -304,7 +333,9 @@ export function runAgentBrowser<S extends z.ZodType>(
         : { code: 'action-failed', message: message.slice(0, 500) };
     },
   ).andThen((result): ResultAsync<z.output<S>, BrowserToolError> => {
-    const envelope = parseAgentBrowserEnvelope(result.stdout);
+    const envelope = privateArgs
+      ? parseBatchEnvelope(result.stdout)
+      : parseAgentBrowserEnvelope(result.stdout);
     if (!envelope) {
       const detail = (result.stderr || result.stdout).trim().slice(0, 500);
       return errAsync({

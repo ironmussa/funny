@@ -36,6 +36,7 @@ import {
 let dir: string;
 let callLog: string;
 let modeFile: string;
+let stdinFile: string;
 
 function setMode(mode: string): void {
   writeFileSync(modeFile, mode);
@@ -50,6 +51,7 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'funny-ab-test-'));
   callLog = join(dir, 'calls.log');
   modeFile = join(dir, 'mode');
+  stdinFile = join(dir, 'stdin');
   const bin = join(dir, 'agent-browser');
   const snapshot = JSON.stringify({
     success: true,
@@ -69,6 +71,8 @@ case "$(cat "${modeFile}")" in
   stale) echo '{"success":false,"data":null,"error":"Unknown ref: e3"}'; exit 1 ;;
   launch) echo '{"success":false,"data":null,"error":"driver_failed_to_start: Auto-launch failed"}'; exit 1 ;;
   garbage) echo 'panic: not json'; exit 101 ;;
+  batch) cat > "${stdinFile}"; echo '[{"index":0,"success":true,"result":{"typed":1},"error":null}]' ;;
+  batchstale) cat >/dev/null; echo '[{"index":0,"success":false,"result":null,"error":"Unknown ref: e3"}]'; exit 1 ;;
   shape) echo '{"success":true,"data":{"x":"nope"},"error":null}' ;;
   slow) sleep 5 ;;
 esac
@@ -264,6 +268,30 @@ describe('names', () => {
     } finally {
       rmSync(pkg, { recursive: true, force: true });
     }
+  });
+});
+
+describe('text typed into a page', () => {
+  const type = () =>
+    runAgentBrowser(['fill', '@e3', '--', 'hunter2 "x"'], z.object({ typed: z.number() }), {
+      user: user(),
+      session: 'host',
+      flags: ['--observe'],
+      privateArgs: true,
+    });
+
+  test('goes in on standard input, never on the command line', async () => {
+    setMode('batch');
+    expect((await type())._unsafeUnwrap()).toEqual({ typed: 1 });
+    expect(lastCall().argv).toBe('--session host --json --observe batch --omit-command');
+    expect(JSON.parse(readFileSync(stdinFile, 'utf8'))).toEqual([
+      ['fill', '@e3', '--', 'hunter2 "x"'],
+    ]);
+  });
+
+  test('that is refused gives the same error as any other command', async () => {
+    setMode('batchstale');
+    expect((await type())._unsafeUnwrapErr().code).toBe('stale-ref');
   });
 });
 

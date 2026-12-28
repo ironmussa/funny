@@ -6,7 +6,6 @@ import { automationsApi } from './api/automations';
 import { browseApi } from './api/browse';
 import { designsApi } from './api/designs';
 import { extensionsApi } from './api/extensions';
-import { gitApi } from './api/git';
 import { githubApi } from './api/github';
 import { githubAppApi } from './api/github-app';
 import { infraApi } from './api/infra';
@@ -28,12 +27,12 @@ import { worktreesApi } from './api/worktrees';
 export { validateContainerUrl };
 export type { PullStrategy };
 
+// Git is not here: views ask it through data/git (`fitness:client-git`).
 // Order preserves the original section layout in api.ts so method ordering
 // (in the merged object) matches pre-split behavior exactly.
 export const api = {
   ...projectsApi, // Projects + Startup Commands + Project Config + Weave + Hooks
   ...threadsApi, // Threads + queue + comments
-  ...gitApi, // Git (thread + project scoped) and Git Workflow
   ...mcpApi, // MCP Servers
   ...worktreesApi, // Worktrees
   ...workflowsApi, // Versioned workflow YAML designer

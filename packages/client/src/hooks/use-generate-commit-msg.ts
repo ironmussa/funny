@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
-import { gitApi } from '@/lib/api/git';
+import { gitCommands } from '@/data/git/commands';
 import { focusedThreadId } from '@/lib/thread-focus';
 import { useDraftStore } from '@/stores/draft-store';
 import { useProjectStore } from '@/stores/project-store';
@@ -66,9 +66,8 @@ export function useGenerateCommitMsg({
 
     setGeneratingCommitMsg(capturedDraftId, true);
     await (async () => {
-      const result = capturedThreadId
-        ? await gitApi.generateCommitMessage(capturedThreadId, true, ac.signal)
-        : await gitApi.projectGenerateCommitMessage(capturedProjectModeId!, true, ac.signal);
+      const view = { threadId: capturedThreadId, projectModeId: capturedProjectModeId };
+      const result = await gitCommands.writeCommitMessage(view, true, ac.signal);
 
       if (ac.signal.aborted) return;
 

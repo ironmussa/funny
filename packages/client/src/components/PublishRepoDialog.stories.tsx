@@ -3,7 +3,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { gitApi } from '@/lib/api/git';
 
 import { PublishRepoDialog } from './PublishRepoDialog';
 
@@ -12,8 +12,8 @@ import { PublishRepoDialog } from './PublishRepoDialog';
 /* ------------------------------------------------------------------ */
 
 function mockApi(orgs: string[] = ['acme-corp', 'my-org']) {
-  api.projectGetGhOrgs = () => okAsync({ orgs });
-  api.projectPublish = () =>
+  gitApi.projectGetGhOrgs = () => okAsync({ orgs });
+  gitApi.projectPublish = () =>
     okAsync({ ok: true, repoUrl: 'https://github.com/octocat/my-project' });
 }
 
@@ -80,7 +80,7 @@ export const OrgsLoading: Story = {
     <PublishRepoTrigger
       label="Publish (orgs loading)"
       setupMocks={() => {
-        api.projectGetGhOrgs = () => new ResultAsync(new Promise(() => {}));
+        gitApi.projectGetGhOrgs = () => new ResultAsync(new Promise(() => {}));
       }}
     />
   ),

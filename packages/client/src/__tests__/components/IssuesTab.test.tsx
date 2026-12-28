@@ -19,6 +19,7 @@ import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { expectInstance } from '../helpers/builders-components';
+import { installTestDataLayer } from '../helpers/data-layer-harness';
 import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -27,13 +28,15 @@ import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 setDefaultTimeout(15_000);
 
 const apiMock = (() => ({
-  projectGetRemoteUrl: vi.fn(),
   githubIssuesEnriched: vi.fn(),
   githubIssueTimeline: vi.fn(),
   githubDeleteIssues: vi.fn(),
   githubBulkIssues: vi.fn(),
   githubAddIssueLabels: vi.fn(),
 }))();
+const gitApiMock = { projectGetRemoteUrl: vi.fn() };
+mock.module('@/lib/api/git', () => ({ gitApi: gitApiMock }));
+
 const logError = (() => vi.fn())();
 mock.module('@/lib/client-logger', () => ({
   isClientLogLevelEnabled: () => false,
@@ -147,11 +150,12 @@ const { IssuesTab } = await import('@/components/IssuesTab');
 describe('IssuesTab remote checks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    installTestDataLayer();
     useProjectStore.setState({ selectedProjectId: 'project-1' });
   });
 
   test('does not log a request cancelled on unmount', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     let reject!: (error: Error) => void;
@@ -175,7 +179,7 @@ describe('IssuesTab remote checks', () => {
   });
 
   test('still logs a real request failure', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubIssuesEnriched.mockReturnValue(errAsync({ message: 'Runner unavailable' }));
@@ -189,14 +193,14 @@ describe('IssuesTab remote checks', () => {
   });
 
   test('skips issue queries for a local-only repository', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(okAsync({ remoteUrl: null }));
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(okAsync({ remoteUrl: null }));
     renderWithProviders(<IssuesTab visible />);
     await screen.findByTestId('github-remote-unavailable');
     expect(apiMock.githubIssuesEnriched).not.toHaveBeenCalled();
   });
 
   test('renders issues for a configured repository and cancels on unmount', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubIssuesEnriched.mockReturnValue(
@@ -231,7 +235,7 @@ describe('IssuesTab remote checks', () => {
   });
 
   test('shows who an issue is assigned to, apart from its author', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     const issue = (number: number, assignees: string[]) => ({
@@ -261,7 +265,7 @@ describe('IssuesTab remote checks', () => {
   });
 
   test('clicking an issue title opens the detail dialog with its comments', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubIssuesEnriched.mockReturnValue(
@@ -319,7 +323,7 @@ describe('IssuesTab remote checks', () => {
   }, 15_000);
 
   test('lays the row out as on GitHub: labels after the title, then number, author and age; the funny chips below', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubIssuesEnriched.mockReturnValue(
@@ -448,8 +452,9 @@ describe('IssuesTab filters', () => {
     // The dropdowns' command list scrolls the active option into view; happy-dom has no scrolling.
     Element.prototype.scrollIntoView ??= () => {};
     vi.clearAllMocks();
+    installTestDataLayer();
     useProjectStore.setState({ selectedProjectId: 'project-1' });
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubIssuesEnriched.mockReturnValue(
@@ -590,6 +595,7 @@ describe('IssuesTab filters', () => {
 describe('IssuesTab and the issue factory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    installTestDataLayer();
     useProjectStore.setState({ selectedProjectId: 'project-1' });
     factory.settings = factorySettings();
     factory.settingsFailed = false;
@@ -601,7 +607,7 @@ describe('IssuesTab and the issue factory', () => {
       okAsync({ accepted: issues, refused: [] }),
     );
     factory.control.mockImplementation(() => okAsync({}));
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
   });

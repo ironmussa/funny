@@ -17,6 +17,7 @@ import { refreshGitStatus } from './actions';
 import { viewRepositoryKey, type GitView } from './ask';
 import { filesChanged } from './files-changed';
 import { historyMayHaveChanged } from './history';
+import { projectRemoteMayHaveChanged } from './remote';
 import { stashesMayHaveChanged } from './stashes';
 
 /**
@@ -45,7 +46,9 @@ type GitFact =
   | 'worktrees'
   /** What is uncommitted in the repository's other checkouts. */
   | 'other-checkouts'
-  | 'stashes';
+  | 'stashes'
+  /** Where the project's folder is published. */
+  | 'remote';
 
 /** The project whose lists are about the view's repository: none for a sandbox or another user's. */
 function projectOf(view: GitView, layer: DataLayer): string | undefined {
@@ -75,6 +78,10 @@ const READ_AGAIN: Record<GitFact, (view: GitView, layer: DataLayer) => void> = {
     if (key) notifyUncommittedStatsChanged(key);
   },
   stashes: (view, layer) => void stashesMayHaveChanged(view, layer),
+  remote: (view, layer) => {
+    const projectId = projectOf(view, layer);
+    if (projectId) void projectRemoteMayHaveChanged(projectId, layer);
+  },
 };
 
 function readAgain(changed: readonly GitFact[], view: GitView, layer: DataLayer): void {
@@ -104,12 +111,32 @@ function command<Input extends unknown[], Answer>(
       if (view.threadId) return ofThread(view.threadId, ...input);
       return view.projectModeId ? ofProject(view.projectModeId, ...input) : errAsync(NO_CHECKOUT);
     };
-    return new ResultAsync(
-      Promise.resolve(send()).then((answer) => {
-        readAgain(changes, view, layer);
-        return answer;
-      }),
-    );
+    return thenReadAgain(send(), changes, view, layer);
+  };
+}
+
+function thenReadAgain<Answer>(
+  sent: ResultAsync<Answer, DomainError>,
+  changes: readonly GitFact[],
+  view: GitView,
+  layer: DataLayer,
+): ResultAsync<Answer, DomainError> {
+  return new ResultAsync(
+    Promise.resolve(sent).then((answer) => {
+      readAgain(changes, view, layer);
+      return answer;
+    }),
+  );
+}
+
+/** A command that only a project's folder has. */
+function projectCommand<Input extends unknown[], Answer>(
+  changes: readonly GitFact[],
+  request: () => Request<Input, Answer>,
+) {
+  return (projectId: string, ...input: Input): ResultAsync<Answer, DomainError> => {
+    const view = { threadId: undefined, projectModeId: projectId };
+    return thenReadAgain(request()(projectId, ...input), changes, view, getDataLayer());
   };
 }
 
@@ -204,12 +231,24 @@ export const gitCommands = {
     gitApi.resolveConflict,
     gitApi.projectResolveConflict,
   ]),
+  /** Write a commit message for what is uncommitted. Changes nothing. */
+  writeCommitMessage: command([], () => [
+    gitApi.generateCommitMessage,
+    gitApi.projectGenerateCommitMessage,
+  ]),
   /** Commit, push, merge or open a pull request: ends later, see {@link gitWorkflowEnded}. */
   startWorkflow: command([], () => [gitApi.startWorkflow, gitApi.projectStartWorkflow]),
 };
 
+export const projectGitCommands = {
+  /** Make a GitHub repository of the project and push it there. */
+  publish: projectCommand(['status', 'history', 'branches', 'remote'], () => gitApi.projectPublish),
+  /** Say where the project is published. */
+  setRemote: projectCommand(['status', 'remote'], () => gitApi.projectSetRemoteUrl),
+};
+
 /**
- * A workflow started with `startWorkflow`, here or in another window, ended.
+ * A workflow started with `startWorkflow`, here or elsewhere, ended.
  * The runner names it with the id of its thread, or of the project.
  */
 export function gitWorkflowEnded(id: string, layer: DataLayer = getDataLayer()): void {

@@ -29,6 +29,7 @@ const reading = {
   projectGitStatus: reads('status', { dirtyFileCount: 0 }),
   stashList: reads('stashes', { entries: [] }),
   projectStashList: reads('stashes', { entries: [] }),
+  projectGetRemoteUrl: reads('remote', { remoteUrl: null }),
 };
 const writing = Object.fromEntries(
   Object.keys(actualGit.gitApi).map((name) => [
@@ -51,10 +52,10 @@ mock.module('@/lib/api/worktrees', () => ({
   worktreesApi: { listWorktrees: reads('worktrees', []) },
 }));
 
-const { gitCommands, gitWorkflowEnded } = await import('@/data/git/commands');
+const { gitCommands, gitWorkflowEnded, projectGitCommands } = await import('@/data/git/commands');
 const { useFilesChanged, useStashes } = await import('@/data/git/hooks');
 const { fetchProjectBranches } = await import('@/data/projects/branches');
-const { useProjectWorktrees } = await import('@/data/projects/hooks');
+const { useProjectRemoteUrl, useProjectWorktrees } = await import('@/data/projects/hooks');
 const { buildProject, seedProjects } = await import('@/data/projects/testing');
 const { buildThread, seedProjectThreads } = await import('@/data/threads/testing');
 const { useGitHistoryChanged } = await import('@/hooks/use-git-history-changed');
@@ -138,6 +139,7 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
     ['a.ts', 0, 'ours'],
     ['status', 'files'],
   ],
+  writeCommitMessage: [[true], []],
   // It ends later, with the runner's event.
   startWorkflow: [[{ action: 'commit' }], []],
 };
@@ -166,6 +168,21 @@ describe.each([
     },
   );
 });
+
+test.each(['publish', 'setRemote'] as const)(
+  'after %s every view of the remote asks again',
+  async (name) => {
+    const view = renderHook(() => useProjectRemoteUrl('p1'));
+    await waitFor(() => expect(read).toEqual(['remote']));
+    read = [];
+    await act(async () => {
+      if (name === 'publish') await projectGitCommands.publish('p1', { name: 'r', private: true });
+      else await projectGitCommands.setRemote('p1', 'https://github.com/a/r');
+    });
+    await waitFor(() => expect(read).toContain('remote'));
+    view.unmount();
+  },
+);
 
 describe('a command', () => {
   test('is seen by a stash list opened before its thread was loaded', async () => {

@@ -1,15 +1,15 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, render, screen } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 
-import { expectInstance } from '../helpers/builders-components';
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { unmockedExport } from '../helpers/unmocked-export';
 
 const state = (() => ({ projectId: 'one', remote: vi.fn() }))();
-mock.module('@/lib/api', () => ({ api: { projectGetRemoteUrl: state.remote } }));
+mock.module('@/lib/api/git', () => ({ gitApi: { projectGetRemoteUrl: state.remote } }));
 mock.module('@/stores/project-store', () => ({
   useProjectStore: (selector: (value: { selectedProjectId: string }) => unknown) =>
     selector({ selectedProjectId: state.projectId }),
@@ -42,7 +42,9 @@ describe('GitHub project remote check', () => {
   beforeEach(() => {
     state.projectId = 'one';
     state.remote.mockReset();
+    installTestDataLayer();
   });
+  afterEach(resetTestDataLayer);
 
   test('does not query a hidden tab', () => {
     render(
@@ -85,7 +87,7 @@ describe('GitHub project remote check', () => {
     expect(screen.queryByText('GitHub data')).not.toBeInTheDocument();
   });
 
-  test('aborts old project checks and ignores their late responses', async () => {
+  test('ignores the late answer about the project shown before', async () => {
     let resolve!: (value: { remoteUrl: string | null }) => void;
     state.remote.mockReturnValueOnce(
       ResultAsync.fromPromise(
@@ -100,7 +102,6 @@ describe('GitHub project remote check', () => {
         <div>GitHub data</div>
       </GitHubProjectGate>,
     );
-    const oldSignal = expectInstance(state.remote.mock.calls[0][1], AbortSignal);
     state.projectId = 'two';
     state.remote.mockReturnValue(okAsync({ remoteUrl: null }));
     view.rerender(
@@ -108,9 +109,28 @@ describe('GitHub project remote check', () => {
         <div>GitHub data</div>
       </GitHubProjectGate>,
     );
-    expect(oldSignal.aborted).toBe(true);
     await screen.findByTestId('github-remote-unavailable');
     await act(async () => resolve({ remoteUrl: 'https://github.com/acme/repo' }));
     expect(screen.queryByText('GitHub data')).not.toBeInTheDocument();
+  });
+
+  test('checks again when asked, and every open tool takes the answer', async () => {
+    state.remote.mockReturnValueOnce(errAsync({ message: 'Runner unavailable' }));
+    render(
+      <>
+        <GitHubProjectGate visible>
+          <div>Issues</div>
+        </GitHubProjectGate>
+        <GitHubProjectGate visible>
+          <div>Pull requests</div>
+        </GitHubProjectGate>
+      </>,
+    );
+    const [again] = await screen.findAllByTestId('github-remote-check-again');
+    state.remote.mockReturnValue(okAsync({ remoteUrl: 'https://github.com/acme/repo' }));
+    act(() => again.click());
+    expect(await screen.findByText('Issues')).toBeInTheDocument();
+    expect(await screen.findByText('Pull requests')).toBeInTheDocument();
+    expect(state.remote).toHaveBeenCalledTimes(2);
   });
 });

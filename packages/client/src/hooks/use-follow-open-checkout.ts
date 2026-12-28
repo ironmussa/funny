@@ -2,8 +2,8 @@ import type { Thread } from '@funny/shared';
 import { useEffect } from 'react';
 
 import { fetchForThread } from '@/data/git/actions';
+import { followCheckout } from '@/data/git/follow';
 import { useOpenThreadGitStatus } from '@/data/git/hooks';
-import { gitApi } from '@/lib/api/git';
 import { EVERY_GIT_HISTORY, subscribeGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { canFollowCheckout, isWorktreeMissing } from '@/lib/thread-variant';
 import { setVisibleInterval } from '@/lib/visible-interval';
@@ -29,8 +29,7 @@ export function useFollowOpenCheckout(thread: Thread | null | undefined): void {
 
   useEffect(() => {
     if (!threadId) return;
-    const viewerId = crypto.randomUUID();
-    const renew = () => void gitApi.followCheckout(threadId, viewerId, true);
+    const { renew, end } = followCheckout(threadId);
     if (document.visibilityState !== 'hidden') renew();
     const stopRenewing = setVisibleInterval(renew, FOLLOW_RENEW_MS);
     // The connection or the runner came back. A restarted runner has no lease,
@@ -44,7 +43,7 @@ export function useFollowOpenCheckout(thread: Thread | null | undefined): void {
     return () => {
       stopRenewing();
       unsubscribe();
-      void gitApi.followCheckout(threadId, viewerId, false);
+      end();
     };
     // The runner reads the path itself: a thread moved to a worktree renews at once.
   }, [threadId, worktreePath]);

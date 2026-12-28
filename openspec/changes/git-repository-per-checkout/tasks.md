@@ -33,7 +33,7 @@
 - [x] 3.4 Move merge, rebase, cherry-pick, conflict resolution and the commit workflow; verify with 3.1 and tests of the conflict paths
 - [x] 3.5 Move revert, discard, reset, checkout and the stash actions, one commit each; verify with 3.1 and tests that the confirmed target is used after another thread is opened, that each confirmation sends one request, and that a failure is not sent again
 - [x] 3.6 In a `dev:instance` with a throwaway repository, run each action of 3.5 on a thread, a worktree and a project; verify with `git status` in a terminal that only the confirmed files changed
-- [ ] 3.7 Remove the moved files from the exception list and document commands in `CLAUDE.md`; verify that lint passes
+- [x] 3.7 Remove the moved files from the exception list and document commands in `CLAUDE.md`; verify that lint passes
 
 ## 4. One scan and one notice in the runner
 

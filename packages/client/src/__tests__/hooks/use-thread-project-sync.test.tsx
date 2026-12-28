@@ -33,7 +33,6 @@ function stubProjectLoads() {
   apiSpies.push(
     spyOn(api, 'listThreads').mockImplementation(unreachable),
     spyOn(api, 'listBranches').mockImplementation(unreachable),
-    spyOn(api, 'getGitStatuses').mockImplementation(unreachable),
     spyOn(threadsApi, 'listThreads').mockImplementation(unreachable),
     spyOn(projectsApi, 'listBranches').mockImplementation(unreachable),
     spyOn(gitApi, 'getGitStatuses').mockImplementation(unreachable),

@@ -1,5 +1,5 @@
 import { Link2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -20,7 +20,8 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api } from '@/lib/api';
+import { projectGitCommands } from '@/data/git/commands';
+import { usePublishOrgs } from '@/data/projects/hooks';
 import { SiGithub } from '@/lib/brand-icons';
 import { createClientLogger } from '@/lib/client-logger';
 import { whilePending } from '@/lib/while-pending';
@@ -58,8 +59,7 @@ export function PublishRepoDialog({
   const [description, setDescription] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
   const [selectedOrg, setSelectedOrg] = useState('__personal__');
-  const [orgs, setOrgs] = useState<string[]>([]);
-  const [orgsLoading, setOrgsLoading] = useState(false);
+  const { orgs, loading: orgsLoading } = usePublishOrgs(projectId, open);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,33 +82,15 @@ export function PublishRepoDialog({
       setError(null);
       setRemoteUrl('');
       setRemoteError(null);
-      setOrgsLoading(true);
     }
   }
-
-  // Fetch orgs when dialog opens
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    api
-      .projectGetGhOrgs(projectId, controller.signal)
-      .then((r) => {
-        if (r.isOk()) setOrgs(r.value.orgs);
-      })
-      .then(
-        () => setOrgsLoading(false),
-        () => setOrgsLoading(false),
-      );
-
-    return () => controller.abort();
-  }, [open, projectId, defaultName]);
 
   const handlePublish = useCallback(async () => {
     if (!repoName.trim()) return;
     setPublishing(true);
     setError(null);
 
-    const result = await api.projectPublish(projectId, {
+    const result = await projectGitCommands.publish(projectId, {
       name: repoName.trim(),
       description: description.trim() || undefined,
       org: selectedOrg === '__personal__' ? undefined : selectedOrg,
@@ -143,7 +125,7 @@ export function PublishRepoDialog({
     }
     return whilePending(setSavingRemote, async () => {
       setRemoteError(null);
-      const result = await api.projectSetRemoteUrl(projectId, trimmed);
+      const result = await projectGitCommands.setRemote(projectId, trimmed);
       if (result.isErr()) {
         const msg = String(result.error?.message ?? result.error);
         log.warn('publish.remote.failed', { projectId, error: msg });

@@ -8,6 +8,7 @@ stubGlobal('fetch', mockFetch);
 
 // Now import after mocks are set up
 const { api } = await import('@/lib/api');
+const { gitApi } = await import('@/lib/api/git');
 const { useCircuitBreakerStore } = await import('@/stores/circuit-breaker-store');
 const { createClientLogger } = await import('@/lib/client-logger');
 
@@ -60,9 +61,9 @@ describe('API Client', () => {
   test('the uncommitted stats of named branches are asked for with one encoded parameter each', async () => {
     mockFetch.mockImplementation(async () => mockJsonResponse({ stats: [] }));
     const names = ['feat/a&b=c', 'x+y#1'];
-    await api.getBranchUncommittedStats('t1', undefined, names);
-    await api.projectBranchUncommittedStats('p1', undefined, names);
-    await api.projectBranchUncommittedStats('p1');
+    await gitApi.getBranchUncommittedStats('t1', undefined, names);
+    await gitApi.projectBranchUncommittedStats('p1', undefined, names);
+    await gitApi.projectBranchUncommittedStats('p1');
     const urls = mockFetch.mock.calls.map(([url]) => new URL(url, 'http://funny.test'));
     expect(urls.map((url) => [url.pathname, url.searchParams.getAll('branch'), url.hash])).toEqual([
       ['/api/git/t1/branch-uncommitted-stats', names, ''],
@@ -126,9 +127,9 @@ describe('API Client', () => {
         .mockResolvedValueOnce(mockJsonResponse({ error: 'Runner timed out' }, 504))
         .mockResolvedValueOnce(mockJsonResponse({ error: 'Runner timed out' }, 504));
 
-      await api.getGitStatuses('p1');
-      await api.getGitStatuses('p1');
-      await api.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
 
       expect(useCircuitBreakerStore.getState().state).toBe('closed');
       expect(useCircuitBreakerStore.getState().failureCount).toBe(0);
@@ -137,9 +138,9 @@ describe('API Client', () => {
     test('central server 500 responses still open the server circuit', async () => {
       mockFetch.mockResolvedValue(mockJsonResponse({ error: 'Internal server error' }, 500));
 
-      await api.getGitStatuses('p1');
-      await api.getGitStatuses('p1');
-      await api.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
+      await gitApi.getGitStatuses('p1');
 
       expect(useCircuitBreakerStore.getState().state).toBe('open');
       expect(useCircuitBreakerStore.getState().failureCount).toBe(3);
@@ -148,9 +149,9 @@ describe('API Client', () => {
     test('git diff read 500 responses stay scoped to the changes pane', async () => {
       mockFetch.mockResolvedValue(mockJsonResponse({ error: 'Internal server error' }, 500));
 
-      await api.getDiffSummary('t1');
-      await api.getDiffSummary('t1');
-      await api.getDiffSummary('t1');
+      await gitApi.getDiffSummary('t1');
+      await gitApi.getDiffSummary('t1');
+      await gitApi.getDiffSummary('t1');
 
       expect(useCircuitBreakerStore.getState().state).toBe('closed');
       expect(useCircuitBreakerStore.getState().failureCount).toBe(0);
@@ -277,7 +278,7 @@ describe('API Client', () => {
     test('getDiff calls GET /api/git/:threadId/diff', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse([]));
 
-      await api.getDiff('t1');
+      await gitApi.getDiff('t1');
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/diff'),
         expect.anything(),
@@ -287,7 +288,7 @@ describe('API Client', () => {
     test('stageFiles calls POST /api/git/:threadId/stage', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.stageFiles('t1', ['file.ts']);
+      await gitApi.stageFiles('t1', ['file.ts']);
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/stage'),
         expect.objectContaining({ method: 'POST' }),
@@ -297,7 +298,7 @@ describe('API Client', () => {
     test('commit calls POST /api/git/:threadId/commit', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.commit('t1', 'fix bug');
+      await gitApi.commit('t1', 'fix bug');
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/commit'),
         expect.objectContaining({ method: 'POST' }),
@@ -307,7 +308,7 @@ describe('API Client', () => {
     test('push calls POST /api/git/:threadId/push', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.push('t1');
+      await gitApi.push('t1');
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/push'),
         expect.objectContaining({ method: 'POST' }),
@@ -319,7 +320,7 @@ describe('API Client', () => {
         mockJsonResponse({ ok: true, url: 'https://github.com/...' }),
       );
 
-      await api.createPR('t1', 'PR title', 'PR body');
+      await gitApi.createPR('t1', 'PR title', 'PR body');
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/pr'),
         expect.objectContaining({ method: 'POST' }),
@@ -407,7 +408,7 @@ describe('API Client', () => {
     test('stageFiles sends array of paths', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.stageFiles('t1', ['file1.ts', 'file2.ts', 'file3.ts']);
+      await gitApi.stageFiles('t1', ['file1.ts', 'file2.ts', 'file3.ts']);
 
       const call = mockFetch.mock.calls[0];
       const body = JSON.parse(String(call[1].body));
@@ -417,7 +418,7 @@ describe('API Client', () => {
     test('unstageFiles sends array of paths', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.unstageFiles('t1', ['file.ts']);
+      await gitApi.unstageFiles('t1', ['file.ts']);
 
       const call = mockFetch.mock.calls[0];
       const body = JSON.parse(String(call[1].body));
@@ -427,7 +428,7 @@ describe('API Client', () => {
     test('revertFiles sends array of paths', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
-      await api.revertFiles('t1', ['file.ts']);
+      await gitApi.revertFiles('t1', ['file.ts']);
 
       const call = mockFetch.mock.calls[0];
       const body = JSON.parse(String(call[1].body));
@@ -437,7 +438,7 @@ describe('API Client', () => {
     test('createPR sends title and body', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true, url: 'https://...' }));
 
-      await api.createPR('t1', 'Fix auth bug', 'Detailed description of changes');
+      await gitApi.createPR('t1', 'Fix auth bug', 'Detailed description of changes');
 
       const call = mockFetch.mock.calls[0];
       const body = JSON.parse(String(call[1].body));

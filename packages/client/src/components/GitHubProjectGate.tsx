@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { useProjectRemoteCheck } from '@/data/projects/hooks';
 import { useGitHubProjectId } from '@/hooks/use-github-project-id';
-import { api } from '@/lib/api';
 
 function RemoteCheck({
   projectId,
@@ -17,37 +17,23 @@ function RemoteCheck({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [result, setResult] = useState<{ remote: string | null; error?: string } | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { remoteUrl, error, checkAgain } = useProjectRemoteCheck(projectId, !!visible);
 
-  useEffect(() => {
-    if (!visible) return;
-    const controller = new AbortController();
-    void api.projectGetRemoteUrl(projectId, controller.signal).then((response) => {
-      if (controller.signal.aborted) return;
-      setResult(
-        response.isOk()
-          ? { remote: response.value.remoteUrl }
-          : { remote: null, error: response.error.message },
-      );
-    });
-    return () => controller.abort();
-  }, [projectId, attempt, visible]);
-
-  if (!result && !visible) return null;
-  if (!result)
+  if (remoteUrl) return children;
+  if (remoteUrl === undefined && !error) {
+    if (!visible) return null;
     return <LoadingState label={t('github.checkingRemote', 'Checking project remote…')} />;
-  if (result.remote) return children;
+  }
   return (
     <EmptyState
       testId="github-remote-unavailable"
       title={
-        result.error
+        error
           ? t('github.remoteCheckFailed', 'Could not check the project remote')
           : t('github.noRemote', 'This project has no GitHub remote configured')
       }
       description={
-        result.error ??
+        error ??
         t(
           'github.noRemoteDescription',
           'Configure an origin remote to view pull requests and issues.',
@@ -58,10 +44,7 @@ function RemoteCheck({
           variant="outline"
           size="sm"
           data-testid="github-remote-check-again"
-          onClick={() => {
-            setResult(null);
-            setAttempt((value) => value + 1);
-          }}
+          onClick={checkAgain}
         >
           {t('github.checkAgain', 'Check again')}
         </Button>

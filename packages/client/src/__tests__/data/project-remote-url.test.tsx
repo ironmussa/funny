@@ -4,8 +4,8 @@ import { act, render, waitFor } from '@testing-library/react';
 import { ResultAsync } from 'neverthrow';
 
 import { useGithubBrowseBaseUrl } from '@/components/commit-graph/use-graph-remote-data';
+import { projectRemoteMayHaveChanged } from '@/data/git/remote';
 import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
-import { invalidateProjectRemoteUrl } from '@/data/projects/remote';
 import { gitApi } from '@/lib/api/git';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
@@ -72,7 +72,7 @@ describe("a project's remote", () => {
     const view = render(<Chip />);
     await act(async () => remote.answerAll());
     await waitFor(() => expect(view.getByTestId('chip').textContent).toBe(BROWSE));
-    act(() => void invalidateProjectRemoteUrl('p1'));
+    act(() => void projectRemoteMayHaveChanged('p1'));
     await waitFor(() => expect(remote.spy).toHaveBeenCalledTimes(2));
     await act(async () => remote.answerAll());
   });

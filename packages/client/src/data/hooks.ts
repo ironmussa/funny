@@ -21,7 +21,8 @@ export function useDataLayer(): DataLayer {
 export interface DataQueryOptions<T> {
   queryKey: QueryKey;
   queryFn: QueryFunction<T>;
-  staleTime?: number;
+  /** A function decides from the query's state, e.g. ask sooner after an empty answer. */
+  staleTime?: number | ((query: QueryStatusView) => number);
   enabled?: boolean;
   /**
    * Refetch while a component reads it (data a server job changes without an
@@ -42,12 +43,12 @@ export interface DataQueryOptions<T> {
 const observers = new WeakMap<QueryClient, Map<string, QueryObserver<unknown>>>();
 
 function observerHash<T>(options: DataQueryOptions<T>): string {
-  const interval = options.refetchInterval;
+  const named = <V>(option: V) => (option instanceof Function ? 'fn' : (option ?? null));
   return hashKey([
     options.queryKey,
     options.enabled ?? true,
-    options.staleTime ?? null,
-    interval instanceof Function ? 'fn' : (interval ?? null),
+    named(options.staleTime),
+    named(options.refetchInterval),
   ]);
 }
 

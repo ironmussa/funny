@@ -3,10 +3,10 @@ import { useMemo, useSyncExternalStore } from 'react';
 
 import { remoteUrlToBrowseUrl } from '@/lib/git-remote-url';
 
+import { projectRemoteUrlQuery, publishOrgsQuery } from '../git/remote';
 import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { projectBranchesQuery } from './branches';
 import { projectsSource } from './list-snapshot';
-import { projectRemoteUrlQuery } from './remote';
 import { projectRoleQuery, roleAllows } from './role';
 import { getProjectsData } from './store';
 import { linkedWorktreeBranches, projectWorktreesQuery } from './worktrees';
@@ -104,6 +104,30 @@ export function useProjectRemoteUrl(
     enabled: !!projectId,
   });
   return projectId ? data : undefined;
+}
+
+/**
+ * The project's remote for a view that waits for it: `remoteUrl` as above, why
+ * the last check failed, and a way to check again (`undefined` meanwhile).
+ */
+export function useProjectRemoteCheck(projectId: string, enabled: boolean) {
+  const { data, error, isFetching, refetch } = useDataQuery({
+    ...projectRemoteUrlQuery(projectId),
+    enabled,
+  });
+  const checking = isFetching && !data;
+  return {
+    // One already read stands, even when reading it again fails.
+    remoteUrl: data || (checking || error ? undefined : data),
+    error: checking ? undefined : error?.message,
+    checkAgain: () => void refetch(),
+  };
+}
+
+/** The GitHub organizations the project can be published to, asked for while `enabled`. */
+export function usePublishOrgs(projectId: string, enabled: boolean) {
+  const { data, isLoading } = useDataQuery({ ...publishOrgsQuery(projectId), enabled });
+  return { orgs: data ?? NO_BRANCHES, loading: isLoading };
 }
 
 /**

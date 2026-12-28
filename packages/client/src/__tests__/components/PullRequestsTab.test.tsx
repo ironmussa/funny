@@ -17,7 +17,6 @@ import { renderWithProviders } from '../helpers/render';
 
 const apiMock = (() => ({
   githubStatus: vi.fn(),
-  projectGetRemoteUrl: vi.fn(),
   githubPRFilterOptions: vi.fn(),
   githubPRs: vi.fn(),
   githubPRsSearch: vi.fn(),
@@ -26,6 +25,9 @@ const apiMock = (() => ({
 const githubApiMock = (() => ({
   githubPRDetail: vi.fn(),
 }))();
+
+const gitApiMock = { projectGetRemoteUrl: vi.fn() };
+mock.module('@/lib/api/git', () => ({ gitApi: gitApiMock }));
 
 const logError = (() => vi.fn())();
 mock.module('@/lib/client-logger', () => ({
@@ -167,7 +169,7 @@ function makeDetail(overrides: Partial<PRDetail> = {}): PRDetail {
 describe('PullRequestsTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     replaceDataLayer(createDataLayer({ userId: null }));
@@ -221,7 +223,7 @@ describe('PullRequestsTab', () => {
   });
 
   test('does not log a request cancelled on unmount', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     let reject!: (error: Error) => void;
@@ -245,7 +247,7 @@ describe('PullRequestsTab', () => {
   });
 
   test('still logs a real request failure', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValue(
+    gitApiMock.projectGetRemoteUrl.mockReturnValue(
       okAsync({ remoteUrl: 'https://github.com/acme/repo' }),
     );
     apiMock.githubPRs.mockReturnValue(errAsync({ message: 'Runner unavailable' }));
@@ -259,7 +261,7 @@ describe('PullRequestsTab', () => {
   });
 
   test('skips GitHub queries without a remote and recovers after checking again', async () => {
-    apiMock.projectGetRemoteUrl.mockReturnValueOnce(okAsync({ remoteUrl: null }));
+    gitApiMock.projectGetRemoteUrl.mockReturnValueOnce(okAsync({ remoteUrl: null }));
     apiMock.githubPRs.mockReturnValue(
       okAsync({ prs: [], hasMore: false, owner: 'acme', repo: 'repo' }),
     );

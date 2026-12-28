@@ -56,7 +56,6 @@ interface Props {
   remoteProjectId?: string | null;
   githubAvatarBySha: ReadonlyMap<string, string>;
   onClose: () => void;
-  onAfterAction: () => void;
 }
 
 interface CommitDetailDataArgs {
@@ -508,7 +507,6 @@ export function CommitDetailDialog({
   remoteProjectId,
   githubAvatarBySha,
   onClose,
-  onAfterAction,
 }: Props) {
   const data = useCommitDetailData({
     selectedCommit,
@@ -531,7 +529,6 @@ export function CommitDetailDialog({
   const actions = useCommitActions({
     effectiveThreadId,
     projectModeId,
-    onAfterAction,
     onSuccess: onClose,
   });
 

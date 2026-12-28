@@ -53,7 +53,6 @@ function renderRow(over: Partial<GraphCommitRowProps>) {
     githubBrowseBaseUrl: null,
     effectiveThreadId: undefined,
     projectModeId: null,
-    onAfterAction: vi.fn(),
     onCreateThreadFromBranch: null,
     branchSummaryByName: new Map(),
     branchUncommittedStats: new Map([

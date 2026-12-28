@@ -100,7 +100,6 @@ function renderDialog(
         remoteProjectId={opts?.remoteProjectId}
         githubAvatarBySha={new Map()}
         onClose={() => {}}
-        onAfterAction={() => {}}
       />
     </TooltipProvider>
   );

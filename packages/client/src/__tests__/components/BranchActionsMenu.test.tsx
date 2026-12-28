@@ -27,12 +27,7 @@ describe('BranchActionsMenu', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderWithProviders(
-      <BranchActionsMenu
-        branch="feat/x"
-        worktreePath="/wt/feat-x"
-        projectModeId="project-1"
-        onAfterAction={vi.fn()}
-      />,
+      <BranchActionsMenu branch="feat/x" worktreePath="/wt/feat-x" projectModeId="project-1" />,
     );
 
     await openMenu('feat/x');
@@ -47,12 +42,7 @@ describe('BranchActionsMenu', () => {
   test('focuses on the branch when handler is provided', async () => {
     const onFocusBranch = vi.fn();
     renderWithProviders(
-      <BranchActionsMenu
-        branch="feat/x"
-        projectModeId={null}
-        onFocusBranch={onFocusBranch}
-        onAfterAction={vi.fn()}
-      />,
+      <BranchActionsMenu branch="feat/x" projectModeId={null} onFocusBranch={onFocusBranch} />,
     );
 
     await openMenu('feat/x');
@@ -69,7 +59,6 @@ describe('BranchActionsMenu', () => {
         branch="feat/x"
         projectModeId="p1"
         onCreateThreadFromBranch={onCreateThreadFromBranch}
-        onAfterAction={vi.fn()}
       />,
     );
 
@@ -80,21 +69,14 @@ describe('BranchActionsMenu', () => {
     expect(onCreateThreadFromBranch).toHaveBeenCalledWith('feat/x');
     unmount();
 
-    renderWithProviders(
-      <BranchActionsMenu branch="feat/x" projectModeId="p1" onAfterAction={vi.fn()} />,
-    );
+    renderWithProviders(<BranchActionsMenu branch="feat/x" projectModeId="p1" />);
     await openMenu('feat/x');
     expect(screen.queryByTestId('graph-branch-menu-new-thread-feat/x')).not.toBeInTheDocument();
   });
 
   test('shows merge and rebase actions for target branches', async () => {
     renderWithProviders(
-      <BranchActionsMenu
-        branch="master"
-        projectModeId="p1"
-        isMergeRebaseTarget
-        onAfterAction={vi.fn()}
-      />,
+      <BranchActionsMenu branch="master" projectModeId="p1" isMergeRebaseTarget />,
     );
 
     await openMenu('master');
@@ -118,7 +100,6 @@ describe('BranchActionsMenu', () => {
         canPush
         onPushBranch={onPushBranch}
         onPullBranch={onPullBranch}
-        onAfterAction={vi.fn()}
       />,
     );
 
@@ -131,9 +112,7 @@ describe('BranchActionsMenu', () => {
     expect(onPushBranch).toHaveBeenCalledWith('main');
     unmount();
 
-    renderWithProviders(
-      <BranchActionsMenu branch="main" projectModeId="project-1" canPull onAfterAction={vi.fn()} />,
-    );
+    renderWithProviders(<BranchActionsMenu branch="main" projectModeId="project-1" canPull />);
     await openMenu('main');
     expect(screen.queryByTestId('graph-branch-menu-pull-main')).not.toBeInTheDocument();
   });
@@ -152,7 +131,6 @@ describe('BranchActionsMenu', () => {
         }}
         canDeleteLocal
         canDeleteRemote
-        onAfterAction={vi.fn()}
       />,
     );
 
@@ -169,9 +147,7 @@ describe('BranchActionsMenu', () => {
   });
 
   test('has no clean-up items without targets', async () => {
-    renderWithProviders(
-      <BranchActionsMenu branch="feat" projectModeId="project-1" onAfterAction={vi.fn()} />,
-    );
+    renderWithProviders(<BranchActionsMenu branch="feat" projectModeId="project-1" />);
     await openMenu('feat');
     expect(screen.queryByTestId('graph-branch-menu-delete-branch-feat')).not.toBeInTheDocument();
   });

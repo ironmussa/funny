@@ -147,7 +147,6 @@ function GraphDialogs({
   onCloseCommit,
   onCloseUncommitted,
   onCloseRebase,
-  onAfterAction,
 }: {
   selectedCommit: Parameters<typeof CommitDetailDialog>[0]['selectedCommit'];
   selectedHash: string | null;
@@ -160,7 +159,6 @@ function GraphDialogs({
   onCloseCommit: () => void;
   onCloseUncommitted: () => void;
   onCloseRebase: () => void;
-  onAfterAction: () => void;
 }) {
   return (
     <>
@@ -172,7 +170,6 @@ function GraphDialogs({
         remoteProjectId={remoteProjectId}
         githubAvatarBySha={githubAvatarBySha}
         onClose={onCloseCommit}
-        onAfterAction={onAfterAction}
       />
       <BranchUncommittedDialog
         stats={selectedUncommittedBranch}
@@ -319,7 +316,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     effectiveThreadId,
     projectModeId,
     prProjectId: remoteProjectId || undefined,
-    onAfterAction: refreshLog,
     onCreateThreadFromBranch: createThreadFromBranch,
     onFocusBranch: focus.focusBranch,
     onSelectUncommittedBranch: setSelectedUncommittedBranch,
@@ -437,7 +433,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         onCloseCommit={() => setSelectedHash(null)}
         onCloseUncommitted={() => setSelectedUncommittedBranch(null)}
         onCloseRebase={() => setSelectedRebaseEvent(null)}
-        onAfterAction={refreshLog}
       />
     </div>
   );

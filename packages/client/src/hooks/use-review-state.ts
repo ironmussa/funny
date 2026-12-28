@@ -467,7 +467,6 @@ export function useReviewState(args: UseReviewStateArgs) {
     currentBranch,
     reviewPaneOpen,
     reviewSubTab,
-    refresh,
   });
 
   const wf = useCommitWorkflow({
@@ -500,10 +499,8 @@ export function useReviewState(args: UseReviewStateArgs) {
     selectedFile,
     baseBranch,
     basePath,
-    refresh,
     setHasRebaseConflict,
     setConfirmDialog,
-    refreshStashList: stash.refreshStashList,
   });
 
   useAutoCloseAfterWorkflow({

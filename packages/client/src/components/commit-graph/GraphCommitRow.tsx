@@ -70,7 +70,6 @@ export interface GraphCommitRowProps {
   projectModeId: string | null;
   /** The graph's project: its PR chips open funny's PR view. */
   prProjectId?: string;
-  onAfterAction: () => void;
   /** Opens the new-thread composer on a branch; null when there is no project. */
   onCreateThreadFromBranch: ((branch: string) => void) | null;
   /** Focuses the graph on a branch (it becomes the trunk on the first lane). */
@@ -303,7 +302,6 @@ export function GraphCommitRow({
     effectiveThreadId,
     projectModeId,
     prProjectId,
-    onAfterAction,
     onCreateThreadFromBranch,
     onFocusBranch,
     branchSummaryByName,
@@ -487,7 +485,6 @@ export function GraphCommitRow({
                 onPushBranch,
                 onPullCurrentBranch,
                 onCreateThreadFromBranch,
-                onAfterAction,
                 onAfterBranchCleanup,
               }}
               syncStats={syncStats}
@@ -528,7 +525,6 @@ export function GraphCommitRow({
           projectModeId={projectModeId}
           rebaseEvents={rebaseEvents}
           onSelectRebaseEvent={onSelectRebaseEvent}
-          onAfterAction={onAfterAction}
           controlsMounted={controlsMounted}
         />
       </div>
@@ -544,7 +540,6 @@ interface GraphCommitRowActionsProps extends Pick<
   | 'projectModeId'
   | 'rebaseEvents'
   | 'onSelectRebaseEvent'
-  | 'onAfterAction'
 > {
   /** The commit's page on GitHub, or null when it has none. */
   githubUrl: string | null;
@@ -568,7 +563,6 @@ function GraphCommitRowActions({
   projectModeId,
   rebaseEvents,
   onSelectRebaseEvent,
-  onAfterAction,
   controlsMounted,
 }: GraphCommitRowActionsProps) {
   // Keep the kebab pinned (and the time hidden) while its dropdown is open.
@@ -599,7 +593,6 @@ function GraphCommitRowActions({
             isStashTip={isStashTip}
             rebaseEvents={rebaseEvents}
             onSelectRebaseEvent={onSelectRebaseEvent}
-            onAfterAction={onAfterAction}
             onOpenChange={setMenuOpen}
             triggerClassName="shrink-0"
             triggerVariant="muted-strong"

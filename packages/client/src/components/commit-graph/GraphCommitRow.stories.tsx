@@ -36,7 +36,6 @@ const base: GraphCommitRowProps = {
   githubBrowseBaseUrl: 'https://github.com/o/r',
   effectiveThreadId: undefined,
   projectModeId: null,
-  onAfterAction: noop,
   onCreateThreadFromBranch: null,
   branchSummaryByName: new Map(),
   onPushBranch: noop,

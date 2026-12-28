@@ -40,7 +40,6 @@ function openStashTab(threadId: string, reviewSubTab: 'stash' | 'changes' = 'sta
       currentBranch: 'main',
       reviewPaneOpen: true,
       reviewSubTab,
-      refresh: () => {},
     }),
   ).result;
 }
@@ -92,7 +91,7 @@ describe('the stash list', () => {
     act(() => root.current.setSelectedStashIndex('0'));
     await waitFor(() => expect(root.current.stashDialogDiff).toBe('second.ts'));
 
-    await act(() => worktree.current.executeStashDrop('0'));
+    await act(() => worktree.current.executeStashDrop({ threadId: 'w', projectModeId: null }, '0'));
     await waitFor(() => expect(root.current.stashDialogDiff).toBe('one.ts'));
     expect(root.current.stashFiles.map((file) => file.path)).toEqual(['one.ts']);
   });

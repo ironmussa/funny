@@ -41,8 +41,6 @@ interface Props {
   isStashTip?: boolean;
   rebaseEvents?: GitRebaseReflogEventDTO[];
   onSelectRebaseEvent?: (event: GitRebaseReflogEventDTO) => void;
-  /** Reload the graph log after a mutating action. */
-  onAfterAction: () => void;
   /**
    * Notified when the dropdown opens/closes — lets a parent swap cell (e.g.
    * {@link HoverTimeMenu}) keep the trigger pinned while the menu is open.
@@ -200,7 +198,6 @@ export function CommitActionsMenu({
   isStashTip = false,
   rebaseEvents = NO_REBASE_EVENTS,
   onSelectRebaseEvent,
-  onAfterAction,
   onOpenChange,
   triggerClassName,
   triggerVariant = 'muted',
@@ -214,7 +211,6 @@ export function CommitActionsMenu({
   const { pending, request, cancel, confirm, hasGitContext, createBranch } = useCommitActions({
     effectiveThreadId,
     projectModeId,
-    onAfterAction,
   });
 
   return (

@@ -58,9 +58,7 @@ export interface BranchActionsMenuProps {
   archiveThreadTarget?: WorktreeCleanupTarget;
   canDeleteLocal?: boolean;
   canDeleteRemote?: boolean;
-  /** Reload the graph log after a mutating action. */
-  onAfterAction: () => void;
-  /** Reload the graph and its checkouts after a clean-up; `onAfterAction` without it. */
+  /** Reload the graph and its checkouts after a clean-up. */
   onAfterBranchCleanup?: () => void;
 }
 
@@ -359,20 +357,13 @@ function BranchMenuContent({
  * instead of nesting them in submenus under the commit row's menu.
  */
 export function BranchActionsMenu(props: BranchActionsMenuProps) {
-  const {
-    branch,
-    effectiveThreadId,
-    projectModeId,
-    cleanupProjectId,
-    onAfterAction,
-    onAfterBranchCleanup,
-  } = props;
+  const { branch, effectiveThreadId, projectModeId, cleanupProjectId, onAfterBranchCleanup } =
+    props;
   const { t } = useTranslation();
   const [cleanup, setCleanup] = useState<BranchCleanupRequest | null>(null);
   const { pending, request, cancel, confirm, hasGitContext, pushBranch } = useCommitActions({
     effectiveThreadId,
     projectModeId,
-    onAfterAction,
   });
 
   return (
@@ -420,7 +411,7 @@ export function BranchActionsMenu(props: BranchActionsMenuProps) {
           projectId={cleanupProjectId}
           request={cleanup}
           onClose={() => setCleanup(null)}
-          onDone={onAfterBranchCleanup ?? onAfterAction}
+          onDone={() => onAfterBranchCleanup?.()}
         />
       )}
     </>
@@ -448,7 +439,6 @@ export interface BranchMenuContext {
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
   onCreateThreadFromBranch: ((branch: string) => void) | null;
-  onAfterAction: () => void;
   onAfterBranchCleanup?: () => void;
 }
 
@@ -493,8 +483,7 @@ export function GraphRefBranchMenu({
       }
       onFocusBranch={context.onFocusBranch}
       cleanupProjectId={context.cleanupTargets.projectId || undefined}
-      onAfterAction={context.onAfterAction}
-      onAfterBranchCleanup={context.onAfterBranchCleanup ?? context.onAfterAction}
+      onAfterBranchCleanup={context.onAfterBranchCleanup}
     />
   );
 }

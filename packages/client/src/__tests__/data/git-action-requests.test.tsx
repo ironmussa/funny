@@ -103,10 +103,8 @@ function reviewArgs(
     selectedFile: overrides.selectedFile ?? null,
     baseBranch: 'main',
     basePath: '/repo',
-    refresh: async () => {},
     setHasRebaseConflict: () => {},
     setConfirmDialog: () => {},
-    refreshStashList: async () => {},
   };
 }
 
@@ -218,7 +216,7 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
     ['drop-stash', post('stash/drop/0')],
   ])('%s, once confirmed', async (kind, expected) => {
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: threadId, projectModeId, onAfterAction: () => {} }),
+      useCommitActions({ effectiveThreadId: threadId, projectModeId }),
     );
     act(() => result.current.request(kind, 'abc'));
     expect(sent).toEqual([]);
@@ -228,7 +226,7 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
 
   test('push and create a branch from a commit', async () => {
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: threadId, projectModeId, onAfterAction: () => {} }),
+      useCommitActions({ effectiveThreadId: threadId, projectModeId }),
     );
     await act(() => result.current.pushBranch('feature'));
     await act(() => result.current.createBranch('new', 'abc'));
@@ -263,11 +261,10 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
         currentBranch: 'main',
         reviewPaneOpen: true,
         reviewSubTab: 'changes',
-        refresh: () => {},
       }),
     );
     await act(() => result.current.handleStashPop());
-    await act(() => result.current.executeStashDrop('3'));
+    await act(() => result.current.executeStashDrop(target, '3'));
     expect(sent).toEqual([post('stash/pop'), post('stash/drop/3')]);
   });
 
@@ -384,6 +381,14 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
 function Review({ view, request }: { view: GitView; request: ConfirmDialogRequest }) {
   const dialog = useConfirmDialog(view);
   const actions = useReviewActions(reviewArgs(view));
+  const stash = useStashState({
+    hasGitContext: true,
+    effectiveThreadId: view.threadId,
+    projectModeId: view.projectModeId,
+    currentBranch: 'main',
+    reviewPaneOpen: true,
+    reviewSubTab: 'changes',
+  });
   const noop = () => {};
   return (
     <>
@@ -394,7 +399,7 @@ function Review({ view, request }: { view: GitView; request: ConfirmDialogReques
         executeDiscardAll={actions.executeDiscardAll}
         executeIgnoreFiles={actions.executeIgnoreFiles}
         executeResetSoft={actions.executeResetSoft}
-        executeStashDrop={async () => {}}
+        executeStashDrop={stash.executeStashDrop}
         pullStrategyDialog={{ open: false, errorMessage: '' }}
         setPullStrategyDialog={noop}
         handlePullStrategyChosen={async () => {}}
@@ -423,6 +428,7 @@ test.each<[ConfirmDialogRequest, string, unknown]>([
   [{ type: 'revert', path: 'a.ts' }, 'revert', { paths: ['a.ts'] }],
   [{ type: 'discard-all', paths: ['a.ts', 'b.ts'] }, 'revert', { paths: ['a.ts', 'b.ts'] }],
   [{ type: 'reset' }, 'reset-soft', undefined],
+  [{ type: 'drop-stash', stashIndex: '2' }, 'stash/drop/2', undefined],
   [{ type: 'ignore', paths: ['a.ts'] }, 'gitignore', { patterns: ['a.ts'] }],
 ])('confirming %j acts once, on the checkout it was asked for', async (request, route, body) => {
   const { rerender } = renderWithProviders(
@@ -505,7 +511,6 @@ test.each([
       useCommitActions({
         effectiveThreadId: threadId,
         projectModeId: null,
-        onAfterAction: () => {},
       }),
     { initialProps: 't1' },
   );
@@ -519,7 +524,7 @@ test.each([
 test('a refused action is not sent again', async () => {
   answers = [() => json({ error: 'locked' }, 500), () => Promise.reject(new Error('lost'))];
   const { result } = renderHook(() =>
-    useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction: () => {} }),
+    useCommitActions({ effectiveThreadId: 't1', projectModeId: null }),
   );
   for (const kind of ['reset', 'checkout'] as const) {
     act(() => result.current.request(kind, 'abc'));

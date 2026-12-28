@@ -44,7 +44,6 @@ function renderRow() {
     githubBrowseBaseUrl: null,
     effectiveThreadId: undefined,
     projectModeId: 'p1',
-    onAfterAction: vi.fn(),
     onCreateThreadFromBranch: null,
     branchSummaryByName: new Map(),
     onPushBranch: vi.fn(),

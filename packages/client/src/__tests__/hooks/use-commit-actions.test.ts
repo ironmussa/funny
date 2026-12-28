@@ -43,7 +43,6 @@ mock.module('@/data/git/actions', () => ({
   fetchProjectStatus,
   refreshGitStatus,
 }));
-mock.module('@/lib/api', () => ({ api }));
 mock.module('@/lib/api/git', () => ({ gitApi: api }));
 
 beforeEach(() => {
@@ -58,7 +57,6 @@ describe('useCommitActions', () => {
       useCommitActions({
         effectiveThreadId: 't1',
         projectModeId: null,
-        onAfterAction: vi.fn(),
         onSuccess,
       }),
     );
@@ -83,9 +81,7 @@ describe('useCommitActions', () => {
   });
 
   test('reset in project context calls the project hard-reset API', async () => {
-    const { result } = renderHook(() =>
-      useCommitActions({ projectModeId: 'p9', onAfterAction: vi.fn() }),
-    );
+    const { result } = renderHook(() => useCommitActions({ projectModeId: 'p9' }));
     act(() => result.current.request('reset', 'cafe'));
     await act(async () => {
       await result.current.confirm();
@@ -101,7 +97,6 @@ describe('useCommitActions', () => {
       useCommitActions({
         effectiveThreadId: 't1',
         projectModeId: null,
-        onAfterAction: vi.fn(),
         onSuccess,
       }),
     );
@@ -115,9 +110,7 @@ describe('useCommitActions', () => {
   });
 
   test('cancel clears the pending action without calling any API', () => {
-    const { result } = renderHook(() =>
-      useCommitActions({ projectModeId: 'p1', onAfterAction: vi.fn() }),
-    );
+    const { result } = renderHook(() => useCommitActions({ projectModeId: 'p1' }));
     act(() => result.current.request('reset', 'x'));
     expect(result.current.pending).not.toBeNull();
     act(() => result.current.cancel());
@@ -126,9 +119,7 @@ describe('useCommitActions', () => {
   });
 
   test('request is a no-op without git context (no thread, no project)', () => {
-    const { result } = renderHook(() =>
-      useCommitActions({ projectModeId: null, onAfterAction: vi.fn() }),
-    );
+    const { result } = renderHook(() => useCommitActions({ projectModeId: null }));
     act(() => result.current.request('checkout', 'x'));
     expect(result.current.pending).toBeNull();
     expect(result.current.hasGitContext).toBe(false);
@@ -136,7 +127,7 @@ describe('useCommitActions', () => {
 
   test('cherry-pick goes through the confirm flow and calls the thread cherry-pick API', async () => {
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction: vi.fn() }),
+      useCommitActions({ effectiveThreadId: 't1', projectModeId: null }),
     );
     act(() => result.current.request('cherry-pick', 'feedface'));
     expect(result.current.pending).toMatchObject({ kind: 'cherry-pick', hash: 'feedface' });
@@ -151,7 +142,7 @@ describe('useCommitActions', () => {
 
   test('merge-current-into goes through the confirm flow and calls the thread branch API', async () => {
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction: vi.fn() }),
+      useCommitActions({ effectiveThreadId: 't1', projectModeId: null }),
     );
     act(() => result.current.request('merge-current-into', 'master'));
     expect(result.current.pending).toMatchObject({ kind: 'merge-current-into', hash: 'master' });
@@ -166,9 +157,7 @@ describe('useCommitActions', () => {
   });
 
   test('rebase-current-onto calls the project branch API in project context', async () => {
-    const { result } = renderHook(() =>
-      useCommitActions({ projectModeId: 'p9', onAfterAction: vi.fn() }),
-    );
+    const { result } = renderHook(() => useCommitActions({ projectModeId: 'p9' }));
     act(() => result.current.request('rebase-current-onto', 'master'));
     await act(async () => {
       await result.current.confirm();
@@ -179,8 +168,7 @@ describe('useCommitActions', () => {
   });
 
   test('pushBranch runs immediately (no confirm) and calls the project push-branch API', async () => {
-    const onAfterAction = vi.fn();
-    const { result } = renderHook(() => useCommitActions({ projectModeId: 'p9', onAfterAction }));
+    const { result } = renderHook(() => useCommitActions({ projectModeId: 'p9' }));
     await act(async () => {
       await result.current.pushBranch('feat/x');
     });
@@ -193,7 +181,7 @@ describe('useCommitActions', () => {
   test('pushBranch surfaces toastError on failure', async () => {
     api.pushBranch.mockResolvedValue(err({ message: 'rejected' }));
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction: vi.fn() }),
+      useCommitActions({ effectiveThreadId: 't1', projectModeId: null }),
     );
     await act(async () => {
       await result.current.pushBranch('feat/x');
@@ -205,7 +193,7 @@ describe('useCommitActions', () => {
 
   test('createBranch runs immediately and calls the thread create-branch API with start point', async () => {
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction: vi.fn() }),
+      useCommitActions({ effectiveThreadId: 't1', projectModeId: null }),
     );
     await act(async () => {
       await result.current.createBranch('feat/new', 'deadbeef');
@@ -216,9 +204,7 @@ describe('useCommitActions', () => {
   });
 
   test('pushBranch / createBranch are no-ops without git context', async () => {
-    const { result } = renderHook(() =>
-      useCommitActions({ projectModeId: null, onAfterAction: vi.fn() }),
-    );
+    const { result } = renderHook(() => useCommitActions({ projectModeId: null }));
     await act(async () => {
       await result.current.pushBranch('feat/x');
       await result.current.createBranch('feat/y', 'abc');

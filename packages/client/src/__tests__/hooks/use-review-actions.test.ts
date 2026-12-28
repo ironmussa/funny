@@ -109,10 +109,8 @@ function makeArgs(overrides: Partial<Args> = {}): Args {
     selectedFile: null,
     baseBranch: 'main',
     basePath: '/repo',
-    refresh: vi.fn(async () => {}),
     setHasRebaseConflict: vi.fn(),
     setConfirmDialog: vi.fn(),
-    refreshStashList: vi.fn(async () => {}),
     ...overrides,
   };
 }
@@ -209,7 +207,7 @@ describe('useReviewActions', () => {
   });
 
   test('without a git context no action reaches the API', async () => {
-    const { args, result } = setup({ hasGitContext: false, summaries: [file('a.ts')] });
+    const { result } = setup({ hasGitContext: false, summaries: [file('a.ts')] });
     const nowhere = { threadId: undefined, projectModeId: null };
     await act(async () => {
       await result.current.executeRevert(nowhere, 'a.ts');
@@ -227,7 +225,6 @@ describe('useReviewActions', () => {
     });
 
     for (const fn of Object.values(gitApi)) expect(fn).not.toHaveBeenCalled();
-    expect(args.refresh).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
   });
@@ -317,7 +314,7 @@ describe('useReviewActions', () => {
     test('a second stash while the first is running is ignored', async () => {
       const pending = deferred<unknown>();
       gitApi.stash.mockReturnValueOnce(pending.promise);
-      const { args, result } = setup();
+      const { result } = setup();
 
       let first!: Promise<void>;
       act(() => {
@@ -335,19 +332,15 @@ describe('useReviewActions', () => {
       });
       expect(result.current.stashInProgress).toBe(false);
       expect(toast.success).toHaveBeenCalledWith('review.stashSuccess');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
-      expect(args.refreshStashList).toHaveBeenCalledTimes(1);
     });
 
-    test('a failed stash still clears the flag and refreshes status and stash list', async () => {
+    test('a failed stash still clears the flag', async () => {
       gitApi.stash.mockResolvedValue(apiError('conflict'));
-      const { args, result } = setup();
+      const { result } = setup();
       await act(() => result.current.handleStash());
 
       expect(toast.error).toHaveBeenCalledWith('review.stashFailed:conflict');
       expect(result.current.stashInProgress).toBe(false);
-      expect(args.refresh).toHaveBeenCalledTimes(1);
-      expect(args.refreshStashList).toHaveBeenCalledTimes(1);
     });
 
     test('handleStashSelected stashes the checked paths, and does nothing with no files', async () => {
@@ -362,7 +355,6 @@ describe('useReviewActions', () => {
       const empty = setup();
       await act(() => empty.result.current.handleStashSelected());
       expect(gitApi.stash).not.toHaveBeenCalled();
-      expect(empty.args.refresh).not.toHaveBeenCalled();
     });
 
     test('a second soft reset while one is running is ignored; failure still clears the flag', async () => {

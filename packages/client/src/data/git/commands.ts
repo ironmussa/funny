@@ -171,6 +171,17 @@ export const gitCommands = {
     gitApi.checkoutCommit,
     gitApi.projectCheckoutCommit,
   ]),
+  // A stash is a commit the graph shows.
+  stash: command(['status', 'files', 'history', 'stashes'], () => [
+    gitApi.stash,
+    gitApi.projectStash,
+  ]),
+  stashPop: command(['status', 'files', 'history', 'stashes'], () => [
+    gitApi.stashPop,
+    gitApi.projectStashPop,
+  ]),
+  /** Throw away the stash at a position. */
+  stashDrop: command(['history', 'stashes'], () => [gitApi.stashDrop, gitApi.projectStashDrop]),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

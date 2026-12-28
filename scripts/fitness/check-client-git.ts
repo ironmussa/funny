@@ -35,12 +35,9 @@ const NOT_MOVED_YET = new Set(
     'components/PublishRepoDialog.tsx',
     'data/activities/actions.ts',
     'data/projects/remote.ts',
-    'hooks/use-commit-actions.ts',
     'hooks/use-follow-open-checkout.ts',
     'hooks/use-generate-commit-msg.ts',
     'hooks/use-publish-state.ts',
-    'hooks/use-review-actions.ts',
-    'hooks/use-stash-state.ts',
     'lib/api.ts',
   ].map((file) => CLIENT + file),
 );

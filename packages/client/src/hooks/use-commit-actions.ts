@@ -1,12 +1,11 @@
+import type { DomainError } from '@funny/shared/errors';
+import type { ResultAsync } from 'neverthrow';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
-import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
 import type { GitView } from '@/data/git/ask';
 import { gitCommands } from '@/data/git/commands';
-import { stashesMayHaveChanged } from '@/data/git/stashes';
-import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
 
 /** Commit operations offered from the graph context menu + detail dialog that
@@ -28,23 +27,25 @@ export interface PendingCommitAction {
   target: GitView;
 }
 
-/** Actions whose command reads again what they changed. */
-const COMMANDS: ReadonlySet<ConfirmedCommitActionKind> = new Set([
-  'cherry-pick',
-  'merge-current-into',
-  'rebase-current-onto',
-  'revert',
-  'reset',
-  'checkout',
-]);
+const RUN: Record<
+  ConfirmedCommitActionKind,
+  (target: GitView, hash: string) => ResultAsync<unknown, DomainError>
+> = {
+  checkout: gitCommands.checkoutCommit,
+  revert: gitCommands.revertCommit,
+  reset: gitCommands.resetHard,
+  'cherry-pick': gitCommands.cherryPick,
+  'merge-current-into': gitCommands.mergeInto,
+  'rebase-current-onto': gitCommands.rebaseOnto,
+  // `refs/stash` always names the newest entry, stash@{0}.
+  'drop-stash': (target) => gitCommands.stashDrop(target, '0'),
+};
 
 interface UseCommitActionsOptions {
   /** Thread context (mutually exclusive with projectModeId). */
   effectiveThreadId?: string;
   /** Project context (mutually exclusive with effectiveThreadId). */
   projectModeId: string | null;
-  /** Called after any action completes (success or failure) to reload the log. */
-  onAfterAction: () => void;
   /** Called once after a *successful* action — e.g. the detail dialog closes itself. */
   onSuccess?: (kind: ConfirmedCommitActionKind) => void;
 }
@@ -53,15 +54,13 @@ interface UseCommitActionsOptions {
  * Shared logic for the checkout / revert / hard-reset commit operations, used by
  * both {@link CommitActionsMenu} (graph) and the CommitDetailDialog (history).
  *
- * Owns the confirm-flow state (`pending`) and runs the actual API call + success
- * toast + git-status refresh, so neither surface duplicates the thread-vs-project
- * branching or the post-action bookkeeping. The confirm UI itself lives in the
+ * Owns the confirm-flow state (`pending`) and runs the command + success toast;
+ * the command brings every view of what it changed up to date. The confirm UI itself lives in the
  * shared {@link CommitActionConfirm} component, driven by the values returned here.
  */
 export function useCommitActions({
   effectiveThreadId,
   projectModeId,
-  onAfterAction,
   onSuccess,
 }: UseCommitActionsOptions) {
   const { t } = useTranslation();
@@ -74,12 +73,6 @@ export function useCommitActions({
     () => ({ threadId: effectiveThreadId, projectModeId }),
     [effectiveThreadId, projectModeId],
   );
-
-  const refreshAfterAction = useCallback(() => {
-    if (effectiveThreadId) fetchForThread(effectiveThreadId, true);
-    else if (projectModeId) fetchProjectStatus(projectModeId, true);
-    onAfterAction();
-  }, [effectiveThreadId, projectModeId, onAfterAction]);
 
   /** Open the confirm dialog for a given action + commit. No-op without git context. */
   const request = useCallback(
@@ -97,28 +90,7 @@ export function useCommitActions({
     confirmedRef.current = pending;
     const { kind, hash, target } = pending;
     setInProgress(true);
-    const run = () => {
-      switch (kind) {
-        case 'cherry-pick':
-          return gitCommands.cherryPick(target, hash);
-        case 'merge-current-into':
-          return gitCommands.mergeInto(target, hash);
-        case 'rebase-current-onto':
-          return gitCommands.rebaseOnto(target, hash);
-        case 'checkout':
-          return gitCommands.checkoutCommit(target, hash);
-        case 'revert':
-          return gitCommands.revertCommit(target, hash);
-        case 'reset':
-          return gitCommands.resetHard(target, hash);
-        case 'drop-stash':
-          // `refs/stash` always names the newest entry, stash@{0}.
-          return effectiveThreadId
-            ? api.stashDrop(effectiveThreadId, '0')
-            : api.projectStashDrop(projectModeId!, '0');
-      }
-    };
-    const result = await run();
+    const result = await RUN[kind](target, hash);
     if (result.isOk()) {
       const successMsg: Record<ConfirmedCommitActionKind, string> = {
         checkout: t('history.checkoutSuccess', 'Switched to commit (detached HEAD)'),
@@ -136,17 +108,13 @@ export function useCommitActions({
         'drop-stash': t('history.dropStashSuccess', 'Stash discarded'),
       };
       toast.success(successMsg[kind]);
-      if (kind === 'drop-stash') {
-        void stashesMayHaveChanged({ threadId: effectiveThreadId, projectModeId });
-      }
       onSuccess?.(kind);
     } else {
       toastError(result.error);
     }
     setInProgress(false);
     setPending(null);
-    if (!COMMANDS.has(kind)) refreshAfterAction();
-  }, [pending, inProgress, effectiveThreadId, projectModeId, onSuccess, refreshAfterAction, t]);
+  }, [pending, inProgress, onSuccess, t]);
 
   /**
    * Push a specific local branch to origin. Runs immediately (no confirm) —

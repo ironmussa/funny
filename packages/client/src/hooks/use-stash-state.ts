@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { gitApi } from '@/lib/api/git';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
@@ -15,6 +14,9 @@ import {
   refreshStashes,
   type StashEntry,
 } from '@/data/git/stashes';
+
+import type { GitView } from '@/data/git/ask';
+import { gitCommands } from '@/data/git/commands';
 
 /** Stashes made on one other branch, in stash order. */
 export interface StashBranchGroup {
@@ -45,8 +47,6 @@ interface UseStashStateArgs {
   currentBranch: string | undefined;
   reviewPaneOpen: boolean;
   reviewSubTab: ReviewSubTab;
-  /** Trigger a full refresh of the surrounding ReviewPane after a stash op. */
-  refresh: () => Promise<void> | void;
 }
 
 export interface UseStashStateResult {
@@ -73,10 +73,10 @@ export interface UseStashStateResult {
   stashPopInProgress: boolean;
   stashDropInProgress: string | null;
   handleStashPop: () => Promise<void>;
-  /** Drops a stash by index. Caller is expected to gate this with a confirm dialog. */
-  executeStashDrop: (stashIndex: string) => Promise<void>;
+  /** Drops a stash of `target` by index, once the user confirmed it. */
+  executeStashDrop: (target: GitView, stashIndex: string) => Promise<void>;
   loadStashFileDiff: (index: string, filePath: string) => Promise<void>;
-  /** Re-fetches the stash list from the server. Called after creating a new stash. */
+  /** Re-fetches the stash list from the server. */
   refreshStashList: () => Promise<void>;
 }
 
@@ -94,7 +94,6 @@ export function useStashState({
   currentBranch,
   reviewPaneOpen,
   reviewSubTab,
-  refresh,
 }: UseStashStateArgs): UseStashStateResult {
   const view = useMemo(
     () => ({ threadId: effectiveThreadId, projectModeId }),
@@ -149,33 +148,20 @@ export function useStashState({
   const handleStashPop = useCallback(async () => {
     if (!hasGitContext || stashPopInProgress) return;
     setStashPopInProgress(true);
-    const result = effectiveThreadId
-      ? await gitApi.stashPop(effectiveThreadId)
-      : await gitApi.projectStashPop(projectModeId!);
+    const result = await gitCommands.stashPop(view);
     if (result.isErr()) {
       toast.error(`Stash pop failed: ${result.error.message}`);
     } else {
       toast.success('Stash applied');
     }
     setStashPopInProgress(false);
-    await refresh();
-    refreshStashList();
-  }, [
-    hasGitContext,
-    stashPopInProgress,
-    effectiveThreadId,
-    projectModeId,
-    refresh,
-    refreshStashList,
-  ]);
+  }, [hasGitContext, stashPopInProgress, view]);
 
   const executeStashDrop = useCallback(
-    async (stashIndex: string) => {
-      if (!hasGitContext || stashDropInProgress) return;
+    async (target: GitView, stashIndex: string) => {
+      if (stashDropInProgress) return;
       setStashDropInProgress(stashIndex);
-      const result = effectiveThreadId
-        ? await gitApi.stashDrop(effectiveThreadId, stashIndex)
-        : await gitApi.projectStashDrop(projectModeId!, stashIndex);
+      const result = await gitCommands.stashDrop(target, stashIndex);
       if (result.isErr()) {
         toast.error(`Drop stash failed: ${result.error.message}`);
       } else {
@@ -184,17 +170,8 @@ export function useStashState({
       setStashDropInProgress(null);
       setSelectedStashIndex(null);
       setStashFiles([]);
-      await refresh();
-      refreshStashList();
     },
-    [
-      hasGitContext,
-      stashDropInProgress,
-      effectiveThreadId,
-      projectModeId,
-      refresh,
-      refreshStashList,
-    ],
+    [stashDropInProgress],
   );
 
   const loadStashFileDiff = useCallback(

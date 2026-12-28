@@ -8,7 +8,6 @@ import { gitCommands } from '@/data/git/commands';
 import { useGitRemoteActions } from '@/hooks/use-git-remote-actions';
 import { type PullStrategy } from '@/lib/api/_core';
 import { browseApi } from '@/lib/api/browse';
-import { gitApi } from '@/lib/api/git';
 import { threadsApi } from '@/lib/api/threads';
 import { createClientLogger } from '@/lib/client-logger';
 import { toastError } from '@/lib/toast-error';
@@ -34,10 +33,8 @@ interface UseReviewActionsArgs {
   selectedFile: string | null;
   baseBranch: string | undefined;
   basePath: string | undefined;
-  refresh: () => Promise<void> | void;
   setHasRebaseConflict: Dispatch<SetStateAction<boolean>>;
   setConfirmDialog: (dialog: ConfirmDialogValue) => void;
-  refreshStashList: () => Promise<void>;
 }
 
 export interface UseReviewActionsResult {
@@ -448,12 +445,9 @@ function useConflictActions({
 /** Stash creation (popping/dropping is in useStashState). */
 function useStashCreateActions({
   hasGitContext,
-  effectiveThreadId,
-  projectModeId,
+  view,
   summaries,
   checkedFiles,
-  refresh,
-  refreshStashList,
   t,
 }: ReviewActionsCtx) {
   const [stashInProgress, setStashInProgress] = useState(false);
@@ -461,9 +455,7 @@ function useStashCreateActions({
   const handleStash = useCallback(async () => {
     if (!hasGitContext || stashInProgress) return;
     setStashInProgress(true);
-    const result = effectiveThreadId
-      ? await gitApi.stash(effectiveThreadId)
-      : await gitApi.projectStash(projectModeId!);
+    const result = await gitCommands.stash(view);
     if (result.isErr()) {
       toast.error(
         t('review.stashFailed', {
@@ -475,26 +467,14 @@ function useStashCreateActions({
       toast.success(t('review.stashSuccess', 'Changes stashed'));
     }
     setStashInProgress(false);
-    await refresh();
-    refreshStashList();
-  }, [
-    hasGitContext,
-    stashInProgress,
-    effectiveThreadId,
-    projectModeId,
-    refresh,
-    refreshStashList,
-    t,
-  ]);
+  }, [hasGitContext, stashInProgress, view, t]);
 
   const handleStashSelected = useCallback(async () => {
     if (!hasGitContext || stashInProgress) return;
     const paths = checkedFiles.size > 0 ? Array.from(checkedFiles) : summaries.map((f) => f.path);
     if (paths.length === 0) return;
     setStashInProgress(true);
-    const result = effectiveThreadId
-      ? await gitApi.stash(effectiveThreadId, paths)
-      : await gitApi.projectStash(projectModeId!, paths);
+    const result = await gitCommands.stash(view, paths);
     if (result.isErr()) {
       toast.error(
         t('review.stashFailed', {
@@ -511,19 +491,7 @@ function useStashCreateActions({
       );
     }
     setStashInProgress(false);
-    await refresh();
-    refreshStashList();
-  }, [
-    hasGitContext,
-    stashInProgress,
-    checkedFiles,
-    summaries,
-    effectiveThreadId,
-    projectModeId,
-    refresh,
-    refreshStashList,
-    t,
-  ]);
+  }, [hasGitContext, stashInProgress, checkedFiles, summaries, view, t]);
 
   return { stashInProgress, handleStash, handleStashSelected };
 }
@@ -571,7 +539,7 @@ function useFilesystemActions({ basePath, t }: ReviewActionsCtx) {
  * discard / ignore / pull / fetch / stash-create / reset-soft / conflict
  * resolve / agent-ask / copy-path / open-directory.
  *
- * The handlers share so much (api + toast + toastError + refresh callback)
+ * The handlers share so much (commands + toast + toastError)
  * that bundling them removes ~6 imports from ReviewPane and condenses ~400
  * lines of repetitive try/catch/toast scaffolding into a single module.
  *

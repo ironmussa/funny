@@ -48,7 +48,6 @@ describe('CommitActionsMenu', () => {
         shortHash="1111111"
         githubUrl="https://github.com/acme/funny/commit/1111111111111111111111111111111111111111"
         projectModeId={null}
-        onAfterAction={vi.fn()}
       />,
     );
 
@@ -65,7 +64,6 @@ describe('CommitActionsMenu', () => {
         githubUrl={null}
         projectModeId="project-1"
         isStashTip
-        onAfterAction={vi.fn()}
       />,
     );
     await openMenu();
@@ -78,7 +76,6 @@ describe('CommitActionsMenu', () => {
         shortHash="1111111"
         githubUrl={null}
         projectModeId="project-1"
-        onAfterAction={vi.fn()}
       />,
     );
     await openMenu();
@@ -92,7 +89,6 @@ describe('CommitActionsMenu', () => {
         shortHash="1111111"
         githubUrl={null}
         projectModeId={null}
-        onAfterAction={vi.fn()}
       />,
     );
 
@@ -111,7 +107,6 @@ describe('CommitActionsMenu', () => {
         projectModeId={null}
         rebaseEvents={[rebaseEvent]}
         onSelectRebaseEvent={onSelectRebaseEvent}
-        onAfterAction={vi.fn()}
       />,
     );
 

@@ -10,6 +10,7 @@ import {
   OUTBOX_MAX_ATTEMPTS,
   type OutboxDropReason,
 } from '../../services/grpc-operation-outbox.js';
+import { slowOperationsOf } from '../helpers/slow-operations.js';
 
 const paths: string[] = [];
 
@@ -24,6 +25,19 @@ function temporaryPath(): string {
 }
 
 describe('GrpcOperationOutbox', () => {
+  test('names each slow write', () => {
+    const outbox = new GrpcOperationOutbox(':memory:');
+    const input = { idempotencyKey: 'key-1', operationKind: 'x', payload: { text: 'private' } };
+    expect(slowOperationsOf(() => outbox.enqueue(input))).toContain('INSERT grpc_operation_outbox');
+    expect(slowOperationsOf(() => outbox.markAttempt('key-1'))).toContain(
+      'UPDATE grpc_operation_outbox',
+    );
+    expect(slowOperationsOf(() => outbox.confirm('key-1'))).toContain(
+      'DELETE grpc_operation_outbox',
+    );
+    outbox.close();
+  });
+
   test('survives a runner restart with the original idempotency key and payload', () => {
     const path = temporaryPath();
     const first = new GrpcOperationOutbox(path);

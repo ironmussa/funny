@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { trimNativeHeap } from '../../services/native-memory.js';
+import { slowOperationsOf } from '../helpers/slow-operations.js';
 
 describe('trimNativeHeap', () => {
   // What it frees depends on glibc's arenas, which a test cannot set up
@@ -8,6 +9,11 @@ describe('trimNativeHeap', () => {
   test('never throws and answers a boolean, on every platform', () => {
     expect(typeof trimNativeHeap()).toBe('boolean');
     expect(typeof trimNativeHeap()).toBe('boolean');
+  });
+
+  // Only glibc has a trim to measure.
+  test.skipIf(process.platform !== 'linux')('a slow trim is reported under its own name', () => {
+    expect(slowOperationsOf(() => trimNativeHeap())).toEqual(['malloc_trim']);
   });
 });
 

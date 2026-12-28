@@ -7,6 +7,7 @@
 
 import { scheduleRepeating } from '@funny/shared/async';
 import { startEventLoopLagMonitor } from '@funny/shared/lib/event-loop-lag';
+import { observeSlowSyncCalls } from '@funny/shared/lib/slow-sync-call';
 
 import { createServerApp } from '../../app.js';
 import { callerAddress } from '../../lib/client-ip.js';
@@ -131,6 +132,9 @@ export async function startBunServer(opts: BunHostOptions) {
       process.exit(1);
     }
   }
+
+  // process.event_loop.sync_call: which synchronous call blocked the server.
+  observeSlowSyncCalls(metric);
 
   // ── Always initialize server DB and auth ────────────────
   const { initDatabase } = await import('../../db/index.js');

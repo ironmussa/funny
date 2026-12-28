@@ -1,5 +1,7 @@
 import { dlopen, FFIType } from 'bun:ffi';
 
+import { timeSyncCall } from '@funny/shared/lib/slow-sync-call';
+
 /**
  * Hands freed native memory back to the system (glibc `malloc_trim(0)`).
  *
@@ -65,5 +67,7 @@ function loadTrim(): Trim | null {
 /** Returns freed native heap memory to the system; true when glibc released some. */
 export function trimNativeHeap(): boolean {
   if (trim === undefined) trim = loadTrim();
-  return trim ? trim(0) === 1 : false;
+  const release = trim;
+  if (!release) return false;
+  return timeSyncCall('malloc_trim', () => release(0) === 1);
 }

@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { resolve } from 'node:path';
 
 import type { JsonObject } from '@bufbuild/protobuf';
+import { namedTransaction } from '@funny/shared/db/measured-sqlite';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { EventDurability } from '@funny/shared/runner-v2/events';
@@ -201,7 +202,7 @@ export class GrpcEventReplayStore {
       throw new Error('terminal event exceeds its reserved replay capacity');
     }
 
-    return this.database.transaction(() => {
+    return this.transaction('append', () => {
       const existing = this.scope(input.scope.executionId);
       if (existing && existing.thread_id !== input.scope.threadId) {
         throw new Error('execution ID is already assigned to another thread');
@@ -263,7 +264,7 @@ export class GrpcEventReplayStore {
         durability: input.durability,
         occurredAt,
       };
-    })();
+    });
   }
 
   acknowledge(scope: GrpcEventScope, highestContiguousSequence: bigint): boolean {
@@ -271,7 +272,7 @@ export class GrpcEventReplayStore {
     const value = Number(highestContiguousSequence);
     if (!Number.isSafeInteger(value) || value < 0)
       throw new Error('invalid event receipt sequence');
-    return this.database.transaction(() => {
+    return this.transaction('acknowledge', () => {
       const current = this.scope(scope.executionId);
       if (!current || current.thread_id !== scope.threadId) return false;
       if (value >= current.next_sequence) {
@@ -295,7 +296,7 @@ export class GrpcEventReplayStore {
         )
         .run(scope.threadId, scope.executionId, value);
       return true;
-    })();
+    });
   }
 
   replay(scope: GrpcEventScope, afterSequence: bigint, limit = 100): GrpcEventReplayPage {
@@ -358,7 +359,7 @@ export class GrpcEventReplayStore {
    */
   discardPending(scope: GrpcEventScope): number {
     validateScope(scope);
-    return this.database.transaction(() => {
+    return this.transaction('discard_pending', () => {
       const current = this.scope(scope.executionId);
       if (!current || current.thread_id !== scope.threadId) return 0;
       const discarded = this.database
@@ -372,7 +373,7 @@ export class GrpcEventReplayStore {
         )
         .run(scope.threadId, scope.executionId);
       return discarded;
-    })();
+    });
   }
 
   /**
@@ -383,7 +384,7 @@ export class GrpcEventReplayStore {
    * to its own after they are acknowledged.
    */
   dropSettledScopes(): number {
-    return this.database.transaction(() => {
+    return this.transaction('drop_settled_scopes', () => {
       this.database.exec(
         `DELETE FROM grpc_event_replay
          WHERE EXISTS (
@@ -400,7 +401,7 @@ export class GrpcEventReplayStore {
            WHERE MAX(acknowledged_sequence, trimmed_through_sequence) >= next_sequence - 1`,
         )
         .run().changes;
-    })();
+    });
   }
 
   /**
@@ -413,7 +414,7 @@ export class GrpcEventReplayStore {
     openExecutionIds: ReadonlySet<string>,
     retiredExecutionIds?: ReadonlySet<string>,
   ): number {
-    return this.database.transaction(() => {
+    return this.transaction('drop_closed_settled_scopes', () => {
       const settled = this.database
         .query<{ thread_id: string; execution_id: string; terminal_sequence: number | null }, []>(
           `SELECT thread_id, execution_id, terminal_sequence FROM grpc_event_scopes
@@ -437,7 +438,7 @@ export class GrpcEventReplayStore {
         deleteScope.run(row.thread_id, row.execution_id);
       }
       return settled.length;
-    })();
+    });
   }
 
   /**
@@ -479,6 +480,11 @@ export class GrpcEventReplayStore {
   close(): void {
     this.database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     this.database.close();
+  }
+
+  /** Runs `work` in a transaction whose slow runs and commits are reported by name. */
+  private transaction<T>(name: string, work: () => T): T {
+    return this.database.transaction(namedTransaction(`event_replay.${name}`, work))();
   }
 
   private scope(executionId: string): ScopeRow | null {

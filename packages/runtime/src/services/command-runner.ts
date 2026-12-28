@@ -389,6 +389,11 @@ export function isCommandRunningForProject(commandId: string, projectId: string)
   return !!entry && !entry.exited && entry.projectId === projectId;
 }
 
+/** The working directories of the startup commands running now. */
+export function activeCommandCwds(): string[] {
+  return [...activeCommands.values()].flatMap((entry) => (entry.exited ? [] : entry.cwd));
+}
+
 // ── Process Health Metrics ─────────────────────────────────
 
 export function getCommandMetricsForProject(

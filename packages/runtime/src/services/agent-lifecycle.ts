@@ -136,6 +136,8 @@ declare global {
 
 /** A start that has not handed its process to the orchestrator yet. */
 interface StartInFlight {
+  /** Where the caller asked the agent to run. */
+  cwd: string;
   /** Set by a stop; the start ends at its next checkpoint without a process. */
   stopped: boolean;
   /** Resolves once the start has settled, however it ended. */
@@ -382,7 +384,7 @@ export class AgentLifecycleManager {
       promptLength: prompt.length,
     });
 
-    const start = this.trackStart(threadId);
+    const start = this.trackStart(threadId, req.cwd);
     try {
       await this.startTracked(req, start);
     } catch (err) {
@@ -399,10 +401,10 @@ export class AgentLifecycleManager {
     }
   }
 
-  private trackStart(threadId: string): StartInFlight {
+  private trackStart(threadId: string, cwd: string): StartInFlight {
     let settle!: () => void;
     const settled = new Promise<void>((resolve) => (settle = resolve));
-    const start: StartInFlight = { stopped: false, settled, settle };
+    const start: StartInFlight = { cwd, stopped: false, settled, settle };
     let starts = this.startsInFlight.get(threadId);
     if (!starts) this.startsInFlight.set(threadId, (starts = new Set()));
     starts.add(start);
@@ -948,6 +950,12 @@ export class AgentLifecycleManager {
   /** Whether a start of the thread's agent is preparing, before its process is spawned. */
   isStarting(threadId: string): boolean {
     return (this.startsInFlight.get(threadId)?.size ?? 0) > 0;
+  }
+
+  /** The working directories of the agents running or starting. */
+  activeCwds(): string[] {
+    const starts = [...this.startsInFlight.values()].flatMap((starts) => [...starts]);
+    return [...starts.map((start) => start.cwd), ...this.orchestrator.activeCwds()];
   }
 
   cleanupThreadState(threadId: string): void {

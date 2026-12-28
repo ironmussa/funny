@@ -614,6 +614,13 @@ export class AgentOrchestrator extends EventEmitter {
     return this.activeAgents.has(threadId);
   }
 
+  /** The working directories of the live processes, a warm one idling after its result included. */
+  activeCwds(): string[] {
+    return [...this.activeAgents.keys()].flatMap(
+      (threadId) => this.lastOptions.get(threadId)?.cwd ?? [],
+    );
+  }
+
   /**
    * Forward a decision to the exact live provider request for this thread.
    * A false result deliberately covers both an absent/replaced process and a

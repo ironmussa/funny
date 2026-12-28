@@ -13,6 +13,7 @@
     "./git": "./src/git/index.ts",
     "./git/checkout-scan": "./src/git/checkout-scan.ts",
     "./git/path-validation": "./src/git/path-validation.ts",
+    "./git/working-folders": "./src/git/working-folders.ts",
     "./chrome": "./src/chrome/index.ts",
     "./ports": "./src/ports/index.ts",
     "./symbols": "./src/symbols/index.ts",

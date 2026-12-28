@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
+import { workIn } from '@funny/core/git/working-folders';
 import { worktreePortEnv } from '@funny/core/ports';
 import { errorMessage } from '@funny/shared/errors';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
@@ -125,7 +126,7 @@ export async function runSensitivePathBypass(query: BypassQuery): Promise<Bypass
   if (toolName === 'Bash') {
     const command = isString(ti.command) ? ti.command : null;
     if (!command) return null;
-    return await runBash(command, cwd);
+    return await workIn(cwd, () => runBash(command, cwd));
   }
 
   return null;

@@ -21,6 +21,7 @@ import {
   SHELL,
   isAncestor,
 } from '@funny/core/git';
+import { workIn } from '@funny/core/git/working-folders';
 
 import { log } from '../lib/logger.js';
 import { factoryGitDir } from './agent-startup/factory-git.js';
@@ -630,7 +631,7 @@ export function startFactoryStep(
     controller,
   };
   jobs.set(threadId, job);
-  runStep(cwd, request, controller.signal)
+  workIn(cwd, () => runStep(cwd, request, controller.signal))
     .then((result) => {
       job.result = result;
       job.state = 'done';

@@ -8,6 +8,8 @@ import { buildChildEnv, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import { ResultAsync } from 'neverthrow';
 
 import { createDebugLogger } from '../debug.js';
+import { appendGitConfigEnv } from './git-config-env.js';
+import { workIn } from './working-folders.js';
 
 const log = createDebugLogger('git');
 
@@ -56,12 +58,37 @@ export function buildProcessEnv(
   return env;
 }
 
+/**
+ * Turns git's automatic maintenance off (`gc.auto` for git older than 2.29).
+ * funny fetches in the background many times an hour, and a fetch that ends
+ * over the loose object threshold starts a detached `git gc` that can stall
+ * the disk for minutes while agents work. The runner cleans repositories
+ * itself, when they are idle (`runtime/services/git-maintenance.ts`).
+ */
+const NO_AUTO_MAINTENANCE: Readonly<EnvOverrides> = {
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto',
+  GIT_CONFIG_VALUE_1: '0',
+};
+
+/**
+ * The environment of a command. Every `git fetch`, and every `git pull`, which
+ * fetches, gets NO_AUTO_MAINTENANCE here, for that process only: through the
+ * environment, so its arguments, and the errors that quote them, stay the
+ * caller's.
+ */
 function processEnvFor(
   command: string,
+  args: string[],
   overrides?: Record<string, string>,
 ): Record<string, string | undefined> {
-  if (command === 'git') return buildProcessEnv(overrides);
-  return buildChildEnv(overrides);
+  if (command !== 'git') return buildChildEnv(overrides);
+  if (args[0] !== 'fetch' && args[0] !== 'pull') return buildProcessEnv(overrides);
+  return buildProcessEnv(
+    appendGitConfigEnv(overrides, NO_AUTO_MAINTENANCE, process.env.GIT_CONFIG_COUNT),
+  );
 }
 
 export interface ProcessResult {
@@ -154,6 +181,11 @@ export interface ProcessOptions {
    */
   killProcessGroup?: boolean | 'on-cancel';
   /**
+   * The signal the process group gets instead of SIGKILL, for a command that
+   * must clean up after itself: git removes its lock files on SIGTERM.
+   */
+  groupSignal?: 'SIGTERM';
+  /**
    * When the command is aborted, times out or overflows, settle only once it
    * has ended (bounded by TREE_EXIT_WAIT_MS), so the caller can clean up after
    * it. On Windows, also end the processes it started: they do not end with
@@ -205,14 +237,14 @@ function wantsGroupEndAtExit(options: ProcessOptions): boolean {
 }
 
 /**
- * SIGKILL the process group led by `pid`, a child spawned detached (so its
+ * Signal the process group led by `pid` (SIGKILL by default), a child spawned detached (so its
  * group id is its own pid, never this process's group). A group already gone
  * is fine.
  */
-function killGroup(pid: number | undefined): void {
+function killGroup(pid: number | undefined, signal: NodeJS.Signals = 'SIGKILL'): void {
   if (!pid || pid <= 1 || pid === process.pid) return;
   try {
-    process.kill(-pid, 'SIGKILL');
+    process.kill(-pid, signal);
   } catch {}
 }
 
@@ -292,7 +324,7 @@ async function runTrackedWrite(args: string[], options: ProcessOptions): Promise
   // or while it ran, is never reused afterwards by the read-side caches.
   bumpWriteGeneration(options.cwd);
   try {
-    return await executeRaw('git', args, options);
+    return await workIn(options.cwd, () => executeRaw('git', args, options));
   } finally {
     bumpWriteGeneration(options.cwd);
   }
@@ -416,11 +448,11 @@ export async function execute(
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   if (options.skipPool) {
     options.onStart?.();
-    return executeRaw(command, args, options);
+    return workIn(options.cwd, () => executeRaw(command, args, options));
   }
   return processPool(() => {
     options.onStart?.();
-    return executeRaw(command, args, options);
+    return workIn(options.cwd, () => executeRaw(command, args, options));
   });
 }
 
@@ -530,7 +562,7 @@ async function executeRawBun(
 ): Promise<ProcessResult> {
   const proc = Bun.spawn([command, ...args], {
     cwd: options.cwd,
-    env: processEnvFor(command, options.env),
+    env: processEnvFor(command, args, options.env),
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: options.stdin != null ? new Blob([options.stdin]) : undefined,
@@ -541,7 +573,7 @@ async function executeRawBun(
   const tree = wantsTreeKill(options);
   let treeKilled = false;
   const kill = () => {
-    if (grouped) killGroup(proc.pid);
+    if (grouped) killGroup(proc.pid, options.groupSignal);
     else if (!tree) proc.kill();
     else if (!treeKilled && proc.exitCode === null) {
       treeKilled = true;
@@ -622,12 +654,12 @@ async function executeRawNode(
     (resolve, reject) => {
       const proc = spawn(command, args, {
         cwd: options.cwd,
-        env: processEnvFor(command, options.env),
+        env: processEnvFor(command, args, options.env),
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: grouped,
       });
       const kill = () => {
-        if (grouped) killGroup(proc.pid);
+        if (grouped) killGroup(proc.pid, options.groupSignal);
         else if (wantsTreeKill(options)) killWindowsTree(proc.pid, () => proc.kill());
         else proc.kill();
       };
@@ -721,7 +753,7 @@ export function executeSync(
   if (hasBun) {
     const result = Bun.spawnSync([command, ...args], {
       cwd: options.cwd,
-      env: processEnvFor(command, options.env),
+      env: processEnvFor(command, args, options.env),
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -731,7 +763,7 @@ export function executeSync(
   } else {
     const result = spawnSync(command, args, {
       cwd: options.cwd,
-      env: processEnvFor(command, options.env),
+      env: processEnvFor(command, args, options.env),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     stdout = result.stdout?.toString() ?? '';

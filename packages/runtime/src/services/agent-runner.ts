@@ -134,6 +134,11 @@ export class AgentRunner {
     return this.lifecycle.isStarting(threadId);
   }
 
+  /** The working directories of the agents running or starting. */
+  activeCwds(): string[] {
+    return this.lifecycle.activeCwds();
+  }
+
   /**
    * Whether a turn of the thread's agent is open: a start preparing it, or a
    * live process that has not delivered its result. A warm process idling
@@ -223,6 +228,7 @@ registerAgentRunnerControl({
   cleanupThreadState: defaultRunner.cleanupThreadState.bind(defaultRunner),
   isTurnOpen: defaultRunner.isTurnOpen.bind(defaultRunner),
   isStarting: defaultRunner.isStarting.bind(defaultRunner),
+  activeCwds: defaultRunner.activeCwds.bind(defaultRunner),
   extractActiveAgentSnapshot: defaultRunner.extractActiveAgentSnapshot.bind(defaultRunner),
   extractActiveAgents: defaultRunner.extractActiveAgents.bind(defaultRunner),
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),

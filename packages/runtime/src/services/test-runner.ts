@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { readdir, writeFile, unlink } from 'fs/promises';
 import { isAbsolute, join, normalize, relative, resolve, sep } from 'path';
 
+import { startWorkingIn } from '@funny/core/git/working-folders';
 import { worktreePortEnv } from '@funny/core/ports';
 import type {
   TestFileStatus,
@@ -253,6 +254,7 @@ export async function discoverTestsInFile(
       stdout: 'pipe',
       stderr: 'pipe',
     });
+    void proc.exited.finally(startWorkingIn(projectPath));
 
     const [stdout, stderr] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -543,6 +545,7 @@ export default defineConfig({
     );
 
     run.process = proc;
+    void proc.exited.finally(startWorkingIn(projectPath));
 
     // Stream stdout
     if (proc.stdout) {

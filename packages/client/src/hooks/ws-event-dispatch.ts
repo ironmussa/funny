@@ -22,6 +22,7 @@ import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/qu
 import { refreshPendingPhoneRequests } from '@/data/phone-requests/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
+import { applyWorkflowRunEvent } from '@/data/workflow-runs/queries';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
@@ -611,11 +612,8 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'pipeline:approval_resolved': (_threadId, data) => {
     applyApprovalResolved(data);
   },
-  'workflow:node_state': (_threadId, data) => {
-    import('@/stores/workflow-run-store').then(({ useWorkflowRunStore }) => {
-      useWorkflowRunStore.getState().handleNodeState(data);
-    });
-  },
+  'workflow:node_state': () => applyWorkflowRunEvent(),
+  'workflow:run_changed': () => applyWorkflowRunEvent(),
   'thread:created': handleThreadCreated,
   'thread:comment': handleThreadComment,
   'thread:comment_deleted': handleThreadCommentDeleted,
@@ -756,6 +754,7 @@ const ALL_EVENT_TYPES = [
   'pipeline:approval_requested',
   'pipeline:approval_resolved',
   'workflow:node_state',
+  'workflow:run_changed',
   'thread:created',
   'thread:comment',
   'thread:comment_deleted',

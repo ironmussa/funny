@@ -1,10 +1,10 @@
+import type { WorkflowRunDetail } from '@funny/shared/contracts/workflow-runs';
 import type { JsonObject } from '@funny/shared/json';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
 import {
   isErrorDiagnostic,
   type WorkflowDefinitionResponse,
   type WorkflowDiagnostic,
-  type WorkflowGraphDto,
   type WorkflowSummary,
 } from '@funny/shared/types/workflows';
 import {
@@ -13,7 +13,6 @@ import {
   workflowToGraph,
   type ParsedNode,
   type ParsedWorkflow,
-  type WorkflowGraph,
 } from '@funny/workflows/browser';
 import {
   Background,
@@ -30,8 +29,9 @@ import {
 import { AlertCircle, AlertTriangle, CircleDashed } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -45,18 +45,25 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
+import { useWorkflowRun } from '@/data/workflow-runs/hooks';
 import { invalidateProjectWorkflows } from '@/data/workflows/queries';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { runWorkflowOnThread } from '@/lib/run-workflow';
 import { isLightTheme } from '@/lib/theme';
 import { whilePending } from '@/lib/while-pending';
+import { RUN_PARAM } from '@/lib/workflow-run-path';
 import { useProjectStore } from '@/stores/project-store';
 import { useActiveThreadView } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
-import { useWorkflowRunStore } from '@/stores/workflow-run-store';
 
-import { decorateGraph, WorkflowNodeView, type WorkflowNode } from './workflows/WorkflowNodeView';
+import {
+  decorateGraph,
+  WorkflowNodeView,
+  type NodeRunStates,
+  type WorkflowNode,
+} from './workflows/WorkflowNodeView';
+import { WorkflowRunPanel } from './workflows/WorkflowRunPanel';
 import { WorkflowsHeader } from './workflows/WorkflowsHeader';
 import { WorkflowsSidebar } from './workflows/WorkflowsSidebar';
 
@@ -81,7 +88,7 @@ export function WorkflowsSettings() {
 /** The inputs typed for a run, or null (with a toast) when they are not JSON. */
 function parseInputs(source: string): JsonObject | null {
   try {
-    // SAFETY: not checked here on purpose; POST /workflows/:name/run validates inputs with z.record and refuses any other JSON value.
+    // SAFETY: not checked here on purpose; workflowRuns.start validates inputs with z.record and refuses any other JSON value.
     return JSON.parse(source) as JsonObject;
   } catch {
     toast.error('Inputs must be valid JSON');
@@ -98,6 +105,48 @@ function threadLabel(thread: { title: string } | null | undefined, threadId: str
   return threadDisplayTitle(thread?.title, threadId ?? 'No thread');
 }
 
+/** The run the view shows: its id is in the URL, so a reload and a thread's card open it. */
+function useShownRun() {
+  const [params, setParams] = useSearchParams();
+  const runId = params.get(RUN_PARAM);
+  const showRun = useCallback(
+    (id: string | null) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (id) next.set(RUN_PARAM, id);
+          else next.delete(RUN_PARAM);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  const shown = useWorkflowRun(runId);
+  const states = useMemo(() => nodeStatesOf(shown.run), [shown.run]);
+  return { runId, showRun, states, ...shown };
+}
+
+/** The states of the run's own steps, which are the nodes of its workflow. */
+function nodeStatesOf(run: WorkflowRunDetail | undefined): NodeRunStates | undefined {
+  return run && Object.fromEntries(run.steps.map(({ id, status }) => [id, { status }]));
+}
+
+const shownName = (run: WorkflowRunDetail | undefined, picked: string | null) =>
+  run?.workflowName ?? picked;
+
+/** The shown run in place of the editors, which `children` are. */
+function ShownRunOr({
+  shown: { runId, run, failed, showRun },
+  children,
+}: {
+  shown: ReturnType<typeof useShownRun>;
+  children: ReactNode;
+}) {
+  if (!runId) return children;
+  return <WorkflowRunPanel run={run} failed={failed} onClose={() => showRun(null)} />;
+}
+
 function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   const { t } = useTranslation();
   const storeSelectedProjectId = useProjectStore((s) => s.selectedProjectId);
@@ -105,12 +154,13 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
   const { resolvedTheme } = useTheme();
   const activeThread = useActiveThreadView();
-  const activeRunId = useWorkflowRunStore((s) => s.activeRunId);
-  const runStates = useWorkflowRunStore((s) => (activeRunId ? s.runs[activeRunId] : undefined));
-  const setActiveRun = useWorkflowRunStore((s) => s.setActiveRun);
+  const shownRun = useShownRun();
+  const { runId, showRun, states: runStates } = shownRun;
 
   const [summaries, setSummaries] = useState<WorkflowSummary[]>([]);
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  // A shown run shows its own workflow.
+  const selectedName = shownName(shownRun.run, pickedName);
   const [definition, setDefinition] = useState<WorkflowDefinitionResponse | null>(null);
   const [parsed, setParsed] = useState<ParsedWorkflow | null>(null);
   const [source, setSource] = useState('');
@@ -135,7 +185,7 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
       const result = await api.listWorkflows(selectedProjectId);
       if (result.isOk()) {
         setSummaries(result.value.workflows);
-        setSelectedName((current) => current ?? result.value.workflows[0]?.name ?? null);
+        setPickedName((current) => current ?? result.value.workflows[0]?.name ?? null);
       } else toast.error(result.error.message);
     });
   }, [selectedProjectId]);
@@ -151,16 +201,16 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
             setParsed,
             setSource,
             setDiagnostics,
-            setNodes,
-            setEdges,
-            runStates,
-            filter,
           });
           setSelectedNodeId(null);
-        } else toast.error(result.error.message);
+        } else {
+          setDefinition(null);
+          setParsed(null);
+          toast.error(result.error.message);
+        }
       });
     },
-    [filter, runStates, selectedProjectId, setEdges, setNodes],
+    [selectedProjectId],
   );
 
   useEffect(() => {
@@ -172,10 +222,11 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   }, [loadWorkflow, selectedName]);
 
   useEffect(() => {
-    if (!parsed) return;
-    const graph = workflowToGraph(parsed);
+    const graph = parsed ? workflowToGraph(parsed) : { nodes: [], edges: [] };
+    const drawn = decorateGraph(graph, runStates, filter);
     startTransition(() => {
-      applyGraph(graph, setNodes, setEdges, runStates, filter);
+      setNodes(drawn.nodes);
+      setEdges(drawn.edges);
     });
   }, [filter, parsed, runStates, setEdges, setNodes]);
 
@@ -186,13 +237,10 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
       return;
     }
     setDiagnostics(result.value.diagnostics);
-    if (!result.value.ok || !result.value.parsed || !result.value.graph) return;
+    if (!result.value.ok || !result.value.parsed) return;
     // SAFETY: with ok true, POST /workflows/validate sets parsed to the workflowSchema result (a ParsedWorkflow) of parseWorkflowYaml.
-    const nextParsed = result.value.parsed as ParsedWorkflow;
-    setParsed(nextParsed);
-    // SAFETY: the same response sets graph to workflowToGraph(parsed), a WorkflowGraph.
-    applyGraph(result.value.graph as WorkflowGraph, setNodes, setEdges, runStates, filter);
-  }, [filter, runStates, setEdges, setNodes, source]);
+    setParsed(result.value.parsed as ParsedWorkflow);
+  }, [source]);
 
   // Warnings are shown but block nothing; only errors stop saving and running.
   const hasErrors = useMemo(() => diagnostics.some(isErrorDiagnostic), [diagnostics]);
@@ -212,23 +260,9 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
       setParsed,
       setSource,
       setDiagnostics,
-      setNodes,
-      setEdges,
-      runStates,
-      filter,
     });
     void loadList();
-  }, [
-    filter,
-    hasErrors,
-    loadList,
-    runStates,
-    selectedName,
-    selectedProjectId,
-    setEdges,
-    setNodes,
-    source,
-  ]);
+  }, [hasErrors, loadList, selectedName, selectedProjectId, source]);
 
   const runWorkflow = useCallback(async () => {
     const thread = runTarget(selectedThreadId, activeThread?.projectId ?? selectedProjectId);
@@ -240,7 +274,7 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
       selectedName,
       { inputs, digest: definition?.summary.digest },
       t,
-      setActiveRun,
+      showRun,
     );
   }, [
     activeThread?.projectId,
@@ -250,16 +284,14 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
     selectedName,
     selectedProjectId,
     selectedThreadId,
-    setActiveRun,
+    showRun,
     t,
   ]);
 
-  const cancelRun = useCallback(async () => {
-    if (!activeRunId) return;
-    const result = await api.cancelWorkflowRun(activeRunId);
-    if (result.isErr()) toast.error(result.error.message);
-    else toast.success('Cancel requested');
-  }, [activeRunId]);
+  const selectWorkflow = (name: string) => {
+    setPickedName(name);
+    showRun(null);
+  };
 
   const updateParsed = useCallback(
     (updater: (workflow: ParsedWorkflow) => ParsedWorkflow) => {
@@ -268,9 +300,8 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
       setParsed(next);
       setSource(serializeWorkflow(next));
       setDiagnostics([]);
-      applyGraph(workflowToGraph(next), setNodes, setEdges, runStates, filter);
     },
-    [filter, parsed, runStates, setEdges, setNodes],
+    [parsed],
   );
 
   const onConnect = useCallback(
@@ -313,11 +344,9 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
         selectedName={selectedName}
         hasErrors={hasErrors}
         selectedThreadId={selectedThreadId}
-        activeRunId={activeRunId}
         refreshFromSource={refreshFromSource}
         saveWorkflow={saveWorkflow}
         runWorkflow={runWorkflow}
-        cancelRun={cancelRun}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -326,7 +355,10 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
           selectedName={selectedName}
           filter={filter}
           onFilterChange={setFilter}
-          onSelect={setSelectedName}
+          onSelect={selectWorkflow}
+          projectId={selectedProjectId}
+          shownRunId={runId}
+          onOpenRun={showRun}
         />
 
         {loading ? (
@@ -351,19 +383,20 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
               </ReactFlow>
             </div>
             <div className="border-border bg-background flex min-h-0 flex-col gap-3 overflow-auto border-l p-3 max-xl:border-t max-xl:border-l-0">
-              <RunPanel
-                threadLabel={threadLabel(activeThread, selectedThreadId)}
-                inputsSource={inputsSource}
-                onInputsChange={setInputsSource}
-                activeRunId={activeRunId}
-              />
-              <Inspector node={selectedNode} workflow={parsed} onUpdate={updateParsed} />
-              <SourcePanel
-                source={source}
-                diagnostics={diagnostics}
-                pending={isPending}
-                onSourceChange={setSource}
-              />
+              <ShownRunOr shown={shownRun}>
+                <RunPanel
+                  threadLabel={threadLabel(activeThread, selectedThreadId)}
+                  inputsSource={inputsSource}
+                  onInputsChange={setInputsSource}
+                />
+                <Inspector node={selectedNode} workflow={parsed} onUpdate={updateParsed} />
+                <SourcePanel
+                  source={source}
+                  diagnostics={diagnostics}
+                  pending={isPending}
+                  onSourceChange={setSource}
+                />
+              </ShownRunOr>
             </div>
           </div>
         )}
@@ -375,21 +408,17 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
 function RunPanel({
   threadLabel,
   inputsSource,
-  activeRunId,
   onInputsChange,
 }: {
   threadLabel: string;
   inputsSource: string;
-  activeRunId: string | null;
   onInputsChange: (value: string) => void;
 }) {
   return (
     <section className="border-border rounded-md border p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium">Run</h3>
-        <span className="text-muted-foreground max-w-44 truncate text-xs">
-          {activeRunId ?? threadLabel}
-        </span>
+        <span className="text-muted-foreground max-w-44 truncate text-xs">{threadLabel}</span>
       </div>
       <Textarea
         value={inputsSource}
@@ -620,10 +649,6 @@ function applyDefinition(
     setParsed: (value: ParsedWorkflow) => void;
     setSource: (value: string) => void;
     setDiagnostics: (value: WorkflowDiagnostic[]) => void;
-    setNodes: ReturnType<typeof useNodesState<WorkflowNode>>[1];
-    setEdges: ReturnType<typeof useEdgesState<Edge>>[1];
-    runStates: ReturnType<typeof useWorkflowRunStore.getState>['runs'][string] | undefined;
-    filter: string;
   },
 ) {
   // SAFETY: the runtime fills parsed with the catalog entry's workflow (definitionOf), already parsed with workflowSchema.
@@ -632,25 +657,6 @@ function applyDefinition(
   setters.setParsed(parsed);
   setters.setSource(definition.yaml);
   setters.setDiagnostics(definition.diagnostics);
-  applyGraph(
-    definition.graph,
-    setters.setNodes,
-    setters.setEdges,
-    setters.runStates,
-    setters.filter,
-  );
-}
-
-function applyGraph(
-  graph: WorkflowGraph | WorkflowGraphDto,
-  setNodes: ReturnType<typeof useNodesState<WorkflowNode>>[1],
-  setEdges: ReturnType<typeof useEdgesState<Edge>>[1],
-  runStates: ReturnType<typeof useWorkflowRunStore.getState>['runs'][string] | undefined,
-  filter: string,
-) {
-  const { nodes, edges } = decorateGraph(graph, runStates, filter);
-  setNodes(nodes);
-  setEdges(edges);
 }
 
 /** The JSON text of the inspector's action, retry and loop editors. */

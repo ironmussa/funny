@@ -48,6 +48,8 @@ import {
 } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 
+import { ThreadWorkflowApprovals } from '@/components/workflows/WorkflowApprovalCard';
+
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
 interface ThreadConversationProps {
@@ -247,6 +249,7 @@ export function ThreadConversation({
           footer={
             <>
               {aboveInput}
+              <ThreadWorkflowApprovals threadId={activeThread.id} />
               {/* Messages from the owner's other threads: the owner alone decides them. */}
               {activeThread.userId === selfUserId && (
                 <HeldThreadMessages threadId={activeThread.id} />

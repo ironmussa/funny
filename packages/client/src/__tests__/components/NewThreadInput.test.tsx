@@ -62,6 +62,8 @@ mock.module('@/hooks/use-branch-switch', () => ({
 }));
 
 // The sandbox toggle and connection list load on mount; answer them here.
+mock.module('@/lib/api/workflow-runs', () => ({ workflowRunsApi: { start: mockRunWorkflow } }));
+
 mock.module('@/lib/api/infra', () => ({
   infraApi: {
     listInfraConnections: vi.fn(() => okAsync({ connections: [] })),
@@ -77,7 +79,7 @@ mock.module('@/lib/api', async () => {
       listKnownMcpServers: vi.fn(() => okAsyncResult({ servers: [], provisional: true })),
       listMcpServers: mockListMcpServers,
       createIdleThread: mockCreateIdleThread,
-      runWorkflow: mockRunWorkflow,
+      listWorkflows: () => okAsyncResult({ workflows: [{ name: 'fusion', digest: 'd1' }] }),
       listThreads: mockListThreads,
       projectGetRemoteUrl: vi.fn().mockReturnValue(okAsyncResult({ remoteUrl: '' })),
     },
@@ -201,7 +203,7 @@ describe('NewThreadInput', () => {
         status: 'idle',
       }),
     );
-    mockRunWorkflow.mockReturnValue(okAsync({ runId: 'run-1', pipelineRunId: 'run-1' }));
+    mockRunWorkflow.mockReturnValue(okAsync({ state: 'started', runId: 'run-1' }));
     useUIStore.setState({
       newThreadIsScratch: false,
       newThreadProjectId: null,
@@ -441,8 +443,11 @@ describe('NewThreadInput', () => {
         }),
       );
     });
-    expect(mockRunWorkflow).toHaveBeenCalledWith('fusion', {
-      threadId: 'thread-workflow',
+    await waitFor(() => expect(mockRunWorkflow).toHaveBeenCalled());
+    expect(mockRunWorkflow).toHaveBeenCalledWith({
+      id: 'thread-workflow',
+      name: 'fusion',
+      digest: 'd1',
       prompt: 'review this branch',
       inputs: undefined,
     });
@@ -529,7 +534,7 @@ describe('NewThreadInput', () => {
       );
     });
 
-    expect(mockRunWorkflow).toHaveBeenCalled();
+    await waitFor(() => expect(mockRunWorkflow).toHaveBeenCalled());
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

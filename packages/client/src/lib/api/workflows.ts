@@ -1,16 +1,11 @@
-import { THREAD_CONTEXT_HEADER } from '@funny/shared/thread-context';
 import type {
-  WorkflowCancelResponse,
   WorkflowDefinitionResponse,
   WorkflowListResponse,
-  WorkflowRunResponse,
   WorkflowSaveResponse,
   WorkflowValidateResponse,
 } from '@funny/shared/types/workflows';
 
-import type { WorkflowRunInputs } from '@/lib/workflow-invocation';
-
-import { request, requestInThread } from './_core';
+import { request } from './_core';
 
 export const workflowsApi = {
   listWorkflows: (projectId: string) =>
@@ -33,19 +28,5 @@ export const workflowsApi = {
     request<WorkflowSaveResponse>(`/workflows/${encodeURIComponent(name)}`, {
       method: 'PUT',
       body: JSON.stringify({ projectId, yaml }),
-    }),
-  runWorkflow: (
-    name: string,
-    body: { threadId: string; prompt?: string; inputs?: WorkflowRunInputs; digest?: string },
-  ) =>
-    request<WorkflowRunResponse>(`/workflows/${encodeURIComponent(name)}/run`, {
-      method: 'POST',
-      // Where the thread runs: a sandbox thread's workflow goes to its sandbox.
-      headers: { [THREAD_CONTEXT_HEADER]: body.threadId },
-      body: JSON.stringify(body),
-    }),
-  cancelWorkflowRun: (runId: string) =>
-    requestInThread<WorkflowCancelResponse>(`/workflows/runs/${encodeURIComponent(runId)}/cancel`, {
-      method: 'POST',
     }),
 };

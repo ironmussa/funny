@@ -782,7 +782,8 @@ async function createWorkflowThread({
     return false;
   }
 
-  await startWorkflowInvocation(
+  // Not awaited: the thread opens at once, while its worktree may still be made.
+  void startWorkflowInvocation(
     { id: createResult.value.id, projectId },
     invocation,
     { fileReferences: opts.fileReferences, symbolReferences: opts.symbolReferences },

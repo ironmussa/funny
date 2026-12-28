@@ -4,12 +4,17 @@ import { GitBranch, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
+import { WorkflowRunList } from './WorkflowRunList';
+
 interface WorkflowsSidebarProps {
   summaries: WorkflowSummary[];
   selectedName: string | null;
   filter: string;
   onFilterChange: (value: string) => void;
   onSelect: (name: string) => void;
+  projectId: string;
+  shownRunId: string | null;
+  onOpenRun: (runId: string) => void;
 }
 
 export function WorkflowsSidebar({
@@ -18,6 +23,9 @@ export function WorkflowsSidebar({
   filter,
   onFilterChange,
   onSelect,
+  projectId,
+  shownRunId,
+  onOpenRun,
 }: WorkflowsSidebarProps) {
   return (
     <aside className="border-border bg-sidebar/40 flex w-72 shrink-0 flex-col border-r">
@@ -38,6 +46,7 @@ export function WorkflowsSidebar({
         filter={filter}
         onSelect={onSelect}
       />
+      <WorkflowRunList projectId={projectId} shownRunId={shownRunId} onOpen={onOpenRun} />
     </aside>
   );
 }

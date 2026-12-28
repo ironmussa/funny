@@ -1,15 +1,11 @@
-import { useState } from 'react';
-
-import { Button } from '@/components/ui/button';
+import { ApprovalForm } from '@/components/ApprovalForm';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
 import { usePendingApprovals } from '@/data/approvals/hooks';
 import { respondToApproval, type PendingApproval } from '@/data/approvals/store';
 
@@ -30,34 +26,15 @@ export function PipelineApprovalDialog() {
 
   if (!current) return null;
 
-  return <ApprovalForm key={current.approvalId} approval={current} queueDepth={queue.length} />;
+  return <ApprovalDialog key={current.approvalId} approval={current} queueDepth={queue.length} />;
 }
 
-interface ApprovalFormProps {
+interface ApprovalDialogProps {
   approval: PendingApproval;
   queueDepth: number;
 }
 
-function ApprovalForm({ approval, queueDepth }: ApprovalFormProps) {
-  const [comment, setComment] = useState('');
-  const [reason, setReason] = useState('');
-
-  // Answering hides the approval at once; a refused answer brings it back with the error.
-  const submitError = approval.submitError;
-
-  const handleApprove = () => {
-    void respondToApproval(
-      approval.approvalId,
-      'approve',
-      approval.captureResponse ? comment : undefined,
-    );
-  };
-
-  const handleReject = () => {
-    if (!reason.trim()) return;
-    void respondToApproval(approval.approvalId, 'reject', reason);
-  };
-
+function ApprovalDialog({ approval, queueDepth }: ApprovalDialogProps) {
   return (
     <Dialog open={true}>
       <DialogContent
@@ -81,66 +58,13 @@ function ApprovalForm({ approval, queueDepth }: ApprovalFormProps) {
             waiting for your decision.
           </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          <p className="text-foreground text-sm whitespace-pre-wrap">{approval.message}</p>
-
-          {approval.captureResponse ? (
-            <div className="space-y-2">
-              <label
-                htmlFor={`approval-comment-${approval.approvalId}`}
-                className="text-foreground text-sm font-medium"
-              >
-                Comment (optional)
-              </label>
-              <Textarea
-                id={`approval-comment-${approval.approvalId}`}
-                data-testid="pipeline-approval-comment"
-                placeholder="Add a comment for downstream steps..."
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                rows={3}
-              />
-            </div>
-          ) : null}
-
-          <div className="space-y-2">
-            <label
-              htmlFor={`approval-reason-${approval.approvalId}`}
-              className="text-foreground text-sm font-medium"
-            >
-              Rejection reason (only required if rejecting)
-            </label>
-            <Textarea
-              id={`approval-reason-${approval.approvalId}`}
-              data-testid="pipeline-approval-reason"
-              placeholder="Why is this being rejected?"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-            />
-          </div>
-
-          {submitError ? (
-            <p className="text-destructive text-sm" role="alert">
-              {submitError}
-            </p>
-          ) : null}
-        </div>
-
-        <DialogFooter spaced>
-          <Button
-            variant="destructive"
-            onClick={handleReject}
-            disabled={!reason.trim()}
-            data-testid="pipeline-approval-reject"
-          >
-            Reject
-          </Button>
-          <Button onClick={handleApprove} data-testid="pipeline-approval-approve">
-            Approve
-          </Button>
-        </DialogFooter>
+        {/* Answering hides the approval at once; a refused answer brings it back with the error. */}
+        <ApprovalForm
+          message={approval.message}
+          captureResponse={approval.captureResponse}
+          error={approval.submitError}
+          onAnswer={(decision, text) => void respondToApproval(approval.approvalId, decision, text)}
+        />
       </DialogContent>
     </Dialog>
   );

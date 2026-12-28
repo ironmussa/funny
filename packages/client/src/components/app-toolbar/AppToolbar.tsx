@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { useAutomationInbox } from '@/data/automations/hooks';
+import { useWorkflowApprovals } from '@/data/workflow-runs/hooks';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -133,12 +134,12 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
 
 function PrimaryViews() {
   const { pendingCount } = useAutomationInbox();
+  const waiting: Partial<Record<ViewItem['id'], number>> = {
+    inbox: pendingCount,
+    workflows: useWorkflowApprovals().length,
+  };
   return PRIMARY_VIEW_ITEMS.map((item) => (
-    <ViewButton
-      key={item.id}
-      item={item}
-      pending={item.id === 'inbox' ? pendingCount : undefined}
-    />
+    <ViewButton key={item.id} item={item} pending={waiting[item.id]} />
   ));
 }
 

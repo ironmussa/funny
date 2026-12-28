@@ -22,6 +22,7 @@ import { useNewThreadAction } from '@/components/app-toolbar/new-thread-action';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { buildWorkflowApproval, seedWorkflowApprovals } from '@/data/workflow-runs/testing';
 import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
@@ -204,6 +205,13 @@ describe('AppToolbar', () => {
     expect(screen.getByTestId('app-sidebar-inbox-dot')).toBeInTheDocument();
     expect(view('inbox')).toHaveTextContent(/^$/);
     expect(view('inbox')).toHaveAccessibleName('Automation Inbox · automationInbox.pendingCount:1');
+  });
+
+  test('the workflows button has a dot while a run waits for the user, in any project', () => {
+    seedWorkflowApprovals([buildWorkflowApproval({ projectId: 'not-picked' })]);
+    renderToolbar('/');
+    expect(screen.getByTestId('app-sidebar-workflows-dot')).toBeInTheDocument();
+    expect(view('workflows')).toHaveAccessibleName(/pendingCount:1/);
   });
 
   test('the activity panel opens from the bar', async () => {

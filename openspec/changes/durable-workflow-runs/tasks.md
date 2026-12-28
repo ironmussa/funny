@@ -39,13 +39,13 @@
 ## 6. Approvals
 
 - [x] 6.1 Write the approval store and step, and compile `on_reject` (D7); verify answer after restart, two answers, deadline, cancel while waiting, and `on_reject` receiving the reason
-- [ ] 6.2 Show stored approvals in the thread and in the run with the existing approval card, and the dot on the Workflows button; verify with component tests that both sources show and that a second answer says how it was answered
+- [x] 6.2 Show stored approvals in the thread and in the run with the existing approval card, and the dot on the Workflows button; verify with component tests that both sources show and that a second answer says how it was answered
 
 ## 7. Browser
 
 - [x] 7.1 Add the `workflowRuns` contracts, tRPC group and server port (D10), and retire the old REST paths; verify that another user gets 404 on every procedure and that the retired paths do not reach the runner proxy
-- [ ] 7.2 Add `data/workflow-runs/` and move the designer, `>> name` and the "differs" toast to it, removing `workflow-run-store.ts`; verify a reload during a run shows every node's state
-- [ ] 7.3 Add the run list and run detail to the Workflows view with cancel and resume; verify with component tests and stories for working, waiting, failed and ended runs
+- [x] 7.2 Add `data/workflow-runs/` and move the designer, `>> name` and the "differs" toast to it, removing `workflow-run-store.ts`; verify a reload during a run shows every node's state
+- [x] 7.3 Add the run list and run detail to the Workflows view with cancel and resume; verify with component tests and stories for working, waiting, failed and ended runs
 - [ ] 7.4 Remove `PipelineDispatcher`, its adapters and the runner's run and cancel routes; verify the post-commit pipeline's tests pass and `fallow audit` reports nothing left unused
 
 ## 8. Whole system

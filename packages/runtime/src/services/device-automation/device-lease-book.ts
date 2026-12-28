@@ -17,6 +17,8 @@ import type { ResultAsync } from 'neverthrow';
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
 import { nextLeaseState, type LeaseEvent } from './device-lease-state.js';
 import type { DeviceLease, DeviceWaiter, LeaseBook, LeaseStore } from './device-lease-store.js';
+import { isSameDevice } from './phone-identity.js';
+import type { PhoneRequestOutcome } from './phone-request-state.js';
 
 /** Notices nobody read (their threads never used a device again) are dropped past this. */
 const MAX_NOTICES = 50;
@@ -65,6 +67,7 @@ export interface DeviceLeaseDeps {
   onWaited(ms: number): void;
   onLine(length: number): void;
   onEnded(reason: LeaseEndReason): void;
+  onPhoneRequest(outcome: PhoneRequestOutcome): void;
 }
 
 export interface StartRequest {
@@ -87,6 +90,18 @@ export function createLeaseBook(deps: DeviceLeaseDeps) {
   const book: LeaseBook = deps.store.load();
   let tail: Promise<unknown> = Promise.resolve();
   let onChange: () => void = () => {};
+  /** The phone behind each serial, as last listed. */
+  let hardwareIds = new Map<string, string>();
+
+  /** What adb lists now. */
+  function devices(): ResultAsync<ConnectedDevice[], DeviceToolError> {
+    return deps.devices().map((listed) => {
+      hardwareIds = new Map(
+        listed.flatMap(({ serial, hardwareId }) => (hardwareId ? [[serial, hardwareId]] : [])),
+      );
+      return listed;
+    });
+  }
 
   /** One change of the book at a time. */
   function exclusive<T>(step: () => Promise<T>): Promise<T> {
@@ -109,7 +124,11 @@ export function createLeaseBook(deps: DeviceLeaseDeps) {
   const holds = (threadId: string) =>
     book.leases.filter((lease) => lease.threadId === threadId && lease.state !== 'releasing');
   const emulatorOf = (threadId: string) => holds(threadId).find((l) => isEmulator(l.serial));
-  const leaseOn = (serial: string) => book.leases.find((lease) => lease.serial === serial);
+  /** The reservation of a device, by either serial of a phone connected both ways. */
+  const leaseOn = (serial: string) =>
+    book.leases.find((lease) =>
+      isSameDevice(lease, { serial, hardwareId: hardwareIds.get(serial) }),
+    );
 
   /** Apply an event to a reservation still in the book. */
   function apply(lease: DeviceLease, event: LeaseEvent): boolean {
@@ -133,6 +152,7 @@ export function createLeaseBook(deps: DeviceLeaseDeps) {
     const lease: DeviceLease = {
       threadId: request.threadId,
       userId: request.userId,
+      hardwareId: hardwareIds.get(device.serial) ?? null,
       pid: null,
       since: now,
       activeAt: now,
@@ -173,7 +193,9 @@ export function createLeaseBook(deps: DeviceLeaseDeps) {
   return {
     leases: book.leases,
     waiters: book.waiters,
+    phoneRequests: book.phoneRequests,
     notices: book.notices,
+    devices,
     exclusive,
     commit,
     holds,

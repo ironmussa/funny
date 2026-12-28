@@ -116,7 +116,7 @@ export function createLeaseEmulators(deps: DeviceLeaseDeps, book: Book, placeFre
     await deps.stop(lease.serial);
     // Not online yet, or it did not answer: its process is all there is to stop.
     while (deps.now() < killAt + STOP_LIMIT_MS) {
-      const listed = await deps.devices();
+      const listed = await book.devices();
       const online = listed.isErr() || listed.value.some(({ serial }) => serial === lease.serial);
       const { pid } = lease;
       const alive = pid !== null && deps.alive(pid, avd);

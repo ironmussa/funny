@@ -237,7 +237,12 @@ The Device panel's **Connect phone** button (openspec `device-connect-phone`, `c
 - **Discovery** is adb's own (`phone-discovery.ts`, `adb mdns`).
 - **Phones with a problem.** `GET /api/device/status` lists as `phoneProblems` the phones adb sees and cannot use (`unauthorized`, `offline`, `no-permissions`, `other`), and says with `phoneConnect` that the runner can connect one. A sandbox cannot.
 
-Metric: `device.phone.pairing` (by `method` and `result`).
+- **Known phones** (`known-phones.ts`, `<data dir>/device-phones.json`, mode `0600`) are kept by hardware serial (`ro.serialno`), with the model and the last connection. The panel lists the ones that are away: **Reconnect** (`POST /api/device/phones/:id/reconnect`) finds the phone's announcement and connects without a code, or says to turn on Wireless debugging; **Forget** (`DELETE /api/device/phones/:id`) disconnects it and takes it off the list, while access is revoked on the phone.
+- **One phone, two serials.** A phone connected by USB and by Wi-Fi is one device in the panel, for an agent that names none, and for its reservation, which holds for both serials and outlives the loss of one connection (`phone-identity.ts`).
+- **An agent asks for a phone** with `device_connect_phone` (optional `reason`), left out in a sandbox. A phone nobody holds is reserved and returned at once. Otherwise the call answers `phone_request: <id>`, the agent ends its turn and the thread shows `PhoneRequestCard`, from which only its owner connects a phone or declines. The first phone that comes online goes to the thread that asked first, however it was connected. The thread is woken at most once: with the serial, declined, or expired after 30 minutes. `device_stop` withdraws the request; a deleted or archived thread's is cancelled in silence.
+- **Requests** (`phone-requests.ts`, transitions in `phone-request-state.ts`) live in the reservation book, so giving a phone and settling the request are one serialized step and a restart keeps both. The runner looks for a phone every 3 s while one waits. The card reads `GET /api/device/phone-requests/:id` on the runner of its thread's project, and another user's request answers 404.
+
+Metrics: `device.phone.pairing` (by `method` and `result`), `device.phone.request` (by `outcome`).
 
 ## Form artifacts and the `funny-artifact` command
 

@@ -33,8 +33,8 @@ export const useDeviceUsageStore = create<DeviceUsageState>()((set) => ({
 }));
 
 const DEVICE_TOOL_PREFIX = 'mcp__funny_device__';
-/** Tools that only ask which devices there are: calling one uses no device. */
-const LOOKUP_TOOLS = new Set(['device_status', 'device_list']);
+/** Tools that only ask which devices there are, or for one: calling one uses no device. */
+const LOOKUP_TOOLS = new Set(['device_status', 'device_list', 'device_connect_phone']);
 
 /**
  * Marks the thread when its agent called a `funny_device` tool that works on a

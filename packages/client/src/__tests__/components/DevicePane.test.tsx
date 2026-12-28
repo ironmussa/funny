@@ -737,6 +737,13 @@ describe('DevicePane', () => {
     expect(screen.queryByTestId('device-phone-problems')).toBeNull();
   });
 
+  test('a phone that was connected and is away is offered back', async () => {
+    const phone = { id: 'HW1', model: 'Pixel_8', lastConnectedAt: 1, connected: false };
+    stayWithoutDevice({ phoneConnect: true, phones: [phone] });
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-known-phone-HW1')).toHaveTextContent('Pixel 8');
+  });
+
   test('a phone that cannot be used is listed with its problem, beside the device shown', async () => {
     mockStatus.mockImplementation(() =>
       connectedEmulator().map((status) => ({

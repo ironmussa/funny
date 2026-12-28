@@ -22,7 +22,9 @@ import type {
 import type { DeviceToolError } from './device-adb.js';
 import {
   actArgs,
+  connectPhoneArgs,
   deviceAct,
+  deviceConnectPhone,
   deviceList,
   deviceLogs,
   deviceScreenshot,
@@ -51,6 +53,8 @@ const DEVICE_INSTRUCTIONS =
   'coordinates) or take device_screenshot for visual/game/WebGL screens → act with device_act ' +
   '(tap by ref or x/y, swipe, type, key) → verify with device_snapshot, device_screenshot, or ' +
   'device_logs (adb logcat) → call device_stop as soon as you are done. ' +
+  'When the task needs a real phone, call device_connect_phone: it reserves one that is connected, ' +
+  'or asks the user to connect one. ' +
   'If device_start says you are in line, end your turn: funny wakes this thread when its ' +
   'emulator has booted. Your emulator starts from the AVD as the user left it and keeps nothing ' +
   'afterwards. If you run adb from a shell, always pass the serial you were given ' +
@@ -67,8 +71,11 @@ const SANDBOX_DEVICE_INSTRUCTIONS =
   'apps only (an APK with ARM-only native libraries does not install) and has no Google Play ' +
   'services and no GPU.';
 
-/** The sandbox has one Android, always on: stopping it would leave the agent without it. */
-const EMULATOR_LIFECYCLE_TOOLS = new Set(['device_start', 'device_stop']);
+/**
+ * Left out in a sandbox: it has one Android, always on, which stopping would leave
+ * the agent without, and it reaches no phone.
+ */
+const HOST_ONLY_TOOLS = new Set(['device_start', 'device_stop', 'device_connect_phone']);
 
 async function respond(
   outcome: ResultAsync<DeviceToolContent[], DeviceToolError>,
@@ -120,9 +127,16 @@ function deviceToolDefinitions(ctx: DeviceToolContext): AgentToolDefinition[] {
       run: (args, extra) => respond(deviceStart(ctx, args), extra),
     },
     {
+      name: 'device_connect_phone',
+      description:
+        'Get a physical Android phone for this thread: reserves one that is connected and free, or shows the user a card to connect one (end your turn then; you are woken with the serial, or told that they declined or did not answer). Use it only when an emulator is not enough.',
+      schema: connectPhoneArgs,
+      run: (args, extra) => respond(deviceConnectPhone(ctx, args), extra),
+    },
+    {
       name: 'device_stop',
       description:
-        'Give back the emulator or device this thread uses (an emulator started for it is stopped), or leave the line for one. Never stops the emulator of another thread or of the user.',
+        'Give back the emulator or device this thread uses (an emulator started for it is stopped), leave the line for one, or withdraw the request for a phone. Never stops the emulator of another thread or of the user.',
       schema: stopArgs,
       run: (args, extra) => respond(deviceStop(ctx, args), extra),
     },
@@ -163,8 +177,6 @@ export const DEVICE_MCP_SERVER: AgentMcpServerSpec = {
   instructions: () => (isAndroidSandbox() ? SANDBOX_DEVICE_INSTRUCTIONS : DEVICE_INSTRUCTIONS),
   tools: (ctx) => {
     const tools = deviceToolDefinitions(ctx);
-    return isAndroidSandbox()
-      ? tools.filter((tool) => !EMULATOR_LIFECYCLE_TOOLS.has(tool.name))
-      : tools;
+    return isAndroidSandbox() ? tools.filter((tool) => !HOST_ONLY_TOOLS.has(tool.name)) : tools;
   },
 };

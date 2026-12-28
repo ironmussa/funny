@@ -17,6 +17,8 @@ interface Machine {
   avd: string;
   pid: number | null;
   bootsAt: number;
+  /** A phone's own serial, the same by USB and by Wi-Fi. */
+  hardwareId?: string;
 }
 
 export const BOOT_MS = 30_000;
@@ -29,6 +31,8 @@ export class DeviceLeaseWorld {
   threads = new Map<string, LeaseThread['activity'] | 'unknown'>();
   wakes: { threadId: string; text: string }[] = [];
   ended: LeaseEndReason[] = [];
+  /** How each request for a phone ended. */
+  phoneOutcomes: string[] = [];
   waits: number[] = [];
   lineLengths: number[] = [];
   /** AVDs whose emulator exits as it starts. */
@@ -91,6 +95,7 @@ export class DeviceLeaseWorld {
       onWaited: (ms) => this.waits.push(ms),
       onLine: (length) => this.lineLengths.push(length),
       onEnded: (reason) => this.ended.push(reason),
+      onPhoneRequest: (outcome) => this.phoneOutcomes.push(outcome),
     };
   }
 
@@ -103,15 +108,16 @@ export class DeviceLeaseWorld {
     this.machines.set(serial, { avd, pid: null, bootsAt: 0 });
   }
 
-  phone(serial: string): void {
-    this.machines.set(serial, { avd: '', pid: null, bootsAt: 0 });
+  phone(serial: string, hardwareId?: string): void {
+    this.machines.set(serial, { avd: '', pid: null, bootsAt: 0, hardwareId });
   }
 
   connected(): ConnectedDevice[] {
-    return [...this.machines.keys()].map((serial) => ({
+    return [...this.machines].map(([serial, { hardwareId }]) => ({
       serial,
       state: 'device',
       isEmulator: serial.startsWith('emulator-'),
+      ...(hardwareId && { hardwareId }),
     }));
   }
 

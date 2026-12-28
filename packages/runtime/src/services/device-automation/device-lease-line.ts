@@ -67,7 +67,7 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
     mayStart: boolean,
     wake: boolean,
   ): Promise<{ lease: DeviceLease; reused: boolean } | null> {
-    const listed = await deps.devices();
+    const listed = await book.devices();
     // What runs is not known: starting one more could pass the limit.
     if (listed.isErr()) return null;
     const users = await userEmulator(listed.value, request.avd);
@@ -136,7 +136,7 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
   async function heldEmulator(threadId: string): Promise<DeviceLease | null> {
     const held = book.emulatorOf(threadId);
     if (!held || held.state === 'starting') return held ?? null;
-    const listed = await deps.devices();
+    const listed = await book.devices();
     const online = listed.isErr() || listed.value.some(({ serial }) => serial === held.serial);
     if (online || (held.pid !== null && deps.alive(held.pid, held.avd ?? ''))) return held;
     book.notices[threadId] = book.exitText(held);

@@ -22,6 +22,7 @@ import {
 } from './device-lease-book.js';
 import type { LeaseEmulators } from './device-lease-emulators.js';
 import type { DeviceLease } from './device-lease-store.js';
+import { isSameDevice, onePerPhone } from './phone-identity.js';
 
 export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: LeaseEmulators) {
   async function inUse(lease: DeviceLease): Promise<DeviceToolError> {
@@ -32,8 +33,12 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
     );
   }
 
-  function touch(lease: DeviceLease): string {
+  /** The serial the thread uses, or the phone's other one when that connection ended. */
+  function touch(lease: DeviceLease, online: ConnectedDevice[]): string {
     lease.activeAt = deps.now();
+    if (!online.some(({ serial }) => serial === lease.serial)) {
+      lease.serial = online.find((device) => isSameDevice(device, lease))?.serial ?? lease.serial;
+    }
     return lease.serial;
   }
 
@@ -43,13 +48,13 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
     online: ConnectedDevice[],
   ): Promise<Result<string, DeviceToolError>> {
     const own = book.holds(threadId);
-    const usable = own.filter((lease) => online.some(({ serial }) => serial === lease.serial));
+    const usable = own.filter((lease) => online.some((d) => isSameDevice(d, lease)));
     if (usable.length > 0) {
       const recent = usable.reduce((a, b) => (b.activeAt > a.activeAt ? b : a));
       return ok(recent.serial);
     }
     if (own.length > 0) return err(await goneOrStarting(own[0]));
-    const free = online.filter((device) => !book.leaseOn(device.serial));
+    const free = onePerPhone(online).filter((device) => !book.leaseOn(device.serial));
     if (free.length === 1) return ok(free[0].serial);
     if (free.length > 1) {
       const list = free.map((device) => `- ${device.serial}`).join('\n');
@@ -57,12 +62,12 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
         leaseError('ambiguous-device', `Several Android devices are free; pass serial:\n${list}`),
       );
     }
-    const taken = book.leases.find((lease) => online.some((d) => d.serial === lease.serial));
+    const taken = book.leases.find((lease) => online.some((d) => isSameDevice(d, lease)));
     if (taken) return err(await inUse(taken));
     return err(
       leaseError(
         'no-device',
-        'No online Android device found. Connect a phone with USB debugging or start an AVD with device_start (check device_list for available AVDs).',
+        'No online Android device found. Start an AVD with device_start (check device_list for available AVDs), or ask the user for a phone with device_connect_phone.',
       ),
     );
   }
@@ -91,7 +96,7 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
     if (notice) {
       return err(leaseError('no-device', `${notice}\nCall device_start to get another.`));
     }
-    const listed = await deps.devices();
+    const listed = await book.devices();
     if (listed.isErr()) return err(listed.error);
     const online = listed.value.filter((device) => device.state === 'device');
     const picked = asked ? ok<string>(asked) : await pickDevice(who.threadId, online);
@@ -100,10 +105,10 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
     const lease = book.leaseOn(serial);
     if (lease) {
       if (lease.threadId !== who.threadId) return err(await inUse(lease));
-      if (!online.some((device) => device.serial === serial)) {
+      if (!online.some((device) => isSameDevice(device, lease))) {
         return err(await goneOrStarting(lease));
       }
-      return ok(touch(lease));
+      return ok(touch(lease, online));
     }
     if (!online.some((device) => device.serial === serial)) {
       return err(leaseError('no-device', `${serial} is not online. See device_list.`));

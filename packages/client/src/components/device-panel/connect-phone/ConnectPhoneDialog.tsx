@@ -43,7 +43,11 @@ const nameOf = ({ model, serial }: { model?: string; serial: string }) =>
  * The runner's devices while the dialog is open. A phone plugged in and
  * allowed meanwhile is told to `onNew`, whatever the tab shown.
  */
-function useUsbPhones(watching: boolean, onNew: (phone: NewPhone) => void) {
+function useUsbPhones(
+  watching: boolean,
+  onNew: (phone: NewPhone) => void,
+  threadId: string | undefined,
+) {
   const [status, setStatus] = useState<DeviceStatusDTO | null>(null);
   /** The phones that were connected when the dialog opened. */
   const before = useRef<ReadonlySet<string> | null>(null);
@@ -54,7 +58,7 @@ function useUsbPhones(watching: boolean, onNew: (phone: NewPhone) => void) {
     const poll = async () => {
       if (inFlight) return;
       inFlight = true;
-      const res = await deviceApi.status(controller.signal);
+      const res = await deviceApi.status(controller.signal, threadId);
       inFlight = false;
       if (controller.signal.aborted || res.isErr()) return;
       setStatus((prev) => keepSame(prev, res.value));
@@ -69,7 +73,7 @@ function useUsbPhones(watching: boolean, onNew: (phone: NewPhone) => void) {
       controller.abort();
       stop();
     };
-  }, [watching, onNew]);
+  }, [watching, onNew, threadId]);
   return status;
 }
 
@@ -149,15 +153,17 @@ function ConnectPhone({
   onConnected,
   onClose,
   slowAfterMs,
+  threadId,
 }: {
   onConnected: (serial: string) => void;
   onClose: () => void;
+  threadId?: string;
   slowAfterMs?: number;
 }) {
   const { t } = useTranslation();
   const [phone, setPhone] = useState<NewPhone | null>(null);
-  const followed = usePhonePairing(phone === null);
-  const status = useUsbPhones(phone === null, setPhone);
+  const followed = usePhonePairing(phone === null, threadId);
+  const status = useUsbPhones(phone === null, setPhone, threadId);
   // Kept here: the pairing is forgotten when its tab unmounts.
   const paired = pairedPhone(followed.session.pairing);
   if (paired && !phone) setPhone(paired);
@@ -187,12 +193,15 @@ export function ConnectPhoneDialog({
   onOpenChange,
   onConnected,
   slowAfterMs,
+  threadId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConnected: (serial: string) => void;
   /** How long to look for a phone before the likely causes show. */
   slowAfterMs?: number;
+  /** The thread it was opened from: the phone is connected to that thread's runner. */
+  threadId?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -209,6 +218,7 @@ export function ConnectPhoneDialog({
             onConnected={onConnected}
             onClose={() => onOpenChange(false)}
             slowAfterMs={slowAfterMs}
+            threadId={threadId}
           />
         )}
       </DialogContent>

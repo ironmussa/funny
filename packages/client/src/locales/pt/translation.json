@@ -3907,7 +3907,37 @@
       "usbWaiting": "Aguardando um celular…",
       "alreadyConnected": "Conectados agora: {{names}}",
       "connected": "{{name}} está conectado.",
-      "done": "Pronto"
+      "done": "Pronto",
+      "known": "Telefones que você já conectou",
+      "reconnect": "Reconectar por Wi-Fi",
+      "reconnectName": "Reconectar {{name}}",
+      "forget": "Esquecer este telefone",
+      "forgetName": "Esquecer {{name}}",
+      "forgotten": "{{name}} foi esquecido. Para revogar o acesso deste computador, esqueça-o também no telefone, em Depuração por Wi-Fi > Dispositivos pareados.",
+      "reconnectProblem": {
+        "not-found": "O telefone não foi encontrado. Ative nele a depuração por Wi-Fi: o Android a desativa ao reiniciar ou ao mudar de rede.",
+        "not-connected": "O telefone foi encontrado, mas não se conectou. Se você removeu este computador dos dispositivos pareados, conecte-o de novo com um código."
+      }
     }
+  },
+  "phoneRequest": {
+    "label": "Telefone",
+    "badge": {
+      "connected": "Conectado",
+      "declined": "Recusado",
+      "expired": "Expirado",
+      "cancelled": "Cancelado"
+    },
+    "outcome": {
+      "pending": "O agente precisa de um telefone Android físico. Ele continuará quando você conectar um.",
+      "connected": "{{name}} está reservado para este thread.",
+      "declined": "Você recusou. O agente foi avisado para continuar sem telefone.",
+      "expired": "Ninguém conectou um telefone em 30 minutos. O agente foi avisado.",
+      "cancelled": "O agente não precisa mais de um telefone."
+    },
+    "decline": "Recusar",
+    "ownerOnly": "O agente pediu um telefone Android físico. Só o dono do thread pode conectar um.",
+    "unreadable": "Não foi possível ler este pedido. Ele pode ser antigo ou o runner pode estar offline.",
+    "loading": "Carregando o pedido…"
   }
 }

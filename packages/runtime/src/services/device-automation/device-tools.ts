@@ -22,7 +22,7 @@ import { z } from 'zod';
 import { log } from '../../lib/logger.js';
 import {
   listAvds,
-  listConnectedDevices,
+  type listConnectedDevices,
   resolveAdbBinary,
   resolveEmulatorBinary,
   runAdb,
@@ -36,6 +36,9 @@ import { deviceLeases } from './device-lease-runtime.js';
 import type { DeviceLeases } from './device-leases.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
 import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
+import { listIdentifiedDevices } from './known-phones.js';
+import { onePerPhone } from './phone-identity.js';
+import { phoneReadyText } from './phone-requests.js';
 import { isAndroidSandbox, waitForSandboxAndroid } from './sandbox-android.js';
 
 const NS = 'device-tools';
@@ -62,13 +65,14 @@ export interface DeviceAdbDeps {
   listAvds: typeof listAvds;
   runAdb: typeof runAdb;
   runAdbBinary: typeof runAdbBinary;
-  leases: () => Pick<DeviceLeases, 'use' | 'start' | 'stop' | 'overview'>;
+  leases: () => Pick<DeviceLeases, 'use' | 'start' | 'stop' | 'overview' | 'askForPhone'>;
 }
 
 const defaultDeps: DeviceAdbDeps = {
   resolveAdbBinary,
   resolveEmulatorBinary,
-  listConnectedDevices,
+  // Agents see a phone connected both ways as one device.
+  listConnectedDevices: () => listIdentifiedDevices().map(onePerPhone),
   listAvds,
   runAdb,
   runAdbBinary,
@@ -287,6 +291,42 @@ export function deviceStop(
     .leases()
     .stop(ctx.threadId, args.serial)
     .map((done) => [text(done)]);
+}
+
+// ── device_connect_phone ────────────────────────────────────
+
+export const connectPhoneArgs = {
+  reason: z
+    .string()
+    .max(300)
+    .optional()
+    .describe('What you need the phone for, in one line. The user reads it on the card.'),
+};
+
+/** Its first line names the request: the thread's card reads it (`phone-request-output.ts`). */
+const phonePendingText = (id: string, asked: boolean) =>
+  `phone_request: ${id}\n${asked ? 'No phone is free, so the user was asked to connect one.' : 'You already asked for a phone; the user has not connected one yet.'} ` +
+  'End your turn, or do other work first: funny wakes this thread when a phone is reserved for ' +
+  'it, when the user declines, or after 30 minutes. Do not wait with sleep and do not run adb ' +
+  'pair or adb connect from a shell. device_stop withdraws the request.';
+
+export function deviceConnectPhone(
+  ctx: DeviceToolContext,
+  args: { reason?: string },
+  deps: DeviceAdbDeps = defaultDeps,
+): ToolResult {
+  const { userId, threadId } = ctx;
+  return deps
+    .leases()
+    .askForPhone({ userId, threadId }, args.reason)
+    .map((answer) => {
+      log.info('Android phone asked for', { namespace: NS, threadId, outcome: answer.kind });
+      const outcome =
+        answer.kind === 'ready'
+          ? phoneReadyText(answer.serial)
+          : phonePendingText(answer.id, answer.asked);
+      return [text(answer.notice ? `${outcome}\n${answer.notice}` : outcome)];
+    });
 }
 
 // ── device_screenshot ───────────────────────────────────────

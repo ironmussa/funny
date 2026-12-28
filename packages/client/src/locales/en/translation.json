@@ -3944,7 +3944,37 @@
       "usbWaiting": "Waiting for a phone…",
       "alreadyConnected": "Connected now: {{names}}",
       "connected": "{{name}} is connected.",
-      "done": "Done"
+      "done": "Done",
+      "known": "Phones you connected before",
+      "reconnect": "Reconnect over Wi-Fi",
+      "reconnectName": "Reconnect {{name}}",
+      "forget": "Forget this phone",
+      "forgetName": "Forget {{name}}",
+      "forgotten": "{{name}} was forgotten. To revoke this computer’s access, also forget it on the phone, in Wireless debugging > Paired devices.",
+      "reconnectProblem": {
+        "not-found": "The phone was not found. Turn on Wireless debugging on it: Android turns it off after a restart or a change of network.",
+        "not-connected": "The phone was found but did not connect. If you removed this computer from its paired devices, connect it again with a code."
+      }
     }
+  },
+  "phoneRequest": {
+    "label": "Phone",
+    "badge": {
+      "connected": "Connected",
+      "declined": "Declined",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "outcome": {
+      "pending": "The agent needs a physical Android phone. It continues when you connect one.",
+      "connected": "{{name}} is reserved for this thread.",
+      "declined": "You declined. The agent was told to go on without a phone.",
+      "expired": "Nobody connected a phone within 30 minutes. The agent was told.",
+      "cancelled": "The agent no longer needs a phone."
+    },
+    "decline": "Decline",
+    "ownerOnly": "The agent asked for a physical Android phone. Only the thread’s owner can connect one.",
+    "unreadable": "This request could not be read. It may be old, or the runner may be offline.",
+    "loading": "Loading the request…"
   }
 }

@@ -31,6 +31,7 @@ const NO_GROUP = new Set([
   'ExitPlanMode',
   'mcp__funny__funny_request_secret',
   'mcp__funny_browser__browser_request_takeover',
+  'mcp__funny_device__device_connect_phone',
 ]);
 
 /**

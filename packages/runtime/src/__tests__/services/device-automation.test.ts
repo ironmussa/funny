@@ -12,6 +12,7 @@ import {
 import { DEVICE_MCP_SERVER } from '../../services/device-automation/device-mcp-server.js';
 import {
   deviceAct,
+  deviceConnectPhone,
   deviceLogs,
   deviceScreenshot,
   deviceSnapshot,
@@ -429,12 +430,13 @@ describe('device tools', () => {
     expect(res.isErr() && res.error.code).toBe('ambiguous-device');
   });
 
-  test('DEVICE_MCP_SERVER registers all 8 device_* tools', () => {
+  test('DEVICE_MCP_SERVER registers all 9 device_* tools', () => {
     const names = DEVICE_MCP_SERVER.tools(ctx).map((t) => t.name);
     expect(names).toEqual([
       'device_status',
       'device_list',
       'device_start',
+      'device_connect_phone',
       'device_stop',
       'device_screenshot',
       'device_snapshot',
@@ -473,9 +475,46 @@ describe('emulatorArgs', () => {
   });
 });
 
+describe('device_connect_phone', () => {
+  const asked = async (deps: DeviceAdbDeps, who = ctx) =>
+    textOf(await deviceConnectPhone(who, { reason: 'Try touch' }, deps));
+
+  test('a free phone is reserved and named; nothing for a card to read', async () => {
+    const world = new DeviceLeaseWorld();
+    world.phone('R58M1');
+    const answer = await asked(makeDeps({}, world));
+    expect(answer).toContain("adb -s 'R58M1'");
+    expect(answer).not.toContain('phone_request:');
+  });
+
+  test('without one the user is asked; a second call answers the same request', async () => {
+    const deps = makeDeps({}, new DeviceLeaseWorld());
+    const id = /^phone_request: (\S+)$/m.exec(await asked(deps))?.[1];
+    expect(id).toBeString();
+    const again = await asked(deps);
+    expect(again).toStartWith(`phone_request: ${id}\n`);
+    expect(again).toContain('already asked');
+    expect(textOf(await deviceStop(ctx, {}, deps))).toContain('no longer asks');
+  });
+
+  test('a sandbox does not offer it', () => {
+    const before = process.env.FUNNY_SANDBOX_VARIANT;
+    process.env.FUNNY_SANDBOX_VARIANT = 'android';
+    try {
+      const names = DEVICE_MCP_SERVER.tools(ctx).map((tool) => tool.name);
+      expect(names).toContain('device_act');
+      expect(names).not.toContain('device_connect_phone');
+      expect(String(DEVICE_MCP_SERVER.instructions(ctx))).not.toContain('device_connect_phone');
+    } finally {
+      if (before === undefined) delete process.env.FUNNY_SANDBOX_VARIANT;
+      else process.env.FUNNY_SANDBOX_VARIANT = before;
+    }
+  });
+});
+
 test('the instructions name only tools the server has', () => {
   const tools = new Set(DEVICE_MCP_SERVER.tools(ctx).map((tool) => tool.name));
-  const named = String(DEVICE_MCP_SERVER.instructions(ctx)).match(/device_[a-z]+/g) ?? [];
+  const named = String(DEVICE_MCP_SERVER.instructions(ctx)).match(/device_[a-z_]+/g) ?? [];
   expect(named.length).toBeGreaterThan(3);
   for (const name of named) expect(tools.has(name)).toBe(true);
 });

@@ -7,6 +7,7 @@
  * HTTP routes for the Device panel in the dock:
  * - GET  /api/device/status         — adb/emulator availability, connected devices, phones with a problem, AVDs, reservations
  * - /api/device/pairing             — connect a phone over Wi-Fi (device-pairing.ts)
+ * - /api/device/phones, /phone-requests — known phones, agents' requests for one (device-phones.ts)
  * - POST /api/device/start          — launch an AVD detached
  * - POST /api/device/stop           — stop a running emulator-*
  * - POST /api/device/release        — take a device back from the thread that reserved it
@@ -28,7 +29,6 @@ import { z } from 'zod';
 import { coldBootAvds } from '../services/device-automation/avd-config.js';
 import {
   listAvds,
-  listConnectedDevices,
   phoneProblems,
   resolveAdbBinary,
   resolveEmulatorBinary,
@@ -48,6 +48,8 @@ import {
   controlEmulator,
   readEmulatorState,
 } from '../services/device-automation/emulator-controls.js';
+import { knownPhones, listIdentifiedDevices } from '../services/device-automation/known-phones.js';
+import { onePerPhone } from '../services/device-automation/phone-identity.js';
 import {
   canConnectPhone,
   isAndroidSandbox,
@@ -56,6 +58,7 @@ import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
 import { devicePairingRoutes } from './device-pairing.js';
+import { devicePhoneRequestRoutes, devicePhoneRoutes } from './device-phones.js';
 
 export const deviceRoutes = new Hono<HonoEnv>();
 
@@ -70,9 +73,10 @@ deviceRoutes.get('/status', async (c) => {
   if (!adbPath) {
     return c.json({ available: false, adbPath: null, emulatorPath, devices: [], avds: [] });
   }
-  const [devicesRes, avdsRes] = await Promise.all([listConnectedDevices(), listAvds()]);
+  const [devicesRes, avdsRes] = await Promise.all([listIdentifiedDevices(), listAvds()]);
   const avds = avdsRes.unwrapOr([]);
-  const devices = devicesRes.unwrapOr([]);
+  // A phone connected by USB and by Wi-Fi is one device.
+  const devices = onePerPhone(devicesRes.unwrapOr([]));
   return c.json({
     available: true,
     adbPath,
@@ -82,6 +86,8 @@ deviceRoutes.get('/status', async (c) => {
     phoneProblems: phoneProblems(devices),
     // This runner can connect a phone; a sandbox's Android is fixed.
     phoneConnect: canConnectPhone(),
+    // The phones that were connected, also the ones that are away now.
+    phones: canConnectPhone() ? knownPhones().list(devices) : [],
     avds,
     // Their own configuration starts them cold: the panel offers no "save state" for them.
     coldBootAvds: await coldBootAvds(avds),
@@ -93,6 +99,8 @@ deviceRoutes.get('/status', async (c) => {
 });
 
 deviceRoutes.route('/pairing', devicePairingRoutes);
+deviceRoutes.route('/phones', devicePhoneRoutes);
+deviceRoutes.route('/phone-requests', devicePhoneRequestRoutes);
 
 const startBodySchema = z.object({
   avd: z.string().trim().min(1).max(200),

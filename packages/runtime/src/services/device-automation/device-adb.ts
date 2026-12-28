@@ -47,6 +47,8 @@ export interface ConnectedDevice {
   device?: string;
   transportId?: string;
   isEmulator: boolean;
+  /** A phone's own serial, the same by USB and by Wi-Fi (`known-phones.ts` adds it). */
+  hardwareId?: string;
 }
 
 function sdkRoots(env: NodeJS.ProcessEnv = process.env): string[] {

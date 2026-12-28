@@ -11,8 +11,10 @@ import { ExitPlanModeCard } from './ExitPlanModeCard';
 import { JobCommandCard } from './JobCommandCard';
 import { parseMcpToolName } from './mcp-tool';
 import { McpToolCard } from './McpToolCard';
+import { PhoneRequestCard } from './PhoneRequestCard';
 import { PlanCard } from './PlanCard';
 import { ReadFileCard } from './ReadFileCard';
+import { requestIdOf } from './request-output';
 import { SecretRequestCard } from './SecretRequestCard';
 import { TaskCard } from './TaskCard';
 import { ThinkCard } from './ThinkCard';
@@ -175,6 +177,22 @@ const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
 ]);
 
 /**
+ * The card of a call that asked the user for a phone. One that got a phone at
+ * once has nothing to answer, and shows as any other tool.
+ */
+function phoneRequestCard(tool: string, { parsed, output, displayTime }: Args): ReactNode | null {
+  const requestId = tool === 'device_connect_phone' ? requestIdOf(output, 'phone_request') : null;
+  if (!requestId) return null;
+  return (
+    <PhoneRequestCard
+      requestId={requestId}
+      reason={isString(parsed.reason) ? parsed.reason : undefined}
+      displayTime={displayTime}
+    />
+  );
+}
+
+/**
  * Routes a tool call to its specialized renderer. Returns `null` when the
  * tool name doesn't match any specialized card, so the caller falls back to
  * GenericToolCard.
@@ -187,6 +205,8 @@ export function dispatchToolCard(args: Args): ReactNode | null {
   const mcp = parseMcpToolName(name);
   const funnyCard = mcp?.server === 'funny' ? FUNNY_TOOL_CARDS.get(mcp.tool) : undefined;
   if (funnyCard) return funnyCard(args);
+  const phoneRequest = mcp?.server === 'funny_device' ? phoneRequestCard(mcp.tool, args) : null;
+  if (phoneRequest) return phoneRequest;
   if (mcp)
     return (
       <McpToolCard

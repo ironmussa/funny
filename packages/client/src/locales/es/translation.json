@@ -3938,7 +3938,37 @@
       "usbWaiting": "Esperando un teléfono…",
       "alreadyConnected": "Conectados ahora: {{names}}",
       "connected": "{{name}} está conectado.",
-      "done": "Listo"
+      "done": "Listo",
+      "known": "Teléfonos que ya conectaste",
+      "reconnect": "Reconectar por Wi-Fi",
+      "reconnectName": "Reconectar {{name}}",
+      "forget": "Olvidar este teléfono",
+      "forgetName": "Olvidar {{name}}",
+      "forgotten": "Se ha olvidado {{name}}. Para quitarle el acceso a este ordenador, olvídalo también en el teléfono, en Depuración inalámbrica > Dispositivos vinculados.",
+      "reconnectProblem": {
+        "not-found": "No se encontró el teléfono. Activa en él la depuración inalámbrica: Android la apaga al reiniciar o al cambiar de red.",
+        "not-connected": "Se encontró el teléfono, pero no se conectó. Si quitaste este ordenador de sus dispositivos vinculados, vuelve a conectarlo con un código."
+      }
     }
+  },
+  "phoneRequest": {
+    "label": "Teléfono",
+    "badge": {
+      "connected": "Conectado",
+      "declined": "Rechazado",
+      "expired": "Caducado",
+      "cancelled": "Cancelado"
+    },
+    "outcome": {
+      "pending": "El agente necesita un teléfono Android físico. Continuará cuando conectes uno.",
+      "connected": "{{name}} está reservado para este hilo.",
+      "declined": "Lo rechazaste. Se avisó al agente para que siga sin teléfono.",
+      "expired": "Nadie conectó un teléfono en 30 minutos. Se avisó al agente.",
+      "cancelled": "El agente ya no necesita un teléfono."
+    },
+    "decline": "Rechazar",
+    "ownerOnly": "El agente pidió un teléfono Android físico. Solo el dueño del hilo puede conectar uno.",
+    "unreadable": "No se pudo leer esta petición. Puede ser antigua o el runner puede estar desconectado.",
+    "loading": "Cargando la petición…"
   }
 }

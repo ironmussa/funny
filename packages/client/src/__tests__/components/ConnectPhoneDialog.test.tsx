@@ -54,8 +54,9 @@ const status = vi.fn((): ResultAsync<DeviceStatusDTO, DomainError> =>
 );
 mock.module('@/lib/api/device', () => ({
   deviceApi: {
-    startPairing,
-    cancelPairing,
+    // Opened from the panel, no thread is named (the thread's card has its own test).
+    startPairing: (body: PhonePairingStart) => startPairing(body),
+    cancelPairing: (id: string) => cancelPairing(id),
     status,
     pairing: () => okAsync({ ...runner.overview, pairing: runner.pairing }),
   },

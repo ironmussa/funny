@@ -3,7 +3,7 @@
  * @domain subdomain-type: supporting
  * @domain type: domain-service
  * @domain layer: application
- * @domain depends: device-adb, phone-discovery
+ * @domain depends: device-adb, phone-discovery, device-lease-runtime
  *
  * Pairing a phone over Wi-Fi (openspec `device-connect-phone`, D2 and D3): one
  * short-lived session per user, in memory. It ends `connected` only when adb
@@ -39,6 +39,7 @@ import {
   resolveAdbBinary,
   runAdb,
 } from './device-adb.js';
+import { deviceLeases } from './device-lease-runtime.js';
 import {
   canDiscoverPhones,
   type PhoneAnnouncement,
@@ -312,10 +313,12 @@ export const phonePairing = createPhonePairing({
   installed: () => resolveAdbBinary() !== null,
   adb: runAdb,
   devices: listConnectedDevices,
-  onEnded: (method, result) =>
+  onEnded: (method, result) => {
     metric('device.phone.pairing', 1, {
       unit: '1',
       type: 'sum',
       attributes: { method, result },
-    }),
+    });
+    if (result === 'connected') void deviceLeases().phoneArrived();
+  },
 });

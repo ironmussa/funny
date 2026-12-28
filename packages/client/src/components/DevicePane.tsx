@@ -24,6 +24,7 @@ import { useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu'
 import { ConnectPhoneDialog } from '@/components/device-panel/connect-phone/ConnectPhoneDialog';
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
+import { KnownPhones } from '@/components/device-panel/KnownPhones';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
@@ -806,6 +807,11 @@ export function DevicePane() {
         onStop={() => void handleStop()}
       />
       <PhoneProblems inset problems={status.phoneProblems ?? []} />
+      <KnownPhones
+        phones={status.phones ?? []}
+        onConnected={showPhone}
+        onForgotten={() => void refresh()}
+      />
       {status.reservations && (
         <DeviceReservationsSection
           reservations={status.reservations}

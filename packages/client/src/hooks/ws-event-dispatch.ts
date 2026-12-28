@@ -19,6 +19,7 @@ import { applyApprovalRequested, applyApprovalResolved } from '@/data/approvals/
 import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/automations/events';
 import { invalidateCodeTour } from '@/data/code-tours/queries';
 import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/queries';
+import { refreshPendingPhoneRequests } from '@/data/phone-requests/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
 import { validateContainerUrl } from '@/lib/api';
@@ -676,7 +677,10 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   },
   'device-session:stream': (_threadId, data) => pushDeviceStreamFrame(data),
   'device-session:stream-state': (_threadId, data) => applyDeviceStreamState(data),
-  'device-session:leases': () => useDeviceReservationsStore.getState().noteChange(),
+  'device-session:leases': () => {
+    useDeviceReservationsStore.getState().noteChange();
+    refreshPendingPhoneRequests();
+  },
   'activity:updated': (_threadId, data) => {
     const outcome = applyActivityUpdated(data);
     if (outcome?.becameFailed) notifyActivityFailed(outcome.activity);

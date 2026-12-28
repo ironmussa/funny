@@ -134,3 +134,38 @@ export interface PhonePairingOverview {
   host: string;
   phones: DiscoveredPhone[];
 }
+
+/** A phone that was connected to this runner. */
+export interface KnownPhone {
+  /** Its hardware serial, the same by USB and by Wi-Fi. */
+  id: string;
+  model: string | null;
+  /** When it last came online (ms). */
+  lastConnectedAt: number;
+  connected: boolean;
+}
+
+/**
+ * - `not-found`: the phone does not announce itself (Wireless debugging is off,
+ *   or it is on another network).
+ * - `not-connected`: it does, and did not come online.
+ */
+export type PhoneReconnectAnswer =
+  | { state: 'connected'; serial: string }
+  | { state: 'not-found' }
+  | { state: 'not-connected' };
+
+export type PhoneRequestState = 'pending' | 'connected' | 'declined' | 'expired' | 'cancelled';
+
+/** An agent's request for a phone, as its thread's owner reads it. */
+export interface PhoneRequestView {
+  id: string;
+  threadId: string;
+  reason: string | null;
+  state: PhoneRequestState;
+  /** When it expires unanswered (ms). */
+  expiresAt: number;
+  /** The phone it got, when `connected`. */
+  serial: string | null;
+  model: string | null;
+}

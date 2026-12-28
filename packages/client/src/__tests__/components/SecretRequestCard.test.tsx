@@ -56,7 +56,7 @@ mock.module('react-i18next', () => ({
   }),
 }));
 
-import { secretRequestIdOf } from '@/components/tool-cards/secret-request-output';
+import { requestIdOf } from '@/components/tool-cards/request-output';
 import { SecretRequestCard } from '@/components/tool-cards/SecretRequestCard';
 
 import { unmockedExport } from '../helpers/unmocked-export';
@@ -88,10 +88,11 @@ beforeEach(() => {
   mocks.decline = vi.fn(() => okAsync(view({ state: 'declined', canAnswer: false })));
 });
 
-describe('secretRequestIdOf', () => {
+describe('requestIdOf', () => {
   test('reads the request id the tool printed', () => {
-    expect(secretRequestIdOf(OUTPUT)).toBe('req-1');
-    expect(secretRequestIdOf('no id here')).toBeNull();
+    expect(requestIdOf(OUTPUT, 'secret_request')).toBe('req-1');
+    expect(requestIdOf(OUTPUT, 'phone_request')).toBeNull();
+    expect(requestIdOf('no id here', 'secret_request')).toBeNull();
   });
 });
 

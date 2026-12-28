@@ -19,11 +19,14 @@ import { z } from 'zod';
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
 import { LEASE_STATES } from './device-lease-state.js';
+import { PHONE_REQUEST_STATES } from './phone-request-state.js';
 
 const leaseSchema = z.object({
   threadId: z.string(),
   userId: z.string(),
   serial: z.string(),
+  /** The phone's own serial, the same by USB and by Wi-Fi; null for an emulator. */
+  hardwareId: z.string().nullable().default(null),
   /** The AVD of an emulator; null for a phone. */
   avd: z.string().nullable(),
   /** `agent`: funny started it for the thread and stops it. `user`: only lent. */
@@ -45,18 +48,40 @@ const waiterSchema = z.object({
   since: z.number(),
 });
 
+const phoneRequestSchema = z.object({
+  id: z.string(),
+  threadId: z.string(),
+  userId: z.string(),
+  /** What the agent wants the phone for. */
+  reason: z.string().nullable(),
+  state: z.enum(PHONE_REQUEST_STATES),
+  createdAt: z.number(),
+  settledAt: z.number().nullable(),
+  /** The phone it got. */
+  serial: z.string().nullable(),
+  model: z.string().nullable(),
+});
+
 const stateSchema = z.object({
   leases: z.array(leaseSchema),
   waiters: z.array(waiterSchema),
+  /** Threads that asked for a phone, oldest first. A book from before them has none. */
+  phoneRequests: z.array(phoneRequestSchema).default([]),
   /** What a thread's next device call says, by thread: why its device is gone. */
   notices: z.record(z.string(), z.string()),
 });
 
 export type DeviceLease = z.infer<typeof leaseSchema>;
 export type DeviceWaiter = z.infer<typeof waiterSchema>;
+export type PhoneRequest = z.infer<typeof phoneRequestSchema>;
 export type LeaseBook = z.infer<typeof stateSchema>;
 
-export const emptyBook = (): LeaseBook => ({ leases: [], waiters: [], notices: {} });
+export const emptyBook = (): LeaseBook => ({
+  leases: [],
+  waiters: [],
+  phoneRequests: [],
+  notices: {},
+});
 
 export interface LeaseStore {
   load(): LeaseBook;

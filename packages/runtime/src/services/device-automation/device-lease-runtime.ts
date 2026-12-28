@@ -23,15 +23,11 @@ import { isTurnOpen } from '../agent-runner-control.js';
 import { getServices } from '../service-registry.js';
 import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
 import { wsBroker } from '../ws-broker.js';
-import {
-  listConnectedDevices,
-  runAdb,
-  spawnEmulatorAvd,
-  stopEmulatorDevice,
-} from './device-adb.js';
+import { runAdb, spawnEmulatorAvd, stopEmulatorDevice } from './device-adb.js';
 import type { DeviceLeaseDeps, LeaseThread } from './device-lease-book.js';
 import { fileLeaseStore } from './device-lease-store.js';
 import { createDeviceLeases, type DeviceLeases } from './device-leases.js';
+import { listIdentifiedDevices } from './known-phones.js';
 import { isAndroidSandbox } from './sandbox-android.js';
 
 const NS = 'device-leases';
@@ -138,7 +134,7 @@ function deps(): DeviceLeaseDeps {
     store: fileLeaseStore(),
     now: Date.now,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    devices: listConnectedDevices,
+    devices: listIdentifiedDevices,
     avdOf: async (serial) => {
       const name = await runAdb(['emu', 'avd', 'name'], { serial, timeoutMs: 5_000 });
       return name.isOk() ? name.value.split(/\r?\n/)[0].trim() || null : null;
@@ -176,6 +172,10 @@ function deps(): DeviceLeaseDeps {
     onEnded: (reason) => {
       metric('device.lease.ended', 1, { unit: '1', type: 'sum', attributes: { reason } });
       log.info('Device reservation ended', { namespace: NS, reason });
+    },
+    onPhoneRequest: (outcome) => {
+      metric('device.phone.request', 1, { unit: '1', type: 'sum', attributes: { outcome } });
+      log.info('Phone request settled', { namespace: NS, outcome });
     },
   };
 }

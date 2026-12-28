@@ -8,14 +8,17 @@ import type {
 } from '@funny/shared/emulator-controls';
 import type { DomainError } from '@funny/shared/errors';
 import type {
+  KnownPhone,
   PhonePairingOverview,
   PhonePairingStart,
   PhonePairingStarted,
   PhoneProblem,
+  PhoneReconnectAnswer,
+  PhoneRequestView,
 } from '@funny/shared/phone-connect';
 import { ResultAsync } from 'neverthrow';
 
-import { request, urlInThread } from './_core';
+import { request, requestForThread, urlInThread } from './_core';
 
 /** One frame of the device's screen, with the device's own size for mapping taps. */
 export interface DeviceScreenFrame {
@@ -57,6 +60,8 @@ export interface DeviceStatusDTO {
   phoneProblems?: PhoneProblem[];
   /** The runner can connect a phone; absent from an older runner, false in a sandbox. */
   phoneConnect?: boolean;
+  /** The phones that were connected, also the ones that are away; absent from an older runner. */
+  phones?: KnownPhone[];
 }
 
 interface DeviceInputBody {
@@ -82,8 +87,10 @@ export interface DeviceStreamAnswer {
   deviceHeight?: number;
 }
 
+/** A call with a `threadId` goes to the runner of that thread's project, for a card in the thread. */
 export const deviceApi = {
-  status: (signal?: AbortSignal) => request<DeviceStatusDTO>('/device/status', { signal }),
+  status: (signal?: AbortSignal, threadId?: string) =>
+    requestForThread<DeviceStatusDTO>(threadId, '/device/status', { signal }),
   start: (avd: string, options?: EmulatorStartOptions) =>
     request<{ ok: boolean; pid: number | null }>('/device/start', {
       method: 'POST',
@@ -107,15 +114,38 @@ export const deviceApi = {
       body: JSON.stringify({ threadId }),
     }),
   /** The user's pairing over Wi-Fi, the phones that show a code, and the runner's host. */
-  pairing: (signal?: AbortSignal) => request<PhonePairingOverview>('/device/pairing', { signal }),
+  pairing: (signal?: AbortSignal, threadId?: string) =>
+    requestForThread<PhonePairingOverview>(threadId, '/device/pairing', { signal }),
   /** Start a pairing, in place of the previous one. Only this answer holds the QR code. */
-  startPairing: (body: PhonePairingStart) =>
-    request<PhonePairingStarted>('/device/pairing', {
+  startPairing: (body: PhonePairingStart, threadId?: string) =>
+    requestForThread<PhonePairingStarted>(threadId, '/device/pairing', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  cancelPairing: (id: string) =>
-    request<{ ok: boolean }>(`/device/pairing/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  cancelPairing: (id: string, threadId?: string) =>
+    requestForThread<{ ok: boolean }>(threadId, `/device/pairing/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  /** Connect a paired phone again, without a code. Takes some seconds when it is not found. */
+  reconnectPhone: (id: string) =>
+    request<PhoneReconnectAnswer>(`/device/phones/${encodeURIComponent(id)}/reconnect`, {
+      method: 'POST',
+    }),
+  /** Disconnect a phone and take it off the list. */
+  forgetPhone: (id: string) =>
+    request<{ ok: boolean }>(`/device/phones/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** An agent's request for a phone, on the runner of its thread. */
+  phoneRequest: (threadId: string, id: string) =>
+    requestForThread<PhoneRequestView>(
+      threadId,
+      `/device/phone-requests/${encodeURIComponent(id)}`,
+    ),
+  declinePhoneRequest: (threadId: string, id: string) =>
+    requestForThread<PhoneRequestView>(
+      threadId,
+      `/device/phone-requests/${encodeURIComponent(id)}/decline`,
+      { method: 'POST' },
+    ),
   /** A running emulator's network profile and snapshots. */
   emulatorState: (serial: string, signal?: AbortSignal) =>
     request<EmulatorState>(`/device/emulator?serial=${encodeURIComponent(serial)}`, { signal }),

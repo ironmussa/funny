@@ -21,17 +21,17 @@
 
 ## 4. Known phones
 
-- [ ] 4.1 Add the phone list file keyed by hardware serial, and reconnect and forget with their routes; verify with tests on a temporary data directory, file mode included
-- [ ] 4.2 Count a phone connected by USB and Wi-Fi as one, in the status, in `pickDevice` and in reservations; verify that an agent is not asked to choose and that another thread is refused by either serial
-- [ ] 4.3 List the phones that are away in the panel with Reconnect and Forget; verify with component tests
+- [x] 4.1 Add the phone list file keyed by hardware serial, and reconnect and forget with their routes; verify with tests on a temporary data directory, file mode included
+- [x] 4.2 Count a phone connected by USB and Wi-Fi as one, in the status, in `pickDevice` and in reservations; verify that an agent is not asked to choose and that another thread is refused by either serial
+- [x] 4.3 List the phones that are away in the panel with Reconnect and Forget; verify with component tests
 
 ## 5. The agent's request
 
-- [ ] 5.1 Add phone requests to the reservation book with an empty default and their transition table; verify that a book written before this change keeps its reservations
-- [ ] 5.2 Settle requests in the serialized step and in the scan (oldest first, declined, expired, thread gone, restart), with the `device.phone.request` metric; verify with a fake clock that each outcome wakes at most once
-- [ ] 5.3 Add `device_connect_phone` to `funny_device` with its instructions, absent in a sandbox; verify with tool tests for a free phone, a pending request and a second call
-- [ ] 5.4 Add the request routes and the card with its owner-only actions; verify with route tests for another user, and card tests and stories per state
-- [ ] 5.5 Document the tool in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`; verify that the text matches the tool's description
+- [x] 5.1 Add phone requests to the reservation book with an empty default and their transition table; verify that a book written before this change keeps its reservations
+- [x] 5.2 Settle requests in the serialized step and in the scan (oldest first, declined, expired, thread gone, restart), with the `device.phone.request` metric; verify with a fake clock that each outcome wakes at most once
+- [x] 5.3 Add `device_connect_phone` to `funny_device` with its instructions, absent in a sandbox; verify with tool tests for a free phone, a pending request and a second call
+- [x] 5.4 Add the request routes and the card with its owner-only actions; verify with route tests for another user, and card tests and stories per state
+- [x] 5.5 Document the tool in `openwiki/architecture/agent-execution.md` and `CLAUDE.md`; verify that the text matches the tool's description
 
 ## 6. Integration
 

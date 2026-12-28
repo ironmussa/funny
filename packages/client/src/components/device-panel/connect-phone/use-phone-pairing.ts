@@ -46,7 +46,7 @@ export function keepSame<T>(prev: T | null, next: T): T {
  * The dialog's pairing on the runner: started, followed while the dialog is
  * open and cancelled with it. `overview` also says which phones show a code.
  */
-export function usePhonePairing(polling: boolean): FollowedPairing {
+export function usePhonePairing(polling: boolean, threadId?: string): FollowedPairing {
   const [overview, setOverview] = useState<PhonePairingOverview | null>(null);
   const [current, setCurrent] = useState<Current>(NONE);
   /** The pairing on the runner that is this dialog's, null when it has none. */
@@ -59,8 +59,8 @@ export function usePhonePairing(polling: boolean): FollowedPairing {
     const id = ownId.current;
     ownId.current = null;
     // One that has ended answers the same; there is nothing to tell the user.
-    if (id) void deviceApi.cancelPairing(id);
-  }, []);
+    if (id) void deviceApi.cancelPairing(id, threadId);
+  }, [threadId]);
 
   const cancel = useCallback(() => {
     drop();
@@ -72,7 +72,7 @@ export function usePhonePairing(polling: boolean): FollowedPairing {
       drop();
       const mine = turn.current;
       setCurrent(NONE);
-      void deviceApi.startPairing(body).then((res) => {
+      void deviceApi.startPairing(body, threadId).then((res) => {
         const late = turn.current !== mine;
         if (res.isErr()) {
           if (!late) setCurrent({ ...NONE, startError: res.error.message });
@@ -80,12 +80,12 @@ export function usePhonePairing(polling: boolean): FollowedPairing {
         }
         const { pairing, qr } = res.value;
         // Closed or restarted while it was asked for: nobody would use it.
-        if (late) return void deviceApi.cancelPairing(pairing.id);
+        if (late) return void deviceApi.cancelPairing(pairing.id, threadId);
         ownId.current = pairing.id;
         setCurrent({ pairing, qr: qr ?? null, startError: null });
       });
     },
-    [drop],
+    [drop, threadId],
   );
 
   useEffect(() => drop, [drop]);
@@ -98,7 +98,7 @@ export function usePhonePairing(polling: boolean): FollowedPairing {
       if (inFlight) return;
       inFlight = true;
       const asked = ownId.current;
-      const res = await deviceApi.pairing(controller.signal);
+      const res = await deviceApi.pairing(controller.signal, threadId);
       inFlight = false;
       if (controller.signal.aborted || res.isErr()) return;
       const answer = res.value;
@@ -128,7 +128,7 @@ export function usePhonePairing(polling: boolean): FollowedPairing {
       controller.abort();
       stop();
     };
-  }, [polling]);
+  }, [polling, threadId]);
 
   return { overview, session: { ...current, start, cancel } };
 }

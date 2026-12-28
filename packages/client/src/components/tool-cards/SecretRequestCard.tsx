@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useThreadId } from '@/stores/thread-context';
 
-import { refusalOf, secretRequestIdOf } from './secret-request-output';
+import { refusalOf, requestIdOf } from './request-output';
 
 type CardState = SecretRequestView['state'] | 'waiting';
 
@@ -289,7 +289,7 @@ export function SecretRequestCard({
 }) {
   const { t } = useTranslation();
   const threadId = useThreadId();
-  const requestId = secretRequestIdOf(output);
+  const requestId = requestIdOf(output, 'secret_request');
   const { request, failed } = useSecretRequest(threadId ?? undefined, requestId ?? undefined);
 
   if (!output) {

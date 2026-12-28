@@ -525,6 +525,50 @@ const MODELS: readonly ModelSpec[] = [
       },
     ],
   },
+  {
+    path: 'formal/connections/renewal-lease.tla.ts',
+    expect: 'pass',
+    invariant: 'endsOnlyWhenTokensWereLost',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['takeLease', 'renewed', 'renewalRefused', 'releaseLease'],
+      },
+      {
+        file: 'packages/server/src/services/mcp-connections/store.ts',
+        symbols: ['takeLease', 'renewed', 'renewalRefused', 'unreachable'],
+      },
+    ],
+  },
+  {
+    path: 'formal/connections/refused-old-token.tla.ts',
+    expect: 'fail',
+    invariant: 'connectionSurvives',
+    status: 'open-issue',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['tokenRefused', 'renewed'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/sandbox-backup-restore.tla.ts',
+    expect: 'pass',
+    invariant: 'copyKeepsTheWork',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/sandbox-backup-git.ts',
+        symbols: ['pushSandboxBackup', 'restoreSandboxBackup'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/sandbox-thread.ts',
+        symbols: ['prepareRecovery', 'recoveryTarget', 'checkRetryable'],
+      },
+    ],
+  },
 ];
 
 const REPO_ROOT = resolve(import.meta.dir, '..');

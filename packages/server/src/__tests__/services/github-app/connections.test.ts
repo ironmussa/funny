@@ -213,6 +213,22 @@ describe('renewing a connection', () => {
     expect(await store.renewed('alice', 'dead', tokens(3))).toBe(false);
   });
 
+  // Open bug (formal/connections/refused-old-token.tla.ts): GitHub ends the old token when it
+  // grants the new one, so a 401 for the old one says nothing while a renewal is under way.
+  test.failing('a 401 for the old token during a renewal does not end the connection', async () => {
+    await connect();
+    clock += 8 * HOUR - 60_000;
+    const service = serverProcess(() =>
+      okAsync(undefined)
+        .andThen(() => okAsync(other.tokenRefused('ghu_1')))
+        .map(() => tokens(2)),
+    );
+    const other = serverProcess(() => errAsync({ kind: 'refused', message: 'must not be asked' }));
+    expect(await service.accessToken('alice')).toBe('ghu_2');
+    expect(await stateOf()).toBe('active');
+    expect(await other.accessToken('alice')).toBe('ghu_2');
+  });
+
   test('a connection through another App is not used', async () => {
     await store.connect('alice', '7', { githubUserId: '1', login: 'alice' }, tokens(1));
     const service = serverProcess(() => okAsync(tokens(2)));

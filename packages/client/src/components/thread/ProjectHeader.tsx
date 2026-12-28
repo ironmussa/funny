@@ -1,7 +1,8 @@
 import { memo, useEffect, type ReactNode } from 'react';
 
 import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
-import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import { fetchProjectStatus } from '@/data/git/actions';
+import { useAskOpenThread } from '@/data/git/hooks';
 import * as variant from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
@@ -67,14 +68,10 @@ export const ProjectHeader = memo(function ProjectHeader({
 
   const projectId = activeThreadProjectId ?? selectedProjectId;
   // Fetch git status when activeThread changes
+  useAskOpenThread(activeThreadId);
   useEffect(() => {
-    if (unconfirmed) return;
-    if (activeThreadId) {
-      fetchForThread(activeThreadId);
-    } else if (selectedProjectId) {
-      fetchProjectStatus(selectedProjectId);
-    }
-  }, [activeThreadId, selectedProjectId, unconfirmed]);
+    if (!activeThreadId && selectedProjectId) void fetchProjectStatus(selectedProjectId);
+  }, [activeThreadId, selectedProjectId]);
 
   if (!projectId && !activeThreadIsScratch) return null;
 

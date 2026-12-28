@@ -4,7 +4,7 @@ import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { canFetchGitStatus } from '@/lib/thread-variant';
+import { canFetchGitStatus, isUnconfirmedThread } from '@/lib/thread-variant';
 
 import { useDataLayer } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
@@ -220,6 +220,18 @@ export function useOpenThreadGitStatus(threadId: string | undefined): GitStatusI
     if (id && !readThreadGitStatus(id, layer)) void fetchForThread(id, false, layer);
   }, [id, layer]);
   return useThreadStatus(thread);
+}
+
+/**
+ * Ask for the status of the thread a view has open, once its row is here. One
+ * being created is unknown to the server until it is confirmed.
+ */
+export function useAskOpenThread(threadId: string | null | undefined): void {
+  const layer = useDataLayer();
+  const known = useThreadRowField(threadId, (row) => !!row && !isUnconfirmedThread(row));
+  useEffect(() => {
+    if (threadId && known) void fetchForThread(threadId, false, layer);
+  }, [threadId, known, layer]);
 }
 
 /** Git status of a project's own folder. */

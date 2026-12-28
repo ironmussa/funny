@@ -29,6 +29,7 @@ import {
   fetchProjectStatus,
   forgetMissingWorktree,
   markGitStatusStale,
+  refetchThreadStatuses,
   refreshScopedProjects,
 } from '@/data/git/actions';
 import { readProjectGitStatus, readThreadGitStatus } from '@/data/git/read';
@@ -179,6 +180,13 @@ describe('git status data', () => {
       await fetchForProject('p1');
       await Promise.all([fetchForThread('t1', true), fetchForProject('p1', true)]);
       expect(asked()).toEqual(['all', 'all']);
+    });
+
+    // Regression: one commit made the graph ask for its thread and the notice's
+    // handler for every thread on the branch, that one included.
+    test('two reactions to one change make one request', async () => {
+      await Promise.all([fetchForThread('t1', true), refetchThreadStatuses('p1', ['t1', 't2'])]);
+      expect(asked()).toEqual([['t1', 't2']]);
     });
 
     test('a thread that names no branch is looked at in its folder', async () => {
@@ -484,29 +492,54 @@ describe('git status data', () => {
       expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(1);
     });
 
-    test('a widened scope bypasses the cooldown; a narrowed one does not', async () => {
+    // Regression: the list arrived just after the open thread was asked for, and
+    // every status was asked for again.
+    test('threads that appear are asked for alone; hiding some asks for nothing', async () => {
+      const asked = () => mockApi.getGitStatuses.mock.calls.map(([, , ids]) => ids ?? 'all');
       setGitStatusScope('sidebar', { p1: ['t1', 't2'] });
       await fetchForProject('p1');
-
-      // Narrowed: already covered by the previous fetch.
       setGitStatusScope('sidebar', { p1: ['t1'] });
       await fetchForProject('p1');
-      expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(1);
+      expect(asked()).toEqual([['t1', 't2']]);
 
-      // Widened: t3 was never fetched, so its badge would stay empty.
       setGitStatusScope('sidebar', { p1: ['t1', 't3'] });
       await fetchForProject('p1');
-      expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(2);
-      expect(mockApi.getGitStatuses).toHaveBeenLastCalledWith('p1', expect.any(AbortSignal), [
-        't1',
-        't3',
-      ]);
+      await fetchForProject('p1');
+      expect(asked()).toEqual([['t1', 't2'], ['t3']]);
 
-      // Whole project after a scoped fetch is a widening too.
+      // The whole project is more than the threads held here.
       setGitStatusScope('kanban', { p1: 'all' });
       await fetchForProject('p1');
-      expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(3);
+      expect(asked()).toEqual([['t1', 't2'], ['t3'], 'all']);
     });
+
+    test('threads that appear while a request is on its way are asked for alone', async () => {
+      const answer = deferredOk<{ statuses: GitStatusInfo[] }>();
+      mockApi.getGitStatuses.mockReturnValueOnce(answer.result);
+      setGitStatusScope('sidebar', { p1: ['t1'] });
+      const first = fetchForProject('p1');
+      await flushMicrotasks(10);
+      setGitStatusScope('sidebar', { p1: ['t1', 't2'] });
+      await fetchForProject('p1');
+      expect(mockApi.getGitStatuses.mock.calls.map(([, , ids]) => ids)).toEqual([['t1'], ['t2']]);
+      answer.trigger({ statuses: [] });
+      await first;
+    });
+
+    test("the open thread's first question covers what else is shown", async () => {
+      seedProjectThreads({ p1: [local('t1', 'main')] });
+      setGitStatusScope('sidebar', { p1: ['t1', 't2'] });
+      await fetchForThread('t1');
+      // The socket connects: nothing is asked again.
+      refreshScopedProjects();
+      await flushMicrotasks(10);
+      expect(mockApi.getGitStatuses.mock.calls.map(([, , ids]) => ids)).toEqual([['t1', 't2']]);
+    });
+  });
+
+  test('a thread with no row here is not asked for: no view could show it', async () => {
+    await fetchForThread('unknown', true);
+    expect(mockApi.getGitStatus).not.toHaveBeenCalled();
   });
 
   test('a project marked stale is asked again within the freshness period', async () => {

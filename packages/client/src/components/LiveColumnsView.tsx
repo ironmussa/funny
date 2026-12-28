@@ -24,10 +24,7 @@ import { GridCellDropTarget } from '@/components/live-columns/GridCellDropTarget
 import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumnInsertDropTarget';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
-import {
-  useCellCreateHandlers,
-  useSelectedThreadGitStatus,
-} from '@/components/live-columns/use-cell-create-handlers';
+import { useCellCreateHandlers } from '@/components/live-columns/use-cell-create-handlers';
 import { useGridColumnsInScope } from '@/components/live-columns/use-grid-columns-in-scope';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
@@ -44,6 +41,7 @@ import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-s
 import { useGridUrlSelection } from '@/components/live-columns/use-grid-url-selection';
 import { useRevealPickedProject } from '@/components/live-columns/use-reveal-picked-project';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
+import { useAskOpenThread } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -222,7 +220,7 @@ export function LiveColumnsView() {
     prevHadThreadsRef.current = gridThreadIds.size > 0;
   }, [gridThreadIds, gridCells, gridCols, gridRows, setGridSelectedThreadId]);
 
-  useSelectedThreadGitStatus(gridSelectedThreadId);
+  useAskOpenThread(gridSelectedThreadId);
   // Tracks cells where the user has pre-selected a project (via the header
   // "+") but hasn't typed a prompt yet. The EmptyGridCell uses this to skip
   // the project picker and jump straight to the prompt input — same flow as

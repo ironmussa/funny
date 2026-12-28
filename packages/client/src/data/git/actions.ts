@@ -163,9 +163,23 @@ function record(
 }
 
 /**
+ * The threads shown now that the project's last request, fresh or in flight,
+ * did not name; `undefined` when there is no such request to add them to.
+ */
+function threadsToAdd(projectId: string, asked: Scope, layer: DataLayer): string[] | undefined {
+  const { askedScope, asks } = plannerOf(layer);
+  const last = askedScope.get(projectId);
+  if (!last || last === 'all' || asked === 'all') return undefined;
+  const ask = asks.get(projectId);
+  // One that has not started reads the scope when it does: nothing to add.
+  const answers = ask ? ask.scope !== null : hasFreshProjectAnswer(projectId, layer);
+  return answers ? asked.filter((id) => !last.includes(id)) : undefined;
+}
+
+/**
  * Status of the threads of a project that mounted views show, in one request;
- * nothing when none shows any. A widened scope bypasses the freshness period,
- * since the last request did not cover the newly visible threads.
+ * nothing when none shows any. Threads that appear while its last answer is
+ * fresh or on its way are asked for alone: the others are known.
  */
 export function fetchForProject(
   projectId: string,
@@ -176,6 +190,11 @@ export function fetchForProject(
   const asked = resolveThreadScope(projectId);
   if (!asked) return Promise.resolve();
   const last = planner.askedScope.get(projectId);
+  const added = force ? undefined : threadsToAdd(projectId, asked, layer);
+  if (added?.length) {
+    planner.askedScope.set(projectId, [...(last ?? []), ...added].sort());
+    return askThreads(projectId, added, false, layer);
+  }
   const again = force || scopeWidened(last && scopeKey(last), scopeKey(asked));
   const reused = !again && hasFreshProjectAnswer(projectId, layer);
   // One already in flight answers this call too, unless it is asked again.
@@ -238,15 +257,14 @@ export function shownThreadsOn(
 }
 
 /**
- * Ask the status of some of a project's threads. A request of its own: it
- * neither cancels nor stands for the project's (`fetchForProject`), and the
- * other threads keep the status they have.
+ * One request for some of a project's threads: it neither cancels nor stands
+ * for the project's (`fetchForProject`), and the others keep their status.
  */
-export function refetchThreadStatuses(
+function askThreads(
   projectId: string,
   threadIds: readonly string[],
-  layer: DataLayer = getDataLayer(),
-  force = true,
+  force: boolean,
+  layer: DataLayer,
 ): Promise<void> {
   const ids = [...threadIds].sort();
   const key = [...projectKey(projectId), 'threads', ids.join(',')];
@@ -254,6 +272,15 @@ export function refetchThreadStatuses(
     const { statuses } = await askStatuses(projectId, signal, ids);
     record(statuses, 'project', seq, layer);
   });
+}
+
+/** Ask again for threads a change concerns, with whatever else asks for them in this tick. */
+export function refetchThreadStatuses(
+  projectId: string,
+  threadIds: readonly string[],
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  return askWithProject(projectId, threadIds, true, layer);
 }
 
 /**
@@ -274,13 +301,14 @@ export function forgetMissingWorktree(threadId: string, layer: DataLayer = getDa
 }
 
 /**
- * Ask for a thread its project's request can answer: with that request when one
+ * Ask for threads their project's request can answer: with that request when one
  * is made in this same tick, is in flight or answered a moment ago; else with
  * the other threads asked for in this tick. After an action (`force`) only a
  * request made since then will do.
  */
 function askWithProject(
-  { id, projectId }: GitThread,
+  projectId: string,
+  threadIds: readonly string[],
   force: boolean,
   layer: DataLayer,
 ): Promise<void> {
@@ -288,11 +316,11 @@ function askWithProject(
   const batchKey = `${force ? 'forced' : 'read'} ${projectId}`;
   const open = planner.batches.get(batchKey);
   if (open) {
-    open.ids.add(id);
+    for (const id of threadIds) open.ids.add(id);
     return open.done;
   }
   const since = nextGitSeq(getGitData(layer));
-  const ids = new Set([id]);
+  const ids = new Set(threadIds);
   const send = async () => {
     // The views of one render ask one after another: hear them all first.
     await Promise.resolve();
@@ -307,9 +335,16 @@ function askWithProject(
       return answered && scopeCovers(planner.askedScope.get(projectId) ?? null, threadId);
     };
     const rest = [...ids].filter((threadId) => !covered(threadId));
+    // The first question about a project: ask for all it shows, once.
+    const shown = resolveThreadScope(projectId);
+    const first = !force && !planner.askedScope.has(projectId);
+    const askRest = () =>
+      first && rest.every((threadId) => scopeCovers(shown, threadId))
+        ? fetchForProject(projectId, false, layer)
+        : askThreads(projectId, rest, force, layer);
     await Promise.all([
       answers && rest.length < ids.size ? answers.done : undefined,
-      rest.length > 0 ? refetchThreadStatuses(projectId, rest, layer, force) : undefined,
+      rest.length > 0 ? askRest() : undefined,
     ]);
   };
   const batch: ThreadBatch = { ids, done: send() };
@@ -318,8 +353,7 @@ function askWithProject(
 }
 
 /** Whether asking about the thread can only be refused, or has nothing to answer. */
-function cannotAnswer(thread: GitThread | undefined, layer: DataLayer): boolean {
-  if (!thread) return false;
+function cannotAnswer(thread: GitThread, layer: DataLayer): boolean {
   // A sandbox whose setup failed has no runner. A removed worktree's row says so.
   if (sandboxSetupFailed(readThreadRow(thread.id, layer))) return true;
   return threadCheckoutKey(thread, layer.userId) === null;
@@ -332,15 +366,16 @@ export function fetchForThread(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   const thread = readThreadRow(threadId, layer);
-  if (cannotAnswer(thread, layer)) return Promise.resolve();
+  // No view shows a thread this session holds no row of.
+  if (!thread || cannotAnswer(thread, layer)) return Promise.resolve();
   const { missingWorktrees } = plannerOf(layer);
-  const worktreePath = thread?.worktreePath ?? null;
+  const worktreePath = thread.worktreePath ?? null;
   if (missingWorktrees.has(threadId)) {
     if (missingWorktrees.get(threadId) === worktreePath) return Promise.resolve();
     missingWorktrees.delete(threadId); // the thread got another checkout: ask again
   }
-  if (thread && isAskedWithProject(thread, layer.userId))
-    return askWithProject(thread, force, layer);
+  if (isAskedWithProject(thread, layer.userId))
+    return askWithProject(thread.projectId, [threadId], force, layer);
   return request(layer, threadKey(threadId), force, async (signal, seq) => {
     const result = await gitApi.getGitStatus(threadId, signal);
     if (result.isOk()) {

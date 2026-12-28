@@ -14,10 +14,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { fetchForThread } from '@/data/git/actions';
 import type { GridCellAssignments } from '@/lib/grid-storage';
-import { isUnconfirmedThread } from '@/lib/thread-variant';
-import { useThreadViewSelect } from '@/stores/thread-context';
 import { useUIStore } from '@/stores/ui-store';
 
 import { SCRATCH_PICK } from './scratch-pick';
@@ -121,17 +118,4 @@ export function useCellCreateHandlers({
   });
 
   return { propsFor, presetPrompt };
-}
-
-/**
- * The grid is full-screen, so ProjectHeader's git-status fetch never runs
- * there: fetch for the selected thread so the right pane (review/files) has
- * data to show. A thread being created is unknown to the server until it is
- * confirmed, so its fetch waits for that.
- */
-export function useSelectedThreadGitStatus(threadId: string | null): void {
-  const unconfirmed = useThreadViewSelect(threadId, isUnconfirmedThread);
-  useEffect(() => {
-    if (threadId && !unconfirmed) fetchForThread(threadId);
-  }, [threadId, unconfirmed]);
 }

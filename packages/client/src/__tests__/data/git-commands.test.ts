@@ -124,6 +124,8 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
   ],
   revertFiles: [[['a.ts']], ['status', 'files']],
   revertCommit: [['abc'], ['status', 'files', 'history']],
+  resetSoft: [[], ['status', 'files', 'history']],
+  resetHard: [['abc'], ['status', 'files', 'history']],
   cherryPick: [['abc'], ['status', 'files', 'history']],
   mergeInto: [['main'], MERGED],
   rebaseOnto: [['main'], ['status', 'files', 'history']],

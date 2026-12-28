@@ -216,7 +216,7 @@ describe('useReviewActions', () => {
       await result.current.executeDiscardAll(nowhere, ['a.ts']);
       await result.current.executeIgnoreFiles(nowhere, ['a.ts']);
       await result.current.handleIgnore('*.log');
-      await result.current.executeResetSoft();
+      await result.current.executeResetSoft(nowhere);
       await result.current.handleStageFile('a.ts');
       await result.current.handleUnstageFile('a.ts');
       await result.current.handleStageSelected();
@@ -368,14 +368,14 @@ describe('useReviewActions', () => {
     test('a second soft reset while one is running is ignored; failure still clears the flag', async () => {
       const pending = deferred<unknown>();
       gitApi.projectResetSoft.mockReturnValueOnce(pending.promise);
-      const { args, result } = setup({ effectiveThreadId: undefined, projectModeId: 'p1' });
+      const { result } = setup();
 
       let first!: Promise<void>;
       act(() => {
-        first = result.current.executeResetSoft();
+        first = result.current.executeResetSoft(PROJECT);
       });
       expect(result.current.resetInProgress).toBe(true);
-      await act(() => result.current.executeResetSoft());
+      await act(() => result.current.executeResetSoft(PROJECT));
       expect(gitApi.projectResetSoft).toHaveBeenCalledTimes(1);
 
       await act(async () => {
@@ -384,7 +384,6 @@ describe('useReviewActions', () => {
       });
       expect(toast.error).toHaveBeenCalledWith('review.resetSoftFailed:no commits');
       expect(result.current.resetInProgress).toBe(false);
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -156,6 +156,16 @@ export const gitCommands = {
     gitApi.revertCommit,
     gitApi.projectRevertCommit,
   ]),
+  /** Undo the last commit and keep its changes. */
+  resetSoft: command(['status', 'files', 'history'], () => [
+    gitApi.resetSoft,
+    gitApi.projectResetSoft,
+  ]),
+  /** Move the branch to a commit and throw away everything after it. */
+  resetHard: command(['status', 'files', 'history'], () => [
+    gitApi.resetHard,
+    gitApi.projectResetHard,
+  ]),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

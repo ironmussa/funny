@@ -34,6 +34,7 @@ const COMMANDS: ReadonlySet<ConfirmedCommitActionKind> = new Set([
   'merge-current-into',
   'rebase-current-onto',
   'revert',
+  'reset',
 ]);
 
 interface UseCommitActionsOptions {
@@ -110,9 +111,7 @@ export function useCommitActions({
         case 'revert':
           return gitCommands.revertCommit(target, hash);
         case 'reset':
-          return effectiveThreadId
-            ? api.resetHard(effectiveThreadId, hash)
-            : api.projectResetHard(projectModeId!, hash);
+          return gitCommands.resetHard(target, hash);
         case 'drop-stash':
           // `refs/stash` always names the newest entry, stash@{0}.
           return effectiveThreadId

@@ -181,7 +181,7 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
       (actions) => actions.executeDiscardAll(target, ['a.ts', 'dir/c.ts']),
       post('revert', { paths: ['a.ts', 'dir/c.ts'] }),
     ],
-    ['undo the last commit', (actions) => actions.executeResetSoft(), post('reset-soft')],
+    ['undo the last commit', (actions) => actions.executeResetSoft(target), post('reset-soft')],
     [
       'resolve a conflict',
       (actions) => actions.handleResolveConflict(2, 'theirs'),
@@ -422,6 +422,7 @@ function Review({ view, request }: { view: GitView; request: ConfirmDialogReques
 test.each<[ConfirmDialogRequest, string, unknown]>([
   [{ type: 'revert', path: 'a.ts' }, 'revert', { paths: ['a.ts'] }],
   [{ type: 'discard-all', paths: ['a.ts', 'b.ts'] }, 'revert', { paths: ['a.ts', 'b.ts'] }],
+  [{ type: 'reset' }, 'reset-soft', undefined],
   [{ type: 'ignore', paths: ['a.ts'] }, 'gitignore', { patterns: ['a.ts'] }],
 ])('confirming %j acts once, on the checkout it was asked for', async (request, route, body) => {
   const { rerender } = renderWithProviders(
@@ -495,6 +496,7 @@ test('how to join diverged branches is answered for the checkout that asked', as
 
 test.each([
   ['revert', 'revert-commit'],
+  ['reset', 'reset-hard'],
   ['cherry-pick', 'cherry-pick'],
 ] as const)('confirming %s acts once, on the checkout it was asked for', async (kind, route) => {
   const { result, rerender } = renderHook(

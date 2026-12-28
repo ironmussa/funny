@@ -69,7 +69,7 @@ export interface UseReviewActionsResult {
   handleIgnoreFiles: () => void;
   executeIgnoreFiles: (target: GitView, paths: string[]) => Promise<void>;
   handleIgnore: (pattern: string) => Promise<void>;
-  executeResetSoft: () => Promise<void>;
+  executeResetSoft: (target: GitView) => Promise<void>;
 
   // Staging
   handleStageFile: (path: string) => Promise<void>;
@@ -108,11 +108,8 @@ type ReviewActionsCtx = UseReviewActionsArgs & {
 function useDiscardActions({
   hasGitContext,
   view,
-  effectiveThreadId,
-  projectModeId,
   summaries,
   checkedFiles,
-  refresh,
   setConfirmDialog,
   t,
 }: ReviewActionsCtx) {
@@ -198,25 +195,25 @@ function useDiscardActions({
     [hasGitContext, view, t],
   );
 
-  const executeResetSoft = useCallback(async () => {
-    if (!hasGitContext || resetInProgress) return;
-    setResetInProgress(true);
-    const result = effectiveThreadId
-      ? await gitApi.resetSoft(effectiveThreadId)
-      : await gitApi.projectResetSoft(projectModeId!);
-    if (result.isErr()) {
-      toast.error(
-        t('review.resetSoftFailed', {
-          message: result.error.message,
-          defaultValue: `Reset failed: ${result.error.message}`,
-        }),
-      );
-    } else {
-      toast.success(t('review.resetSoftSuccess', 'Last commit undone'));
-    }
-    setResetInProgress(false);
-    await refresh();
-  }, [hasGitContext, resetInProgress, effectiveThreadId, projectModeId, refresh, t]);
+  const executeResetSoft = useCallback(
+    async (target: GitView) => {
+      if (resetInProgress) return;
+      setResetInProgress(true);
+      const result = await gitCommands.resetSoft(target);
+      if (result.isErr()) {
+        toast.error(
+          t('review.resetSoftFailed', {
+            message: result.error.message,
+            defaultValue: `Reset failed: ${result.error.message}`,
+          }),
+        );
+      } else {
+        toast.success(t('review.resetSoftSuccess', 'Last commit undone'));
+      }
+      setResetInProgress(false);
+    },
+    [resetInProgress, t],
+  );
 
   return {
     resetInProgress,

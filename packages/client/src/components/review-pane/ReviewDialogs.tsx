@@ -27,7 +27,7 @@ interface ReviewDialogsProps {
   executeRevert: (target: GitView, path: string) => Promise<void>;
   executeDiscardAll: (target: GitView, paths: string[]) => Promise<void>;
   executeIgnoreFiles: (target: GitView, paths: string[]) => Promise<void>;
-  executeResetSoft: () => Promise<void>;
+  executeResetSoft: (target: GitView) => Promise<void>;
   executeStashDrop: (stashIndex: string) => Promise<void>;
 
   // Pull strategy
@@ -141,7 +141,7 @@ export function ReviewDialogs({
           } else if (dialog.type === 'discard-all' && dialog.paths) {
             await executeDiscardAll(target, dialog.paths);
           } else if (dialog.type === 'reset') {
-            await executeResetSoft();
+            await executeResetSoft(target);
           } else if (dialog.type === 'ignore' && dialog.paths) {
             await executeIgnoreFiles(target, dialog.paths);
           } else if (dialog.type === 'drop-stash' && dialog.stashIndex != null) {

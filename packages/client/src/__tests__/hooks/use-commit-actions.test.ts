@@ -88,7 +88,7 @@ describe('useCommitActions', () => {
       await result.current.confirm();
     });
     expect(api.projectResetHard).toHaveBeenCalledWith('p9', 'cafe');
-    expect(fetchProjectStatus).toHaveBeenCalledWith('p9', true);
+    expect(refreshGitStatus).toHaveBeenCalledTimes(1);
   });
 
   test('failure path surfaces toastError and does NOT call onSuccess', async () => {

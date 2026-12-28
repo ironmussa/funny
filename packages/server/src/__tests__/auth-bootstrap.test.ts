@@ -146,3 +146,34 @@ test('a rejected ADMIN_PASSWORD is a warning and the admin gets a generated pass
     },
   );
 }, 20_000);
+
+/** The cookie names a sign-in sets, for a server that runs as `instance` ('' is the main funny). */
+async function sessionCookieNames(instance: string): Promise<string[]> {
+  const password = 'Correct-Horse-1';
+  let names: string[] = [];
+  await runBootstrap(
+    `
+      await initBetterAuth();
+      const res = await signIn(${JSON.stringify(password)});
+      const names = res.headers.getSetCookie().map((cookie) => cookie.split('=')[0]);
+      console.log('COOKIES ' + JSON.stringify(names));
+    `,
+    { ADMIN_PASSWORD: password, FUNNY_INSTANCE: instance },
+    ({ output, exitCode }) => {
+      expect(exitCode).toBe(0);
+      names = JSON.parse(/^COOKIES (.*)$/m.exec(output)?.[1] ?? '[]');
+    },
+  );
+  return names;
+}
+
+// Browsers share the cookies of every port of localhost: with one name, signing
+// in to an isolated instance ended the main funny's session, and the reverse.
+test('an isolated instance signs in without replacing the main funny session cookie', async () => {
+  const main = await sessionCookieNames('');
+  const instance = await sessionCookieNames('review');
+
+  expect(main).toContain('better-auth.session_token');
+  expect(instance).toContain('funny-review.session_token');
+  expect(instance.filter((name) => main.includes(name))).toEqual([]);
+});

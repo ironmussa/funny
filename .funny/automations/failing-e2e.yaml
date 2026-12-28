@@ -7,7 +7,7 @@ schedule: '0 8 * * *' # Every day at 08:00
 model: opus-5.6
 prompt: |
   The findings come from the last nights in which all the browser tests ran on GitHub's machines. There are two kinds:
-  - `failing-e2e:<file>:<test>`: it failed in the last run, also when it was repeated twice;
+  - `failing-e2e:<file>:<test>`: it failed in the last run, and again when it was repeated;
   - `flaky-e2e:<file>:<test>`: it did not always pass in two or more of the last runs.
   `days` are the nights in which it had trouble, out of `ofRuns`, and `error` the first line of what it said.
 

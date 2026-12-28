@@ -18,7 +18,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       # A part that fails says nothing of the others.
       fail-fast: false
@@ -71,7 +71,8 @@ jobs:
           timeout 30 bash -c 'until curl -sf http://localhost:3001 > /dev/null 2>&1; do sleep 1; done'
 
       - name: Run Playwright tests
-        run: bunx playwright test --shard=${{ matrix.shard }}/4 --reporter=list,json,html
+        # A test that waits for something that is gone takes 30 seconds each time.
+        run: bunx playwright test --retries=1 --shard=${{ matrix.shard }}/4 --reporter=list,json,html
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3001
           PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json

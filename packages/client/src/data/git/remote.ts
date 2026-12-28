@@ -24,6 +24,9 @@ export function projectRemoteUrlQuery(projectId: string) {
     queryFn: async (): Promise<string | null> =>
       (await unwrapResult(gitApi.projectGetRemoteUrl(projectId))).remoteUrl,
     staleTime: ({ state }: QueryStatusView) => (state.data ? REMOTE_STALE_MS : NO_REMOTE_STALE_MS),
+    // Don't re-fire a failed lookup on every newly mounted chip; reconnects
+    // and explicit invalidations still retry.
+    retryOnMount: false,
   };
 }
 

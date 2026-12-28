@@ -18,7 +18,7 @@
 
 - [x] 2.1 Move diff summary and file diffs out of `use-diff-data`, `use-file-tree-state`, `ChangedFilesSummary` and the tool cards; verify with their present tests and one where two views share a file's diff
 - [x] 2.2 Move commit log, graph log, authors, commit detail and branch files (`use-commit-graph-log`, `use-graph-authors`, `use-graph-remote-data`, `CommitDetailDialog`, `BranchUncommittedDialog`, `ActivityPane`); verify that paging and scroll tests pass
-- [ ] 2.3 Move the stash list and stash diffs; verify that a stash made in one view appears in another without a request of its own
+- [x] 2.3 Move the stash list and stash diffs; verify that a stash made in one view appears in another without a request of its own
 - [ ] 2.4 Give the worktree list one source for `WorktreeSettings`, `use-worktree-branches` and `data/projects/worktrees`; verify that opening the graph and the Worktrees tool together lists worktrees once
 - [ ] 2.5 Remove the moved files from the exception list, update the data layer docs, and compare `ui.react_commit` on a built client before and after; verify that lint passes and report the figures
 

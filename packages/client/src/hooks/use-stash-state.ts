@@ -4,16 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitApi } from '@/lib/api/git';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
-interface StashEntry {
-  index: string;
-  message: string;
-  createdAt: number;
-}
+import { useStashes } from '@/data/git/hooks';
+import {
+  askStashFileDiff,
+  askStashFiles,
+  refreshStashes,
+  type StashEntry,
+} from '@/data/git/stashes';
 
 /** Stashes made on one other branch, in stash order. */
 export interface StashBranchGroup {
@@ -42,13 +43,10 @@ interface UseStashStateArgs {
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
   currentBranch: string | undefined;
-  abortRef: React.MutableRefObject<AbortController | null>;
   reviewPaneOpen: boolean;
   reviewSubTab: ReviewSubTab;
   /** Trigger a full refresh of the surrounding ReviewPane after a stash op. */
   refresh: () => Promise<void> | void;
-  /** Recomputes when the git context (thread/project) changes. */
-  gitContextKey: string;
 }
 
 export interface UseStashStateResult {
@@ -94,19 +92,25 @@ export function useStashState({
   effectiveThreadId,
   projectModeId,
   currentBranch,
-  abortRef,
   reviewPaneOpen,
   reviewSubTab,
   refresh,
-  gitContextKey,
 }: UseStashStateArgs): UseStashStateResult {
-  const [stashEntries, setStashEntries] = useState<StashEntry[]>([]);
+  const view = useMemo(
+    () => ({ threadId: effectiveThreadId, projectModeId }),
+    [effectiveThreadId, projectModeId],
+  );
+  // Asked for only while the stash sub-tab is visible: the user who looks at
+  // the Changes tab does not need it.
+  const { entries: stashEntries, loading: stashListLoading } = useStashes(
+    view,
+    hasGitContext && reviewPaneOpen && reviewSubTab === 'stash',
+  );
   const [stashPopInProgress, setStashPopInProgress] = useState(false);
   const [stashDropInProgress, setStashDropInProgress] = useState<string | null>(null);
   const [selectedStashIndex, setSelectedStashIndex] = useState<string | null>(null);
   const [stashFiles, setStashFiles] = useState<StashFile[]>([]);
   const [stashFilesLoading, setStashFilesLoading] = useState(false);
-  const [stashListLoading, setStashListLoading] = useState(false);
   const [stashDialogFile, setStashDialogFile] = useState<string | null>(null);
   const [stashDialogDiff, setStashDialogDiff] = useState<string | null>(null);
   const [stashDialogDiffLoading, setStashDialogDiffLoading] = useState(false);
@@ -139,17 +143,8 @@ export function useStashState({
   }, [stashEntries, currentBranch]);
 
   const refreshStashList = useCallback(async () => {
-    if (!hasGitContext) return;
-    const signal = abortRef.current?.signal;
-    await whilePending(setStashListLoading, async () => {
-      const result = effectiveThreadId
-        ? await gitApi.stashList(effectiveThreadId, signal)
-        : await gitApi.projectStashList(projectModeId!, signal);
-      if (result.isOk() && !signal?.aborted) {
-        setStashEntries(result.value.entries);
-      }
-    });
-  }, [hasGitContext, effectiveThreadId, projectModeId, abortRef]);
+    if (hasGitContext) await refreshStashes(view);
+  }, [hasGitContext, view]);
 
   const handleStashPop = useCallback(async () => {
     if (!hasGitContext || stashPopInProgress) return;
@@ -208,29 +203,31 @@ export function useStashState({
       setStashDialogFile(filePath);
       setStashDialogDiff(null);
       await whilePending(setStashDialogDiffLoading, async () => {
-        const result = effectiveThreadId
-          ? await gitApi.stashFileDiff(effectiveThreadId, index, filePath)
-          : await gitApi.projectStashFileDiff(projectModeId!, index, filePath);
+        const result = await askStashFileDiff(view, index, filePath);
         if (result.isOk()) setStashDialogDiff(result.value.diff);
         else toast.error(`Failed to load diff: ${result.error.message}`);
       });
     },
-    [hasGitContext, effectiveThreadId, projectModeId],
+    [hasGitContext, view],
   );
 
-  // Lazy: load the stash list only when the stash sub-tab is visible. Loading
-  // it on every git-context change wastes git requests when the user only
-  // looks at the Changes tab.
-  const loadVisibleStashList = useStableCallback(() => {
-    refreshStashList();
-  });
-  useEffect(() => {
-    if (reviewPaneOpen && reviewSubTab === 'stash') loadVisibleStashList();
-  }, [gitContextKey, reviewPaneOpen, reviewSubTab, loadVisibleStashList]);
+  const selectedStashEntry = useMemo(() => {
+    if (!selectedStashIndex) return null;
+    return (
+      stashEntries.find(
+        (e) => e.index.replace('stash@{', '').replace('}', '') === selectedStashIndex,
+      ) ?? null
+    );
+  }, [selectedStashIndex, stashEntries]);
+
+  // A stash is named by its position: when one is made or dropped in another
+  // view, the same position names another stash, whose files load again.
+  const selectedStash =
+    selectedStashEntry && `${selectedStashEntry.createdAt}:${selectedStashEntry.message}`;
 
   // A new stash selection clears the dialog (or shows its loading state) during
   // render (react.dev "adjusting state when a prop changes").
-  useAdjustOnChange([selectedStashIndex, hasGitContext, effectiveThreadId, projectModeId], () => {
+  useAdjustOnChange([selectedStashIndex, selectedStash, hasGitContext, view], () => {
     setStashFileSearch('');
     if (!selectedStashIndex || !hasGitContext) {
       setStashFiles([]);
@@ -250,9 +247,7 @@ export function useStashState({
     const load = () =>
       withCleanup(
         async () => {
-          const filesResult = effectiveThreadId
-            ? await gitApi.stashShow(effectiveThreadId, selectedStashIndex)
-            : await gitApi.projectStashShow(projectModeId!, selectedStashIndex);
+          const filesResult = await askStashFiles(view, selectedStashIndex);
           if (cancelled) return;
           if (filesResult.isOk()) {
             setStashFiles(filesResult.value.files);
@@ -263,13 +258,7 @@ export function useStashState({
               setStashDialogDiff(null);
               await withCleanup(
                 async () => {
-                  const diffResult = effectiveThreadId
-                    ? await gitApi.stashFileDiff(effectiveThreadId, selectedStashIndex, firstPath)
-                    : await gitApi.projectStashFileDiff(
-                        projectModeId!,
-                        selectedStashIndex,
-                        firstPath,
-                      );
+                  const diffResult = await askStashFileDiff(view, selectedStashIndex, firstPath);
                   if (!cancelled && diffResult.isOk()) setStashDialogDiff(diffResult.value.diff);
                 },
                 () => {
@@ -291,7 +280,7 @@ export function useStashState({
     return () => {
       cancelled = true;
     };
-  }, [selectedStashIndex, hasGitContext, effectiveThreadId, projectModeId]);
+  }, [selectedStashIndex, selectedStash, hasGitContext, view]);
 
   // Treeview data for the stash detail dialog.
   const stashTreeFiles = useMemo<FileDiffSummary[]>(() => {
@@ -304,15 +293,6 @@ export function useStashState({
     }));
     return filterByPath(all, stashFileSearch, stashFileSearchCaseSensitive, (f) => f.path);
   }, [stashFiles, stashFileSearch, stashFileSearchCaseSensitive]);
-
-  const selectedStashEntry = useMemo(() => {
-    if (!selectedStashIndex) return null;
-    return (
-      stashEntries.find(
-        (e) => e.index.replace('stash@{', '').replace('}', '') === selectedStashIndex,
-      ) ?? null
-    );
-  }, [selectedStashIndex, stashEntries]);
 
   const stashDialogDiffCache = useMemo(() => {
     const m = new Map<string, string>();

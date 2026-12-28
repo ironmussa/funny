@@ -446,7 +446,7 @@ export function useReviewState(args: UseReviewStateArgs) {
     worktreeMissing: gitStatus?.worktreeMissing,
     managedContextReset: true,
   });
-  const { abortRef, needsRefreshRef, refresh, loadDiffForFile, setDiffCache, loading } = diffData;
+  const { needsRefreshRef, refresh, loadDiffForFile, setDiffCache, loading } = diffData;
 
   useRefreshOnChangesTabReturn({
     reviewSubTab,
@@ -461,11 +461,9 @@ export function useReviewState(args: UseReviewStateArgs) {
     effectiveThreadId,
     projectModeId,
     currentBranch,
-    abortRef,
     reviewPaneOpen,
     reviewSubTab,
     refresh,
-    gitContextKey: gitContextKey ?? '',
   });
 
   const wf = useCommitWorkflow({

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore 
 
 import { canFetchGitStatus, isUnconfirmedThread } from '@/lib/thread-variant';
 
-import { useDataLayer } from '../hooks';
+import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { useThreadRowField } from '../threads/hooks';
 import { readThreadRow } from '../threads/read';
@@ -33,6 +33,7 @@ import {
   setGitStatusScope,
   type GitStatusScope,
 } from './scopes';
+import { stashesQuery, type StashEntry } from './stashes';
 import { getGitData } from './store';
 
 /**
@@ -51,6 +52,7 @@ import { getGitData } from './store';
  *   counts; names the projects it needs whole.
  * - `useProjectGitStatus(projectId)`: a project's own folder.
  * - `useCheckoutChanges(view, checkouts)`: every checkout of a repository.
+ * - `useStashes(view, shown)`: the stashes of a repository.
  */
 
 /** Register `scopeKey` (the JSON entries of a scope) while mounted. */
@@ -291,3 +293,16 @@ export function useCheckoutChanges(
 }
 
 const NO_CHECKOUT_CHANGES = JSON.stringify({ stats: [], threadIds: [], uncovered: [] });
+
+const NO_STASHES: StashEntry[] = [];
+
+/** The repository's stashes, asked for while `shown`; otherwise the last ones read. */
+export function useStashes(view: CheckoutsView, shown: boolean) {
+  const layer = useDataLayer();
+  const hasView = !!view.threadId || !!view.projectModeId;
+  const { data, isFetching } = useDataQuery({
+    ...stashesQuery(view, layer),
+    enabled: shown && hasView,
+  });
+  return { entries: data ?? NO_STASHES, loading: isFetching };
+}

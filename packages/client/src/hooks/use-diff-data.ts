@@ -68,7 +68,7 @@ export interface UseDiffDataResult {
   setLoadError: Dispatch<SetStateAction<boolean>>;
   setLoadErrorMessage: Dispatch<SetStateAction<string | null>>;
 
-  // Refs (passed into peer hooks like useStashState that share request lifecycle)
+  // Refs
   abortRef: React.MutableRefObject<AbortController | null>;
   needsRefreshRef: React.MutableRefObject<boolean>;
 
@@ -138,7 +138,7 @@ function useRefreshWhenFilesMove(
  * `loadDiffForFile` (lazy single-file load on selection), and `requestFullDiff`
  * (full-context fetch for the "show full file" toggle inside ExpandedDiffView).
  *
- * Coordinates aborts through `abortRef` (also consumed by useStashState) and
+ * Coordinates aborts through `abortRef` and
  * uses an epoch counter so a stale awaited refresh can't overwrite fresh state
  * after a thread switch.
  *

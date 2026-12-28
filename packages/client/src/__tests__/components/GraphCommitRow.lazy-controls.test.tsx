@@ -47,7 +47,6 @@ function renderRow() {
     onAfterAction: vi.fn(),
     onCreateThreadFromBranch: null,
     branchSummaryByName: new Map(),
-    branchActionInProgress: null,
     onPushBranch: vi.fn(),
     onPullCurrentBranch: vi.fn(),
     rebaseEvents: [],

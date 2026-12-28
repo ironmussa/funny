@@ -834,7 +834,6 @@
     "branchStateDiverged": "{{ahead}} sin subir, {{behind}} por traer",
     "branchStateLocalOnly": "Solo local",
     "branchStateRemoteOnly": "Solo en el remoto",
-    "publishBranch": "Publicar",
     "loadingAuthors": "Cargando autores…",
     "currentBranchScope": "Actual",
     "allCommits": "Todos los commits",

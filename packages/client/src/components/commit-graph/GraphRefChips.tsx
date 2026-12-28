@@ -3,12 +3,10 @@ import {
   Cloud,
   CloudCheck,
   CloudDownload,
-  Download,
   FolderGit2,
   GitBranch,
   RefreshCw,
   Tag,
-  Upload,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,20 +18,9 @@ import {
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
   BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
-import {
-  BranchChanges,
-  BranchHoverCardContent,
-  BranchLine,
-  BranchState,
-  UpdatedTime,
-} from '@/components/BranchDetailCard';
-import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { branchStateLabel } from '@/lib/branch-state';
-import { githubBranchUrl } from '@/lib/github-url';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
@@ -57,24 +44,6 @@ export const GRAPH_REF_CHIP_GAP_PX = 4;
 export const THREAD_BRANCH_MARKER_WIDTH_PX = 7;
 const THREAD_BRANCH_MARKER_HEIGHT_PX = 10;
 export const THREAD_BRANCH_MARKER_GAP_PX = 2;
-
-/** The label of the card's button; only push, publish and pull have one (`branchActionForRef`). */
-function branchActionLabel(t: ReturnType<typeof useTranslation>['t'], branch: GraphBranchSummary) {
-  if (branch.primaryAction === 'pull') return t('review.pull', 'Pull');
-  if (branch.primaryAction === 'publish') return t('graph.publishBranch', 'Publish');
-  return t('review.push', 'Push');
-}
-
-function branchActionTooltip(
-  t: ReturnType<typeof useTranslation>['t'],
-  branch: GraphBranchSummary,
-) {
-  if (branch.primaryAction === 'pull') return branchActionLabel(t, branch);
-  return t('graph.pushBranchToOrigin', {
-    branch: branch.branch,
-    defaultValue: `Push ${branch.branch} to origin`,
-  });
-}
 
 function remoteBranchName(refName: string): string {
   const slash = refName.indexOf('/');
@@ -258,20 +227,6 @@ function branchChipStatusMeta(
   }
 }
 
-function branchActionForRef(ref: FoldedRef, summary: GraphBranchSummary | undefined) {
-  if (!summary) return null;
-  if (
-    ref.kind === 'local' &&
-    (summary.primaryAction === 'push' || summary.primaryAction === 'publish')
-  ) {
-    return { icon: Upload, key: `push:${summary.branch}`, type: 'push' as const };
-  }
-  if (ref.kind === 'remote' && summary.primaryAction === 'pull' && summary.isCurrent) {
-    return { icon: Download, key: `pull:${summary.branch}`, type: 'pull' as const };
-  }
-  return null;
-}
-
 function BranchChipStatus({
   gitRef,
   summary,
@@ -300,131 +255,6 @@ function BranchChipStatus({
       </TooltipTrigger>
       <TooltipContent side="top">{status.tooltip}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/** The card's push / pull button for the branch, pulsing while its action runs. */
-function BranchActionButton({
-  summary,
-  action,
-  actionInProgress,
-  onPushBranch,
-  onPullCurrentBranch,
-}: {
-  summary: GraphBranchSummary;
-  action: NonNullable<ReturnType<typeof branchActionForRef>>;
-  actionInProgress: string | null;
-  onPushBranch: (branch: string) => void;
-  onPullCurrentBranch: (branch: string) => void;
-}) {
-  const { t } = useTranslation();
-  const ActionIcon = action.icon;
-  const busy = actionInProgress === action.key;
-  const run = action.type === 'push' ? onPushBranch : onPullCurrentBranch;
-  return (
-    <Button
-      type="button"
-      variant="default"
-      size="xs"
-      aria-label={branchActionTooltip(t, summary)}
-      gap="snug"
-      disabled={!!actionInProgress}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        run(summary.branch);
-      }}
-      data-testid={`graph-branch-action-${summary.branch}`}
-    >
-      <ActionIcon
-        className={cn('icon-sm', busy && 'animate-pulse')}
-        data-testid={`graph-branch-action-icon-${summary.branch}`}
-      />
-      {branchActionLabel(t, summary)}
-    </Button>
-  );
-}
-
-/** The branch's page on GitHub, when the repository is there and the branch is on origin. */
-function githubUrlForBranch(
-  githubBrowseBaseUrl: string | null,
-  summary: GraphBranchSummary | undefined,
-): string | null {
-  if (!githubBrowseBaseUrl || !summary?.remoteRef) return null;
-  return githubBranchUrl(githubBrowseBaseUrl, summary.branch);
-}
-
-interface BranchRefDetailProps {
-  gitRef: FoldedRef;
-  /** The chip's color, which its card repeats. */
-  color: string;
-  /** The branch is checked out in a linked worktree. */
-  inWorktree: boolean;
-  summary: GraphBranchSummary | undefined;
-  /** The uncommitted changes of the checkout the branch is in, when it has any. */
-  uncommitted?: BranchUncommittedStatsDTO;
-  /** When the commit the ref is on was made. */
-  committedAt?: string;
-  githubBrowseBaseUrl: string | null;
-  actionInProgress: string | null;
-  onPushBranch: (branch: string) => void;
-  onPullCurrentBranch: (branch: string) => void;
-}
-
-/**
- * The ref's card. It names the branch once: its copies here and on origin have
- * the same name, and the state says which of them exist and how they differ.
- * Its line is the one of a thread row's card (`ThreadRowCard`), with the action under it.
- */
-function BranchRefDetail({
-  gitRef,
-  color,
-  inWorktree,
-  summary,
-  uncommitted,
-  committedAt,
-  githubBrowseBaseUrl,
-  actionInProgress,
-  onPushBranch,
-  onPullCurrentBranch,
-}: BranchRefDetailProps) {
-  const testId = `graph-branch-detail-${gitRef.name}`;
-  const action = branchActionForRef(gitRef, summary);
-  const githubUrl = githubUrlForBranch(githubBrowseBaseUrl, summary);
-  const actionButton =
-    summary && action ? (
-      <BranchActionButton
-        summary={summary}
-        action={action}
-        actionInProgress={actionInProgress}
-        onPushBranch={onPushBranch}
-        onPullCurrentBranch={onPullCurrentBranch}
-      />
-    ) : null;
-
-  return (
-    <BranchLine
-      chip={{
-        branch: summary?.branch ?? gitRef.name,
-        inWorktree,
-        isTag: gitRef.kind === 'tag',
-        color,
-      }}
-      githubUrl={githubUrl}
-      action={actionButton}
-      testId={testId}
-    >
-      {uncommitted && (
-        <BranchChanges
-          files={uncommitted.filesChanged}
-          linesAdded={uncommitted.linesAdded}
-          linesDeleted={uncommitted.linesDeleted}
-          testId={`${testId}-changes`}
-        />
-      )}
-      {summary && <BranchState sync={summary} testId={`${testId}-state`} />}
-      <UpdatedTime at={Date.parse(committedAt ?? '') || 0} testId={`${testId}-updated`} />
-    </BranchLine>
   );
 }
 
@@ -472,7 +302,12 @@ function RefChipName({
   );
 }
 
-interface GraphRefChipProps extends BranchRefDetailProps {
+interface GraphRefChipProps {
+  gitRef: FoldedRef;
+  color: string;
+  /** The branch is checked out in a linked worktree. */
+  inWorktree: boolean;
+  summary: GraphBranchSummary | undefined;
   hasSearchQuery: boolean;
   searchQuery: string;
   searchCaseSensitive?: boolean;
@@ -490,12 +325,10 @@ function GraphRefChip({
   isThreadBranch,
   inWorktree,
   onFocusBranch,
-  // The rest is what the hover card's branch detail needs.
-  ...detail
 }: GraphRefChipProps) {
   const { t } = useTranslation();
   // Clicking a branch chip focuses the graph on that branch (the toolbar's
-  // "Focus branch"); its details show on hover. A tag has no branch to focus.
+  // "Focus branch"). A tag has no branch to focus.
   const focusTarget = onFocusBranch ? branchNameForRef(gitRef) : null;
   const refLabel = tooltipForRef(t, gitRef, summary);
 
@@ -520,46 +353,29 @@ function GraphRefChip({
       data-merged={isMergedRef(gitRef) || undefined}
       data-thread-branch={isThreadBranch || undefined}
     >
-      <HoverCard openDelay={300} closeDelay={100}>
-        <HoverCardTrigger asChild>
-          <button
-            type="button"
-            className={cn(
-              'focus-ring-outset inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
-              focusTarget ? 'cursor-pointer' : 'cursor-default',
-            )}
-            aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (focusTarget) onFocusBranch?.(focusTarget);
-            }}
-            data-testid={`graph-branch-info-${gitRef.name}`}
-          >
-            {renderRefIcon(gitRef, summary, inWorktree)}
-            <RefChipName
-              gitRef={gitRef}
-              hasSearchQuery={hasSearchQuery}
-              searchQuery={searchQuery}
-              searchCaseSensitive={searchCaseSensitive}
-            />
-            <BranchChipStatus gitRef={gitRef} summary={summary} />
-          </button>
-        </HoverCardTrigger>
-        <BranchHoverCardContent
-          side="bottom"
-          align="start"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <BranchRefDetail
-            gitRef={gitRef}
-            summary={summary}
-            color={color}
-            inWorktree={inWorktree}
-            {...detail}
-          />
-        </BranchHoverCardContent>
-      </HoverCard>
+      <button
+        type="button"
+        className={cn(
+          'focus-ring-outset inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
+          focusTarget ? 'cursor-pointer' : 'cursor-default',
+        )}
+        aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (focusTarget) onFocusBranch?.(focusTarget);
+        }}
+        data-testid={`graph-branch-info-${gitRef.name}`}
+      >
+        {renderRefIcon(gitRef, summary, inWorktree)}
+        <RefChipName
+          gitRef={gitRef}
+          hasSearchQuery={hasSearchQuery}
+          searchQuery={searchQuery}
+          searchCaseSensitive={searchCaseSensitive}
+        />
+        <BranchChipStatus gitRef={gitRef} summary={summary} />
+      </button>
     </div>
   );
 }
@@ -567,11 +383,7 @@ function GraphRefChip({
 export function GraphRefChips({
   refs,
   branchSummaryByName,
-  branchUncommittedStats,
-  committedAt,
   worktreeBranches,
-  githubBrowseBaseUrl = null,
-  actionInProgress,
   color,
   searchQuery,
   searchCaseSensitive,
@@ -580,19 +392,11 @@ export function GraphRefChips({
   onRefLineClick,
   hasOwnClick,
   onFocusBranch,
-  onPushBranch,
-  onPullCurrentBranch,
 }: {
   refs: FoldedRef[];
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
-  /** Each local branch's uncommitted changes, for its card. */
-  branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
-  /** When the commit these refs are on was made, for their cards. */
-  committedAt?: string;
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
-  githubBrowseBaseUrl?: string | null;
-  actionInProgress: string | null;
   color: string;
   searchQuery: string;
   /** The search bar's Aa toggle: highlight only exact-case matches. */
@@ -601,18 +405,12 @@ export function GraphRefChips({
   threadBranch?: string | null;
   /** Shown after a ref's chip, on its line (its pull request badge). */
   trailing?: (gitRef: FoldedRef) => ReactNode;
-  /**
-   * Optional click handler for the ref line itself (clicks not stopped by the
-   * chip or trailing controls). Returning `true` consumes the click so it does
-   * not bubble to the commit row underneath.
-   */
-  onRefLineClick?: (gitRef: FoldedRef) => boolean;
-  /** Whether `onRefLineClick` consumes this line's click: the line then has its own hover. */
+  /** Click on the ref line itself (not stopped by the chip or the trailing controls). */
+  onRefLineClick?: (gitRef: FoldedRef) => void;
+  /** Whether `onRefLineClick` does something on this line: the line then has a hover. */
   hasOwnClick?: (gitRef: FoldedRef) => boolean;
   /** Click on a branch chip: focus the graph on that branch. */
   onFocusBranch?: (branch: string) => void;
-  onPushBranch: (branch: string) => void;
-  onPullCurrentBranch: (branch: string) => void;
 }) {
   if (refs.length === 0) return null;
 
@@ -644,20 +442,11 @@ export function GraphRefChips({
           <div
             key={`${gitRef.kind}:${gitRef.name}`}
             // group/ref-line: its branch ⋮ menu shows on hover of this line only.
-            className="group/ref-line data-own-click:hover:bg-accent/50 relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 rounded-full transition-colors [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
+            className="group/ref-line data-own-click:hover:bg-accent/50 relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 rounded-full transition-colors data-own-click:cursor-pointer [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
             style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
-            data-ref-line=""
             data-own-click={hasOwnClick?.(gitRef) || undefined}
             data-testid={`graph-ref-line-${gitRef.name}`}
-            onClick={
-              onRefLineClick
-                ? (event) => {
-                    if (onRefLineClick(gitRef)) {
-                      event.stopPropagation();
-                    }
-                  }
-                : undefined
-            }
+            onClick={onRefLineClick && (() => onRefLineClick(gitRef))}
           >
             {/* The marker hangs in the gap LEFT of the chip (absolute), so
                 marking the thread's branch never shifts its chip out of line. */}
@@ -672,12 +461,6 @@ export function GraphRefChips({
             <GraphRefChip
               gitRef={gitRef}
               summary={summary}
-              uncommitted={
-                gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined
-              }
-              committedAt={committedAt}
-              githubBrowseBaseUrl={githubBrowseBaseUrl}
-              actionInProgress={actionInProgress}
               color={chipColor}
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
@@ -685,8 +468,6 @@ export function GraphRefChips({
               isThreadBranch={isThreadBranch}
               inWorktree={gitRef.kind === 'local' && !!worktreeBranches?.has(gitRef.name)}
               onFocusBranch={onFocusBranch}
-              onPushBranch={onPushBranch}
-              onPullCurrentBranch={onPullCurrentBranch}
             />
             {after}
           </div>

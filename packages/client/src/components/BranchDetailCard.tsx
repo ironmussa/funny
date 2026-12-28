@@ -1,7 +1,7 @@
 /**
  * The cards a branch opens on hover, on one surface (`BranchHoverCardContent`).
- * - `BranchLine`: the branch's chip and its facts on one line, for the History
- *   graph's refs and the sidebar's threads.
+ * - `BranchLine`: the branch's chip and its facts on one line, for the
+ *   sidebar's threads.
  * - `BranchDetailCard`: a state in words, the powerline (project / branch) and
  *   label / value rows, for the factory's lanes, whose facts need their names.
  */
@@ -20,7 +20,6 @@ import { WithTooltip } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useTimeAgo } from '@/hooks/use-time-ago';
-import { branchStateLabel, type BranchSync } from '@/lib/branch-state';
 
 /** A branch card grows with the branch's name, so a long one stays on one line, up to a cap. */
 export const BRANCH_CARD_WIDTH = 'w-fit max-w-[min(32rem,calc(100vw-2rem))]';
@@ -103,10 +102,7 @@ export function BranchDetailRow({ label, children }: { label: string; children: 
   );
 }
 
-type BranchChipProps = Pick<
-  ComponentProps<typeof BranchBadge>,
-  'branch' | 'inWorktree' | 'isTag' | 'color'
->;
+type BranchChipProps = Pick<ComponentProps<typeof BranchBadge>, 'branch' | 'inWorktree'>;
 
 /** The branch's chip; a click copies its name, which the tooltip says in full. */
 function CopyableBranch({ testId, ...chip }: BranchChipProps & { testId: string }) {
@@ -129,50 +125,27 @@ function CopyableBranch({ testId, ...chip }: BranchChipProps & { testId: string 
 }
 
 /**
- * A branch and its facts on one line: its chip, its page on GitHub, then the
- * facts (`BranchChanges`, `BranchState`, `UpdatedTime`), each with its label
- * for screen readers only. Only a branch too long for the line is cut.
+ * A branch and its facts on one line: its chip, then the facts
+ * (`BranchChanges`, `UpdatedTime`), each with its label for screen readers
+ * only. Only a branch too long for the line is cut.
  */
 export function BranchLine({
   chip,
-  githubUrl,
   children,
-  action,
   testId,
 }: {
   /** The branch; without it (a scratch thread), its facts alone. */
   chip?: BranchChipProps;
-  /** The branch's page on GitHub; without it, no arrow beside the chip. */
-  githubUrl?: string | null;
   /** The facts, as `<dt>` / `<dd>` pairs. */
   children: ReactNode;
-  /** A button under the line (push, pull). */
-  action?: ReactNode;
-  /** The test id; the chip adds `-copy` and `-branch`, the link `-github`. */
+  /** The test id; the chip adds `-copy` and `-branch`. */
   testId: string;
 }) {
   return (
-    <div className="flex flex-col gap-2" data-testid={testId}>
-      <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-        {chip && <CopyableBranch {...chip} testId={testId} />}
-        {githubUrl && <GitHubExternalLink url={githubUrl} data-testid={`${testId}-github`} />}
-        <dl className="flex shrink-0 items-center gap-1.5">{children}</dl>
-      </div>
-      {action && <div className="flex">{action}</div>}
+    <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap" data-testid={testId}>
+      {chip && <CopyableBranch {...chip} testId={testId} />}
+      <dl className="flex shrink-0 items-center gap-1.5">{children}</dl>
     </div>
-  );
-}
-
-/** How the branch compares with its copy on origin, in words. */
-export function BranchState({ sync, testId }: { sync: BranchSync; testId?: string }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <dt className="sr-only">{t('threadCard.branch')}</dt>
-      <dd className="text-muted-foreground" data-testid={testId}>
-        {branchStateLabel(t, sync)}
-      </dd>
-    </>
   );
 }
 

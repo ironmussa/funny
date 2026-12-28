@@ -60,7 +60,6 @@ function renderRow(over: Partial<GraphCommitRowProps>) {
       ['feat/9-repeatable-turn', stats('feat/9-repeatable-turn', 11)],
       ['feat/8-gate', stats('feat/8-gate', 12)],
     ]),
-    branchActionInProgress: null,
     onPushBranch: vi.fn(),
     onPullCurrentBranch: vi.fn(),
     rebaseEvents: [],
@@ -182,11 +181,38 @@ describe('GraphCommitRow: the uncommitted stats beside each branch of a commit',
     expect(screen.getByTestId('graph-commit-line-highlight')).toBeTruthy();
   });
 
-  test('a selected row, or one without branches, has no highlight of its commit line', () => {
+  // Regression: a branch without uncommitted changes had no click of its own, so
+  // its line lit up and opened the commit under it.
+  test('a branch line never selects the commit, by mouse or by keyboard', () => {
+    const onSelect = mock(() => {});
+    const onFocusBranch = mock((_branch: string) => {});
+    renderRow({ onSelect, onFocusBranch, branchUncommittedStats: new Map() });
+
+    fireEvent.click(screen.getByTestId('graph-ref-line-feat/8-gate'));
+    const chip = screen.getByTestId('graph-branch-info-feat/8-gate');
+    // Not prevented: the browser then turns Enter into the chip's click.
+    expect(fireEvent.keyDown(chip, { key: 'Enter' })).toBe(true);
+    expect(onFocusBranch).not.toHaveBeenCalled();
+    fireEvent.click(chip);
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onFocusBranch.mock.calls).toEqual([['feat/8-gate']]);
+  });
+
+  test('the hover and the selection of a commit cover its own line, not its branches', () => {
     renderRow({ selected: true });
-    renderRow({ entry: { ...entry, refs: [] } });
+
+    expect(screen.getByTestId('graph-commit-line-highlight').dataset.selected).toBe('true');
+    const row = screen.getByTestId('graph-commit-abc1234');
+    expect(row).not.toHaveClass('bg-sidebar-accent');
+    expect(row.className).not.toContain('hover:');
+  });
+
+  test('a row without branches lights up whole', () => {
+    renderRow({ selected: true, entry: { ...entry, refs: [] } });
 
     expect(screen.queryByTestId('graph-commit-line-highlight')).toBeNull();
+    expect(screen.getByTestId('graph-commit-abc1234')).toHaveClass('bg-sidebar-accent');
   });
 
   test('the commit title still selects the commit', () => {

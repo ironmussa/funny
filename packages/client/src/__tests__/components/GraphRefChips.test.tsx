@@ -4,7 +4,7 @@ import { describe, expect, test, vi, setDefaultTimeout } from 'bun:test';
  * GraphRefChips — a branch whose PR is merged reads as merged, not as pending
  * work (after a squash merge its lane never joins the base branch).
  */
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 
 import {
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
@@ -27,15 +27,7 @@ setDefaultTimeout(60_000);
 
 function renderChips(ref: FoldedRef) {
   renderWithProviders(
-    <GraphRefChips
-      refs={[ref]}
-      branchSummaryByName={new Map()}
-      actionInProgress={null}
-      color="#a5b4fc"
-      searchQuery=""
-      onPushBranch={vi.fn()}
-      onPullCurrentBranch={vi.fn()}
-    />,
+    <GraphRefChips refs={[ref]} branchSummaryByName={new Map()} color="#a5b4fc" searchQuery="" />,
   );
   return screen.getByTestId(`graph-ref-chip-${ref.kind}:${ref.name}`);
 }
@@ -60,15 +52,7 @@ describe('GraphRefChips', () => {
         .getByTestId(`graph-ref-chip-${ref.kind}:${ref.name}`)
         .style.getPropertyValue('--branch-color');
     const { unmount } = renderWithProviders(
-      <GraphRefChips
-        refs={refs}
-        branchSummaryByName={new Map()}
-        actionInProgress={null}
-        color="#123456"
-        searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
-      />,
+      <GraphRefChips refs={refs} branchSummaryByName={new Map()} color="#123456" searchQuery="" />,
     );
 
     expect(chipBg(refs[0])).toBe(branchColor('feat/one'));
@@ -118,7 +102,7 @@ describe('GraphRefChips', () => {
     );
   });
 
-  test('clicking a branch chip focuses the graph on that branch, without opening its details', () => {
+  test('clicking a branch chip focuses the graph on that branch', () => {
     const onFocusBranch = vi.fn();
     renderWithProviders(
       <GraphRefChips
@@ -127,23 +111,34 @@ describe('GraphRefChips', () => {
           { kind: 'tag', name: 'v1.0.0', isCurrent: false },
         ]}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#a5b4fc"
         searchQuery=""
         onFocusBranch={onFocusBranch}
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
 
     fireEvent.click(screen.getByTestId('graph-branch-info-origin/feat/a'));
     // The remote chip focuses the branch name; the server walks local + origin.
     expect(onFocusBranch).toHaveBeenCalledWith('feat/a');
-    expect(screen.queryByTestId('graph-branch-detail-origin/feat/a')).not.toBeInTheDocument();
 
     // A tag is not a branch: nothing to focus.
     fireEvent.click(screen.getByTestId('graph-branch-info-v1.0.0'));
     expect(onFocusBranch).toHaveBeenCalledTimes(1);
+  });
+
+  // The chip opened a card (state, changes, Publish) that covered the rows under
+  // it; the row and its ⋮ menu already have all of that.
+  test('hovering a branch chip opens no card', async () => {
+    renderChips({ kind: 'local', name: 'feat/quiet', isCurrent: false });
+    const trigger = screen.getByTestId('graph-branch-info-feat/quiet');
+
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
+    // Past the 300 ms the card took to open.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+
+    expect(screen.getAllByText('feat/quiet')).toHaveLength(1);
+    expect(trigger).not.toHaveAttribute('data-state');
   });
 
   test("each ref's trailing content (its PR) sits on that ref's own line", () => {
@@ -161,14 +156,11 @@ describe('GraphRefChips', () => {
       <GraphRefChips
         refs={refs}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#a5b4fc"
         searchQuery=""
         trailing={(ref) =>
           ref.pullRequest ? <span data-testid={`pr-${ref.pullRequest.number}`} /> : null
         }
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
     const lineOf = (testId: string) => screen.getByTestId(testId).parentElement;
@@ -191,12 +183,9 @@ describe('GraphRefChips', () => {
       <GraphRefChips
         refs={[{ kind: 'local', name: 'master', isCurrent: true }]}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#a5b4fc"
         searchQuery=""
         trailing={() => <span data-slot="badge" data-testid="stat" />}
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
     expect(screen.getByTestId('stat').parentElement).toHaveClass(
@@ -218,12 +207,9 @@ describe('GraphRefChips', () => {
           { kind: 'remote', name: 'origin/master', isCurrent: false },
         ]}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#a5b4fc"
         searchQuery=""
         threadBranch="funny/fix-issues"
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
 
@@ -264,11 +250,8 @@ describe('GraphRefChips', () => {
           { kind: 'local', name: 'c', isCurrent: false },
         ]}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#a5b4fc"
         searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
 

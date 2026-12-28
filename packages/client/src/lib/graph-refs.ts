@@ -735,8 +735,8 @@ export interface CommitSyncActions {
 }
 
 /**
- * What the commit row's menu offers to push and pull, by the same rule as the
- * branch card (`primaryAction`): push a local branch that is ahead of its
+ * What the commit row's menu offers to push and pull, from the branch's
+ * `primaryAction`: push a local branch that is ahead of its
  * remote or has none; pull the current branch when it is only behind. A
  * branch behind or diverged gets no push (git would refuse it), and a branch
  * that is not checked out gets no pull.

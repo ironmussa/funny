@@ -86,7 +86,6 @@ export interface GraphCommitRowProps {
   branchCleanupContext?: BranchCleanupContext | null;
   /** Reloads the graph and its checkouts after a worktree or branch is removed. */
   onAfterBranchCleanup?: () => void;
-  branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
   rebaseEvents: GitRebaseReflogEventDTO[];
@@ -165,6 +164,17 @@ export function isFromInsideRow(e: { currentTarget: Element; target: EventTarget
   return e.target instanceof Node && e.currentTarget.contains(e.target);
 }
 
+/**
+ * True when an event is the commit's own. The branch / tag lines are drawn in
+ * the row of the commit they point at, but they are not part of it: a click or
+ * a key there acts on the branch, or on nothing, never on the commit.
+ */
+function isCommitEvent(e: { currentTarget: Element; target: EventTarget }): boolean {
+  return (
+    isFromInsideRow(e) && !(e.target instanceof Element && e.target.closest('[data-ref-lines]'))
+  );
+}
+
 /** One pull request's identity among a row's refs. */
 function pullRequestKey(pr: NonNullable<FoldedRef['pullRequest']>): string {
   return pr.url || String(pr.number);
@@ -193,7 +203,7 @@ function useCommitRowRefs(
     }
     return owners;
   }, [foldedRefs]);
-  // The menu's push / pull entries follow the branch card's rule
+  // The menu's push / pull entries follow one rule
   // (`commitSyncActions`): push a branch ahead of origin or not on it, pull the
   // current branch when it is behind.
   const syncActions = useMemo(
@@ -242,25 +252,30 @@ function useControlsOnReach() {
 }
 
 /**
- * The row's own background. The hover shows what a click opens: a row without
- * chips lights up whole, and one with chips only from a branch line whose click
- * opens the commit too. Over its title, `CommitLineHighlight` shows instead, and
- * a line with its own click (`data-own-click`) lights up by itself.
+ * The background of a row without branch lines. One with them has none of its
+ * own: `CommitLineHighlight` covers the commit's line only.
  */
 function rowHighlightClass(selected: boolean, hasRefs: boolean): string {
-  if (selected) return 'bg-sidebar-accent text-sidebar-accent-foreground';
-  return hasRefs
-    ? 'hover:has-[[data-ref-line]:not([data-own-click]):hover]:bg-accent/50'
-    : 'hover:bg-accent/50';
+  if (hasRefs) return '';
+  return selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-accent/50';
 }
 
-/** The hover of the commit's own line, in a row with branch lines above it. */
-function CommitLineHighlight({ top }: { top: number }) {
+/**
+ * The hover and the selection of the commit's own line, in a row with branch
+ * lines above it. Those lines are not the commit: hovering one does not light it.
+ */
+function CommitLineHighlight({ top, selected }: { top: number; selected: boolean }) {
   return (
     <div
       aria-hidden
-      className="bg-accent/50 pointer-events-none absolute inset-x-0 top-[var(--commit-line-top)] bottom-0 -z-10 opacity-0 group-hover/commit-row:opacity-100 group-has-[[data-ref-line]:hover]/commit-row:opacity-0"
+      className={cn(
+        'pointer-events-none absolute inset-x-0 top-[var(--commit-line-top)] bottom-0 -z-10',
+        selected
+          ? 'bg-sidebar-accent'
+          : 'bg-accent/50 opacity-0 group-hover/commit-row:opacity-100 group-has-[[data-ref-lines]:hover]/commit-row:opacity-0',
+      )}
       style={{ '--commit-line-top': `${top}px` }}
+      data-selected={selected || undefined}
       data-testid="graph-commit-line-highlight"
     />
   );
@@ -297,7 +312,6 @@ export function GraphCommitRow({
     worktreeBranches,
     branchCleanupContext,
     onAfterBranchCleanup,
-    branchActionInProgress,
     onPushBranch,
     onPullCurrentBranch,
     rebaseEvents,
@@ -384,10 +398,10 @@ export function GraphCommitRow({
         role="button"
         tabIndex={0}
         onClick={(e) => {
-          if (isFromInsideRow(e)) onSelect();
+          if (isCommitEvent(e)) onSelect();
         }}
         onKeyDown={(e) => {
-          if (isFromInsideRow(e)) activateOnEnterOrSpace(e, onSelect);
+          if (isCommitEvent(e)) activateOnEnterOrSpace(e, onSelect);
         }}
         {...reachHandlers}
         className={cn(
@@ -404,8 +418,11 @@ export function GraphCommitRow({
         data-boundary={entry.boundary ? 'true' : undefined}
         data-testid={`graph-commit-${entry.shortHash}`}
       >
-        {hasRefs && !selected && (
-          <CommitLineHighlight top={titleYForRow(entry, rowHeight) - titleLineH / 2 - 3} />
+        {hasRefs && (
+          <CommitLineHighlight
+            top={titleYForRow(entry, rowHeight) - titleLineH / 2 - 3}
+            selected={selected}
+          />
         )}
         {/* Leader line tying the branch/tag chip to its commit node, so it's
             unambiguous which node the powerline belongs to. The node is raised to
@@ -449,15 +466,12 @@ export function GraphCommitRow({
           {foldedRefs.length > 0 && (
             <GraphCommitRefsLine
               foldedRefs={foldedRefs}
-              committedAt={entry.committedAt}
               prOwner={rowRefs.prOwner}
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
               branchUncommittedStats={branchUncommittedStats}
               onSelectUncommittedBranch={onSelectUncommittedBranch}
               worktreeBranches={worktreeBranches}
-              githubBrowseBaseUrl={githubBrowseBaseUrl}
-              branchActionInProgress={branchActionInProgress}
               color={lanePastel}
               searchQuery={searchQuery}
               searchCaseSensitive={searchCaseSensitive}
@@ -712,13 +726,10 @@ interface GraphCommitRefsLineProps extends Pick<
   | 'branchUncommittedStats'
   | 'onSelectUncommittedBranch'
   | 'worktreeBranches'
-  | 'githubBrowseBaseUrl'
-  | 'branchActionInProgress'
   | 'searchQuery'
   | 'searchCaseSensitive'
   | 'threadBranch'
 > {
-  committedAt: string;
   foldedRefs: CommitRowRefs['foldedRefs'];
   prOwner: CommitRowRefs['prOwner'];
   branchMenu: BranchMenuContext;
@@ -807,15 +818,12 @@ function refLineTrailing(
 /** The branch/tag chips and PR badges on their own line above the commit title. */
 function GraphCommitRefsLine({
   foldedRefs,
-  committedAt,
   prOwner,
   prProjectId,
   branchSummaryByName,
   branchUncommittedStats,
   onSelectUncommittedBranch,
   worktreeBranches,
-  githubBrowseBaseUrl,
-  branchActionInProgress,
   color,
   searchQuery,
   searchCaseSensitive,
@@ -830,13 +838,14 @@ function GraphCommitRefsLine({
       // the thread-branch marker (absolute, left of its chip) isn't cut.
       // -mr-14: reach over the row's time column (w-12 + the row's gap-2), where
       // each line's ⋮ sits under the commit's own.
-      className="-mr-14 mb-1.5 -ml-3 flex h-[var(--graph-refs-line-height)] min-w-0 shrink-0 items-center overflow-hidden pl-3"
+      className="-mr-14 mb-1.5 -ml-3 flex h-[var(--graph-refs-line-height)] min-w-0 shrink-0 cursor-default items-center overflow-hidden pl-3"
       style={{
         '--graph-refs-line-height': `${
           foldedRefs.length * GRAPH_REF_CHIP_HEIGHT_PX +
           (foldedRefs.length - 1) * GRAPH_REF_CHIP_GAP_PX
         }px`,
       }}
+      data-ref-lines=""
     >
       {/* Branches on a commit are siblings, not a hierarchy — render
           them as separate pills (`chips`) rather than connected powerline
@@ -846,11 +855,7 @@ function GraphCommitRefsLine({
       <GraphRefChips
         refs={foldedRefs}
         branchSummaryByName={branchSummaryByName}
-        branchUncommittedStats={branchUncommittedStats}
-        committedAt={committedAt}
         worktreeBranches={worktreeBranches}
-        githubBrowseBaseUrl={githubBrowseBaseUrl}
-        actionInProgress={branchActionInProgress}
         color={color}
         searchQuery={searchQuery}
         searchCaseSensitive={searchCaseSensitive}
@@ -863,11 +868,7 @@ function GraphCommitRefsLine({
         onRefLineClick={(gitRef) => {
           const uncommitted =
             gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;
-          if (uncommitted && onSelectUncommittedBranch) {
-            onSelectUncommittedBranch(uncommitted);
-            return true;
-          }
-          return false;
+          if (uncommitted) onSelectUncommittedBranch?.(uncommitted);
         }}
         trailing={(gitRef) =>
           refLineTrailing(gitRef, {
@@ -882,8 +883,6 @@ function GraphCommitRefsLine({
           })
         }
         onFocusBranch={branchMenu.onFocusBranch}
-        onPushBranch={branchMenu.onPushBranch}
-        onPullCurrentBranch={branchMenu.onPullCurrentBranch}
       />
     </div>
   );

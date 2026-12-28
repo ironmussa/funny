@@ -27,19 +27,11 @@ import {
   rebaseEventScopeLabel,
 } from '@/lib/rebase-events';
 
-import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
+import { renderWithProviders } from '../helpers/render';
 
 // The proof and pre-push run these files together under `bun test --parallel`; on a
 // loaded machine a first render (cold module load) ran well past the 5 s default.
 setDefaultTimeout(60_000);
-
-/** Hovers a branch chip the way a mouse does: its details open on hover. */
-function hoverChip(trigger: HTMLElement) {
-  fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
-  fireEvent.mouseEnter(trigger);
-  fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
-  fireEvent.mouseMove(trigger);
-}
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -178,206 +170,7 @@ describe('graphRefLeaderLineXRange', () => {
 });
 
 describe('GraphRefChips', () => {
-  test('copies the branch from its detail without widening the chip', async () => {
-    const writeText = vi.fn();
-    const branch: GraphBranchSummary = {
-      branch: 'feat/video',
-      localRef: 'feat/video',
-      remoteRef: 'origin/feat/video',
-      localHash: 'local-tip',
-      remoteHash: 'remote-tip',
-      isCurrent: false,
-      ahead: 0,
-      behind: 0,
-      state: 'synced',
-      primaryAction: 'none',
-    };
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
-    renderWithProviders(
-      <GraphRefChips
-        refs={[{ kind: 'remote', name: 'origin/feat/video', isCurrent: false }]}
-        branchSummaryByName={new Map([[branch.branch, branch]])}
-        actionInProgress={null}
-        color="#7cb9e8"
-        searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
-      />,
-    );
-
-    expect(screen.queryByTestId('graph-ref-copy-remote:origin/feat/video')).not.toBeInTheDocument();
-
-    hoverChip(screen.getByTestId('graph-branch-info-origin/feat/video'));
-    await screen.findByTestId('graph-branch-detail-origin/feat/video');
-    fireEvent.click(screen.getByTestId('graph-branch-detail-origin/feat/video-copy'));
-    // The copied state is set once the clipboard write resolves.
-    await flushAsyncUpdates();
-
-    expect(writeText).toHaveBeenCalledWith('feat/video');
-    expect(screen.getByTestId('graph-branch-detail-origin/feat/video')).toBeInTheDocument();
-  });
-
-  test('shows push action and details, but no count, on a local branch chip that is ahead', async () => {
-    const onPushBranch = vi.fn();
-    const onPullCurrentBranch = vi.fn();
-    const refs: FoldedRef[] = [{ kind: 'local', name: 'feat/video', isCurrent: true }];
-    const branch: GraphBranchSummary = {
-      branch: 'feat/video',
-      localRef: 'feat/video',
-      remoteRef: 'origin/feat/video',
-      localHash: 'local-tip',
-      remoteHash: 'remote-tip',
-      isCurrent: true,
-      ahead: 2,
-      behind: 0,
-      state: 'ahead',
-      primaryAction: 'push',
-    };
-
-    renderWithProviders(
-      <GraphRefChips
-        refs={refs}
-        branchSummaryByName={new Map([[branch.branch, branch]])}
-        branchUncommittedStats={
-          new Map([
-            [
-              'feat/video',
-              {
-                branch: 'feat/video',
-                worktreePath: '/repo',
-                isCurrent: true,
-                filesChanged: 25,
-                linesAdded: 552,
-                linesDeleted: 295,
-              },
-            ],
-          ])
-        }
-        committedAt="2026-03-05T12:00:00.000Z"
-        actionInProgress={null}
-        color="#7cb9e8"
-        searchQuery=""
-        onPushBranch={onPushBranch}
-        onPullCurrentBranch={onPullCurrentBranch}
-      />,
-    );
-
-    // The count is the row's sync widget, beside the chip, not inside it.
-    expect(screen.queryByTestId('graph-branch-status-feat/video')).not.toBeInTheDocument();
-    expect(screen.getByTestId('graph-ref-chip-local:feat/video')).toHaveClass(
-      'hover:brightness-90',
-    );
-    expect(screen.getByTestId('graph-branch-info-feat/video').className).not.toContain(
-      'hover:bg-background/20',
-    );
-    expect(screen.queryByTestId('graph-branch-action-feat/video')).not.toBeInTheDocument();
-
-    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
-
-    expect(await screen.findByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
-      'feat/video',
-    );
-    // Like a thread row's card: the branch, named only once, then its facts, whose
-    // labels are only for screen readers.
-    expect(screen.getByTestId('graph-branch-detail-feat/video').textContent).toBe(
-      'feat/video' +
-        'threadCard.changes25·+552-295' +
-        'threadCard.branchAhead 2' +
-        `threadCard.updated${screen.getByTestId('graph-branch-detail-feat/video-updated').textContent}` +
-        'Push',
-    );
-    expect(screen.getByTestId('graph-branch-detail-feat/video-updated')).toHaveAttribute(
-      'datetime',
-      '2026-03-05T12:00:00.000Z',
-    );
-    expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveTextContent('Push');
-    expect(screen.getByTestId('graph-branch-action-feat/video')).toHaveClass('bg-primary');
-    expect(screen.getByTestId('graph-branch-action-icon-feat/video')).toHaveClass('lucide-upload');
-
-    fireEvent.click(screen.getByTestId('graph-branch-action-feat/video'));
-
-    expect(onPushBranch).toHaveBeenCalledWith('feat/video');
-    expect(onPullCurrentBranch).not.toHaveBeenCalled();
-  });
-
-  test('a branch detail is the chip that copies its name, without an icon for it or a label', async () => {
-    renderWithProviders(
-      <GraphRefChips
-        refs={[{ kind: 'tag', name: 'v1.0.0', isCurrent: false }]}
-        branchSummaryByName={new Map()}
-        committedAt="2026-03-05T12:00:00.000Z"
-        actionInProgress={null}
-        color="#7cb9e8"
-        searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
-      />,
-    );
-
-    hoverChip(screen.getByTestId('graph-branch-info-v1.0.0'));
-
-    const detail = await screen.findByTestId('graph-branch-detail-v1.0.0');
-    const chip = screen.getByTestId('graph-branch-detail-v1.0.0-branch');
-    expect(chip.parentElement).toBe(screen.getByTestId('graph-branch-detail-v1.0.0-copy'));
-    expect(detail.querySelector('.lucide-copy')).toBeNull();
-    // The tag's icon and its commit's color, as on the graph's chip.
-    expect(chip.querySelector('.lucide-tag')).not.toBeNull();
-    expect(chip.style.getPropertyValue('--branch-color')).toBe('#7cb9e8');
-    for (const label of detail.querySelectorAll('dt')) expect(label).toHaveClass('sr-only');
-  });
-
-  test('links a remote branch detail to its GitHub page', async () => {
-    const branch: GraphBranchSummary = {
-      branch: 'feat/video',
-      localRef: 'feat/video',
-      remoteRef: 'origin/feat/video',
-      localHash: 'local-tip',
-      remoteHash: 'remote-tip',
-      isCurrent: true,
-      ahead: 0,
-      behind: 0,
-      state: 'synced',
-      primaryAction: 'none',
-    };
-
-    renderWithProviders(
-      <GraphRefChips
-        refs={[{ kind: 'local', name: 'feat/video', isCurrent: true }]}
-        branchSummaryByName={new Map([[branch.branch, branch]])}
-        githubBrowseBaseUrl="https://github.com/acme/funny"
-        actionInProgress={null}
-        color="#7cb9e8"
-        searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
-      />,
-    );
-
-    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
-
-    expect(await screen.findByTestId('graph-branch-detail-feat/video')).toBeInTheDocument();
-    expect(screen.getByTestId('graph-branch-detail-feat/video-github')).toHaveAttribute(
-      'href',
-      'https://github.com/acme/funny/tree/feat/video',
-    );
-    expect(screen.getByTestId('graph-branch-detail-feat/video-github')).toHaveAttribute(
-      'target',
-      '_blank',
-    );
-    // The link is an icon beside the chip, which copies the name; nothing says what to do next.
-    expect(screen.getByTestId('graph-branch-detail-feat/video-copy')).toBeInTheDocument();
-    expect(screen.getByTestId('graph-branch-detail-feat/video')).not.toHaveTextContent(
-      /Action|Up to date|GitHub/,
-    );
-  });
-
-  test('shows pull action and details, but no count, on the remote chip for the current behind branch', async () => {
-    const onPushBranch = vi.fn();
-    const onPullCurrentBranch = vi.fn();
+  test('names a remote chip without origin/, and shows no count of what it is behind', () => {
     const refs: FoldedRef[] = [{ kind: 'remote', name: 'origin/main', isCurrent: false }];
     const branch: GraphBranchSummary = {
       branch: 'main',
@@ -396,11 +189,8 @@ describe('GraphRefChips', () => {
       <GraphRefChips
         refs={refs}
         branchSummaryByName={new Map([[branch.branch, branch]])}
-        actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
-        onPushBranch={onPushBranch}
-        onPullCurrentBranch={onPullCurrentBranch}
       />,
     );
 
@@ -410,20 +200,6 @@ describe('GraphRefChips', () => {
     );
     // The count is the row's sync widget, beside the chip, not inside it.
     expect(screen.queryByTestId('graph-branch-status-origin/main')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('graph-branch-action-main')).not.toBeInTheDocument();
-
-    hoverChip(screen.getByTestId('graph-branch-info-origin/main'));
-
-    expect(await screen.findByTestId('graph-branch-detail-origin/main')).toHaveTextContent('main');
-    expect(screen.getByTestId('graph-branch-detail-origin/main')).toHaveTextContent('Behind 3');
-    expect(screen.getByTestId('graph-branch-action-main')).toHaveTextContent('Pull');
-    expect(screen.getByTestId('graph-branch-action-main')).toHaveClass('bg-primary');
-    expect(screen.getByTestId('graph-branch-action-icon-main')).toHaveClass('lucide-download');
-
-    fireEvent.click(screen.getByTestId('graph-branch-action-main'));
-
-    expect(onPullCurrentBranch).toHaveBeenCalledWith('main');
-    expect(onPushBranch).not.toHaveBeenCalled();
   });
 
   test('marks a remote-only branch with the cloud-download icon, without a status badge', () => {
@@ -443,11 +219,8 @@ describe('GraphRefChips', () => {
       <GraphRefChips
         refs={refs}
         branchSummaryByName={new Map([[branch.branch, branch]])}
-        actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
 
@@ -470,11 +243,8 @@ describe('GraphRefChips', () => {
           { kind: 'local', name: 'worktree/second', isCurrent: false },
         ]}
         branchSummaryByName={new Map()}
-        actionInProgress={null}
         color="#90b4ee"
         searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
     expect(screen.getByTestId('graph-ref-chips')).toHaveClass('flex-col', 'items-stretch');
@@ -520,11 +290,8 @@ describe('GraphRefChips', () => {
           ])
         }
         worktreeBranches={new Set(['draft'])}
-        actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
-        onPushBranch={vi.fn()}
-        onPullCurrentBranch={vi.fn()}
       />,
     );
 
@@ -534,8 +301,6 @@ describe('GraphRefChips', () => {
     expect(screen.queryByTestId('graph-branch-status-main')).not.toBeInTheDocument();
     expect(screen.getByTestId('graph-ref-icon-draft')).toHaveClass('lucide-folder-git-2');
     expect(screen.queryByTestId('graph-branch-status-draft')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('graph-branch-action-main')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('graph-branch-action-draft')).not.toBeInTheDocument();
   });
 });
 

@@ -39,7 +39,6 @@ const base: GraphCommitRowProps = {
   onAfterAction: noop,
   onCreateThreadFromBranch: null,
   branchSummaryByName: new Map(),
-  branchActionInProgress: null,
   onPushBranch: noop,
   onPullCurrentBranch: noop,
   rebaseEvents: [],

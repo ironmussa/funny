@@ -86,5 +86,5 @@ export function useBranchActions({
     [runBranchAction, effectiveThreadId, projectModeId, t],
   );
 
-  return { branchActionInProgress, pushBranch, pullCurrentBranch };
+  return { pushBranch, pullCurrentBranch };
 }

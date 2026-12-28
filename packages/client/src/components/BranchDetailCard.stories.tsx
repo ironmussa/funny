@@ -6,10 +6,8 @@ import {
   BranchChanges,
   BranchHoverCardContent,
   BranchLine,
-  BranchState,
   UpdatedTime,
 } from '@/components/BranchDetailCard';
-import { Button } from '@/components/ui/button';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 // Sets the chips' size (`--chip-icon-size`), as in the app.
 import '@/stores/settings-store';
@@ -20,15 +18,12 @@ const meta = {
   parameters: { layout: 'padded' },
   args: {
     chip: { branch: 'master', inWorktree: true },
-    githubUrl: 'https://github.com/acme/funny/tree/master',
     children: (
       <>
         <BranchChanges files={25} linesAdded={552} linesDeleted={295} />
-        <BranchState sync={{ state: 'ahead', ahead: 41, behind: 0 }} />
         <UpdatedTime at={Date.UTC(2026, 11, 25, 9, 6)} />
       </>
     ),
-    action: <Button size="xs">Push</Button>,
     testId: 'branch-card',
   },
   render: (args) => (
@@ -51,15 +46,12 @@ type Story = StoryObj<typeof meta>;
 /** The card is as wide as a short name needs. */
 export const ShortName: Story = {};
 
-/** Nothing to push or pull: the line alone. */
-export const NoAction: Story = { args: { action: null } };
-
 /** Past the card's cap only the name is cut; its tooltip has all of it. */
 export const NameWiderThanTheCard: Story = {
   args: {
     chip: {
       branch:
-        'funny/the-history-graph-shows-every-branch-of-the-repository-with-its-own-card-and-its-actions-ycPsoL',
+        'funny/the-history-graph-shows-every-branch-of-the-repository-with-its-own-card-ycPsoL',
     },
   },
 };

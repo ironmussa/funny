@@ -828,7 +828,6 @@
     "branchStateDiverged": "{{ahead}} por enviar, {{behind}} por trazer",
     "branchStateLocalOnly": "Somente local",
     "branchStateRemoteOnly": "Somente no remoto",
-    "publishBranch": "Publicar",
     "copyRef": "Copiar {{ref}}",
     "copiedRef": "{{ref}} copiado",
     "loadingAuthors": "Carregando autores…",

@@ -303,7 +303,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     virtualizer,
   });
 
-  const { branchActionInProgress, pushBranch, pullCurrentBranch } = useBranchActions({
+  const { pushBranch, pullCurrentBranch } = useBranchActions({
     hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
@@ -327,7 +327,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     onFocusBranch: focus.focusBranch,
     onSelectUncommittedBranch: setSelectedUncommittedBranch,
     ...checkoutRowProps,
-    branchActionInProgress,
     onPushBranch: pushBranch,
     onPullCurrentBranch: pullCurrentBranch,
     onSelectRebaseEvent: setSelectedRebaseEvent,

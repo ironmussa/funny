@@ -76,7 +76,7 @@ export function pagesAtListEnd(isFiltering: boolean, loadedCount: number): boole
 // from the font sizes — no magic numbers — so ref-less rows (the majority) stay
 // compact instead of padding to a fixed max. Typography is fixed so the font is
 // identical across every Review-pane tab (see TITLE_PX).
-export const GRAPH_BASE_ROW_H = Math.round(TITLE_PX * 1.5) + 6;
+const GRAPH_BASE_ROW_H = Math.round(TITLE_PX * 1.5) + 6;
 // Rows with ref chips get an extra line for the powerline plus a little more
 // breathing room so the chips don't crowd the commit title below them.
 export const GRAPH_REFS_ROW_H = GRAPH_BASE_ROW_H + GRAPH_REF_CHIP_HEIGHT_PX + 6;

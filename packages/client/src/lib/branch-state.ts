@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import type { GraphBranchSummary } from '@/lib/graph-refs';
 
 /** How a branch here compares with its copy on origin. */
-export type BranchSync = Pick<GraphBranchSummary, 'state' | 'ahead' | 'behind'>;
+type BranchSync = Pick<GraphBranchSummary, 'state' | 'ahead' | 'behind'>;
 
 /** A branch's state in words, in the History graph. */
 export function branchStateLabel(t: TFunction, { state, ahead, behind }: BranchSync): string {

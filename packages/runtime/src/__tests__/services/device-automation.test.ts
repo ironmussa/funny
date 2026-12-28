@@ -286,6 +286,47 @@ describe('device tools', () => {
     expect(stale.isErr() && stale.error.code).toBe('stale-ref');
   });
 
+  /** A phone whose `uiautomator dump` writes its screen, or nothing and still exits 0. */
+  function dumpingPhone() {
+    const phone = { screen: 'First' as string | null, file: '', log: [] as string[] };
+    const runAdb = vi.fn((args: string[]) => {
+      const command = args.slice(1).join(' ');
+      phone.log.push(args[1]);
+      if (command.startsWith('rm -f ')) phone.file = '';
+      if (command.startsWith('uiautomator dump')) {
+        // On stderr, so only a caller that joins the two outputs is told.
+        if (phone.screen === null) {
+          return okAsync(command.endsWith('2>&1') ? 'ERROR: could not get idle state.' : '');
+        }
+        phone.file = `<hierarchy rotation="0"><node class="android.widget.Button" text="${phone.screen}" clickable="true" bounds="[0,0][10,10]" /></hierarchy>`;
+      }
+      return okAsync(command.startsWith('cat ') ? phone.file : '');
+    });
+    return { phone, deps: makeDeps({ runAdb }) };
+  }
+
+  test('a screen that could not be read is an error, never the one before', async () => {
+    const { phone, deps } = dumpingPhone();
+    expect(textOf(await deviceSnapshot(ctx, {}, deps))).toContain('First');
+
+    phone.screen = null;
+    const error = (await deviceSnapshot(ctx, {}, deps))._unsafeUnwrapErr();
+    expect(error.code).toBe('command-failed');
+    expect(error.message).toContain('never stops moving');
+
+    const tap = await deviceAct(ctx, { action: 'tap', ref: '@e1' }, deps);
+    expect(tap._unsafeUnwrapErr().code).toBe('stale-ref');
+
+    phone.screen = 'Second';
+    expect(textOf(await deviceSnapshot(ctx, {}, deps))).toContain('Second');
+  });
+
+  test('two snapshots at once do not share the dump file', async () => {
+    const { phone, deps } = dumpingPhone();
+    await Promise.all([deviceSnapshot(ctx, {}, deps), deviceSnapshot(ctx, {}, deps)]);
+    expect(phone.log).toEqual(['rm', 'uiautomator', 'cat', 'rm', 'uiautomator', 'cat']);
+  });
+
   test('deviceAct maps key names and launches/stops apps', async () => {
     const runAdb = vi.fn(() => okAsync(''));
     const deps = makeDeps({ runAdb });
@@ -451,7 +492,7 @@ describe('device tools', () => {
 
   test('two-finger gestures go to the reserved device, by ref, point or centre', async () => {
     const xml =
-      '<node class="android.view.View" text="Map" clickable="true" bounds="[0,0][200,100]" />';
+      '<hierarchy><node class="android.view.View" text="Map" clickable="true" bounds="[0,0][200,100]" /></hierarchy>';
     const deps = makeDeps({ runAdb: vi.fn(() => okAsync(xml)) });
     await deviceSnapshot(ctx, {}, deps);
     await deviceAct(ctx, { action: 'pinch', scale: 1.5, ref: '@e1' }, deps);

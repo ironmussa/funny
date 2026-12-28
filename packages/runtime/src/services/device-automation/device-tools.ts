@@ -379,26 +379,54 @@ export const snapshotArgs = {
     .describe('Include only interactive and labeled nodes (default true).'),
 };
 
+/**
+ * The screen as it is now, never an earlier one: `uiautomator dump` exits 0 also
+ * when it wrote nothing (a screen that never stops moving), so the last file is
+ * removed first. Runs in one UI turn, since every snapshot uses the same file.
+ */
+function dumpScreen(serial: string, deps: DeviceAdbDeps): ResultAsync<string, DeviceToolError> {
+  return deps
+    .runAdb(['shell', 'rm', '-f', UI_DUMP_REMOTE_PATH], { serial })
+    .andThen(() =>
+      // It says why it failed on stderr, which `runAdb` drops when the exit code is 0.
+      deps.runAdb(['shell', 'uiautomator', 'dump', UI_DUMP_REMOTE_PATH, '2>&1'], {
+        serial,
+        timeoutMs: 20_000,
+      }),
+    )
+    .andThen((said) =>
+      deps
+        .runAdb(['exec-out', 'cat', UI_DUMP_REMOTE_PATH], { serial, timeoutMs: 15_000 })
+        .andThen((xml) =>
+          xml.includes('<hierarchy') ? okAsync(xml) : fail('command-failed', noDumpMessage(said)),
+        ),
+    );
+}
+
+function noDumpMessage(said: string): string {
+  const reason = said.includes('could not get idle state')
+    ? 'something on it never stops moving (an animation, a timer, a video)'
+    : said.trim() || 'uiautomator wrote no file';
+  return `Android could not read the screen: ${reason}. The refs of the last snapshot are gone. Use device_screenshot and tap by x/y, or try again once the screen is still.`;
+}
+
 export function deviceSnapshot(
   ctx: DeviceToolContext,
   args: { serial?: string; interactiveOnly?: boolean },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    inUiTurn(serial, () =>
-      deps.runAdb(['shell', 'uiautomator', 'dump', UI_DUMP_REMOTE_PATH], {
-        serial,
-        timeoutMs: 20_000,
-      }),
-    )
-      .andThen(() =>
-        deps.runAdb(['exec-out', 'cat', UI_DUMP_REMOTE_PATH], { serial, timeoutMs: 15_000 }),
-      )
+    inUiTurn(serial, () => dumpScreen(serial, deps))
       .map((xml) => {
         const parsed = parseUiAutomatorXml(xml, { interactiveOnly: args.interactiveOnly });
         stateOf(ctx.threadId).refs = parsed.refs;
         const header = `Device ${serial} · ${parsed.refs.size} refs${parsed.truncated ? ' (truncated)' : ''}`;
         return [text(`${header}\n${parsed.text}`)];
+      })
+      .mapErr((error) => {
+        // They name places of a screen that may be gone: a tap must not use them.
+        stateOf(ctx.threadId).refs = new Map();
+        return error;
       }),
   );
 }

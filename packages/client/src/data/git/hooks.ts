@@ -5,7 +5,7 @@ import { useLiveQuery } from '@tanstack/react-db';
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { canFetchGitStatus, isUnconfirmedThread } from '@/lib/thread-variant';
+import { canFetchGitStatus, isUnconfirmedThread, runsInSandbox } from '@/lib/thread-variant';
 
 import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
@@ -78,7 +78,7 @@ function useDeclaredScope(scopeKey: string): void {
 function threadsScopeKey(threads: readonly GitThread[], viewerId: string | null) {
   const byProject = new Map<string, string[]>();
   for (const thread of threads) {
-    if (!thread.projectId || hasNoGitState(thread, viewerId)) continue;
+    if (!thread.projectId || runsInSandbox(thread) || hasNoGitState(thread, viewerId)) continue;
     const ids = byProject.get(thread.projectId) ?? [];
     ids.push(thread.id);
     byProject.set(thread.projectId, ids);

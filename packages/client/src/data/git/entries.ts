@@ -1,6 +1,8 @@
 import type { GitStatusInfo, GitSyncState } from '@funny/shared';
 import { isWorktreeRemoved } from '@funny/shared/worktree-state';
 
+import { runsInSandbox } from '@/lib/thread-variant';
+
 import { comparisonKey, threadCheckoutKey, type GitThread } from './keys';
 
 /**
@@ -181,6 +183,13 @@ export interface PlacedStatus {
   askAgain?: true;
 }
 
+/** Whether an answer of this kind can tell something of the thread. */
+function isAbout(thread: GitThread, viewerId: string | null, kind: AnswerKind): boolean {
+  // The project's runner cannot see a sandbox: what it says is about its own folder.
+  if (kind === 'project' && runsInSandbox(thread)) return false;
+  return !hasNoGitState(thread, viewerId);
+}
+
 /** Take a thread's status apart. `head`: the branch known to be checked out in the project's folder. */
 export function placeStatus(
   thread: GitThread,
@@ -189,7 +198,7 @@ export function placeStatus(
   kind: AnswerKind,
   head: string | undefined,
 ): PlacedStatus {
-  if (hasNoGitState(thread, viewerId)) return {};
+  if (!isAbout(thread, viewerId, kind)) return {};
   const key = threadCheckoutKey(thread, viewerId);
   const comparison = { key: comparisonKey(thread, viewerId), value: comparisonOf(status) };
   if (key && status.worktreeMissing) {

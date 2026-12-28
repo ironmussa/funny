@@ -106,6 +106,12 @@ test('reading a list declares its threads while mounted, and asks for them', asy
   expect(resolveThreadScope('px')).toBeNull();
 });
 
+test("a sandbox is not named in its project's request", () => {
+  const box = buildThread({ id: 'box', projectId: 'pb', runtime: 'sandbox', sessionId: 's' });
+  renderHook(() => useGitStatuses([box, buildThread({ id: 'a', projectId: 'pb' })]));
+  expect(resolveThreadScope('pb')).toEqual(['a']);
+});
+
 test('a hidden list declares nothing', () => {
   renderHook(() => useGitStatuses([buildThread({ id: 'a', projectId: 'py' })], false));
   expect(resolveThreadScope('py')).toBeNull();

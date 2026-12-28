@@ -202,6 +202,17 @@ test("a sandbox's and another user's checkout stay apart from the viewer's own",
   expect(lines).toEqual([1, 2, 3]);
 });
 
+// Regression: the server did not tell the runner which threads run in a sandbox,
+// so the project's answer gave them the state of the viewer's own folder.
+test("the project's answer says nothing about a sandbox", () => {
+  show(thread('box', { branch: 'main', runtime: 'sandbox' }), thread('mine', { branch: 'main' }));
+  project(dirty('mine', 1), dirty('box', 1));
+  expect(readThreadGitStatus('box')).toBeUndefined();
+  folder(dirty('box', 2));
+  project(dirty('mine', 1), dirty('box', 1));
+  expect(readThreadGitStatus('box')).toMatchObject({ linesAdded: 2 });
+});
+
 test('a late answer does not replace a newer one, in either entry', () => {
   show(thread('main'));
   const data = getGitData();

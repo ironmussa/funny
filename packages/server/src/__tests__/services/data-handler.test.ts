@@ -1441,6 +1441,18 @@ describe('data-handler handleDataMessageWithAck', () => {
     });
   });
 
+  // Regression: without it the runner answered a sandbox thread's git status
+  // with the state of the project's folder on its own machine.
+  test('list_project_threads says where each thread runs', async () => {
+    seedThread(db, { id: 't-box', projectId: 'p1', userId: 'user-1', runtime: 'sandbox' });
+    const res = await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:list_project_threads',
+      projectId: 'p1',
+    });
+    const box = res.threads.find((thread: { id: string }) => thread.id === 't-box');
+    expect(box).toMatchObject({ runtime: 'sandbox' });
+  });
+
   test('list_project_threads returns non-archived threads for owned project', async () => {
     seedThread(db, {
       id: 't-active',

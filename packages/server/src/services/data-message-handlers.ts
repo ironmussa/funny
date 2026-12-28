@@ -467,6 +467,8 @@ const DATA_MESSAGE_HANDLERS = {
           userId: schema.threads.userId,
           projectId: schema.threads.projectId,
           mode: schema.threads.mode,
+          // Where it runs: the runner leaves a sandbox thread out of the project's status.
+          runtime: schema.threads.runtime,
           worktreePath: schema.threads.worktreePath,
           branch: schema.threads.branch,
           baseBranch: schema.threads.baseBranch,

@@ -985,6 +985,34 @@ describe('AgentOrchestrator', () => {
       expect(second.exited).toBe(true);
     });
 
+    // KNOWN BUG (open): two starts that overlap while the same process is being
+    // killed both spawn, and the first one's process is replaced in the map while
+    // it still runs: no Stop reaches it. The callers normally prevent the overlap
+    // (messaging.ts queues a follow-up while a start prepares). Once fixed,
+    // `test.failing` turns red and becomes a plain `test`. Model:
+    // formal/runtime/orch-overlapping-starts.tla.ts.
+    test.failing('two starts during the same kill leave no process untracked', async () => {
+      await orchestrator.startAgent(baseOpts());
+      const first = factory.lastProcess;
+      let release!: () => void;
+      const slowKill = new Promise<void>((resolve) => (release = resolve));
+      first.kill = async () => {
+        await slowKill;
+        first.simulateExit(143);
+      };
+
+      const starts = [
+        orchestrator.startAgent(baseOpts({ prompt: 'second' })),
+        orchestrator.startAgent(baseOpts({ prompt: 'third' })),
+      ];
+      release();
+      await Promise.all(starts);
+      await orchestrator.stopAgent('t1');
+
+      const alive = factory.processes.filter((proc) => !proc.exited).map((p) => p.options.prompt);
+      expect(alive).toEqual([]);
+    });
+
     test('a process that exits during its kill still reports agent:stopped', async () => {
       const stopped: string[] = [];
       orchestrator.on('agent:stopped', (id) => stopped.push(id));

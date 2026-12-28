@@ -20,6 +20,7 @@ import {
   grantProjectRunner,
   sandboxRunnerIdForThread,
   sandboxThreadOfRunner,
+  setRunnerPolicyVersionSyncWindowMs,
 } from '../../services/runner-scope.js';
 import { createTestDb, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
@@ -365,6 +366,33 @@ describe('runner → server data channel', () => {
     expect(await ask({ type: 'data:get_provider_key', provider: 'github' })).toBe(false);
     expect(await ask({ type: 'data:get_provider_key', provider: 'anthropic' })).toBe(false);
   });
+
+  // KNOWN BUG (open): the check reads the runner twice. When another server
+  // instance deletes it and the policy version is read again in between, the
+  // first read sees the runner and the second finds no row, so the sandbox
+  // passes for a general runner. Reading the row once closes it: `test.failing`
+  // then turns red, and becomes a plain `test`. Model:
+  // formal/runners/deleted-sandbox-runner-other-instance.tla.ts.
+  test.failing(
+    'a runner another instance deletes during the check gets no GitHub token',
+    async () => {
+      const allowedAt: number[] = [];
+      // Delete it after each number of microtasks the check may be suspended at.
+      for (let ticks = 0; ticks < 40; ticks++) {
+        const id = `r-gone-${ticks}`;
+        seedThread(testDb.db, { id: `t-gone-${ticks}`, projectId: 'px', userId: 'alice' });
+        runner(id);
+        await bindSandboxRunner(id, `t-gone-${ticks}`);
+        setRunnerPolicyVersionSyncWindowMs(0); // every read finds the version memo expired
+        const decision = assertRunnerDataScope(id, { type: 'data:get_github_token' });
+        for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+        testDb.db.delete(testDb.schema.runners).where(eq(testDb.schema.runners.id, id)).run();
+        testDb.sqlite.exec('UPDATE runner_policy_version SET version = version + 1');
+        if ((await decision).ok) allowedAt.push(ticks);
+      }
+      expect(allowedAt).toEqual([]);
+    },
+  );
 
   test('deleting a runner ends the gRPC session it holds on this instance', async () => {
     const { onRunnersDeleted } = await import('../../services/runner-scope.js');

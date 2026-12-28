@@ -119,9 +119,16 @@ describe('a message just sent', () => {
     );
   });
 
-  // Open bug: the bubble is matched by its text alone, so an earlier message with
-  // the same text ("continue") removes it until the server has stored the new one.
-  test.failing('a resync before it is stored keeps it, though the text was sent before', () => {
+  test('a resync replaces as many bubbles as it brings new copies, the oldest first', () => {
+    const earlier = message('m0', 1, { role: 'user', content: 'yes' });
+    const merged = mergeMessagesById(
+      [earlier, bubble(0, 'yes'), bubble(1, 'yes'), bubble(2, 'no')],
+      [earlier, message('m1', 50, { role: 'user', content: 'yes' })],
+    );
+    expect(ids(merged)).toEqual(['m0', 'm1', 'optimistic-1', 'optimistic-2']);
+  });
+
+  test('a resync before it is stored keeps it, though the text was sent before', () => {
     const earlier = message('m0', 1, { role: 'user', content: 'continue' });
     const reply = message('m1', 2);
     const merged = mergeMessagesById([earlier, reply, bubble(0, 'continue')], [earlier, reply]);

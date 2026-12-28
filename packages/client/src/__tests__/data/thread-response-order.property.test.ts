@@ -28,7 +28,7 @@ const row = (fields: Partial<Thread> = {}): Thread =>
 
 const step = fc.oneof(
   fc.record({ kind: fc.constant('ask' as const) }),
-  fc.record({ kind: fc.constant('answer' as const) }),
+  fc.record({ kind: fc.constant('answer' as const), nth: fc.nat(3) }),
   fc.record({ kind: fc.constant('rename' as const), title: fc.string({ maxLength: 4 }) }),
   fc.record({ kind: fc.constant('pin' as const), pinned: fc.boolean() }),
   fc.record({ kind: fc.constant('end-run' as const) }),
@@ -44,9 +44,9 @@ function play(steps: readonly Step[]) {
   data.importRows([server]);
 
   const ask = () => pending.push({ startedSeq: data.beginRequest(), answer: { ...server } });
-  // In the order they were asked: for one that overtakes another, see the open bug below.
-  const answer = () => {
-    const request = pending.shift();
+  /** One of the requests on their way, not always the oldest. */
+  const answer = (nth = 0) => {
+    const [request] = pending.splice(nth % Math.max(1, pending.length), 1);
     if (!request) return;
     data.upsertFromServer([request.answer], request.startedSeq);
   };
@@ -56,7 +56,7 @@ function play(steps: readonly Step[]) {
   };
   const apply = (current: Step) => {
     if (current.kind === 'ask') ask();
-    else if (current.kind === 'answer') answer();
+    else if (current.kind === 'answer') answer(current.nth);
     else if (current.kind === 'end-run') {
       if (server.status !== 'running') return;
       change({ status: 'completed' });
@@ -96,9 +96,7 @@ describe('late responses', () => {
     fc.assert(fc.property(fc.array(step, { maxLength: 25 }), play), { numRuns: 500 });
   });
 
-  // Open bug: the first answer that knows the change clears its fence, and an older
-  // request that is still on its way then puts the old value back.
-  test.failing('one that a newer response overtook does not revert the change', () => {
+  test('one that a newer response overtook does not revert the change', () => {
     const data = getThreadsData(createDataLayer({ userId: 'u1' }));
     data.importRows([row()]);
     const before = data.beginRequest();

@@ -41,6 +41,29 @@ function userMessageDedupKey(message: Pick<LocalMessage, 'role' | 'content' | 'i
     : '';
 }
 
+/** Ids of the local bubbles whose stored copy came with `fresh`: a fresh user
+ *  message that is new here, one bubble each, the oldest first. One that is
+ *  already loaded is an earlier message with the same text. */
+function supersededEchoes(local: LocalMessage[], fresh: LocalMessage[]): Set<string> {
+  const localIds = new Set(local.map((m) => m.id));
+  const newCopies = new Map<string, number>();
+  for (const m of fresh) {
+    if (m.role !== 'user' || localIds.has(m.id)) continue;
+    const key = userMessageDedupKey(m);
+    newCopies.set(key, (newCopies.get(key) ?? 0) + 1);
+  }
+
+  const superseded = new Set<string>();
+  for (const m of local.filter(isLocalEchoUserMessage)) {
+    const key = userMessageDedupKey(m);
+    const copies = newCopies.get(key) ?? 0;
+    if (copies === 0) continue;
+    newCopies.set(key, copies - 1);
+    superseded.add(m.id);
+  }
+  return superseded;
+}
+
 /** Merge fresh server messages into the local cache.
  *  Fresh messages are the source of truth for their timestamp window — they
  *  replace local copies by ID and recover anything missed while the WS was
@@ -53,17 +76,12 @@ export function mergeMessagesById(local: LocalMessage[], fresh: LocalMessage[]):
   const oldest = Math.min(...freshTimes);
   const newest = Math.max(...freshTimes);
   const freshIds = new Set(fresh.map((m) => m.id));
-  const freshUserKeys = new Set(
-    fresh.flatMap((message) => (message.role === 'user' ? [userMessageDedupKey(message)] : [])),
-  );
+  const superseded = supersededEchoes(local, fresh);
 
   const before: LocalMessage[] = [];
   const after: LocalMessage[] = [];
   for (const m of local) {
-    if (freshIds.has(m.id)) continue;
-    if (isLocalEchoUserMessage(m) && freshUserKeys.has(userMessageDedupKey(m))) {
-      continue;
-    }
+    if (freshIds.has(m.id) || superseded.has(m.id)) continue;
     const t = new Date(m.timestamp).getTime();
     if (t < oldest) before.push(m);
     else if (t > newest) after.push(m);

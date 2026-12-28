@@ -26,8 +26,9 @@ export function endsRun(prev: Thread, next: Thread): boolean {
  * current sequence number. A response whose request started BEFORE that
  * sequence cannot know about the write, so its values for those fields are
  * dropped. Its other fields still apply, so a concurrent status change still
- * lands. The first response that started after the fence proves the server
- * has the write, and clears the fence. No timer is involved.
+ * lands. A fence stays while the row is held: an older request can answer after
+ * one that knows the write, and a response that started later passes it anyway.
+ * No timer is involved.
  */
 export type FieldFences = Map<string, Map<keyof Thread, number>>;
 
@@ -45,23 +46,16 @@ export function fenceFields(
   for (const field of fields) byField.set(field, seq);
 }
 
-/**
- * Fields of `threadId` an incoming row started at `startedSeq` must not
- * overwrite. Clears the fences the incoming row proves are confirmed.
- */
-export function takeFencedFields(
+/** Fields of `threadId` an incoming row started at `startedSeq` must not overwrite. */
+export function fencedFields(
   fences: FieldFences,
   threadId: string,
   startedSeq: number,
 ): Set<keyof Thread> {
   const fenced = new Set<keyof Thread>();
-  const byField = fences.get(threadId);
-  if (!byField) return fenced;
-  for (const [field, seq] of byField) {
+  for (const [field, seq] of fences.get(threadId) ?? []) {
     if (startedSeq < seq) fenced.add(field);
-    else byField.delete(field);
   }
-  if (byField.size === 0) fences.delete(threadId);
   return fenced;
 }
 

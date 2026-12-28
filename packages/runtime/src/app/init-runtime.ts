@@ -186,6 +186,9 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   // runner.memory.* gauges to Abbacchio; releases idle native git repositories.
   const { startMemoryMonitor } = await import('../services/memory-monitor.js');
   startMemoryMonitor();
+  // `git gc --auto` of idle repositories: funny's own fetches never start one.
+  const { startGitMaintenance } = await import('../services/git-maintenance.js');
+  startGitMaintenance();
   // process.event_loop.lag: the moments the runner answered nobody.
   const { startEventLoopLagMonitor } = await import('@funny/shared/lib/event-loop-lag');
   const { metric } = await import('../lib/telemetry.js');

@@ -972,6 +972,20 @@ describe('AgentRunner class', () => {
     });
   });
 
+  // ── activeCwds ──────────────────────────────────────────────
+
+  test('activeCwds names where agents start and run, and takes none out of the runner', async () => {
+    seedRunnerThread(tmMock, 't1');
+    expect(runner.activeCwds()).toEqual([]);
+    const started = runner.startAgent('t1', 'test', TEST_PROJECT_PATH);
+    expect(runner.activeCwds()).toEqual([TEST_PROJECT_PATH]);
+    await started;
+    expect(runner.activeCwds()).toEqual([TEST_PROJECT_PATH]);
+    expect(runner.isAgentRunning('t1')).toBe(true);
+    await runner.stopAgent('t1');
+    expect(runner.activeCwds()).toEqual([]);
+  });
+
   // ── isAgentRunning ──────────────────────────────────────────
 
   describe('isAgentRunning', () => {

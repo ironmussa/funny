@@ -28,7 +28,9 @@ export {
   validateProjectRootPath,
 } from './path-validation.js';
 
-export { appendGitConfigEnv, evidenceGit } from './evidence-git.js';
+export { evidenceGit } from './evidence-git.js';
+export { appendGitConfigEnv } from './git-config-env.js';
+export { cleanUpRepository, gitCommonDir, type RepositoryCleanup } from './maintenance.js';
 
 export { isSafeGitRefArg } from './ref-guard.js';
 

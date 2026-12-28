@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { fetchRemote } from '../git/branch.js';
+import { evidenceGit } from '../git/evidence-git.js';
 import {
   executeSync,
   forgetGitWriteGeneration,
@@ -151,5 +154,72 @@ describe('git process pools', () => {
 
     const result = await fetchRemote(local);
     expect(result.isOk() && result.value).toBe(true);
+  });
+
+  /**
+   * A clone source with a commit to fetch, and a repository over its own
+   * `gc.auto`: git estimates its loose objects from those whose hash starts
+   * with 17, so every file here is one of them. Its gc runs in the foreground,
+   * so it is over when the fetch that started it returns.
+   */
+  function repositoryOverItsGcThreshold(): string {
+    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
+    const commitAll = (cwd: string) => {
+      executeSync('git', ['add', '-A'], { cwd });
+      executeSync('git', [...identity, 'commit', '-q', '-m', 'files'], { cwd });
+    };
+    const remote = repo('gc-remote');
+    writeFileSync(resolve(remote, 'new.txt'), 'new on the remote');
+    commitAll(remote);
+
+    const local = repo('gc-local');
+    executeSync('git', ['remote', 'add', 'origin', remote], { cwd: local });
+    let files = 0;
+    for (let i = 0; files < 5; i++) {
+      const content = `loose ${i}`;
+      const hash = createHash('sha1').update(`blob ${content.length}\0${content}`).digest('hex');
+      if (!hash.startsWith('17')) continue;
+      writeFileSync(resolve(local, `${files++}.txt`), content);
+    }
+    commitAll(local);
+    executeSync('git', ['config', 'gc.auto', '1'], { cwd: local });
+    executeSync('git', ['config', 'gc.autoDetach', 'false'], { cwd: local });
+    return local;
+  }
+
+  const packs = (cwd: string) =>
+    readdirSync(resolve(cwd, '.git/objects/pack')).filter((name) => name.endsWith('.pack'));
+
+  const fetchedCommit = (cwd: string) =>
+    executeSync('git', ['rev-parse', '--verify', 'origin/master'], { cwd }).stdout.trim();
+
+  test('a plain fetch starts a gc in a repository over its threshold', () => {
+    const local = repositoryOverItsGcThreshold();
+    execFileSync('git', ['fetch', '-q', 'origin'], { cwd: local, stdio: 'ignore' });
+    expect(fetchedCommit(local)).toMatch(/^[0-9a-f]{40}$/);
+    expect(packs(local).length).toBeGreaterThan(0);
+  });
+
+  test.each([
+    ['fetchRemote', (cwd: string) => fetchRemote(cwd)],
+    [
+      'fetchRemote with a token',
+      (cwd: string) => fetchRemote(cwd, { githubToken: 'not-a-real-token' }),
+    ],
+    ['gitNetwork', (cwd: string) => gitNetwork(['fetch', 'origin'], { cwd })],
+    ['gitWrite', (cwd: string) => gitWrite(['fetch', 'origin'], { cwd })],
+    ['evidenceGit', (cwd: string) => evidenceGit.network(['fetch', 'origin'], { cwd })],
+  ])("funny's fetch starts no gc in that repository (%s)", async (_name, fetch) => {
+    const local = repositoryOverItsGcThreshold();
+    await fetch(local);
+    expect(fetchedCommit(local)).toMatch(/^[0-9a-f]{40}$/);
+    expect(packs(local)).toEqual([]);
+  });
+
+  test('a failed fetch reports the command as the caller wrote it', async () => {
+    const failed = await gitNetwork(['fetch', 'nowhere'], { cwd: repo('no-remote') }).catch(
+      (error) => error,
+    );
+    expect(failed.command).toBe('git fetch nowhere');
   });
 });

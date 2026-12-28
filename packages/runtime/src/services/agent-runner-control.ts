@@ -33,6 +33,8 @@ export interface AgentRunnerControl {
   isTurnOpen: (threadId: string) => boolean;
   /** A start preparing the agent, before its process is spawned (`isAgentRunning` is still false). */
   isStarting: (threadId: string) => boolean;
+  /** The working directories of the agents running (a warm process included) or starting. */
+  activeCwds: () => string[];
   extractActiveAgentSnapshot: () => ActiveAgentSnapshot;
   extractActiveAgents: () => Map<string, unknown>;
   getSupportedSlashCommands: (threadId: string) => Set<string> | undefined;
@@ -89,6 +91,14 @@ export function isTurnOpen(threadId: string): boolean {
 /** Whether a start of the thread's agent is preparing, before its process is spawned. */
 export function isAgentStarting(threadId: string): boolean {
   return currentControl().isStarting(threadId);
+}
+
+/**
+ * The working directories of the agents running or starting. Only a read, unlike
+ * `extractActiveAgentSnapshot`, which takes the agents out of this runner.
+ */
+export function activeAgentCwds(): string[] {
+  return currentControl().activeCwds();
 }
 
 export function extractActiveAgentSnapshot(): ActiveAgentSnapshot {

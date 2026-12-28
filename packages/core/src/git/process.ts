@@ -8,6 +8,7 @@ import { buildChildEnv, scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 import { ResultAsync } from 'neverthrow';
 
 import { createDebugLogger } from '../debug.js';
+import { appendGitConfigEnv } from './git-config-env.js';
 
 const log = createDebugLogger('git');
 
@@ -56,12 +57,36 @@ export function buildProcessEnv(
   return env;
 }
 
+/**
+ * Turns git's automatic maintenance off (`gc.auto` for git older than 2.29).
+ * funny fetches in the background many times an hour, and a fetch that ends
+ * over the loose object threshold starts a detached `git gc` that can stall
+ * the disk for minutes while agents work. The runner cleans repositories
+ * itself, when they are idle (`runtime/services/git-maintenance.ts`).
+ */
+const NO_AUTO_MAINTENANCE: Readonly<EnvOverrides> = {
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto',
+  GIT_CONFIG_VALUE_1: '0',
+};
+
+/**
+ * The environment of a command. Every `git fetch` gets NO_AUTO_MAINTENANCE
+ * here, for that process only: through the environment, so its arguments, and
+ * the errors that quote them, stay the caller's.
+ */
 function processEnvFor(
   command: string,
+  args: string[],
   overrides?: Record<string, string>,
 ): Record<string, string | undefined> {
-  if (command === 'git') return buildProcessEnv(overrides);
-  return buildChildEnv(overrides);
+  if (command !== 'git') return buildChildEnv(overrides);
+  if (args[0] !== 'fetch') return buildProcessEnv(overrides);
+  return buildProcessEnv(
+    appendGitConfigEnv(overrides, NO_AUTO_MAINTENANCE, process.env.GIT_CONFIG_COUNT),
+  );
 }
 
 export interface ProcessResult {
@@ -530,7 +555,7 @@ async function executeRawBun(
 ): Promise<ProcessResult> {
   const proc = Bun.spawn([command, ...args], {
     cwd: options.cwd,
-    env: processEnvFor(command, options.env),
+    env: processEnvFor(command, args, options.env),
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: options.stdin != null ? new Blob([options.stdin]) : undefined,
@@ -622,7 +647,7 @@ async function executeRawNode(
     (resolve, reject) => {
       const proc = spawn(command, args, {
         cwd: options.cwd,
-        env: processEnvFor(command, options.env),
+        env: processEnvFor(command, args, options.env),
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: grouped,
       });
@@ -721,7 +746,7 @@ export function executeSync(
   if (hasBun) {
     const result = Bun.spawnSync([command, ...args], {
       cwd: options.cwd,
-      env: processEnvFor(command, options.env),
+      env: processEnvFor(command, args, options.env),
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -731,7 +756,7 @@ export function executeSync(
   } else {
     const result = spawnSync(command, args, {
       cwd: options.cwd,
-      env: processEnvFor(command, options.env),
+      env: processEnvFor(command, args, options.env),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     stdout = result.stdout?.toString() ?? '';

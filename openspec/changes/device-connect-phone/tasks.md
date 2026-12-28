@@ -35,6 +35,6 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `bun run lint`, `bun run typecheck` and the affected suites; verify that all pass
+- [x] 6.1 Run `bun run lint`, `bun run typecheck` and the affected suites; verify that all pass
 - [ ] 6.2 With a real phone on an isolated instance (`bun run dev:instance`): QR, code, USB with the prompt not accepted and then accepted, reconnect after turning Wireless debugging off and on; verify each with a screenshot
 - [ ] 6.3 With a real phone and a real thread: the agent asks for a phone, the user connects it from the card, the agent is woken, installs an APK and takes a screenshot; verify in the thread

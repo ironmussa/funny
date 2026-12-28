@@ -27,7 +27,6 @@ import {
   loadWorkflowCatalog,
   type ParsedWorkflow,
   type WorkflowCatalogEntry,
-  workflowDigest,
 } from '@funny/workflows';
 import {
   compileYamlPipeline,
@@ -60,8 +59,6 @@ export interface LoadedPipeline {
   definition: PipelineDefinition<YamlPipelineContext>;
   /** The parsed (validated) shape, kept for introspection. */
   parsed: ParsedWorkflow;
-  /** `workflowDigest` of the files it was compiled from. */
-  digest: string;
 }
 
 export interface LoadResult {
@@ -118,7 +115,6 @@ export async function loadPipelines(opts: LoadOptions): Promise<LoadResult> {
         filePath: entry.filePath,
         definition,
         parsed: entry.workflow,
-        digest: workflowDigest(catalog.workflows, entry.workflow.name),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

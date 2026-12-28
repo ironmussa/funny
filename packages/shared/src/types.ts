@@ -315,9 +315,6 @@ export type {
   WorkflowValidateResponse,
   WorkflowSaveRequest,
   WorkflowSaveResponse,
-  WorkflowRunRequest,
-  WorkflowRunResponse,
-  WorkflowCancelResponse,
   WorkflowNodeRunState,
 } from './types/workflows.js';
 export { isErrorDiagnostic } from './types/workflows.js';

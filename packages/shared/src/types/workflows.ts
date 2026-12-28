@@ -78,27 +78,8 @@ export interface WorkflowSaveResponse {
   workflow: WorkflowDefinitionResponse;
 }
 
-export interface WorkflowRunRequest {
-  threadId: string;
-  workflowName?: string;
-  prompt?: string;
-  inputs?: JsonObject;
-  /** The definition the member was shown; the project's own when absent. */
-  digest?: string;
-}
-
 /** The `code` of a run refused because the thread's checkout has another definition. */
 export const WORKFLOW_DIFFERS = 'workflow-differs';
-
-export interface WorkflowRunResponse {
-  runId: string;
-  pipelineRunId: string;
-}
-
-export interface WorkflowCancelResponse {
-  ok: true;
-  found: boolean;
-}
 
 export interface WorkflowNodeRunState {
   runId: string;

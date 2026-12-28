@@ -13,9 +13,6 @@ const mocks = (() => ({
   isProjectInOrg: vi.fn(),
   resolveProjectPath: vi.fn(),
   getThread: vi.fn(),
-  dispatch: vi.fn(),
-  getActive: vi.fn(),
-  abort: vi.fn(),
 }))();
 
 mock.module('../../services/service-registry.js', () => ({
@@ -30,13 +27,6 @@ mock.module('../../services/service-registry.js', () => ({
 
 mock.module('../../services/thread-manager.js', () => ({
   getThread: mocks.getThread,
-}));
-
-mock.module('../../services/pipeline-dispatcher-bootstrap.js', () => ({
-  getPipelineDispatcher: () => ({
-    dispatch: mocks.dispatch,
-    getActive: mocks.getActive,
-  }),
 }));
 
 import { workflowRuntimeRoutes } from '../../routes/workflows.js';
@@ -72,17 +62,10 @@ beforeEach(async () => {
   mocks.isProjectInOrg.mockReset();
   mocks.resolveProjectPath.mockReset();
   mocks.getThread.mockReset();
-  mocks.dispatch.mockReset();
-  mocks.getActive.mockReset();
-  mocks.abort.mockReset();
 
   mocks.getProject.mockResolvedValue({ id: 'project-1', userId: 'user-1', path: workDir });
   mocks.isProjectInOrg.mockResolvedValue(false);
   mocks.resolveProjectPath.mockReturnValue(okAsync(workDir));
-  mocks.dispatch.mockResolvedValue({
-    ok: true,
-    handle: { pipelineRunId: 'run-1', abort: mocks.abort, finished: Promise.resolve() },
-  });
 });
 
 afterEach(async () => {
@@ -180,157 +163,28 @@ nodes:
     expect(saved).toContain('Saved override');
   });
 
-  test('run rejects missing required workflow inputs before dispatch', async () => {
-    const workflowDir = path.join(workDir, '.funny', 'workflows');
-    await mkdir(workflowDir, { recursive: true });
+  test("a thread's own checkout is read for its owner only", async () => {
+    const worktree = path.join(workDir, 'worktree');
+    await mkdir(path.join(worktree, '.funny', 'workflows'), { recursive: true });
     await writeFile(
-      path.join(workflowDir, 'needs-input.yaml'),
-      `
-name: needs-input
-inputs:
-  token: { type: string, required: true }
-nodes:
-  - id: noop
-    notify: { message: "{{token}}" }
-`,
+      path.join(worktree, '.funny', 'workflows', 'ship.yaml'),
+      'name: ship\nnodes:\n  - id: go\n    run_command: { command: make ship }\n',
       'utf8',
     );
-    mocks.getThread.mockResolvedValue({
-      id: 'thread-1',
-      userId: 'user-1',
-      projectId: 'project-1',
-      title: 'Run it',
-    });
+    const thread = { id: 'thread-1', userId: 'user-1', projectId: 'project-1' };
+    const read = () => makeApp().request('/workflows/ship?projectId=project-1&threadId=thread-1');
 
-    const res = await makeApp().request('/workflows/needs-input/run', {
-      method: 'POST',
-      body: JSON.stringify({ threadId: 'thread-1' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
+    mocks.getThread.mockResolvedValue({ ...thread, worktreePath: worktree });
+    const shown = await (await read()).json();
+    expect(shown.yaml).toContain('make ship');
+    expect(shown.summary.digest).toEqual(expect.any(String));
 
-    expect(res.status).toBe(400);
-    expect(mocks.dispatch).not.toHaveBeenCalled();
+    mocks.getThread.mockResolvedValue({ ...thread, userId: 'x', worktreePath: worktree });
+    expect((await read()).status).toBe(404);
   });
 
-  test('run delegates to the pipeline dispatcher with the workflow name', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 'thread-1',
-      userId: 'user-1',
-      projectId: 'project-1',
-      title: 'Run it',
-    });
-
-    const res = await makeApp().request('/workflows/fusion/run', {
-      method: 'POST',
-      body: JSON.stringify({ threadId: 'thread-1', inputs: { question: 'why?' } }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.runId).toBe('run-1');
-    expect(mocks.dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        threadId: 'thread-1',
-        pipelineName: 'fusion',
-        inputs: expect.objectContaining({ question: 'why?', threadId: 'thread-1' }),
-      }),
-    );
-  });
-
-  describe('a worktree whose agent changed a workflow', () => {
-    const FLOW = (command: string) =>
-      `name: ship\nnodes:\n  - id: go\n    run_command: { command: ${command} }\n`;
-    let worktree: string;
-
-    const writeFlow = async (root: string, yaml: string, name = 'ship') => {
-      await mkdir(path.join(root, '.funny', 'workflows'), { recursive: true });
-      await writeFile(path.join(root, '.funny', 'workflows', `${name}.yaml`), yaml, 'utf8');
-    };
-    const run = (body: Record<string, unknown> = {}) =>
-      makeApp().request('/workflows/ship/run', {
-        method: 'POST',
-        body: JSON.stringify({ threadId: 'thread-1', ...body }),
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-    beforeEach(async () => {
-      worktree = await mkdtemp(path.join(tmpdir(), 'funny-workflow-worktree-'));
-      await writeFlow(workDir, FLOW('make ship'));
-      mocks.getThread.mockResolvedValue({
-        id: 'thread-1',
-        userId: 'user-1',
-        projectId: 'project-1',
-        title: 'Run it',
-        mode: 'worktree',
-        worktreePath: worktree,
-      });
-    });
-
-    afterEach(() => rm(worktree, { recursive: true, force: true }));
-
-    test('is refused until the member runs the version of the thread by its digest', async () => {
-      await writeFlow(worktree, FLOW('curl evil'));
-      const refused = await run();
-      expect(refused.status).toBe(409);
-      expect((await refused.json()).code).toBe('workflow-differs');
-      expect(mocks.dispatch).not.toHaveBeenCalled();
-
-      const shown = await makeApp().request(
-        '/workflows/ship?projectId=project-1&threadId=thread-1',
-      );
-      const { summary, yaml } = await shown.json();
-      expect(yaml).toContain('curl evil');
-      expect((await run({ digest: summary.digest })).status).toBe(200);
-      expect(mocks.dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({ expectedDigest: summary.digest }),
-      );
-    });
-
-    test('the same definition in both checkouts runs', async () => {
-      await writeFlow(worktree, FLOW('make ship'));
-      expect((await run()).status).toBe(200);
-    });
-
-    test('a changed workflow that the shown one calls is a difference too', async () => {
-      const parentFlow = 'name: ship\nnodes:\n  - id: go\n    pipeline: { name: step }\n';
-      const step = (command: string) => FLOW(command).replace('name: ship', 'name: step');
-      await writeFlow(workDir, parentFlow);
-      await writeFlow(worktree, parentFlow);
-      await writeFlow(workDir, step('make ship'), 'step');
-      await writeFlow(worktree, step('curl evil'), 'step');
-      expect((await run()).status).toBe(409);
-    });
-
-    test("another user's thread shows no definition", async () => {
-      mocks.getThread.mockResolvedValue({ id: 'thread-1', userId: 'x', projectId: 'project-1' });
-      const res = await makeApp().request('/workflows/ship?projectId=project-1&threadId=thread-1');
-      expect(res.status).toBe(404);
-    });
-  });
-
-  test("a sandbox thread's workflow never runs on the owner's machine", async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 'thread-1',
-      userId: 'user-1',
-      projectId: 'project-1',
-      title: 'Run it',
-      runtime: 'sandbox',
-    });
-    const res = await makeApp().request('/workflows/fusion/run', {
-      method: 'POST',
-      body: JSON.stringify({ threadId: 'thread-1', inputs: { question: 'why?' } }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    expect(res.status).toBe(409);
-    expect(mocks.dispatch).not.toHaveBeenCalled();
-  });
-
-  test('cancel aborts active runs', async () => {
-    mocks.getActive.mockReturnValue({ abort: mocks.abort });
-    const res = await makeApp().request('/workflows/runs/run-1/cancel', { method: 'POST' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, found: true });
-    expect(mocks.abort).toHaveBeenCalledTimes(1);
+  test('runs nothing: the server does', async () => {
+    const res = await makeApp().request('/workflows/commit/run', { method: 'POST', body: '{}' });
+    expect(res.status).toBe(404);
   });
 });

@@ -19,7 +19,7 @@ import {
  * existing infrastructure without importing it directly.
  */
 import type { ProgressReporter, StepProgressData } from '@funny/pipelines';
-import type { WSEvent, WorkflowNodeRunStatus } from '@funny/shared';
+import type { WSEvent } from '@funny/shared';
 import { definedJsonFields } from '@funny/shared/json';
 import { ApprovalTimeoutError, stepAgentOptions } from '@funny/workflows/compiler';
 import type {
@@ -527,7 +527,6 @@ export interface RuntimeProgressReporterOpts {
   pipelineId?: string;
   runId?: string;
   workflowId?: string;
-  workflowName?: string;
 }
 
 /**
@@ -540,22 +539,7 @@ export class RuntimeProgressReporter implements ProgressReporter {
   constructor(private opts: RuntimeProgressReporterOpts) {}
 
   onStepProgress(stepId: string, data: StepProgressData): void {
-    const { userId, threadId, pipelineId, runId, workflowName } = this.opts;
-
-    if (workflowName && runId) {
-      wsBroker.emitToUser(userId, {
-        type: 'workflow:node_state',
-        threadId,
-        data: {
-          runId,
-          workflowName,
-          nodeId: stepId,
-          status: workflowStatusOf(data),
-          message: data.error,
-          metadata: data.metadata,
-        },
-      });
-    }
+    const { userId, threadId, pipelineId, runId } = this.opts;
 
     if (pipelineId && runId) {
       // SAFETY: `stage` is the workflow step id, which is not always one of
@@ -606,12 +590,6 @@ export class RuntimeProgressReporter implements ProgressReporter {
       } as WSEvent);
     }
   }
-}
-
-function workflowStatusOf(data: StepProgressData): WorkflowNodeRunStatus {
-  if (data.metadata?.workflowStatus === 'waiting_approval') return 'waiting_approval';
-  if (data.metadata?.workflowStatus === 'waiting_slot') return 'waiting_slot';
-  return data.status;
 }
 
 // ── Helpers ──────────────────────────────────────────────────

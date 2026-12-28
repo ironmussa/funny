@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
 import { Button } from './ui/button';
-import { CountBadge } from './ui/count-badge';
+import { ButtonIndicator } from './ui/button-indicator';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 interface PullFetchButtonsProps {
@@ -39,7 +39,7 @@ export function PullFetchButtons({
             data-testid={`${testIdPrefix}-pull`}
           >
             <Download className={cn('icon-base', pullInProgress && 'animate-pulse')} />
-            {unpulledCommitCount > 0 && <CountBadge count={unpulledCommitCount} />}
+            {unpulledCommitCount > 0 && <ButtonIndicator count={unpulledCommitCount} />}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top">

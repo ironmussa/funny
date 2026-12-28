@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
 import { Button } from './ui/button';
-import { CountBadge } from './ui/count-badge';
+import { ButtonIndicator } from './ui/button-indicator';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 interface PushButtonProps {
@@ -36,7 +36,7 @@ export function PushButton({
           data-testid={`${testIdPrefix}-push`}
         >
           <Upload className={cn('icon-base', pushInProgress && 'animate-pulse')} />
-          {unpushedCommitCount > 0 && <CountBadge count={unpushedCommitCount} />}
+          {unpushedCommitCount > 0 && <ButtonIndicator count={unpushedCommitCount} />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">

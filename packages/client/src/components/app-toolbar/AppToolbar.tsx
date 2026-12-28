@@ -21,7 +21,6 @@ import { useTranslation } from 'react-i18next';
 import { LiveStats } from '@/components/app-toolbar/LiveStats';
 import { NewThreadButton } from '@/components/app-toolbar/NewThreadButton';
 import { ProjectSettingsDialog } from '@/components/app-toolbar/ProjectSettingsDialog';
-import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
@@ -30,6 +29,7 @@ import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { ButtonIndicator } from '@/components/ui/button-indicator';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -129,7 +129,7 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
         onClick={() => open(item.id)}
       >
         <Icon className="icon-base" />
-        {pending > 0 && <ToolbarDot testId={`app-sidebar-${item.id}-dot`} />}
+        {pending > 0 && <ButtonIndicator testId={`app-sidebar-${item.id}-dot`} />}
       </Button>
     </ToolbarTip>
   );

@@ -1,8 +1,8 @@
 import { Filter } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { Button } from '@/components/ui/button';
+import { ButtonIndicator } from '@/components/ui/button-indicator';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
@@ -52,7 +52,7 @@ export function ProjectScopeButton({ testId }: { testId: string }) {
         >
           <Filter className="icon-base" />
           {count > 0 && (
-            <ToolbarDot
+            <ButtonIndicator
               testId={`${testId}-${singleColor ? 'color' : 'active'}`}
               color={singleColor}
             />

@@ -5,11 +5,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { ToolbarDot } from '@/components/app-toolbar/ToolbarDot';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Button } from '@/components/ui/button';
+import { ButtonIndicator } from '@/components/ui/button-indicator';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -370,7 +370,7 @@ function triggerLabel(t: TFunction, running: number, failed: number): string {
 /** One dot for the panel: a failure wins over running work. */
 function TriggerDot({ running, failed }: { running: number; failed: number }) {
   if (running === 0 && failed === 0) return null;
-  return <ToolbarDot tone={failed > 0 ? 'failed' : 'running'} testId="sidebar-activity-dot" />;
+  return <ButtonIndicator tone={failed > 0 ? 'failed' : 'running'} testId="sidebar-activity-dot" />;
 }
 
 /** The Activity tab: the user's activities, with retry, dismiss and clear. */

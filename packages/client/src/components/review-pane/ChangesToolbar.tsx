@@ -17,7 +17,7 @@ import { PullFetchButtons } from '@/components/pull-fetch-buttons';
 import { PushButton } from '@/components/push-button';
 import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
-import { CountBadge } from '@/components/ui/count-badge';
+import { ButtonIndicator } from '@/components/ui/button-indicator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 import { cn } from '@/lib/utils';
@@ -116,7 +116,7 @@ function PublishOrPushButton({
           data-testid="review-publish-toolbar"
         >
           <Upload className="icon-base" />
-          {unpushedCommitCount > 0 && <CountBadge count={unpushedCommitCount} />}
+          {unpushedCommitCount > 0 && <ButtonIndicator count={unpushedCommitCount} />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">

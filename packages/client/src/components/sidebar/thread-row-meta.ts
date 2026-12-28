@@ -10,13 +10,13 @@ import {
 } from '@/lib/thread-variant';
 
 /**
- * What a compact row (the sidebar's thread list) shows of a thread, always on
- * one line: its title, then small icons (pull request, running commands, live
- * browser…). Its branch and uncommitted changes are in the row's
+ * What a compact row (the sidebar's thread list) shows of a thread, on one
+ * line: its title, then small icons (pull request, running commands, live
+ * browser…). A list that mixes projects adds the project on a second line. Its branch and uncommitted changes are in the row's
  * hover card (`ThreadRowCard`).
  */
 
-/** Whether a compact row marks its thread's project, with the project's icon. */
+/** Whether a compact row marks its thread's project, with its icon and name on a second line. */
 export type CompactRow = 'with-project' | 'without-project';
 
 /**

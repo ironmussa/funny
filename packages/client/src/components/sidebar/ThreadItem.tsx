@@ -77,7 +77,8 @@ export interface ThreadItemProps {
   /**
    * One line (the sidebar's list): the title and its icons, with the
    * branch and the changes in the card the row opens on hover.
-   * `with-project` adds the project's icon, for a list that mixes projects.
+   * `with-project` adds a second line with the project's icon and name, for a
+   * list that mixes projects.
    */
   compact?: CompactRow;
   /**
@@ -660,7 +661,7 @@ export const ThreadItem = memo(function ThreadItem({
             }
           />
 
-          {/* Row 2, not in a compact row: project chip, PR and git chip + Snippet */}
+          {/* Row 2: project chip, PR and git chip + snippet; in a compact row, the project alone */}
           <ThreadItemMetaRow
             compact={!!compact}
             thread={thread}

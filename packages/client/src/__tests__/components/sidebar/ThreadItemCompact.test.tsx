@@ -192,7 +192,7 @@ describe('compact ThreadItem', () => {
     expect(icon).toHaveTextContent('powerline.tooltipSandbox');
   });
 
-  test('the project’s icon shows only in a list that mixes projects', () => {
+  test('the project’s icon and name show on a second line, only in a list that mixes projects', () => {
     const { unmount } = renderRow({ mode: 'local', branch: 'main' });
     expect(screen.queryByTestId('thread-place-t1')).not.toBeInTheDocument();
     unmount();
@@ -204,6 +204,10 @@ describe('compact ThreadItem', () => {
     expect(icon).toHaveTextContent('funny');
     expect(icon.style.getPropertyValue('--project-color')).toBe('#ff0000');
     expect(icon).toHaveClass('[&>svg]:fill-current');
+    expect(row().childElementCount).toBe(2);
+    expect(row().lastElementChild).toContainElement(icon);
+    expect(row().lastElementChild).toContainElement(screen.getByTestId('thread-project-name-t1'));
+    expect(row().firstElementChild).not.toContainElement(icon);
   });
 
   test('the row’s card has the branch and the changes, and leaves the project out', async () => {

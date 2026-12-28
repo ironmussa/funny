@@ -404,6 +404,36 @@ function ThreadPlaceIcon({ thread, projectName, markedProject, projectColor }: T
   );
 }
 
+/** A compact row's second line, in a list that mixes projects: its project's icon and name. */
+function ThreadProjectLine({
+  thread,
+  projectName,
+  projectColor,
+}: {
+  thread: Thread;
+  projectName: string;
+  projectColor?: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <ThreadPlaceIcon
+        thread={thread}
+        projectName={projectName}
+        markedProject={projectName}
+        projectColor={projectColor}
+      />
+      {/* The icon already says the name to assistive technology. */}
+      <span
+        aria-hidden="true"
+        className="text-muted-foreground min-w-0 truncate text-xs"
+        data-testid={`thread-project-name-${thread.id}`}
+      >
+        {projectName}
+      </span>
+    </div>
+  );
+}
+
 /** A compact row's icons, on the title's line. Renders nothing at all when none applies. */
 export function ThreadRowIndicators({
   thread,
@@ -417,7 +447,8 @@ export function ThreadRowIndicators({
   const surfaces = useLiveSurfaces(thread);
   return (
     <>
-      <ThreadPlaceIcon thread={thread} {...place} />
+      {/* A row that names its project has this icon on its second line. */}
+      {!place.markedProject && <ThreadPlaceIcon thread={thread} {...place} />}
       {isScratch(thread) && <ScratchBadge threadId={thread.id} iconOnly />}
       <ThreadGitState thread={thread} gitStatus={gitStatus} compact />
       <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
@@ -534,10 +565,13 @@ export function ThreadItemMetaRow({
   compact,
   ...props
 }: ThreadItemMetaRowProps & {
-  /** A compact row has no second line. */
+  /** A compact row's second line holds its project alone, when the list mixes projects. */
   compact: boolean;
 }) {
-  return compact ? null : <MetaRow {...props} />;
+  if (!compact) return <MetaRow {...props} />;
+  const { thread, subtitle, projectColor } = props;
+  if (!subtitle || isScratch(thread)) return null;
+  return <ThreadProjectLine thread={thread} projectName={subtitle} projectColor={projectColor} />;
 }
 
 function MetaRow(props: ThreadItemMetaRowProps) {

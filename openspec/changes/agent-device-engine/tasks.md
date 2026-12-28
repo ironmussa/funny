@@ -30,3 +30,11 @@
 ## 6. Zoom in the Device panel
 
 - [x] 6.1 Zoom in and out buttons for a phone, over the panel's input route; the helper is taken off five minutes after the last one. Verify with tests of the panel, the route and the helper
+
+## 7. Reading the screen
+
+- [x] 7.1 Never answer with an earlier screen when `uiautomator` wrote none; verify with a test and with a running stopwatch
+- [x] 7.2 Compare the engine with `uiautomator`, and `--settle` with a read after the action, on an emulator and a phone; result in design.md (D9, D10)
+- [x] 7.3 Read with the engine and fall back to `uiautomator`; verify with tests and with the real tools on an emulator
+- [x] 7.4 Answer `device_act` with the screen after the action; verify the same way
+- [ ] 7.5 The same on a real phone

@@ -4,16 +4,30 @@
  * @domain type: domain-service
  * @domain layer: domain
  *
- * Pure parser for Android `uiautomator dump` XML. Produces a compact,
- * ref-annotated tree (`@e1`, `@e2`, …) with center tap coordinates so agents
- * can act on UI elements without guessing pixels.
+ * The screen of an Android device as an agent reads it: a compact list with refs
+ * (`@e1`, `@e2`, …) and center tap coordinates, so it can act on UI elements
+ * without guessing pixels. The same list whoever read the screen: the device
+ * engine's nodes, or the XML of `uiautomator dump`.
  */
+
+/** What the list needs of one accessibility node. */
+export interface DeviceUiNode {
+  className: string;
+  label: string;
+  resourceId?: string;
+  clickable: boolean;
+  scrollable: boolean;
+  checked: boolean;
+  enabled: boolean;
+  /** It can be long-pressed, checked or focused, which the list does not name. */
+  otherwiseInteractive: boolean;
+  rect: { x1: number; y1: number; x2: number; y2: number } | null;
+}
 
 export interface DeviceUiRef {
   ref: string;
   x: number;
   y: number;
-  bounds: string;
   label: string;
   className: string;
   resourceId?: string;
@@ -47,16 +61,16 @@ function parseAttributes(tagBody: string): Map<string, string> {
   return attrs;
 }
 
-function parseBoundsCenter(bounds: string | undefined): { x: number; y: number } | null {
-  if (!bounds) return null;
-  const match = BOUNDS_RE.exec(bounds);
+function parseBounds(bounds: string | undefined): DeviceUiNode['rect'] {
+  const match = BOUNDS_RE.exec(bounds ?? '');
   if (!match) return null;
-  const x1 = Number(match[1]);
-  const y1 = Number(match[2]);
-  const x2 = Number(match[3]);
-  const y2 = Number(match[4]);
-  if (x2 <= x1 || y2 <= y1) return null;
-  return { x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2) };
+  const [x1, y1, x2, y2] = match.slice(1).map(Number);
+  return { x1, y1, x2, y2 };
+}
+
+function centerOf(rect: DeviceUiNode['rect']): { x: number; y: number } | null {
+  if (!rect || rect.x2 <= rect.x1 || rect.y2 <= rect.y1) return null;
+  return { x: Math.round((rect.x1 + rect.x2) / 2), y: Math.round((rect.y1 + rect.y2) / 2) };
 }
 
 function shortClass(className: string): string {
@@ -69,43 +83,26 @@ function shortResourceId(resourceId: string): string {
   return idx >= 0 ? resourceId.slice(idx + 4) : resourceId;
 }
 
-function isInteractive(attrs: ReadonlyMap<string, string>): boolean {
-  return (
-    attrs.get('clickable') === 'true' ||
-    attrs.get('long-clickable') === 'true' ||
-    attrs.get('checkable') === 'true' ||
-    attrs.get('scrollable') === 'true' ||
-    attrs.get('focusable') === 'true'
-  );
-}
-
-function nodeLabel(attrs: ReadonlyMap<string, string>): string {
-  return (attrs.get('text') || attrs.get('content-desc') || '').trim();
-}
-
-function nodeFlags(attrs: ReadonlyMap<string, string>): string[] {
-  const checks: ReadonlyArray<readonly [string, string, string]> = [
-    ['clickable', 'true', 'clickable'],
-    ['scrollable', 'true', 'scrollable'],
-    ['checked', 'true', 'checked'],
-    ['enabled', 'false', 'disabled'],
-  ];
-  return checks.flatMap(([key, expected, flag]) => (attrs.get(key) === expected ? [flag] : []));
+function nodeFlags(node: DeviceUiNode): string[] {
+  return [
+    node.clickable && 'clickable',
+    node.scrollable && 'scrollable',
+    node.checked && 'checked',
+    !node.enabled && 'disabled',
+  ].filter((flag) => flag !== false);
 }
 
 function formatNodeLine(
   ref: string | null,
-  attrs: ReadonlyMap<string, string>,
+  node: DeviceUiNode,
   center: { x: number; y: number } | null,
 ): string {
-  const label = nodeLabel(attrs);
-  const resourceId = attrs.get('resource-id');
-  const flags = nodeFlags(attrs);
+  const flags = nodeFlags(node);
   return [
     ref,
-    shortClass(attrs.get('class') || 'View'),
-    label ? JSON.stringify(label.slice(0, 80)) : null,
-    resourceId ? `id=${shortResourceId(resourceId)}` : null,
+    shortClass(node.className),
+    node.label ? JSON.stringify(node.label.slice(0, 80)) : null,
+    node.resourceId ? `id=${shortResourceId(node.resourceId)}` : null,
     flags.length > 0 ? `[${flags.join(',')}]` : null,
     center ? `(${center.x},${center.y})` : null,
   ]
@@ -115,32 +112,36 @@ function formatNodeLine(
 
 function createUiRef(
   ref: string,
-  attrs: ReadonlyMap<string, string>,
-  bounds: string,
+  node: DeviceUiNode,
   center: { x: number; y: number },
-  label: string,
 ): DeviceUiRef {
-  const resourceId = attrs.get('resource-id');
-  const className = shortClass(attrs.get('class') ?? 'View');
+  const className = shortClass(node.className);
   return {
     ref,
     x: center.x,
     y: center.y,
-    bounds,
-    label: label || shortResourceId(resourceId ?? '') || className,
+    label: node.label || shortResourceId(node.resourceId ?? '') || className,
     className,
-    resourceId: resourceId || undefined,
+    resourceId: node.resourceId,
   };
 }
 
+/** An agent can act on it or read it: it gets a ref. */
+const isNamed = (node: DeviceUiNode): boolean =>
+  node.clickable || node.scrollable || node.otherwiseInteractive || node.label !== '';
+
+export interface DeviceTreeOptions {
+  interactiveOnly?: boolean;
+  maxChars?: number;
+}
+
 /**
- * Parse Android `uiautomator dump` XML into a ref-annotated text summary.
- * When `interactiveOnly` is true (default), includes interactive elements and
- * non-empty text/content-desc nodes so the agent sees both controls and labels.
+ * List nodes with refs. When `interactiveOnly` is true (default), interactive
+ * elements and labeled nodes, so the agent sees both controls and texts.
  */
-export function parseUiAutomatorXml(
-  xml: string,
-  options: { interactiveOnly?: boolean; maxChars?: number } = {},
+export function buildDeviceTree(
+  nodes: Iterable<DeviceUiNode>,
+  options: DeviceTreeOptions = {},
 ): ParsedDeviceTree {
   const interactiveOnly = options.interactiveOnly !== false;
   const maxChars = options.maxChars ?? 30_000;
@@ -149,30 +150,47 @@ export function parseUiAutomatorXml(
   let charCount = 0;
   let truncated = false;
 
-  const nodeTagRe = /<node\s+([^>]+?)\/?\s*>/g;
-  let match: RegExpExecArray | null;
-  while ((match = nodeTagRe.exec(xml)) !== null) {
-    const attrs = parseAttributes(match[1]);
-    const interactive = isInteractive(attrs);
-    const label = nodeLabel(attrs);
-    if (interactiveOnly && !interactive && !label) continue;
+  for (const node of nodes) {
+    const named = isNamed(node);
+    if (interactiveOnly && !named) continue;
 
-    const bounds = attrs.get('bounds') ?? '';
-    const center = parseBoundsCenter(bounds);
-    let ref: string | null = null;
-    if (center && (interactive || label)) {
-      ref = `@e${refs.size + 1}`;
-      refs.set(ref, createUiRef(ref, attrs, bounds, center, label));
-    }
-
-    const line = formatNodeLine(ref, attrs, center);
+    const center = centerOf(node.rect);
+    const ref = center && named ? `@e${refs.size + 1}` : null;
+    const line = formatNodeLine(ref, node, center);
     if (charCount + line.length + 1 > maxChars) {
       truncated = true;
       break;
     }
+    if (ref && center) refs.set(ref, createUiRef(ref, node, center));
     lines.push(line);
     charCount += line.length + 1;
   }
 
-  return { text: lines.length > 0 ? lines.join('\n') : '(no UI nodes found)', refs, truncated };
+  return { text: lines.join('\n') || '(no UI nodes found)', refs, truncated };
+}
+
+function* xmlNodes(xml: string): Generator<DeviceUiNode> {
+  for (const [, body] of xml.matchAll(/<node\s+([^>]+?)\/?\s*>/g)) {
+    const attrs = parseAttributes(body);
+    const is = (name: string) => attrs.get(name) === 'true';
+    yield {
+      className: attrs.get('class') || 'View',
+      label: (attrs.get('text') || attrs.get('content-desc') || '').trim(),
+      resourceId: attrs.get('resource-id') || undefined,
+      clickable: is('clickable'),
+      scrollable: is('scrollable'),
+      checked: is('checked'),
+      enabled: attrs.get('enabled') !== 'false',
+      otherwiseInteractive: is('long-clickable') || is('checkable') || is('focusable'),
+      rect: parseBounds(attrs.get('bounds')),
+    };
+  }
+}
+
+/** The list for the XML of `uiautomator dump`. */
+export function parseUiAutomatorXml(
+  xml: string,
+  options: DeviceTreeOptions = {},
+): ParsedDeviceTree {
+  return buildDeviceTree(xmlNodes(xml), options);
 }

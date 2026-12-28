@@ -96,6 +96,11 @@ The system SHALL remove from a phone the helper app that funny's use installed w
 
 The system SHALL let an agent read the screen's elements at any time while it holds the device, before and after gestures and measurements, in the same format.
 
+#### Scenario: A screen that never stops moving
+
+- **WHEN** the screen shows a running timer or an animation
+- **THEN** the agent gets its elements as they are now, or an error, and never those of an earlier screen
+
 #### Scenario: Snapshot and pinch at once
 
 - **WHEN** an agent asks for a snapshot while a pinch is played
@@ -105,6 +110,20 @@ The system SHALL let an agent read the screen's elements at any time while it ho
 
 - **WHEN** an agent pinches and then asks for a snapshot
 - **THEN** it gets the elements with references it can tap
+
+### Requirement: An action shows its result
+
+The system SHALL answer an agent's action with the elements on the screen after it, with references the next action can use, unless the agent asks not to. An action that was done MUST be reported as done when the screen cannot be read.
+
+#### Scenario: Tap that opens a screen
+
+- **WHEN** an agent taps a button that opens another screen
+- **THEN** the answer lists the elements of the new screen, without the keys of an open keyboard
+
+#### Scenario: Game
+
+- **WHEN** an agent acts with `screen: false`
+- **THEN** the action is done and the screen is not read
 
 ### Requirement: Works without the engine
 

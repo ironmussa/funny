@@ -45,7 +45,7 @@ An emulator started for an agent keeps nothing, so nothing is done there. On a p
 
 ### D6. One user of UI Automation at a time
 
-`uiautomator dump` works right after a gesture and the other way round, so `device_snapshot` stays as it is. At the same moment, one of the two crashes. funny makes them wait for each other per device (`device-ui-turn.ts`).
+`uiautomator dump` works right after a gesture and the other way round. At the same moment, one of the two crashes. funny makes them wait for each other per device (`device-ui-turn.ts`).
 
 ### D7. Performance comes from adb, not from the engine
 
@@ -56,6 +56,18 @@ In the trial, Android counted about 56 frames per second for a WebView game that
 ### D8. Packaging
 
 An exact version in `optionalDependencies` of `packages/runtime`, since the client and daemon must match and the package is still at 0.x. The two binary build scripts leave it out. A missing package gives the error `engine-unavailable` with what to install, and only for the gestures.
+
+### D9. The engine reads the screen, `uiautomator` stays behind it
+
+Measured on 2026-12-28 with the same task: `uiautomator dump` takes 2.0 s on an emulator and 2.6 s on a Pixel 10, and fails after 11 s while anything on the screen moves (it then prints an error, writes nothing and exits 0). The engine takes 0.5 s and 1.1 s, moving or not. Its raw view had the same elements at the same points on the three screens compared, so the list an agent reads keeps its format (`device-tree.ts` builds it from either source). The system bars and the keyboard's keys are left out.
+
+`uiautomator` reads when the engine is missing or fails, and the engine is then not asked about that device for a minute (`device-screen-read.ts`). The helper app therefore reaches a phone with the first look at its screen, not only with a gesture; D5 takes it off the same way.
+
+### D10. An action answers with the screen after it
+
+An agent looked again after every action, so `device_act` waits 0.6 s (1 s after a launch) and answers with the screen, whose refs replace the earlier ones. On the emulator every read that began 0.7 s or more after a tap, a back or typed text was already the final screen, coordinates included, and with 0.3 s some were not. One read, since on a phone each takes a second. `screen: false` leaves it out, for games and quick series. Only the engine is asked here: without it the action is as fast as before and its answer says to call `device_snapshot`. The Device panel never asks.
+
+The engine's own `--settle` was tried and not used. It was no faster than a tap and a `uiautomator` dump, and its diff leaves out elements of the new screen whose text was also on the one before.
 
 ## Risks / Trade-offs
 

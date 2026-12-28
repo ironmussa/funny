@@ -5,14 +5,14 @@
  * @domain layer: infrastructure
  * @domain depends: device-adb
  *
- * Two-finger gestures through Callstack's `agent-device` (openspec
- * `agent-device-engine`), and the only file that knows it. Its daemon runs under
+ * Screen reading and two-finger gestures through Callstack's `agent-device`
+ * (openspec `agent-device-engine`), and the only file that knows it. Its daemon runs under
  * this runner's own Bun, in private temporary folders, and leaves by itself when
  * idle. It knows nothing of reservations: a caller names a device
  * the thread holds.
  *
- * Each gesture has its own session, opened without an app: closing a session
- * that opened an app kills that app.
+ * Each call has its own session, opened without an app: closing a session that
+ * opened an app kills that app.
  */
 
 import { tmpdir } from 'os';
@@ -29,10 +29,11 @@ import { ensurePrivateDirectory } from '../../lib/private-directory.js';
 import { metric } from '../../lib/telemetry.js';
 import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
 import { type DeviceToolError, resolveAdbBinary } from './device-adb.js';
+import type { DeviceUiNode } from './device-tree.js';
 
 const NS = 'device-engine';
 
-/** The app the engine puts on a device to inject touches. */
+/** The app the engine puts on a device to read its screen and inject touches. */
 export const GESTURE_HELPER_PACKAGE = 'com.callstack.agentdevice.snapshothelper';
 
 interface Point {
@@ -45,6 +46,15 @@ export type TwoFingerGesture =
   | { kind: 'pinch'; scale: number; at?: Point }
   | { kind: 'rotate'; degrees: number; at?: Point }
   | { kind: 'pan'; from: Point; to: Point; durationMs?: number };
+
+/** The screen in front, without the system bars and the keys of the keyboard. */
+export interface EngineScreen {
+  nodes: DeviceUiNode[];
+  keyboardShown: boolean;
+}
+
+/** A read that hangs (a phone that asks about the helper app) must not hold a tap for long. */
+const READ_TIMEOUT_MS = 15_000;
 
 type Engine = typeof import('agent-device');
 type Connection = Awaited<ReturnType<Engine['ensureDaemon']>>;
@@ -174,26 +184,43 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
     );
   }
 
-  async function perform(
+  type Device = { platform: 'android'; serial: string };
+
+  /** Run one operation in a session of its own, and count it. */
+  async function perform<T>(
     serial: string,
-    gesture: TwoFingerGesture,
-  ): Promise<Result<void, DeviceToolError>> {
+    operation: string,
+    task: (client: AgentDeviceClient, device: Device) => Promise<T>,
+  ): Promise<Result<T, DeviceToolError>> {
+    const result = await inSession(serial, operation, task);
+    metric('device.engine.calls', 1, {
+      unit: '1',
+      type: 'sum',
+      attributes: { operation, outcome: result.isOk() ? 'ok' : result.error.code },
+    });
+    return result;
+  }
+
+  async function inSession<T>(
+    serial: string,
+    operation: string,
+    task: (client: AgentDeviceClient, device: Device) => Promise<T>,
+  ): Promise<Result<T, DeviceToolError>> {
     const connected = await connect(`funny-${serial.replace(/[^\w-]/g, '_')}`);
     if (connected.isErr()) return err(connected.error);
     const client = connected.value;
     const close = () => client.sessions.close().catch(() => undefined);
-    // One that a runner killed halfway through a gesture left open.
+    // One that a runner killed halfway through a call left open.
     await close();
     try {
-      const device = { platform: 'android', serial } as const;
+      const device: Device = { platform: 'android', serial };
       // Never the engine's own keyboard: it would replace the user's.
       await client.apps.open({ ...device, snapshot: false, testIme: false });
-      await play(client, device, gesture);
-      return ok(undefined);
+      return ok(await task(client, device));
     } catch (error) {
-      log.warn('A two-finger gesture failed', {
+      log.warn('A device engine call failed', {
         namespace: NS,
-        gesture: gesture.kind,
+        operation,
         error: errorMessage(error),
       });
       return err(engineError(failureSchema.parse(error)));
@@ -204,19 +231,25 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
 
   return {
     /** Play a gesture on a device the caller may use. */
-    gesture(serial: string, gesture: TwoFingerGesture): ResultAsync<void, DeviceToolError> {
-      return new ResultAsync(
-        perform(serial, gesture).then((result) => {
-          const outcome = result.isOk() ? 'ok' : result.error.code;
-          metric('device.engine.calls', 1, {
-            unit: '1',
-            type: 'sum',
-            attributes: { operation: gesture.kind, outcome },
+    gesture: (serial: string, gesture: TwoFingerGesture): ResultAsync<void, DeviceToolError> =>
+      new ResultAsync(
+        perform(serial, gesture.kind, (client, device) => play(client, device, gesture)),
+      ),
+
+    /** Read the screen of a device the caller may use, moving or not. */
+    screen: (serial: string): ResultAsync<EngineScreen, DeviceToolError> =>
+      new ResultAsync(
+        perform(serial, 'screen', async (client, device) => {
+          // Raw: the only view that says what can be clicked and scrolled.
+          const { nodes } = await client.capture.snapshot({
+            ...device,
+            raw: true,
+            noRecord: true,
+            timeoutMs: READ_TIMEOUT_MS,
           });
-          return result;
+          return engineScreen(nodes);
         }),
-      );
-    },
+      ),
 
     /** Stop the daemon this runner started; one it only attached to leaves when idle. */
     async stop(): Promise<void> {
@@ -229,6 +262,42 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
         log.warn('The device engine did not stop', { namespace: NS, error: errorMessage(error) });
       }
     },
+  };
+}
+
+type EngineNode = Awaited<ReturnType<AgentDeviceClient['capture']['snapshot']>>['nodes'][number];
+
+export function engineScreen(nodes: readonly EngineNode[]): EngineScreen {
+  const shown = nodes.filter((node) => !node.systemBar && node.visibleToUser !== false);
+  return {
+    keyboardShown: shown.some((node) => node.inputMethodWindow),
+    nodes: shown.flatMap((node) =>
+      node.inputMethodWindow
+        ? []
+        : [
+            {
+              className: node.type || 'View',
+              label: (node.label ?? '').trim(),
+              resourceId: node.identifier || undefined,
+              clickable: node.clickable === true,
+              scrollable: node.scrollable === true,
+              checked: node.checked === true,
+              enabled: node.enabled !== false,
+              otherwiseInteractive:
+                node.longClickable === true ||
+                node.focusable === true ||
+                node.checked !== undefined,
+              rect: node.rect
+                ? {
+                    x1: node.rect.x,
+                    y1: node.rect.y,
+                    x2: node.rect.x + node.rect.width,
+                    y2: node.rect.y + node.rect.height,
+                  }
+                : null,
+            },
+          ],
+    ),
   };
 }
 
@@ -271,7 +340,7 @@ export const engineFolder = (dataDir: string) =>
 type DeviceEngine = ReturnType<typeof createDeviceEngine>;
 let engine: DeviceEngine | null = null;
 
-/** This runner's engine; nothing starts until the first gesture. */
+/** This runner's engine; nothing starts until the first call. */
 export function deviceEngine(): DeviceEngine {
   if (!engine) {
     const created = createDeviceEngine({

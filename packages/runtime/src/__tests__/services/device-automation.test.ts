@@ -9,6 +9,7 @@ import {
   phoneProblems,
   stopEmulatorDevice,
 } from '../../services/device-automation/device-adb.js';
+import { type EngineScreen, engineScreen } from '../../services/device-automation/device-engine.js';
 import { DEVICE_MCP_SERVER } from '../../services/device-automation/device-mcp-server.js';
 import {
   deviceAct,
@@ -61,15 +62,17 @@ function makeDeps(over: Partial<DeviceAdbDeps> = {}, world = userMachine()): Dev
     runAdbBinary: vi.fn(() => okAsync(Buffer.from([0x89, 0x50, 0x4e, 0x47]))),
     leases: () => leases,
     gesture: vi.fn(() => okAsync(undefined)),
+    // A runner without the engine: the screen is read with uiautomator.
+    screen: vi.fn(() => errAsync({ code: 'engine-unavailable' as const, message: 'missing' })),
     sleep: async () => {},
     ...over,
   };
 }
 
 /** The text an agent reads in a successful answer. */
-function textOf(result: Awaited<ReturnType<typeof deviceStart>>): string {
-  const [first] = result._unsafeUnwrap();
-  return first.type === 'text' ? first.text : '';
+function textOf(result: Awaited<ReturnType<typeof deviceStart>>, part = 0): string {
+  const content = result._unsafeUnwrap()[part];
+  return content?.type === 'text' ? content.text : '';
 }
 
 beforeEach(() => {
@@ -325,6 +328,105 @@ describe('device tools', () => {
     const { phone, deps } = dumpingPhone();
     await Promise.all([deviceSnapshot(ctx, {}, deps), deviceSnapshot(ctx, {}, deps)]);
     expect(phone.log).toEqual(['rm', 'uiautomator', 'cat', 'rm', 'uiautomator', 'cat']);
+  });
+
+  /** What the engine reads: one button with this name. */
+  const engineShows = (name: string, keyboardShown = false): EngineScreen => ({
+    keyboardShown,
+    nodes: [
+      {
+        className: 'android.widget.Button',
+        label: name,
+        clickable: true,
+        scrollable: false,
+        checked: false,
+        enabled: true,
+        otherwiseInteractive: false,
+        rect: { x1: 0, y1: 0, x2: 40, y2: 20 },
+      },
+    ],
+  });
+
+  test('the engine reads the screen, and uiautomator is not asked', async () => {
+    const runAdb = vi.fn(() => okAsync(''));
+    const screen = vi.fn(() => okAsync(engineShows('Pay', true)));
+    const read = textOf(await deviceSnapshot(ctx, {}, makeDeps({ runAdb, screen })));
+    expect(read).toContain('@e1 Button "Pay" [clickable] (20,10)');
+    expect(read).toContain('the keyboard is open');
+    expect(read).toContain('A small helper app was installed');
+    expect(runAdb).not.toHaveBeenCalled();
+  });
+
+  test('an engine that fails gives way to uiautomator, and is left alone for a while', async () => {
+    const { deps } = dumpingPhone();
+    const read = textOf(await deviceSnapshot(ctx, {}, deps));
+    expect(read).toContain('First');
+    expect(read).not.toContain('helper app');
+    await deviceSnapshot(ctx, {}, deps);
+    const tapped = textOf(await deviceAct(ctx, { action: 'tap', x: 1, y: 1 }, deps), 1);
+    expect(tapped).toContain('call device_snapshot');
+    expect(deps.screen).toHaveBeenCalledTimes(1);
+  });
+
+  test('an action answers with the screen after it, whose refs the next one uses', async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      runAdb: vi.fn((args: string[]) => {
+        order.push(args.slice(1).join(' '));
+        return okAsync('');
+      }),
+      sleep: async (ms) => void order.push(`wait ${ms}`),
+      screen: vi.fn(() => {
+        order.push('read');
+        return okAsync(engineShows('Next'));
+      }),
+    });
+    const tapped = await deviceAct(ctx, { action: 'tap', x: 5, y: 6 }, deps);
+    expect(textOf(tapped)).toContain('Tapped (5, 6)');
+    expect(textOf(tapped, 1)).toContain('"Next"');
+    expect(order).toEqual(['input tap 5 6', 'wait 600', 'read']);
+    await deviceAct(ctx, { action: 'tap', ref: '@e1', screen: false }, deps);
+    expect(order.slice(3)).toEqual(['input tap 20 10']);
+  });
+
+  test('an action that was done succeeds when the screen cannot be read', async () => {
+    const screen = vi.fn(() => errAsync({ code: 'command-failed' as const, message: 'busy' }));
+    const tapped = await deviceAct(ctx, { action: 'tap', x: 5, y: 6 }, makeDeps({ screen }));
+    expect(textOf(tapped)).toContain('Tapped');
+    expect(textOf(tapped, 1)).toContain('call device_snapshot');
+  });
+
+  test('the Device panel, a failed action and an install read no screen', async () => {
+    const deps = makeDeps({ screen: vi.fn(() => okAsync(engineShows('Next'))) });
+    const panel = panelContext('u-1');
+    const tap = { action: 'tap', x: 5, y: 6 } as const;
+    expect((await deviceAct(panel, { ...tap, serial: 'emulator-5554' }, deps)).isOk()).toBe(true);
+    expect((await deviceAct(ctx, { action: 'key' }, deps)).isErr()).toBe(true);
+    const apkPath = import.meta.path;
+    expect((await deviceAct(ctx, { action: 'install_apk', apkPath }, deps)).isOk()).toBe(true);
+    expect(deps.screen).not.toHaveBeenCalled();
+  });
+
+  test('engine nodes lose the system bar and the keys, and read like those of uiautomator', async () => {
+    const rect = { x: 0, y: 0, width: 40, height: 20 };
+    const node = { index: 0, ref: 'e1', kind: 'group', rect, visibleToUser: true } as const;
+    const screen = engineScreen([
+      { ...node, type: 'android.widget.TextView', label: '2:57', systemBar: 'status' },
+      { ...node, type: 'android.view.View', label: 'q', clickable: true, inputMethodWindow: true },
+      { ...node, type: 'android.widget.Button', label: 'Hidden', visibleToUser: false },
+      {
+        ...node,
+        type: 'android.widget.Switch',
+        label: 'Wi-Fi',
+        identifier: 'android:id/switch_widget',
+        clickable: true,
+        checked: true,
+      },
+    ]);
+    const deps = makeDeps({ screen: vi.fn(() => okAsync(screen)) });
+    const read = textOf(await deviceSnapshot(ctx, {}, deps)).split('\n');
+    expect(read[0]).toContain('1 refs · the keyboard is open');
+    expect(read[1]).toBe('@e1 Switch "Wi-Fi" id=switch_widget [clickable,checked] (20,10)');
   });
 
   test('deviceAct maps key names and launches/stops apps', async () => {

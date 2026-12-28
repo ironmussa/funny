@@ -19,9 +19,9 @@ import type {
   AgentToolExtra,
   AgentToolResult,
 } from '../agent-mcp-http.js';
+import { actArgs } from './device-act-args.js';
 import type { DeviceToolError } from './device-adb.js';
 import {
-  actArgs,
   connectPhoneArgs,
   deviceAct,
   deviceConnectPhone,
@@ -53,7 +53,9 @@ const DEVICE_INSTRUCTIONS =
   'from device_list, which gives you an emulator of your own → install/launch it with device_act ' +
   '(install_apk / launch_app) → inspect native UI via device_snapshot (returns @eN refs with ' +
   'coordinates) or take device_screenshot for visual/game/WebGL screens → act with device_act ' +
-  '(tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key) → verify with device_snapshot, device_screenshot, or ' +
+  '(tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key), which ' +
+  'answers with the screen after the action and its new refs, so do not call device_snapshot after it; ' +
+  'in a game or canvas pass screen: false → verify with device_screenshot or ' +
   'device_logs (adb logcat), and measure memory and frames with device_performance → call device_stop as soon as you are done. ' +
   'When the task needs a real phone, call device_connect_phone: it reserves one that is connected, ' +
   'or asks the user to connect one. ' +
@@ -68,8 +70,9 @@ const SANDBOX_DEVICE_INSTRUCTIONS =
   'chosen for you: do not pass a serial, and the first call may wait while it boots. Flow: ' +
   'install/launch your app with device_act (install_apk / launch_app) → inspect native UI via ' +
   'device_snapshot (returns @eN refs with coordinates) or take device_screenshot for ' +
-  'visual/game/WebGL screens → act with device_act (tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key) → ' +
-  'verify with device_snapshot, device_screenshot, or device_logs (adb logcat), and measure memory and frames with device_performance. It runs x86_64 ' +
+  'visual/game/WebGL screens → act with device_act (tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key), ' +
+  'which answers with the screen after the action and its new refs, so do not call device_snapshot after it; ' +
+  'in a game or canvas pass screen: false → verify with device_screenshot or device_logs (adb logcat), and measure memory and frames with device_performance. It runs x86_64 ' +
   'apps only (an APK with ARM-only native libraries does not install) and has no Google Play ' +
   'services and no GPU.';
 
@@ -152,14 +155,14 @@ function deviceToolDefinitions(ctx: DeviceToolContext): AgentToolDefinition[] {
     {
       name: 'device_snapshot',
       description:
-        'Read the Android UI Automator accessibility tree with @eN refs and tap coordinates for device_act.',
+        'Read what is on the Android screen: its elements with @eN refs and tap coordinates for device_act. device_act already answers with this list: call it for the first look, or again when an app is still loading.',
       schema: snapshotArgs,
       run: (args, extra) => respond(deviceSnapshot(ctx, args), extra),
     },
     {
       name: 'device_act',
       description:
-        'Perform an action on the Android device: tap (by ref or x/y), long_press, swipe, pinch (scale), rotate (degrees), two_finger_pan, type, key (home/back/recents/enter/...), launch_app, stop_app, or install_apk.',
+        'Perform an action on the Android device: tap (by ref or x/y), long_press, swipe, pinch (scale), rotate (degrees), two_finger_pan, type, key (home/back/recents/enter/...), launch_app, stop_app, or install_apk. Answers with the screen after the action, whose refs replace the earlier ones.',
       schema: actArgs,
       run: (args, extra) => respond(deviceAct(ctx, args), extra),
     },

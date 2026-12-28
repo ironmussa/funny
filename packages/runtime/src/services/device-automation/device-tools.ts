@@ -20,6 +20,7 @@ import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
+import { type DeviceActArgs, KEY_CODE_MAP } from './device-act-args.js';
 import {
   listAvds,
   type listConnectedDevices,
@@ -36,8 +37,16 @@ import type { StartAnswer } from './device-lease-line.js';
 import { deviceLeases } from './device-lease-runtime.js';
 import type { DeviceLeases } from './device-leases.js';
 import { parseGfxinfo, parseMeminfo, performanceReport } from './device-performance.js';
+import {
+  engineReads,
+  readScreen,
+  readWithEngine,
+  resetScreenReads,
+  type ScreenRead,
+  type ScreenReadDeps,
+} from './device-screen-read.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
-import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
+import type { DeviceUiRef } from './device-tree.js';
 import { inUiTurn } from './device-ui-turn.js';
 import { listIdentifiedDevices } from './known-phones.js';
 import { onePerPhone } from './phone-identity.js';
@@ -45,7 +54,6 @@ import { phoneReadyText } from './phone-requests.js';
 import { isAndroidSandbox, waitForSandboxAndroid } from './sandbox-android.js';
 
 const NS = 'device-tools';
-const UI_DUMP_REMOTE_PATH = '/sdcard/funny-ui-dump.xml';
 const DEFAULT_BOOT_TIMEOUT_MS = 90_000;
 const MAX_LOG_LINES = 500;
 const DEFAULT_LOG_LINES = 100;
@@ -73,6 +81,7 @@ export interface DeviceAdbDeps {
     'use' | 'start' | 'stop' | 'overview' | 'askForPhone' | 'beforeGesture' | 'beforePanelGesture'
   >;
   gesture: (serial: string, gesture: TwoFingerGesture) => ResultAsync<void, DeviceToolError>;
+  screen: ScreenReadDeps['screen'];
   sleep: (ms: number) => Promise<void>;
 }
 
@@ -86,6 +95,7 @@ const defaultDeps: DeviceAdbDeps = {
   runAdbBinary,
   leases: deviceLeases,
   gesture: (serial, gesture) => deviceEngine().gesture(serial, gesture),
+  screen: (serial) => deviceEngine().screen(serial),
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
 
@@ -110,6 +120,7 @@ function stateOf(threadId: string): ThreadDeviceState {
 
 export function resetDeviceTools(): void {
   threadStates.clear();
+  resetScreenReads();
 }
 
 function text(value: string): DeviceToolContent {
@@ -379,35 +390,31 @@ export const snapshotArgs = {
     .describe('Include only interactive and labeled nodes (default true).'),
 };
 
-/**
- * The screen as it is now, never an earlier one: `uiautomator dump` exits 0 also
- * when it wrote nothing (a screen that never stops moving), so the last file is
- * removed first. Runs in one UI turn, since every snapshot uses the same file.
- */
-function dumpScreen(serial: string, deps: DeviceAdbDeps): ResultAsync<string, DeviceToolError> {
-  return deps
-    .runAdb(['shell', 'rm', '-f', UI_DUMP_REMOTE_PATH], { serial })
-    .andThen(() =>
-      // It says why it failed on stderr, which `runAdb` drops when the exit code is 0.
-      deps.runAdb(['shell', 'uiautomator', 'dump', UI_DUMP_REMOTE_PATH, '2>&1'], {
-        serial,
-        timeoutMs: 20_000,
-      }),
-    )
-    .andThen((said) =>
-      deps
-        .runAdb(['exec-out', 'cat', UI_DUMP_REMOTE_PATH], { serial, timeoutMs: 15_000 })
-        .andThen((xml) =>
-          xml.includes('<hierarchy') ? okAsync(xml) : fail('command-failed', noDumpMessage(said)),
-        ),
-    );
+const HELPER_NOTE =
+  'A small helper app was installed on the device to read its screen and play gestures. funny removes it when you give the device back.';
+
+/** Call before the engine works on a device: answers whether that puts its helper app there. */
+function noteHelper(
+  ctx: DeviceToolContext,
+  serial: string,
+  deps: DeviceAdbDeps,
+): ResultAsync<boolean, DeviceToolError> {
+  // A sandbox's Android is thrown away with it.
+  if (isAndroidSandbox()) return okAsync(false);
+  const leases = deps.leases();
+  return ResultAsync.fromSafePromise(
+    isPanel(ctx) ? leases.beforePanelGesture(serial) : leases.beforeGesture(serial),
+  );
 }
 
-function noDumpMessage(said: string): string {
-  const reason = said.includes('could not get idle state')
-    ? 'something on it never stops moving (an animation, a timer, a video)'
-    : said.trim() || 'uiautomator wrote no file';
-  return `Android could not read the screen: ${reason}. The refs of the last snapshot are gone. Use device_screenshot and tap by x/y, or try again once the screen is still.`;
+/** The screen as text for the agent, whose refs become the thread's. */
+function showScreen(ctx: DeviceToolContext, serial: string, read: ScreenRead): string {
+  stateOf(ctx.threadId).refs = read.refs;
+  const notes = [
+    read.truncated && ' (truncated)',
+    read.keyboardShown && ' · the keyboard is open; its keys are left out',
+  ].filter(Boolean);
+  return `Device ${serial} · ${read.refs.size} refs${notes.join('')}\n${read.text}`;
 }
 
 export function deviceSnapshot(
@@ -416,13 +423,17 @@ export function deviceSnapshot(
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    inUiTurn(serial, () => dumpScreen(serial, deps))
-      .map((xml) => {
-        const parsed = parseUiAutomatorXml(xml, { interactiveOnly: args.interactiveOnly });
-        stateOf(ctx.threadId).refs = parsed.refs;
-        const header = `Device ${serial} · ${parsed.refs.size} refs${parsed.truncated ? ' (truncated)' : ''}`;
-        return [text(`${header}\n${parsed.text}`)];
-      })
+    inUiTurn(serial, () =>
+      noteHelper(ctx, serial, deps).andThen((installs) =>
+        readScreen(serial, { interactiveOnly: args.interactiveOnly }, deps).map((read) => ({
+          read,
+          installed: installs && read.byEngine,
+        })),
+      ),
+    )
+      .map(({ read, installed }) => [
+        text([showScreen(ctx, serial, read), ...(installed ? [HELPER_NOTE] : [])].join('\n')),
+      ])
       .mapErr((error) => {
         // They name places of a screen that may be gone: a tap must not use them.
         stateOf(ctx.threadId).refs = new Map();
@@ -432,105 +443,6 @@ export function deviceSnapshot(
 }
 
 // ── device_act ──────────────────────────────────────────────
-
-const KEY_CODE_MAP = new Map<string, string>(
-  Object.entries({
-    home: 'KEYCODE_HOME',
-    back: 'KEYCODE_BACK',
-    recents: 'KEYCODE_APP_SWITCH',
-    enter: 'KEYCODE_ENTER',
-    delete: 'KEYCODE_DEL',
-    tab: 'KEYCODE_TAB',
-    escape: 'KEYCODE_ESCAPE',
-    power: 'KEYCODE_POWER',
-    volume_up: 'KEYCODE_VOLUME_UP',
-    volume_down: 'KEYCODE_VOLUME_DOWN',
-    menu: 'KEYCODE_MENU',
-  }),
-);
-
-export const actArgs = {
-  action: z
-    .enum([
-      'tap',
-      'long_press',
-      'swipe',
-      'pinch',
-      'rotate',
-      'two_finger_pan',
-      'type',
-      'key',
-      'launch_app',
-      'stop_app',
-      'install_apk',
-    ])
-    .describe('Action to perform on the Android device.'),
-  serial: z.string().min(1).optional().describe('Target device serial (optional).'),
-  ref: z.string().optional().describe('Ref (@eN) from the latest device_snapshot.'),
-  x: z.number().int().min(0).optional().describe('X pixel coordinate (alternative to ref).'),
-  y: z.number().int().min(0).optional().describe('Y pixel coordinate (alternative to ref).'),
-  toX: z.number().int().min(0).optional().describe('Target X for swipe and two_finger_pan.'),
-  toY: z.number().int().min(0).optional().describe('Target Y for swipe and two_finger_pan.'),
-  scale: z
-    .number()
-    .min(0.1)
-    .max(10)
-    .optional()
-    .describe('For pinch: above 1 spreads the fingers (zoom in), below 1 closes them.'),
-  degrees: z
-    .number()
-    .min(-360)
-    .max(360)
-    .optional()
-    .describe('For rotate: how far the two fingers turn; positive is clockwise.'),
-  durationMs: z
-    .number()
-    .int()
-    .min(50)
-    .max(5_000)
-    .optional()
-    .describe('Duration in ms for swipe, two_finger_pan or long_press.'),
-  text: z.string().optional().describe('Text to type (for action="type").'),
-  key: z
-    .string()
-    .optional()
-    .describe('Key name (home, back, recents, enter, delete, power, or KEYCODE_*).'),
-  packageName: z.string().optional().describe('Android package name (for launch_app / stop_app).'),
-  activity: z
-    .string()
-    .optional()
-    .describe('Optional activity component for launch_app (e.g. .MainActivity).'),
-  apkPath: z.string().optional().describe('Path to APK file on the runner (for install_apk).'),
-};
-
-export interface DeviceActArgs {
-  action:
-    | 'tap'
-    | 'long_press'
-    | 'swipe'
-    | 'pinch'
-    | 'rotate'
-    | 'two_finger_pan'
-    | 'type'
-    | 'key'
-    | 'launch_app'
-    | 'stop_app'
-    | 'install_apk';
-  serial?: string;
-  ref?: string;
-  x?: number;
-  y?: number;
-  toX?: number;
-  toY?: number;
-  scale?: number;
-  degrees?: number;
-  durationMs?: number;
-  text?: string;
-  key?: string;
-  packageName?: string;
-  activity?: string;
-  apkPath?: string;
-}
 
 function resolvePoint(
   ctx: DeviceToolContext,
@@ -643,24 +555,15 @@ function twoFingerGesture(
     : invalid('pinch needs scale, above 0.');
 }
 
-const HELPER_NOTE =
-  'A small helper app was installed on the device to play it. funny removes it when you give the device back.';
-
 function runTwoFingerAction(
   ctx: DeviceToolContext,
   serial: string,
   args: DeviceActArgs,
   deps: DeviceAdbDeps,
 ): ToolResult {
-  const noteHelper = async (): Promise<boolean> => {
-    // A sandbox's Android is thrown away with it.
-    if (isAndroidSandbox()) return false;
-    const leases = deps.leases();
-    return isPanel(ctx) ? leases.beforePanelGesture(serial) : leases.beforeGesture(serial);
-  };
   return twoFingerGesture(ctx, args).asyncAndThen((gesture) =>
     inUiTurn(serial, () =>
-      ResultAsync.fromSafePromise(noteHelper()).andThen((installs) =>
+      noteHelper(ctx, serial, deps).andThen((installs) =>
         deps.gesture(serial, gesture).map(() => {
           const done = `Played ${args.action} with two fingers on ${serial}.`;
           return [text(installs ? `${done}\n${HELPER_NOTE}` : done)];
@@ -759,33 +662,75 @@ function runAppAction(
   );
 }
 
+/** How long the screen gets to finish moving before it is read, which decides the coordinates. */
+const SETTLE_MS = 600;
+const LAUNCH_SETTLE_MS = 1_000;
+/** An answer to an action is shorter than a snapshot, which the agent asks for. */
+const MAX_ACT_SCREEN_CHARS = 10_000;
+const READ_IT_YOURSELF = 'The screen was not read: call device_snapshot to see it.';
+
+/**
+ * The screen after an action, or a line that says it was not read: the action is
+ * done either way. Only the engine is asked, since `uiautomator` takes seconds and
+ * fails on a screen that moves.
+ */
+function screenAfter(
+  ctx: DeviceToolContext,
+  serial: string,
+  settleMs: number,
+  deps: DeviceAdbDeps,
+): ResultAsync<string, never> {
+  if (!engineReads(serial)) return okAsync(READ_IT_YOURSELF);
+  return ResultAsync.fromSafePromise(deps.sleep(settleMs))
+    .andThen(() =>
+      inUiTurn(serial, () =>
+        noteHelper(ctx, serial, deps).andThen((installs) =>
+          readWithEngine(serial, { maxChars: MAX_ACT_SCREEN_CHARS }, deps).map((read) => {
+            const screen = showScreen(ctx, serial, read);
+            return installs ? `${screen}\n${HELPER_NOTE}` : screen;
+          }),
+        ),
+      ),
+    )
+    .orElse(() => okAsync(READ_IT_YOURSELF));
+}
+
 export function deviceAct(
   ctx: DeviceToolContext,
   args: DeviceActArgs,
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) => {
-    switch (args.action) {
-      case 'tap':
-      case 'long_press':
-        return runPointerAction(ctx, serial, args, deps);
-      case 'swipe':
-        return runSwipeAction(serial, args, deps);
-      case 'pinch':
-      case 'rotate':
-      case 'two_finger_pan':
-        return runTwoFingerAction(ctx, serial, args, deps);
-      case 'type':
-        return runTypeAction(ctx, serial, args, deps);
-      case 'key':
-        return runKeyAction(serial, args, deps);
-      case 'launch_app':
-      case 'stop_app':
-      case 'install_apk':
-        return runAppAction(ctx, serial, args, deps);
-    }
+    const acted = ACTIONS[args.action](ctx, serial, args, deps);
+    // The panel shows the screen itself, and installing changes nothing on it.
+    if (args.screen === false || args.action === 'install_apk' || isPanel(ctx)) return acted;
+    const settleMs = args.action === 'launch_app' ? LAUNCH_SETTLE_MS : SETTLE_MS;
+    return acted.andThen((content) =>
+      screenAfter(ctx, serial, settleMs, deps).map((screen) => [...content, text(screen)]),
+    );
   });
 }
+
+type ActionRunner = (
+  ctx: DeviceToolContext,
+  serial: string,
+  args: DeviceActArgs,
+  deps: DeviceAdbDeps,
+) => ToolResult;
+
+const ACTIONS: Record<DeviceActArgs['action'], ActionRunner> = {
+  tap: runPointerAction,
+  long_press: runPointerAction,
+  swipe: (_ctx, serial, args, deps) => runSwipeAction(serial, args, deps),
+  pinch: runTwoFingerAction,
+  rotate: runTwoFingerAction,
+  two_finger_pan: runTwoFingerAction,
+  type: runTypeAction,
+  key: (_ctx, serial, args, deps) => runKeyAction(serial, args, deps),
+  launch_app: runAppAction,
+  stop_app: runAppAction,
+  install_apk: runAppAction,
+};
 
 // ── device_performance ──────────────────────────────────────
 

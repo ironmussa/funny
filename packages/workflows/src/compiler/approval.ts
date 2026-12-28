@@ -37,7 +37,7 @@ export class ApprovalRejectedError extends Error {
     public readonly gateId: string,
     public readonly reason: string,
   ) {
-    super(`Approval gate "${gateId}" rejected: ${reason}`);
+    super(`Approval gate "${gateId}" rejected${reason ? `: ${reason}` : ''}`);
     this.name = 'ApprovalRejectedError';
   }
 }

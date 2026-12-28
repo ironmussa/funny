@@ -38,7 +38,7 @@
 
 ## 6. Approvals
 
-- [ ] 6.1 Write the approval store and step, and compile `on_reject` (D7); verify answer after restart, two answers, deadline, cancel while waiting, and `on_reject` receiving the reason
+- [x] 6.1 Write the approval store and step, and compile `on_reject` (D7); verify answer after restart, two answers, deadline, cancel while waiting, and `on_reject` receiving the reason
 - [ ] 6.2 Show stored approvals in the thread and in the run with the existing approval card, and the dot on the Workflows button; verify with component tests that both sources show and that a second answer says how it was answered
 
 ## 7. Browser

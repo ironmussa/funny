@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { createMemoryConcurrencyGate, type SlotRequest } from '@funny/pipelines';
 
@@ -11,6 +11,7 @@ let h: Harness;
 beforeEach(async () => {
   h = await runHarness();
 });
+afterEach(() => h.close());
 
 const AGENT = `
 name: w

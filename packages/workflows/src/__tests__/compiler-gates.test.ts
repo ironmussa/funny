@@ -134,4 +134,21 @@ describe('compiler: declared gates', () => {
     expect(routedAnswers).toEqual([false]);
     expect(spawns.map((s) => s.stepId)).toEqual(['implement']);
   });
+
+  test('the on_reject agent works first, with the reason, and the rejection goes on as usual', async () => {
+    const { p, spawns } = provider({ decision: 'reject', reason: 'Wrong name' });
+    const yaml = UNROUTED.replace(
+      "{ message: 'Go on?' }",
+      "{ message: 'Go on?', on_reject: { prompt: 'Undo: {{REJECTION_REASON}}' } }",
+    );
+    const result = await run(yaml, p);
+    expect(result.error).toContain('rejected: Wrong name');
+    expect(spawns.map((s) => s.stepId)).toEqual(['implement', 'confirm.on_reject']);
+    expect(spawns[1]).toMatchObject({
+      prompt: 'Undo: Wrong name',
+      memberRequests: [{ gateId: 'confirm', text: 'Wrong name' }],
+      repairs: { nodeId: 'confirm' },
+    });
+    expect(spawns[1]!.execution).toBeUndefined();
+  });
 });

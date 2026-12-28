@@ -212,7 +212,7 @@ function buildEngineNode(
 
   if (yamlNode.approval) {
     return {
-      ...approvalEngineNode(yamlNode, yamlNode.approval, parsed, when),
+      ...approvalEngineNode(yamlNode, yamlNode.approval, parsed, options, when),
       ...graphFields,
     };
   }
@@ -258,12 +258,14 @@ function readsNode(expression: string, nodeId: string): boolean {
  * host for a member's answer and outputs `{ answer, comment }`. A rejection
  * goes on only when a later step's `when` reads this gate and holds for the
  * rejection (that step handles it); otherwise it ends the run
- * (`ApprovalRejectedError`), and the host recorded why.
+ * (`ApprovalRejectedError`), and the host recorded why. The gate's `on_reject`
+ * agent works first, with the reason in its prompt.
  */
 function approvalEngineNode(
   yamlNode: ParsedNode,
   approval: NonNullable<ParsedNode['approval']>,
   parsed: ParsedWorkflow,
+  options: CompileOptions,
   when: ((ctx: YamlPipelineContext) => Promise<boolean>) | undefined,
 ): PipelineNode<YamlPipelineContext> {
   const gateId = yamlNode.id;
@@ -279,6 +281,27 @@ function approvalEngineNode(
     for (const holds of routes) if (await holds(rejected)) return true;
     return false;
   };
+
+  const runOnReject = (
+    onReject: NonNullable<ParsedNode['spawn_agent']>,
+    reason: string,
+    ctx: YamlPipelineContext,
+    info: NodeRunInfo | undefined,
+  ) =>
+    dispatch(
+      // Depending on the gate gives its agent the member's reason (`memberRequests`).
+      {
+        id: `${gateId}-on-reject`,
+        depends_on: [gateId],
+        on_error: 'fail',
+        spawn_agent: onReject,
+      },
+      { ...ctx, inputs: { ...ctx.inputs, REJECTION_REASON: reason } },
+      parsed,
+      options,
+      `${gateId}.on_reject`,
+      info,
+    );
 
   return engineNode<YamlPipelineContext>(
     gateId,
@@ -300,6 +323,10 @@ function approvalEngineNode(
       if (decision.decision === 'approve') {
         ctx.progress.onStepProgress(gateId, { status: 'completed' });
         return withAnswer(ctx, gateOutput('approved', decision.comment));
+      }
+      if (approval.on_reject) {
+        const answered = withAnswer(ctx, gateOutput('rejected', decision.reason));
+        await runOnReject(approval.on_reject, decision.reason, answered, info);
       }
       if (await routed(ctx, decision.reason)) {
         ctx.progress.onStepProgress(gateId, { status: 'completed' });
@@ -616,7 +643,7 @@ async function dispatch(
   options: CompileOptions,
   /** The step id the provider sees; the node id unless a synthesized node stands for a step. */
   stepId: string = yamlNode.id,
-  /** The execution a retry's fixer agent repairs. */
+  /** The execution of the step a retry's fixer agent, or a gate's `on_reject` one, works for. */
   repairs?: NodeRunInfo,
 ): Promise<NodeOutput> {
   const scope = scopeOf(ctx);

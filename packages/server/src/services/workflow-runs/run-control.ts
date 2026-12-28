@@ -15,13 +15,14 @@ import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
 
 import type { threads } from '../../db/schema.js';
+import { getApproval, settleApproval } from './approval-store.js';
 import { compileBundle, NO_ACCESS, type RunDriver } from './run-driver.js';
 import { runInputs } from './run-inputs.js';
 import { workingRunOf, type WorkflowRunRow } from './run-store.js';
 import type { RunnerGateway } from './runner-gateway.js';
 
 export interface RunControlDeps {
-  driver: Pick<RunDriver, 'start' | 'resume' | 'cancel'>;
+  driver: Pick<RunDriver, 'start' | 'resume' | 'cancel' | 'answered'>;
   runner: Pick<RunnerGateway, 'readBundle'>;
   mayStartWork(userId: string, projectId: string): Promise<boolean>;
   now?: () => number;
@@ -57,13 +58,32 @@ type StartedRun =
   | { state: 'preparing' };
 
 export interface RunRefusal {
-  status: 400 | 403 | 409 | 502;
+  status: 400 | 403 | 404 | 409 | 502;
   message: string;
   code?: string;
 }
 
 /** The `code` of a start refused because the thread has a working run. */
 const WORKING = 'workflow-run-working';
+
+/** The `code` of an answer to an approval that is not open any more. */
+const ANSWERED = 'workflow-approval-answered';
+
+export interface ApprovalAnswer {
+  approvalId: string;
+  decision: 'approved' | 'rejected';
+  /** The comment of an approval, or why it was rejected. */
+  text?: string;
+}
+
+/** Why an approval takes no answer. */
+async function settledAs(approvalId: string, late: boolean): Promise<string> {
+  const status = (await getApproval(approvalId))?.status;
+  if (status === 'approved') return 'This was already approved.';
+  if (status === 'rejected') return 'This was already rejected.';
+  if (status === 'expired' || late) return 'The time to answer this has passed.';
+  return 'The run that asked this has ended.';
+}
 
 const refusal = (status: RunRefusal['status'], message: string, code?: string): RunRefusal =>
   code === undefined ? { status, message } : { status, message, code };
@@ -158,6 +178,24 @@ export function createRunControl(deps: RunControlDeps) {
   }
 
   return {
+    /** Answer what a run asks, once. */
+    async answer(
+      run: WorkflowRunRow,
+      { approvalId, decision, text }: ApprovalAnswer,
+    ): Promise<Result<void, RunRefusal>> {
+      const approval = await getApproval(approvalId);
+      if (!approval || approval.runId !== run.id) return err(refusal(404, 'Approval not found'));
+      const { deadline } = approval;
+      const late = deadline !== null && deadline <= now();
+      const answered =
+        run.status === 'running' &&
+        !late &&
+        (await settleApproval(approvalId, decision, now(), text?.trim() || undefined));
+      if (!answered) return err(refusal(409, await settledAs(approvalId, late), ANSWERED));
+      driver.answered(approvalId);
+      return ok(undefined);
+    },
+
     async start(
       thread: RunThread,
       request: StartRunRequest,

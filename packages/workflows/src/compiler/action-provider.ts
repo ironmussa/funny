@@ -48,7 +48,7 @@ export interface SpawnAgentOpts {
   cwd: string;
   /**
    * The step this spawn is: the node id, `<node>.before_retry` for a retry's
-   * fixer agent. The same for every attempt, so a host can key per-step
+   * fixer agent, `<node>.on_reject` for a rejected gate's. The same for every attempt, so a host can key per-step
    * settings on it.
    */
   stepId?: string;
@@ -94,8 +94,9 @@ export interface SpawnAgentOpts {
   /** The execution this spawn belongs to: adopt `resume.recorded` work, `checkpoint` new work. */
   execution?: ActionExecution;
   /**
-   * For a retry's fixer agent, which has no execution of its own: the one of
-   * the step it repairs, whose `tryNumber` is the try that failed.
+   * For a retry's fixer agent or a gate's `on_reject` one, which have no
+   * execution of their own: the one of the step they work for (its `tryNumber`
+   * is the try that failed).
    */
   repairs?: ActionExecution;
   /**

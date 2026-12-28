@@ -11,7 +11,11 @@ import { db } from '../../../db/index.js';
 import { messages, threads, workflowRunExecutions } from '../../../db/schema.js';
 import { createThreadWaits } from '../../../services/thread-waits/thread-waits.js';
 import { createLeaseGate } from '../../../services/workflow-engine/lease-gate.js';
-import { createRunDriver, type RunDriverDeps } from '../../../services/workflow-runs/run-driver.js';
+import {
+  createRunDriver,
+  type RunDriver,
+  type RunDriverDeps,
+} from '../../../services/workflow-runs/run-driver.js';
 import { getRun } from '../../../services/workflow-runs/run-store.js';
 import type {
   RunnerGateway,
@@ -130,10 +134,11 @@ export function bundleOf(files: Record<string, string>): {
 export async function runHarness() {
   const testDb = await installRunDb();
   const runner = fakeRunner(testDb);
-  const events: Array<{ type: string; data?: unknown }> = [];
+  const events: Array<{ type: string; threadId?: string; data?: unknown }> = [];
+  const servers: RunDriver[] = [];
   /** A server process: its driver, with its own name in the leases. */
-  const server = (owner: string, patch: Partial<RunDriverDeps> = {}) =>
-    createRunDriver({
+  const server = (owner: string, patch: Partial<RunDriverDeps> = {}) => {
+    const driver = createRunDriver({
       owner,
       runner: runner.gateway,
       lifecycle: { setStatus: async () => err(notUsed), setStage: async () => err(notUsed) },
@@ -144,7 +149,12 @@ export async function runHarness() {
       retryMs: 3,
       ...patch,
     });
-  return { testDb, runner, events, server };
+    servers.push(driver);
+    return driver;
+  };
+  /** Stop every server: one left working would write to the next test's database. */
+  const close = () => Promise.all(servers.map((driver) => driver.stop()));
+  return { testDb, runner, events, server, close };
 }
 
 const notUsed = { status: 500, message: 'not used' };

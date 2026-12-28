@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { getRun } from '../../../services/workflow-runs/run-store.js';
 import { OUTCOME_UNKNOWN } from '../../../services/workflow-runs/runner-step.js';
@@ -9,6 +9,7 @@ let h: Harness;
 beforeEach(async () => {
   h = await runHarness();
 });
+afterEach(() => h.close());
 
 const TWO_AGENTS = `
 name: w

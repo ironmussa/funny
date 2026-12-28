@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { eq } from 'drizzle-orm';
 
@@ -38,6 +38,7 @@ beforeEach(async () => {
     mayStartWork: async () => mayWork,
   });
 });
+afterEach(() => h.close());
 
 const thread = async (patch: Partial<RunThread> = {}): Promise<RunThread> => ({
   ...(await dbGet<RunThread>(db.select().from(threads).where(eq(threads.id, 't1'))))!,

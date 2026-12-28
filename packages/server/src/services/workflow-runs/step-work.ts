@@ -31,6 +31,8 @@ const workMemory = z.object({
       sentAt: z.string(),
     })
     .optional(),
+  /** The question an approval step asked, chosen before it is stored. */
+  approvalId: z.string().optional(),
   /** The runner may have started this step: it is asked for it, never told to start it again. */
   asked: z.boolean().optional(),
   /** Since when it waits for the owner's runner (epoch ms). */

@@ -240,5 +240,11 @@ nodes:
     if (!parsed.ok) return;
     const problems = validateFactoryFlow(parsed.workflow);
     expect(problems.filter((p) => p.step === 'confirm-change')).toEqual([]);
+
+    const gate = parsed.workflow.nodes.find((n) => n.id === 'confirm-change')!;
+    gate.approval!.on_reject = { prompt: 'Undo it' };
+    expect(validateFactoryFlow(parsed.workflow)).toContainEqual(
+      expect.objectContaining({ step: 'confirm-change', field: 'approval.on_reject' }),
+    );
   });
 });

@@ -31,6 +31,8 @@ import { z } from 'zod';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import type { WaitThread } from '../thread-waits/thread-waits.js';
+import { createAnswerBell } from './approval-step.js';
+import { closeApprovalsOf } from './approval-store.js';
 import { runChanged, runEnded, stepReporter, type ToBrowser } from './run-events.js';
 import { createRunJournal, engineExecutionOf, executionRepository } from './run-journal.js';
 import { createRunProvider, type ThreadLifecycle } from './run-provider.js';
@@ -92,6 +94,7 @@ export function createRunDriver(deps: RunDriverDeps) {
   const now = deps.now ?? Date.now;
   const leaseMs = deps.leaseMs ?? LEASE_MS;
   const drives = new Map<string, Drive>();
+  const bell = createAnswerBell();
   let stopping = false;
   const leaseEnd = () => now() + leaseMs;
 
@@ -114,13 +117,24 @@ export function createRunDriver(deps: RunDriverDeps) {
       .finally(() => drives.delete(run.id));
   }
 
+  /** End a run, for its driver (`owner`) or its user. False: it ended before. */
+  async function finish(
+    run: WorkflowRunRow,
+    outcome: 'completed' | 'failed' | 'cancelled',
+    error?: string,
+    owner?: string,
+  ): Promise<boolean> {
+    if (!(await endRun({ runId: run.id, owner }, outcome, now(), error))) return false;
+    await closeApprovalsOf(run.id, now());
+    runEnded(deps.toBrowser, run, outcome, now(), error);
+    return true;
+  }
+
   /** Run what is left of `run`, and store its end. */
   async function work(run: WorkflowRunRow, state: Drive): Promise<void> {
     const lease = { runId: run.id, owner: deps.owner };
     const end = async (outcome: 'completed' | 'failed', error?: string) => {
-      if (await endRun(lease, outcome, now(), error)) {
-        runEnded(deps.toBrowser, run, outcome, now(), error);
-      }
+      await finish(run, outcome, error, deps.owner);
     };
     const compiled = compileStored(run);
     if (compiled.isErr()) return end('failed', compiled.error);
@@ -184,6 +198,11 @@ export function createRunDriver(deps: RunDriverDeps) {
       runner: deps.runner,
       waitThread: deps.waitThread,
       released: () => state.letGo,
+      asks: (nodeId) => {
+        reporter.showNode(nodeId, 'waiting_approval');
+        runChanged(deps.toBrowser, run);
+      },
+      answerOf: bell.wait,
       now,
       retryMs: deps.retryMs,
       waitingForRunner: async (key, waits) => {
@@ -269,10 +288,7 @@ export function createRunDriver(deps: RunDriverDeps) {
       drive(run);
       return;
     }
-    if (await endRun({ runId, owner: deps.owner }, 'failed', now(), NO_ACCESS)) {
-      runEnded(deps.toBrowser, run, 'failed', now(), NO_ACCESS);
-      (await recordedWork(run))();
-    }
+    if (await finish(run, 'failed', NO_ACCESS, deps.owner)) (await recordedWork(run))();
   }
 
   return {
@@ -300,14 +316,16 @@ export function createRunDriver(deps: RunDriverDeps) {
 
     /** End a working run for its owner, and stop what it started. False: it ended before. */
     async cancel(run: WorkflowRunRow): Promise<boolean> {
-      if (!(await endRun({ runId: run.id }, 'cancelled', now()))) return false;
-      runEnded(deps.toBrowser, run, 'cancelled', now());
+      if (!(await finish(run, 'cancelled'))) return false;
       const local = drives.get(run.id);
       if (local) local.controller.abort();
       // Another server that drives it sees the end at its next renewal; do not wait for that.
       else (await recordedWork(run))();
       return true;
     },
+
+    /** An approval has its answer: go on with the step that waits for it here. */
+    answered: (approvalId: string): void => bell.ring(approvalId),
 
     /** Take every run whose driver stopped. */
     async sweep(): Promise<void> {

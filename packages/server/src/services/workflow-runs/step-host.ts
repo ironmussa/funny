@@ -37,6 +37,10 @@ export interface StepHost {
   released(): boolean;
   /** Whether the step named by `key` waits for the runner: the run shows it. */
   waitingForRunner(key: string, waiting: boolean): Promise<void>;
+  /** The approval step stored as `nodeId` waits for its owner: the browser shows it. */
+  asks(nodeId: string): void;
+  /** Resolves when the approval may be answered: at once here, after `ms` elsewhere. */
+  answerOf(approvalId: string, ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
   /** How often the runner is asked again (tests shorten it). */
   retryMs?: number;

@@ -6,7 +6,7 @@
  *
  * The actions of a workflow run on the server (openspec durable-workflow-runs,
  * D5): agent steps are threads, commands and Git are steps on the owner's
- * runner, and the rest are writes of the server that are harmless to repeat.
+ * runner, approvals are stored questions, and the rest are writes of the server that are harmless to repeat.
  */
 import type { ApiPorts } from '@funny/api';
 import { THREAD_STAGE_VALUES, THREAD_STATUS_VALUES } from '@funny/shared/contracts/threads';
@@ -17,6 +17,7 @@ import { repos } from '../../db/repos.js';
 import { log } from '../../lib/logger.js';
 import { toThread } from '../../lib/thread-response.js';
 import { runAgentStep } from './agent-step.js';
+import { runApprovalStep } from './approval-step.js';
 import { runRunnerStep } from './runner-step.js';
 import type { StepHost } from './step-host.js';
 
@@ -74,8 +75,6 @@ export function createRunProvider(host: StepHost, lifecycle: ThreadLifecycle): A
 
     waitCi: unsupported('wait_ci'),
     merge: unsupported('merge'),
-    requestApproval: async () => {
-      throw new Error('Approvals are not available yet');
-    },
+    requestApproval: (opts) => runApprovalStep(host, opts),
   };
 }

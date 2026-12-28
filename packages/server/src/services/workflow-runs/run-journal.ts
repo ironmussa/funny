@@ -43,6 +43,10 @@ function prefixOf(rootId: string, engineRunId: string): string {
   return engineRunId === rootId ? '' : `${engineRunId.slice(rootId.length + 1)}/`;
 }
 
+/** An execution's node id as it is stored under the run. */
+export const storedNodeId = (rootId: string, engineRunId: string, nodeId: string) =>
+  `${prefixOf(rootId, engineRunId)}${nodeId}`;
+
 /** A stored node id below `prefix`, or undefined for one of another level. */
 function nodeBelow(prefix: string, stored: string): string | undefined {
   if (!stored.startsWith(prefix)) return undefined;
@@ -91,7 +95,7 @@ export function createRunJournal(host: RunJournalHost): Journal<YamlPipelineCont
     },
     async record(entry) {
       if (!(await host.held())) throw new Error('This server no longer drives the run');
-      const nodeId = `${prefixOf(host.runId, entry.runId)}${entry.nodeId}`;
+      const nodeId = storedNodeId(host.runId, entry.runId, entry.nodeId);
       await stored.record({ ...entry, runId: host.runId, nodeId });
       const { visit, attempt, status, error } = entry;
       await host.recorded({ nodeId, visit, attempt, status, error });

@@ -13,6 +13,7 @@ import type { ConcurrencyGate } from '@funny/pipelines';
 import { EMPTY_INTEGRATE_CONFIG } from '@funny/workflows';
 import type { ActionProvider } from '@funny/workflows/compiler';
 
+import type { WaitThread } from '../../thread-waits/thread-waits.js';
 import type { FactoryFlow } from '../flow/index.js';
 import { factoryRunBranch, type FactoryRunView, type UpdateRunInput } from '../runs/index.js';
 import type { projectAgentDefaults } from '../settings/index.js';
@@ -26,7 +27,6 @@ import {
 } from './factory-flow-runs-support.js';
 import type { StageEnvironments } from './factory-stage-environment.js';
 import { buildStepCapabilities } from './factory-step-capabilities/build.js';
-import type { WaitThread } from './factory-thread-waits.js';
 
 /** What orders a run in the merge group: whether it blocks other runs, and its size. */
 export interface MergeOrder {

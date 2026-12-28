@@ -11,6 +11,10 @@ import { ok, okAsync, type Result } from 'neverthrow';
 
 import { accountLimitHooks } from '../../../services/factory/engine/factory-step-capabilities/build-account-limit.js';
 import {
+  createAccountPausesRepository,
+  type AccountPausesRepository,
+} from '../../../services/factory/runs/index.js';
+import {
   ACCOUNT_LIMIT_CONTINUE_PROMPT,
   createThreadWaits,
   isWaitingOn,
@@ -18,11 +22,7 @@ import {
   type AccountLimitHooks,
   type ThreadAccountLimit,
   type ThreadRecord,
-} from '../../../services/factory/engine/factory-thread-waits.js';
-import {
-  createAccountPausesRepository,
-  type AccountPausesRepository,
-} from '../../../services/factory/runs/index.js';
+} from '../../../services/thread-waits/thread-waits.js';
 import { createTestDb, seedProject, seedThread, seedThreadEvent } from '../../helpers/test-db.js';
 
 const created = new Date(0).toISOString();

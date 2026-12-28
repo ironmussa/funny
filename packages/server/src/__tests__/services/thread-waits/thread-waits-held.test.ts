@@ -14,7 +14,7 @@ import {
   type InterruptionHistory,
   type ThreadRecord,
   type WakeSource,
-} from '../../../services/factory/engine/factory-thread-waits.js';
+} from '../../../services/thread-waits/thread-waits.js';
 
 const created = '2026-12-11T09:59:00.000Z';
 const NO_RESUMES: InterruptionHistory = { resumesSinceProgress: 0, lastResumeAt: null };

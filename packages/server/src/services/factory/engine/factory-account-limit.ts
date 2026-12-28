@@ -21,6 +21,7 @@ import {
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
+import { signalThreadTerminal } from '../../thread-waits/thread-waits.js';
 import {
   createAccountPausesRepository,
   IN_FLIGHT_STATES,
@@ -28,7 +29,6 @@ import {
   type AccountPausesRepository,
   type FactoryRunView,
 } from '../runs/index.js';
-import { signalThreadTerminal } from './factory-thread-waits.js';
 import type { FactoryWatcherContext } from './factory-watcher-state.js';
 
 /** How long after the provider's reset time the first probe starts. */

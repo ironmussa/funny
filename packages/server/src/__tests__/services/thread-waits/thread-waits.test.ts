@@ -22,7 +22,7 @@ import {
   type ThreadRecord,
   type WaitAfter,
   type WakeSource,
-} from '../../../services/factory/engine/factory-thread-waits.js';
+} from '../../../services/thread-waits/thread-waits.js';
 import {
   createTestDb,
   seedMessage,

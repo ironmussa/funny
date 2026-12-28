@@ -27,7 +27,7 @@
 
 ## 5. Driver on the server
 
-- [ ] 5.1 Move `createThreadWaits` to `services/thread-waits/` with its tests and update `MODULES` (D6), as a commit of its own; verify the factory tests and `fitness:factory-modules` pass
+- [x] 5.1 Move `createThreadWaits` to `services/thread-waits/` with its tests and update `MODULES` (D6), as a commit of its own; verify the factory tests and `fitness:factory-modules` pass
 - [ ] 5.2 Write the action provider's agent steps with a thread id stored first (D5); verify a crash before creation, after creation and during the turn each leave one thread
 - [ ] 5.3 Write its runner steps, waiting for an offline runner; verify: server restart during a command reads its result, runner restart fails it as unknown, and the 24-hour limit
 - [ ] 5.4 Enforce structured output with two corrections (D8); verify corrected, never matching, and a restart between corrections

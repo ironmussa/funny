@@ -27,6 +27,7 @@ import {
   type StartThreadInput,
 } from '../../runner-thread-launcher.js';
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
+import type { WaitThread } from '../../thread-waits/thread-waits.js';
 import type { CiLimitPause } from '../admission/index.js';
 import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
 import { type FactoryHost } from '../host/index.js';
@@ -58,7 +59,6 @@ import {
   cleanupFactoryWorktrees,
   type KeptWorktree,
 } from './factory-thread-requests.js';
-import type { WaitThread } from './factory-thread-waits.js';
 
 /** A repeating poll — a real interval in production, a fake in tests. */
 export interface FactoryPoll {

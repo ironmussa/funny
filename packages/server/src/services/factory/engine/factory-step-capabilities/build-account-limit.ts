@@ -9,19 +9,19 @@
  * pause, say on the run that it waits, let the thread go on once the pause
  * lifted or the run is its probe, continue it on the enabler's runner, and
  * lift the pause when this run's probe got past the limit. The waiter
- * (`factory-thread-waits.ts`) decides when each is called.
+ * (`thread-waits.ts`) decides when each is called.
  */
 
 import type { Result } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
-import { type AccountPausesRepository, createFactoryRunsRepository } from '../../runs/index.js';
-import { noteAccountPauseTransition } from '../factory-account-limit.js';
 import {
   ACCOUNT_LIMIT_CONTINUE_PROMPT,
   type AccountLimitHooks,
   type ThreadAccountLimit,
-} from '../factory-thread-waits.js';
+} from '../../../thread-waits/thread-waits.js';
+import { type AccountPausesRepository, createFactoryRunsRepository } from '../../runs/index.js';
+import { noteAccountPauseTransition } from '../factory-account-limit.js';
 
 export interface AccountLimitHookDeps {
   pauses: AccountPausesRepository;

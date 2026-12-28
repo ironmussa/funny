@@ -58,6 +58,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
+import { signalThreadTerminal } from '../../thread-waits/thread-waits.js';
 import { prNumberOf, type FactoryCloseOutcome, type FactoryPullRequestRef } from '../host/index.js';
 import { isProofReason } from '../proof/index.js';
 import { createSpecControls, onFactorySpecTurn, releaseSpecOf } from '../roles/index.js';
@@ -83,7 +84,6 @@ import {
   stopFactoryThreads,
   type KeptWorktree,
 } from './factory-thread-requests.js';
-import { signalThreadTerminal } from './factory-thread-waits.js';
 import { processFactoryEngine, type FactoryEngine } from './factory-watcher.js';
 
 export type { FactoryRunControlError } from '../runs/index.js';

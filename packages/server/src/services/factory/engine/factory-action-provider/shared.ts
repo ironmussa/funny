@@ -20,6 +20,7 @@ import type { ActionResult, MemberRequest, SpawnAgentOpts } from '@funny/workflo
 import { okAsync, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
+import type { ThreadOutcome, WaitAfter } from '../../../thread-waits/thread-waits.js';
 import type { ResolvedStepOptions } from '../../flow/index.js';
 import type {
   FactoryPullRequestRef,
@@ -36,7 +37,6 @@ import {
 } from '../../runs/index.js';
 import type { TestWeakeningFinding } from '../../test-guard/index.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
-import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 
 /**
  * A proof the agent can fix (its test): the flows retry it with the agent.

@@ -34,6 +34,12 @@ import type { ActionProvider } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
 import type { StartedThread, StartThreadError } from '../../../runner-thread-launcher.js';
+import {
+  roleThreadWait,
+  type LastTurn,
+  type ThreadOutcome,
+  type WaitAfter,
+} from '../../../thread-waits/thread-waits.js';
 import type { ProjectAgentDefaults, StepOverrides } from '../../flow/index.js';
 import { prNumberOf, type FactoryHost, type FactoryIssueText } from '../../host/index.js';
 import type { FactoryProofDeps } from '../../proof/index.js';
@@ -66,12 +72,6 @@ import type { EarlyIntegration } from '../factory-early-integration.js';
 import type { FactoryQueuePort } from '../factory-queue-port.js';
 import type { BlockerState } from '../factory-stacking.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
-import {
-  roleThreadWait,
-  type LastTurn,
-  type ThreadOutcome,
-  type WaitAfter,
-} from '../factory-thread-waits.js';
 import type {
   RunCoordination,
   RunGates,

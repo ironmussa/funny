@@ -19,6 +19,7 @@ import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
+import { runsPushedCommits } from '../../thread-waits/thread-waits.js';
 import type { CiLimitPause } from '../admission/index.js';
 import { loadFactoryFlow } from '../flow/index.js';
 import {
@@ -51,7 +52,6 @@ import {
 import { type WatchedFactory } from '../settings/index.js';
 import { proofPlanOf } from '../test-guard/index.js';
 import { ciLimitPauseOf, refusedHoldEnd, type CiHold } from './factory-ci-limit.js';
-import { runsPushedCommits } from './factory-thread-waits.js';
 import type { TickReads } from './factory-watcher-reads.js';
 import {
   cleanupMergedFor,

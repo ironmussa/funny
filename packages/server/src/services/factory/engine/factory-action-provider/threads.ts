@@ -15,12 +15,12 @@ import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workfl
 import { okAsync } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
+import type { ThreadOutcome, WaitAfter } from '../../../thread-waits/thread-waits.js';
 import { resolveStepOptions, type ResolvedStepOptions } from '../../flow/index.js';
 import { runStepOnRunner } from '../../runner-jobs/index.js';
 import { factoryRunLabel } from '../../runs/index.js';
 import type { createStacking } from '../factory-stacking.js';
 import type { StepCapabilities, WorktreePreparation } from '../factory-step-capabilities/index.js';
-import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 import type { ActionCore } from './core.js';
 import { isHeld, prepareHeldThread, PREPARING } from './preparing.js';
 import {

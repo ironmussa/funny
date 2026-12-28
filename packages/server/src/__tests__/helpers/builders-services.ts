@@ -183,8 +183,7 @@ export async function passingReview(threadId: string): Promise<string | null> {
     return ['```json', JSON.stringify(passed), '```'].join('\n');
   }
   // Imported here: this module is loaded by tests that never open a database.
-  const { lastThreadMessage } =
-    await import('../../services/factory/engine/factory-thread-waits.js');
+  const { lastThreadMessage } = await import('../../services/thread-waits/thread-waits.js');
   return lastThreadMessage(threadId);
 }
 

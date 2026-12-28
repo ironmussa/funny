@@ -112,13 +112,11 @@ describe('fitness:factory-modules — roles and engine (openspec factory-role-ru
     const engine = placeOf(`${FACTORY}/engine/factory-watcher.ts`);
     const engineFile = targetOf(
       `${FACTORY}/roles/factory-triage.ts`,
-      '../engine/factory-thread-waits.js',
+      '../engine/factory-watcher.js',
     );
     const roleFile = targetOf(`${FACTORY}/engine/factory-watcher.ts`, '../roles/factory-triage.js');
     const roleIndex = targetOf(`${FACTORY}/engine/factory-watcher.ts`, '../roles/index.js');
-    expect(classify(role, engineFile)).toBe(
-      'import engine through its index, not factory-thread-waits',
-    );
+    expect(classify(role, engineFile)).toBe('import engine through its index, not factory-watcher');
     expect(classify(role, targetOf(`${FACTORY}/roles/x.ts`, '../engine/index.js'))).toBe(
       'roles must not import engine',
     );

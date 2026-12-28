@@ -1,10 +1,11 @@
 /**
- * @domain subdomain: Issue Factory
- * @domain subdomain-type: core
+ * @domain subdomain: Thread Management
+ * @domain subdomain-type: supporting
  * @domain type: app-service
  * @domain layer: application
  *
- * Waiting for a factory agent step's thread to finish (change
+ * Waiting for an agent step's thread to finish, for the issue factory and for
+ * workflow runs (change
  * factory-flow-execution, tasks 3.1 / 3.4). The source of truth is the thread's
  * persisted status in the server DB, which the runner writes. A waiter re-reads
  * it when the runner's terminal signal arrives (`signalThreadTerminal`, called
@@ -72,7 +73,7 @@ import { and, desc, eq, gt, gte, inArray, like, ne, or } from 'drizzle-orm';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { db } from '../../../db/index.js';
+import { db } from '../../db/index.js';
 import {
   jobs,
   messageQueue,
@@ -81,9 +82,9 @@ import {
   threads,
   toolCalls,
   watchers,
-} from '../../../db/schema.js';
-import { log } from '../../../lib/logger.js';
-import { metric } from '../../../lib/telemetry.js';
+} from '../../db/schema.js';
+import { log } from '../../lib/logger.js';
+import { metric } from '../../lib/telemetry.js';
 
 export type ThreadOutcome = {
   status:

@@ -5,7 +5,8 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { useReviewState } from '@/hooks/use-review-state';
 
 // ── Peer-hook spies (stable across renders) ─────────────────────
-const { refreshSpy, abortSpy, setDiffCacheSpy } = (() => ({
+const { refreshSpy, abortSpy, setDiffCacheSpy, workflow } = (() => ({
+  workflow: { ended: 0, justCompleted: { current: false } },
   refreshSpy: vi.fn(),
   abortSpy: vi.fn(),
   setDiffCacheSpy: vi.fn(),
@@ -97,7 +98,8 @@ mock.module('@/hooks/use-commit-workflow', () => ({
     setMergeDialog: vi.fn(),
     hasRebaseConflict: false,
     setHasRebaseConflict: vi.fn(),
-    justCompletedWorkflowRef: { current: false },
+    justCompletedWorkflowRef: workflow.justCompleted,
+    workflowsEnded: workflow.ended,
     commitInProgress: false,
     commitEntry: null,
     commitProgressId: null,
@@ -212,4 +214,18 @@ describe('useReviewState reset effect', () => {
     await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(3));
     expect(setDiffCacheSpy).toHaveBeenCalled();
   });
+});
+
+// The files are read when the runner says the workflow ended, before its
+// progress closes: nothing else changes at that moment.
+test('the pane closes when a workflow ends on a checkout that was already read clean', () => {
+  const args = baseArgs('main');
+  const { rerender } = renderHook(() => useReviewState(args));
+  expect(args.closeRightPanel).not.toHaveBeenCalled();
+  workflow.ended += 1;
+  workflow.justCompleted.current = true;
+  rerender();
+  expect(args.closeRightPanel).toHaveBeenCalledTimes(1);
+  rerender();
+  expect(args.closeRightPanel).toHaveBeenCalledTimes(1);
 });

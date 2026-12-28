@@ -2,6 +2,7 @@ import type { GitWorkflowRequest } from '@funny/shared';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -10,8 +11,9 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
+import { gitCommands } from '@/data/git/commands';
+import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { gitApi } from '@/lib/api/git';
 import { projectsApi } from '@/lib/api/projects';
 import { toastError } from '@/lib/toast-error';
 import { useCommitProgressStore, type CommitProgressEntry } from '@/stores/commit-progress-store';
@@ -127,8 +129,6 @@ interface UseCommitWorkflowArgs {
   baseBranch: string | undefined;
   threadBranch: string | undefined;
   currentBranch: string | undefined;
-  /** Trigger a full ReviewPane diff/summary refresh after a workflow completes. */
-  refresh: () => Promise<void> | void;
 }
 
 export interface UseCommitWorkflowResult {
@@ -156,6 +156,8 @@ export interface UseCommitWorkflowResult {
   hasRebaseConflict: boolean;
   setHasRebaseConflict: Dispatch<SetStateAction<boolean>>;
   justCompletedWorkflowRef: React.MutableRefObject<boolean>;
+  /** How many workflows ended for this checkout: moves when the ref above is set. */
+  workflowsEnded: number;
 
   // Commit progress (the parent renders the progress UI via these)
   commitInProgress: boolean;
@@ -201,7 +203,6 @@ export function useCommitWorkflow({
   baseBranch,
   threadBranch,
   currentBranch,
-  refresh,
 }: UseCommitWorkflowArgs): UseCommitWorkflowResult {
   const { t } = useTranslation();
   const { clearCommitDraft } = useDraftStore();
@@ -219,6 +220,17 @@ export function useCommitWorkflow({
   } | null>(null);
   const [hasRebaseConflict, setHasRebaseConflict] = useState(false);
 
+  const view = useMemo(
+    () => ({ threadId: effectiveThreadId, projectModeId }),
+    [effectiveThreadId, projectModeId],
+  );
+  // What a dialog asks is about the branch it was opened on: another thread in
+  // the pane closes it, so its button cannot merge or publish that one.
+  useAdjustOnChange([view], () => {
+    setMergeDialog(null);
+    setPrDialog(null);
+  });
+
   const commitLockRef = useRef(false);
   const justCompletedWorkflowRef = useRef(false);
 
@@ -227,7 +239,7 @@ export function useCommitWorkflow({
   const commitEntry = useCommitProgressStore((s) => s.activeCommits[commitProgressId]);
   const commitInProgress = !!commitEntry;
 
-  useClearOnWorkflowEnd(
+  const workflowsEnded = useClearOnWorkflowEnd(
     commitProgressId,
     () => {
       setActionInProgress(null);
@@ -241,8 +253,6 @@ export function useCommitWorkflow({
     },
     (action) => {
       justCompletedWorkflowRef.current = true;
-      // Refresh diffs and git status
-      refresh();
       if (effectiveThreadId && (action === 'commit-merge' || action === 'merge')) {
         // The merge moved the thread: its payload and its row in the lists.
         void useThreadStore.getState().refreshThread(effectiveThreadId);
@@ -263,7 +273,6 @@ export function useCommitWorkflow({
     if (isRebaseConflict(entry)) setHasRebaseConflict(true);
     const hook = failedHookLabel(entry);
     if (hook) toast.error(t('review.hookFailed', 'Pre-commit hook failed: {{hook}}', { hook }));
-    refresh();
   };
 
   /** The workflow just finished: say so (push has its own toast in use-ws.ts). */
@@ -312,9 +321,7 @@ export function useCommitWorkflow({
       cleanup: selectedAction === 'commit-merge',
     };
 
-    const result = effectiveThreadId
-      ? await gitApi.startWorkflow(effectiveThreadId, params)
-      : await gitApi.projectStartWorkflow(projectModeId!, params);
+    const result = await gitCommands.startWorkflow(view, params);
 
     if (result.isErr()) {
       toastError(result.error);
@@ -335,8 +342,7 @@ export function useCommitWorkflow({
     actionInProgress,
     selectedAction,
     summaries,
-    effectiveThreadId,
-    projectModeId,
+    view,
     draftId,
     clearCommitDraft,
     setCommitTitle,
@@ -347,16 +353,14 @@ export function useCommitWorkflow({
     if (!hasGitContext || pushInProgress) return;
     setPushInProgress(true);
 
-    const result = effectiveThreadId
-      ? await gitApi.startWorkflow(effectiveThreadId, { action: 'push' })
-      : await gitApi.projectStartWorkflow(projectModeId!, { action: 'push' });
+    const result = await gitCommands.startWorkflow(view, { action: 'push' });
 
     if (result.isErr()) {
       toastError(result.error);
       setPushInProgress(false);
     }
     // pushInProgress will be cleared by the watcher when commitEntry disappears.
-  }, [hasGitContext, pushInProgress, effectiveThreadId, projectModeId]);
+  }, [hasGitContext, pushInProgress, view]);
 
   const openMergeDialog = useCallback(async () => {
     const pid = threadProjectId ?? selectedProjectId ?? '';
@@ -393,9 +397,7 @@ export function useCommitWorkflow({
       targetBranch: mergeDialog.targetBranch,
     };
 
-    const result = effectiveThreadId
-      ? await gitApi.startWorkflow(effectiveThreadId, params)
-      : await gitApi.projectStartWorkflow(projectModeId!, params);
+    const result = await gitCommands.startWorkflow(view, params);
 
     if (result.isErr()) {
       toastError(result.error);
@@ -403,23 +405,17 @@ export function useCommitWorkflow({
     }
     setMergeDialog(null);
     // mergeInProgress will be cleared by the watcher when commitEntry disappears.
-  }, [hasGitContext, mergeInProgress, mergeDialog, effectiveThreadId, projectModeId]);
+  }, [hasGitContext, mergeInProgress, mergeDialog, view]);
 
   const handleCreatePROnly = useCallback(async () => {
     if (!hasGitContext || prInProgress || !prDialog) return;
     setPrInProgress(true);
 
-    const result = effectiveThreadId
-      ? await gitApi.startWorkflow(effectiveThreadId, {
-          action: 'create-pr',
-          prTitle: prDialog.title.trim(),
-          prBody: prDialog.body.trim(),
-        })
-      : await gitApi.projectStartWorkflow(projectModeId!, {
-          action: 'create-pr',
-          prTitle: prDialog.title.trim(),
-          prBody: prDialog.body.trim(),
-        });
+    const result = await gitCommands.startWorkflow(view, {
+      action: 'create-pr',
+      prTitle: prDialog.title.trim(),
+      prBody: prDialog.body.trim(),
+    });
 
     if (result.isErr()) {
       toastError(result.error);
@@ -428,7 +424,7 @@ export function useCommitWorkflow({
     }
     setPrDialog(null);
     // prInProgress will be cleared by the watcher when commitEntry disappears.
-  }, [hasGitContext, prInProgress, prDialog, effectiveThreadId, projectModeId]);
+  }, [hasGitContext, prInProgress, prDialog, view]);
 
   return {
     selectedAction,
@@ -445,6 +441,7 @@ export function useCommitWorkflow({
     hasRebaseConflict,
     setHasRebaseConflict,
     justCompletedWorkflowRef,
+    workflowsEnded,
     commitInProgress,
     commitEntry,
     commitProgressId,
@@ -468,7 +465,7 @@ function useClearOnWorkflowEnd(
   commitProgressId: string,
   clearInProgress: () => void,
   onEnded: (action: string | undefined) => void,
-): void {
+): number {
   const settled = useCommitProgressStore((s) => s.settled[commitProgressId]);
   const lastSettledRef = useRef({ id: commitProgressId, count: settled?.count ?? 0 });
   const onSettledChange = useStableCallback(() => {
@@ -486,4 +483,5 @@ function useClearOnWorkflowEnd(
   useEffect(() => {
     onSettledChange();
   }, [commitProgressId, settled, onSettledChange]);
+  return settled?.count ?? 0;
 }

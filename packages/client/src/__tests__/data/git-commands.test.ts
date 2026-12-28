@@ -51,10 +51,11 @@ mock.module('@/lib/api/worktrees', () => ({
   worktreesApi: { listWorktrees: reads('worktrees', []) },
 }));
 
-const { gitCommands } = await import('@/data/git/commands');
+const { gitCommands, gitWorkflowEnded } = await import('@/data/git/commands');
 const { useFilesChanged, useStashes } = await import('@/data/git/hooks');
 const { fetchProjectBranches } = await import('@/data/projects/branches');
 const { useProjectWorktrees } = await import('@/data/projects/hooks');
+const { buildProject, seedProjects } = await import('@/data/projects/testing');
 const { buildThread, seedProjectThreads } = await import('@/data/threads/testing');
 const { useGitHistoryChanged } = await import('@/hooks/use-git-history-changed');
 const { subscribeUncommittedStatsChanged } = await import('@/lib/git-history-invalidation');
@@ -82,6 +83,7 @@ beforeEach(() => {
   read = [];
   answer = Promise.resolve(ok({ ok: true }));
   installTestDataLayer('u1');
+  seedProjects([buildProject({ id: 'p1' })]);
   const local = { projectId: 'p1', mode: 'local', branch: 'main', userId: 'u1' } as const;
   seedProjectThreads({
     p1: [
@@ -104,6 +106,8 @@ type CommandCall = {
     : never;
 };
 
+const MERGED = ['status', 'files', 'history', 'branches', 'worktrees', 'other-checkouts'];
+
 /** Every command, with an input, and what another view must read again after it. */
 const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: string[]] } = {
   stage: [[['a.ts']], ['status', 'files']],
@@ -111,7 +115,6 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
   stagePatch: [['@@'], ['status', 'files']],
   ignore: [[['a.log']], ['status', 'files']],
   ignorePattern: [['*.log'], ['status', 'files']],
-  // The graph lists the checkouts again when a ref moved (its own view does).
   pushBranch: [['main'], ['status', 'history']],
   fetch: [[], ['status', 'history', 'branches']],
   pull: [['ff-only'], ['status', 'files', 'history', 'branches']],
@@ -119,6 +122,15 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
     ['new', 'abc'],
     ['status', 'history', 'branches', 'worktrees'],
   ],
+  cherryPick: [['abc'], ['status', 'files', 'history']],
+  mergeInto: [['main'], MERGED],
+  rebaseOnto: [['main'], ['status', 'files', 'history']],
+  resolveConflict: [
+    ['a.ts', 0, 'ours'],
+    ['status', 'files'],
+  ],
+  // It ends later, with the runner's event.
+  startWorkflow: [[{ action: 'commit' }], []],
 };
 
 const run = (name: string, view: typeof THREAD | typeof PROJECT) => {
@@ -168,6 +180,14 @@ describe('a command', () => {
     expect(result.isErr()).toBe(true);
     await waitFor(() => expect(read.toSorted()).toEqual(['files', 'status']));
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['t1', 'p1'])('a workflow of %s that ended is read again once', async (id) => {
+    await openOtherView();
+    act(() => gitWorkflowEnded(id));
+    await waitFor(() => expect(new Set(read)).toEqual(new Set(MERGED)));
+    await flushMicrotasks(10);
+    expect(read.toSorted()).toEqual(MERGED.toSorted());
   });
 
   test('of a sandbox says nothing about the folder of the project', async () => {

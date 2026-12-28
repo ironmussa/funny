@@ -31,7 +31,7 @@ mock.module('@/stores/thread-store', () => ({
 import { useCommitWorkflow } from '@/hooks/use-commit-workflow';
 import { useCommitProgressStore } from '@/stores/commit-progress-store';
 
-function args(threadId: string, refresh = vi.fn()) {
+function args(threadId: string) {
   return {
     hasGitContext: true,
     effectiveThreadId: threadId,
@@ -48,7 +48,6 @@ function args(threadId: string, refresh = vi.fn()) {
     baseBranch: 'main',
     threadBranch: 'feature',
     currentBranch: 'feature',
-    refresh,
   };
 }
 
@@ -60,18 +59,16 @@ beforeEach(() => {
 
 describe('useCommitWorkflow', () => {
   test('switching away from a thread mid-workflow is not taken for the workflow ending', () => {
-    const refresh = vi.fn();
     useCommitProgressStore.getState().startCommit('t1', 'Merging', [], 'merge', 'wf-1');
     const { result, rerender } = renderHook((p: ReturnType<typeof args>) => useCommitWorkflow(p), {
-      initialProps: args('t1', refresh),
+      initialProps: args('t1'),
     });
 
-    rerender(args('t2', refresh));
+    rerender(args('t2'));
 
     // A "finished" here closed the review pane on a clean thread and refreshed
     // every loaded thread.
     expect(result.current.justCompletedWorkflowRef.current).toBe(false);
-    expect(refresh).not.toHaveBeenCalled();
     expect(refreshLoadedThreadLists).not.toHaveBeenCalled();
   });
 
@@ -89,9 +86,9 @@ describe('useCommitWorkflow', () => {
     expect(result.current.justCompletedWorkflowRef.current).toBe(true);
   });
 
-  test('a workflow ending clears the flags and refreshes, once', async () => {
-    const refresh = vi.fn();
-    const { result } = renderHook(() => useCommitWorkflow(args('t1', refresh)));
+  test('a workflow ending clears the flags and counts, once', async () => {
+    const { result } = renderHook(() => useCommitWorkflow(args('t1')));
+    const before = result.current.workflowsEnded;
     await act(async () => {
       await result.current.handlePushOnly();
     });
@@ -99,7 +96,36 @@ describe('useCommitWorkflow', () => {
     act(() => useCommitProgressStore.getState().finishCommit('t1', 'wf-1'));
 
     expect(result.current.pushInProgress).toBe(false);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // The review pane looks again whether it can close (`useAutoCloseAfterWorkflow`).
+    expect(result.current.workflowsEnded).toBe(before + 1);
+  });
+
+  test('a workflow stopped by a conflict shows it, and another thread does not', () => {
+    const { result, rerender } = renderHook((p: ReturnType<typeof args>) => useCommitWorkflow(p), {
+      initialProps: args('t1'),
+    });
+    const step = { id: 'merge', label: 'Merge', status: 'failed' as const };
+    const steps = [{ ...step, error: 'CONFLICT (content): Merge conflict in a.ts' }];
+    act(() => useCommitProgressStore.getState().startCommit('t2', 'Merge', steps, 'merge', 'w2'));
+    expect(result.current.hasRebaseConflict).toBe(false);
+    act(() => useCommitProgressStore.getState().startCommit('t1', 'Merge', steps, 'merge', 'w1'));
+    expect(result.current.hasRebaseConflict).toBe(true);
+    rerender(args('t1'));
+    expect(result.current.mergeInProgress).toBe(false);
+  });
+
+  // Its button would have merged, or published, the branch of the other thread.
+  test('another thread closes the merge and pull request dialogs', () => {
+    const { result, rerender } = renderHook((p: ReturnType<typeof args>) => useCommitWorkflow(p), {
+      initialProps: args('t1'),
+    });
+    act(() => {
+      result.current.setMergeDialog({ targetBranch: 'main', branches: ['main'], loading: false });
+      result.current.setPrDialog({ title: 'T', body: '' });
+    });
+    rerender(args('t2'));
+    expect(result.current.mergeDialog).toBeNull();
+    expect(result.current.prDialog).toBeNull();
   });
 
   // Regression: in the grid it reloaded the last visited thread, not the merged one.

@@ -18,6 +18,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 const {
   mockNotifyDirty,
+  mockGitWorkflowEnded,
   mockFetchProjectBranches,
   mockSetRunnerStatus,
   mockEmitPtyData,
@@ -39,6 +40,7 @@ const {
   const mockActiveCommits: Record<string, { workflowId?: string }> = {};
   return {
     mockNotifyDirty: vi.fn(),
+    mockGitWorkflowEnded: vi.fn(),
     mockFetchProjectBranches: vi.fn(),
     mockSetRunnerStatus: vi.fn(),
     mockEmitPtyData: vi.fn(),
@@ -76,6 +78,8 @@ mock.module('@/stores/review-pane-store', () => ({
     getState: () => ({ notifyDirty: mockNotifyDirty }),
   },
 }));
+
+mock.module('@/data/git/commands', () => ({ gitWorkflowEnded: mockGitWorkflowEnded }));
 
 mock.module('@/data/projects/branches', () => ({
   fetchProjectBranches: mockFetchProjectBranches,
@@ -1001,7 +1005,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(mockToastError).toHaveBeenCalledWith('spawn failed');
   });
 
-  test('git:workflow_progress completes push workflow and marks review dirty', async () => {
+  test('git:workflow_progress completes push workflow and reads its checkout again', async () => {
     vi.useFakeTimers();
     captureHandlers()['git:workflow_progress']({
       threadId: 't1',
@@ -1016,9 +1020,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(mockReplaceSteps).toHaveBeenCalled();
       expect(mockToastSuccess).toHaveBeenCalledWith('Pushed successfully');
     });
-    await waitFor(() => {
-      expect(mockNotifyDirty).toHaveBeenCalledWith('t1');
-    });
+    expect(mockGitWorkflowEnded.mock.calls).toEqual([['t1']]);
 
     vi.advanceTimersByTime(1500);
     expect(mockFinishCommit).toHaveBeenCalledWith('t1', undefined, 'push');

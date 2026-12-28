@@ -111,8 +111,6 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
       baseBranch: 'main',
       basePath: '/repo',
       refresh: async () => {},
-      loadDiffForFile: async () => {},
-      setDiffCache: () => {},
       setHasRebaseConflict: () => {},
       setConfirmDialog: () => {},
       refreshStashList: async () => {},
@@ -281,7 +279,6 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
         baseBranch: 'main',
         threadBranch: 'feature',
         currentBranch: 'feature',
-        refresh: noop,
       };
       return renderHook(() => useCommitWorkflow(args)).result;
     }

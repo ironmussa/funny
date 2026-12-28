@@ -35,8 +35,6 @@ interface UseReviewActionsArgs {
   baseBranch: string | undefined;
   basePath: string | undefined;
   refresh: () => Promise<void> | void;
-  loadDiffForFile: (path: string) => Promise<void>;
-  setDiffCache: Dispatch<SetStateAction<Map<string, string>>>;
   setHasRebaseConflict: Dispatch<SetStateAction<boolean>>;
   setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogValue | null>>;
   refreshStashList: () => Promise<void>;
@@ -402,14 +400,11 @@ function useStagingActions({ hasGitContext, view, summaries, checkedFiles, t }: 
 /** Conflict resolution: per-block resolve, ask the agent, open in the editor. */
 function useConflictActions({
   hasGitContext,
+  view,
   effectiveThreadId,
-  projectModeId,
   expandedFile,
   selectedFile,
   baseBranch,
-  refresh,
-  loadDiffForFile,
-  setDiffCache,
   setHasRebaseConflict,
   t,
 }: ReviewActionsCtx) {
@@ -421,9 +416,7 @@ function useConflictActions({
       const resolutionLabel =
         // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
         resolution === 'ours' ? 'current' : resolution === 'theirs' ? 'incoming' : 'both';
-      const result = effectiveThreadId
-        ? await gitApi.resolveConflict(effectiveThreadId, filePath, blockId, resolution)
-        : await gitApi.projectResolveConflict(projectModeId!, filePath, blockId, resolution);
+      const result = await gitCommands.resolveConflict(view, filePath, blockId, resolution);
 
       if (result.isErr()) {
         toast.error(`Failed to resolve conflict: ${result.error.message}`);
@@ -434,27 +427,9 @@ function useConflictActions({
               ? ` — ${result.value.remainingConflicts} remaining`
               : ' — file resolved'),
         );
-        // Clear cached diff so it reloads
-        setDiffCache((prev) => {
-          const next = new Map(prev);
-          next.delete(filePath);
-          return next;
-        });
-        // Reload the diff for this file
-        loadDiffForFile(filePath);
-        await refresh();
       }
     },
-    [
-      expandedFile,
-      selectedFile,
-      hasGitContext,
-      effectiveThreadId,
-      projectModeId,
-      refresh,
-      loadDiffForFile,
-      setDiffCache,
-    ],
+    [expandedFile, selectedFile, hasGitContext, view],
   );
 
   const handleAskAgentResolve = useCallback(async () => {

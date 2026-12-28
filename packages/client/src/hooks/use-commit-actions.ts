@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
 import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import type { GitView } from '@/data/git/ask';
 import { gitCommands } from '@/data/git/commands';
 import { stashesMayHaveChanged } from '@/data/git/stashes';
 import { api } from '@/lib/api';
@@ -23,7 +24,16 @@ export interface PendingCommitAction {
   kind: ConfirmedCommitActionKind;
   /** Commit hash for commit and stash actions; target branch for branch actions. */
   hash: string;
+  /** The checkout the user confirms it for, whatever is open when they do. */
+  target: GitView;
 }
+
+/** Actions whose command reads again what they changed. */
+const COMMANDS: ReadonlySet<ConfirmedCommitActionKind> = new Set([
+  'cherry-pick',
+  'merge-current-into',
+  'rebase-current-onto',
+]);
 
 interface UseCommitActionsOptions {
   /** Thread context (mutually exclusive with projectModeId). */
@@ -69,9 +79,9 @@ export function useCommitActions({
   /** Open the confirm dialog for a given action + commit. No-op without git context. */
   const request = useCallback(
     (kind: ConfirmedCommitActionKind, hash: string) => {
-      if (hasGitContext) setPending({ kind, hash });
+      if (hasGitContext) setPending({ kind, hash, target: view });
     },
-    [hasGitContext],
+    [hasGitContext, view],
   );
 
   const cancel = useCallback(() => setPending(null), []);
@@ -79,10 +89,16 @@ export function useCommitActions({
   /** Run the currently-pending action (called by the confirm dialog). */
   const confirm = useCallback(async () => {
     if (!pending || inProgress || !hasGitContext) return;
-    const { kind, hash } = pending;
+    const { kind, hash, target } = pending;
     setInProgress(true);
     const run = () => {
       switch (kind) {
+        case 'cherry-pick':
+          return gitCommands.cherryPick(target, hash);
+        case 'merge-current-into':
+          return gitCommands.mergeInto(target, hash);
+        case 'rebase-current-onto':
+          return gitCommands.rebaseOnto(target, hash);
         case 'checkout':
           return effectiveThreadId
             ? api.checkoutCommit(effectiveThreadId, hash)
@@ -95,18 +111,6 @@ export function useCommitActions({
           return effectiveThreadId
             ? api.resetHard(effectiveThreadId, hash)
             : api.projectResetHard(projectModeId!, hash);
-        case 'cherry-pick':
-          return effectiveThreadId
-            ? api.cherryPick(effectiveThreadId, hash)
-            : api.projectCherryPick(projectModeId!, hash);
-        case 'merge-current-into':
-          return effectiveThreadId
-            ? api.mergeCurrentBranchInto(effectiveThreadId, hash)
-            : api.projectMergeCurrentBranchInto(projectModeId!, hash);
-        case 'rebase-current-onto':
-          return effectiveThreadId
-            ? api.rebaseCurrentBranchOnto(effectiveThreadId, hash)
-            : api.projectRebaseCurrentBranchOnto(projectModeId!, hash);
         case 'drop-stash':
           // `refs/stash` always names the newest entry, stash@{0}.
           return effectiveThreadId
@@ -141,7 +145,7 @@ export function useCommitActions({
     }
     setInProgress(false);
     setPending(null);
-    refreshAfterAction();
+    if (!COMMANDS.has(kind)) refreshAfterAction();
   }, [
     pending,
     inProgress,

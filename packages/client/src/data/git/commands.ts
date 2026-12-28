@@ -9,6 +9,7 @@ import {
 
 import type { DataLayer } from '../data-layer';
 import { branchesMayHaveChanged } from '../projects/branches';
+import { readProject } from '../projects/read';
 import { worktreesMayHaveChanged } from '../projects/worktrees';
 import { getDataLayer } from '../runtime';
 import { readThreadRow } from '../threads/read';
@@ -112,6 +113,16 @@ function command<Input extends unknown[], Answer>(
   };
 }
 
+/** A merge moves a branch that may be checked out elsewhere, and may remove the merged one. */
+const MERGED = [
+  'status',
+  'files',
+  'history',
+  'branches',
+  'worktrees',
+  'other-checkouts',
+] as const satisfies readonly GitFact[];
+
 export const gitCommands = {
   stage: command(['status', 'files'], () => [gitApi.stageFiles, gitApi.projectStageFiles]),
   unstage: command(['status', 'files'], () => [gitApi.unstageFiles, gitApi.projectUnstageFiles]),
@@ -138,4 +149,36 @@ export const gitCommands = {
     gitApi.createBranch,
     gitApi.projectCreateBranch,
   ]),
+  cherryPick: command(['status', 'files', 'history'], () => [
+    gitApi.cherryPick,
+    gitApi.projectCherryPick,
+  ]),
+  /** Merge the checkout's branch into another one, which may be another checkout's. */
+  mergeInto: command(MERGED, () => [
+    gitApi.mergeCurrentBranchInto,
+    gitApi.projectMergeCurrentBranchInto,
+  ]),
+  rebaseOnto: command(['status', 'files', 'history'], () => [
+    gitApi.rebaseCurrentBranchOnto,
+    gitApi.projectRebaseCurrentBranchOnto,
+  ]),
+  resolveConflict: command(['status', 'files'], () => [
+    gitApi.resolveConflict,
+    gitApi.projectResolveConflict,
+  ]),
+  /** Commit, push, merge or open a pull request: ends later, see {@link gitWorkflowEnded}. */
+  startWorkflow: command([], () => [gitApi.startWorkflow, gitApi.projectStartWorkflow]),
 };
+
+/**
+ * A workflow started with `startWorkflow`, here or in another window, ended.
+ * The runner names it with the id of its thread, or of the project.
+ */
+export function gitWorkflowEnded(id: string, layer: DataLayer = getDataLayer()): void {
+  const ofProject = !readThreadRow(id, layer) && !!readProject(id, layer);
+  readAgain(
+    MERGED,
+    ofProject ? { threadId: undefined, projectModeId: id } : { threadId: id, projectModeId: null },
+    layer,
+  );
+}

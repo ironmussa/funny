@@ -10,6 +10,7 @@ import {
   shownThreadsOn,
   type MovedRefs,
 } from '@/data/git/actions';
+import { gitWorkflowEnded } from '@/data/git/commands';
 import { readThreadGitStatus } from '@/data/git/read';
 import { isProjectRootShown } from '@/data/git/scopes';
 import { fetchProjectBranches } from '@/data/projects/branches';
@@ -189,9 +190,7 @@ export function handleGitWorkflowProgress(threadId: string, data: any) {
   });
 
   if (data.status === 'completed' || data.status === 'failed') {
-    import('@/stores/review-pane-store').then(({ useReviewPaneStore }) => {
-      useReviewPaneStore.getState().notifyDirty(threadId);
-    });
+    gitWorkflowEnded(threadId);
   }
   if (
     data.status === 'completed' &&

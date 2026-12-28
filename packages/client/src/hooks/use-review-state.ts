@@ -117,6 +117,7 @@ function useRefreshOnChangesTabReturn({
 /** Auto-close the pane when the branch goes fully clean after a workflow. */
 function useAutoCloseAfterWorkflow({
   justCompletedWorkflowRef,
+  workflowsEnded,
   loading,
   summaryCount,
   stashCount,
@@ -125,6 +126,8 @@ function useAutoCloseAfterWorkflow({
   closeRightPanel,
 }: {
   justCompletedWorkflowRef: CommitWorkflow['justCompletedWorkflowRef'];
+  /** The checkout was read before the workflow's progress closes: look again then. */
+  workflowsEnded: number;
   loading: boolean;
   summaryCount: number;
   stashCount: number;
@@ -152,6 +155,7 @@ function useAutoCloseAfterWorkflow({
     hasRebaseConflict,
     closeRightPanel,
     justCompletedWorkflowRef,
+    workflowsEnded,
   ]);
 }
 
@@ -446,7 +450,7 @@ export function useReviewState(args: UseReviewStateArgs) {
     worktreeMissing: gitStatus?.worktreeMissing,
     managedContextReset: true,
   });
-  const { needsRefreshRef, refresh, loadDiffForFile, setDiffCache, loading } = diffData;
+  const { needsRefreshRef, refresh, loading } = diffData;
 
   useRefreshOnChangesTabReturn({
     reviewSubTab,
@@ -482,7 +486,6 @@ export function useReviewState(args: UseReviewStateArgs) {
     baseBranch,
     threadBranch,
     currentBranch,
-    refresh,
   });
   const { selectedAction, setSelectedAction, actionInProgress } = wf;
   const { hasRebaseConflict, setHasRebaseConflict } = wf;
@@ -498,8 +501,6 @@ export function useReviewState(args: UseReviewStateArgs) {
     baseBranch,
     basePath,
     refresh,
-    loadDiffForFile,
-    setDiffCache,
     setHasRebaseConflict,
     setConfirmDialog,
     refreshStashList: stash.refreshStashList,
@@ -507,6 +508,7 @@ export function useReviewState(args: UseReviewStateArgs) {
 
   useAutoCloseAfterWorkflow({
     justCompletedWorkflowRef: wf.justCompletedWorkflowRef,
+    workflowsEnded: wf.workflowsEnded,
     loading,
     summaryCount: summaries.length,
     stashCount: stash.stashEntries.length,

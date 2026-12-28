@@ -110,8 +110,6 @@ function makeArgs(overrides: Partial<Args> = {}): Args {
     baseBranch: 'main',
     basePath: '/repo',
     refresh: vi.fn(async () => {}),
-    loadDiffForFile: vi.fn(async () => {}),
-    setDiffCache: vi.fn(),
     setHasRebaseConflict: vi.fn(),
     setConfirmDialog: vi.fn(),
     refreshStashList: vi.fn(async () => {}),
@@ -402,30 +400,16 @@ describe('useReviewActions', () => {
   });
 
   describe('conflict resolution', () => {
-    test('resolving a block drops the cached diff, reloads it and refreshes', async () => {
+    test('resolving a block acts on the open file and says how many are left', async () => {
       gitApi.resolveConflict.mockResolvedValue(ok({ remainingConflicts: 2 }));
-      const { args, result } = setup({ expandedFile: 'src/a.ts', selectedFile: 'other.ts' });
+      const { result } = setup({ expandedFile: 'src/a.ts', selectedFile: 'other.ts' });
       await act(() => result.current.handleResolveConflict(0, 'theirs'));
 
       expect(gitApi.resolveConflict).toHaveBeenCalledWith('t1', 'src/a.ts', 0, 'theirs');
       expect(toast.success).toHaveBeenCalledWith('Conflict 1 resolved (incoming) — 2 remaining');
-
-      const updater = (args.setDiffCache as ReturnType<typeof vi.fn>).mock.calls[0][0] as (
-        m: Map<string, string>,
-      ) => Map<string, string>;
-      const before = new Map([
-        ['src/a.ts', 'old'],
-        ['b.ts', 'keep'],
-      ]);
-      const after = updater(before);
-      expect([...after.keys()]).toEqual(['b.ts']);
-      expect(before.has('src/a.ts')).toBe(true);
-
-      expect(args.loadDiffForFile).toHaveBeenCalledWith('src/a.ts');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
 
-    test('with no open file nothing is resolved; a failure leaves the cache alone', async () => {
+    test('with no open file nothing is resolved; a failure is said', async () => {
       const none = setup();
       await act(() => none.result.current.handleResolveConflict(0, 'ours'));
       expect(gitApi.resolveConflict).not.toHaveBeenCalled();
@@ -439,9 +423,6 @@ describe('useReviewActions', () => {
       await act(() => failing.result.current.handleResolveConflict(3, 'both'));
       expect(gitApi.projectResolveConflict).toHaveBeenCalledWith('p1', 'a.ts', 3, 'both');
       expect(toast.error).toHaveBeenCalledWith('Failed to resolve conflict: bad block');
-      expect(failing.args.setDiffCache).not.toHaveBeenCalled();
-      expect(failing.args.loadDiffForFile).not.toHaveBeenCalled();
-      expect(failing.args.refresh).not.toHaveBeenCalled();
     });
 
     // openspec agent-tool-policy: no tool list goes with the message; the

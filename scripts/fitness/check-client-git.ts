@@ -38,7 +38,6 @@ const NOT_MOVED_YET = new Set(
     'data/activities/actions.ts',
     'data/projects/remote.ts',
     'hooks/use-commit-actions.ts',
-    'hooks/use-commit-workflow.ts',
     'hooks/use-follow-open-checkout.ts',
     'hooks/use-generate-commit-msg.ts',
     'hooks/use-publish-state.ts',

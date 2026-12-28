@@ -112,6 +112,8 @@ export function stepWork(execution: ActionExecution, kind: 'try' | 'fixer') {
      * it runs again. A run that already ended has nothing to begin.
      */
     abandon: () => store({ round: current().round + 1 }).catch(() => undefined),
+    /** The step was started before: it failed, or was stopped, and begins once more. */
+    startedBefore: () => memory().origin > 1 || execution.tryNumber > 1 || current().round > 1,
     /** Names this piece of work for the runner. */
     key: () => keyOf(execution, memory().origin, slot, current().round),
   };

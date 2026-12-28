@@ -1,9 +1,10 @@
 /** The steps the server asks for: one execution per key, several at once, stopped whole. */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { RuntimeActionProvider } from '../../services/pipeline-adapter.js';
 import {
   getWorkflowStep,
   startWorkflowStep,
@@ -95,5 +96,52 @@ describe('workflow steps', () => {
     expect(getWorkflowStep('another', 'k')).toBeNull();
     expect(getWorkflowStep(thread.id, 'nope')).toBeNull();
     expect(stopWorkflowStep(thread.id, 'nope')).toBe(false);
+  });
+});
+
+describe('a step started again after its result was lost', () => {
+  const git = (...args: string[]) =>
+    Bun.spawnSync(['git', '-c', 'user.name=a', '-c', 'user.email=a@b.c', ...args], {
+      cwd: thread.cwd,
+    })
+      .stdout.toString()
+      .trim();
+
+  test('takes the commit it had made, and only that one', async () => {
+    using gitCommit = spyOn(RuntimeActionProvider.prototype, 'gitCommit').mockResolvedValue({
+      ok: false,
+      error: 'nothing to commit',
+    });
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'Save it');
+    const commit = { kind: 'commit' as const, message: 'Save it' };
+
+    startWorkflowStep(thread, 'again', { ...commit, again: true });
+    expect(await resultOf('again')).toMatchObject({ ok: true, sha: git('rev-parse', 'HEAD') });
+    startWorkflowStep(thread, 'first', commit);
+    expect((await resultOf('first')).ok).toBe(false);
+    startWorkflowStep(thread, 'other', { ...commit, message: 'Another', again: true });
+    expect((await resultOf('other')).ok).toBe(false);
+
+    // Something is staged: the commit failed for another reason.
+    await Bun.write(join(thread.cwd, 'new'), 'x');
+    git('add', 'new');
+    startWorkflowStep(thread, 'staged', { ...commit, again: true });
+    expect((await resultOf('staged')).ok).toBe(false);
+    expect(gitCommit).toHaveBeenCalledTimes(4);
+  });
+
+  test('takes the pull request it had opened', async () => {
+    const url = 'https://github.com/o/r/pull/117';
+    using createPr = spyOn(RuntimeActionProvider.prototype, 'createPr').mockResolvedValue({
+      ok: false,
+      error: `a pull request for branch "b" into branch "main" already exists:\n${url}\n`,
+    });
+    const open = { kind: 'pull-request' as const, title: 'T' };
+    startWorkflowStep(thread, 'again', { ...open, again: true });
+    expect(await resultOf('again')).toEqual({ ok: true, output: url });
+    startWorkflowStep(thread, 'first', open);
+    expect((await resultOf('first')).ok).toBe(false);
+    expect(createPr).toHaveBeenCalledTimes(2);
   });
 });

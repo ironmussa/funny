@@ -70,6 +70,12 @@ the run. A server restart alone SHALL NOT lose such a step while its runner keep
 - **WHEN** the runner restarts while a command step runs
 - **THEN** the step fails saying its outcome is unknown, and the command is not started again
 
+#### Scenario: Resumed after the lost step had done its work
+
+- **WHEN** the user resumes a run whose commit or pull request step was lost after it had made the
+  commit or opened the pull request
+- **THEN** the step takes that commit or pull request as its result, and makes no second one
+
 ### Requirement: A run waits for its runner
 
 When the thread owner's runner is not reachable, a step that has not started SHALL wait for it and

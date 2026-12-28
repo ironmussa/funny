@@ -194,6 +194,29 @@ describe('runner steps', () => {
     expect(h.runner.startedActions).toHaveLength(2);
   });
 
+  test('a commit started again after a lost result says so to the runner', async () => {
+    h.runner.onStep = () => undefined;
+    const driver = h.server('s1');
+    const COMMIT = `
+name: w
+nodes:
+  - id: save
+    git_commit: { message: Save it }
+`;
+    await driver.start(runOf('r1', COMMIT));
+    await until(() => h.runner.steps.size === 1);
+    h.runner.restart();
+    await ended('r1');
+    h.runner.onStep = () => ({ state: 'done', result: { ok: true } });
+    await driver.settled('r1');
+    await driver.resume('r1');
+    await ended('r1');
+    expect(h.runner.startedActions.map((action) => 'again' in action && action.again)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   test('a step waits for an offline runner, says so, and goes on when it is back', async () => {
     h.runner.online = false;
     await h.server('s1').start(runOf('r1', COMMAND));

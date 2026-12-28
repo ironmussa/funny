@@ -97,10 +97,16 @@ async function askOnce(
   action: WorkflowStepAction,
 ): Promise<string | undefined> {
   await work.save({ asked: true });
-  const started = await runner.startStep(run.userId, run.threadId, key, action);
+  const started = await runner.startStep(run.userId, run.threadId, key, toStart(work, action));
   if (started.isOk()) return undefined;
   if (started.error.kind === 'refused') return started.error.message;
   // It left between the two requests, and this one never reached it.
   if (started.error.kind === 'away') await work.save({ asked: undefined });
   return undefined;
+}
+
+/** A commit or pull request whose earlier outcome was lost may be there: the runner looks. */
+function toStart(work: StepWork, action: WorkflowStepAction): WorkflowStepAction {
+  const leavesAMark = action.kind === 'commit' || action.kind === 'pull-request';
+  return leavesAMark && work.startedBefore() ? { ...action, again: true } : action;
 }

@@ -12,6 +12,9 @@ const MAX_COMMAND_TIMEOUT_MS = 6 * 60 * 60_000;
 
 const text = z.string().max(200_000);
 
+/** An earlier start of this step may have done it already: what is there counts as its work. */
+const again = z.boolean().optional();
+
 export const workflowStepAction = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('command'),
@@ -26,6 +29,7 @@ export const workflowStepAction = z.discriminatedUnion('kind', [
     files: z.array(z.string()).optional(),
     amend: z.boolean().optional(),
     noVerify: z.boolean().optional(),
+    again,
   }),
   z.object({ kind: z.literal('push') }),
   z.object({
@@ -34,6 +38,7 @@ export const workflowStepAction = z.discriminatedUnion('kind', [
     body: text.optional(),
     base: z.string().optional(),
     draft: z.boolean().optional(),
+    again,
   }),
 ]);
 

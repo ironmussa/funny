@@ -34,7 +34,7 @@
 - [x] 5.5 Write the driver and its lease, sweep and access check (D4), with group keys prefixed per project and owner (D12); verify resume after a restart, take-over by a second process, and removed access
 - [x] 5.6 Write the start use case with its refusals (digest, inputs, thread kind, a run already working, old runner); verify each answers its reason and stores no run
 - [x] 5.7 Write cancel, resume, and cancelling on thread archive and delete; verify cancel against a finishing run leaves one end state and resume keeps finished steps
-- [ ] 5.8 Add logs, a span per step and metrics for runs started, ended by outcome and taken over; verify `bun run lint` passes and they arrive in Abbacchio from an isolated instance
+- [x] 5.8 Add logs, a span per step and metrics for runs started, ended by outcome and taken over; verify `bun run lint` passes and they arrive in Abbacchio from an isolated instance
 
 ## 6. Approvals
 
@@ -51,5 +51,5 @@
 ## 8. Whole system
 
 - [x] 8.1 Amend ADR 0002 and update `CLAUDE.md` and the wiki with the two server hosts; verify the paths they name exist
-- [ ] 8.2 On an isolated instance, run a workflow with an agent step, an approval, a command and a pull request on a test repository; restart the server and then the runner at each kind of step; verify no step repeats and the run completes after an approval given following both restarts
+- [x] 8.2 On an isolated instance, run a workflow with an agent step, an approval, a command and a pull request on a test repository; restart the server and then the runner at each kind of step; verify no step repeats and the run completes after an approval given following both restarts
 - [ ] 8.3 Run `bun run lint`, `bun run typecheck` and the test suites of the packages touched; verify they pass

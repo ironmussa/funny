@@ -116,6 +116,9 @@ describe('workflowRuns over tRPC', () => {
       output: 'written',
       threadIds: [String(h.runner.created[0]!.id)],
     });
+    // Another server took the run meanwhile: the step counts from its first start.
+    const { steps: read, approvals } = data as WorkflowRunDetail;
+    expect(read[2]!.startedAt).toBeLessThanOrEqual(approvals[0]!.createdAt);
     expect(JSON.stringify(data)).not.toContain('make ship');
   });
 

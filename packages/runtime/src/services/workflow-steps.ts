@@ -17,7 +17,7 @@
 
 import { resolve } from 'node:path';
 
-import { invalidateCheckout } from '@funny/core/git';
+import { gitRead, invalidateCheckout } from '@funny/core/git';
 import { worktreePortEnv } from '@funny/core/ports';
 import {
   WORKFLOW_COMMAND_TIMEOUT_MS,
@@ -114,10 +114,33 @@ async function perform(
       ? await stage(thread.id, thread.userId, cwd, action.files)
       : undefined;
     if (staged?.isErr()) return { ok: false, error: staged.error.message };
-    return stepResult(await git.gitCommit({ ...action, cwd }));
+    const { again, ...commit } = action;
+    const result = stepResult(await git.gitCommit({ ...commit, cwd }));
+    return again && !result.ok ? ((await madeCommit(cwd, action.message)) ?? result) : result;
   }
   if (action.kind === 'push') return stepResult(await git.gitPush({ cwd }));
-  return stepResult(await git.createPr({ ...action, cwd }));
+  const { again, ...pullRequest } = action;
+  const result = stepResult(await git.createPr({ ...pullRequest, cwd }));
+  return again && !result.ok ? (openedPullRequest(result.error) ?? result) : result;
+}
+
+/**
+ * The commit an earlier start of the step made, when its result was lost with
+ * the runner: nothing is staged and the last commit has the step's message.
+ */
+async function madeCommit(cwd: string, message: string): Promise<WorkflowStepResult | undefined> {
+  const staged = await gitRead(['diff', '--cached', '--quiet'], { cwd, reject: false });
+  if (staged.exitCode !== 0) return undefined;
+  const last = await gitRead(['log', '-1', '--format=%H%n%s'], { cwd, reject: false });
+  const [sha, subject] = last.stdout.trim().split('\n');
+  if (!sha || subject !== message.trim().split('\n')[0]?.trim()) return undefined;
+  return { ok: true, output: 'This step had already made its commit', sha };
+}
+
+/** The open pull request of the branch, which `gh pr create` names when it refuses a second one. */
+function openedPullRequest(error: string | undefined): WorkflowStepResult | undefined {
+  const url = /already exists:\s*(https:\/\/\S+\/pull\/\d+)/.exec(error ?? '')?.[1];
+  return url === undefined ? undefined : { ok: true, output: url };
 }
 
 function stepResult({ ok, output, error, metadata }: ActionResult): WorkflowStepResult {

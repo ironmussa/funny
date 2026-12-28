@@ -112,7 +112,9 @@ reason.
   `POST /api/threads/:id/workflow-steps`, takes `{ key, action }` where `key` is
   run / node / visit / attempt, plus the retry number. Starting a key twice returns the same step. The
   server polls it. A key the restarted runner does not know is an unknown outcome: the step fails and
-  is not started again (spec).
+  is not started again (spec). When the user resumes, a commit or pull request step says it was
+  started before (`again`): the runner then takes the commit or open pull request it finds as the
+  result, or the run could never go on ("nothing to commit", "already exists").
 - **Notify, `set_status`, `set_stage`.** Server writes that are harmless to repeat; stage goes
   through `ThreadsPort.setStage`.
 

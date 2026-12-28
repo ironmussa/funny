@@ -134,12 +134,23 @@ function stepOf(
     action: getWorkflowNodeAction(node).type,
     status: statusOf(run, id, execution),
     visits: new Set(executions.map(({ visit }) => visit)).size,
-    startedAt: execution?.startedAt ?? null,
+    startedAt: beganAt(last),
     finishedAt: execution?.finishedAt ?? null,
     error: execution?.error ?? null,
     output: execution ? outputOf(execution.output, node.id) : null,
     threadIds: [...new Set(last.flatMap(({ data }) => startedThreads(data)))],
   };
+}
+
+/** When the last execution's work began: one that a restart cut goes on in the next. */
+function beganAt(executions: LoadedExecution[]): number | null {
+  let began: number | null = null;
+  let goesOn = false;
+  for (const { startedAt, status } of executions) {
+    if (!goesOn) began = startedAt;
+    goesOn = status === 'running' || status === 'cancelled';
+  }
+  return began;
 }
 
 function statusOf(

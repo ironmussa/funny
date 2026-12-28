@@ -37,7 +37,8 @@ export function useCellCreateHandlers({
   assignThreadToCell,
   setGridSelectedThreadId,
 }: CellCreateDeps) {
-  // A failed create's prompt, per cell; dropped once the cell sends again or cancels.
+  // The prompt a cell's composer starts with (a failed create's, or an issue's);
+  // dropped once the composer took it.
   const [pendingPromptByCell, setPendingPromptByCell] = useState<Record<number, string>>({});
   const gridCellsRef = useRef(gridCells);
   useEffect(() => {
@@ -51,6 +52,11 @@ export function useCellCreateHandlers({
       delete updated[cellIndex];
       return updated;
     });
+  }, []);
+
+  /** The cell's composer starts with `prompt`. */
+  const presetPrompt = useCallback((cellIndex: number, prompt: string) => {
+    setPendingPromptByCell((prev) => ({ ...prev, [cellIndex]: prompt }));
   }, []);
 
   /** The send placed the unconfirmed thread: the cell shows its column from now on. */
@@ -85,9 +91,9 @@ export function useCellCreateHandlers({
       });
       if (useUIStore.getState().gridSelectedThreadId === threadId) setGridSelectedThreadId(null);
       setPendingProjectByCell((prev) => ({ ...prev, [cellIndex]: projectId ?? SCRATCH_PICK }));
-      setPendingPromptByCell((prev) => ({ ...prev, [cellIndex]: prompt }));
+      presetPrompt(cellIndex, prompt);
     },
-    [setGridCells, setGridSelectedThreadId, setPendingProjectByCell],
+    [setGridCells, setGridSelectedThreadId, setPendingProjectByCell, presetPrompt],
   );
 
   /** A cell preset (project picked before typing) was adopted: forget it. */
@@ -114,7 +120,7 @@ export function useCellCreateHandlers({
     onConsumePreset: () => consumePreset(cellIndex),
   });
 
-  return { propsFor };
+  return { propsFor, presetPrompt };
 }
 
 /**

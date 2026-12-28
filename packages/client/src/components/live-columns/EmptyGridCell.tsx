@@ -26,9 +26,9 @@ interface Props {
   onSeeded: (threadId: string) => void;
   /** The create failed: the project (null for scratch) and prompt to compose again with. */
   onCreateFailed: (threadId: string, prompt: string, projectId: string | null) => void;
-  /** A failed create's prompt, given back to the composer. */
+  /** The prompt the composer starts with: a failed create's, or an issue's. */
   initialPrompt?: string;
-  /** The composer was cancelled: forget `initialPrompt`. */
+  /** The composer took `initialPrompt`, or was cancelled: forget it. */
   onDiscardPrompt?: () => void;
 }
 
@@ -55,6 +55,12 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     handleScratchFailed,
     handleProjectFailed,
   } = useCellCompose({ initialProjectId, onConsumePreset, onCreateFailed, onDiscardPrompt });
+
+  // The composer keeps the prompt it mounted with. Forgotten here at once: it is
+  // kept by cell index, which another cell takes when a column closes or is added.
+  useEffect(() => {
+    if (initialPrompt !== undefined) onDiscardPrompt?.();
+  }, [initialPrompt, onDiscardPrompt]);
 
   if (scratchMode) {
     return (

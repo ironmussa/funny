@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { WorktreeDeleteDialog } from '@/components/WorktreeDeleteDialog';
-import { useUIStore } from '@/stores/ui-store';
+import { useStartThreadFromIssue } from '@/hooks/use-start-thread-from-issue';
 
 export interface ArchiveConfirmState {
   threadId: string;
@@ -95,6 +95,7 @@ export function SidebarDialogs({
   actionLoading,
 }: SidebarDialogsProps) {
   const { t } = useTranslation();
+  const startThreadFromIssue = useStartThreadFromIssue();
   return (
     <>
       {/* Archive confirmation dialog */}
@@ -226,7 +227,7 @@ export function SidebarDialogs({
           }}
           onCreateThread={(params) => {
             setIssuesProjectId(null);
-            useUIStore.getState().startNewThreadFromIssue(issuesProjectId, params);
+            startThreadFromIssue(issuesProjectId, params);
           }}
         />
       )}

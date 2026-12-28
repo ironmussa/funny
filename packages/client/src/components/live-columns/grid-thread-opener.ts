@@ -11,6 +11,8 @@ import { withEmptiedColumnClosed } from './grid-layout';
 
 const log = createClientLogger('LiveColumnsView');
 
+type NewGridThread = (projectId: string, prompt?: string) => number | null;
+
 /**
  * How the thread list opens a thread while the grid view is shown: in the grid
  * (`withThreadInFirstCell`) instead of navigating to the single thread view.
@@ -29,9 +31,10 @@ interface GridThreadOpenerState {
   /**
    * Add a column composing a new thread on `projectId`; answers the index of
    * the cell it composes in, or null when the grid has no room for a column.
+   * With a `prompt`, the composer starts with it.
    */
-  newThread: ((projectId: string) => number | null) | null;
-  setNewThread: (newThread: ((projectId: string) => number | null) | null) => void;
+  newThread: NewGridThread | null;
+  setNewThread: (newThread: NewGridThread | null) => void;
   /** Take the thread's cell out of the grid, as its "Remove from grid" button does. */
   remove: ((threadId: string) => void) | null;
   setRemove: (remove: ((threadId: string) => void) | null) => void;
@@ -148,14 +151,16 @@ export function showThreadInGrid(threadId: string, navigate: (path: string) => v
 /**
  * Start a new thread on `projectId` in a new grid column when the grid is
  * shown (the command palette's project pick). `shown: false` when the grid is
- * not mounted; `cellIndex` is null when the grid is full.
+ * not mounted; `cellIndex` is null when the grid is full. With a `prompt` (a
+ * thread about an issue) it always takes a new column, with the prompt written.
  */
 export function newThreadInGrid(
   projectId: string,
+  prompt?: string,
 ): { shown: false } | { shown: true; cellIndex: number | null } {
   const newThread = useGridThreadOpener.getState().newThread;
   if (!newThread) return { shown: false };
-  return { shown: true, cellIndex: newThread(projectId) };
+  return { shown: true, cellIndex: newThread(projectId, prompt) };
 }
 
 /**

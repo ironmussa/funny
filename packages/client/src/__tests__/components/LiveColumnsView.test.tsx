@@ -277,6 +277,20 @@ describe('LiveColumnsView', () => {
     expect(screen.queryByTestId('mock-empty-cell-2')).toBeNull();
   });
 
+  test('a thread that starts with a prompt takes a new column and keeps the selected thread', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1' }));
+    renderWithProviders(<LiveColumnsView />);
+    act(() => {
+      newThreadInGrid('p1', 'Fix GitHub issue #1');
+    });
+    expect(screen.getByTestId('mock-thread-column-t1')).toBeDefined();
+    const cell = screen.getByTestId('mock-empty-cell-1');
+    expect(cell.getAttribute('data-project')).toBe('p1');
+    expect(cell.getAttribute('data-prompt')).toBe('Fix GitHub issue #1');
+  });
+
   describe('a thread sent from a cell (optimistic-thread-create)', () => {
     const ID = 'V1StGXR8_Z5jdHi6B-myT';
 

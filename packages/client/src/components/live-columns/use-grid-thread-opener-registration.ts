@@ -50,18 +50,21 @@ interface GridNewThreadOptions {
   /** Compose a new thread on the project in this (empty) cell. */
   presetProjectInCell: (cellIndex: number, projectId: string) => void;
   /** Add a column composing on the project; its cell index, or null when the grid is full. */
-  addColumn: (projectId: string) => number | null;
+  addColumn: (projectId: string, prompt?: string) => number | null;
 }
 
 /**
  * While the grid is mounted, a project picked in the command palette starts a
  * new thread in the grid instead of the single thread view: in place of the
  * selected column's thread (which leaves the grid, it is not deleted), like
- * Alt+N, or in a new column when no thread in the grid is selected.
+ * Alt+N, or in a new column when no thread in the grid is selected. A thread
+ * that starts with a prompt (from an issue) always takes a new column, so the
+ * thread being read stays.
  */
 export function useGridNewThreadRegistration(options: GridNewThreadOptions): void {
-  const newThread = useStableCallback((projectId: string): number | null => {
+  const newThread = useStableCallback((projectId: string, prompt?: string): number | null => {
     const { gridCells, setGridCells, presetProjectInCell, addColumn } = options;
+    if (prompt !== undefined) return addColumn(projectId, prompt);
     const selected = useUIStore.getState().gridSelectedThreadId;
     const cellKey = selected
       ? Object.keys(gridCells).find((key) => gridCells[key] === selected)

@@ -314,8 +314,10 @@ export function LiveColumnsView() {
 
   // Header "+" flow: append a column composing on the project in its top cell (the
   // user types the prompt there, as in EmptyGridCell); no draft thread up front.
+  // A thread about an issue comes with the prompt's start.
+  const { presetPrompt } = cellCreate;
   const addColumn = useCallback(
-    (pid: string) => {
+    (pid: string, prompt?: string) => {
       const insertIndex = gridCols;
       revealPickedProject(pid);
       setGridCells((prev) => withInsertedColumn(prev, insertIndex, gridCols));
@@ -323,12 +325,13 @@ export function LiveColumnsView() {
         ...withInsertedColumn(prev, insertIndex, gridCols),
         [insertIndex]: pid,
       }));
+      if (prompt !== undefined) presetPrompt(insertIndex, prompt);
       insertColumnAt(insertIndex);
       localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');
       return insertIndex;
     },
-    [gridCols, insertColumnAt, revealPickedProject],
+    [gridCols, insertColumnAt, revealPickedProject, presetPrompt],
   );
   useGridNewThreadRegistration({ gridCells, setGridCells, presetProjectInCell, addColumn });
 

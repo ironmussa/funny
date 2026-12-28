@@ -83,6 +83,18 @@ _Alternative._ Moving all actions at once: rejected, since a mistake here costs 
 
 The three questions do not have equal cost: the diff summary has exclusions and a file limit. So the unlimited scan is shared only if it is not slower than today's status on a large repository; step 4 starts by measuring that. If it is slower, the coordinator keeps two levels (counts, then files), where the second also answers the first. The spec holds in both cases.
 
+**Measured** (native module, median of 15 runs, files already in the disk cache, ext4, 2026-12-28):
+
+| Repository                                  | Status | Uncommitted lines | File list, no limit | The three, as today | One scan |
+| ------------------------------------------- | ------ | ----------------- | ------------------- | ------------------- | -------- |
+| 1,500 files, 8 changed                      | 7 ms   | 7 ms              | 6 ms                | 21 ms               | 7 ms     |
+| funny, 7,500 files, 5 changed               | 14 ms  | 15 ms             | 11 ms               | 44 ms               | 13 ms    |
+| 80,000 files, 400 changed and 300 untracked | 65 ms  | 63 ms             | 54 ms               | 188 ms              | 55 ms    |
+
+The unlimited file list is not slower than today's status, so there is **one level**: every answer comes from the file list, and exclusions and the file limit are applied to it afterwards.
+
+The measurement also showed that the answers disagreed on the same folder, whatever the moment: the status counted the lines of only the first 200 new files (12,800 lines where the list has 18,800), the list ignored `.gitattributes` and tracked files over 512 KB, and a file with staged and unstaged changes had only its staged lines in the list. The native scan now returns the exact totals with the list, and the two duplicate scans are removed from it.
+
 _Alternative._ Keeping three caches with a shared invalidation: they would still scan at different moments and disagree.
 
 ### D7. One notice, added to the present ones

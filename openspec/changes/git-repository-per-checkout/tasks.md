@@ -43,7 +43,7 @@
 - [x] 4.4 Replace the separate invalidations with `invalidateCheckout(cwd)`; verify that a test over every Git write reads the new state right after
 - [x] 4.5 Add `checkouts` to both notices (D7) and use it in the client; verify new client with old payload, old client's fields in the new payload, and that a user who may not see a checkout gets no notice
 - [x] 4.6 Add the runner side of the lint rule and update OpenWiki; verify with `--self-test`
-- [ ] 4.7 Check in a `dev:instance` with telemetry that opening a project scans each folder once; record scan count and time before and after
+- [x] 4.7 Check in a `dev:instance` with telemetry that opening a project scans each folder once; record scan count and time before and after
 
 ## 5. Close the rule
 

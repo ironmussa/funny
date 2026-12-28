@@ -95,6 +95,16 @@ The unlimited file list is not slower than today's status, so there is **one lev
 
 The measurement also showed that the answers disagreed on the same folder, whatever the moment: the status counted the lines of only the first 200 new files (12,800 lines where the list has 18,800), the list ignored `.gitattributes` and tracked files over 512 KB, and a file with staged and unstaged changes had only its staged lines in the list. The native scan now returns the exact totals with the list, and the two duplicate scans are removed from it.
 
+**Checked in the app** (`dev:instance`, `git.scan` spans, 2026-12-28): a project with two local threads and two worktree threads, one local thread open with Changes, opened five times after a first one.
+
+|                                    | Before (`88e0dbf5a`) | After         |
+| ---------------------------------- | -------------------- | ------------- |
+| Scans per opening                  | 5, every time        | 3, every time |
+| Scans of the project's folder      | 3                    | 1             |
+| Time scanning that folder (median) | 9 ms                 | 3 ms          |
+
+The repository has 200 files, so the times only show the proportion; the table above has the large ones.
+
 _Alternative._ Keeping three caches with a shared invalidation: they would still scan at different moments and disagree.
 
 ### D7. One notice, added to the present ones

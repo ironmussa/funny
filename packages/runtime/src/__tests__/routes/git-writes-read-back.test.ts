@@ -146,9 +146,12 @@ const WRITES: Record<string, Write> = {
   },
   fetch: {
     before: () => {
-      // Pushed by somebody else: this repository does not know yet.
-      const hash = commitElsewhere();
-      git('push', '-q', bare, `${hash}:main`);
+      // Pushed by somebody else: this repository does not know yet. Origin takes
+      // it itself, since a newer git records a push made from here in origin/main.
+      commitElsewhere();
+      const known = git('rev-parse', 'origin/main');
+      git('--git-dir', bare, 'fetch', '-q', cwd, 'other:main');
+      expect(git('rev-parse', 'origin/main')).toBe(known);
     },
   },
   'merge-current-into': {

@@ -17,6 +17,7 @@ import { errorMessage } from '@funny/shared/errors';
 import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
 
+import { refreshScopedProjects } from '@/data/git/actions';
 import { readProjects } from '@/data/projects/read';
 import { resyncDataLayer } from '@/data/resync';
 import { readThreadIndex } from '@/data/threads/read';
@@ -57,8 +58,6 @@ import {
   setWSStopped,
   unregisterSocketIOHandlers,
 } from './ws-event-dispatch';
-
-import { refreshScopedProjects } from '@/data/git/actions';
 
 const wsLog = createClientLogger('ws');
 

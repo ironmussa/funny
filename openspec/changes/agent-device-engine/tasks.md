@@ -25,4 +25,4 @@
 ## 5. Real check
 
 - [x] 5.1 On an isolated instance, have a thread pinch, rotate and measure a game on an emulator; verify the answers and that the helper is gone afterwards
-- [ ] 5.2 The same on a real phone, with the user's permission; verify that its package list and keyboard are the same before and after
+- [x] 5.2 The same on a real phone, with the user's permission; verify that its package list and keyboard are the same before and after

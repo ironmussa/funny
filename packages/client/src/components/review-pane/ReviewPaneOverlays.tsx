@@ -15,7 +15,8 @@ export function ReviewExpandedDiff({
   expanded,
   basePath,
   prThreads,
-}: Pick<ReviewPaneModel, 'review' | 'expanded' | 'basePath' | 'prThreads'>) {
+  viewerReadOnly,
+}: Pick<ReviewPaneModel, 'review' | 'expanded' | 'basePath' | 'prThreads' | 'viewerReadOnly'>) {
   return (
     <ExpandedDiffPresenter
       expandedFile={review.expandedFile}
@@ -41,6 +42,7 @@ export function ReviewExpandedDiff({
       requestFullDiff={review.requestFullDiff}
       handleResolveConflict={review.handleResolveConflict}
       handleStagePatch={review.handleStagePatch}
+      readOnly={viewerReadOnly}
       patchStagingInProgress={review.patchStagingInProgress}
       handleSelectionStateChange={review.handleSelectionStateChange}
       selectAllSignal={review.selectAllSignal}

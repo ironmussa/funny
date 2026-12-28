@@ -431,6 +431,8 @@
     "prCreated": "PR created",
     "selectFile": "Select a file to view diff",
     "commitFirst": "Commit your changes first",
+    "stageLines": "Stage lines ({{selected}}/{{total}})",
+    "stageLinesSuccess": "Selected lines staged",
     "stageFirst": "Stage files before committing",
     "commitTooltip": "Save staged changes as a new commit",
     "pushTooltip": "Upload {{branch}} to the remote repository (origin)",

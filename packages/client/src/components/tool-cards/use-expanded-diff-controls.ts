@@ -10,7 +10,7 @@ import {
 } from '@/lib/diff-line-selection';
 import { isOneSidedDiff } from '@/lib/diff-math';
 import { isMarkdownFile } from '@/lib/markdown-file';
-import { getChangeableIndices, parseRawDiff } from '@/lib/patch-builder';
+import { buildPatchFromSelection, getChangeableIndices, parseRawDiff } from '@/lib/patch-builder';
 import { whilePending } from '@/lib/while-pending';
 
 import type { DiffViewMode } from '../VirtualDiff';
@@ -375,19 +375,44 @@ export function useDiffLineSelection({
     return () => window.removeEventListener('mouseup', handler);
   }, []);
 
-  return { selectedLines, handleLineToggle, handleHunkToggle, handleDragSelect };
+  /** The patch of the selected lines; '' when there is none. */
+  const buildPatch = useCallback(
+    () => (diffText ? buildPatchFromSelection(parseRawDiff(diffText), selectedLines) : ''),
+    [diffText, selectedLines],
+  );
+
+  return {
+    selectedLines,
+    totalLines: allChangeableIndices.size,
+    buildPatch,
+    handleLineToggle,
+    handleHunkToggle,
+    handleDragSelect,
+  };
 }
 
 export type DiffLineSelection = ReturnType<typeof useDiffLineSelection>;
 
-/** VirtualDiff selection props — selection is only available in unified mode. */
-export function lineSelectionProps(active: boolean, selection: DiffLineSelection) {
-  if (!active) return { selectable: false };
+/**
+ * The line selection (partial staging) as the view offers it, only in unified
+ * mode: VirtualDiff's props, and the selection its button stages, if any.
+ */
+export function offeredLineSelection(
+  selectable: boolean,
+  { viewMode, showMarkdownPreview }: DiffDisplay,
+  selection: DiffLineSelection,
+) {
+  if (!selectable || viewMode !== 'unified' || showMarkdownPreview) {
+    return { selection: null, selectionProps: { selectable: false } };
+  }
   return {
-    selectable: true,
-    selectedLines: selection.selectedLines,
-    onLineToggle: selection.handleLineToggle,
-    onHunkToggle: selection.handleHunkToggle,
-    onDragSelect: selection.handleDragSelect,
+    selection: selection.totalLines > 0 ? selection : null,
+    selectionProps: {
+      selectable: true,
+      selectedLines: selection.selectedLines,
+      onLineToggle: selection.handleLineToggle,
+      onHunkToggle: selection.handleHunkToggle,
+      onDragSelect: selection.handleDragSelect,
+    },
   };
 }

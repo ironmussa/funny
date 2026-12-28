@@ -184,7 +184,8 @@ function renderPanel(overrides: Partial<Props> = {}) {
     treeRows,
     selectedFile: files.modified.path,
     setSelectedFile: vi.fn(),
-    expandedFile: files.added.path,
+    // Its lines are being selected, so its checkbox may be partial.
+    expandedFile: files.modified.path,
     setExpandedFile: vi.fn(),
     loadDiffForFile: vi.fn(async () => {}),
     checkedFiles: new Set([files.added.path, files.modified.path]),
@@ -287,14 +288,20 @@ describe('ChangesFilesPanel row behavior', () => {
     const { props } = renderPanel();
     fireEvent.click(screen.getByTestId(`review-file-checkbox-${files.modified.path}`));
     expect(props.toggleFile).not.toHaveBeenCalled();
-    expect(props.setSelectAllSignal).not.toHaveBeenCalled();
+    expect(applyUpdater(props.setSelectAllSignal, 1)).toBe(2);
     expect(applyUpdater(props.setFileSelectionState, new Map()).get(files.modified.path)).toBe(
       'all',
     );
   });
 
+  it('shows a whole file once its diff is closed: a commit takes all of it', () => {
+    renderPanel({ expandedFile: null });
+    const checkbox = screen.getByTestId(`review-file-checkbox-${files.modified.path}`);
+    expect(checkbox).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('unchecks a checked file and deselects all lines when expanded', () => {
-    const { props } = renderPanel();
+    const { props } = renderPanel({ expandedFile: files.added.path });
     fireEvent.click(screen.getByTestId(`review-file-checkbox-${files.added.path}`));
     expect(props.toggleFile).toHaveBeenCalledWith(files.added.path);
     expect(applyUpdater(props.setDeselectAllSignal, 4)).toBe(5);

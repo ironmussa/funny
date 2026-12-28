@@ -49,6 +49,7 @@ export function ReviewPane() {
         expanded={expanded}
         basePath={basePath}
         prThreads={prThreads}
+        viewerReadOnly={viewerReadOnly}
       />
       {/* Normal ReviewPane content */}
       <Tabs

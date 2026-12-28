@@ -424,6 +424,8 @@
     "prCreated": "PR criado",
     "selectFile": "Selecione um arquivo para ver o diff",
     "commitFirst": "Faça commit das suas alterações primeiro",
+    "stageLines": "Preparar linhas ({{selected}}/{{total}})",
+    "stageLinesSuccess": "Linhas selecionadas preparadas",
     "stageFirst": "Prepare arquivos antes de fazer commit",
     "commitTooltip": "Salvar as alterações preparadas como um novo commit",
     "pushTooltip": "Enviar {{branch}} para o repositório remoto (origin)",

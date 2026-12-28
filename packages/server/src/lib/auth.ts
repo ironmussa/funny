@@ -18,6 +18,7 @@ import { createAccessControl } from 'better-auth/plugins/access';
 
 import { db, dbDialect } from '../db/index.js';
 import { audit } from './audit.js';
+import { authCookiePrefix } from './auth-cookie-prefix.js';
 import { resolveCorsOrigins } from './cors-origins.js';
 import { ensureDataDir } from './data-dir.js';
 import { log } from './logger.js';
@@ -230,6 +231,7 @@ export async function initBetterAuth(): Promise<void> {
       },
     },
     advanced: {
+      cookiePrefix: authCookiePrefix(process.env.FUNNY_INSTANCE),
       // Explicitly set useSecureCookies based on the base URL protocol.
       // When unset, Better Auth may auto-detect and use Secure cookies,
       // which browsers silently reject on http:// origins.

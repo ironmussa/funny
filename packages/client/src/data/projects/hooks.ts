@@ -9,7 +9,7 @@ import { projectsSource } from './list-snapshot';
 import { projectRemoteUrlQuery } from './remote';
 import { projectRoleQuery, roleAllows } from './role';
 import { getProjectsData } from './store';
-import { projectWorktreeBranchesQuery } from './worktrees';
+import { linkedWorktreeBranches, projectWorktreesQuery } from './worktrees';
 
 /**
  * React read API for projects: reads of the session's projects
@@ -72,6 +72,14 @@ export function useProjectBranchNames(
   }, [data]);
 }
 
+/** The project's checkouts, from the shared listing. Fetched while `enabled`. */
+export function useProjectWorktrees(projectId: string | null | undefined, enabled = true) {
+  return useDataQuery({
+    ...projectWorktreesQuery(projectId ?? ''),
+    enabled: enabled && !!projectId,
+  });
+}
+
 const NO_WORKTREE_BRANCHES: ReadonlySet<string> = new Set();
 
 /**
@@ -83,11 +91,8 @@ export function useProjectWorktreeBranches(
   projectId: string | null | undefined,
   enabled = true,
 ): ReadonlySet<string> {
-  const { data } = useDataQuery({
-    ...projectWorktreeBranchesQuery(projectId ?? ''),
-    enabled: enabled && !!projectId,
-  });
-  return projectId && data ? data : NO_WORKTREE_BRANCHES;
+  const { data } = useProjectWorktrees(projectId, enabled);
+  return useMemo(() => (data ? linkedWorktreeBranches(data) : NO_WORKTREE_BRANCHES), [data]);
 }
 
 /** The project's origin remote; `undefined` while it loads, `null` without one. */

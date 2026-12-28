@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter } from 'react-router-dom';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { mockT } from '../helpers/mock-i18n';
 
 const mockListWorktrees = (() => vi.fn())();
@@ -17,10 +18,13 @@ mock.module('react-i18next', () => ({
 
 mock.module('@/lib/api', () => ({
   api: {
-    listWorktrees: mockListWorktrees,
     listBranches: mockListBranches,
     openDirectory: mockOpenDirectory,
   },
+}));
+
+mock.module('@/lib/api/worktrees', () => ({
+  worktreesApi: { listWorktrees: mockListWorktrees },
 }));
 
 // The list asks for the git status of the threads it shows.
@@ -57,7 +61,9 @@ function renderSettings(props: { visible?: boolean } = {}) {
 }
 
 describe('WorktreeSettings refresh', () => {
+  afterEach(() => resetTestDataLayer());
   beforeEach(() => {
+    installTestDataLayer();
     useProjectStore.setState({ selectedProjectId: 'p1' });
     // SAFETY: WorktreeSettings reads only `id` from the project row; the rest of
     // the row is irrelevant to the worktree list under test.

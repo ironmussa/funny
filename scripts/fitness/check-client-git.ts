@@ -10,7 +10,8 @@
  * line counts for one folder.
  *
  * This fails on a use of `gitApi`, or of one of its methods through the `api`
- * facade, outside `data/git/`. Importing only its types is fine. The files
+ * facade, outside `data/git/`, and on a read of the worktree list outside its
+ * one query (`data/projects/worktrees.ts`). Importing only its types is fine. The files
  * that still call it are listed in NOT_MOVED_YET: the list only shrinks, so a
  * listed file that no longer calls it fails too. Tests and stories are exempt.
  * Exits non-zero on violation; `--self-test` checks the fixtures.
@@ -25,6 +26,7 @@ const ROOT = join(import.meta.dir, '..', '..');
 const CLIENT = 'packages/client/src/';
 const HOME = `${CLIENT}data/git/`;
 const API_FILE = `${CLIENT}lib/api/git.ts`;
+const WORKTREES_HOME = `${CLIENT}data/projects/worktrees.ts`;
 
 /** Files that still call the Git API themselves. Remove one when it is moved; never add one. */
 const NOT_MOVED_YET = new Set(
@@ -58,13 +60,16 @@ const METHODS = methodsOf(readFileSync(join(ROOT, API_FILE), 'utf8'));
 const CALL = new RegExp(`\\bgitApi\\b|\\bapi\\s*\\??\\.\\s*(?:${METHODS.join('|')})\\b`, 'g');
 
 /** Where the file calls the Git API. */
-function calls(source: string): { line: number; text: string }[] {
+function calls(source: string, pattern = CALL): { line: number; text: string }[] {
   const code = stripComments(source);
-  return [...code.matchAll(CALL)].map((match) => ({
+  return [...code.matchAll(pattern)].map((match) => ({
     line: code.slice(0, match.index).split('\n').length,
     text: match[0].replace(/\s+/g, ''),
   }));
 }
+
+/** Where the file reads the worktree list. */
+const WORKTREE_LIST = /\b(?:worktreesApi|api)\s*\??\.\s*listWorktrees\b/g;
 
 /** Violations for one source file (repo-relative path). */
 export function classify(
@@ -73,6 +78,11 @@ export function classify(
   notMovedYet: ReadonlySet<string> = NOT_MOVED_YET,
 ): string[] {
   if (file.startsWith(HOME) || file === API_FILE) return [];
+  const listed = file === WORKTREES_HOME ? [] : calls(source, WORKTREE_LIST);
+  const lists = listed.map(
+    ({ line }) => `${file}:${line}: read the worktrees with useProjectWorktrees (data/projects)`,
+  );
+  if (lists.length > 0) return lists;
   const found = calls(source);
   if (notMovedYet.has(file)) {
     return found.length > 0
@@ -98,12 +108,15 @@ function selfTest(): void {
       [view, '// gitApi.getGitStatus was called here'],
       [view, 'await api.createThread(input);'],
       [listed, 'await gitApi.push(id);'],
+      [WORKTREES_HOME, 'worktreesApi.listWorktrees(id);'],
+      [view, 'await api.removeWorktree(id, path);'],
     ],
     [
       [view, "import { gitApi } from '@/lib/api/git';"],
       [view, 'const log = await api.getGitLog(id);'],
       [view, 'const log = await api\n  .projectGitStatus(id);'],
       [listed, 'await pushBranch(id);'],
+      [view, 'await api.listWorktrees(id);'],
     ],
   );
 }

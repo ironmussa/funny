@@ -1,5 +1,4 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
-
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { mocked } from '@funny/test-kit';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
@@ -11,8 +10,10 @@ import { seedGitStatus } from '@/data/git/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { api } from '@/lib/api';
+import { worktreesApi } from '@/lib/api/worktrees';
 import { useProjectStore } from '@/stores/project-store';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 interface ReviewPaneContextMock {
@@ -30,11 +31,14 @@ mock.module('@/components/review-pane/review-pane-context', () => ({
   useReviewPaneContext: () => context,
 }));
 mock.module('@/lib/api', () => ({
-  api: { listWorktrees: vi.fn(), listBranches: vi.fn() },
+  api: { listBranches: vi.fn() },
 }));
+mock.module('@/lib/api/worktrees', () => ({ worktreesApi: { listWorktrees: vi.fn() } }));
 
+afterEach(() => resetTestDataLayer());
 beforeEach(() => {
   vi.clearAllMocks();
+  installTestDataLayer();
   context.remoteCheckProjectId = 'p2';
   context.viewerReadOnly = false;
   context.basePath = '/second/feature';
@@ -47,7 +51,7 @@ beforeEach(() => {
       ],
     }),
   );
-  mocked(api.listWorktrees).mockReturnValue(
+  mocked(worktreesApi.listWorktrees).mockReturnValue(
     okAsync([
       { path: '/second/feature', branch: 'feature/test', commit: 'abcdef12', isMain: false },
     ]),
@@ -67,8 +71,8 @@ describe('Worktrees sidebar', () => {
   test('loads worktrees for the review target instead of the selected project', async () => {
     renderWithProviders(<WorktreesPanel />);
     expect(await screen.findByText('feature/test')).toBeInTheDocument();
-    expect(api.listWorktrees).toHaveBeenCalledWith('p2');
-    expect(api.listWorktrees).not.toHaveBeenCalledWith('p1');
+    expect(worktreesApi.listWorktrees).toHaveBeenCalledWith('p2');
+    expect(worktreesApi.listWorktrees).not.toHaveBeenCalledWith('p1');
   });
 
   test('reloads the list when the review target changes', async () => {
@@ -76,7 +80,7 @@ describe('Worktrees sidebar', () => {
     await screen.findByText('feature/test');
     context.remoteCheckProjectId = 'p1';
     view.rerender(<WorktreesPanel />);
-    await waitFor(() => expect(api.listWorktrees).toHaveBeenCalledWith('p1'));
+    await waitFor(() => expect(worktreesApi.listWorktrees).toHaveBeenCalledWith('p1'));
   });
 
   test('hides mutation actions for read-only viewers', async () => {
@@ -93,11 +97,11 @@ describe('Worktrees sidebar', () => {
   test('does not load another project when the review target is absent', () => {
     context.remoteCheckProjectId = null;
     renderWithProviders(<WorktreesPanel />);
-    expect(api.listWorktrees).not.toHaveBeenCalled();
+    expect(worktreesApi.listWorktrees).not.toHaveBeenCalled();
   });
 
   test('uses a full-height centered loading state', async () => {
-    mocked(api.listWorktrees).mockReturnValue(
+    mocked(worktreesApi.listWorktrees).mockReturnValue(
       ResultAsync.fromSafePromise(new Promise<never>(() => {})),
     );
     renderWithProviders(<WorktreesPanel />);
@@ -112,7 +116,7 @@ describe('Worktrees sidebar', () => {
   });
 
   test('lets the empty message fill the available panel height', async () => {
-    mocked(api.listWorktrees).mockReturnValue(okAsync([]));
+    mocked(worktreesApi.listWorktrees).mockReturnValue(okAsync([]));
     renderWithProviders(<WorktreesPanel />);
     expect(await screen.findByTestId('worktree-settings-empty')).toHaveClass(
       'flex-1',
@@ -122,7 +126,7 @@ describe('Worktrees sidebar', () => {
   });
 
   test('shows a detached worktree, which has no branch, without crashing', async () => {
-    mocked(api.listWorktrees).mockReturnValue(
+    mocked(worktreesApi.listWorktrees).mockReturnValue(
       okAsync([
         { path: '/second', branch: 'main', commit: 'abcdef12', isMain: true },
         { path: '/tmp/detached', commit: '1234567890abcdef', isMain: false },
@@ -137,7 +141,7 @@ describe('Worktrees sidebar', () => {
   });
 
   test('distinguishes the main checkout from the active linked worktree', async () => {
-    mocked(api.listWorktrees).mockReturnValue(
+    mocked(worktreesApi.listWorktrees).mockReturnValue(
       okAsync([
         { path: '/second', branch: 'main', commit: 'abcdef12', isMain: true },
         { path: '/second/feature', branch: 'feature/test', commit: 'abcdef12', isMain: false },
@@ -263,7 +267,7 @@ describe('Worktrees sidebar', () => {
   });
 
   test('orders the main checkout, then working threads, then by activity, then worktrees with no thread, newest first', async () => {
-    mocked(api.listWorktrees).mockReturnValue(
+    mocked(worktreesApi.listWorktrees).mockReturnValue(
       okAsync([
         {
           path: '/second/orphan',

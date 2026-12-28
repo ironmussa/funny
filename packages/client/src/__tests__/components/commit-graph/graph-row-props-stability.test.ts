@@ -11,11 +11,15 @@ import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-lo
 import { useGraphFilters } from '@/components/commit-graph/use-graph-filters';
 import { useBranchCheckouts } from '@/components/commit-graph/use-worktree-branches';
 import { createDataLayer } from '@/data/data-layer';
+import { useProjectWorktreeBranches, useProjectWorktrees } from '@/data/projects/hooks';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
-import { api } from '@/lib/api';
 import { gitApi, type BranchUncommittedStatsDTO } from '@/lib/api/git';
-import { notifyUncommittedStatsChanged } from '@/lib/git-history-invalidation';
+import { worktreesApi } from '@/lib/api/worktrees';
+import {
+  notifyGitHistoryChanged,
+  notifyUncommittedStatsChanged,
+} from '@/lib/git-history-invalidation';
 import { patchThreadRow } from '@/stores/thread-row-writes';
 
 /**
@@ -329,6 +333,25 @@ describe('sameCommitListRowProps', () => {
 });
 
 describe('useBranchCheckouts', () => {
+  // The stats are asked for once the graph shows a local branch to put them on.
+  const entries: GraphEntry[] = [
+    {
+      hash: 'f1',
+      shortHash: 'f1',
+      author: 'Ada',
+      authorEmail: 'ada@example.com',
+      authoredAt: 1,
+      committer: 'Ada',
+      committerEmail: 'ada@example.com',
+      committedAt: '2026-01-01T00:00:00.000Z',
+      message: 'feat',
+      body: '',
+      parentHashes: [],
+      refs: [{ name: 'feat', kind: 'local' }],
+      headBranch: null,
+    },
+  ];
+
   test('new uncommitted numbers do not renew the props every row shares', async () => {
     let linesAdded = 2;
     const stats = spyOn(gitApi, 'projectBranchUncommittedStats').mockImplementation(() =>
@@ -345,7 +368,7 @@ describe('useBranchCheckouts', () => {
         ],
       }),
     );
-    const worktrees = spyOn(api, 'listWorktrees').mockImplementation(() =>
+    const worktrees = spyOn(worktreesApi, 'listWorktrees').mockImplementation(() =>
       okAsync([{ path: '/wt/feat', branch: 'feat', commit: 'f1', isMain: false }]),
     );
     restore.push(
@@ -353,24 +376,6 @@ describe('useBranchCheckouts', () => {
       () => worktrees.mockRestore(),
     );
     const refreshLog = () => {};
-    // The stats are asked for once the graph shows a local branch to put them on.
-    const entries: GraphEntry[] = [
-      {
-        hash: 'f1',
-        shortHash: 'f1',
-        author: 'Ada',
-        authorEmail: 'ada@example.com',
-        authoredAt: 1,
-        committer: 'Ada',
-        committerEmail: 'ada@example.com',
-        committedAt: '2026-01-01T00:00:00.000Z',
-        message: 'feat',
-        body: '',
-        parentHashes: [],
-        refs: [{ name: 'feat', kind: 'local' }],
-        headBranch: null,
-      },
-    ];
     const { result } = renderHook(() =>
       useBranchCheckouts({
         visible: true,
@@ -393,5 +398,46 @@ describe('useBranchCheckouts', () => {
       expect(result.current.branchUncommittedStats.get('feat')?.linesAdded).toBe(5),
     );
     expect(result.current.checkoutRowProps).toBe(shared);
+  });
+
+  test('the graph and the Worktrees tool list the worktrees once, and once per change', async () => {
+    const stats = spyOn(gitApi, 'projectBranchUncommittedStats').mockImplementation(() =>
+      okAsync({ stats: [] }),
+    );
+    let branch = 'feat';
+    const list = spyOn(worktreesApi, 'listWorktrees').mockImplementation(() =>
+      okAsync([{ path: '/wt/feat', branch, commit: 'f1', isMain: false }]),
+    );
+    restore.push(
+      () => stats.mockRestore(),
+      () => list.mockRestore(),
+    );
+    const refreshLog = () => {};
+    const openGraph = () =>
+      renderHook(() =>
+        useBranchCheckouts({
+          visible: true,
+          hasGitContext: true,
+          effectiveThreadId: undefined,
+          projectModeId: 'p1',
+          remoteProjectId: 'p1',
+          entries,
+          refreshLog,
+        }),
+      ).result;
+    const [graph, secondGraph] = [openGraph(), openGraph()];
+    const tool = renderHook(() => useProjectWorktrees('p1')).result;
+    const picker = renderHook(() => useProjectWorktreeBranches('p1')).result;
+    await waitFor(() => expect(tool.current.data).toHaveLength(1));
+    expect([...graph.current.checkoutRowProps.worktreeBranches]).toEqual(['feat']);
+    expect([...picker.current]).toEqual(['feat']);
+    expect(list).toHaveBeenCalledTimes(1);
+
+    // Both graphs hear that a ref moved.
+    branch = 'other';
+    act(() => notifyGitHistoryChanged('p1'));
+    await waitFor(() => expect([...picker.current]).toEqual(['other']));
+    expect([...secondGraph.current.checkoutRowProps.worktreeBranches]).toEqual(['other']);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 });

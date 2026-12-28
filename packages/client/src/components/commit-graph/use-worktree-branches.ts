@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import type { Checkout } from '@/data/git/checkouts';
-import { useProjectCurrentBranch } from '@/data/projects/hooks';
+import { useProjectCurrentBranch, useProjectWorktrees } from '@/data/projects/hooks';
+import { worktreesMayHaveChanged } from '@/data/projects/worktrees';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
-import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { summarizeGraphBranches, type GraphBranchSummary } from '@/lib/graph-refs';
 import { useThreadById } from '@/lib/thread-selectors';
@@ -25,8 +25,6 @@ export interface ProjectCheckouts {
 
 type WorktreeRow = { path: string; branch?: string; isMain: boolean };
 
-const NO_WORKTREES: readonly WorktreeRow[] = [];
-
 /** The project's checkouts from its worktree list (a detached worktree has no branch). */
 export function projectCheckouts(worktrees: readonly WorktreeRow[]): ProjectCheckouts {
   const pathByBranch = new Map<string, string>();
@@ -36,6 +34,28 @@ export function projectCheckouts(worktrees: readonly WorktreeRow[]): ProjectChec
     else if (worktree.branch) pathByBranch.set(worktree.branch, worktree.path);
   }
   return { branches: new Set(pathByBranch.keys()), pathByBranch, mainBranch };
+}
+
+/**
+ * Reload the list when the graph's branches, or the one checked out, are others
+ * than when it was shown. What it first shows is no change: the list may have
+ * been read by another view a moment ago.
+ */
+function useReloadOnNewBranches(
+  projectId: string | null | undefined,
+  currentBranch: string | undefined,
+  branches: string,
+  reload: () => void,
+): void {
+  const seen = useRef<{ projectId: string; currentBranch?: string; branches: string } | null>(null);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = projectId ? { projectId, currentBranch, branches } : null;
+    if (!projectId || before?.projectId !== projectId) return;
+    // The current branch loads on its own: learning it is no change either.
+    const switched = !!before.currentBranch && before.currentBranch !== currentBranch;
+    if (switched || before.branches !== branches) reload();
+  }, [projectId, currentBranch, branches, reload]);
 }
 
 /**
@@ -60,48 +80,29 @@ function useProjectCheckouts({
 }) {
   const inSandbox = runsInSandbox(useThreadById(threadId));
   const projectId = inSandbox ? null : graphProjectId;
-  // Branch names never contain a space.
   const currentBranch = useProjectCurrentBranch(projectId);
-  const refreshKey = [currentBranch, ...summaries.map((summary) => summary.branch)].join(' ');
-  // Wait until branch summaries exist: firing on mount with `summaries = []`
-  // would immediately refetch when the graph commits arrive and populate `refreshKey`.
+  // Branch names never contain a space.
+  const branches = summaries.map((summary) => summary.branch).join(' ');
+  // Wait for the graph's branches: there is no chip to mark before.
   const enabled = !!visible && !!projectId && summaries.length > 0;
-  const [loaded, setLoaded] = useState<{
-    projectId: string;
-    worktrees: readonly WorktreeRow[];
-  } | null>(null);
-  const [reloads, setReloads] = useState(0);
-
+  const { data, error } = useProjectWorktrees(projectId, enabled);
   useEffect(() => {
-    if (!enabled || !projectId) return;
-    let cancelled = false;
-    void api.listWorktrees(projectId).then((result) => {
-      if (cancelled) return;
-      if (result.isOk()) {
-        const worktrees = result.value.map(({ path, branch, isMain }) => ({
-          path,
-          branch,
-          isMain,
-        }));
-        // The commit rows are memoized on it: the same list keeps its identity.
-        setLoaded((prev) =>
-          prev?.projectId === projectId &&
-          JSON.stringify(prev.worktrees) === JSON.stringify(worktrees)
-            ? prev
-            : { projectId, worktrees },
-        );
-      } else {
-        log.warn('worktree list for graph chips failed', { error: result.error.message });
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, projectId, refreshKey, reloads]);
+    if (error) log.warn('worktree list for graph chips failed', { error: error.message });
+  }, [error]);
 
-  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  const reload = useCallback(() => {
+    if (projectId) void worktreesMayHaveChanged(projectId);
+  }, [projectId]);
+  useReloadOnNewBranches(enabled ? projectId : null, currentBranch, branches, reload);
   useGitHistoryChanged(threadId, threadId ? null : (projectId ?? null), reload);
-  const worktrees = enabled && loaded?.projectId === projectId ? loaded.worktrees : NO_WORKTREES;
+
+  // The commit rows are memoized on it: the same checkouts keep their identity,
+  // whatever else of the list changed (when each was last used).
+  const snapshot = JSON.stringify(
+    enabled && data ? data.map(({ path, branch, isMain }) => ({ path, branch, isMain })) : [],
+  );
+  // SAFETY: the snapshot is a list of WorktreeRow written just above.
+  const worktrees = useMemo(() => JSON.parse(snapshot) as readonly WorktreeRow[], [snapshot]);
   const checkouts = useMemo(() => projectCheckouts(worktrees), [worktrees]);
   return { worktrees, checkouts, reload };
 }

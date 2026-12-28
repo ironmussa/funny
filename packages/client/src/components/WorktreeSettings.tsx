@@ -19,14 +19,14 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git/hooks';
-import { useProjects } from '@/data/projects/hooks';
+import { useProjects, useProjectWorktrees } from '@/data/projects/hooks';
+import { worktreesMayHaveChanged } from '@/data/projects/worktrees';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { api } from '@/lib/api';
 import { listRowClassName } from '@/lib/list-row-styles';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { threadListTime, timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
-import { withCleanup } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
 
 import { BranchPicker } from './SearchablePicker';
@@ -418,6 +418,8 @@ function WorktreeListBody({
   return <div className="divide-sidebar-border flex flex-col divide-y">{children}</div>;
 }
 
+const NO_WORKTREES: WorktreeInfo[] = [];
+
 export function WorktreeSettings({
   projectId,
   activePath,
@@ -433,11 +435,7 @@ export function WorktreeSettings({
   const { t } = useTranslation();
   const projects = useProjects();
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
-  const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-  /** The worktree list could not be read (e.g. the runner is offline). */
-  const [loadError, setLoadError] = useState<string | null>(null);
   /** Creating a worktree failed; shown under the create form. */
   const [error, setError] = useState<string | null>(null);
   const [removingPath, setRemovingPath] = useState<string | null>(null);
@@ -453,6 +451,18 @@ export function WorktreeSettings({
     : projectId === undefined
       ? projects[0]
       : undefined;
+  // The project object is derived on every render; its id is what the loaders follow.
+  const activeProjectId = project?.id;
+  const {
+    data,
+    error: listError,
+    isPending,
+    isFetching,
+  } = useProjectWorktrees(activeProjectId, visible);
+  const worktrees: WorktreeInfo[] = data ?? NO_WORKTREES;
+  const loading = isPending || isFetching;
+  /** The worktree list could not be read (e.g. the runner is offline). */
+  const loadError = listError?.message ?? null;
   const projectThreads = useThreadsForProject(project?.id ?? '');
   const threadsByWorktree = useMemo(
     () => groupThreadsByWorktree(worktrees, projectThreads),
@@ -464,38 +474,6 @@ export function WorktreeSettings({
   );
   const search = useWorktreeSearch(orderedWorktrees, threadsByWorktree);
   const shownWorktrees = search.shown;
-
-  // The project object is derived on every render; its id is what the loaders follow.
-  const activeProjectId = project?.id;
-  /** Reads the worktrees and lowers `loading`; whoever calls it raised the flag. */
-  const fetchWorktrees = useCallback(async () => {
-    if (activeProjectId === undefined) return;
-    await withCleanup(
-      async () => {
-        const result = await api.listWorktrees(activeProjectId);
-        if (result.isOk()) setWorktrees(result.value);
-        else setLoadError(result.error.message);
-      },
-      () => setLoading(false),
-    );
-  }, [activeProjectId]);
-
-  const loadWorktrees = useCallback(async () => {
-    if (activeProjectId === undefined) return;
-    setLoadError(null);
-    setLoading(true);
-    await fetchWorktrees();
-  }, [activeProjectId, fetchWorktrees]);
-
-  // Clear the last error and show the loader each time the project changes; the effect below loads it.
-  const [loadingForProjectId, setLoadingForProjectId] = useState<string | undefined>(undefined);
-  if (loadingForProjectId !== activeProjectId) {
-    setLoadingForProjectId(activeProjectId);
-    if (activeProjectId !== undefined) {
-      setLoadError(null);
-      setLoading(true);
-    }
-  }
 
   const loadBranches = useCallback(async () => {
     if (activeProjectId === undefined) return;
@@ -514,19 +492,18 @@ export function WorktreeSettings({
     });
   }, [activeProjectId]);
 
-  // Load once per project, and only once the tab is visible: an open tab behind
-  // another one asks the runner for nothing.
+  // Once per project, and only once the tab is visible, like the worktrees: an
+  // open tab behind another one asks the runner for nothing.
   const loadedProjectId = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!visible || loadedProjectId.current === activeProjectId) return;
     loadedProjectId.current = activeProjectId;
-    void fetchWorktrees();
     void loadBranches();
-  }, [activeProjectId, fetchWorktrees, loadBranches, visible]);
+  }, [activeProjectId, loadBranches, visible]);
 
   /** Re-read worktrees and branches, e.g. after one was added or removed outside funny. */
   const handleRefresh = () => {
-    void loadWorktrees();
+    if (activeProjectId) void worktreesMayHaveChanged(activeProjectId);
     void loadBranches();
   };
 
@@ -547,7 +524,7 @@ export function WorktreeSettings({
     if (result.isErr()) {
       setError(result.error.message);
     } else {
-      await loadWorktrees();
+      await worktreesMayHaveChanged(project.id);
       setBranchName('');
       setShowCreate(false);
     }
@@ -561,7 +538,7 @@ export function WorktreeSettings({
     setRemovingPath(worktreePath);
     const result = await api.removeWorktree(project.id, worktreePath);
     if (result.isOk()) {
-      await loadWorktrees();
+      await worktreesMayHaveChanged(project.id);
       toast.success(t('toast.worktreeDeleted', { branch }));
     } else {
       toast.error(t('toast.worktreeDeleteFailed', { message: result.error.message }));

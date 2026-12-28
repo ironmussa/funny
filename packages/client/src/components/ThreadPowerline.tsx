@@ -143,26 +143,6 @@ export function ThreadPowerline({
   );
 }
 
-/**
- * The powerline's project segment alone (its folder in the project's color and
- * its name), for a line that names a thread's project before the thread.
- */
-export function ThreadProjectLabel({
-  thread,
-  projectName,
-  projectColor,
-  className,
-}: Pick<ThreadPowerlineProps, 'thread' | 'projectColor' | 'className'> & { projectName: string }) {
-  const { t } = useTranslation();
-  const segment = projectSegment({
-    projectName,
-    inSandbox: runsInSandbox(thread),
-    iconColor: projectColor || colorFromName(projectName),
-    t,
-  });
-  return <PowerlineBar segments={[segment]} tooltips={false} className={className} />;
-}
-
 /** The uncommitted changes chip; a button when it opens them. */
 function PowerlineDiffStats({
   gitStatus,

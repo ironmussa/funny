@@ -84,7 +84,14 @@ beforeEach(() => {
   seedProjectThreads({
     p1: [
       buildThread({ id: 't1', projectId: 'p1', title: 'Working', status: 'running' }),
-      buildThread({ id: 't2', projectId: 'p1', title: ATTACHED_TITLE, status: 'waiting' }),
+      buildThread({
+        id: 't2',
+        projectId: 'p1',
+        title: ATTACHED_TITLE,
+        status: 'waiting',
+        mode: 'worktree',
+        branch: 'fix/login',
+      }),
       buildThread({ id: 't3', projectId: 'p1', status: 'completed' }),
     ],
     p3: [buildThread({ id: 't4', projectId: 'p3', status: 'setting_up' })],
@@ -146,8 +153,8 @@ describe('LiveStats', () => {
     show();
     fireEvent.click(stat('waiting'));
     const row = await screen.findByTestId('live-stats-thread-t2');
-    // The project's folder and name first, then the title, as in the thread's header.
-    expect(row).toHaveTextContent(/^Project p1\/Asking$/);
+    // The title over the thread's powerline, as in the other thread lists.
+    expect(row).toHaveTextContent(/^AskingProject p1\/fix\/login$/);
     expect(screen.getByTestId('powerline-segment-project').querySelector('svg')).not.toBeNull();
     fireEvent.click(row);
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t2');

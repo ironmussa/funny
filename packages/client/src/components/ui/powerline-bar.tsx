@@ -7,8 +7,11 @@ import { cn } from '@/lib/utils';
 import { HighlightText } from './highlight-text';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 
+/** The key of the segment that names a project, which has its own font. */
+const PROJECT_SEGMENT_KEY = 'project';
+
 export interface PowerlineSegmentData {
-  /** Unique key for React rendering */
+  /** Unique key for React rendering; `project` for the one that names a project */
   key: string;
   /** Optional Lucide icon component */
   icon?: React.ComponentType<{ className?: string }>;
@@ -62,8 +65,10 @@ export interface PowerlineBarProps {
 
 // `leading-tight`, not `leading-none`: the label truncates, which would cut its descenders.
 // The size of the interface's text around it (a tooltip's lines, the prompt's model), not the chips'.
-// Monospace throughout: it reads as one path (`project/branch`), like a pull request's `owner/repo`.
 const TEXT_CLASS = 'font-mono text-xs leading-tight';
+// A project's name is a word to read: the font it has in the sidebar's Activity. A branch is a
+// literal identifier, in monospace.
+const PROJECT_TEXT_CLASS = 'font-sans text-xs leading-tight font-semibold';
 const ICON_CLASS = 'icon-xs';
 
 function copyToClipboard(value: string) {
@@ -207,8 +212,7 @@ export function PowerlineBar({
     <>
       <span
         className={cn(
-          TEXT_CLASS,
-          'font-medium',
+          segment.key === PROJECT_SEGMENT_KEY ? PROJECT_TEXT_CLASS : cn(TEXT_CLASS, 'font-medium'),
           fullLabels ? 'wrap-anywhere' : 'truncate whitespace-nowrap',
           segment.emphasis && 'font-bold',
         )}

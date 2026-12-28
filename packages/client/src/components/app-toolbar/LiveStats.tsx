@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { CheckIcon } from '@/components/PRSummaryCard';
 import { ActivityLine } from '@/components/thread/ActivityLine';
-import { ThreadProjectLabel } from '@/components/ThreadPowerline';
+import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -166,7 +166,7 @@ function Stat({
 const ROW_CLASS =
   'hover:bg-accent block w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-xs';
 
-/** Each thread as its header names it: project / title. */
+/** Each thread as the other lists show it: its title over its powerline (project / branch). */
 function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => void }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
@@ -186,21 +186,18 @@ function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => 
           onOpened();
         }}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          <span className="w-full truncate text-sm">{threadDisplayTitle(thread.title)}</span>
           {project ? (
-            <ThreadProjectLabel
+            <ThreadPowerline
               thread={thread}
               projectName={project.name}
               projectColor={project.color}
-              className="max-w-1/2 shrink-0"
+              className="max-w-full"
             />
           ) : (
-            <span className="text-muted-foreground shrink-0">{t('liveStats.noProject')}</span>
+            <span className="text-muted-foreground">{t('liveStats.noProject')}</span>
           )}
-          <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">
-            /
-          </span>
-          <span className="min-w-0 flex-1 truncate">{threadDisplayTitle(thread.title)}</span>
         </span>
       </button>
     );

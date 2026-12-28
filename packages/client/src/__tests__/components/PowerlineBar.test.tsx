@@ -61,6 +61,20 @@ describe('PowerlineBar look', () => {
     expect(segment).toHaveClass('text-muted-foreground');
     expect(segment.style.backgroundColor).toBe('');
   });
+
+  test("the project has the sidebar's font, and the branch is monospace", () => {
+    render(
+      <PowerlineBar
+        segments={[
+          { key: 'project', label: 'funny' },
+          { key: 'branch', label: 'master' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('funny')).toHaveClass('font-sans', 'font-semibold');
+    expect(screen.getByText('funny')).not.toHaveClass('font-mono');
+    expect(screen.getByText('master')).toHaveClass('font-mono');
+  });
 });
 
 describe('PowerlineBar icon color', () => {

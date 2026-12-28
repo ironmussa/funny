@@ -541,7 +541,7 @@ White with a black mark in every theme, light or dark (`--choice`, `--choice-for
 
 ### Chip fonts
 
-A chip's font follows what it shows: a literal identifier (branch name, commit SHA, file path) is monospace, a word to read (a GitHub label, a run or thread state) is the normal font. The powerline (project / branch) is one path, all of it monospace. Show a branch with `BranchBadge` and a label or state with `LabelBadge` (`components/ui/label-badge.tsx`), and do not override their font at a call site.
+A chip's font follows what it shows: a literal identifier (branch name, commit SHA, file path) is monospace, a word to read (a GitHub label, a run or thread state) is the normal font. In the powerline (project / branch) the project's name has the font it has in the sidebar's Activity and the branch is monospace; `PowerlineBar` decides it from the segment's key (`project`). Show a branch with `BranchBadge` and a label or state with `LabelBadge` (`components/ui/label-badge.tsx`), and do not override their font at a call site.
 
 ### Import from `@/components/ui/`
 

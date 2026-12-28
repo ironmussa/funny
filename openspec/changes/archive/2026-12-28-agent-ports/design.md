@@ -50,7 +50,7 @@ A made-up `PORT` would break projects that start two servers which both read it.
 
 - [Someone relies on the inherited `PORT`] → They get the project's default instead of a clash. Said in the changelog of the pull request.
 - [`strictPort` and no `portGroups`: two worktrees still clash on the default] → The failure then names the project's own port, and `portGroups` solves it.
-- [The `pi` provider runs its shell in the runner's process, with the runner's whole environment] → It still sees funny's ports and does not get the worktree's; its prompt names them. That shell skips the scrub of secrets too, which needs its own change.
+- [The `pi` provider runs its shell in the runner's process, with the runner's whole environment] → Fixed after this change (issue #845): funny registers pi's shell tools with an environment made by `buildChildEnv` (`packages/core/src/agents/pi-shell.ts`), so its commands get the worktree's ports and neither funny's ports nor its secrets. Code of an extension the user adds to pi still runs in the runner's process.
 - [A PTY daemon started before this change keeps the old `PORT` in its environment] → New terminals of a worktree with ports get theirs; others see the old value until the daemon restarts.
 - [A process outside funny takes a port after it was allocated] → Same as today; the server says so.
 

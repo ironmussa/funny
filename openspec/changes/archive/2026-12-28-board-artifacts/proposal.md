@@ -1,5 +1,7 @@
 # Proposal
 
+> **Removed.** Pull request #671 (commit 840eb3753) removed this feature after it was built. The change is archived as history: its spec deltas were not synced to `openspec/specs/` on purpose, since they describe something that no longer exists.
+
 ## Why
 
 A thread's agent explains a design or a change only in prose, Markdown tables and Mermaid blocks. Whiteboard (`devdotfast/whiteboard`, MIT) draws reviews as boards — sequence diagrams, flows, decision notes — and publishes its renderer as `@dev.fast/canvas` and its document schema and validator as `@dev.fast/whiteboard-document`. A prototype (branch `funny/este-proyecto-podemos-integrarl-con-funn-hDBUh8`, commit `c13629207`) drew a hand-written board inside funny in both themes with no errors. Funny should use Whiteboard as a drawing engine only, and keep everything else (storage, what an agent may write, who may see it, where it shows) in funny, so a board lives inside the thread that made it and is seen by whoever can see that thread.

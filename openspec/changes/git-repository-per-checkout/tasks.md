@@ -20,7 +20,10 @@
 - [x] 2.2 Move commit log, graph log, authors, commit detail and branch files (`use-commit-graph-log`, `use-graph-authors`, `use-graph-remote-data`, `CommitDetailDialog`, `BranchUncommittedDialog`, `ActivityPane`); verify that paging and scroll tests pass
 - [x] 2.3 Move the stash list and stash diffs; verify that a stash made in one view appears in another without a request of its own
 - [x] 2.4 Give the worktree list one source for `WorktreeSettings`, `use-worktree-branches` and `data/projects/worktrees`; verify that opening the graph and the Worktrees tool together lists worktrees once
-- [ ] 2.5 Remove the moved files from the exception list, update the data layer docs, and compare `ui.react_commit` on a built client before and after; verify that lint passes and report the figures
+- [x] 2.5 Remove the moved files from the exception list, update the data layer docs, and compare `ui.react_commit` on a built client before and after; verify that lint passes and report the figures
+  - Measured on 2026-12-28 on profiling builds of `b6c486602` (before group 1) and of this group, three runs each from the same saved state: 24 threads, 10 worktrees, 415 commits, History open. Scenario: load, six thread switches, an edit, stage and commit from a terminal, then Worktrees, Changes and Stash opened.
+  - `ui.react_commit` (commits of 50 ms or more): 1 per run before and after, the conversation's first render. Render time of all surfaces, median: History 316 ms before, 319 ms after; conversation 319 and 306 ms; sidebar 69 and 86 ms, with the same number of commits; prompt 110 and 100 ms.
+  - Git requests per run: 92 to 93 before, 68 after. Six thread switches: 62 to 63 before, 41 after. Worktree list: 10 before, 2 after. File diffs: 11 to 12 before, 6 after. Change summaries: 18 before, 12 after.
 
 ## 3. Actions as commands
 

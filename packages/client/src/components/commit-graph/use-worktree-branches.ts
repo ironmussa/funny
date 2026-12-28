@@ -37,9 +37,10 @@ export function projectCheckouts(worktrees: readonly WorktreeRow[]): ProjectChec
 }
 
 /**
- * Reload the list when the graph's branches, or the one checked out, are others
- * than when it was shown. What it first shows is no change: the list may have
- * been read by another view a moment ago.
+ * Reload the list when the graph shows a branch it had not shown (a worktree
+ * may have been added for it), or another one is checked out. The branches it
+ * shows first are no news: another view may have read the list a moment ago.
+ * Nor is one that goes and comes back, as when moving between threads.
  */
 function useReloadOnNewBranches(
   projectId: string | null | undefined,
@@ -47,14 +48,25 @@ function useReloadOnNewBranches(
   branches: string,
   reload: () => void,
 ): void {
-  const seen = useRef<{ projectId: string; currentBranch?: string; branches: string } | null>(null);
+  const seen = useRef<{
+    projectId: string;
+    currentBranch?: string;
+    branches: ReadonlySet<string>;
+  } | null>(null);
   useEffect(() => {
-    const before = seen.current;
-    seen.current = projectId ? { projectId, currentBranch, branches } : null;
-    if (!projectId || before?.projectId !== projectId) return;
+    if (!projectId) return;
+    const shown = branches.split(' ');
+    const before = seen.current?.projectId === projectId ? seen.current : null;
+    seen.current = {
+      projectId,
+      currentBranch: currentBranch ?? before?.currentBranch,
+      branches: new Set([...(before?.branches ?? []), ...shown]),
+    };
+    if (!before) return;
     // The current branch loads on its own: learning it is no change either.
-    const switched = !!before.currentBranch && before.currentBranch !== currentBranch;
-    if (switched || before.branches !== branches) reload();
+    const switched =
+      !!currentBranch && !!before.currentBranch && before.currentBranch !== currentBranch;
+    if (switched || shown.some((branch) => !before.branches.has(branch))) reload();
   }, [projectId, currentBranch, branches, reload]);
 }
 

@@ -414,18 +414,20 @@ describe('useBranchCheckouts', () => {
     );
     const refreshLog = () => {};
     const openGraph = () =>
-      renderHook(() =>
-        useBranchCheckouts({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: undefined,
-          projectModeId: 'p1',
-          remoteProjectId: 'p1',
-          entries,
-          refreshLog,
-        }),
-      ).result;
-    const [graph, secondGraph] = [openGraph(), openGraph()];
+      renderHook(
+        ({ entries }) =>
+          useBranchCheckouts({
+            visible: true,
+            hasGitContext: true,
+            effectiveThreadId: undefined,
+            projectModeId: 'p1',
+            remoteProjectId: 'p1',
+            entries,
+            refreshLog,
+          }),
+        { initialProps: { entries } },
+      );
+    const [{ result: graph, rerender }, { result: secondGraph }] = [openGraph(), openGraph()];
     const tool = renderHook(() => useProjectWorktrees('p1')).result;
     const picker = renderHook(() => useProjectWorktreeBranches('p1')).result;
     await waitFor(() => expect(tool.current.data).toHaveLength(1));
@@ -439,5 +441,17 @@ describe('useBranchCheckouts', () => {
     await waitFor(() => expect([...picker.current]).toEqual(['other']));
     expect([...secondGraph.current.checkoutRowProps.worktreeBranches]).toEqual(['other']);
     expect(list).toHaveBeenCalledTimes(2);
+
+    // Moving between threads shows other branches and then the same ones again.
+    const [feat] = entries;
+    const withNew: GraphEntry[] = [
+      ...entries,
+      { ...feat, hash: 'n1', refs: [{ name: 'new', kind: 'local' }] },
+    ];
+    await act(async () => rerender({ entries: withNew }));
+    expect(list).toHaveBeenCalledTimes(3);
+    await act(async () => rerender({ entries }));
+    await act(async () => rerender({ entries: withNew }));
+    expect(list).toHaveBeenCalledTimes(3);
   });
 });

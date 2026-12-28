@@ -3874,5 +3874,71 @@
     "weekdays": "De lunes a viernes, {{time}}",
     "weekly": "Cada {{day}}, {{time}}",
     "monthly": "El día {{day}} de cada mes, {{time}}"
+  },
+  "devicePanel": {
+    "phone": {
+      "connect": "Conectar teléfono",
+      "connectTitle": "Conectar un teléfono",
+      "problem": {
+        "unauthorized": {
+          "usb": "Desbloquea el teléfono y acepta «¿Permitir depuración USB?».",
+          "wifi": "Desbloquea el teléfono y acepta el aviso de depuración."
+        },
+        "offline": {
+          "usb": "El teléfono no responde. Desconéctalo y vuelve a conectarlo.",
+          "wifi": "El teléfono no responde. Comprueba que esté en esta red con la depuración inalámbrica activada."
+        },
+        "no-permissions": "Este ordenador no deja que funny abra el dispositivo USB. En Linux, añade las reglas udev de Android (en Debian o Ubuntu, instala android-sdk-platform-tools-common) y vuelve a conectar el teléfono.",
+        "other": "El teléfono está en un modo que no se puede usar. Reinícialo y vuelve a conectarlo."
+      },
+      "tabQr": "Wi-Fi: código QR",
+      "tabCode": "Wi-Fi: código de vinculación",
+      "tabUsb": "USB",
+      "agentsNotice": "Mientras el teléfono esté conectado, los agentes de tus hilos pueden verlo y manejarlo.",
+      "devOptions": "Si no ves las opciones de desarrollador, abre Ajustes > Acerca del teléfono y toca siete veces «Número de compilación».",
+      "qrSteps": "En el teléfono (Android 11 o posterior), abre Ajustes > Opciones de desarrollador > Depuración inalámbrica > «Vincular dispositivo con código QR» y escanea este código.",
+      "qrAlt": "Código QR para vincular un teléfono",
+      "qrLoading": "Creando el código…",
+      "qrWaiting": "Esperando al teléfono. El código sirve durante 2 minutos.",
+      "pairing": "Vinculando el teléfono…",
+      "connecting": "Vinculado. Conectando…",
+      "expired": "El código ha caducado.",
+      "cancelled": "Este código ya no sirve.",
+      "newCode": "Código nuevo",
+      "startFailed": "No se pudo iniciar la vinculación: {{message}}",
+      "retry": "Reintentar",
+      "failure": {
+        "rejected": "La vinculación falló: el código es incorrecto o el teléfono cerró la pantalla de vinculación.",
+        "unreachable": "El teléfono no respondió en esa dirección. El puerto cambia cada vez que el teléfono muestra un código.",
+        "not-connected": "El teléfono está vinculado, pero no se conectó. Comprueba que la depuración inalámbrica siga activada. Si la red oculta el teléfono, usa el código de vinculación y escribe las dos direcciones."
+      },
+      "noDiscovery": "{{host}} no puede encontrar teléfonos en su red. Usa el código de vinculación y escribe la dirección que muestra el teléfono.",
+      "useCode": "Usar el código de vinculación",
+      "slowTitle": "Todavía no se ha encontrado el teléfono. Causas probables:",
+      "slowNetwork": "El teléfono no está en la misma red que {{host}}, el ordenador donde se ejecutan tus agentes.",
+      "slowGuest": "Es una red de invitados o de trabajo que aísla los dispositivos.",
+      "slowVpn": "Hay una VPN activa en el teléfono o en el ordenador.",
+      "slowRemote": "{{host}} está en otro lugar o en la nube. Solo puede llegar a teléfonos de su propia red.",
+      "slowOther": "Puedes escribir la dirección con el código de vinculación o usar USB.",
+      "codeSteps": "En el teléfono (Android 11 o posterior), abre Ajustes > Opciones de desarrollador > Depuración inalámbrica > «Vincular dispositivo con código de vinculación» y deja esa pantalla abierta.",
+      "codeSearching": "Buscando teléfonos que muestren un código de vinculación…",
+      "pickPhone": "Teléfono",
+      "typeAddress": "Escribir la dirección",
+      "pickFound": "Elegir un teléfono encontrado",
+      "address": "Dirección IP y puerto de la pantalla de vinculación",
+      "connectAddress": "Dirección IP y puerto de la pantalla de depuración inalámbrica (es otro puerto)",
+      "addressInvalid": "Escribe una dirección IP y un puerto de una red privada, como 192.168.1.5:37123.",
+      "code": "Código de seis dígitos",
+      "pair": "Vincular",
+      "usbStep1": "En el teléfono, abre Ajustes > Opciones de desarrollador y activa «Depuración USB».",
+      "usbStep2": "Conecta el teléfono a {{host}} con un cable que transmita datos.",
+      "usbStep2NoHost": "Conecta el teléfono al ordenador donde se ejecutan tus agentes, con un cable que transmita datos.",
+      "usbStep3": "Desbloquea el teléfono y acepta «¿Permitir depuración USB?».",
+      "usbBrands": "Xiaomi, Redmi y POCO también necesitan «Depuración USB (ajustes de seguridad)»; sin ella se ignoran los toques.",
+      "usbWaiting": "Esperando un teléfono…",
+      "alreadyConnected": "Conectados ahora: {{names}}",
+      "connected": "{{name}} está conectado.",
+      "done": "Listo"
+    }
   }
 }

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { AvdStartMenu, useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
+import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
@@ -838,6 +839,7 @@ export function DevicePane() {
         onToggleLogs={() => setShowLogs((v) => !v)}
         onStop={() => void handleStop()}
       />
+      <PhoneProblems inset problems={status.phoneProblems ?? []} />
       {status.reservations && (
         <DeviceReservationsSection
           reservations={status.reservations}

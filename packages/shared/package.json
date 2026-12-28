@@ -103,6 +103,7 @@
     "./worktree-state": "./src/worktree-state.ts",
     "./device-reservations": "./src/device-reservations.ts",
     "./device-touch": "./src/device-touch.ts",
+    "./phone-connect": "./src/phone-connect.ts",
     "./emulator-controls": "./src/emulator-controls.ts",
     "./lib/value-guards": "./src/lib/value-guards.ts",
     "./lib/telemetry-helpers": "./src/lib/telemetry-helpers.ts",

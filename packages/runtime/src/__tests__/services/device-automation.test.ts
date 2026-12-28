@@ -6,6 +6,7 @@ import { errAsync, okAsync } from 'neverthrow';
 import {
   emulatorArgs,
   parseAdbDevicesOutput,
+  phoneProblems,
   stopEmulatorDevice,
 } from '../../services/device-automation/device-adb.js';
 import { DEVICE_MCP_SERVER } from '../../services/device-automation/device-mcp-server.js';
@@ -69,6 +70,41 @@ function textOf(result: Awaited<ReturnType<typeof deviceStart>>): string {
 
 beforeEach(() => {
   resetDeviceTools();
+});
+
+describe('phones adb cannot use', () => {
+  // `adb devices -l` on Linux: the second phone's USB node is not readable by this user.
+  const output = [
+    'List of devices attached',
+    'R58M99999ZZ            unauthorized usb:1-3 transport_id:3',
+    'R58M00000AA            no permissions (missing udev rules? user is in the plugdev group); see [http://developer.android.com/tools/device.html] usb:1-4 transport_id:4',
+    '192.168.1.5:41235      offline transport_id:5',
+    'R58M11111BB            authorizing usb:1-5 transport_id:6',
+    'R58M22222CC            recovery product:x usb:1-6 transport_id:7',
+    'emulator-5554          offline transport_id:8',
+    'R58M12345AB            device usb:1-2 model:SM_S918B transport_id:2',
+    'adb-R58M1-Ab1cd2 (2)._adb-tls-connect._tcp device product:p model:Pixel_8 transport_id:9',
+  ].join('\n');
+
+  test('reads "no permissions" whole, and a serial with a space', () => {
+    const parsed = parseAdbDevicesOutput(output);
+    expect(parsed).toHaveLength(8);
+    expect(parsed[1]).toMatchObject({ state: 'no permissions', transportId: '4' });
+    expect(parsed[7]).toMatchObject({
+      serial: 'adb-R58M1-Ab1cd2 (2)._adb-tls-connect._tcp',
+      state: 'device',
+      model: 'Pixel_8',
+    });
+  });
+
+  test('names each problem; a usable, passing or emulated device has none', () => {
+    expect(phoneProblems(parseAdbDevicesOutput(output))).toEqual([
+      { serial: 'R58M99999ZZ', transport: 'usb', problem: 'unauthorized' },
+      { serial: 'R58M00000AA', transport: 'usb', problem: 'no-permissions' },
+      { serial: '192.168.1.5:41235', transport: 'wifi', problem: 'offline' },
+      { serial: 'R58M22222CC', transport: 'usb', problem: 'other' },
+    ]);
+  });
 });
 
 describe('parseAdbDevicesOutput', () => {

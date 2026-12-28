@@ -5,7 +5,7 @@
  * @domain layer: infrastructure
  *
  * HTTP routes for the Device panel in the dock:
- * - GET  /api/device/status         — adb/emulator availability, connected devices, AVDs, reservations
+ * - GET  /api/device/status         — adb/emulator availability, connected devices, phones with a problem, AVDs, reservations
  * - POST /api/device/start          — launch an AVD detached
  * - POST /api/device/stop           — stop a running emulator-*
  * - POST /api/device/release        — take a device back from the thread that reserved it
@@ -28,6 +28,7 @@ import { coldBootAvds } from '../services/device-automation/avd-config.js';
 import {
   listAvds,
   listConnectedDevices,
+  phoneProblems,
   resolveAdbBinary,
   resolveEmulatorBinary,
   runAdb,
@@ -46,7 +47,10 @@ import {
   controlEmulator,
   readEmulatorState,
 } from '../services/device-automation/emulator-controls.js';
-import { isAndroidSandbox } from '../services/device-automation/sandbox-android.js';
+import {
+  canConnectPhone,
+  isAndroidSandbox,
+} from '../services/device-automation/sandbox-android.js';
 import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
@@ -72,6 +76,10 @@ deviceRoutes.get('/status', async (c) => {
     adbPath,
     emulatorPath,
     devices,
+    // What to fix on a phone that is plugged in and left out of the panel.
+    phoneProblems: phoneProblems(devices),
+    // This runner can connect a phone; a sandbox's Android is fixed.
+    phoneConnect: canConnectPhone(),
     avds,
     // Their own configuration starts them cold: the panel offers no "save state" for them.
     coldBootAvds: await coldBootAvds(avds),

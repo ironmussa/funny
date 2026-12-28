@@ -13,6 +13,7 @@
 import { SANDBOX_VARIANT_ENV, sandboxVariantHas } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { isSandboxRunner } from '../sandbox-runner.js';
 import type { DeviceToolError, listConnectedDevices, runAdb } from './device-adb.js';
 
 const ADB_ADDRESS = '127.0.0.1:5555';
@@ -29,6 +30,11 @@ interface AndroidAdb {
 /** True on the runner of an `android` sandbox: the server names the variant in its env file. */
 export function isAndroidSandbox(env: NodeJS.ProcessEnv = process.env): boolean {
   return sandboxVariantHas(env[SANDBOX_VARIANT_ENV], 'android');
+}
+
+/** Whether this runner may connect a phone: a sandbox's Android is fixed, and it reaches no phone. */
+export function canConnectPhone(): boolean {
+  return !isSandboxRunner() && !isAndroidSandbox();
 }
 
 /** The machine's own Android when adb has it online. */

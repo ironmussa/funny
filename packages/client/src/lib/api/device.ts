@@ -7,6 +7,12 @@ import type {
   EmulatorState,
 } from '@funny/shared/emulator-controls';
 import type { DomainError } from '@funny/shared/errors';
+import type {
+  PhonePairingOverview,
+  PhonePairingStart,
+  PhonePairingStarted,
+  PhoneProblem,
+} from '@funny/shared/phone-connect';
 import { ResultAsync } from 'neverthrow';
 
 import { request, urlInThread } from './_core';
@@ -47,6 +53,10 @@ export interface DeviceStatusDTO {
   coldBootAvds?: string[];
   /** Which threads hold and wait for devices; null in a sandbox, absent from an older runner. */
   reservations?: DeviceReservations | null;
+  /** Phones adb sees and cannot use, with why; absent from an older runner. */
+  phoneProblems?: PhoneProblem[];
+  /** The runner can connect a phone; absent from an older runner, false in a sandbox. */
+  phoneConnect?: boolean;
 }
 
 interface DeviceInputBody {
@@ -96,6 +106,16 @@ export const deviceApi = {
       method: 'POST',
       body: JSON.stringify({ threadId }),
     }),
+  /** The user's pairing over Wi-Fi, the phones that show a code, and the runner's host. */
+  pairing: (signal?: AbortSignal) => request<PhonePairingOverview>('/device/pairing', { signal }),
+  /** Start a pairing, in place of the previous one. Only this answer holds the QR code. */
+  startPairing: (body: PhonePairingStart) =>
+    request<PhonePairingStarted>('/device/pairing', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  cancelPairing: (id: string) =>
+    request<{ ok: boolean }>(`/device/pairing/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** A running emulator's network profile and snapshots. */
   emulatorState: (serial: string, signal?: AbortSignal) =>
     request<EmulatorState>(`/device/emulator?serial=${encodeURIComponent(serial)}`, { signal }),

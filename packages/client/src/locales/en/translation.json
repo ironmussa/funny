@@ -3880,5 +3880,71 @@
     "weekdays": "Weekdays at {{time}}",
     "weekly": "{{day}} at {{time}}",
     "monthly": "Day {{day}} of each month at {{time}}"
+  },
+  "devicePanel": {
+    "phone": {
+      "connect": "Connect phone",
+      "connectTitle": "Connect a phone",
+      "problem": {
+        "unauthorized": {
+          "usb": "Unlock the phone and accept “Allow USB debugging?”.",
+          "wifi": "Unlock the phone and accept the debugging prompt."
+        },
+        "offline": {
+          "usb": "The phone does not answer. Unplug it and plug it in again.",
+          "wifi": "The phone does not answer. Check that it is on this network with Wireless debugging on."
+        },
+        "no-permissions": "This computer does not let funny open the USB device. On Linux, add the udev rules for Android (on Debian or Ubuntu, install android-sdk-platform-tools-common) and plug the phone in again.",
+        "other": "The phone is in a mode that cannot be used. Restart it and connect it again."
+      },
+      "tabQr": "Wi-Fi: QR code",
+      "tabCode": "Wi-Fi: pairing code",
+      "tabUsb": "USB",
+      "agentsNotice": "While the phone is connected, agents in your threads can see and operate it.",
+      "devOptions": "If you do not see Developer options, open Settings > About phone and tap “Build number” seven times.",
+      "qrSteps": "On the phone (Android 11 or later), open Settings > Developer options > Wireless debugging > “Pair device with QR code”, and scan this code.",
+      "qrAlt": "QR code to pair a phone",
+      "qrLoading": "Making the code…",
+      "qrWaiting": "Waiting for the phone. The code is good for 2 minutes.",
+      "pairing": "Pairing with the phone…",
+      "connecting": "Paired. Connecting…",
+      "expired": "The code expired.",
+      "cancelled": "This code is no longer good.",
+      "newCode": "New code",
+      "startFailed": "The pairing could not start: {{message}}",
+      "retry": "Try again",
+      "failure": {
+        "rejected": "The pairing failed: the code is wrong, or the phone closed its pairing screen.",
+        "unreachable": "The phone did not answer at that address. The port changes every time the phone shows a code.",
+        "not-connected": "The phone is paired but did not connect. Check that Wireless debugging is still on. If the network hides the phone, use the pairing code and type both addresses."
+      },
+      "noDiscovery": "{{host}} cannot find phones on its network. Use the pairing code and type the address the phone shows.",
+      "useCode": "Use the pairing code",
+      "slowTitle": "The phone has not been found yet. Likely causes:",
+      "slowNetwork": "The phone is not on the same network as {{host}}, the computer that runs your agents.",
+      "slowGuest": "It is a guest or work network that keeps devices apart.",
+      "slowVpn": "A VPN is on, on the phone or on the computer.",
+      "slowRemote": "{{host}} is in another place, or in the cloud. It can only reach phones on its own network.",
+      "slowOther": "You can type the address with the pairing code, or use USB.",
+      "codeSteps": "On the phone (Android 11 or later), open Settings > Developer options > Wireless debugging > “Pair device with pairing code”, and leave that screen open.",
+      "codeSearching": "Looking for phones that show a pairing code…",
+      "pickPhone": "Phone",
+      "typeAddress": "Type the address instead",
+      "pickFound": "Choose a phone that was found",
+      "address": "IP address and port of the pairing screen",
+      "connectAddress": "IP address and port of the Wireless debugging screen (another port)",
+      "addressInvalid": "Type an IP address and port of a private network, such as 192.168.1.5:37123.",
+      "code": "Six-digit code",
+      "pair": "Pair",
+      "usbStep1": "On the phone, open Settings > Developer options and turn on “USB debugging”.",
+      "usbStep2": "Connect the phone to {{host}} with a cable that carries data.",
+      "usbStep2NoHost": "Connect the phone to the computer that runs your agents, with a cable that carries data.",
+      "usbStep3": "Unlock the phone and accept “Allow USB debugging?”.",
+      "usbBrands": "Xiaomi, Redmi and POCO also need “USB debugging (Security settings)”, or touches are ignored.",
+      "usbWaiting": "Waiting for a phone…",
+      "alreadyConnected": "Connected now: {{names}}",
+      "connected": "{{name}} is connected.",
+      "done": "Done"
+    }
   }
 }

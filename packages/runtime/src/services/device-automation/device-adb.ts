@@ -16,6 +16,11 @@ import { homedir } from 'os';
 import { join } from 'path';
 
 import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
+import {
+  type PhoneProblem,
+  type PhoneProblemKind,
+  phoneTransport,
+} from '@funny/shared/phone-connect';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -98,6 +103,13 @@ export interface RunAdbOptions {
   serial?: string;
   timeoutMs?: number;
   maxBuffer?: number;
+  /**
+   * A secret adb reads from its standard input, so it is not in the process
+   * list. It is taken out of the error's text too.
+   */
+  secretInput?: string;
+  /** Ends the running `adb` when aborted. */
+  signal?: AbortSignal;
 }
 
 function formatExecError(error: Error | string, stderr?: string): string {
@@ -122,23 +134,31 @@ function execAdbRaw(
   const fullArgs = options.serial ? ['-s', options.serial, ...args] : args;
   return ResultAsync.fromPromise(
     new Promise<string | Buffer>((resolve, reject) => {
-      execFile(
+      const child = execFile(
         adb,
         fullArgs,
         {
           timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
           maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
           encoding,
+          signal: options.signal,
         },
         (error, stdout, stderr) => {
           if (error) {
             const errText = Buffer.isBuffer(stderr) ? stderr.toString('utf8') : stderr;
-            reject(new Error(formatExecError(error, errText)));
+            const message = formatExecError(error, errText);
+            const secret = options.secretInput;
+            reject(new Error(secret ? message.replaceAll(secret, '[secret]') : message));
           } else {
             resolve(stdout);
           }
         },
       );
+      if (options.secretInput !== undefined) {
+        // adb may exit before it reads it; its own answer says why.
+        child.stdin?.on('error', () => {});
+        child.stdin?.end(`${options.secretInput}\n`);
+      }
     }),
     (error): DeviceToolError => ({
       code: 'command-failed',
@@ -165,17 +185,22 @@ export function runAdbBinary(
   );
 }
 
+/** `<serial> <state> [key:value …]`; a serial or a state may hold spaces. */
+const DEVICE_LINE =
+  /^(\S.*?)\s+(no permissions|unauthorized|authorizing|connecting|offline|device|bootloader|recovery|rescue|sideload|host|detached|unknown)(?=\s|;|$)(.*)$/;
+
 /** Parse `adb devices -l` output into structured connected device records. */
 export function parseAdbDevicesOutput(stdout: string): ConnectedDevice[] {
   const devices: ConnectedDevice[] = [];
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('List of devices') || line.startsWith('*')) continue;
-    const parts = line.split(/\s+/);
-    if (parts.length < 2) continue;
-    const [serial, state, ...rest] = parts;
+    // A state this list does not know yet is one word.
+    const match = DEVICE_LINE.exec(line) ?? /^(\S+)\s+(\S+)(.*)$/.exec(line);
+    if (!match) continue;
+    const [, serial = '', state = '', rest = ''] = match;
     const kv: Record<string, string> = {};
-    for (const token of rest) {
+    for (const token of rest.split(/\s+/)) {
       const idx = token.indexOf(':');
       if (idx > 0) kv[token.slice(0, idx)] = token.slice(idx + 1);
     }
@@ -190,6 +215,31 @@ export function parseAdbDevicesOutput(stdout: string): ConnectedDevice[] {
     });
   }
   return devices;
+}
+
+function problemOf(state: string): PhoneProblemKind | null {
+  switch (state) {
+    case 'device':
+    // On its way to another state within a second or two: nothing to fix yet.
+    case 'authorizing':
+    case 'connecting':
+      return null;
+    case 'unauthorized':
+    case 'offline':
+      return state;
+    case 'no permissions':
+      return 'no-permissions';
+    default:
+      return 'other';
+  }
+}
+
+/** The phones adb sees and cannot use, with why. An emulator that boots is not one. */
+export function phoneProblems(devices: readonly ConnectedDevice[]): PhoneProblem[] {
+  return devices.flatMap(({ serial, state, isEmulator }) => {
+    const problem = isEmulator ? null : problemOf(state);
+    return problem ? [{ serial, transport: phoneTransport(serial), problem }] : [];
+  });
 }
 
 export function listConnectedDevices(): ResultAsync<ConnectedDevice[], DeviceToolError> {

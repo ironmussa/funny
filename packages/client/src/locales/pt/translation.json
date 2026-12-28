@@ -3843,5 +3843,71 @@
     "weekdays": "De segunda a sexta, {{time}}",
     "weekly": "Toda semana, {{day}}, {{time}}",
     "monthly": "Dia {{day}} de cada mês, {{time}}"
+  },
+  "devicePanel": {
+    "phone": {
+      "connect": "Conectar celular",
+      "connectTitle": "Conectar um celular",
+      "problem": {
+        "unauthorized": {
+          "usb": "Desbloqueie o celular e aceite “Permitir a depuração USB?”.",
+          "wifi": "Desbloqueie o celular e aceite o aviso de depuração."
+        },
+        "offline": {
+          "usb": "O celular não responde. Desconecte-o e conecte-o de novo.",
+          "wifi": "O celular não responde. Verifique se ele está nesta rede com a depuração por Wi-Fi ativada."
+        },
+        "no-permissions": "Este computador não deixa o funny abrir o dispositivo USB. No Linux, adicione as regras udev do Android (no Debian ou Ubuntu, instale android-sdk-platform-tools-common) e conecte o celular de novo.",
+        "other": "O celular está em um modo que não pode ser usado. Reinicie-o e conecte-o de novo."
+      },
+      "tabQr": "Wi-Fi: código QR",
+      "tabCode": "Wi-Fi: código de pareamento",
+      "tabUsb": "USB",
+      "agentsNotice": "Enquanto o celular estiver conectado, os agentes das suas threads podem vê-lo e operá-lo.",
+      "devOptions": "Se você não vê as Opções do desenvolvedor, abra Configurações > Sobre o telefone e toque sete vezes em “Número da versão”.",
+      "qrSteps": "No celular (Android 11 ou posterior), abra Configurações > Opções do desenvolvedor > Depuração por Wi-Fi > “Parear o dispositivo com um código QR” e escaneie este código.",
+      "qrAlt": "Código QR para parear um celular",
+      "qrLoading": "Criando o código…",
+      "qrWaiting": "Aguardando o celular. O código vale por 2 minutos.",
+      "pairing": "Pareando com o celular…",
+      "connecting": "Pareado. Conectando…",
+      "expired": "O código expirou.",
+      "cancelled": "Este código não vale mais.",
+      "newCode": "Novo código",
+      "startFailed": "Não foi possível iniciar o pareamento: {{message}}",
+      "retry": "Tentar de novo",
+      "failure": {
+        "rejected": "O pareamento falhou: o código está errado ou o celular fechou a tela de pareamento.",
+        "unreachable": "O celular não respondeu nesse endereço. A porta muda toda vez que o celular mostra um código.",
+        "not-connected": "O celular está pareado, mas não se conectou. Verifique se a depuração por Wi-Fi continua ativada. Se a rede esconde o celular, use o código de pareamento e digite os dois endereços."
+      },
+      "noDiscovery": "{{host}} não consegue encontrar celulares na rede. Use o código de pareamento e digite o endereço que o celular mostra.",
+      "useCode": "Usar o código de pareamento",
+      "slowTitle": "O celular ainda não foi encontrado. Causas prováveis:",
+      "slowNetwork": "O celular não está na mesma rede que {{host}}, o computador que executa seus agentes.",
+      "slowGuest": "É uma rede de visitantes ou de trabalho que isola os dispositivos.",
+      "slowVpn": "Há uma VPN ativa no celular ou no computador.",
+      "slowRemote": "{{host}} está em outro lugar ou na nuvem. Ele só alcança celulares da própria rede.",
+      "slowOther": "Você pode digitar o endereço com o código de pareamento ou usar USB.",
+      "codeSteps": "No celular (Android 11 ou posterior), abra Configurações > Opções do desenvolvedor > Depuração por Wi-Fi > “Parear o dispositivo com um código de pareamento” e deixe essa tela aberta.",
+      "codeSearching": "Procurando celulares que mostrem um código de pareamento…",
+      "pickPhone": "Celular",
+      "typeAddress": "Digitar o endereço",
+      "pickFound": "Escolher um celular encontrado",
+      "address": "Endereço IP e porta da tela de pareamento",
+      "connectAddress": "Endereço IP e porta da tela de depuração por Wi-Fi (é outra porta)",
+      "addressInvalid": "Digite um endereço IP e uma porta de uma rede privada, como 192.168.1.5:37123.",
+      "code": "Código de seis dígitos",
+      "pair": "Parear",
+      "usbStep1": "No celular, abra Configurações > Opções do desenvolvedor e ative “Depuração USB”.",
+      "usbStep2": "Conecte o celular a {{host}} com um cabo que transmita dados.",
+      "usbStep2NoHost": "Conecte o celular ao computador que executa seus agentes, com um cabo que transmita dados.",
+      "usbStep3": "Desbloqueie o celular e aceite “Permitir a depuração USB?”.",
+      "usbBrands": "Xiaomi, Redmi e POCO também precisam de “Depuração USB (configurações de segurança)”; sem ela os toques são ignorados.",
+      "usbWaiting": "Aguardando um celular…",
+      "alreadyConnected": "Conectados agora: {{names}}",
+      "connected": "{{name}} está conectado.",
+      "done": "Pronto"
+    }
   }
 }

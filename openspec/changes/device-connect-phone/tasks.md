@@ -2,9 +2,9 @@
 
 ## 1. Read what adb says
 
-- [ ] 1.1 Fix `parseAdbDevicesOutput` for "no permissions" and add `phoneProblems` and `phoneConnect` to `GET /api/device/status`; verify with parser tests on recorded output (`unauthorized`, `offline`, "no permissions") that fail without the fix
-- [ ] 1.2 Add the parser of `adb mdns services` and the discovery check; verify with tests on recorded output, unknown lines included
-- [ ] 1.3 Show the phones with a problem in the Device panel with their text in en, es and pt; verify with component tests and a story per problem
+- [x] 1.1 Fix `parseAdbDevicesOutput` for "no permissions" and add `phoneProblems` and `phoneConnect` to `GET /api/device/status`; verify with parser tests on recorded output (`unauthorized`, `offline`, "no permissions") that fail without the fix
+- [x] 1.2 Add the parser of `adb mdns services` and the discovery check; verify with tests on recorded output, unknown lines included
+- [x] 1.3 Show the phones with a problem in the Device panel with their text in en, es and pt; verify with component tests and a story per problem
 
 ## 2. Pairing on the runner
 

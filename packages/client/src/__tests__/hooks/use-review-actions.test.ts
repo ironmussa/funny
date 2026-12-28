@@ -233,23 +233,21 @@ describe('useReviewActions', () => {
 
   describe('staging', () => {
     test('handleStageSelected stages only the checked files that are not staged yet', async () => {
-      const { args, result } = setup({
+      const { result } = setup({
         summaries: [file('a.ts'), file('b.ts', true), file('c.ts')],
         checkedFiles: new Set(['a.ts', 'b.ts', 'gone.ts']),
       });
       await act(() => result.current.handleStageSelected());
 
       expect(gitApi.stageFiles).toHaveBeenCalledWith('t1', ['a.ts']);
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
 
     test('handleStageSelected with nothing to stage says so instead of calling the API', async () => {
-      const { args, result } = setup({ summaries: [file('a.ts', true)] });
+      const { result } = setup({ summaries: [file('a.ts', true)] });
       await act(() => result.current.handleStageSelected());
 
       expect(gitApi.stageFiles).not.toHaveBeenCalled();
       expect(toast.info).toHaveBeenCalledWith('review.allAlreadyStaged');
-      expect(args.refresh).not.toHaveBeenCalled();
     });
 
     test('handleUnstageAll without a selection unstages every staged file in project mode', async () => {
@@ -265,17 +263,16 @@ describe('useReviewActions', () => {
 
     test('a failed stage toasts the failure and leaves the status alone', async () => {
       gitApi.stageFiles.mockResolvedValue(apiError('nope'));
-      const { args, result } = setup();
+      const { result } = setup();
       await act(() => result.current.handleStageFile('a.ts'));
 
       expect(toast.error).toHaveBeenCalledWith('review.stageFailed');
-      expect(args.refresh).not.toHaveBeenCalled();
     });
 
     test('handleStagePatch flags the patch as staging while the request runs', async () => {
       const pending = deferred<unknown>();
       gitApi.stagePatch.mockReturnValueOnce(pending.promise);
-      const { args, result } = setup();
+      const { result } = setup();
 
       let run!: Promise<void>;
       act(() => {
@@ -289,18 +286,16 @@ describe('useReviewActions', () => {
       });
       expect(result.current.patchStagingInProgress).toBe(false);
       expect(gitApi.stagePatch).toHaveBeenCalledWith('t1', 'diff --git');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
 
     test('a failed patch clears the flag and reports the error through toastError', async () => {
       const error = { type: 'INTERNAL', message: 'patch does not apply' };
       gitApi.stagePatch.mockResolvedValue(err(error));
-      const { args, result } = setup();
+      const { result } = setup();
       await act(() => result.current.handleStagePatch('diff'));
 
       expect(result.current.patchStagingInProgress).toBe(false);
       expect(toastErrorFn).toHaveBeenCalledWith(error, 'review.stageFailed');
-      expect(args.refresh).not.toHaveBeenCalled();
     });
 
     test('handleSelectionStateChange keeps the same map when the state did not change', () => {

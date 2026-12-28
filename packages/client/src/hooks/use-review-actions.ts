@@ -1,8 +1,10 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
+import type { GitView } from '@/data/git/ask';
+import { gitCommands } from '@/data/git/commands';
 import { useGitRemoteActions } from '@/hooks/use-git-remote-actions';
 import { type PullStrategy } from '@/lib/api/_core';
 import { browseApi } from '@/lib/api/browse';
@@ -98,7 +100,11 @@ export interface UseReviewActionsResult {
   handleOpenDirectory: (relativePath: string, isFile: boolean) => Promise<void>;
 }
 
-type ReviewActionsCtx = UseReviewActionsArgs & { t: ReturnType<typeof useTranslation>['t'] };
+type ReviewActionsCtx = UseReviewActionsArgs & {
+  /** The checkout the pane shows. */
+  view: GitView;
+  t: ReturnType<typeof useTranslation>['t'];
+};
 
 /** Discard / revert / ignore (open confirm dialog; execute after) and reset-soft. */
 function useDiscardActions({
@@ -246,15 +252,7 @@ function useDiscardActions({
 }
 
 /** Whole-file and line-level staging, plus the per-file line-selection signals. */
-function useStagingActions({
-  hasGitContext,
-  effectiveThreadId,
-  projectModeId,
-  summaries,
-  checkedFiles,
-  refresh,
-  t,
-}: ReviewActionsCtx) {
+function useStagingActions({ hasGitContext, view, summaries, checkedFiles, t }: ReviewActionsCtx) {
   const [patchStagingInProgress, setPatchStagingInProgress] = useState(false);
 
   // Per-file line-selection state for the indeterminate checkbox in ChangesFilesPanel
@@ -269,35 +267,29 @@ function useStagingActions({
   const handleStageFile = useCallback(
     async (path: string) => {
       if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.stageFiles(effectiveThreadId, [path])
-        : await gitApi.projectStageFiles(projectModeId!, [path]);
+      const result = await gitCommands.stage(view, [path]);
       if (result.isErr()) {
         toast.error(t('review.stageFailed', { path, defaultValue: 'Failed to stage {{path}}' }));
       } else {
         toast.success(t('review.stageSuccess', { path, defaultValue: '{{path}} staged' }));
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [hasGitContext, view, t],
   );
 
   const handleUnstageFile = useCallback(
     async (path: string) => {
       if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.unstageFiles(effectiveThreadId, [path])
-        : await gitApi.projectUnstageFiles(projectModeId!, [path]);
+      const result = await gitCommands.unstage(view, [path]);
       if (result.isErr()) {
         toast.error(
           t('review.unstageFailed', { path, defaultValue: 'Failed to unstage {{path}}' }),
         );
       } else {
         toast.success(t('review.unstageSuccess', { path, defaultValue: '{{path}} unstaged' }));
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [hasGitContext, view, t],
   );
 
   const handleStageSelected = useCallback(async () => {
@@ -313,9 +305,7 @@ function useStagingActions({
       toast.info(t('review.allAlreadyStaged', { defaultValue: 'All files already staged' }));
       return;
     }
-    const result = effectiveThreadId
-      ? await gitApi.stageFiles(effectiveThreadId, paths)
-      : await gitApi.projectStageFiles(projectModeId!, paths);
+    const result = await gitCommands.stage(view, paths);
     if (result.isErr()) {
       toast.error(
         t('review.stageFailed', {
@@ -330,9 +320,8 @@ function useStagingActions({
           defaultValue: '{{count}} file(s) staged',
         }),
       );
-      await refresh();
     }
-  }, [hasGitContext, checkedFiles, summaries, effectiveThreadId, projectModeId, refresh, t]);
+  }, [hasGitContext, checkedFiles, summaries, view, t]);
 
   const handleUnstageAll = useCallback(async () => {
     if (!hasGitContext) return;
@@ -347,9 +336,7 @@ function useStagingActions({
       toast.info(t('review.noneStaged', { defaultValue: 'No staged files to unstage' }));
       return;
     }
-    const result = effectiveThreadId
-      ? await gitApi.unstageFiles(effectiveThreadId, paths)
-      : await gitApi.projectUnstageFiles(projectModeId!, paths);
+    const result = await gitCommands.unstage(view, paths);
     if (result.isErr()) {
       toast.error(
         t('review.unstageFailed', {
@@ -364,17 +351,14 @@ function useStagingActions({
           defaultValue: '{{count}} file(s) unstaged',
         }),
       );
-      await refresh();
     }
-  }, [hasGitContext, checkedFiles, summaries, effectiveThreadId, projectModeId, refresh, t]);
+  }, [hasGitContext, checkedFiles, summaries, view, t]);
 
   const handleStagePatch = useCallback(
     async (patch: string) => {
       if (!hasGitContext) return;
       setPatchStagingInProgress(true);
-      const result = effectiveThreadId
-        ? await gitApi.stagePatch(effectiveThreadId, patch)
-        : await gitApi.projectStagePatch(projectModeId!, patch);
+      const result = await gitCommands.stagePatch(view, patch);
       setPatchStagingInProgress(false);
       if (result.isErr()) {
         toastError(
@@ -386,10 +370,9 @@ function useStagingActions({
         );
       } else {
         toast.success(t('review.stageLinesSuccess', { defaultValue: 'Selected lines staged' }));
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [hasGitContext, view, t],
   );
 
   const handleSelectionStateChange = useCallback(
@@ -642,7 +625,12 @@ function useFilesystemActions({ basePath, t }: ReviewActionsCtx) {
  */
 export function useReviewActions(args: UseReviewActionsArgs): UseReviewActionsResult {
   const { t } = useTranslation();
-  const ctx: ReviewActionsCtx = { ...args, t };
+  const { effectiveThreadId, projectModeId } = args;
+  const view = useMemo<GitView>(
+    () => ({ threadId: effectiveThreadId, projectModeId }),
+    [effectiveThreadId, projectModeId],
+  );
+  const ctx: ReviewActionsCtx = { ...args, view, t };
 
   const discard = useDiscardActions(ctx);
   const staging = useStagingActions(ctx);

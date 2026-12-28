@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { checkoutMayHaveChanged } from '@/data/git/ask';
 import { askDiffSummary } from '@/data/git/diffs';
+import { useFilesChanged } from '@/data/git/hooks';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { setVisibleInterval } from '@/lib/visible-interval';
@@ -171,6 +172,8 @@ export function useThreadChangedFiles(enabled: boolean = true) {
       clearTimeout(timer);
     };
   }, [threadId, dirtySignal, manualRefresh, touchedPaths]);
+
+  useFilesChanged(threadId ?? undefined, null, () => setManualRefresh((n) => n + 1));
 
   const refresh = useCallback(() => {
     if (threadId) checkoutMayHaveChanged({ threadId, projectModeId: null });

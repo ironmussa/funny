@@ -1,0 +1,119 @@
+import type { DomainError } from '@funny/shared/errors';
+import { errAsync, ResultAsync } from 'neverthrow';
+
+import { gitApi } from '@/lib/api/git';
+import {
+  notifyGitHistoryChanged,
+  notifyUncommittedStatsChanged,
+} from '@/lib/git-history-invalidation';
+
+import type { DataLayer } from '../data-layer';
+import { branchesMayHaveChanged } from '../projects/branches';
+import { worktreesMayHaveChanged } from '../projects/worktrees';
+import { getDataLayer } from '../runtime';
+import { readThreadRow } from '../threads/read';
+import { refreshGitStatus } from './actions';
+import { viewRepositoryKey, type GitView } from './ask';
+import { filesChanged } from './files-changed';
+import { historyMayHaveChanged } from './history';
+import { stashesMayHaveChanged } from './stashes';
+
+/**
+ * The user's Git actions (openspec `git-repository-per-checkout`, D5). A command
+ * says what it can change, and when it ends every view of those facts reads them
+ * again, whether or not the one that started it is still there: a view neither
+ * refreshes itself after an action nor knows who else shows the same.
+ *
+ * A command acts on the checkout it is given, never on "the open thread": an
+ * action that asks for confirmation takes the target when it asks. It is sent
+ * once. A failure, or an answer that got lost, is not sent again and nothing is
+ * assumed: what it may have changed is read again too.
+ */
+
+/** Something views show that a command can change. */
+type GitFact =
+  /** What is uncommitted, and how the branch compares with its base. */
+  | 'status'
+  /** The changed files and their diffs. */
+  | 'files'
+  /** The commits and refs. */
+  | 'history'
+  /** The branch names, and the one the project's folder is on. */
+  | 'branches'
+  /** The folders of the repository and the branch of each. */
+  | 'worktrees'
+  /** What is uncommitted in the repository's other checkouts. */
+  | 'other-checkouts'
+  | 'stashes';
+
+/** The project whose lists are about the view's repository: none for a sandbox or another user's. */
+function projectOf(view: GitView, layer: DataLayer): string | undefined {
+  if (!view.threadId) return view.projectModeId ?? undefined;
+  const projectId = readThreadRow(view.threadId, layer)?.projectId;
+  return projectId && viewRepositoryKey(view, layer) === projectId ? projectId : undefined;
+}
+
+const READ_AGAIN: Record<GitFact, (view: GitView, layer: DataLayer) => void> = {
+  status: (view, layer) => void refreshGitStatus(view.threadId, view.projectModeId, layer),
+  files: filesChanged,
+  history: (view, layer) => {
+    historyMayHaveChanged(view, layer);
+    const key = projectOf(view, layer) ?? view.threadId;
+    if (key) notifyGitHistoryChanged(key);
+  },
+  branches: (view, layer) => {
+    const projectId = projectOf(view, layer);
+    if (projectId) void branchesMayHaveChanged(projectId, layer);
+  },
+  worktrees: (view, layer) => {
+    const projectId = projectOf(view, layer);
+    if (projectId) void worktreesMayHaveChanged(projectId, layer);
+  },
+  'other-checkouts': (view, layer) => {
+    const key = projectOf(view, layer) ?? view.threadId;
+    if (key) notifyUncommittedStatsChanged(key);
+  },
+  stashes: (view, layer) => void stashesMayHaveChanged(view, layer),
+};
+
+function readAgain(changed: readonly GitFact[], view: GitView, layer: DataLayer): void {
+  if (layer.disposed) return;
+  for (const fact of changed) READ_AGAIN[fact](view, layer);
+}
+
+type Request<Input extends unknown[], Answer> = (
+  id: string,
+  ...input: Input
+) => ResultAsync<Answer, DomainError>;
+
+const NO_CHECKOUT: DomainError = { type: 'BAD_REQUEST', message: 'No checkout to act on' };
+
+/**
+ * One command: what it can change, and its request for a thread's checkout and
+ * for a project's folder.
+ */
+function command<Input extends unknown[], Answer>(
+  changes: readonly GitFact[],
+  requests: () => readonly [ofThread: Request<Input, Answer>, ofProject: Request<Input, Answer>],
+) {
+  return (view: GitView, ...input: Input): ResultAsync<Answer, DomainError> => {
+    const layer = getDataLayer();
+    const [ofThread, ofProject] = requests();
+    const send = () => {
+      if (view.threadId) return ofThread(view.threadId, ...input);
+      return view.projectModeId ? ofProject(view.projectModeId, ...input) : errAsync(NO_CHECKOUT);
+    };
+    return new ResultAsync(
+      Promise.resolve(send()).then((answer) => {
+        readAgain(changes, view, layer);
+        return answer;
+      }),
+    );
+  };
+}
+
+export const gitCommands = {
+  stage: command(['status', 'files'], () => [gitApi.stageFiles, gitApi.projectStageFiles]),
+  unstage: command(['status', 'files'], () => [gitApi.unstageFiles, gitApi.projectUnstageFiles]),
+  stagePatch: command(['status', 'files'], () => [gitApi.stagePatch, gitApi.projectStagePatch]),
+};

@@ -10,8 +10,9 @@ import {
 } from 'react';
 
 import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
-import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { checkoutMayHaveChanged, type GitView } from '@/data/git/ask';
 import { askDiffSummary, askFileDiff, recentDiffSummary } from '@/data/git/diffs';
+import { useFilesChanged } from '@/data/git/hooks';
 import { useAutoRefreshDiff } from '@/hooks/use-auto-refresh-diff';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useStableCallback } from '@/hooks/use-stable-callback';
@@ -122,12 +123,28 @@ function useDirtyWhenCountsMove(
   }, [contextKey, key]);
 }
 
-/** Load the diffs again when an agent, or anyone else, changes files (debounced 2 s). */
+/**
+ * Load the diffs again when the files change: at once for an action of the user
+ * (or when the pane opens), and 2 s after an agent, or anyone else, paused.
+ */
 function useRefreshWhenFilesMove(
-  contextKey: string | undefined,
+  { threadId, projectModeId }: GitView,
   refresh: () => Promise<void>,
-  { reviewPaneOpen, counts }: { reviewPaneOpen: boolean; counts: readonly (number | undefined)[] },
+  {
+    reviewPaneOpen,
+    needsRefreshRef,
+    counts,
+  }: {
+    reviewPaneOpen: boolean;
+    needsRefreshRef: React.MutableRefObject<boolean>;
+    counts: readonly (number | undefined)[];
+  },
 ): void {
+  const contextKey = dirtySignalScope(threadId, projectModeId);
+  useFilesChanged(threadId, projectModeId, () => {
+    if (reviewPaneOpen) void refresh();
+    else needsRefreshRef.current = true;
+  });
   useAutoRefreshDiff(contextKey, refresh, 2000, reviewPaneOpen);
   useDirtyWhenCountsMove(contextKey, counts);
 }
@@ -743,10 +760,9 @@ export function useDiffData({
   });
 
   // The signal it waits for already made the kept answers old.
-  useRefreshWhenFilesMove(dirtySignalScope(effectiveThreadId, projectModeId), load, {
-    reviewPaneOpen,
-    counts: [dirtyFileCount, linesAdded, linesDeleted],
-  });
+  const counts = [dirtyFileCount, linesAdded, linesDeleted];
+  const view = { threadId: effectiveThreadId, projectModeId };
+  useRefreshWhenFilesMove(view, load, { reviewPaneOpen, needsRefreshRef, counts });
 
   return {
     diffCache,

@@ -4,6 +4,7 @@ import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { canFetchGitStatus, isUnconfirmedThread } from '@/lib/thread-variant';
 
 import { useDataLayer, useDataQuery } from '../hooks';
@@ -19,6 +20,7 @@ import {
   type CheckoutsView,
 } from './checkouts';
 import { hasNoGitState, joinStatus, threadStatus, type ProjectGitStatus } from './entries';
+import { subscribeFilesChanged } from './files-changed';
 import {
   comparisonKey,
   isAskedWithProject,
@@ -53,6 +55,7 @@ import { getGitData } from './store';
  * - `useProjectGitStatus(projectId)`: a project's own folder.
  * - `useCheckoutChanges(view, checkouts)`: every checkout of a repository.
  * - `useStashes(view, shown)`: the stashes of a repository.
+ * - `useFilesChanged(view, onChange)`: an action changed the files it shows.
  */
 
 /** Register `scopeKey` (the JSON entries of a scope) while mounted. */
@@ -305,4 +308,17 @@ export function useStashes(view: CheckoutsView, shown: boolean) {
     enabled: shown && hasView,
   });
   return { entries: data ?? NO_STASHES, loading: isFetching };
+}
+
+/** Call `onChange` when an action made in funny changed the files of the checkout. */
+export function useFilesChanged(
+  threadId: string | undefined,
+  projectModeId: string | null,
+  onChange: () => void,
+): void {
+  const notify = useStableCallback(onChange);
+  useEffect(
+    () => subscribeFilesChanged({ threadId, projectModeId }, notify),
+    [threadId, projectModeId, notify],
+  );
 }

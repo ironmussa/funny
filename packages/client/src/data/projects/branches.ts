@@ -51,6 +51,19 @@ export async function fetchProjectBranches(
   return layer.queryClient.getQueryData<ProjectBranches>(query.queryKey);
 }
 
+/** A branch was made or removed, or another one is checked out: read the listing again. */
+export async function branchesMayHaveChanged(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  const { queryKey } = projectBranchesQuery(projectId);
+  // No view has read it: the first one that does gets the new one.
+  if (!layer.queryClient.getQueryState(queryKey)) return;
+  // One being read now may lack the change.
+  await layer.queryClient.cancelQueries({ queryKey, exact: true });
+  await fetchProjectBranches(projectId, { force: true }, layer);
+}
+
 /** The project's checked-out branch from the cached listing, without fetching. */
 export function readProjectCurrentBranch(
   projectId: string,

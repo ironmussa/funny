@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { fetchCheckoutStats } from '@/data/git/actions';
 import type { Checkout } from '@/data/git/checkouts';
 import { useCheckoutChanges } from '@/data/git/hooks';
+import { readThreadRow } from '@/data/threads/read';
 import { GIT_SAFETY_POLL_MS } from '@/hooks/use-git-safety-poll';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { subscribeUncommittedStatsChanged } from '@/lib/git-history-invalidation';
@@ -81,7 +82,8 @@ export function useBranchUncommittedStats({
     const known = checkoutsIn(uncoveredKey);
     if (known.length === 0) return;
     return subscribeUncommittedStatsChanged((key, changed) => {
-      if (key !== (view.threadId ?? view.projectModeId)) return;
+      const { threadId: shown, projectModeId: root } = view;
+      if (key !== (shown ? readThreadRow(shown)?.projectId : root) && key !== shown) return;
       const asked = changed?.length ? known.filter((c) => changed.includes(c.branch)) : known;
       void fetchCheckoutStats(view, asked, { version, force: true });
     });

@@ -11,6 +11,10 @@ describe('an allow rule for a program', () => {
     'git status 2>&1',
     'git fetch 2>/dev/null',
     'git show HEAD\\;x',
+    // One argument: an escaped quote, a variable, a parenthesis, quoted literally.
+    'git log "a \\" b; c"',
+    'git log "$HOME (x)"',
+    "git log '$(x) `x`'",
   ])('covers %s', (command) => {
     expect(bashRuleAllows('git', command)).toBe(true);
   });
@@ -30,6 +34,13 @@ describe('an allow rule for a program', () => {
     'git diff <(rm x)',
     "git log $'\\'; rm x'",
     "git log 'open",
+    'git log "open\\',
+    // A second command right after an argument that is quoted or escaped.
+    'git log "a"; rm x',
+    'git show a\\ b; rm x',
+    // A backslash escapes nothing in single quotes, but it does in $'…'.
+    "git log 'a\\'; rm x '",
+    "git log $'\\'' ; rm x #'",
     'gitx status',
     'git-evil',
     'rm x',
@@ -60,6 +71,11 @@ describe('the pattern an approval saves', () => {
 
   test('a rule saved before with only a launcher covers nothing else', () => {
     expect(bashRuleAllows('bash', 'bash -c "rm x"')).toBe(false);
+  });
+
+  test('a pattern that ends inside a quote covers only itself', () => {
+    expect(bashRuleAllows('git log "a', 'git log "a')).toBe(true);
+    expect(bashRuleAllows('git log "a', 'git log "a b"')).toBe(false);
   });
 
   test('a longer prefix covers its arguments', () => {

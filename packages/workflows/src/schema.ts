@@ -113,7 +113,9 @@ const createPrAction = z
   .object({
     title: z.string(),
     body: z.string().optional(),
+    /** Branch to merge into; the thread's base branch when absent. */
     base: z.string().optional(),
+    /** Open it as a draft; a regular pull request when absent. */
     draft: z.boolean().optional(),
   })
   .strict();

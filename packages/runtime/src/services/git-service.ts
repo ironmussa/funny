@@ -696,6 +696,9 @@ export interface CreatePRParams {
   cwd: string;
   title: string;
   body: string;
+  /** The branch to merge into; the thread's base branch when absent. */
+  base?: string;
+  draft?: boolean;
 }
 
 export function createPullRequest(params: CreatePRParams): ResultAsync<string, DomainError> {
@@ -708,8 +711,9 @@ export function createPullRequest(params: CreatePRParams): ResultAsync<string, D
           params.cwd,
           params.title,
           params.body,
-          thread?.baseBranch ?? undefined,
+          params.base || (thread?.baseBranch ?? undefined),
           identity,
+          { draft: params.draft },
         ).andThen((prUrl) => {
           // Show the new PR on the next status refresh instead of after the TTL.
           if (thread?.branch) invalidatePRInfo(thread.branch);

@@ -1,4 +1,9 @@
-import { gitRead, runHookCommand, invalidateCheckout } from '@funny/core/git';
+import {
+  gitRead,
+  runHookCommand,
+  invalidateCheckout,
+  worktreeCheckoutExists,
+} from '@funny/core/git';
 /**
  * @domain subdomain: Pipeline
  * @domain subdomain-type: core
@@ -34,6 +39,7 @@ import type {
   MergeOpts,
 } from '@funny/workflows/compiler';
 import { nanoid } from 'nanoid';
+import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { waitForAgentCompletionPoll } from './git-pipelines/agent-completion.js';
@@ -140,11 +146,14 @@ export class RuntimeActionProvider implements ActionProvider {
       const resolved = stepAgentOptions(agentOpts);
       if (resolved.isErr()) return { ok: false, error: resolved.error };
 
+      const workspace = await stepWorkspace(threadId);
+      if (workspace.isErr()) return { ok: false, error: workspace.error };
+
       const childThreadResult = await createAndStartThread({
         projectId,
         userId,
         title: agentOpts.agent ? `Pipeline: ${agentOpts.agent.label}` : `Pipeline agent`,
-        mode: 'local',
+        ...workspace.value,
         ...resolved.value,
         source: 'automation',
         prompt,
@@ -301,6 +310,8 @@ export class RuntimeActionProvider implements ActionProvider {
         cwd: opts.cwd,
         title: opts.title,
         body: opts.body || '',
+        base: opts.base,
+        draft: opts.draft,
       });
       if (result.isErr()) {
         const e = result.error;
@@ -606,6 +617,28 @@ function workflowStatusOf(data: StepProgressData): WorkflowNodeRunStatus {
 }
 
 // ── Helpers ──────────────────────────────────────────────────
+
+/**
+ * Where an agent step's thread works: the checkout of the thread the workflow
+ * runs for. A missing worktree is an error, never the project's main checkout,
+ * where the agent's edits would mix with the user's own.
+ */
+async function stepWorkspace(
+  threadId: string | undefined,
+): Promise<Result<{ mode: 'local' | 'worktree'; worktreePath?: string }, string>> {
+  const parent = threadId ? await tm.getThread(threadId) : undefined;
+  if (threadId && !parent) return err(`Thread ${threadId} not found`);
+  const worktreePath = parent?.worktreePath ?? undefined;
+  const mode = parent?.mode === 'worktree' ? 'worktree' : 'local';
+  if (!worktreePath) {
+    return mode === 'worktree'
+      ? err(`The worktree of thread ${threadId} is missing: it has none yet`)
+      : ok({ mode });
+  }
+  return worktreeCheckoutExists(worktreePath)
+    ? ok({ mode, worktreePath })
+    : err(`The worktree of thread ${threadId} is missing: ${worktreePath}`);
+}
 
 /** A `set_status` / `set_stage` that applied: the value set, with its reason when it had one. */
 function lifecycleApplied(value: string, reason: string | undefined): ActionResult {

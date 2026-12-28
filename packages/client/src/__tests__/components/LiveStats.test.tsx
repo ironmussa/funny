@@ -16,6 +16,8 @@ mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
+/** As stored for a prompt with an attachment; it reads "Asking". */
+const ATTACHED_TITLE = '<referenced-files>\n<file path="a.csv" />\n</referenced-files>\n\nasking';
 const githubActionRuns = vi.fn();
 const githubMergeQueue = vi.fn();
 mock.module('@/lib/api/github', () => ({ githubApi: { githubActionRuns, githubMergeQueue } }));
@@ -82,7 +84,7 @@ beforeEach(() => {
   seedProjectThreads({
     p1: [
       buildThread({ id: 't1', projectId: 'p1', title: 'Working', status: 'running' }),
-      buildThread({ id: 't2', projectId: 'p1', title: 'Asking', status: 'waiting' }),
+      buildThread({ id: 't2', projectId: 'p1', title: ATTACHED_TITLE, status: 'waiting' }),
       buildThread({ id: 't3', projectId: 'p1', status: 'completed' }),
     ],
     p3: [buildThread({ id: 't4', projectId: 'p3', status: 'setting_up' })],

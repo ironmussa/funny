@@ -29,6 +29,7 @@
     "./json-validation": "./src/json-validation.ts",
     "./funny-config-schema": "./src/funny-config-schema.ts",
     "./thread-machine": "./src/thread-machine.ts",
+    "./thread-title": "./src/thread-title.ts",
     "./sandbox-machine": "./src/sandbox-machine.ts",
     "./sandbox-variant": "./src/sandbox-variant.ts",
     "./prompts": "./src/prompts/index.ts",

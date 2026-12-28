@@ -1,3 +1,4 @@
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -5,7 +6,6 @@ import { useProjectById } from '@/data/projects/hooks';
 import { useThreadById } from '@/data/threads/hooks';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { createClientLogger } from '@/lib/client-logger';
-import { cleanThreadTitle } from '@/lib/thread-title';
 import { isScratch } from '@/lib/thread-variant';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore, type ThreadState } from '@/stores/thread-store';
@@ -31,7 +31,7 @@ export function formatDocumentTitle(opts: {
   threadTitle?: string | null;
   projectName?: string;
 }): string {
-  const title = opts.threadTitle ? cleanThreadTitle(opts.threadTitle).displayTitle.trim() : '';
+  const title = threadDisplayTitle(opts.threadTitle);
   const subject = title || opts.projectName;
   return subject ? `funny — ${subject}` : 'funny';
 }

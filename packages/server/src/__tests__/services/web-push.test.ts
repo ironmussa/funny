@@ -161,6 +161,14 @@ test('a result names its thread and its project', async () => {
   expect(await pushed('named', 'failed')).toMatchObject({ body: 'Acme · Agent failed' });
   // A title can be a whole prompt; the payload has a size limit.
   expect((await pushed('long', 'completed')).title).toBe('Read this ' + '😀'.repeat(109) + '…');
+  // The block that lists the attached files is not part of what a person reads.
+  seedThread(db, {
+    id: 'attached',
+    projectId: 'push-project',
+    userId: 'alice',
+    title: '<referenced-files>\n<file path="a.csv" />\n</referenced-files>\n\nread this',
+  });
+  expect((await pushed('attached', 'completed')).title).toBe('Read this');
   expect(await pushed('untitled', 'completed')).toMatchObject({
     title: 'funny',
     body: 'Agent finished',

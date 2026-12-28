@@ -1,4 +1,5 @@
 import type { RealtimeEffect } from '@funny/client-core';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { readThreadRow } from '@/data/threads/read';
@@ -34,7 +35,8 @@ function findThread(threadId: string): NotifiedThread {
 function buildNotificationTitle(info: { title?: string; branch?: string }): string {
   const parts = ['funny'];
   if (info.branch) parts.push(info.branch);
-  if (info.title) parts.push(info.title);
+  const title = threadDisplayTitle(info.title);
+  if (title) parts.push(title);
   return parts.join(' — ');
 }
 

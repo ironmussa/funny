@@ -1,4 +1,5 @@
 import type { Thread } from '@funny/shared';
+import { cleanThreadTitle } from '@funny/shared/thread-title';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +17,6 @@ import {
 import { colorFromName } from '@/components/ui/project-chip';
 import { useProjects } from '@/data/projects/hooks';
 import { useThreadsByProject } from '@/lib/thread-selectors';
-import { cleanThreadTitle } from '@/lib/thread-title';
 import { resolveThreadBranch } from '@/lib/utils';
 
 /** Return the most recent activity timestamp for a thread (completedAt > createdAt). */

@@ -8,7 +8,8 @@
  */
 
 import type { ImageAttachment } from '@funny/shared';
-import { parseReferencedFiles, serializeReferencedFiles } from '@funny/shared/attachments';
+import { parseReferencedFiles } from '@funny/shared/attachments';
+import { titleWithAttachments } from '@funny/shared/thread-title';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 
 import { effectiveToolPolicy } from '@/lib/tool-policy';
@@ -114,7 +115,6 @@ export type IdlePayload = Parameters<typeof import('./api/threads').threadsApi.c
 export type NormalPayload = Parameters<typeof import('./api/threads').threadsApi.createThread>[0];
 
 const TITLE_TEXT_MAX = 200;
-const TITLE_MAX = 500;
 
 /**
  * Thread title: the prompt text plus a path-only `<referenced-files>` block
@@ -129,14 +129,10 @@ export function buildThreadTitle(
 ): string {
   const { entries, body } = parseReferencedFiles(prompt);
   const text = body.slice(0, TITLE_TEXT_MAX);
-  const titled = serializeReferencedFiles(
-    [
-      ...entries.map(({ type, path }) => ({ type, path })),
-      ...attachedFileNames.map((path) => ({ type: 'file' as const, path })),
-    ],
+  const resolved = titleWithAttachments(
+    [...entries, ...attachedFileNames.map((path) => ({ type: 'file' as const, path }))],
     text,
   );
-  const resolved = titled.length <= TITLE_MAX ? titled : text;
   if (resolved) return resolved;
   if (imageCount > 0) return imageCount === 1 ? 'Image' : `${imageCount} images`;
   return '';

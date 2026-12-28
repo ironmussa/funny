@@ -1,4 +1,21 @@
-import { parseReferencedFiles, type ReferencedItem } from './parse-referenced-files';
+/**
+ * A thread's title is stored as the user's prompt began: it can open with a
+ * `<referenced-files>` block, span several lines and hold long issue URLs.
+ * Nothing shows it raw. `threadDisplayTitle` is the title as plain text, for a
+ * toast, a tooltip, a dialog, a chip or a notification; the web client's
+ * `ThreadTitle` component draws the same parts with chips and badges.
+ */
+import {
+  parseReferencedFiles,
+  serializeReferencedFiles,
+  stripEntryMentions,
+} from './attachments/referenced-files.js';
+
+/** A file or folder attached to the prompt a title comes from. */
+interface ReferencedItem {
+  path: string;
+  type: 'file' | 'folder';
+}
 
 const LINEAR_ISSUE_URL_RE =
   /https?:\/\/linear\.app\/[^\s)]+\/issue\/([a-z][a-z0-9]+-\d+)(?:\/[^\s)]*)?/i;
@@ -66,8 +83,9 @@ interface CleanThreadTitle {
  *   single-line preview so we never render raw XML to users.
  */
 export function cleanThreadTitle(title: string): CleanThreadTitle {
-  const { files, cleanContent } = parseReferencedFiles(title);
-  const cleaned = cleanContent.trim();
+  const { entries, body } = parseReferencedFiles(title);
+  const files: ReferencedItem[] = entries.map(({ path, type }) => ({ path, type }));
+  const cleaned = stripEntryMentions(files, body).trim();
   const containsRawXml = /<referenced-files\b|<file\s+path=/i.test(cleaned);
 
   if (cleaned && !containsRawXml) {
@@ -270,6 +288,62 @@ export function parseThreadTitleForDisplay(title: string): ParsedThreadTitle {
     titleParts,
     visibleText,
   };
+}
+
+const URL_LIKE_RE = /^[a-z][a-z0-9+.-]*:\/\/\S+/i;
+
+/** Whether a title's first letter is shown in upper case: always, unless it starts with a URL. */
+export function capitalizesTitle(text: string): boolean {
+  return !URL_LIKE_RE.test(text.trimStart());
+}
+
+function titlePartText(part: ThreadTitlePart): string {
+  if (part.kind === 'linearIssue') return part.reference.issueKey;
+  if (part.kind === 'githubPullRequest') return `#${part.reference.prNumber}`;
+  return part.text;
+}
+
+/**
+ * A thread's title as one line of plain text: no attachment block (a title with
+ * only attachments shows their file names), Linear issues and pull requests by
+ * their number, and the first letter in upper case. `fallback` when it is empty.
+ */
+export function threadDisplayTitle(title: string | null | undefined, fallback = ''): string {
+  if (!title) return fallback;
+  const text = parseThreadTitleParts(cleanThreadTitle(title).displayTitle)
+    .map(titlePartText)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return fallback;
+  return capitalizesTitle(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+/** The longest title the server accepts. */
+const TITLE_MAX = 500;
+
+/** The title to store for a text and its attachments: the bare text when the block does not fit. */
+export function titleWithAttachments(files: readonly ReferencedItem[], text: string): string {
+  const titled = serializeReferencedFiles(
+    files.map(({ type, path }) => ({ type, path })),
+    text,
+  );
+  return titled.length <= TITLE_MAX ? titled : text;
+}
+
+/** The text a rename field starts with: the title as written, without its attachment block. */
+export function editableThreadTitle(title: string): string {
+  return cleanThreadTitle(title).displayTitle;
+}
+
+/**
+ * The title to store once the user edited `editableThreadTitle(title)` into
+ * `edited`, keeping its attachments; null when nothing changed or it is empty.
+ */
+export function renamedThreadTitle(title: string, edited: string): string | null {
+  const next = edited.trim();
+  if (!next || next === editableThreadTitle(title).trim()) return null;
+  return titleWithAttachments(cleanThreadTitle(title).attachedFiles, next);
 }
 
 /** A title's leading slash command (if any), and the rest of the title. */

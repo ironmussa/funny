@@ -1,4 +1,5 @@
 import type { ActionRun, MergeQueueEntry, Thread } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Clock, ListOrdered, MessagesSquare, PlayCircle, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -199,7 +200,7 @@ function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => 
           <span aria-hidden="true" className="text-muted-foreground/50 shrink-0">
             /
           </span>
-          <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+          <span className="min-w-0 flex-1 truncate">{threadDisplayTitle(thread.title)}</span>
         </span>
       </button>
     );

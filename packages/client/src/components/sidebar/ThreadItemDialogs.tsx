@@ -1,4 +1,5 @@
 import type { Thread } from '@funny/shared';
+import { editableThreadTitle, renamedThreadTitle } from '@funny/shared/thread-title';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,15 +24,13 @@ export function useRenameThreadDialog(title: string, onRename?: (newTitle: strin
   const [value, setValue] = useState('');
 
   const openDialog = useCallback(() => {
-    setValue(title);
+    setValue(editableThreadTitle(title));
     setOpen(true);
   }, [title]);
 
   const commit = useCallback(() => {
-    const trimmed = value.trim();
-    if (trimmed && trimmed !== title && onRename) {
-      onRename(trimmed);
-    }
+    const next = renamedThreadTitle(title, value);
+    if (next) onRename?.(next);
     setOpen(false);
   }, [value, title, onRename]);
 
@@ -49,7 +48,6 @@ export function RenameThreadDialog({
 }) {
   const { t } = useTranslation();
   const { open, setOpen, value, setValue, commit } = dialog;
-  const trimmed = value.trim();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -72,7 +70,7 @@ export function RenameThreadDialog({
           </Button>
           <Button
             onClick={commit}
-            disabled={!trimmed || trimmed === thread.title}
+            disabled={renamedThreadTitle(thread.title, value) === null}
             data-testid="thread-rename-confirm"
           >
             {t('common.save')}

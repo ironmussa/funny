@@ -10,12 +10,12 @@ import { Icon } from '@funny/gpuix-ui/icon';
 import { StatusPin } from '@funny/gpuix-ui/sidebar';
 import { scrollbarStyle } from '@funny/gpuix-ui/theme';
 import { ThreadHeader } from '@funny/gpuix-ui/thread-header';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { memo, useCallback, useEffect } from 'react';
 
 import type { NativeApplicationServices } from '../application';
 import { sidebarThreadStatus } from '../sidebar-model';
 import type { NativeThreadGridState } from '../thread-grid-state';
-import { threadDisplayTitle } from '../thread-title';
 import { selectSelectedThreadId, useNativeColors, useStoreValue } from './hooks';
 import { ThreadControls } from './thread-controls';
 import { SelectedThreadContent, useThreadHeaderRecord } from './thread-view';

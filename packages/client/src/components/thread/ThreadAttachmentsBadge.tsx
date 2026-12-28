@@ -1,3 +1,8 @@
+import {
+  capitalizesTitle,
+  parseThreadTitleForDisplay,
+  type ThreadTitlePart,
+} from '@funny/shared/thread-title';
 import { Paperclip } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,10 +13,8 @@ import { CommandLineChip, SkillChip, type ChipSize } from '@/components/ui/chip'
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
-import { parseThreadTitleForDisplay, type ThreadTitlePart } from '@/lib/thread-title';
 import { cn } from '@/lib/utils';
 
-const URL_LIKE_RE = /^[a-z][a-z0-9+.-]*:\/\/\S+/i;
 type ThreadTitleDensity = 'default' | 'compact' | 'title';
 
 const TOKEN_DENSITY: Record<
@@ -182,7 +185,7 @@ export function ThreadTitle({
     [title],
   );
   const tokenSize = TOKEN_DENSITY[density];
-  const shouldCapitalizeTitle = !URL_LIKE_RE.test(visibleText.trimStart());
+  const shouldCapitalizeTitle = capitalizesTitle(visibleText);
   const titleClass = cn('min-w-0', !multiline && 'truncate', className);
   const hasReferenceParts = titleParts.some((part) => part.kind !== 'text');
   const firstTextPartIndex = titleParts.findIndex((part) => part.kind === 'text');

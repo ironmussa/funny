@@ -1,3 +1,4 @@
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Check, Link2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -157,7 +158,7 @@ export function ShareThreadDialog({
   const selfId = useAuthStore((s) => s.user?.id ?? null);
   const selfName = useAuthStore((s) => s.user?.displayName ?? s.user?.username ?? 'You');
   const ownerId = useThreadSelector((t) => t?.userId ?? null);
-  const threadTitle = useThreadSelector((t) => t?.title ?? null);
+  const threadTitle = useThreadSelector((t) => threadDisplayTitle(t?.title));
   const isOwner = !!selfId && ownerId === selfId;
 
   // Open state lives in the UI store so the Alt+H global shortcut can toggle

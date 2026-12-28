@@ -1,4 +1,5 @@
 import type { Thread } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useMemo } from 'react';
 
 import type { ProjectCheckouts } from '@/components/commit-graph/use-worktree-branches';
@@ -48,7 +49,11 @@ function worktreeThreadsOf(threads: readonly Thread[]): [string, WorktreeThread]
     if (thread.archived || !thread.worktreePath) continue;
     entries.push([
       thread.worktreePath,
-      { id: thread.id, title: thread.title, active: ACTIVE_STATUSES.has(thread.status) },
+      {
+        id: thread.id,
+        title: threadDisplayTitle(thread.title),
+        active: ACTIVE_STATUSES.has(thread.status),
+      },
     ]);
   }
   return entries;

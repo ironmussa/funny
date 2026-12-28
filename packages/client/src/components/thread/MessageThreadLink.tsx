@@ -1,10 +1,11 @@
+import type { Thread } from '@funny/shared';
 /**
  * A link to a funny thread written in a message (issue #595), shown as a chip
  * with the thread's title and status. A plain click opens the thread inside the
  * app (client-side navigation); a thread that cannot be read keeps the link as
  * it was written (`fallback`).
  */
-import type { Thread } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useContext, useLayoutEffect, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -48,7 +49,7 @@ export function MessageThreadLink({
   const path = useThreadLinkPath(threadId, thread);
   if (linked.status === 'missing') return <>{fallback}</>;
 
-  const label = thread?.title || threadId;
+  const label = threadDisplayTitle(thread?.title, threadId);
   const tooltip = thread
     ? `${label} · ${getStatusLabels(t)[thread.status] ?? thread.status}`
     : t('thread.linkLoading', 'Thread {{id}}', { id: threadId });

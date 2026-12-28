@@ -1,6 +1,7 @@
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import type { Thread, ThreadStage } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import {
   type Ref,
   useState,
@@ -95,7 +96,7 @@ export function KanbanView({
   const handleArchiveRequest = useCallback(
     (thread: Thread) => {
       archiveThread(thread.id, thread.projectId);
-      toast.success(t('toast.threadArchived', { title: thread.title }));
+      toast.success(t('toast.threadArchived', { title: threadDisplayTitle(thread.title) }));
     },
     [archiveThread, t],
   );
@@ -196,7 +197,7 @@ function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) 
     stage: stage === 'planning' ? 'planning' : undefined,
     onSuccess: async (_threadId, _kind, thread) => {
       if (projectId) await loadThreadsForProject(projectId);
-      toast.success(t('toast.threadCreated', { title: thread?.title ?? '' }));
+      toast.success(t('toast.threadCreated', { title: threadDisplayTitle(thread?.title) }));
     },
   });
 
@@ -215,7 +216,7 @@ function useThreadDeletion(t: Translate) {
     setDeleteConfirm({
       threadId: thread.id,
       projectId: thread.projectId,
-      title: thread.title,
+      title: threadDisplayTitle(thread.title),
       isWorktree: thread.mode === 'worktree' && !!resolveThreadBranch(thread),
     });
   }, []);
@@ -317,7 +318,7 @@ function dirtyDoneWarning(drop: KanbanCardDrop, threads: Thread[]): MergeWarning
   if (!thread?.branch || gitStatus?.state !== 'dirty') return null;
   return {
     threadId: drop.threadId,
-    title: thread.title,
+    title: threadDisplayTitle(thread.title),
     sourceStage: drop.sourceStage,
     newStage: drop.newStage,
     gitState: gitStatus.state,

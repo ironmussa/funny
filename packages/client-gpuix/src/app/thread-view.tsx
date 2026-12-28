@@ -3,6 +3,7 @@
 import { ConversationRow } from '@funny/gpuix-ui/conversation';
 import { StatusCard } from '@funny/gpuix-ui/status-card';
 import { ThreadHeader } from '@funny/gpuix-ui/thread-header';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { memo, useCallback, useMemo, useState } from 'react';
 
 import type { NativeApplicationServices } from '../application';
@@ -14,7 +15,6 @@ import {
   selectThreadRun,
   selectThreadWorkspaceData,
 } from '../thread-render-selectors';
-import { threadDisplayTitle } from '../thread-title';
 import {
   NativeButton,
   selectSelectedThreadId,

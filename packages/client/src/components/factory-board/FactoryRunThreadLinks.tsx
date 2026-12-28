@@ -4,6 +4,7 @@
  * The card shows no powerline: each thread has its own worktree, so the menu
  * names the threads instead of one branch.
  */
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -95,7 +96,8 @@ export function FactoryRunLastThreadLink({ run }: { run: FactoryQueueRun }) {
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {roles[link.role]}: {thread?.title ?? t('factoryBoard.openThread', 'Open the thread')}
+        {roles[link.role]}:{' '}
+        {threadDisplayTitle(thread?.title, t('factoryBoard.openThread', 'Open the thread'))}
       </TooltipContent>
     </Tooltip>
   );
@@ -168,7 +170,7 @@ function ThreadMenuItem({ projectId, link }: { projectId: string; link: FactoryR
   return (
     <DropdownMenuItem
       data-testid={`factory-board-thread-link-${link.threadId}`}
-      title={thread?.title}
+      title={threadDisplayTitle(thread?.title) || undefined}
       onClick={(event) => {
         // The card itself opens the run's panel.
         event.stopPropagation();

@@ -1,3 +1,8 @@
+import {
+  editableThreadTitle,
+  renamedThreadTitle,
+  threadDisplayTitle,
+} from '@funny/shared/thread-title';
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,7 +40,7 @@ function ParentThreadLink({ threadId }: { threadId: string }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
   const parent = useThreadById(threadId);
-  const label = parent?.title || t('thread.parentThread', 'Parent thread');
+  const label = threadDisplayTitle(parent?.title, t('thread.parentThread', 'Parent thread'));
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -86,7 +91,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
 
   const startEditingTitle = useCallback(() => {
     if (!activeThreadId) return;
-    setTitleDraft(activeThreadTitle ?? '');
+    setTitleDraft(editableThreadTitle(activeThreadTitle ?? ''));
     setIsEditingTitle(true);
   }, [activeThreadId, activeThreadTitle, setIsEditingTitle]);
 
@@ -95,10 +100,10 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
       setIsEditingTitle(false);
       return;
     }
-    const next = titleDraft.trim();
-    if (next && next !== (activeThreadTitle ?? '').trim()) {
+    const next = renamedThreadTitle(activeThreadTitle ?? '', titleDraft);
+    if (next) {
       renameThread(activeThreadId, activeThreadProjectId, next);
-      toast.success(t('toast.threadRenamed', { title: next }));
+      toast.success(t('toast.threadRenamed', { title: threadDisplayTitle(next) }));
     }
     setIsEditingTitle(false);
   }, [

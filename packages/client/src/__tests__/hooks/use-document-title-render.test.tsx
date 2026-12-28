@@ -82,7 +82,7 @@ describe('useDocumentTitle re-renders', () => {
       },
       { wrapper },
     );
-    expect(document.title).toBe('funny — regex test');
+    expect(document.title).toBe('funny — Regex test');
     const before = renders;
 
     // Streaming flushes: new payload objects, new messages, same title fields.
@@ -114,6 +114,6 @@ describe('useDocumentTitle re-renders', () => {
       useThreadStore.setState({ threadDataById: { 'scratch-1': loaded({ title: 'renamed' }) } });
     });
     expect(renders).toBe(before + 1);
-    expect(document.title).toBe('funny — renamed');
+    expect(document.title).toBe('funny — Renamed');
   });
 });

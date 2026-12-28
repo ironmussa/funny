@@ -1,6 +1,7 @@
 /** `agent:result`, and the toast that reports how the run ended. */
 
 import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
@@ -310,7 +311,7 @@ function resultToastTarget(row: Thread | undefined, payload: Thread | undefined)
     threadTitle = payload.title ?? threadTitle;
     projectId = projectId ?? payload.projectId;
   }
-  return { threadTitle, projectId };
+  return { threadTitle: threadDisplayTitle(threadTitle, 'Thread'), projectId };
 }
 
 /** A message's start as one line of plain text, without its Markdown marks. */

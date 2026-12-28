@@ -1,12 +1,13 @@
-/**
- * The sections of a run's detail panel (openspec factory-run-detail, D3), in
- * pipeline order. Each one shows only what the run has reached.
- */
 import {
   lintCleanupSource,
   type FactoryMergeApproval,
   reviewAllowsMerge,
 } from '@funny/shared/contracts/factory';
+/**
+ * The sections of a run's detail panel (openspec factory-run-detail, D3), in
+ * pipeline order. Each one shows only what the run has reached.
+ */
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -350,7 +351,9 @@ function ThreadEntry({
             />
           </span>
         </TooltipTrigger>
-        {thread?.title && <TooltipContent side="left">{thread.title}</TooltipContent>}
+        {thread?.title && (
+          <TooltipContent side="left">{threadDisplayTitle(thread.title)}</TooltipContent>
+        )}
       </Tooltip>
     </li>
   );

@@ -1,4 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import {
   isErrorDiagnostic,
   type WorkflowDefinitionResponse,
@@ -91,6 +92,10 @@ function parseInputs(source: string): JsonObject | null {
 /** The thread a run goes to, or null when none is open. */
 function runTarget(id: string | null, projectId: string | null | undefined) {
   return id && projectId ? { id, projectId } : null;
+}
+
+function threadLabel(thread: { title: string } | null | undefined, threadId: string | null) {
+  return threadDisplayTitle(thread?.title, threadId ?? 'No thread');
 }
 
 function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
@@ -347,7 +352,7 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
             </div>
             <div className="border-border bg-background flex min-h-0 flex-col gap-3 overflow-auto border-l p-3 max-xl:border-t max-xl:border-l-0">
               <RunPanel
-                threadLabel={activeThread?.title ?? selectedThreadId ?? 'No thread'}
+                threadLabel={threadLabel(activeThread, selectedThreadId)}
                 inputsSource={inputsSource}
                 onInputsChange={setInputsSource}
                 activeRunId={activeRunId}

@@ -83,6 +83,17 @@ export function serializeReferencedFiles(
   return body ? `${block}\n\n${body}` : block;
 }
 
+/** `body` without the `@path` mentions of the attached entries, which a badge or chip shows instead. */
+export function stripEntryMentions(
+  entries: readonly Pick<ReferencedEntry, 'path'>[],
+  body: string,
+): string {
+  if (entries.length === 0) return body;
+  // One combined regex, so the text is scanned in a single pass.
+  const paths = entries.map(({ path }) => path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return body.replace(new RegExp(`@(?:${paths})\\s?`, 'g'), '');
+}
+
 // ── Parse ────────────────────────────────────────────────────
 
 function unescapeAttr(value: string): string {

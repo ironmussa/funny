@@ -23,6 +23,7 @@ import { scrollbarStyle } from '@funny/gpuix-ui/theme';
 import { ScrollableVirtualList } from '@funny/gpuix-ui/virtual-list-scrollbar';
 import { clampWindowStart, windowStartForVisibleRange } from '@funny/gpuix-ui/virtual-range';
 import type { GitStatusInfo, Thread } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import type { EventPayload } from '@gpuix/react';
 import { memo, type ReactElement, useCallback, useMemo, useState } from 'react';
 
@@ -35,7 +36,6 @@ import {
   sidebarThreadSummary,
   visibleProjectThreads,
 } from '../sidebar-model';
-import { threadDisplayTitle } from '../thread-title';
 import { selectSelectedThreadId, useNativeColors, useStore, useStoreValue } from './hooks';
 
 // Room for the visible rows plus slack on each side: the retained range centers on them when it moves.

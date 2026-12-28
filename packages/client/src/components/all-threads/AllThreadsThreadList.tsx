@@ -1,4 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Archive } from 'lucide-react';
 import {
@@ -265,7 +266,7 @@ export function AllThreadsThreadList({
                           handleArchiveThreadFromList(
                             thread.id,
                             thread.projectId,
-                            thread.title,
+                            threadDisplayTitle(thread.title),
                             isWorktree,
                           )
                   }
@@ -273,7 +274,7 @@ export function AllThreadsThreadList({
                     handleDeleteThreadFromList(
                       thread.id,
                       thread.projectId,
-                      thread.title,
+                      threadDisplayTitle(thread.title),
                       isWorktree,
                     )
                   }

@@ -2,13 +2,16 @@ import { describe, test, expect } from 'bun:test';
 
 import {
   cleanThreadTitle,
+  editableThreadTitle,
   parseGitHubPullRequestReference,
   parseLeadingPromptCommand,
   parseLeadingSlashCommand,
   parseLinearIssueReference,
   parseThreadTitleParts,
   parseThreadTitleForDisplay,
-} from '@/lib/thread-title';
+  renamedThreadTitle,
+  threadDisplayTitle,
+} from '../thread-title.js';
 
 describe('cleanThreadTitle', () => {
   test('strips a leading <referenced-files> block', () => {
@@ -265,5 +268,55 @@ describe('parseThreadTitleForDisplay', () => {
       'text',
     ]);
     expect(parsed.visibleText).toBe('Puedes revisar este PR pero eta contra QA');
+  });
+});
+
+describe('threadDisplayTitle', () => {
+  const attached = (body: string) =>
+    `<referenced-files>\n<file path="src/lib/a.ts" />\n</referenced-files>${body}`;
+
+  test('drops the attachment block and its mentions, and capitalizes', () => {
+    expect(threadDisplayTitle(attached('\n\nfix @src/lib/a.ts please'))).toBe('Fix please');
+  });
+
+  test('shows the file names when the title is only attachments', () => {
+    expect(threadDisplayTitle(attached(''))).toBe('A.ts');
+  });
+
+  test('joins a multi-line prompt into one line', () => {
+    expect(threadDisplayTitle('un hilo\nno puedo\n\n es deci')).toBe('Un hilo no puedo es deci');
+  });
+
+  test('names Linear issues and pull requests by their number', () => {
+    expect(
+      threadDisplayTitle(
+        'fix https://linear.app/acme/issue/GOL-773/some-slug as in https://github.com/a/b/pull/84',
+      ),
+    ).toBe('Fix GOL-773 as in #84');
+  });
+
+  test('keeps a leading URL or command as written', () => {
+    expect(threadDisplayTitle('https://example.com/x review')).toBe('https://example.com/x review');
+    expect(threadDisplayTitle('/security-audit check it')).toBe('/security-audit check it');
+  });
+
+  test('falls back when there is no title', () => {
+    expect(threadDisplayTitle(undefined, 'Thread')).toBe('Thread');
+    expect(threadDisplayTitle(null)).toBe('');
+    expect(threadDisplayTitle('  \n ', 'Untitled')).toBe('Untitled');
+  });
+});
+
+describe('renaming a title with attachments', () => {
+  const title = '<referenced-files>\n<file path="a.csv" />\n</referenced-files>\n\nread this';
+
+  test('edits the text only and keeps the attachments', () => {
+    expect(editableThreadTitle(title)).toBe('read this');
+    expect(renamedThreadTitle(title, 'sum this ')).toBe(title.replace('read this', 'sum this'));
+  });
+
+  test('is no rename when the text is unchanged or empty', () => {
+    expect(renamedThreadTitle(title, 'read this')).toBeNull();
+    expect(renamedThreadTitle(title, '  ')).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { type RefObject, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -74,7 +75,7 @@ export function useSaveBacklogOnLeave({
         return;
       }
       await loadThreadsForProject(effectiveProjectId);
-      toast.success(t('toast.threadCreated', { title: text.slice(0, 200) }));
+      toast.success(t('toast.threadCreated', { title: threadDisplayTitle(text.slice(0, 200)) }));
       leaveDraft();
       blocker.proceed?.();
     })().finally(() => setSavingBacklog(false));

@@ -1,4 +1,4 @@
-import { parseReferencedFiles as parseBlock } from '@funny/shared/attachments';
+import { parseReferencedFiles as parseBlock, stripEntryMentions } from '@funny/shared/attachments';
 
 export interface ReferencedItem {
   path: string;
@@ -28,14 +28,7 @@ export function parseReferencedFiles(content: string): ParsedReferencedFiles {
   const fileMap = new Map(items.map((item) => [item.path, item]));
 
   // cleanContent: also strip @path mentions (legacy behavior).
-  // Build one combined regex so each scan happens in a single pass.
-  let cleanContent = body;
-  if (items.length > 0) {
-    const alternation = items
-      .map((item) => item.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('|');
-    cleanContent = cleanContent.replace(new RegExp(`@(?:${alternation})\\s?`, 'g'), '');
-  }
+  const cleanContent = stripEntryMentions(items, body);
 
   return { files: items, cleanContent, inlineContent: body, fileMap };
 }

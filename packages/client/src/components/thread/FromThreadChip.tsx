@@ -3,6 +3,7 @@
  * the sending thread's title, linking to it. Shown instead of the owner, since
  * the owner did not write the message.
  */
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Factory, MessagesSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -23,8 +24,10 @@ export function FromThreadChip({
 }) {
   const { t } = useTranslation();
   const sender = useThreadMessageSender(threadId);
-  const title =
-    sender?.title || fallbackTitle || t('threadMessages.anotherThread', 'another thread');
+  const title = threadDisplayTitle(
+    sender?.title || fallbackTitle,
+    t('threadMessages.anotherThread', 'another thread'),
+  );
   const label = (
     <>
       <MessagesSquare className="icon-xs shrink-0" />

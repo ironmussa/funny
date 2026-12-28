@@ -1,3 +1,4 @@
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -39,7 +40,7 @@ export function useMoreActionsMenu() {
   const navigate = useStableNavigate();
   const threadId = useThreadId();
   const threadProjectId = useThreadProjectId();
-  const threadTitle = useThreadSelector((tt) => tt?.title);
+  const threadTitle = useThreadSelector((tt) => threadDisplayTitle(tt?.title));
   const threadMode = useThreadSelector((tt) => tt?.mode);
   const threadBranch = useThreadSelector((tt) => (tt ? resolveThreadBranch(tt) : undefined));
   const threadPinned = useThreadSelector((tt) => tt?.pinned);
@@ -104,7 +105,7 @@ export function useMoreActionsMenu() {
     if (!threadId) return;
     const thread = getThreadById(threadId);
     if (!thread) return;
-    const title = thread.title;
+    const title = threadDisplayTitle(thread.title);
     setDeleteLoading(true);
     await (async () => {
       // A refused delete already brought the row back with an error toast.
@@ -185,7 +186,7 @@ export function useMoreActionsMenu() {
       updateThreadStage(threadId, threadProjectId, stage);
       toast.success(
         t('toast.threadMoved', {
-          title: threadTitle ?? '',
+          title: threadTitle,
           from: t(stageConfig[threadStage].labelKey),
           to: t(stageConfig[stage].labelKey),
         }),

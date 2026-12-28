@@ -1,5 +1,6 @@
 import type { Project } from '@funny/shared';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import type { TFunction } from 'i18next';
 import {
   useState,
@@ -239,7 +240,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
       revealCreatedThread(kind, effectiveProjectId);
 
       if (kind === 'idle') {
-        toast.success(t('toast.sentToBacklog', { title: thread?.title ?? '' }));
+        toast.success(t('toast.sentToBacklog', { title: threadDisplayTitle(thread?.title) }));
         if (onCreated) {
           onCreated(threadId);
         } else {

@@ -1,4 +1,5 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { ChevronRight, Folder, FolderOpen, NotebookPen } from 'lucide-react';
 import {
   useMemo,
@@ -217,7 +218,7 @@ export function ThreadList({
       onArchiveThread(
         thread.id,
         thread.projectId,
-        thread.title,
+        threadDisplayTitle(thread.title),
         thread.mode === 'worktree' &&
           !!resolveThreadBranch(thread) &&
           thread.provider !== 'external',
@@ -239,7 +240,7 @@ export function ThreadList({
       onDeleteThread(
         thread.id,
         thread.projectId,
-        thread.title,
+        threadDisplayTitle(thread.title),
         thread.mode === 'worktree' &&
           !!resolveThreadBranch(thread) &&
           thread.provider !== 'external',

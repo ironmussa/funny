@@ -1,5 +1,10 @@
 import type { AgentModel, EffortLevel, MessageImage, PermissionMode } from '@funny/shared';
 import {
+  parseGitHubIssueReference,
+  parseGitHubPullRequestReference,
+  parseLinearIssueReference,
+} from '@funny/shared/thread-title';
+import {
   ChevronRight,
   ChevronDown,
   GitBranch,
@@ -42,11 +47,6 @@ import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import { EFFORT_LEVELS } from '@/lib/providers';
-import {
-  parseGitHubIssueReference,
-  parseGitHubPullRequestReference,
-  parseLinearIssueReference,
-} from '@/lib/thread-title';
 import { resolveModelLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useOptionalThreadProjectId } from '@/stores/thread-context';

@@ -1,4 +1,5 @@
 import { isPushEndpoint, type PushSubscriptionBody } from '@funny/shared/contracts/push';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { and, eq } from 'drizzle-orm';
 import * as webpush from 'web-push';
 
@@ -130,7 +131,7 @@ export async function pushAgentResult(userId: string, event: BrowserEvent) {
   const outcome = data?.status === 'completed' ? 'Agent finished' : 'Agent failed';
   const projectName = pushLabel(project?.name);
   await sendPush(userId, {
-    title: pushLabel(thread.title) || 'funny',
+    title: pushLabel(threadDisplayTitle(thread.title)) || 'funny',
     body: projectName ? `${projectName} · ${outcome}` : outcome,
     url,
     tag: `agent-result-${thread.id}`,

@@ -15,6 +15,7 @@ import {
   type FactoryReviewFinding,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import type { TFunction } from 'i18next';
 
 import type { FactoryRun, FactoryWaitReason } from '@/lib/api/factory';
@@ -69,7 +70,7 @@ export function factoryRunTitle(
   threadTitle: string | undefined,
 ): string {
   if (run.issueNumber !== null && run.issueTitle) return factoryRunFallbackTitle(t, run);
-  return threadTitle || factoryRunFallbackTitle(t, run);
+  return threadDisplayTitle(threadTitle, factoryRunFallbackTitle(t, run));
 }
 
 /**
@@ -83,7 +84,7 @@ export function factoryRunCardTitle(
   threadTitle?: string,
 ): string {
   if (run.issueTitle) return run.issueTitle;
-  return threadTitle || factoryRunFallbackTitle(t, run);
+  return threadDisplayTitle(threadTitle, factoryRunFallbackTitle(t, run));
 }
 
 /** "Factory · #225", or "Factory · Nightly audit" for a run without an issue. */

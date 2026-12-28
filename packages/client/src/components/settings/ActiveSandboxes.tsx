@@ -3,6 +3,7 @@
  * ones that are on first, then the ones that sleep until their next message.
  * A row opens its thread.
  */
+import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Boxes } from 'lucide-react';
 
 import { timeAgo } from '@/components/pull-requests/time-ago';
@@ -63,7 +64,9 @@ function SandboxRow({
       data-testid={`sandbox-item-${threadId}`}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{threadTitle ?? 'Deleted thread'}</span>
+        <span className="block truncate text-sm">
+          {threadDisplayTitle(threadTitle, 'Deleted thread')}
+        </span>
         <span className="text-muted-foreground block truncate text-xs">{details.join(' · ')}</span>
       </span>
       <LabelBadge tone={badge.tone}>{badge.label}</LabelBadge>

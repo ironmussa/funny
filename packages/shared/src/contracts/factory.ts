@@ -1254,30 +1254,30 @@ export const factoryReviewResultSchema = z.object({
 export type FactoryReviewResult = z.infer<typeof factoryReviewResultSchema>;
 
 /** The findings that send a change back to the implementer. */
-export function blockingReviewFindings(result: FactoryReviewResult): FactoryReviewFinding[] {
-  return result.findings.filter(
+export const blockingReviewFindings = (
+  result: Pick<FactoryReviewResult, 'findings'>,
+): FactoryReviewFinding[] =>
+  result.findings.filter(
     (finding) =>
       (finding.severity === 'critical' || finding.severity === 'high') && !isCodeSmell(finding),
   );
-}
 
 /**
  * A `standards` finding that cites no written rule of the repository: a code
  * smell, a judgement call that never blocks, whatever severity it was given.
  */
-export function isCodeSmell(finding: FactoryReviewFinding): boolean {
-  return finding.axis === 'standards' && !finding.rule;
-}
+export const isCodeSmell = (f: FactoryReviewFinding): boolean => f.axis === 'standards' && !f.rule;
 
 /**
  * Whether a review lets the change go on: a `pass`, or a `fail` whose findings
  * are all below `high` (a pass with comments). A `fail` that lists no finding
  * blocks: the reviewer said no without saying why.
  */
-export function reviewAllowsMerge(result: FactoryReviewResult): boolean {
-  if (result.verdict === 'pass') return true;
-  return result.findings.length > 0 && blockingReviewFindings(result).length === 0;
-}
+export const reviewAllowsMerge = (
+  r: Pick<FactoryReviewVerdict, 'verdict' | 'findings' | 'allowsMerge'>,
+): boolean =>
+  r.allowsMerge ??
+  (r.verdict === 'pass' || (r.findings.length > 0 && blockingReviewFindings(r).length === 0));
 
 /** A review verdict as the run stores it: the validated result, and where it came from. */
 export const factoryReviewVerdictSchema = factoryReviewResultSchema.extend({
@@ -1297,6 +1297,8 @@ export const factoryReviewVerdictSchema = factoryReviewResultSchema.extend({
    * installation has not accepted `statuses: write`.
    */
   statusPublished: z.boolean().optional(),
+  /** Precomputed merge-gate boolean on list summaries where `findings` are omitted. */
+  allowsMerge: z.boolean().optional(),
 });
 export type FactoryReviewVerdict = z.infer<typeof factoryReviewVerdictSchema>;
 

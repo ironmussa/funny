@@ -30,6 +30,7 @@ import {
   NO_FACTORY_APPROVAL_REQUESTS,
   NO_FACTORY_OUTCOMES,
   NO_FACTORY_OUTCOME_SERIES,
+  NO_FACTORY_RUN_DETAIL,
   NO_FACTORY_SETTINGS,
   NO_ACTIVE_FACTORY_RUNS,
   NO_PROJECT_FACTORY_RUNS,
@@ -43,6 +44,7 @@ import {
   factoryIssuelessFlowQuery,
   factoryLanesQuery,
   factoryOutcomeSeriesQuery,
+  factoryRunDetailQuery,
   factoryOutcomesQuery,
   factoryTriggersQuery,
   factoryQueueLanesQuery,
@@ -189,6 +191,19 @@ export function useActiveFactoryRunForThread(thread: {
 /** The factory view's runs across projects, newest first; `undefined` while loading. */
 export function useFactoryQueueRuns(): FactoryQueueRun[] | undefined {
   return useDataQuery(factoryQueueRunsQuery()).data;
+}
+
+/**
+ * Full details (review criteria, findings, proof output) for one run, loaded on
+ * demand when its detail dialog opens.
+ */
+export function useFactoryRunDetail(
+  projectId: string,
+  runId: string,
+  enabled: boolean,
+): FactoryRun | null | undefined {
+  return useDataQuery(enabled ? factoryRunDetailQuery(projectId, runId) : NO_FACTORY_RUN_DETAIL)
+    .data;
 }
 
 /** The lanes of the caller's factories across projects (the lane filter); `undefined` while loading. */

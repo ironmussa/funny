@@ -4,6 +4,7 @@
  */
 
 import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
+import { reviewAllowsMerge, type FactoryRun } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type { FactoryOutcomePeriod } from '@funny/shared/contracts/factory-outcome-periods';
 import type { FactoryOutcomesSelection } from '@funny/shared/contracts/factory-outcomes';
@@ -335,9 +336,65 @@ function offered(
     .map((all) => withRunOffersAndWaits(run, all));
 }
 
+/**
+ * Strip heavy detail fields (review criteria/findings/checklist/summary and
+ * proof outputTail/commands/files) from list responses. The board only needs
+ * scalar verdicts and `allowsMerge`; full details load on demand via `factory.run`.
+ */
+function stripListRunDetails<R extends FactoryRun>(run: R): R {
+  const regressionProof = run.regressionProof
+    ? {
+        headSha: run.regressionProof.headSha,
+        verdict: run.regressionProof.verdict,
+        finding: run.regressionProof.finding,
+        kind: run.regressionProof.kind,
+        baseSha: run.regressionProof.baseSha,
+        ranAt: run.regressionProof.ranAt,
+        carriedFrom: run.regressionProof.carriedFrom,
+        checkPublished: run.regressionProof.checkPublished,
+        allowsMerge: run.regressionProof.allowsMerge,
+        agentTried: run.regressionProof.agentTried,
+      }
+    : null;
+  const reviews = run.reviews.map((review) => ({
+    sha: review.sha,
+    verdict: review.verdict,
+    findings: [],
+    threadId: review.threadId,
+    carriedFrom: review.carriedFrom,
+    reviewedAt: review.reviewedAt,
+    published: review.published,
+    statusPublished: review.statusPublished,
+    allowsMerge: reviewAllowsMerge(review),
+  }));
+  return { ...run, regressionProof, reviews };
+}
+
 /** A queue's runs with their offers and waits, and the lanes each run's lane conflicts with. */
 const withOffersAndConflicts = (rows: Array<FactoryRunView & { projectId: string }>) =>
-  withRunsOffersAndWaits(rows).then((offered) => withLaneConflicts(offered));
+  withRunsOffersAndWaits(rows)
+    .then((offered) => withLaneConflicts(offered))
+    .then((listed) => listed.map(stripListRunDetails));
+
+/** A single run in full, owned by the caller's factory for `projectId`. */
+function singleRunOf(
+  ownFactoryOr: FactoryScope['ownFactoryOr'],
+  runs: FactoryPortDeps['runs'],
+  userId: string,
+  projectId: string,
+  runId: string,
+) {
+  return ownFactoryOr(userId, projectId, 'Run not found').andThen((factoryId) =>
+    runs
+      .get(runId)
+      .mapErr(storageFailure)
+      .andThen((found) =>
+        found && found.factoryId === factoryId
+          ? ResultAsync.fromSafePromise(withRunOffersAndWaits(found, [found]))
+          : errAsync<never, ApiFailure>(failure(404, 'Run not found')),
+      ),
+  );
+}
 
 /** A factory's runs with their offers and waits; none without a factory. */
 function listWithOffers(runs: FactoryPortDeps['runs'], factoryId: string | null) {
@@ -430,6 +487,7 @@ export function runPortMethods(
   | 'declineApprovalRequest'
   | 'activeRuns'
   | 'queueRuns'
+  | 'run'
   | 'runs'
   | 'outcomes'
   | 'outcomeSeries'
@@ -647,12 +705,21 @@ export function runPortMethods(
     },
 
     async activeRuns(userId) {
-      return runs.activeForOwner(userId).mapErr(storageFailure).map(withRunsOffersAndWaits);
+      return runs
+        .activeForOwner(userId)
+        .mapErr(storageFailure)
+        .map((rows) =>
+          withRunsOffersAndWaits(rows).then((listed) => listed.map(stripListRunDetails)),
+        );
     },
 
     async queueRuns(userId) {
       // A run in a lane carries the lanes its lane conflicts with (factory-lanes D7).
       return runs.queueForOwner(userId).mapErr(storageFailure).map(withOffersAndConflicts);
+    },
+
+    async run(userId, projectId, runId) {
+      return singleRunOf(ownFactoryOr, runs, userId, projectId, runId);
     },
 
     async runs(userId, projectId) {

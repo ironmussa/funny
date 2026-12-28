@@ -73,6 +73,8 @@ export const factoryApi = {
     trpcCall(() => procedures.dismissFinding.mutate(input)),
   listActiveRuns: () => trpcCall(() => procedures.activeRuns.query()),
   listQueueRuns: () => trpcCall(() => procedures.queueRuns.query()),
+  getRun: (projectId: string, runId: string) =>
+    trpcCall(() => procedures.run.query({ projectId, runId })),
   listQueueLanes: () => trpcCall(() => procedures.queueLanes.query()),
   stopRun: (projectId: string, runId: string) =>
     trpcCall(() => procedures.stopRun.mutate({ projectId, runId })),

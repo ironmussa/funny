@@ -651,6 +651,8 @@ export interface FactoryPort {
    * that have not ended (queued too) or failed recently, newest first.
    */
   queueRuns(userId: string): PortResult<FactoryQueueRun[]>;
+  /** Full details for one run of the caller's factory (including review criteria, findings and proof output). */
+  run(userId: string, projectId: string, runId: string): PortResult<FactoryRun>;
   /**
    * The lanes of all the caller's factories, across projects, active and
    * finished: the factory view's lane filter (openspec factory-lanes D10).

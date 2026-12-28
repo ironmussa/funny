@@ -6,9 +6,11 @@ import {
 } from '@funny/core/git';
 import type { AgentModel, PermissionMode } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
+import { observeSlowSyncCalls } from '@funny/shared/lib/slow-sync-call';
 import type { Hono } from 'hono';
 
 import { log } from '../lib/logger.js';
+import { metric } from '../lib/telemetry.js';
 import { threadHasHoldingJob } from '../services/agent-job-manager.js';
 import { isTurnOpen } from '../services/agent-runner-control.js';
 import { startAgent } from '../services/agent-runner.js';
@@ -39,6 +41,9 @@ import { handlePtyMessage } from './pty-message-handler.js';
  * directly.
  */
 export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
+  // process.event_loop.sync_call: which synchronous call blocked the runner.
+  observeSlowSyncCalls(metric);
+
   const { createRunnerServiceProvider } = await import('../services/runner-service-provider.js');
   setServices(createRunnerServiceProvider());
   log.info('Runner service provider created', { namespace: 'server' });
@@ -191,7 +196,6 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   startGitMaintenance();
   // process.event_loop.lag: the moments the runner answered nobody.
   const { startEventLoopLagMonitor } = await import('@funny/shared/lib/event-loop-lag');
-  const { metric } = await import('../lib/telemetry.js');
   const lagMonitor = startEventLoopLagMonitor(metric);
   shutdownManager.register('event-loop-lag', () => lagMonitor.stop());
 

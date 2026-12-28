@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { EventDurability } from '@funny/shared/runner-v2/events';
 
 import { GrpcEventReplayStore } from '../../services/grpc-event-replay-store.js';
+import { slowOperationsOf } from '../helpers/slow-operations.js';
 
 const databasePaths: string[] = [];
 
@@ -24,6 +25,25 @@ function databasePath(): string {
 }
 
 describe('GrpcEventReplayStore', () => {
+  test('names each slow write and its commit', () => {
+    const store = new GrpcEventReplayStore(':memory:');
+    const scope = { threadId: 'thread-1', executionId: 'execution-1' };
+    const writes: Record<string, () => void> = {
+      append: () =>
+        store.append({ scope, eventType: 'agent:chunk', data: { text: 'private' }, durability: 2 }),
+      acknowledge: () => store.acknowledge(scope, 1n),
+      discard_pending: () => store.discardPending(scope),
+      drop_settled_scopes: () => store.dropSettledScopes(),
+      drop_closed_settled_scopes: () => store.dropClosedSettledScopes(new Set()),
+    };
+    for (const [name, write] of Object.entries(writes)) {
+      const operations = slowOperationsOf(write);
+      expect(operations.slice(-2)).toEqual([`event_replay.${name}.commit`, `event_replay.${name}`]);
+      expect(operations.join()).not.toMatch(/private|thread-1|execution-1/);
+    }
+    store.close();
+  });
+
   test('resumes only the executions with events the server has not acknowledged', () => {
     const store = new GrpcEventReplayStore(':memory:');
     const settled = { threadId: 'thread-1', executionId: 'execution-settled' };

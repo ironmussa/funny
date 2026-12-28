@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { delimiter, join } from 'path';
 
-import type { CLIMessage } from '../agents/types.js';
+import type { ClaudeProcessOptions, CLIMessage } from '../agents/types.js';
 import { firstContentBlock, firstTextAt } from './helpers/test-helpers.js';
 
 const { availableModels } = (() => ({
@@ -12,6 +12,9 @@ const { availableModels } = (() => ({
     { provider: 'openai-codex', id: 'gpt-5.5', name: 'GPT-5.5' },
   ],
 }))();
+
+// The package itself, copied before the mock below replaces it.
+const realPi = { ...(await import('@earendil-works/pi-coding-agent')) };
 
 mock.module('@earendil-works/pi-coding-agent', () => ({
   getAgentDir: () => '/tmp/pi-agent',
@@ -289,5 +292,142 @@ describe('resolvePiTools', () => {
   test('leaves tools unspecified when no allow-list or deny-list is provided', () => {
     expect(resolvePiTools(undefined, undefined)).toBeUndefined();
     expect(resolvePiTools([], undefined)).toBeUndefined();
+  });
+});
+
+describe("pi's shell environment", () => {
+  type PiSession = Awaited<ReturnType<typeof realPi.createAgentSession>>['session'];
+
+  const RUNNER_ENV = {
+    PORT: '5002',
+    VITE_PORT: '5173',
+    RUNNER_AUTH_SECRET: 'runner-secret',
+    PI_SHELL_TEST_INHERITED: 'inherited',
+  };
+  let root = '';
+  let original: NodeJS.ProcessEnv = {};
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'funny-pi-shell-'));
+    original = { ...process.env };
+    Object.assign(process.env, RUNNER_ENV, { PI_CODING_AGENT_DIR: join(root, 'agent') });
+    delete process.env.FUNNY_PI_EXTENSION_PATHS;
+    mkdirSync(join(root, 'agent'));
+    mkdirSync(join(root, 'work'));
+  });
+
+  afterEach(() => {
+    for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];
+    Object.assign(process.env, original);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  /** Runs `use` with the real pi session that funny's process creates. */
+  async function withPiSession(
+    options: Partial<ClaudeProcessOptions>,
+    use: (session: PiSession, proc: PiSDKProcess) => Promise<void>,
+  ): Promise<void> {
+    const pi = await import('@earendil-works/pi-coding-agent');
+    const mocked = { ...pi };
+    const created = Promise.withResolvers<PiSession>();
+    mock.module('@earendil-works/pi-coding-agent', () => ({
+      ...realPi,
+      createAgentSession: async (input: Parameters<typeof realPi.createAgentSession>[0]) => {
+        const result = await realPi.createAgentSession(input);
+        // The test runs the tools itself: no model is asked.
+        result.session.prompt = async () => {};
+        created.resolve(result.session);
+        return result;
+      },
+    }));
+    const proc = new PiSDKProcess({ prompt: 'hello', cwd: join(root, 'work'), ...options });
+    proc.on('error', created.reject);
+    const exited = new Promise((resolve) => proc.on('exit', resolve));
+    try {
+      proc.start();
+      await use(await created.promise, proc);
+    } finally {
+      await proc.kill();
+      await exited;
+      mock.module('@earendil-works/pi-coding-agent', () => mocked);
+    }
+  }
+
+  /** What `command` prints in the session's shell tool. */
+  async function runBash(session: PiSession, command: string): Promise<string> {
+    const bash = session.agent.state.tools.find((tool) => tool.name === 'bash');
+    if (!bash) throw new Error('the session has no bash tool');
+    const result = await bash.execute('call-1', { command });
+    const [block] = result.content;
+    return block?.type === 'text' ? block.text.trim() : '';
+  }
+
+  const PRINT = 'echo "[$PORT][$VITE_PORT][$RUNNER_AUTH_SECRET][$PI_SHELL_TEST_INHERITED]"';
+
+  test("a command sees the agent's PORT, never funny's ports and secrets", async () => {
+    await withPiSession({ env: { PORT: '4174' } }, async (session) => {
+      expect(await runBash(session, PRINT)).toBe('[4174][][][inherited]');
+    });
+    // The runner keeps its own environment.
+    expect(process.env).toMatchObject(RUNNER_ENV);
+  });
+
+  test('a command sees no PORT when the agent has none', async () => {
+    await withPiSession({}, async (session) => {
+      expect(await runBash(session, 'echo "[${PORT-unset}]"')).toBe('[unset]');
+    });
+  });
+
+  test("keeps pi's bin folder, session variables and shell settings", async () => {
+    const settings = { shellPath: '/bin/sh', shellCommandPrefix: 'PREFIX=from-settings' };
+    writeFileSync(join(root, 'agent', 'settings.json'), JSON.stringify(settings));
+
+    await withPiSession({ env: { PORT: '4174' } }, async (session) => {
+      const output = await runBash(session, 'echo "$PREFIX|$0|$PI_SESSION_ID|$PATH"');
+      const [prefix, shell, sessionId, path] = output.split('|');
+      expect({ prefix, shell, sessionId }).toEqual({
+        prefix: 'from-settings',
+        shell: '/bin/sh',
+        sessionId: session.sessionId,
+      });
+      expect(path?.split(delimiter)).toContain(join(root, 'agent', 'bin'));
+    });
+  });
+
+  test('a disallowed Bash stays unavailable', async () => {
+    await withPiSession({ disallowedTools: ['Bash'] }, async (session) => {
+      const names = session.getAllTools().map((tool) => tool.name);
+      expect(names).toContain('read');
+      expect(names).not.toContain('bash');
+      expect(names).not.toContain('powershell');
+    });
+  });
+
+  test("a shell left out of the user's default tools stays inactive", async () => {
+    writeFileSync(
+      join(root, 'agent', 'settings.json'),
+      JSON.stringify({ defaultTools: ['read', 'edit'] }),
+    );
+    await withPiSession({}, async (session) => {
+      expect(session.getActiveToolNames()).toEqual(['read', 'edit']);
+    });
+  });
+
+  test('a command still waits for the approval its mode asks for', async () => {
+    await withPiSession({ originalPermissionMode: 'confirmEdit' }, async (session, proc) => {
+      const messages: CLIMessage[] = [];
+      proc.on('message', (message) => messages.push(message));
+      const runner = session.extensionRunner;
+      const verdict = runner.emitToolCall({
+        type: 'tool_call',
+        toolCallId: 'call-1',
+        toolName: 'bash',
+        input: { command: 'echo hi' },
+      });
+      await Bun.sleep(10);
+      expect(JSON.stringify(messages)).toContain('echo hi');
+      await proc.kill();
+      expect(await verdict).toMatchObject({ block: true });
+    });
   });
 });

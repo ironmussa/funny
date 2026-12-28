@@ -21,7 +21,7 @@ project on screen are asked for together, and the open thread goes with them.
 `fitness:client-git` fails on a call to the Git API anywhere else in the client. The files
 that still make one are listed in the check, and the list only shrinks.
 
-See `openspec/changes/git-repository-per-checkout/`.
+See `openspec/changes/archive/2026-12-28-git-repository-per-checkout/`.
 
 ## Consequences
 

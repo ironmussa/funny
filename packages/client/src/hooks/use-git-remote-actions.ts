@@ -1,33 +1,24 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isDivergedBranchesError } from '@/components/pull-strategy-dialog';
 import { toast } from '@/components/ui/toast';
-import { refreshGitStatus } from '@/data/git/actions';
+import type { GitView } from '@/data/git/ask';
+import { gitCommands } from '@/data/git/commands';
 import type { PullStrategy } from '@/lib/api/_core';
-import { gitApi } from '@/lib/api/git';
-
-/** Pull/fetch run against a thread's worktree, or the project root when there is no thread. */
-interface GitRemoteTarget {
-  threadId?: string;
-  projectId?: string | null;
-}
 
 /**
- * Pull, toast the outcome and force-refresh git status so the unpulled badge
- * clears immediately. When an ff-only pull fails because the branch diverged,
- * returns git's message instead (no toast, no refresh) so the caller can offer
+ * Pull and toast the outcome. When an ff-only pull fails because the branch
+ * diverged, returns git's message instead (no toast) so the caller can offer
  * merge/rebase.
  */
 async function pullWithFeedback(
-  { threadId, projectId }: GitRemoteTarget,
+  view: GitView,
   strategy: PullStrategy,
   t: TFunction,
 ): Promise<{ diverged: string } | null> {
-  const result = threadId
-    ? await gitApi.pull(threadId, strategy)
-    : await gitApi.projectPull(projectId!, strategy);
+  const result = await gitCommands.pull(view, strategy);
   if (result.isErr()) {
     const msg = result.error.message;
     if (strategy === 'ff-only' && isDivergedBranchesError(msg)) return { diverged: msg };
@@ -35,21 +26,12 @@ async function pullWithFeedback(
   } else {
     toast.success(t('review.pullSuccess', 'Pulled successfully'));
   }
-  void refreshGitStatus(threadId, projectId);
   return null;
 }
 
-/**
- * Fetch from origin, toast the outcome and force-refresh git status so the
- * unpulled/unpushed counts update immediately.
- */
-async function fetchOriginWithFeedback(
-  { threadId, projectId }: GitRemoteTarget,
-  t: TFunction,
-): Promise<void> {
-  const result = threadId
-    ? await gitApi.fetchOrigin(threadId)
-    : await gitApi.projectFetchOrigin(projectId!);
+/** Fetch from origin and toast the outcome. */
+async function fetchOriginWithFeedback(view: GitView, t: TFunction): Promise<void> {
+  const result = await gitCommands.fetch(view);
   if (result.isErr()) {
     const msg = result.error.message;
     const isAuthError =
@@ -66,7 +48,6 @@ async function fetchOriginWithFeedback(
   } else {
     toast.success(t('review.fetchSuccess', 'Fetched from origin'));
   }
-  void refreshGitStatus(threadId, projectId);
 }
 
 interface PullStrategyDialogState {
@@ -74,10 +55,10 @@ interface PullStrategyDialogState {
   errorMessage: string;
 }
 
-interface UseGitRemoteActionsArgs extends GitRemoteTarget {
+interface UseGitRemoteActionsArgs {
+  /** The thread's checkout, or the project's folder when there is no thread. */
+  view: GitView;
   hasGitContext: boolean;
-  /** Reload the caller's view (diff, log) after a pull or fetch went through. */
-  afterChange: () => void | Promise<void>;
 }
 
 /**
@@ -85,12 +66,7 @@ interface UseGitRemoteActionsArgs extends GitRemoteTarget {
  * in-progress flags, the merge-or-rebase dialog a diverged ff-only pull opens,
  * and the three handlers.
  */
-export function useGitRemoteActions({
-  threadId,
-  projectId,
-  hasGitContext,
-  afterChange,
-}: UseGitRemoteActionsArgs) {
+export function useGitRemoteActions({ view, hasGitContext }: UseGitRemoteActionsArgs) {
   const { t } = useTranslation();
   const [pullInProgress, setPullInProgress] = useState(false);
   const [fetchInProgress, setFetchInProgress] = useState(false);
@@ -98,34 +74,34 @@ export function useGitRemoteActions({
     open: false,
     errorMessage: '',
   });
+  /** The checkout the dialog asks about, whatever the pane shows when it is answered. */
+  const divergedRef = useRef(view);
 
   const runPull = useCallback(
-    async (strategy: PullStrategy) => {
+    async (checkout: GitView, strategy: PullStrategy) => {
       const pull = async () => {
-        const outcome = await pullWithFeedback({ threadId, projectId }, strategy, t);
+        const outcome = await pullWithFeedback(checkout, strategy, t);
         // A diverged ff-only pull offers merge/rebase instead of the raw git hint.
-        if (outcome) {
-          setPullStrategyDialog({ open: true, errorMessage: outcome.diverged });
-          return;
-        }
-        await afterChange();
+        if (!outcome) return;
+        divergedRef.current = checkout;
+        setPullStrategyDialog({ open: true, errorMessage: outcome.diverged });
       };
       setPullInProgress(true);
       await pull().finally(() => setPullInProgress(false));
     },
-    [threadId, projectId, t, afterChange],
+    [t],
   );
 
   const handlePull = useCallback(async () => {
     if (!hasGitContext || pullInProgress) return;
-    await runPull('ff-only');
-  }, [hasGitContext, pullInProgress, runPull]);
+    await runPull(view, 'ff-only');
+  }, [hasGitContext, pullInProgress, runPull, view]);
 
   const handlePullStrategyChosen = useCallback(
     async (strategy: Exclude<PullStrategy, 'ff-only'>) => {
       setPullStrategyDialog({ open: false, errorMessage: '' });
       if (pullInProgress) return;
-      await runPull(strategy);
+      await runPull(divergedRef.current, strategy);
     },
     [pullInProgress, runPull],
   );
@@ -133,10 +109,9 @@ export function useGitRemoteActions({
   const handleFetchOrigin = useCallback(async () => {
     if (!hasGitContext || fetchInProgress) return;
     setFetchInProgress(true);
-    await fetchOriginWithFeedback({ threadId, projectId }, t);
+    await fetchOriginWithFeedback(view, t);
     setFetchInProgress(false);
-    await afterChange();
-  }, [hasGitContext, fetchInProgress, threadId, projectId, t, afterChange]);
+  }, [hasGitContext, fetchInProgress, view, t]);
 
   return {
     pullInProgress,

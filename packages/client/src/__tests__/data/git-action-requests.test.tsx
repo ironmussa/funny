@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, test, vi } fro
 import type { Activity, FileDiffSummary } from '@funny/shared';
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 
+import type { GitView } from '@/data/git/ask';
+
 /**
  * What each Git action of the user sends: method, route and body, recorded at
  * the network (openspec `git-repository-per-checkout`, task 3.1). A mistake here
@@ -53,6 +55,7 @@ const { useCommitActions } = await import('@/hooks/use-commit-actions');
 const { useStashState } = await import('@/hooks/use-stash-state');
 const { useCommitWorkflow } = await import('@/hooks/use-commit-workflow');
 const { useGenerateCommitMsg } = await import('@/hooks/use-generate-commit-msg');
+const { useGitRemoteActions } = await import('@/hooks/use-git-remote-actions');
 const { useBranchActions } = await import('@/components/commit-graph/use-branch-actions');
 const { ChangedFilesSummary } = await import('@/components/thread/ChangedFilesSummary');
 const { PublishRepoDialog } = await import('@/components/PublishRepoDialog');
@@ -232,7 +235,6 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
         hasGitContext: true,
         effectiveThreadId: threadId,
         projectModeId,
-        invalidateHistory: () => {},
       }),
     );
     await act(() => result.current.pushBranch('feature'));
@@ -403,6 +405,25 @@ test('publish a project, or give it a remote', async () => {
   expect(sent).toEqual([
     { method: 'POST', path: '/git/project/p1/publish', body: { name: 'repo', private: true } },
     { method: 'POST', path: '/git/project/p1/remote', body: { url } },
+  ]);
+});
+
+test('how to join diverged branches is answered for the checkout that asked', async () => {
+  answers = [() => json({ error: 'Not possible to fast-forward, aborting.' }, 400)];
+  const { result, rerender } = renderHook(
+    (view: GitView) => useGitRemoteActions({ view, hasGitContext: true }),
+    {
+      initialProps: { threadId: 't1', projectModeId: null },
+    },
+  );
+  await act(() => result.current.handlePull());
+  expect(result.current.pullStrategyDialog.open).toBe(true);
+
+  rerender({ threadId: 't2', projectModeId: null });
+  await act(() => result.current.handlePullStrategyChosen('merge'));
+  expect(sent).toEqual([
+    { method: 'POST', path: '/git/t1/pull', body: { strategy: 'ff-only' } },
+    { method: 'POST', path: '/git/t1/pull', body: { strategy: 'merge' } },
   ]);
 });
 

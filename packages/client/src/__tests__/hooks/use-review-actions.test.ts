@@ -388,18 +388,16 @@ describe('useReviewActions', () => {
   });
 
   describe('ignore', () => {
-    test('executeIgnoreFiles adds the paths to .gitignore and refreshes; failure does not refresh', async () => {
-      const { args, result } = setup();
+    test('executeIgnoreFiles adds the paths to .gitignore; a failure shows its message', async () => {
+      const { result } = setup();
       await act(() => result.current.executeIgnoreFiles(['dist', 'tmp']));
       expect(gitApi.addPatternsToGitignore).toHaveBeenCalledWith('t1', ['dist', 'tmp']);
       expect(toast.success).toHaveBeenCalledWith('2 path(s) added to .gitignore');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
 
       gitApi.addToGitignore.mockResolvedValue(apiError('read-only'));
       await act(() => result.current.handleIgnore('*.log'));
       expect(gitApi.addToGitignore).toHaveBeenCalledWith('t1', '*.log');
       expect(toast.error).toHaveBeenCalledWith('review.ignoreFailed:read-only');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -489,13 +487,11 @@ describe('useReviewActions', () => {
     });
   });
 
-  test('pull / fetch are delegated with the same target and the refresh callback', () => {
-    const { args } = setup({ effectiveThreadId: undefined, projectModeId: 'p1' });
+  test('pull / fetch are delegated with the same target', () => {
+    setup({ effectiveThreadId: undefined, projectModeId: 'p1' });
     expect(remoteActions).toHaveBeenLastCalledWith({
-      threadId: undefined,
-      projectId: 'p1',
+      view: { threadId: undefined, projectModeId: 'p1' },
       hasGitContext: true,
-      afterChange: args.refresh,
     });
   });
 

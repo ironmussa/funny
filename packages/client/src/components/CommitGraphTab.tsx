@@ -222,7 +222,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     gitContextKey,
     loadMore,
     refreshLog,
-    invalidateHistory,
     updateSearchQuery,
   } = useCommitGraphLog({
     visible,
@@ -306,7 +305,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     hasGitContext: canReadHistory,
     effectiveThreadId,
     projectModeId,
-    invalidateHistory,
   });
 
   // Shared by every commit row (the rows are memoized on it). Built on its own,

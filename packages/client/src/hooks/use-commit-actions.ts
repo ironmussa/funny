@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
 import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import { gitCommands } from '@/data/git/commands';
 import { stashesMayHaveChanged } from '@/data/git/stashes';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
@@ -54,6 +55,10 @@ export function useCommitActions({
   const [pending, setPending] = useState<PendingCommitAction | null>(null);
   const [inProgress, setInProgress] = useState(false);
   const hasGitContext = !!(effectiveThreadId || projectModeId);
+  const view = useMemo(
+    () => ({ threadId: effectiveThreadId, projectModeId }),
+    [effectiveThreadId, projectModeId],
+  );
 
   const refreshAfterAction = useCallback(() => {
     if (effectiveThreadId) fetchForThread(effectiveThreadId, true);
@@ -157,9 +162,7 @@ export function useCommitActions({
     async (branch: string) => {
       if (!hasGitContext || inProgress) return;
       setInProgress(true);
-      const result = await (effectiveThreadId
-        ? api.pushBranch(effectiveThreadId, branch)
-        : api.projectPushBranch(projectModeId!, branch));
+      const result = await gitCommands.pushBranch(view, branch);
       if (result.isOk()) {
         toast.success(
           t('history.pushBranchSuccess', {
@@ -171,9 +174,8 @@ export function useCommitActions({
         toastError(result.error);
       }
       setInProgress(false);
-      refreshAfterAction();
     },
-    [hasGitContext, inProgress, effectiveThreadId, projectModeId, refreshAfterAction, t],
+    [hasGitContext, inProgress, view, t],
   );
 
   /** Create a new branch at `startPoint` and switch to it. Runs immediately. */
@@ -181,9 +183,7 @@ export function useCommitActions({
     async (name: string, startPoint: string) => {
       if (!hasGitContext || inProgress) return;
       setInProgress(true);
-      const result = await (effectiveThreadId
-        ? api.createBranch(effectiveThreadId, name, startPoint)
-        : api.projectCreateBranch(projectModeId!, name, startPoint));
+      const result = await gitCommands.createBranch(view, name, startPoint);
       if (result.isOk()) {
         toast.success(
           t('history.createBranchSuccess', {
@@ -195,9 +195,8 @@ export function useCommitActions({
         toastError(result.error);
       }
       setInProgress(false);
-      refreshAfterAction();
     },
-    [hasGitContext, inProgress, effectiveThreadId, projectModeId, refreshAfterAction, t],
+    [hasGitContext, inProgress, view, t],
   );
 
   return {

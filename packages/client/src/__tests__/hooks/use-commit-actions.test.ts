@@ -5,30 +5,32 @@ import { err, ok } from 'neverthrow';
 
 import { useCommitActions } from '@/hooks/use-commit-actions';
 
-const { api, toastSuccess, toastErrorFn, fetchForThread, fetchProjectStatus } = (() => ({
-  api: {
-    checkoutCommit: vi.fn(),
-    projectCheckoutCommit: vi.fn(),
-    revertCommit: vi.fn(),
-    projectRevertCommit: vi.fn(),
-    resetHard: vi.fn(),
-    projectResetHard: vi.fn(),
-    cherryPick: vi.fn(),
-    projectCherryPick: vi.fn(),
-    mergeCurrentBranchInto: vi.fn(),
-    projectMergeCurrentBranchInto: vi.fn(),
-    rebaseCurrentBranchOnto: vi.fn(),
-    projectRebaseCurrentBranchOnto: vi.fn(),
-    pushBranch: vi.fn(),
-    projectPushBranch: vi.fn(),
-    createBranch: vi.fn(),
-    projectCreateBranch: vi.fn(),
-  },
-  toastSuccess: vi.fn(),
-  toastErrorFn: vi.fn(),
-  fetchForThread: vi.fn(),
-  fetchProjectStatus: vi.fn(),
-}))();
+const { api, toastSuccess, toastErrorFn, fetchForThread, fetchProjectStatus, refreshGitStatus } =
+  (() => ({
+    api: {
+      checkoutCommit: vi.fn(),
+      projectCheckoutCommit: vi.fn(),
+      revertCommit: vi.fn(),
+      projectRevertCommit: vi.fn(),
+      resetHard: vi.fn(),
+      projectResetHard: vi.fn(),
+      cherryPick: vi.fn(),
+      projectCherryPick: vi.fn(),
+      mergeCurrentBranchInto: vi.fn(),
+      projectMergeCurrentBranchInto: vi.fn(),
+      rebaseCurrentBranchOnto: vi.fn(),
+      projectRebaseCurrentBranchOnto: vi.fn(),
+      pushBranch: vi.fn(),
+      projectPushBranch: vi.fn(),
+      createBranch: vi.fn(),
+      projectCreateBranch: vi.fn(),
+    },
+    toastSuccess: vi.fn(),
+    toastErrorFn: vi.fn(),
+    fetchForThread: vi.fn(),
+    fetchProjectStatus: vi.fn(),
+    refreshGitStatus: vi.fn(),
+  }))();
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
@@ -36,8 +38,13 @@ mock.module('react-i18next', () => ({
 }));
 mock.module('@/components/ui/toast', () => ({ toast: { success: toastSuccess } }));
 mock.module('@/lib/toast-error', () => ({ toastError: toastErrorFn }));
-mock.module('@/data/git/actions', () => ({ fetchForThread, fetchProjectStatus }));
+mock.module('@/data/git/actions', () => ({
+  fetchForThread,
+  fetchProjectStatus,
+  refreshGitStatus,
+}));
 mock.module('@/lib/api', () => ({ api }));
+mock.module('@/lib/api/git', () => ({ gitApi: api }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -176,8 +183,7 @@ describe('useCommitActions', () => {
     expect(api.projectPushBranch).toHaveBeenCalledWith('p9', 'feat/x');
     expect(result.current.pending).toBeNull();
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(fetchProjectStatus).toHaveBeenCalledWith('p9', true);
-    expect(onAfterAction).toHaveBeenCalledTimes(1);
+    expect(refreshGitStatus).toHaveBeenCalledTimes(1);
   });
 
   test('pushBranch surfaces toastError on failure', async () => {
@@ -202,7 +208,7 @@ describe('useCommitActions', () => {
     });
     expect(api.createBranch).toHaveBeenCalledWith('t1', 'feat/new', 'deadbeef');
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(fetchForThread).toHaveBeenCalledWith('t1', true);
+    expect(refreshGitStatus).toHaveBeenCalledTimes(1);
   });
 
   test('pushBranch / createBranch are no-ops without git context', async () => {

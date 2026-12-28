@@ -359,7 +359,7 @@ function useFilteredHistoryPaging(
 /**
  * Keeps the graph in sync with new commits and refs. When the runner cannot
  * tell us a ref moved, ask, together with the status: only with no more than the
- * first page loaded, since a reload goes back to it. Returns `invalidateHistory`.
+ * first page loaded, since a reload goes back to it.
  */
 function useFreshHistory(
   { logLoading, unfollowedRef, loadedLogSkipRef }: GraphLogState,
@@ -368,7 +368,7 @@ function useFreshHistory(
     UseCommitGraphLogOptions,
     'effectiveThreadId' | 'projectModeId' | 'visible' | 'hasGitContext'
   > & { contextKey: string },
-): () => void {
+): void {
   const { effectiveThreadId, projectModeId, contextKey, visible, hasGitContext } = view;
   const invalidateHistory = useGitHistoryAutoRefresh({
     effectiveThreadId,
@@ -383,7 +383,6 @@ function useFreshHistory(
     if (unfollowedRef.current && loadedLogSkipRef.current <= PAGE_SIZE) invalidateHistory();
   }, [invalidateHistory, unfollowedRef, loadedLogSkipRef]);
   useGitSafetyPoll(effectiveThreadId, projectModeId, !!visible && hasGitContext, pollUnfollowed);
-  return invalidateHistory;
 }
 
 /**
@@ -539,7 +538,7 @@ export function useCommitGraphLog({
     return loadLog(0, false);
   }, [loadLog, effectiveThreadId, projectModeId]);
 
-  const invalidateHistory = useFreshHistory(state, reloadLog, {
+  useFreshHistory(state, reloadLog, {
     effectiveThreadId,
     projectModeId,
     contextKey: gitContextKey,
@@ -615,7 +614,6 @@ export function useCommitGraphLog({
     gitContextKey,
     loadMore,
     refreshLog,
-    invalidateHistory,
     updateSearchQuery,
   };
 }

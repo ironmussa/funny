@@ -116,4 +116,26 @@ export const gitCommands = {
   stage: command(['status', 'files'], () => [gitApi.stageFiles, gitApi.projectStageFiles]),
   unstage: command(['status', 'files'], () => [gitApi.unstageFiles, gitApi.projectUnstageFiles]),
   stagePatch: command(['status', 'files'], () => [gitApi.stagePatch, gitApi.projectStagePatch]),
+  ignore: command(['status', 'files'], () => [
+    gitApi.addPatternsToGitignore,
+    gitApi.projectAddPatternsToGitignore,
+  ]),
+  ignorePattern: command(['status', 'files'], () => [
+    gitApi.addToGitignore,
+    gitApi.projectAddToGitignore,
+  ]),
+  pushBranch: command(['status', 'history'], () => [gitApi.pushBranch, gitApi.projectPushBranch]),
+  fetch: command(['status', 'history', 'branches'], () => [
+    gitApi.fetchOrigin,
+    gitApi.projectFetchOrigin,
+  ]),
+  pull: command(['status', 'files', 'history', 'branches'], () => [
+    gitApi.pull,
+    gitApi.projectPull,
+  ]),
+  /** Make a branch and switch the checkout to it. */
+  createBranch: command(['status', 'history', 'branches', 'worktrees'], () => [
+    gitApi.createBranch,
+    gitApi.projectCreateBranch,
+  ]),
 };

@@ -109,6 +109,7 @@ type ReviewActionsCtx = UseReviewActionsArgs & {
 /** Discard / revert / ignore (open confirm dialog; execute after) and reset-soft. */
 function useDiscardActions({
   hasGitContext,
+  view,
   effectiveThreadId,
   projectModeId,
   summaries,
@@ -188,33 +189,27 @@ function useDiscardActions({
   const executeIgnoreFiles = useCallback(
     async (paths: string[]) => {
       if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.addPatternsToGitignore(effectiveThreadId, paths)
-        : await gitApi.projectAddPatternsToGitignore(projectModeId!, paths);
+      const result = await gitCommands.ignore(view, paths);
       if (result.isErr()) {
         toast.error(`Failed to update .gitignore: ${result.error.message}`);
       } else {
         toast.success(`${paths.length} path(s) added to .gitignore`);
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh],
+    [hasGitContext, view],
   );
 
   const handleIgnore = useCallback(
     async (pattern: string) => {
       if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.addToGitignore(effectiveThreadId, pattern)
-        : await gitApi.projectAddToGitignore(projectModeId!, pattern);
+      const result = await gitCommands.ignorePattern(view, pattern);
       if (result.isErr()) {
         toast.error(t('review.ignoreFailed', { message: result.error.message }));
       } else {
         toast.success(t('review.ignoreSuccess'));
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [hasGitContext, view, t],
   );
 
   const executeResetSoft = useCallback(async () => {
@@ -646,10 +641,8 @@ export function useReviewActions(args: UseReviewActionsArgs): UseReviewActionsRe
     handlePullStrategyChosen,
     handleFetchOrigin,
   } = useGitRemoteActions({
-    threadId: args.effectiveThreadId,
-    projectId: args.projectModeId,
+    view,
     hasGitContext: args.hasGitContext,
-    afterChange: args.refresh,
   });
 
   const stash = useStashCreateActions(ctx);

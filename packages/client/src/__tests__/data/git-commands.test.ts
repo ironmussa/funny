@@ -109,6 +109,16 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
   stage: [[['a.ts']], ['status', 'files']],
   unstage: [[['a.ts']], ['status', 'files']],
   stagePatch: [['@@'], ['status', 'files']],
+  ignore: [[['a.log']], ['status', 'files']],
+  ignorePattern: [['*.log'], ['status', 'files']],
+  // The graph lists the checkouts again when a ref moved (its own view does).
+  pushBranch: [['main'], ['status', 'history']],
+  fetch: [[], ['status', 'history', 'branches']],
+  pull: [['ff-only'], ['status', 'files', 'history', 'branches']],
+  createBranch: [
+    ['new', 'abc'],
+    ['status', 'history', 'branches', 'worktrees'],
+  ],
 };
 
 const run = (name: string, view: typeof THREAD | typeof PROJECT) => {

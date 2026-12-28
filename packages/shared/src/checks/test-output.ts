@@ -90,11 +90,130 @@ function placeAt(failure: TestFailure, frame: RegExpExecArray): void {
   Object.assign(failure, { file: frame[1], line: Number(frame[2]) });
 }
 
-/** The error bun printed before a test's `(fail)` line. */
-interface LastError {
+type Place = Pick<TestFailure, 'file' | 'line'>;
+
+/** An error bun printed: its message and the places of its stack that matter. */
+interface BunError {
   message?: string;
-  file?: string;
-  line?: number;
+  /** Where it was thrown: the first frame of its stack. */
+  thrownAt?: Place;
+  /** Its first frame in the test file being reported. */
+  inTestFile?: Place;
+}
+
+/** What was printed since the last result: the last error, and how many there were. */
+interface PrintedErrors {
+  error: BunError;
+  printed: number;
+}
+
+/** A line of the source bun prints above an error, then the mark under its column. */
+const SOURCE_LINE = /^\s*\d+ \|/;
+const SOURCE_MARK = /^\s*\^$/;
+const STACK_LINE = /^\s+at /;
+/** An error's own name, for one printed without its source: `TypeError: message`. */
+const NAMED_ERROR = /^[\w$.]*(?:Error|Exception): \S/;
+/** What bun prints after the `(fail)` line of a test that threw nothing, e.g. a time limit. */
+const BUN_VERDICT = /^\s*\^ ((?:this test|a beforeEach\/afterEach hook) .+)$/;
+
+/** Whether a stack frame's (absolute) path is the file a bun header names. */
+function isSameFile(framePath: string, header: string): boolean {
+  const [path, name] = [framePath, header].map((file) => file.replaceAll('\\', '/'));
+  return path === name || path.endsWith(`/${name.replace(/^(?:\.\.?\/)+/, '')}`);
+}
+
+/**
+ * The errors bun prints before the `(fail)` line of their test. An error is
+ * its source, a heading (`error: message`, or its own name: `TypeError:
+ * message`) and its stack; a test may log lines that look like a heading.
+ */
+class BunErrors {
+  private last: BunError = {};
+  /** Errors printed since the last result. */
+  private printed = 0;
+  /** `last` has its heading but no stack yet, so the lines are still its message. */
+  private heading: 'none' | 'error' | 'named' = 'none';
+  /** A line that is an error's heading if its stack or the result follows. */
+  private candidate: string | undefined;
+  private source: 'none' | 'line' | 'mark' = 'none';
+  private previousLine = '';
+
+  read(line: string, frame: RegExpExecArray | null, testFile: string | undefined): void {
+    if (this.source === 'mark') this.startFromSource(line);
+    else if (STACK_LINE.test(line)) this.startStack();
+    else this.readHeading(line);
+    if (frame) this.addFrame({ file: frame[1], line: Number(frame[2]) }, testFile);
+    this.source = this.nextSource(line);
+    this.previousLine = line;
+  }
+
+  /** The error of the test that just failed. */
+  take(): PrintedErrors {
+    if (this.candidate !== undefined && this.candidate === this.previousLine) {
+      this.start(this.candidate, 'named');
+    }
+    const taken = { error: this.last, printed: this.printed };
+    this.reset();
+    return taken;
+  }
+
+  /** Gives back an error that was not the failed test's: the next one's. */
+  giveBack(error: BunError): void {
+    this.last = error;
+    this.printed = 1;
+  }
+
+  reset(): void {
+    this.last = {};
+    this.printed = 0;
+    this.heading = 'none';
+    this.candidate = undefined;
+    this.source = 'none';
+  }
+
+  private start(message: string | undefined, heading: 'error' | 'named'): void {
+    this.last = message ? { message: message.slice(0, MESSAGE_MAX) } : {};
+    this.printed++;
+    this.heading = heading;
+    this.candidate = undefined;
+  }
+
+  /** The line under an error's source is its heading, whatever the error's name is. */
+  private startFromSource(line: string): void {
+    const plain = /^error(?:: (.+))?$/.exec(line);
+    // An error without a message is its name alone: `TypeError:`.
+    if (plain) this.start(plain[1], 'error');
+    else this.start(line.trim().replace(/^([^:]+):$/, '$1'), 'named');
+  }
+
+  private startStack(): void {
+    if (this.candidate !== undefined) this.start(this.candidate, 'named');
+    this.heading = 'none';
+  }
+
+  /** A heading printed without its source, when the line is not part of a message. */
+  private readHeading(line: string): void {
+    const plain = /^error: (.+)$/.exec(line.trim());
+    if (plain && this.heading !== 'named') this.start(plain[1], 'error');
+    else if (this.heading === 'none' && NAMED_ERROR.test(line)) this.candidate = line;
+  }
+
+  private addFrame(place: Place, testFile: string | undefined): void {
+    this.last.thrownAt ??= place;
+    if (testFile && place.file && isSameFile(place.file, testFile)) this.last.inTestFile ??= place;
+  }
+
+  private nextSource(line: string): 'none' | 'line' | 'mark' {
+    if (SOURCE_LINE.test(line)) return 'line';
+    return this.source === 'line' && SOURCE_MARK.test(line) ? 'mark' : 'none';
+  }
+}
+
+/** Where a bun test failed: in the file bun reports, or where its error was thrown without one. */
+function bunPlace(error: BunError, testFile: string | undefined): Place {
+  const { thrownAt, inTestFile } = error;
+  if (!testFile || (thrownAt && thrownAt === inTestFile)) return { ...thrownAt };
+  return { file: testFile, ...stripEmpty({ line: inTestFile?.line }) };
 }
 
 interface Pending {
@@ -119,8 +238,9 @@ class Counter {
   private named = 0;
   /** A failure whose heading was printed, waiting for its message / location. */
   private pending: Pending | null = null;
-  /** bun prints a failure's error before its `(fail)` line. */
-  private lastError: LastError = {};
+  private readonly bunErrors = new BunErrors();
+  /** The last failure bun reported, whose verdict may follow, and what was taken for its error. */
+  private bunFailed: (PrintedErrors & { failure: TestFailure }) | null = null;
   fromEvents = false;
   /** Set by the `events-only` event. */
   eventsOnly = false;
@@ -174,6 +294,7 @@ class Counter {
   enterFile(name: string): void {
     this.file = name;
     this.fileEntry(name);
+    this.resetBunErrors();
   }
 
   /**
@@ -233,18 +354,10 @@ class Counter {
   /** Reads a line no runner format claimed: error details for the failures. */
   detail(line: string): void {
     const frame = FRAME.exec(line);
-    this.noteError(line, frame);
+    const verdict = BUN_VERDICT.exec(line);
+    if (verdict && this.bunFailed) this.bunVerdict(verdict[1]);
+    else this.bunErrors.read(line, frame, this.file);
     if (this.pending) this.fillPending(this.pending, line, frame);
-  }
-
-  /** bun prints a failure's error and stack before its `(fail)` line. */
-  private noteError(line: string, frame: RegExpExecArray | null): void {
-    // The first frame is the test's own line; later ones are its callers.
-    if (frame && !this.lastError.file) {
-      this.lastError = { ...this.lastError, file: frame[1], line: Number(frame[2]) };
-    }
-    const error = /^error: (.+)$/.exec(line.trim());
-    if (error) this.lastError = { message: error[1].slice(0, MESSAGE_MAX) };
   }
 
   /** The pending failure's message (first meaningful line) and location (first frame). */
@@ -258,13 +371,37 @@ class Counter {
   }
 
   /** bun's `(fail) name`: the error printed just before it belongs to it. */
-  failFromLastError(name: string): void {
-    this.fail({ name, ...this.lastError }, false);
-    this.lastError = {};
+  bunFailure(name: string): void {
+    const taken = this.bunErrors.take();
+    const { message } = taken.error;
+    const failure = { name, ...bunPlace(taken.error, this.file), ...stripEmpty({ message }) };
+    this.fail(failure, false);
+    this.bunFailed = { ...taken, failure };
   }
 
-  resetLastError(): void {
-    this.lastError = {};
+  /**
+   * Why the last test failed, when bun says it after the `(fail)` line: the
+   * test threw nothing. An error printed before it was logged, or is the next
+   * test's (`--parallel` prints a batch's errors first); of several, nothing
+   * says which.
+   */
+  private bunVerdict(message: string): void {
+    if (!this.bunFailed) return;
+    const { failure, error, printed } = this.bunFailed;
+    this.bunFailed = null;
+    // Merged with an earlier failure of the same name, `failure` is not the one listed.
+    failure.message = message.slice(0, MESSAGE_MAX);
+    if (this.file) {
+      failure.file = this.file;
+      delete failure.line;
+    }
+    if (printed === 1) this.bunErrors.giveBack(error);
+  }
+
+  /** What was printed so far is not the error of a test still to be reported. */
+  resetBunErrors(): void {
+    this.bunErrors.reset();
+    this.bunFailed = null;
   }
 
   slow(entry: TestProgressSlowEntry): void {
@@ -409,8 +546,8 @@ const bunLine = readWith([
         current: m[2],
         durationMs: m[3] ? Number(m[3]) * (m[4] === 's' ? 1000 : 1) : undefined,
       });
-      if (m[1] === 'fail') c.failFromLastError(m[2]);
-      else c.resetLastError();
+      if (m[1] === 'fail') c.bunFailure(m[2]);
+      else c.resetBunErrors();
     },
   ],
 ]);

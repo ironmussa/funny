@@ -37,6 +37,24 @@ export interface FailedTest {
   error?: string;
 }
 
+/** The path in the repository of a file named from its suite's package. */
+const pathInRepo = (suite: string, file: string, folderOf: ReadonlyMap<string, string>) =>
+  `${folderOf.get(suite) ?? suite}/${file.replaceAll('\\', '/').replace(/^\.\//, '')}`;
+
+/** Whether a recorded failure is of the test file at `path` in the repository. */
+function isFailureOf(
+  path: string,
+  { suite, file, test }: FailedTest,
+  folderOf: ReadonlyMap<string, string>,
+): boolean {
+  if (file === undefined) return false;
+  // Older records name the library's file for a failure inside one: the name
+  // of the tests' group then says whose it is.
+  if (file.includes('node_modules')) return test.startsWith(`${basename(path).split('.')[0]} >`);
+  // bun names a file from its package (`src/a.test.ts`), a stack in full.
+  return file.endsWith(`/${path}`) || pathInRepo(suite, file, folderOf) === path;
+}
+
 /** The findings for the flaky files and the failures recorded in the same runs. */
 export function flakyFindings(
   flaky: readonly FlakyFile[],
@@ -45,7 +63,7 @@ export function flakyFindings(
 ): string[] {
   const byFile = new Map<string, { first: FlakyFile; runs: Set<string>; last: number }>();
   for (const record of flaky) {
-    const path = `${folderOf.get(record.suite) ?? record.suite}/${record.file.replace(/^\.\//, '')}`;
+    const path = pathInRepo(record.suite, record.file, folderOf);
     const known = byFile.get(path) ?? { first: record, runs: new Set<string>(), last: 0 };
     known.runs.add(record.run_id);
     known.last = Math.max(known.last, record.time);
@@ -58,12 +76,7 @@ export function flakyFindings(
       const tests = new Map<string, string | undefined>();
       for (const failure of failures) {
         if (failure.suite !== first.suite || !runs.has(failure.run_id)) continue;
-        // A failure inside a library is recorded with the library's file: the
-        // name of the tests' group then says whose it is.
-        const isHere = failure.file?.includes('node_modules')
-          ? failure.test.startsWith(`${basename(path).split('.')[0]} >`)
-          : failure.file?.endsWith(`/${path}`);
-        if (!isHere) continue;
+        if (!isFailureOf(path, failure, folderOf)) continue;
         tests.set(failure.test, tests.get(failure.test) ?? failure.error);
       }
       const listed = [...tests]

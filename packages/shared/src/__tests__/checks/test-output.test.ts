@@ -265,6 +265,209 @@ describe('createOutputParser failures', () => {
   });
 });
 
+/** Lines as bun 1.5.0 prints them, under a checkout at `/repo/packages/core`. */
+const bun = {
+  header: 'src/a.test.ts:',
+  timeout: (name: string) => [`(fail) ${name} [50.11ms]`, '  ^ this test timed out after 50ms.'],
+  /** An error with the source above it; `stack` holds `file:line`, the throwing one first. */
+  thrown: (heading: string, ...stack: string[]) => [
+    "1 | import { execFileSync } from 'node:child_process';",
+    '2 | export function run() { throw failure; }',
+    '                                 ^',
+    ...heading.split('\n'),
+    ...stack.map((at) => `      at <anonymous> (/repo/packages/core/${at}:7)`),
+  ],
+};
+
+describe('createOutputParser bun failures', () => {
+  const failures = (...lines: string[]) => feed(lines.join('\n')).failures;
+
+  test.each(['src/a.test.ts:', '::group::src/a.test.ts:'])(
+    'a time limit is the failure of the test before it, in the file of the header %s',
+    (header) => {
+      expect(
+        failures(
+          'src/z.test.ts:',
+          '(pass) z [0.20ms]',
+          '',
+          header,
+          ...bun.timeout('waits'),
+          '(fail) hook > first [50.43ms]',
+          '  ^ a beforeEach/afterEach hook timed out for this test.',
+          '(fail) says nothing [0.10ms]',
+        ),
+      ).toEqual([
+        { name: 'waits', file: 'src/a.test.ts', message: 'this test timed out after 50ms.' },
+        {
+          name: 'hook > first',
+          file: 'src/a.test.ts',
+          message: 'a beforeEach/afterEach hook timed out for this test.',
+        },
+        { name: 'says nothing', file: 'src/a.test.ts' },
+      ]);
+    },
+  );
+
+  test('an error printed ahead of a test that timed out belongs to the next one', () => {
+    // `bun test --parallel` prints the errors of a batch before its results.
+    expect(
+      failures(
+        bun.header,
+        ...bun.thrown('error: expect(received).toBe(expected)', 'src/a.test.ts:5'),
+        ...bun.timeout('waits'),
+        '(fail) compares [0.51ms]',
+      ),
+    ).toEqual([
+      { name: 'waits', file: 'src/a.test.ts', message: 'this test timed out after 50ms.' },
+      {
+        name: 'compares',
+        file: '/repo/packages/core/src/a.test.ts',
+        line: 5,
+        message: 'expect(received).toBe(expected)',
+      },
+    ]);
+  });
+
+  test('of several errors ahead of a time limit, none is given to a test by guess', () => {
+    expect(
+      failures(
+        bun.header,
+        ...bun.thrown('error: first', 'src/a.test.ts:5'),
+        ...bun.thrown('error: second', 'src/a.test.ts:6'),
+        ...bun.timeout('waits'),
+        '(fail) one [0.51ms]',
+      ),
+    ).toEqual([
+      { name: 'waits', file: 'src/a.test.ts', message: 'this test timed out after 50ms.' },
+      { name: 'one', file: 'src/a.test.ts' },
+    ]);
+  });
+
+  test('a time limit does not rewrite an earlier failure of the same name', () => {
+    expect(
+      failures(
+        bun.header,
+        ...bun.thrown('error: broken', 'src/git/process.ts:3'),
+        '(fail) twice [0.51ms]',
+        ...bun.timeout('twice'),
+      ),
+    ).toEqual([{ name: 'twice', file: 'src/a.test.ts', message: 'broken' }]);
+  });
+
+  test('an error thrown in a helper is in the test file, at its own line there', () => {
+    expect(
+      failures(
+        bun.header,
+        ...bun.thrown(
+          'ProcessExecutionError: git failed: exit 128',
+          'src/git/process.ts:331',
+          'src/a.test.ts:24',
+          'src/a.test.ts:90',
+        ),
+        '(fail) in a helper [0.77ms]',
+        ...bun.thrown('RangeError: deep', 'node_modules/dep/index.js:1'),
+        '(fail) in a library [0.08ms]',
+      ),
+    ).toEqual([
+      {
+        name: 'in a helper',
+        file: 'src/a.test.ts',
+        line: 24,
+        message: 'ProcessExecutionError: git failed: exit 128',
+      },
+      { name: 'in a library', file: 'src/a.test.ts', message: 'RangeError: deep' },
+    ]);
+  });
+
+  test('without a file header, the first frame names the file', () => {
+    expect(
+      failures(
+        ...bun.thrown('error: broken', 'src/git/process.ts:331', 'src/a.test.ts:24'),
+        '(fail) in a helper [0.77ms]',
+      ),
+    ).toEqual([
+      {
+        name: 'in a helper',
+        file: '/repo/packages/core/src/git/process.ts',
+        line: 331,
+        message: 'broken',
+      },
+    ]);
+  });
+
+  test.each([
+    ['TypeError: undefined is not an object', 'TypeError: undefined is not an object'],
+    ['ENOENT: no such file or directory', 'ENOENT: no such file or directory'],
+    ['TypeError: ', 'TypeError'],
+    // The lines after the first one are the message's too: git's own words here.
+    [
+      "ProcessExecutionError: git failed\nerror: pathspec 'x'\nTypeError: y",
+      'ProcessExecutionError: git failed',
+    ],
+    [`TypeError: ${'x'.repeat(400)}`, `TypeError: ${'x'.repeat(289)}`],
+  ])('an error printed under its own name: %#', (heading, message) => {
+    expect(
+      failures(bun.header, ...bun.thrown(heading, 'src/a.test.ts:8'), '(fail) throws [0.06ms]'),
+    ).toEqual([{ name: 'throws', file: '/repo/packages/core/src/a.test.ts', line: 8, message }]);
+  });
+
+  test('a named error without its source above: right before the stack or the result', () => {
+    expect(
+      failures(
+        bun.header,
+        'TypeError: replayed',
+        '      at foo (/repo/packages/core/src/a.test.ts:20:2)',
+        '(fail) replayed stack [0.10ms]',
+        'AssertionError: expected 2 assertions, but test ended with 0 assertions',
+        '(fail) counts assertions [0.23ms]',
+      ),
+    ).toEqual([
+      {
+        name: 'replayed stack',
+        file: '/repo/packages/core/src/a.test.ts',
+        line: 20,
+        message: 'TypeError: replayed',
+      },
+      {
+        name: 'counts assertions',
+        file: 'src/a.test.ts',
+        message: 'AssertionError: expected 2 assertions, but test ended with 0 assertions',
+      },
+    ]);
+  });
+
+  test('what a passing test logs is not the message of a later failure', () => {
+    expect(
+      failures(
+        'src/z.test.ts:',
+        ...bun.thrown('TypeError: logged by another file', 'src/z.test.ts:4'),
+        '',
+        bun.header,
+        'TypeError: handled',
+        'Warning: careful',
+        '(fail) after an unlisted pass [0.10ms]',
+        'TypeError: handled',
+        ...bun.thrown('TypeError: logged', 'src/a.test.ts:4'),
+        '(pass) logs [0.20ms]',
+        '(fail) after a listed pass [0.10ms]',
+        'Note: working',
+        ...bun.thrown('error: real', 'src/a.test.ts:9'),
+        'Note: cleaning up',
+        '(fail) fails for real [0.10ms]',
+      ),
+    ).toEqual([
+      { name: 'after an unlisted pass', file: 'src/a.test.ts' },
+      { name: 'after a listed pass', file: 'src/a.test.ts' },
+      {
+        name: 'fails for real',
+        file: '/repo/packages/core/src/a.test.ts',
+        line: 9,
+        message: 'real',
+      },
+    ]);
+  });
+});
+
 describe('createOutputParser files', () => {
   test('bun test: the tests under each file header, with their durations', () => {
     const counts = feed(

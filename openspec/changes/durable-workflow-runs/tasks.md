@@ -28,12 +28,12 @@
 ## 5. Driver on the server
 
 - [x] 5.1 Move `createThreadWaits` to `services/thread-waits/` with its tests and update `MODULES` (D6), as a commit of its own; verify the factory tests and `fitness:factory-modules` pass
-- [ ] 5.2 Write the action provider's agent steps with a thread id stored first (D5); verify a crash before creation, after creation and during the turn each leave one thread
-- [ ] 5.3 Write its runner steps, waiting for an offline runner; verify: server restart during a command reads its result, runner restart fails it as unknown, and the 24-hour limit
-- [ ] 5.4 Enforce structured output with two corrections (D8); verify corrected, never matching, and a restart between corrections
-- [ ] 5.5 Write the driver and its lease, sweep and access check (D4), with group keys prefixed per project and owner (D12); verify resume after a restart, take-over by a second process, and removed access
-- [ ] 5.6 Write the start use case with its refusals (digest, inputs, thread kind, a run already working, old runner); verify each answers its reason and stores no run
-- [ ] 5.7 Write cancel, resume, and cancelling on thread archive and delete; verify cancel against a finishing run leaves one end state and resume keeps finished steps
+- [x] 5.2 Write the action provider's agent steps with a thread id stored first (D5); verify a crash before creation, after creation and during the turn each leave one thread
+- [x] 5.3 Write its runner steps, waiting for an offline runner; verify: server restart during a command reads its result, runner restart fails it as unknown, and the 24-hour limit
+- [x] 5.4 Enforce structured output with two corrections (D8); verify corrected, never matching, and a restart between corrections
+- [x] 5.5 Write the driver and its lease, sweep and access check (D4), with group keys prefixed per project and owner (D12); verify resume after a restart, take-over by a second process, and removed access
+- [x] 5.6 Write the start use case with its refusals (digest, inputs, thread kind, a run already working, old runner); verify each answers its reason and stores no run
+- [x] 5.7 Write cancel, resume, and cancelling on thread archive and delete; verify cancel against a finishing run leaves one end state and resume keeps finished steps
 - [ ] 5.8 Add logs, a span per step and metrics for runs started, ended by outcome and taken over; verify `bun run lint` passes and they arrive in Abbacchio from an isolated instance
 
 ## 6. Approvals

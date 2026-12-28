@@ -171,6 +171,16 @@ function runInBackground(task: () => Promise<void>): void {
   );
 }
 
+async function cancelSecretRequests(threadId: string): Promise<void> {
+  const { secretRequests } = await import('../../services/secret-requests/index.js');
+  await secretRequests().cancelForThread(threadId);
+}
+
+async function cancelWorkflowRun(threadId: string): Promise<void> {
+  const { cancelRunOfThread } = await import('../../services/workflow-runs/index.js');
+  await cancelRunOfThread(threadId);
+}
+
 /** Whether a PATCH archives the thread or moves it to Done (an unarchive is neither). */
 function putAwayByPatch(thread: Thread, data: ThreadPatchRequest): ThreadPutAway | null {
   if (data.archived === true && !thread.archived) return 'archived';
@@ -459,12 +469,11 @@ export function createThreadsPort(
       const putAway = putAwayByPatch(thread, data);
       if (putAway) removeWorktreeWhenPutAway(options, browserEvents, thread, putAway);
       // An archived thread's secret requests take no answer, and an answered
-      // value the runner did not take yet is wiped (agent-secret-requests).
+      // value the runner did not take yet is wiped (agent-secret-requests). Its
+      // workflow run ends too (durable-workflow-runs).
       if (data.archived === true && !thread.archived) {
-        background(async () => {
-          const { secretRequests } = await import('../../services/secret-requests/index.js');
-          await secretRequests().cancelForThread(id);
-        });
+        background(() => cancelSecretRequests(id));
+        background(() => cancelWorkflowRun(id));
       }
 
       // Kanban drag moves and archive/unarchive both flow through here.

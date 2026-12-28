@@ -26,12 +26,12 @@ import {
   type ParsedWorkflow,
   type WorkflowCatalogEntry,
 } from '@funny/workflows';
+import { unattendedModeIssues } from '@funny/workflows/compiler';
 import { Hono } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
-import { unattendedModeIssues } from '../services/pipeline-agent-options.js';
 import { getPipelineDispatcher } from '../services/pipeline-dispatcher-bootstrap.js';
 import { isSandboxRunner } from '../services/sandbox-runner.js';
 import { getServices } from '../services/service-registry.js';

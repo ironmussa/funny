@@ -1,19 +1,14 @@
 /**
- * @domain subdomain: Pipeline
- * @domain subdomain-type: core
- * @domain type: domain-service
- * @domain layer: domain
- *
  * What a workflow's `spawn_agent` step runs with: the step's own options, then
  * its named agent's, then the flow's `defaults:`. A limit the flow declares is
  * held or the step fails; it is never swapped for a wider one.
  */
 import type { AgentDefinition, PermissionMode } from '@funny/shared';
-import type { ParsedWorkflow } from '@funny/workflows';
-import type { SpawnAgentOpts } from '@funny/workflows/compiler';
-import { err, ok, type Result } from 'neverthrow';
 
-export interface StepAgentOptions {
+import type { ParsedWorkflow } from '../schema.js';
+import type { SpawnAgentOpts } from './action-provider.js';
+
+interface StepAgentOptions {
   provider: string;
   model: string;
   effort: string | undefined;
@@ -21,6 +16,9 @@ export interface StepAgentOptions {
   allowedTools: string[] | undefined;
   disallowedTools: string[] | undefined;
 }
+
+/** The options of a step, or why it cannot run with what it declares. */
+type StepAgentResolution = { ok: true; options: StepAgentOptions } | { ok: false; error: string };
 
 /** Every mode, and whether an agent in it can work with nobody to answer it. */
 const RUNS_UNATTENDED: Record<PermissionMode, boolean> = {
@@ -64,13 +62,15 @@ export function stepAgentOptions(
     | 'allowedTools'
     | 'disallowedTools'
   >,
-): Result<StepAgentOptions, string> {
+): StepAgentResolution {
   // The nearest declaration of a field counts: the step's, its agent's, the flow's.
   const agent: Partial<AgentDefinition> = opts.agent ?? {};
   const defaults: NonNullable<SpawnAgentOpts['defaults']> = opts.defaults ?? {};
   const mode = firstOf(opts.mode, agent.permissionMode, defaults.permissionMode) ?? 'autoEdit';
-  if (!isPermissionMode(mode) || !RUNS_UNATTENDED[mode]) return err(modeProblem(mode));
-  return ok({
+  if (!isPermissionMode(mode) || !RUNS_UNATTENDED[mode]) {
+    return { ok: false, error: modeProblem(mode) };
+  }
+  const options = {
     provider: firstOf(opts.provider, agent.provider, defaults.provider) ?? 'claude',
     model: firstOf(opts.model, agent.model, defaults.model) ?? 'sonnet',
     effort: firstOf(opts.effort, defaults.effort),
@@ -81,7 +81,8 @@ export function stepAgentOptions(
       agent.disallowedTools,
       defaults.disallowedTools,
     ),
-  });
+  };
+  return { ok: true, options };
 }
 
 /** The steps of a flow whose declared mode this runner refuses, for the editor. */

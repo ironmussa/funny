@@ -8,6 +8,8 @@ export type WorkflowNodeRunStatus =
   | 'completed'
   | 'skipped'
   | 'failed'
+  /** Stopped with its run, or because another branch failed. */
+  | 'cancelled'
   | 'waiting_approval'
   /** Waiting for a slot of its concurrency group (another run holds it). */
   | 'waiting_slot';
@@ -105,4 +107,10 @@ export interface WorkflowNodeRunState {
   status: WorkflowNodeRunStatus;
   message?: string;
   metadata?: JsonObject;
+}
+
+/** A run started, ended, was resumed, or waits for something else than before. */
+export interface WorkflowRunChanged {
+  runId: string;
+  projectId: string;
 }

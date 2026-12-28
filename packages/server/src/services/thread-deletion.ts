@@ -16,6 +16,9 @@ import * as threadRegistry from './thread-registry.js';
 import { destroyThreadSandbox } from './thread-sandboxes/sandbox-lifecycle.js';
 
 export async function deleteThreadFromServer(threadId: string): Promise<void> {
+  // Before its rows go: they name the agents and commands the run has at work.
+  const { cancelRunOfThread } = await import('./workflow-runs/index.js');
+  await cancelRunOfThread(threadId);
   await repos.threads().deleteThread(threadId);
   await forgetThreadMessages(threadId);
   forgetThreadOwnership(threadId);

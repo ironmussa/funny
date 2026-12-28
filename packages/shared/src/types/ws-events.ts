@@ -65,7 +65,7 @@ import type {
   WSTestErrorData,
 } from './test.js';
 import type { ThreadEvent } from './thread-events.js';
-import type { WorkflowNodeRunState } from './workflows.js';
+import type { WorkflowNodeRunState, WorkflowRunChanged } from './workflows.js';
 
 // ─── WebSocket Events ────────────────────────────────────
 
@@ -516,6 +516,7 @@ export type WSEvent =
   | { type: 'workflow:step'; threadId: string; data: WSWorkflowStepData }
   | { type: 'workflow:status'; threadId: string; data: WSWorkflowStatusData }
   | { type: 'workflow:node_state'; threadId: string; data: WorkflowNodeRunState }
+  | { type: 'workflow:run_changed'; threadId: string; data: WorkflowRunChanged }
   | { type: 'thread:event'; threadId: string; data: WSThreadEventData }
   | { type: 'git:workflow_progress'; threadId: string; data: WSGitWorkflowProgressData }
   | { type: 'worktree:setup'; threadId: string; data: WSWorktreeSetupData }

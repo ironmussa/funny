@@ -21,7 +21,7 @@ import {
 import type { ProgressReporter, StepProgressData } from '@funny/pipelines';
 import type { WSEvent, WorkflowNodeRunStatus } from '@funny/shared';
 import { definedJsonFields } from '@funny/shared/json';
-import { ApprovalTimeoutError } from '@funny/workflows/compiler';
+import { ApprovalTimeoutError, stepAgentOptions } from '@funny/workflows/compiler';
 import type {
   ActionProvider,
   ActionResult,
@@ -49,7 +49,6 @@ import {
   createPullRequest as gitServiceCreatePR,
   resolveIdentity,
 } from './git-service.js';
-import { stepAgentOptions } from './pipeline-agent-options.js';
 import { pipelineApprovalStore } from './pipeline-approval-store.js';
 import * as tm from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
@@ -118,6 +117,9 @@ export interface RuntimeActionProviderOpts {
   workflowId?: string;
 }
 
+const promptWithContext = ({ prompt, context }: SpawnAgentOpts) =>
+  context ? `${prompt}\n\nContext from previous step:\n${context}` : prompt;
+
 /**
  * ActionProvider implementation backed by Funny runtime services.
  *
@@ -139,12 +141,8 @@ export class RuntimeActionProvider implements ActionProvider {
     }
 
     try {
-      const prompt = agentOpts.context
-        ? `${agentOpts.prompt}\n\nContext from previous step:\n${agentOpts.context}`
-        : agentOpts.prompt;
-
       const resolved = stepAgentOptions(agentOpts);
-      if (resolved.isErr()) return { ok: false, error: resolved.error };
+      if (!resolved.ok) return { ok: false, error: resolved.error };
 
       const workspace = await stepWorkspace(threadId);
       if (workspace.isErr()) return { ok: false, error: workspace.error };
@@ -154,9 +152,9 @@ export class RuntimeActionProvider implements ActionProvider {
         userId,
         title: agentOpts.agent ? `Pipeline: ${agentOpts.agent.label}` : `Pipeline agent`,
         ...workspace.value,
-        ...resolved.value,
+        ...resolved.options,
         source: 'automation',
-        prompt,
+        prompt: promptWithContext(agentOpts),
         parentThreadId: threadId,
       });
       if (childThreadResult.isErr()) throw childThreadResult.error;

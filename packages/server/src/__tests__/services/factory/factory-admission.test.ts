@@ -488,6 +488,28 @@ describe('one queued run', () => {
       });
       expect(verdict).toMatchObject({ kind: 'start' });
     });
+
+    test("such an old blocker, not in the lane yet, holds the lane's issue", () => {
+      const queued = run();
+      const old = run({ id: 'blk', issueNumber: 7, state: 'merged', baseBranch: null });
+      const { verdict } = decide(pass([queued, old]), queued, {
+        bases: { [queued.id]: lane },
+        blockers: { 10: [blocker(7, { open: false })] },
+        mergeIn: { [mergeInKey('blk', 'feature/a')]: false },
+      });
+      expect(verdict).toMatchObject(waits({ kind: 'blocker-on-other-branch', blockers: [7] }));
+    });
+
+    test("another repository's blocker is not taken for our run of the same number", () => {
+      const queued = run();
+      const ours = run({ id: 'blk', issueNumber: 7, state: 'merged', baseBranch: 'main' });
+      const { verdict, asked } = decide(pass([queued, ours]), queued, {
+        bases: { [queued.id]: lane },
+        blockers: { 10: [blocker(7, { repo: 'o/other' })] },
+      });
+      expect(verdict).toMatchObject(waits({ kind: 'blocker-other-repo', blockers: [7] }));
+      expect(asked.some((need) => need.fact === 'merge-in')).toBe(false);
+    });
   });
 
   describe('stacking (factory-integration D10)', () => {

@@ -122,6 +122,45 @@ describe('LLM proxy — Anthropic', () => {
   });
 });
 
+describe("LLM proxy — the usage of the owner's login", () => {
+  const kept: unknown[] = [];
+  const ask = async (headers: Record<string, string>, times = 1) => {
+    kept.length = 0;
+    const routes = createLlmProxyRoutes({
+      resolveToken: () => okAsync({ userId: 'alice', threadId: 't-1' }),
+      credentialFor: async () => OAUTH,
+      upstream: 'https://anthropic.test',
+      fetch: fakeFetch(async () => new Response('{}', { status: 200, headers })),
+      recordUsage: async (grant, usage) => void kept.push({ ...grant, ...usage }),
+    });
+    for (let i = 0; i < times; i++) {
+      const init = { method: 'POST', headers: { 'x-api-key': 'k' }, body: '{}' };
+      expect((await routes.request('/anthropic/v1/messages', init)).status).toBe(200);
+    }
+    return kept;
+  };
+
+  test("is read from Anthropic's answers, once for many calls", async () => {
+    const headers = {
+      'anthropic-ratelimit-unified-5h-utilization': '0.914',
+      'anthropic-ratelimit-unified-5h-reset': '1798380000',
+    };
+    expect(await ask(headers, 3)).toEqual([
+      {
+        userId: 'alice',
+        threadId: 't-1',
+        utilization: 91.4,
+        resetsAt: new Date(1798380000 * 1000).toISOString(),
+      },
+    ]);
+  });
+
+  test('an answer that says none, or no number, keeps nothing', async () => {
+    expect(await ask({})).toEqual([]);
+    expect(await ask({ 'anthropic-ratelimit-unified-5h-utilization': 'high' })).toEqual([]);
+  });
+});
+
 describe('LLM proxy — per-sandbox limit', () => {
   test('one sandbox over its limit gets 429 while another sandbox is still served', async () => {
     const routes = createLlmProxyRoutes({

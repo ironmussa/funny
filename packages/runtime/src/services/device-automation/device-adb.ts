@@ -35,6 +35,7 @@ export interface DeviceToolError {
     | 'invalid-arguments'
     | 'stale-ref'
     | 'boot-timeout'
+    | 'engine-unavailable'
     | 'command-failed';
   message: string;
 }

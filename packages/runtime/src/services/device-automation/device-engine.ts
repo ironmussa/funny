@@ -1,0 +1,287 @@
+/**
+ * @domain subdomain: Device Automation
+ * @domain subdomain-type: supporting
+ * @domain type: adapter
+ * @domain layer: infrastructure
+ * @domain depends: device-adb
+ *
+ * Two-finger gestures through Callstack's `agent-device` (openspec
+ * `agent-device-engine`), and the only file that knows it. Its daemon runs under
+ * this runner's own Bun, in private temporary folders, and leaves by itself when
+ * idle. It knows nothing of reservations: a caller names a device
+ * the thread holds.
+ *
+ * Each gesture has its own session, opened without an app: closing a session
+ * that opened an app kills that app.
+ */
+
+import { tmpdir } from 'os';
+import { dirname, join } from 'path';
+
+import { errorMessage } from '@funny/shared/errors';
+import type { AgentDeviceClient } from 'agent-device';
+import { err, ok, type Result, ResultAsync } from 'neverthrow';
+import { z } from 'zod';
+
+import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
+import { ensurePrivateDirectory } from '../../lib/private-directory.js';
+import { metric } from '../../lib/telemetry.js';
+import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
+import { type DeviceToolError, resolveAdbBinary } from './device-adb.js';
+
+const NS = 'device-engine';
+
+/** The app the engine puts on a device to inject touches. */
+export const GESTURE_HELPER_PACKAGE = 'com.callstack.agentdevice.snapshothelper';
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Without `at`, around the center of the screen. */
+export type TwoFingerGesture =
+  | { kind: 'pinch'; scale: number; at?: Point }
+  | { kind: 'rotate'; degrees: number; at?: Point }
+  | { kind: 'pan'; from: Point; to: Point; durationMs?: number };
+
+type Engine = typeof import('agent-device');
+type Connection = Awaited<ReturnType<Engine['ensureDaemon']>>;
+
+/** What adb and Bun need, and nothing else of the runner's: it holds secrets. */
+const PASSED_ENV = [
+  'HOME',
+  'USERPROFILE',
+  'SystemRoot',
+  'TMPDIR',
+  'TEMP',
+  'LANG',
+  'ANDROID_HOME',
+  'ANDROID_SDK_ROOT',
+  'ANDROID_ADB_SERVER_PORT',
+  'ADB_SERVER_SOCKET',
+];
+
+export function engineEnv(
+  env: NodeJS.ProcessEnv,
+  adbPath: string | null,
+  folders: { state: string; home: string },
+) {
+  const separator = process.platform === 'win32' ? ';' : ':';
+  const path = [adbPath && dirname(adbPath), env.PATH].filter(Boolean).join(separator);
+  const passed = PASSED_ENV.flatMap((name) => (env[name] ? [[name, env[name]]] : []));
+  return {
+    ...Object.fromEntries(passed),
+    PATH: path,
+    AGENT_DEVICE_STATE_DIR: folders.state,
+    AGENT_DEVICE_HOME: folders.home,
+    AGENT_DEVICE_NO_UPDATE_NOTIFIER: '1',
+  };
+}
+
+/** What the engine throws: an `AppError` with a machine-readable reason in its details. */
+const failureSchema = z
+  .object({
+    message: z.string(),
+    details: z.object({ reason: z.string().optional() }).optional().catch(undefined),
+  })
+  .catch({ message: 'The device engine failed without a reason.' });
+type EngineFailure = z.infer<typeof failureSchema>;
+
+/** What an agent is told when the engine fails. */
+export function engineError({ message, details }: EngineFailure): DeviceToolError {
+  if (details?.reason === 'GESTURE_TRAJECTORY_OUT_OF_BOUNDS') {
+    return {
+      code: 'invalid-arguments',
+      message: `${message}. Move the gesture away from the edge, or make it smaller.`,
+    };
+  }
+  if (/helper output|UiAutomation/i.test(message)) {
+    return {
+      code: 'command-failed',
+      message:
+        'The gesture could not be played: another program may be using UI Automation on the device ' +
+        '(a test runner, a layout inspector). Close it and try once more.',
+    };
+  }
+  if (/install/i.test(message)) {
+    return {
+      code: 'command-failed',
+      message: `${message}. A two-finger gesture needs a small helper app on the device. If the phone shows a question about installing it, ask the user to accept it.`,
+    };
+  }
+  return { code: 'command-failed', message };
+}
+
+const unavailable = (detail: string): DeviceToolError => ({
+  code: 'engine-unavailable',
+  message:
+    `Two-finger gestures are not available on this runner: ${detail} They need the optional ` +
+    'package "agent-device" (bun add agent-device@0.22.18 beside the runner). The other device ' +
+    'actions work without it.',
+});
+
+export interface DeviceEngineDeps {
+  load: () => Promise<Engine>;
+  folder: string;
+  env: NodeJS.ProcessEnv;
+  adbPath: () => string | null;
+}
+
+export function createDeviceEngine(deps: DeviceEngineDeps) {
+  /** The daemon this process started, to stop it with the runner. */
+  let own: { engine: Engine; connection: Connection } | null = null;
+
+  const host = (state: string, home: string) => ({
+    env: engineEnv(deps.env, deps.adbPath(), { state, home }),
+    cwd: state,
+  });
+
+  const folders = (): Result<{ state: string; home: string }, DeviceToolError> =>
+    ensurePrivateDirectory(deps.folder)
+      .andThen(() => ensurePrivateDirectory(join(deps.folder, 'state')))
+      .andThen((state) =>
+        ensurePrivateDirectory(join(deps.folder, 'home')).map((home) => ({ state, home })),
+      )
+      .mapErr(unavailable);
+
+  /** A client of the running daemon, started when there is none. */
+  async function connect(session: string): Promise<Result<AgentDeviceClient, DeviceToolError>> {
+    const paths = folders();
+    if (paths.isErr()) return err(paths.error);
+    const { state, home } = paths.value;
+    let engine: Engine;
+    try {
+      engine = await deps.load();
+    } catch (error) {
+      log.warn('agent-device is not installed', { namespace: NS, error: errorMessage(error) });
+      return err(unavailable('it is not installed.'));
+    }
+    const at = host(state, home);
+    try {
+      own = { engine, connection: await engine.ensureDaemon({ stateDir: state, host: at }) };
+    } catch (error) {
+      // One already runs with the environment it was started with: attach to it.
+      const { message, details } = failureSchema.parse(error);
+      if (details?.reason !== 'daemon-launch-host-unapplied') {
+        log.error('The device engine did not start', { namespace: NS, error: message });
+        return err(unavailable(`it did not start (${message}).`));
+      }
+    }
+    return ok(
+      engine.createAgentDeviceClient({ stateDir: state, session, cwd: state }, { host: at }),
+    );
+  }
+
+  async function perform(
+    serial: string,
+    gesture: TwoFingerGesture,
+  ): Promise<Result<void, DeviceToolError>> {
+    const connected = await connect(`funny-${serial.replace(/[^\w-]/g, '_')}`);
+    if (connected.isErr()) return err(connected.error);
+    const client = connected.value;
+    const close = () => client.sessions.close().catch(() => undefined);
+    // One that a runner killed halfway through a gesture left open.
+    await close();
+    try {
+      const device = { platform: 'android', serial } as const;
+      // Never the engine's own keyboard: it would replace the user's.
+      await client.apps.open({ ...device, snapshot: false, testIme: false });
+      await play(client, device, gesture);
+      return ok(undefined);
+    } catch (error) {
+      log.warn('A two-finger gesture failed', {
+        namespace: NS,
+        gesture: gesture.kind,
+        error: errorMessage(error),
+      });
+      return err(engineError(failureSchema.parse(error)));
+    } finally {
+      await close();
+    }
+  }
+
+  return {
+    /** Play a gesture on a device the caller may use. */
+    gesture(serial: string, gesture: TwoFingerGesture): ResultAsync<void, DeviceToolError> {
+      return new ResultAsync(
+        perform(serial, gesture).then((result) => {
+          const outcome = result.isOk() ? 'ok' : result.error.code;
+          metric('device.engine.calls', 1, {
+            unit: '1',
+            type: 'sum',
+            attributes: { operation: gesture.kind, outcome },
+          });
+          return result;
+        }),
+      );
+    },
+
+    /** Stop the daemon this runner started; one it only attached to leaves when idle. */
+    async stop(): Promise<void> {
+      const started = own;
+      own = null;
+      if (!started) return;
+      try {
+        await started.engine.stopDaemon(started.connection);
+      } catch (error) {
+        log.warn('The device engine did not stop', { namespace: NS, error: errorMessage(error) });
+      }
+    },
+  };
+}
+
+async function play(
+  client: AgentDeviceClient,
+  device: { platform: 'android'; serial: string },
+  gesture: TwoFingerGesture,
+): Promise<void> {
+  switch (gesture.kind) {
+    case 'pinch':
+      await client.interactions.pinch({ ...device, scale: gesture.scale, ...gesture.at });
+      return;
+    case 'rotate':
+      await client.interactions.rotateGesture({
+        ...device,
+        degrees: gesture.degrees,
+        ...gesture.at,
+      });
+      return;
+    case 'pan':
+      await client.interactions.pan({
+        ...device,
+        ...gesture.from,
+        dx: gesture.to.x - gesture.from.x,
+        dy: gesture.to.y - gesture.from.y,
+        pointerCount: 2,
+        ...(gesture.durationMs && { durationMs: gesture.durationMs }),
+      });
+  }
+}
+
+/**
+ * One folder per data directory, in the temporary one: the engine refuses a
+ * folder below one its group can write to, as `~/.funny` is on many Linux
+ * systems, and keeps nothing there that must outlive the daemon.
+ */
+export const engineFolder = (dataDir: string) =>
+  join(tmpdir(), `funny-device-engine-${Bun.hash(dataDir).toString(36)}`);
+
+type DeviceEngine = ReturnType<typeof createDeviceEngine>;
+let engine: DeviceEngine | null = null;
+
+/** This runner's engine; nothing starts until the first gesture. */
+export function deviceEngine(): DeviceEngine {
+  if (!engine) {
+    const created = createDeviceEngine({
+      load: () => import('agent-device'),
+      folder: engineFolder(DATA_DIR),
+      env: process.env,
+      adbPath: resolveAdbBinary,
+    });
+    shutdownManager.register('device-engine', () => created.stop(), ShutdownPhase.SERVICES);
+    engine = created;
+  }
+  return engine;
+}

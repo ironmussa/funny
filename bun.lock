@@ -479,6 +479,7 @@
       "optionalDependencies": {
         "agent-browser": "0.45.1",
         "agent-desktop": "^1.4.1",
+        "agent-device": "0.22.18",
         "node-pty": "^1.1.0",
         "playwright": "^1.66.1",
       },
@@ -2097,6 +2098,8 @@
     "agent-browser": ["agent-browser@0.45.1", "", { "optionalDependencies": { "@agent-browser/cli-darwin-arm64": "0.45.1", "@agent-browser/cli-darwin-x64": "0.45.1", "@agent-browser/cli-linux-arm64-gnu": "0.45.1", "@agent-browser/cli-linux-arm64-musl": "0.45.1", "@agent-browser/cli-linux-x64-gnu": "0.45.1", "@agent-browser/cli-linux-x64-musl": "0.45.1", "@agent-browser/cli-win32-x64-msvc": "0.45.1" }, "hasInstallScript": true, "bin": { "agent-browser": "./bin/agent-browser.js" } }, "sha512-Uqhols+f/lDzeUCIfbqlAFuDg2i0BoPRLruFN+hoXJVsGENUVfB77Cgs0MI5WgtqIw3Jp+dWFqsgsI+MyaM/6Q=="],
 
     "agent-desktop": ["agent-desktop@1.4.1", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "agent-desktop": "bin/agent-desktop" } }, "sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw=="],
+
+    "agent-device": ["agent-device@0.22.18", "", { "peerDependencies": { "ai": "^6.0.0 || ^7.0.0" }, "optionalPeers": ["ai"], "bin": { "agent-device": "bin/agent-device.mjs" } }, "sha512-h+mkK5EXn3hfphDIRgF00N9s3DcQX88PxEilHgRZXljLefxzG9FUOV4xNqex/b0+Twfp7FzZlsLAAHPJY71LjQ=="],
 
     "agent-install": ["agent-install@0.0.5", "", { "dependencies": { "@iarna/toml": "^2.2.5", "commander": "^14.0.0", "jsonc-parser": "^3.3.1", "picocolors": "^1.1.1", "prompts": "^2.4.2", "yaml": "^2.8.3" }, "bin": { "agent-install": "bin/agent-install.mjs" } }, "sha512-nHlms9BkP8ZiY79HrwCGiA2DcNaXrAaJrCM/BEqQ7MEsSKyCk+2A76xPGylIfASZSZE0SaU3T0bNSg4rBPIJAQ=="],
 

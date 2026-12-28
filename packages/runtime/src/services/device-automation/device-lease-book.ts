@@ -64,6 +64,13 @@ export interface DeviceLeaseDeps {
   wake(userId: string, threadId: string, text: string): Promise<boolean>;
   /** The book changed: tell the panels of these users. */
   changed(userIds: string[]): void;
+  /** The helper app of two-finger gestures (`device-gesture-helper.ts`). */
+  gestureHelper: {
+    /** Null when adb did not say. */
+    installed(serial: string): Promise<boolean | null>;
+    /** Whether the device is now without it. */
+    remove(serial: string): Promise<boolean>;
+  };
   onWaited(ms: number): void;
   onLine(length: number): void;
   onEnded(reason: LeaseEndReason): void;
@@ -194,6 +201,8 @@ export function createLeaseBook(deps: DeviceLeaseDeps) {
     leases: book.leases,
     waiters: book.waiters,
     phoneRequests: book.phoneRequests,
+    helperDevices: book.helperDevices,
+    save: () => deps.store.save(book),
     notices: book.notices,
     devices,
     exclusive,

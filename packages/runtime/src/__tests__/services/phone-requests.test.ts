@@ -266,6 +266,7 @@ test('a book from before the requests keeps its reservations', () => {
       leases: [{ ...lease, hardwareId: null }],
       waiters: [],
       phoneRequests: [],
+      helperDevices: [],
       notices: {},
     } as never);
   } finally {

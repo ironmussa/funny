@@ -16,7 +16,7 @@
 import { existsSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 
-import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
@@ -30,12 +30,15 @@ import {
   type ConnectedDevice,
   type DeviceToolError,
 } from './device-adb.js';
+import { deviceEngine, type TwoFingerGesture } from './device-engine.js';
 import { readyText } from './device-lease-emulators.js';
 import type { StartAnswer } from './device-lease-line.js';
 import { deviceLeases } from './device-lease-runtime.js';
 import type { DeviceLeases } from './device-leases.js';
+import { parseGfxinfo, parseMeminfo, performanceReport } from './device-performance.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
 import { parseUiAutomatorXml, type DeviceUiRef } from './device-tree.js';
+import { inUiTurn } from './device-ui-turn.js';
 import { listIdentifiedDevices } from './known-phones.js';
 import { onePerPhone } from './phone-identity.js';
 import { phoneReadyText } from './phone-requests.js';
@@ -65,7 +68,12 @@ export interface DeviceAdbDeps {
   listAvds: typeof listAvds;
   runAdb: typeof runAdb;
   runAdbBinary: typeof runAdbBinary;
-  leases: () => Pick<DeviceLeases, 'use' | 'start' | 'stop' | 'overview' | 'askForPhone'>;
+  leases: () => Pick<
+    DeviceLeases,
+    'use' | 'start' | 'stop' | 'overview' | 'askForPhone' | 'beforeGesture'
+  >;
+  gesture: (serial: string, gesture: TwoFingerGesture) => ResultAsync<void, DeviceToolError>;
+  sleep: (ms: number) => Promise<void>;
 }
 
 const defaultDeps: DeviceAdbDeps = {
@@ -77,6 +85,8 @@ const defaultDeps: DeviceAdbDeps = {
   runAdb,
   runAdbBinary,
   leases: deviceLeases,
+  gesture: (serial, gesture) => deviceEngine().gesture(serial, gesture),
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
 
 type ToolResult = ResultAsync<DeviceToolContent[], DeviceToolError>;
@@ -374,11 +384,12 @@ export function deviceSnapshot(
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    deps
-      .runAdb(['shell', 'uiautomator', 'dump', UI_DUMP_REMOTE_PATH], {
+    inUiTurn(serial, () =>
+      deps.runAdb(['shell', 'uiautomator', 'dump', UI_DUMP_REMOTE_PATH], {
         serial,
         timeoutMs: 20_000,
-      })
+      }),
+    )
       .andThen(() =>
         deps.runAdb(['exec-out', 'cat', UI_DUMP_REMOTE_PATH], { serial, timeoutMs: 15_000 }),
       )
@@ -411,21 +422,45 @@ const KEY_CODE_MAP = new Map<string, string>(
 
 export const actArgs = {
   action: z
-    .enum(['tap', 'long_press', 'swipe', 'type', 'key', 'launch_app', 'stop_app', 'install_apk'])
+    .enum([
+      'tap',
+      'long_press',
+      'swipe',
+      'pinch',
+      'rotate',
+      'two_finger_pan',
+      'type',
+      'key',
+      'launch_app',
+      'stop_app',
+      'install_apk',
+    ])
     .describe('Action to perform on the Android device.'),
   serial: z.string().min(1).optional().describe('Target device serial (optional).'),
   ref: z.string().optional().describe('Ref (@eN) from the latest device_snapshot.'),
   x: z.number().int().min(0).optional().describe('X pixel coordinate (alternative to ref).'),
   y: z.number().int().min(0).optional().describe('Y pixel coordinate (alternative to ref).'),
-  toX: z.number().int().min(0).optional().describe('Target X for swipe.'),
-  toY: z.number().int().min(0).optional().describe('Target Y for swipe.'),
+  toX: z.number().int().min(0).optional().describe('Target X for swipe and two_finger_pan.'),
+  toY: z.number().int().min(0).optional().describe('Target Y for swipe and two_finger_pan.'),
+  scale: z
+    .number()
+    .min(0.1)
+    .max(10)
+    .optional()
+    .describe('For pinch: above 1 spreads the fingers (zoom in), below 1 closes them.'),
+  degrees: z
+    .number()
+    .min(-360)
+    .max(360)
+    .optional()
+    .describe('For rotate: how far the two fingers turn; positive is clockwise.'),
   durationMs: z
     .number()
     .int()
     .min(50)
     .max(5_000)
     .optional()
-    .describe('Duration in ms for swipe or long_press.'),
+    .describe('Duration in ms for swipe, two_finger_pan or long_press.'),
   text: z.string().optional().describe('Text to type (for action="type").'),
   key: z
     .string()
@@ -444,6 +479,9 @@ export interface DeviceActArgs {
     | 'tap'
     | 'long_press'
     | 'swipe'
+    | 'pinch'
+    | 'rotate'
+    | 'two_finger_pan'
     | 'type'
     | 'key'
     | 'launch_app'
@@ -455,6 +493,8 @@ export interface DeviceActArgs {
   y?: number;
   toX?: number;
   toY?: number;
+  scale?: number;
+  degrees?: number;
   durationMs?: number;
   text?: string;
   key?: string;
@@ -547,6 +587,55 @@ function runSwipeAction(serial: string, args: DeviceActArgs, deps: DeviceAdbDeps
         `Swiped (${args.x},${args.y}) -> (${args.toX},${args.toY}) in ${duration}ms on ${serial}.`,
       ),
     ]);
+}
+
+/** The two-finger gesture that was asked for, with where it is centered. */
+function twoFingerGesture(
+  ctx: DeviceToolContext,
+  args: DeviceActArgs,
+): Result<TwoFingerGesture, DeviceToolError> {
+  const invalid = (message: string) => err({ code: 'invalid-arguments' as const, message });
+  const { x, y, toX, toY, scale, degrees, durationMs } = args;
+  if (args.action === 'two_finger_pan') {
+    if (x === undefined || y === undefined || toX === undefined || toY === undefined) {
+      return invalid('two_finger_pan needs x, y, toX, and toY.');
+    }
+    return ok({ kind: 'pan', from: { x, y }, to: { x: toX, y: toY }, durationMs });
+  }
+  const named = args.ref !== undefined || x !== undefined || y !== undefined;
+  const center = named ? resolvePoint(ctx, args) : null;
+  if (center && 'code' in center) return err(center);
+  const at = center?.point;
+  if (args.action === 'rotate') {
+    return degrees ? ok({ kind: 'rotate', degrees, at }) : invalid('rotate needs degrees, not 0.');
+  }
+  return scale && scale > 0
+    ? ok({ kind: 'pinch', scale, at })
+    : invalid('pinch needs scale, above 0.');
+}
+
+const HELPER_NOTE =
+  'A small helper app was installed on the device to play it. funny removes it when you give the device back.';
+
+function runTwoFingerAction(
+  ctx: DeviceToolContext,
+  serial: string,
+  args: DeviceActArgs,
+  deps: DeviceAdbDeps,
+): ToolResult {
+  return twoFingerGesture(ctx, args).asyncAndThen((gesture) =>
+    inUiTurn(serial, () =>
+      // A sandbox's Android is thrown away with it.
+      ResultAsync.fromSafePromise(
+        isAndroidSandbox() ? Promise.resolve(false) : deps.leases().beforeGesture(serial),
+      ).andThen((installs) =>
+        deps.gesture(serial, gesture).map(() => {
+          const done = `Played ${args.action} with two fingers on ${serial}.`;
+          return [text(installs ? `${done}\n${HELPER_NOTE}` : done)];
+        }),
+      ),
+    ),
+  );
 }
 
 /** Run adb commands one after the other; the first failure stops the rest. */
@@ -650,6 +739,10 @@ export function deviceAct(
         return runPointerAction(ctx, serial, args, deps);
       case 'swipe':
         return runSwipeAction(serial, args, deps);
+      case 'pinch':
+      case 'rotate':
+      case 'two_finger_pan':
+        return runTwoFingerAction(ctx, serial, args, deps);
       case 'type':
         return runTypeAction(ctx, serial, args, deps);
       case 'key':
@@ -659,6 +752,49 @@ export function deviceAct(
       case 'install_apk':
         return runAppAction(ctx, serial, args, deps);
     }
+  });
+}
+
+// ── device_performance ──────────────────────────────────────
+
+const DEFAULT_SAMPLE_MS = 3_000;
+
+export const performanceArgs = {
+  serial: z.string().min(1).optional().describe('Target device serial (optional).'),
+  packageName: z.string().min(1).describe('Package of the running app to measure.'),
+  sampleMs: z
+    .number()
+    .int()
+    .min(500)
+    .max(15_000)
+    .optional()
+    .describe(`How long frames are counted, in ms (default ${DEFAULT_SAMPLE_MS}).`),
+};
+
+export function devicePerformance(
+  ctx: DeviceToolContext,
+  args: { serial?: string; packageName: string; sampleMs?: number },
+  deps: DeviceAdbDeps = defaultDeps,
+): ToolResult {
+  const named = packageArg(args.packageName);
+  if (named.isErr()) return errAsync(named.error);
+  const packageName = named.value;
+  return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) => {
+    const dumpsys = (...rest: string[]) =>
+      deps.runAdb(['shell', 'dumpsys', ...rest], { serial, timeoutMs: 20_000 });
+    return dumpsys('meminfo', packageName).andThen((output): ToolResult => {
+      const memory = parseMeminfo(output);
+      if (!memory) return okAsync([text(`"${packageName}" is not running on ${serial}.`)]);
+      const startedAt = Date.now();
+      return dumpsys('gfxinfo', packageName, 'reset')
+        .andThen(() => ResultAsync.fromSafePromise(deps.sleep(args.sampleMs ?? DEFAULT_SAMPLE_MS)))
+        .andThen(() => dumpsys('gfxinfo', packageName))
+        .map((gfx) => {
+          const sampledMs = Math.max(Date.now() - startedAt, 1);
+          const frames = parseGfxinfo(gfx);
+          return [text(performanceReport({ packageName, serial, memory, frames, sampledMs }))];
+        });
+    });
   });
 }
 

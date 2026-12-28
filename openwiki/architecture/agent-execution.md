@@ -244,6 +244,17 @@ The Device panel's **Connect phone** button (openspec `device-connect-phone`, `c
 
 Metrics: `device.phone.pairing` (by `method` and `result`), `device.phone.request` (by `outcome`).
 
+### Two-finger gestures and performance
+
+- **Gestures.** `device_act` has `pinch` (`scale`), `rotate` (`degrees`) and `two_finger_pan`, played by Callstack's `agent-device` (openspec `agent-device-engine`), an optional dependency of `packages/runtime` pinned to an exact version. `device-engine.ts` is the only file that knows it. It is an engine under funny's tools, never an MCP server of its own: it knows nothing of reservations, so it gets the serial of the thread's device. Without it these three actions answer `engine-unavailable`; everything else works.
+- **Its daemon** starts at the first gesture, under the runner's own Bun, with a built environment that holds no secret of the runner (`engineEnv`), in private folders of the temporary directory (it refuses a folder below a group-writable one). It leaves after five idle minutes or with the runner.
+- **A session per gesture, without an app**: closing a session that opened an app kills that app.
+- **The helper app** (`com.callstack.agentdevice.snapshothelper`) it installs is noted in the reservation book and taken off once nobody holds the device, also when an unplugged phone returns (`device-gesture-helper.ts`). One that was there before stays. An agent's own emulator keeps nothing anyway.
+- **UI Automation has one user at a time.** Run anything that uses it (`uiautomator`, a gesture) in `inUiTurn` (`device-ui-turn.ts`), or one of the two crashes.
+- **`device_performance`** needs only adb (`dumpsys meminfo`, `dumpsys gfxinfo`; parsed in `device-performance.ts`): memory, and the frames an app's window drew during a sample. They are not a WebView game's own frame rate, and a native game that draws on its own surface counts none; the answer says which applies.
+
+Metric: `device.engine.calls` (by `operation` and `outcome`).
+
 ## Form artifacts and the `funny-artifact` command
 
 An **artifact** is something a member makes in funny and hands to someone else (openspec `form-artifacts`). The first type is `form`: a questionnaire in the `to-questionnaire` Markdown layout, parsed without a model (`@funny/shared/contracts/questionnaire-markdown`), that a person without an account answers one question per screen at `/f/<token>`.

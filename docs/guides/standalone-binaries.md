@@ -59,7 +59,7 @@ signatures, and packed Windows executables trip antivirus heuristics).
 
 - **Claude Code**: the executable runs the `claude` placed in `funny-assets/`, else the
   one on `PATH`.
-- **Codex, Playwright, agent-desktop**: not bundled; those providers and tools report
+- **Codex, Playwright, agent-desktop, agent-device**: not bundled; those providers and tools report
   themselves unavailable.
 - **Native git (gitoxide)**: falls back to the git CLI. Git changes made outside funny (a commit
   in a terminal, an edit in an editor) are not reported as they happen, since the git watcher

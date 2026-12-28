@@ -56,7 +56,7 @@ The system MUST perform every gesture and measurement on the device reserved for
 
 ### Requirement: Nothing is left on the user's phone
 
-The system SHALL end the engine's session when the reservation ends, whatever ended it, and SHALL remove from a physical phone the helper app that funny's use installed. It MUST NOT change the phone's keyboard.
+The system SHALL remove from a phone the helper app that funny's use installed when the reservation ends, whatever ended it. It MUST NOT close the app the user or the agent has open. It MUST NOT change the phone's keyboard.
 
 #### Scenario: Reservation ends
 
@@ -82,6 +82,11 @@ The system SHALL end the engine's session when the reservation ends, whatever en
 
 The system SHALL let an agent read the screen's elements at any time while it holds the device, before and after gestures and measurements, in the same format.
 
+#### Scenario: Snapshot and pinch at once
+
+- **WHEN** an agent asks for a snapshot while a pinch is played
+- **THEN** the snapshot waits and both succeed
+
 #### Scenario: Snapshot after a pinch
 
 - **WHEN** an agent pinches and then asks for a snapshot
@@ -94,5 +99,5 @@ The system SHALL keep the existing device tools working when the engine is not i
 #### Scenario: Engine missing
 
 - **WHEN** the engine is not installed on the runner
-- **THEN** screenshot, snapshot, tap, swipe, typing and logs work as before
+- **THEN** screenshot, snapshot, tap, swipe, typing, logs and performance work as before
 - **AND** a pinch answers that the engine is unavailable and how to install it

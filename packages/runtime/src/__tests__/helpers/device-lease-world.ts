@@ -41,6 +41,8 @@ export class DeviceLeaseWorld {
   onStart?: () => void;
   wakeFails = false;
   adbDown = false;
+  /** Devices with the helper app of two-finger gestures. */
+  helpers = new Set<string>();
   saved: LeaseBook = emptyBook();
   private pid = 100;
   private sleepers: { at: number; wake: () => void }[] = [];
@@ -92,6 +94,13 @@ export class DeviceLeaseWorld {
         return !this.wakeFails;
       },
       changed: () => {},
+      gestureHelper: {
+        installed: async (serial) => this.helpers.has(serial),
+        remove: async (serial) => {
+          if (this.machines.has(serial)) this.helpers.delete(serial);
+          return this.machines.has(serial);
+        },
+      },
       onWaited: (ms) => this.waits.push(ms),
       onLine: (length) => this.lineLengths.push(length),
       onEnded: (reason) => this.ended.push(reason),

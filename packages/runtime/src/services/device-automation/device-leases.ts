@@ -20,6 +20,7 @@ import type { PhoneRequestView } from '@funny/shared/phone-connect';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
+import { createGestureHelpers } from './device-gesture-helper.js';
 import {
   createLeaseBook,
   isEmulator,
@@ -44,7 +45,11 @@ const PHONE_SCAN_MS = 3_000;
 
 export function createDeviceLeases(deps: DeviceLeaseDeps) {
   const book = createLeaseBook(deps);
-  const emulators = createLeaseEmulators(deps, book, () => void line.serve());
+  const helpers = createGestureHelpers(deps, book);
+  const emulators = createLeaseEmulators(deps, book, () => {
+    void line.serve();
+    void tidy();
+  });
   const line = createLeaseLine(deps, book, emulators);
   const users = createLeaseUse(deps, book, emulators);
   const phones = createPhoneRequests(deps, book, emulators);
@@ -55,6 +60,13 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let phoneTimer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
+
+  /** Take funny's helper app off the devices nobody holds any more. */
+  async function tidy(): Promise<void> {
+    if (book.helperDevices.length === 0) return;
+    const listed = await book.devices();
+    if (listed.isOk()) await helpers.tidy(listed.value);
+  }
 
   async function checkLease(lease: DeviceLease, gone: ReadonlySet<string>): Promise<void> {
     if (lease.state === 'releasing') return emulators.continueLease(lease);
@@ -94,6 +106,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
       );
       for (const lease of [...book.leases]) await checkLease(lease, gone);
       missing = gone;
+      void helpers.tidy(listed.value);
     }
     for (const waiter of [...book.waiters]) {
       const thread = await deps.thread(waiter.threadId);
@@ -152,7 +165,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
 
   async function resume(): Promise<void> {
     running = true;
-    if (!holdsSomething()) return;
+    if (!holdsSomething()) return tidy();
     const listed = await book.devices();
     // Without adb nothing is known to be gone; the scan looks again.
     if (listed.isOk()) {
@@ -160,6 +173,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
         for (const lease of [...book.leases]) await resumeLease(lease, listed.value);
       });
       await line.serve();
+      void tidy();
     }
     arm();
   }
@@ -181,6 +195,9 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
           return used;
         }),
       ),
+
+    /** Call before a gesture; answers whether it puts funny's helper app on the device. */
+    beforeGesture: (serial: string): Promise<boolean> => helpers.beforeGesture(serial),
 
     /** The agent is done with its device (or its place in line). Answers what happened. */
     stop: (threadId: string, serial?: string): ResultAsync<string, DeviceToolError> =>
@@ -247,6 +264,8 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
 
     /** The reservations and the line, with the threads' names. */
     async overview(userId: string, devices: ConnectedDevice[]): Promise<DeviceReservations> {
+      // An unplugged phone that came back is first seen here.
+      void helpers.tidy(devices);
       const named = async ({ threadId }: { threadId: string }) => ({
         threadId,
         title: await book.titleOf(threadId),

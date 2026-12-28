@@ -48,6 +48,8 @@ const result = await Bun.build({
     'node-pty',
     // Optional native CLI: desktop-cli.ts finds its binary in the package's bin/ at runtime.
     'agent-desktop',
+    // Starts its own daemon from the package's files (device-engine.ts).
+    'agent-device',
   ],
   minify: false, // Keep readable for debugging production issues
   sourcemap: 'external', // Generate .js.map alongside the bundle

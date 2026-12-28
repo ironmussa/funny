@@ -67,6 +67,8 @@ const stateSchema = z.object({
   waiters: z.array(waiterSchema),
   /** Threads that asked for a phone, oldest first. A book from before them has none. */
   phoneRequests: z.array(phoneRequestSchema).default([]),
+  /** Devices funny put its gesture helper app on, by a phone's own serial. */
+  helperDevices: z.array(z.string()).default([]),
   /** What a thread's next device call says, by thread: why its device is gone. */
   notices: z.record(z.string(), z.string()),
 });
@@ -80,6 +82,7 @@ export const emptyBook = (): LeaseBook => ({
   leases: [],
   waiters: [],
   phoneRequests: [],
+  helperDevices: [],
   notices: {},
 });
 

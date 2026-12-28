@@ -27,12 +27,14 @@ import {
   deviceConnectPhone,
   deviceList,
   deviceLogs,
+  devicePerformance,
   deviceScreenshot,
   deviceSnapshot,
   deviceStart,
   deviceStatus,
   deviceStop,
   logsArgs,
+  performanceArgs,
   screenshotArgs,
   snapshotArgs,
   startArgs,
@@ -51,8 +53,8 @@ const DEVICE_INSTRUCTIONS =
   'from device_list, which gives you an emulator of your own → install/launch it with device_act ' +
   '(install_apk / launch_app) → inspect native UI via device_snapshot (returns @eN refs with ' +
   'coordinates) or take device_screenshot for visual/game/WebGL screens → act with device_act ' +
-  '(tap by ref or x/y, swipe, type, key) → verify with device_snapshot, device_screenshot, or ' +
-  'device_logs (adb logcat) → call device_stop as soon as you are done. ' +
+  '(tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key) → verify with device_snapshot, device_screenshot, or ' +
+  'device_logs (adb logcat), and measure memory and frames with device_performance → call device_stop as soon as you are done. ' +
   'When the task needs a real phone, call device_connect_phone: it reserves one that is connected, ' +
   'or asks the user to connect one. ' +
   'If device_start says you are in line, end your turn: funny wakes this thread when its ' +
@@ -66,8 +68,8 @@ const SANDBOX_DEVICE_INSTRUCTIONS =
   'chosen for you: do not pass a serial, and the first call may wait while it boots. Flow: ' +
   'install/launch your app with device_act (install_apk / launch_app) → inspect native UI via ' +
   'device_snapshot (returns @eN refs with coordinates) or take device_screenshot for ' +
-  'visual/game/WebGL screens → act with device_act (tap by ref or x/y, swipe, type, key) → ' +
-  'verify with device_snapshot, device_screenshot, or device_logs (adb logcat). It runs x86_64 ' +
+  'visual/game/WebGL screens → act with device_act (tap by ref or x/y, swipe, pinch / rotate / two_finger_pan with two fingers, type, key) → ' +
+  'verify with device_snapshot, device_screenshot, or device_logs (adb logcat), and measure memory and frames with device_performance. It runs x86_64 ' +
   'apps only (an APK with ARM-only native libraries does not install) and has no Google Play ' +
   'services and no GPU.';
 
@@ -157,9 +159,16 @@ function deviceToolDefinitions(ctx: DeviceToolContext): AgentToolDefinition[] {
     {
       name: 'device_act',
       description:
-        'Perform an action on the Android device: tap (by ref or x/y), long_press, swipe, type, key (home/back/recents/enter/...), launch_app, stop_app, or install_apk.',
+        'Perform an action on the Android device: tap (by ref or x/y), long_press, swipe, pinch (scale), rotate (degrees), two_finger_pan, type, key (home/back/recents/enter/...), launch_app, stop_app, or install_apk.',
       schema: actArgs,
       run: (args, extra) => respond(deviceAct(ctx, args), extra),
+    },
+    {
+      name: 'device_performance',
+      description:
+        "Measure a running app: its memory, and the frames its window drew while you wait. Move something in the app meanwhile, or few frames are drawn. In a WebView game the figure is not the game's own frame rate.",
+      schema: performanceArgs,
+      run: (args, extra) => respond(devicePerformance(ctx, args), extra),
     },
     {
       name: 'device_logs',

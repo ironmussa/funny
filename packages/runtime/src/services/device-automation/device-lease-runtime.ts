@@ -24,9 +24,11 @@ import { getServices } from '../service-registry.js';
 import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
 import { wsBroker } from '../ws-broker.js';
 import { runAdb, spawnEmulatorAvd, stopEmulatorDevice } from './device-adb.js';
+import { GESTURE_HELPER_PACKAGE } from './device-engine.js';
 import type { DeviceLeaseDeps, LeaseThread } from './device-lease-book.js';
 import { fileLeaseStore } from './device-lease-store.js';
 import { createDeviceLeases, type DeviceLeases } from './device-leases.js';
+import { inUiTurn } from './device-ui-turn.js';
 import { listIdentifiedDevices } from './known-phones.js';
 import { isAndroidSandbox } from './sandbox-android.js';
 
@@ -128,6 +130,22 @@ async function wake(userId: string, threadId: string, content: string): Promise<
   return sent.isOk();
 }
 
+async function helperInstalled(serial: string): Promise<boolean | null> {
+  const listed = await runAdb(['shell', 'pm', 'list', 'packages', GESTURE_HELPER_PACKAGE], {
+    serial,
+  });
+  if (listed.isErr()) return null;
+  return listed.value.split(/\r?\n/).includes(`package:${GESTURE_HELPER_PACKAGE}`);
+}
+
+async function removeHelper(serial: string): Promise<boolean> {
+  // Its answer is not read: what counts is that the device no longer lists it.
+  await inUiTurn(serial, () => runAdb(['uninstall', GESTURE_HELPER_PACKAGE], { serial }));
+  const removed = (await helperInstalled(serial)) === false;
+  log.info('Took the gesture helper off a device', { namespace: NS, removed });
+  return removed;
+}
+
 function deps(): DeviceLeaseDeps {
   mkdirSync(join(DATA_DIR, 'device-emulators'), { recursive: true, mode: 0o700 });
   return {
@@ -167,6 +185,7 @@ function deps(): DeviceLeaseDeps {
         wsBroker.emitToUser(userId, { type: 'device-session:leases', threadId: '', data: {} });
       }
     },
+    gestureHelper: { installed: helperInstalled, remove: removeHelper },
     onWaited: (ms) => recordHistogram('device.lease.wait.duration', ms, { unit: 'ms' }),
     onLine: (length) => metric('device.lease.line', length, { unit: '1', type: 'gauge' }),
     onEnded: (reason) => {

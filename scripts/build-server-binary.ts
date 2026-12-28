@@ -34,6 +34,7 @@ const EXTERNALS = [
   '@openai/codex-sdk',
   '@earendil-works/pi-coding-agent',
   'agent-desktop',
+  'agent-device',
 ];
 
 const { values } = parseArgs({

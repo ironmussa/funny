@@ -14,6 +14,7 @@ import {
   deviceAct,
   deviceConnectPhone,
   deviceLogs,
+  devicePerformance,
   deviceScreenshot,
   deviceSnapshot,
   deviceStart,
@@ -59,6 +60,8 @@ function makeDeps(over: Partial<DeviceAdbDeps> = {}, world = userMachine()): Dev
     runAdb: vi.fn(() => okAsync('')),
     runAdbBinary: vi.fn(() => okAsync(Buffer.from([0x89, 0x50, 0x4e, 0x47]))),
     leases: () => leases,
+    gesture: vi.fn(() => okAsync(undefined)),
+    sleep: async () => {},
     ...over,
   };
 }
@@ -430,7 +433,7 @@ describe('device tools', () => {
     expect(res.isErr() && res.error.code).toBe('ambiguous-device');
   });
 
-  test('DEVICE_MCP_SERVER registers all 9 device_* tools', () => {
+  test('DEVICE_MCP_SERVER registers all 10 device_* tools', () => {
     const names = DEVICE_MCP_SERVER.tools(ctx).map((t) => t.name);
     expect(names).toEqual([
       'device_status',
@@ -441,8 +444,72 @@ describe('device tools', () => {
       'device_screenshot',
       'device_snapshot',
       'device_act',
+      'device_performance',
       'device_logs',
     ]);
+  });
+
+  test('two-finger gestures go to the reserved device, by ref, point or centre', async () => {
+    const xml =
+      '<node class="android.view.View" text="Map" clickable="true" bounds="[0,0][200,100]" />';
+    const deps = makeDeps({ runAdb: vi.fn(() => okAsync(xml)) });
+    await deviceSnapshot(ctx, {}, deps);
+    await deviceAct(ctx, { action: 'pinch', scale: 1.5, ref: '@e1' }, deps);
+    await deviceAct(ctx, { action: 'rotate', degrees: -90 }, deps);
+    const pan = { action: 'two_finger_pan', x: 5, y: 6, toX: 7, toY: 8 } as const;
+    const answer = await deviceAct(ctx, pan, deps);
+    expect(vi.mocked(deps.gesture).mock.calls).toEqual([
+      ['emulator-5554', { kind: 'pinch', scale: 1.5, at: { x: 100, y: 50 } }],
+      ['emulator-5554', { kind: 'rotate', degrees: -90, at: undefined }],
+      [
+        'emulator-5554',
+        { kind: 'pan', from: { x: 5, y: 6 }, to: { x: 7, y: 8 }, durationMs: undefined },
+      ],
+    ]);
+    expect(textOf(answer)).toContain('Played two_finger_pan with two fingers on emulator-5554.');
+    // This emulator is the user's: what the gesture leaves on it is said.
+    expect(textOf(answer)).toContain('funny removes it when you give the device back');
+  });
+
+  test('a gesture that is not whole, or on the device of another thread, is not played', async () => {
+    const deps = makeDeps();
+    for (const args of [
+      { action: 'pinch' },
+      { action: 'pinch', scale: 0 },
+      { action: 'pinch', scale: 2, x: 5 },
+      { action: 'pinch', scale: 2, ref: '@e9' },
+      { action: 'rotate', degrees: 0 },
+      { action: 'two_finger_pan', x: 1, y: 1 },
+    ] as const) {
+      expect((await deviceAct(ctx, args, deps)).isErr()).toBe(true);
+    }
+    const taken = await deviceAct(other, { action: 'pinch', scale: 2 }, deps);
+    expect(taken._unsafeUnwrapErr().code).toBe('device-in-use');
+    expect(deps.gesture).not.toHaveBeenCalled();
+  });
+
+  test('devicePerformance measures a running app, and says when it is not running', async () => {
+    const commands: string[] = [];
+    const running = makeDeps({
+      runAdb: vi.fn((args: string[]) => {
+        commands.push(args.slice(2).join(' '));
+        return okAsync(
+          args.includes('meminfo')
+            ? 'TOTAL PSS:   2048  WebViews:   0'
+            : '** Graphics info for pid 1 [com.a.b] **\nTotal frames rendered: 9\n',
+        );
+      }),
+    });
+    const report = textOf(await devicePerformance(ctx, { packageName: 'com.a.b' }, running));
+    expect(report).toContain('memory: 2 MB');
+    expect(report).toContain('frames of its window: 9 in');
+    expect(commands).toEqual(['meminfo com.a.b', 'gfxinfo com.a.b reset', 'gfxinfo com.a.b']);
+
+    const stopped = makeDeps({ runAdb: () => okAsync('No process found for: com.a.b') });
+    const answer = await devicePerformance(ctx, { packageName: 'com.a.b' }, stopped);
+    expect(textOf(answer)).toBe('"com.a.b" is not running on emulator-5554.');
+    const unsafe = await devicePerformance(ctx, { packageName: 'a; reboot' }, stopped);
+    expect(unsafe.isErr()).toBe(true);
   });
 
   test('propagates adb errors cleanly', async () => {

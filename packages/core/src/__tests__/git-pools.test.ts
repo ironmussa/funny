@@ -157,12 +157,14 @@ describe('git process pools', () => {
   });
 
   /**
-   * A clone source with a commit to fetch, and a repository over its own
-   * `gc.auto`: git estimates its loose objects from those whose hash starts
-   * with 17, so every file here is one of them. Its gc runs in the foreground,
-   * so it is over when the fetch that started it returns.
+   * A clone source with a commit to fetch, and a repository over git's
+   * threshold for automatic maintenance: `gc.auto`, or in newer versions of git,
+   * which repack geometrically instead, `maintenance.geometric-repack.auto`.
+   * Git estimates its loose objects from those whose hash starts with 17, so
+   * every file here is one of them. The maintenance runs in the foreground, so
+   * it is over when the fetch that started it returns.
    */
-  function repositoryOverItsGcThreshold(): string {
+  function repositoryOverItsMaintenanceThreshold(): string {
     const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
     const commitAll = (cwd: string) => {
       executeSync('git', ['add', '-A'], { cwd });
@@ -183,6 +185,7 @@ describe('git process pools', () => {
     }
     commitAll(local);
     executeSync('git', ['config', 'gc.auto', '1'], { cwd: local });
+    executeSync('git', ['config', 'maintenance.geometric-repack.auto', '1'], { cwd: local });
     executeSync('git', ['config', 'gc.autoDetach', 'false'], { cwd: local });
     return local;
   }
@@ -193,8 +196,8 @@ describe('git process pools', () => {
   const fetchedCommit = (cwd: string) =>
     executeSync('git', ['rev-parse', '--verify', 'origin/master'], { cwd }).stdout.trim();
 
-  test('a plain fetch starts a gc in a repository over its threshold', () => {
-    const local = repositoryOverItsGcThreshold();
+  test('a plain fetch starts maintenance in a repository over its threshold', () => {
+    const local = repositoryOverItsMaintenanceThreshold();
     execFileSync('git', ['fetch', '-q', 'origin'], { cwd: local, stdio: 'ignore' });
     expect(fetchedCommit(local)).toMatch(/^[0-9a-f]{40}$/);
     expect(packs(local).length).toBeGreaterThan(0);
@@ -209,8 +212,8 @@ describe('git process pools', () => {
     ['gitNetwork', (cwd: string) => gitNetwork(['fetch', 'origin'], { cwd })],
     ['gitWrite', (cwd: string) => gitWrite(['fetch', 'origin'], { cwd })],
     ['evidenceGit', (cwd: string) => evidenceGit.network(['fetch', 'origin'], { cwd })],
-  ])("funny's fetch starts no gc in that repository (%s)", async (_name, fetch) => {
-    const local = repositoryOverItsGcThreshold();
+  ])("funny's fetch starts no maintenance in that repository (%s)", async (_name, fetch) => {
+    const local = repositoryOverItsMaintenanceThreshold();
     await fetch(local);
     expect(fetchedCommit(local)).toMatch(/^[0-9a-f]{40}$/);
     expect(packs(local)).toEqual([]);

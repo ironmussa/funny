@@ -19,7 +19,6 @@ import { useUIStore } from '@/stores/ui-store';
 
 import {
   type AutomationStatus,
-  isRepoAutomationOn,
   matchesRepoAutomation,
   repoAutomationName,
 } from './automation-filter';
@@ -169,8 +168,8 @@ function FileMenu({
 function RepoSwitch({ automation, onOpen }: Pick<RowActionsProps, 'automation' | 'onOpen'>) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
-  const { id, canTurnOff, owner } = automation;
-  const on = isRepoAutomationOn(automation);
+  // One whose file is gone stays on until the server turns it off: it can still be stopped.
+  const { id, canTurnOff, owner, enabled: on } = automation;
   const turnOff = async () => {
     setSaving(true);
     await turnOffRepoAutomation(automation);

@@ -7,7 +7,6 @@ import { ExternalLink, TriangleAlert } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MessageContent } from '@/components/thread/MessageContent';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,7 +19,7 @@ import {
 import { turnOnRepoAutomation } from '@/data/automations/actions';
 
 import { AgentBadges } from './AutomationRow';
-import { promptMarkdown } from './prompt-text';
+import { PromptText } from './PromptText';
 import { scheduleLabel } from './schedule-label';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -206,7 +205,7 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
           <CheckReview automation={automation} />
           <Field label={t('repoAutomations.dialog.prompt')}>
             <div className="rounded-md border p-3" data-testid="repo-automation-prompt">
-              <MessageContent content={promptMarkdown(definition.prompt)} />
+              <PromptText prompt={definition.prompt} />
             </div>
           </Field>
         </div>

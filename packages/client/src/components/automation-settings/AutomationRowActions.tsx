@@ -176,6 +176,9 @@ export function AutomationRowActions({
   onDelete,
   triggering,
 }: AutomationRowActionsProps) {
+  const { t } = useTranslation();
+  // One of the repository is turned on where its check is shown (RepoAutomations).
+  const onlyInRepository = a.source === 'repo' && !a.enabled;
   return (
     <>
       <RunNowAction a={a} triggering={triggering} onTrigger={onTrigger} />
@@ -186,8 +189,8 @@ export function AutomationRowActions({
       <EnabledSwitch
         name={a.name}
         enabled={a.enabled}
-        // One of the repository is turned on where its check is shown (RepoAutomations).
-        disabled={a.source === 'repo' && !a.enabled}
+        disabled={onlyInRepository}
+        hint={onlyInRepository ? t('repoAutomations.badge') : undefined}
         testId={`automation-toggle-${a.id}`}
         onToggle={() => onToggleEnabled(a)}
       />

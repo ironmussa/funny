@@ -154,6 +154,7 @@ export function AutomationLine({
 }) {
   const { t, i18n } = useTranslation();
   const ref = useAskedLine(automationId);
+  const when = schedule && scheduleLabel(t, i18n.language, schedule);
   return (
     // A container: the settings page is narrower than the popup, and leaves out some columns.
     <div
@@ -182,9 +183,9 @@ export function AutomationLine({
             </span>
           </WithTooltip>
         </div>
-        <span className="text-muted-foreground w-40 shrink-0 truncate text-xs">
-          {schedule && scheduleLabel(t, i18n.language, schedule)}
-        </span>
+        <WithTooltip label={when}>
+          <span className="text-muted-foreground w-40 shrink-0 truncate text-xs">{when}</span>
+        </WithTooltip>
         <div className="hidden w-64 shrink-0 items-center gap-1 @4xl:flex">{agent}</div>
         <span className="text-muted-foreground hidden w-8 shrink-0 text-right text-xs tabular-nums @xl:block">
           {lastRunAt && (
@@ -209,15 +210,19 @@ export function AgentBadges({ a }: { a: AgentOf }) {
   const { t } = useTranslation();
   const model = a.model ?? t('automationRow.defaultModel');
   const agent = a.effort ? `${model} · ${a.effort}` : model;
+  const label = t(`automationCheck.${a.check ? 'badge' : 'badgeAlways'}`, { agent });
+  const hint = a.check ? a.check.command : t('automationCheck.alwaysHint');
   return (
     <>
-      <WithTooltip label={a.check ? a.check.command : t('automationCheck.alwaysHint')}>
+      {/* The column has one width: a long model is cut there, and whole in the tooltip. */}
+      <WithTooltip label={`${label}: ${hint}`}>
         <Badge
           size="xs"
           variant="subtle"
+          className="min-w-0 shrink"
           data-testid={`automation-${a.check ? 'check' : 'always'}-badge-${a.id}`}
         >
-          {t(`automationCheck.${a.check ? 'badge' : 'badgeAlways'}`, { agent })}
+          <span className="truncate">{label}</span>
         </Badge>
       </WithTooltip>
       {a.issues && (

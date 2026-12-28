@@ -206,6 +206,17 @@ describe('RepoAutomations', () => {
     expect(toggle('dead-code')).toHaveAttribute('data-disabled');
   });
 
+  test('one whose file is gone but is still on can be turned off', async () => {
+    const turnOff = spyOn(automationsApi, 'turnOffAutomation').mockReturnValue(
+      okAsync({ ok: true }),
+    );
+    spies.push(turnOff);
+    await show(defined({ removed: true, enabled: true, automationId: 'a1', canTurnOff: true }));
+    expect(toggle('dead-code')).toBeChecked();
+    fireEvent.click(toggle('dead-code'));
+    await waitFor(() => expect(turnOff).toHaveBeenCalledTimes(1));
+  });
+
   test('a copy opens with the fields of the definition, never one that uses a skill', async () => {
     const onDuplicate = await show(defined());
     await openMenu('repo-automation-menu-dead-code');

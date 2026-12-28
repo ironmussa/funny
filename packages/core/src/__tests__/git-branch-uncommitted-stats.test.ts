@@ -1,19 +1,19 @@
 process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
 
-import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, resolve } from 'path';
 
 import { checkedOutBranches } from '../git/branch-uncommitted-stats.js';
+import { setCheckoutScanListener } from '../git/checkout-scan.js';
 import {
   getBranchUncommittedStats,
   getStatusSummary,
-  invalidateStatusCache,
+  invalidateCheckout,
   resolveBranchWorktreePath,
 } from '../git/index.js';
 import { executeSync, gitWrite } from '../git/process.js';
-import { uncommittedStatsCache } from '../git/uncommitted-stats-cache.js';
 
 const TMP = resolve(tmpdir(), 'core-branch-uncommitted-stats-' + Date.now());
 const repo = resolve(TMP, 'repo');
@@ -132,7 +132,7 @@ describe('getBranchUncommittedStats', () => {
 
     // So does a change the caller announces.
     writeLines(tree, 'edit.txt', 4);
-    invalidateStatusCache(tree);
+    invalidateCheckout(tree);
     expect(await ask()).toBe(4);
   });
 
@@ -142,16 +142,10 @@ describe('getBranchUncommittedStats', () => {
     const branches = ['many-a', 'many-b', 'many-c'];
     for (const branch of branches) git(['worktree', 'add', '-b', branch, resolve(TMP, branch)]);
     const scans: string[] = [];
-    const read = uncommittedStatsCache.get;
-    const spy = spyOn(uncommittedStatsCache, 'get').mockImplementation((checkout, options) =>
-      read(checkout, {
-        ...options,
-        lookup: () => {
-          scans.push(basename(checkout));
-          return options.lookup();
-        },
-      }),
-    );
+    setCheckoutScanListener((checkout) => {
+      scans.push(basename(checkout));
+      return () => {};
+    });
     try {
       const changed = Promise.withResolvers<unknown>();
       const onChanged = (branch?: unknown) => changed.resolve(branch);
@@ -176,7 +170,7 @@ describe('getBranchUncommittedStats', () => {
       expect(scans.toSorted()).toEqual(['many-a', 'many-b', 'many-b', 'many-c']);
       expect(named).toBe('many-b');
     } finally {
-      spy.mockRestore();
+      setCheckoutScanListener(null);
     }
   });
 

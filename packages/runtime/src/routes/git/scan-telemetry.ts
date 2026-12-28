@@ -7,8 +7,8 @@ import { setCheckoutScanListener } from '@funny/core/git/checkout-scan';
 
 import { startSpan } from '../../lib/telemetry.js';
 
-setCheckoutScanListener(({ kind, cwd }) => {
-  const span = startSpan('git.scan', { attributes: { kind, cwd } });
+setCheckoutScanListener((cwd) => {
+  const span = startSpan('git.scan', { attributes: { cwd } });
   return ({ queuedMs, files, error }) => {
     span.attributes.queued_ms = queuedMs;
     if (files !== undefined) span.attributes.files = files;

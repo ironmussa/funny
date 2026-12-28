@@ -7,7 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
-import { getDiffSummary, getStatusSummary, invalidateStatusCache } from '../git/index.js';
+import { getDiffSummary, getStatusSummary, invalidateCheckout } from '../git/index.js';
 import { executeSync, getGitWriteGeneration, gitWrite } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-git-read-dedupe-' + Date.now());
@@ -27,8 +27,8 @@ function initRepo(): string {
   return TMP;
 }
 
-async function diffSummary(cwd: string, shareInFlight: boolean) {
-  const result = await getDiffSummary(cwd, { shareInFlight });
+async function diffSummary(cwd: string, shared: boolean) {
+  const result = await getDiffSummary(cwd, shared ? { onChanged: () => {} } : {});
   if (result.isErr()) throw new Error(String(result.error));
   return result.value;
 }
@@ -36,24 +36,24 @@ async function diffSummary(cwd: string, shareInFlight: boolean) {
 describe('git read dedupe', () => {
   let repo: string;
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     repo = initRepo();
   });
   afterEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     rmSync(TMP, { recursive: true, force: true });
   });
 
-  test('concurrent shareInFlight diff summaries share one scan', async () => {
+  test('concurrent diff summaries told of changes share one scan', async () => {
     writeFileSync(resolve(repo, 'base.txt'), 'a\nb\n');
     const [first, second] = await Promise.all([diffSummary(repo, true), diffSummary(repo, true)]);
-    expect(second).toBe(first);
+    expect(second.files[0]).toBe(first.files[0]);
     expect(first.files.map((f) => f.path)).toEqual(['base.txt']);
   });
 
-  test('diff summaries without shareInFlight always scan', async () => {
+  test('diff summaries not told of changes always scan', async () => {
     const [first, second] = await Promise.all([diffSummary(repo, false), diffSummary(repo, false)]);
-    expect(second).not.toBe(first);
+    expect(second.files).not.toBe(first.files);
   });
 
   test('gitWrite bumps the write generation', async () => {

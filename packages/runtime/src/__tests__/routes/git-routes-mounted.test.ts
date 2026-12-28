@@ -103,7 +103,7 @@ mock.module('@funny/core/git', () => {
     ...actual,
     stageFiles: mocks.stageFiles,
     unstageFiles: vi.fn(),
-    invalidateStatusCache: vi.fn(),
+    invalidateCheckout: vi.fn(),
     getDiff: mocks.getDiff,
     getDiffSummary: mocks.getDiffSummary,
     getSingleFileDiff: mocks.getSingleFileDiff,

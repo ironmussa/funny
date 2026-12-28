@@ -11,7 +11,7 @@ import {
   unstageFiles as gitUnstageFiles,
   commit as gitCommit,
   runHookCommand,
-  invalidateStatusCache,
+  invalidateCheckout,
   gitRead,
 } from '@funny/core/git';
 import { node, type PipelineNode } from '@funny/pipelines';
@@ -210,7 +210,7 @@ async function commitNode(ctx: GitPipelineContext): Promise<GitPipelineContext> 
       const identity = await resolveIdentity(ctx.userId, ctx.projectId);
       const result = await gitCommit(ctx.cwd, ctx.message!, identity, isAmend, noVerify);
       unwrapGit(result);
-      invalidateStatusCache(ctx.cwd);
+      invalidateCheckout(ctx.cwd);
     }
   } catch (e: any) {
     const errorMsg = e.stderr || e.message || 'Commit failed';

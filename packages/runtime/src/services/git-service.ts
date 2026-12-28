@@ -25,7 +25,7 @@ import {
   createPR as gitCreatePR,
   git,
   gitRead,
-  invalidateStatusCache,
+  invalidateCheckout,
   sanitizePath,
   type GitIdentityOptions,
   type PullStrategy,
@@ -102,7 +102,7 @@ export function stage(
       cwd,
       workflowId,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
   });
 }
 
@@ -122,7 +122,7 @@ export function unstage(
       cwd,
       workflowId,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
   });
 }
 
@@ -142,7 +142,7 @@ export function revert(
       cwd,
       workflowId,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
   });
 }
 
@@ -173,7 +173,7 @@ export function commitChanges(
           commitSha,
           workflowId,
         });
-        invalidateStatusCache(cwd);
+        invalidateCheckout(cwd);
         return { output, sha: commitSha };
       });
     }),
@@ -195,7 +195,7 @@ export function pushChanges(
         cwd,
         workflowId,
       });
-      invalidateStatusCache(cwd);
+      invalidateCheckout(cwd);
       return output;
     }),
   );
@@ -216,7 +216,7 @@ export function pullChanges(
         cwd,
         output,
       });
-      invalidateStatusCache(cwd);
+      invalidateCheckout(cwd);
       return output;
     }),
   );
@@ -235,7 +235,7 @@ export function stashChanges(
       cwd,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -254,7 +254,7 @@ export function stashSelectedFiles(
       cwd,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -272,7 +272,7 @@ export function popStash(
       cwd,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -291,7 +291,7 @@ export function dropStash(
       cwd,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -309,7 +309,7 @@ export function softReset(
       cwd,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -330,7 +330,7 @@ export function checkoutHash(
       hash,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -354,7 +354,7 @@ export function revertCommit(
           hash,
           output,
         });
-        invalidateStatusCache(cwd);
+        invalidateCheckout(cwd);
         return output;
       });
     },
@@ -377,7 +377,7 @@ export function resetHard(
       hash,
       output,
     });
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -401,7 +401,7 @@ export function cherryPickCommit(
     (identity) => {
       const env = identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined;
       return git(['cherry-pick', '--no-edit', hash], cwd, env).map((output) => {
-        invalidateStatusCache(cwd);
+        invalidateCheckout(cwd);
         return output;
       });
     },
@@ -434,7 +434,7 @@ export function rebaseCurrentBranchOnto(
           toolName: 'git-rebase',
         });
       }
-      invalidateStatusCache(cwd);
+      invalidateCheckout(cwd);
       return output;
     });
   });
@@ -469,7 +469,7 @@ export function mergeCurrentBranchInto(
             output,
           });
         }
-        invalidateStatusCache(cwd);
+        invalidateCheckout(cwd);
         return output;
       }),
     );
@@ -490,7 +490,7 @@ export function createBranchAt(
   startPoint: string,
 ): ResultAsync<string, DomainError> {
   return git(['switch', '-c', name, startPoint], cwd).map((output) => {
-    invalidateStatusCache(cwd);
+    invalidateCheckout(cwd);
     return output;
   });
 }
@@ -519,7 +519,7 @@ export function pushBranchToOrigin(
             cwd,
           });
         }
-        invalidateStatusCache(cwd);
+        invalidateCheckout(cwd);
         return output;
       }),
   );
@@ -677,7 +677,7 @@ export function merge(params: MergeParams): ResultAsync<string, DomainError> {
                 });
               }
 
-              invalidateStatusCache(thread.worktreePath ?? project.path);
+              invalidateCheckout(thread.worktreePath ?? project.path);
               return ok<string, DomainError>(mergeOutput);
             })(),
             (e) => internal(String(e)),

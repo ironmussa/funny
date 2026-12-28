@@ -1,4 +1,4 @@
-import { gitRead, runHookCommand, invalidateStatusCache } from '@funny/core/git';
+import { gitRead, runHookCommand, invalidateCheckout } from '@funny/core/git';
 /**
  * @domain subdomain: Pipeline
  * @domain subdomain-type: core
@@ -232,7 +232,7 @@ export class RuntimeActionProvider implements ActionProvider {
         };
       }
 
-      invalidateStatusCache(opts.cwd);
+      invalidateCheckout(opts.cwd);
 
       const shaResult = await gitRead(['rev-parse', 'HEAD'], {
         cwd: opts.cwd,
@@ -277,7 +277,7 @@ export class RuntimeActionProvider implements ActionProvider {
         };
       }
 
-      invalidateStatusCache(opts.cwd);
+      invalidateCheckout(opts.cwd);
       return { ok: true, output: result.value };
     } catch (err) {
       return {

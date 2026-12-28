@@ -2,7 +2,7 @@
  * Shared git-status helpers used by route handlers and event handlers.
  */
 
-import { invalidateStatusCache, getCurrentBranch } from '@funny/core/git';
+import { invalidateCheckout, getCurrentBranch } from '@funny/core/git';
 
 import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { getPRInfoCached } from '../services/pr-info-cache.js';
@@ -105,7 +105,7 @@ export async function emitGitStatusForThread(
   }
 
   // Invalidate core-level cache so we get fresh data
-  invalidateStatusCache(effectiveCwd);
+  invalidateCheckout(effectiveCwd);
 
   const branchForPR = branch || thread.baseBranch;
 

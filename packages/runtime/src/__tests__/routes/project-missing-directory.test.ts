@@ -12,7 +12,7 @@ mock.module('@funny/core/git', () => ({
   getDefaultBranch: vi.fn(async () => ok('main')),
   listBranchesDetailed: mocks.branches,
   git: vi.fn(),
-  invalidateStatusCache: vi.fn(),
+  invalidateCheckout: vi.fn(),
   findWorktreeForBranch: vi.fn(),
   getGitWriteGeneration: vi.fn(() => 0),
   stash: vi.fn(),

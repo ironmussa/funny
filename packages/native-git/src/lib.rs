@@ -4,7 +4,6 @@ extern crate napi_derive;
 mod repo_cache;
 mod blob_diff;
 mod head_index;
-mod status_summary;
 mod diff_summary;
 mod branch;
 mod log;
@@ -25,7 +24,6 @@ mod checkout_files;
 mod monitor;
 mod graph_log;
 
-pub use status_summary::*;
 pub use diff_summary::*;
 pub use branch::*;
 pub use log::*;

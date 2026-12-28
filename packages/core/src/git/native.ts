@@ -11,18 +11,6 @@
 
 import { createConcurrencyLimiter } from '@funny/shared/async';
 
-import { createCheckoutScanner } from './checkout-scan.js';
-
-export interface NativeGitStatusSummary {
-  dirtyFileCount: number;
-  unpushedCommitCount: number;
-  unpulledCommitCount: number;
-  hasRemoteBranch: boolean;
-  isMergedIntoBase: boolean;
-  linesAdded: number;
-  linesDeleted: number;
-}
-
 /** The walk of the native graph log; see `nativeGraphWalk` in log.ts. */
 export interface NativeGraphLogOptions {
   limit: number;
@@ -113,6 +101,10 @@ export interface NativeDiffSummaryResult {
   }>;
   total: number;
   truncated: boolean;
+  /** Absent in a binary built before it existed. */
+  linesAdded?: number;
+  /** Absent in a binary built before it existed. */
+  linesDeleted?: number;
 }
 
 export interface NativeCommitFileEntry {
@@ -168,12 +160,6 @@ export interface NativeBranchSummaryResult {
   isMergedIntoBase: boolean;
 }
 
-export interface NativeUncommittedStats {
-  filesChanged: number;
-  linesAdded: number;
-  linesDeleted: number;
-}
-
 /** The binding as loaded: what the pooled module offers, and its own counters. */
 interface NativeGitModule extends PooledNativeGitModule {
   /** Absent in a binary built before it existed. */
@@ -196,13 +182,8 @@ const heavyPool = createConcurrencyLimiter(resolveHeavyConcurrency());
 // Lightweight ops (branch lookup, log) — higher concurrency since they're fast
 const lightPool = createConcurrencyLimiter(20);
 
-/**
- * One scan at a time per checkout. A scan stats every file, so several of one
- * checkout together (its status, diff and branch chips) only compete for the
- * same disk; one after another, the later ones find the metadata in memory. A
- * waiting scan holds no slot of `heavyPool`.
- */
-const scanCheckout = createCheckoutScanner((work) => heavyPool(work));
+/** Run `work` in a slot of the pool the heavy native calls share. */
+export const withHeavySlot = <T>(work: () => Promise<T>): Promise<T> => heavyPool(work);
 
 let nativeModule: NativeGitModule | null = null;
 let pooledModule: PooledNativeGitModule | null = null;
@@ -212,16 +193,11 @@ let nativeLoadError: string | null = null;
 /** Pooled wrapper that throttles native calls to avoid I/O saturation. */
 export interface PooledNativeGitModule {
   ping(): string;
-  getStatusSummary(
-    worktreeCwd: string,
-    baseBranch?: string | null,
-    projectCwd?: string | null,
-  ): Promise<NativeGitStatusSummary>;
-  getDiffSummary(
-    cwd: string,
-    excludePatterns?: string[] | null,
-    maxFiles?: number | null,
-  ): Promise<NativeDiffSummaryResult>;
+  /**
+   * Scans the whole working tree. Only `working-tree.ts` calls it, which queues
+   * the scans; everything else asks `checkout-state.ts`.
+   */
+  getDiffSummary(cwd: string): Promise<NativeDiffSummaryResult>;
   getCurrentBranch(cwd: string): Promise<string | null>;
   listBranches(cwd: string): Promise<string[]>;
   getDefaultBranch(cwd: string): Promise<string | null>;
@@ -239,8 +215,6 @@ export interface PooledNativeGitModule {
   getLocalOnlyHashes?(cwd: string, limit: number): Promise<string[]>;
   /** Absent in a binary built before it existed. */
   getUnpulledHashes?(cwd: string): Promise<string[]>;
-  /** Absent in a binary built before it existed. */
-  getUncommittedStats?(cwd: string): Promise<NativeUncommittedStats>;
   resetSoft(cwd: string): Promise<void>;
   listFiles(cwd: string, options?: NativeListFilesOptions | null): Promise<string[]>;
   getStashList(cwd: string): Promise<NativeStashEntry[]>;
@@ -293,20 +267,7 @@ export interface PooledNativeGitModule {
 function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
   return {
     ping: () => mod.ping(),
-    getStatusSummary: (...args) =>
-      scanCheckout(
-        'status_summary',
-        args[0],
-        () => mod.getStatusSummary(...args),
-        (summary) => summary.dirtyFileCount,
-      ),
-    getDiffSummary: (...args) =>
-      scanCheckout(
-        'diff_summary',
-        args[0],
-        () => mod.getDiffSummary(...args),
-        (summary) => summary.total,
-      ),
+    getDiffSummary: (cwd) => mod.getDiffSummary(cwd),
     getCurrentBranch: (...args) => lightPool(() => mod.getCurrentBranch(...args)),
     listBranches: (...args) => lightPool(() => mod.listBranches(...args)),
     getDefaultBranch: (...args) => lightPool(() => mod.getDefaultBranch(...args)),
@@ -327,15 +288,6 @@ function createPooledModule(mod: NativeGitModule): PooledNativeGitModule {
       : undefined,
     getUnpulledHashes: mod.getUnpulledHashes
       ? (...args) => lightPool(() => mod.getUnpulledHashes!(...args))
-      : undefined,
-    getUncommittedStats: mod.getUncommittedStats
-      ? (cwd) =>
-          scanCheckout(
-            'uncommitted_stats',
-            cwd,
-            () => mod.getUncommittedStats!(cwd),
-            (stats) => stats.filesChanged,
-          )
       : undefined,
     resetSoft: (...args) => heavyPool(() => mod.resetSoft(...args)),
     listFiles: (...args) => heavyPool(() => mod.listFiles(...args)),

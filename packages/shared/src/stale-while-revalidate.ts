@@ -132,7 +132,15 @@ export function createStaleWhileRevalidate<A, E = unknown>(
         // Too old, or computed before a write: never serve it.
         yield* invalidateEffect(key);
       }
-      return (yield* Cache.get(cache, key)).value;
+      while (true) {
+        const entry = yield* Cache.get(cache, key);
+        // This read may have joined a lookup that started before the source
+        // changed: that value is for whoever asked before.
+        if (entry.version === latest.get(key)?.version) return entry.value;
+        // The first of several such reads drops it; the others join its lookup.
+        const kept = yield* Cache.getSuccess(cache, key);
+        if (Option.isSome(kept) && kept.value === entry) yield* invalidateEffect(key);
+      }
     });
 
   const invalidateEffect = (key: string) =>

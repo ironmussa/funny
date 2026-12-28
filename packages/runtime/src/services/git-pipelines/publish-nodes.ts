@@ -6,7 +6,7 @@
  *
  * Push, pull request and merge nodes. Each runs as one tracked progress step.
  */
-import { push as gitPush, invalidateStatusCache, gitRead } from '@funny/core/git';
+import { push as gitPush, invalidateCheckout, gitRead } from '@funny/core/git';
 import { node, type PipelineNode } from '@funny/pipelines';
 
 import {
@@ -26,7 +26,7 @@ async function pushNode(ctx: GitPipelineContext): Promise<GitPipelineContext> {
     } else {
       const identity = await resolveIdentity(ctx.userId, ctx.projectId);
       unwrapGit(await gitPush(ctx.cwd, identity));
-      invalidateStatusCache(ctx.cwd);
+      invalidateCheckout(ctx.cwd);
     }
   });
   return ctx;

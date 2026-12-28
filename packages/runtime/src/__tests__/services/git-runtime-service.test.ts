@@ -6,7 +6,7 @@ import { ResultAsync, okAsync } from 'neverthrow';
 const mocks = (() => ({
   fetchRemote: vi.fn(),
   gitRead: vi.fn(),
-  invalidateStatusCache: vi.fn(),
+  invalidateCheckout: vi.fn(),
   getThread: vi.fn(),
 }))();
 
@@ -17,7 +17,7 @@ mock.module('@funny/core/git', () => {
     ...actual,
     fetchRemote: mocks.fetchRemote,
     gitRead: mocks.gitRead,
-    invalidateStatusCache: mocks.invalidateStatusCache,
+    invalidateCheckout: mocks.invalidateCheckout,
   };
 });
 
@@ -67,7 +67,7 @@ describe('git-runtime-service', () => {
 
     expect(onFetched).not.toHaveBeenCalled();
     expect(gitStatusCache.has('p1')).toBe(true);
-    expect(mocks.invalidateStatusCache).not.toHaveBeenCalled();
+    expect(mocks.invalidateCheckout).not.toHaveBeenCalled();
   });
 
   test('background fetch that moves a remote ref invalidates caches and calls onFetched', async () => {
@@ -79,7 +79,7 @@ describe('git-runtime-service', () => {
 
     expect(onFetched).toHaveBeenCalledTimes(1);
     expect(gitStatusCache.has('p1')).toBe(false);
-    expect(mocks.invalidateStatusCache).toHaveBeenCalledWith(REPO);
+    expect(mocks.invalidateCheckout).toHaveBeenCalledWith(REPO);
   });
 
   test('background fetch treats an unreadable ref snapshot as changed', async () => {
@@ -133,7 +133,7 @@ describe('git-runtime-service', () => {
     expect(result.isOk()).toBe(true);
     expect(mocks.fetchRemote).toHaveBeenCalledWith('/repo', undefined);
     expect(gitStatusCache.has('p1')).toBe(false);
-    expect(mocks.invalidateStatusCache).toHaveBeenCalledWith('/repo');
+    expect(mocks.invalidateCheckout).toHaveBeenCalledWith('/repo');
   });
 
   test('explicit thread fetch invalidates the owning project cache and cwd status cache', async () => {
@@ -145,6 +145,6 @@ describe('git-runtime-service', () => {
     expect(mocks.fetchRemote).toHaveBeenCalledWith('/worktree', undefined);
     expect(mocks.getThread).toHaveBeenCalledWith('t1');
     expect(gitStatusCache.has('p1')).toBe(false);
-    expect(mocks.invalidateStatusCache).toHaveBeenCalledWith('/worktree');
+    expect(mocks.invalidateCheckout).toHaveBeenCalledWith('/worktree');
   });
 });

@@ -247,6 +247,7 @@ export type {
   FileDiff,
   FileDiffSummary,
   DiffSummaryResponse,
+  GitLineCounts,
   GitSyncState,
   GitStatusInfo,
   WSGitStatusData,

@@ -26,10 +26,10 @@ describe('createCheckoutScanner', () => {
     };
 
     await Promise.all([
-      scan('status_summary', '/a', work('a'), count),
-      scan('diff_summary', '/a/', work('a'), count),
-      scan('uncommitted_stats', '/a', work('a'), count),
-      scan('status_summary', '/b', work('b'), count),
+      scan('/a', work('a'), count),
+      scan('/a/', work('a'), count),
+      scan('/a', work('a'), count),
+      scan('/b', work('b'), count),
     ]);
 
     expect(most).toEqual({ a: 1, b: 1 });
@@ -38,20 +38,19 @@ describe('createCheckoutScanner', () => {
 
   test('a failed scan does not hold up the next one', async () => {
     const scan = scanner();
-    const failed = scan('status_summary', '/a', () => Promise.reject(new Error('boom')), count);
-    const next = scan('status_summary', '/a', async () => 7, count);
+    const failed = scan('/a', () => Promise.reject(new Error('boom')), count);
+    const next = scan('/a', async () => 7, count);
     await expect(failed).rejects.toThrow('boom');
     expect(await next).toBe(7);
   });
 
   test('reports each scan with its wait, its files and its failure', async () => {
     const seen: unknown[] = [];
-    setCheckoutScanListener((started) => (result) => seen.push({ ...started, ...result }));
+    setCheckoutScanListener((cwd) => (result) => seen.push({ cwd, ...result }));
     const scan = scanner();
 
     await Promise.all([
       scan(
-        'diff_summary',
         '/a',
         async () => {
           await Bun.sleep(20);
@@ -59,13 +58,12 @@ describe('createCheckoutScanner', () => {
         },
         count,
       ),
-      scan('status_summary', '/a', () => Promise.reject(new Error('boom')), count).catch(() => {}),
+      scan('/a', () => Promise.reject(new Error('boom')), count).catch(() => {}),
     ]);
 
     expect(seen).toEqual([
-      { kind: 'diff_summary', cwd: '/a', queuedMs: expect.any(Number), files: 3 },
+      { cwd: '/a', queuedMs: expect.any(Number), files: 3 },
       {
-        kind: 'status_summary',
         cwd: '/a',
         queuedMs: expect.any(Number),
         error: expect.stringContaining('boom'),

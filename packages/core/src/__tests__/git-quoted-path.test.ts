@@ -6,7 +6,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
-import { getDiffSummary, invalidateDiffSummaryCache } from '../git/diff.js';
+import { invalidateCheckout } from '../git/checkout-state.js';
+import { getDiffSummary } from '../git/diff.js';
 import { executeSync } from '../git/process.js';
 import { unquoteGitPath } from '../git/quoted-path.js';
 
@@ -35,7 +36,7 @@ function run(cwd: string, args: string[]): string {
 describe('getDiffSummary (CLI) with non-ASCII file names', () => {
   beforeEach(() => mkdirSync(TMP, { recursive: true }));
   afterEach(() => {
-    invalidateDiffSummaryCache();
+    invalidateCheckout();
     rmSync(TMP, { recursive: true, force: true });
   });
 

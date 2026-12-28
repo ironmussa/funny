@@ -6,12 +6,7 @@
 
 import { existsSync } from 'fs';
 
-import {
-  fetchRemote,
-  gitRead,
-  invalidateStatusCache,
-  type GitIdentityOptions,
-} from '@funny/core/git';
+import { fetchRemote, gitRead, invalidateCheckout, type GitIdentityOptions } from '@funny/core/git';
 import type { DomainError } from '@funny/shared/errors';
 import { ok, type Result } from 'neverthrow';
 
@@ -121,14 +116,14 @@ class GitRuntimeService {
   ): Promise<Result<boolean, DomainError>> {
     const result = await fetchRemote(opts.cwd, opts.identity);
     if (result.isErr()) return result;
-    invalidateStatusCache(opts.cwd);
+    invalidateCheckout(opts.cwd);
     await this.invalidateThreadStatus(threadId);
     return ok(result.value);
   }
 
   invalidateProjectStatus(projectId: string, cwd?: string): void {
     gitStatusCache.delete(projectId);
-    if (cwd) invalidateStatusCache(cwd);
+    if (cwd) invalidateCheckout(cwd);
   }
 
   async invalidateThreadStatus(threadId: string): Promise<void> {

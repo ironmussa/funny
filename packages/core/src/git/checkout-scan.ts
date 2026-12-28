@@ -8,8 +8,6 @@ import { resolve } from 'path';
 
 import { createConcurrencyLimiter } from '@funny/shared/async';
 
-export type CheckoutScanKind = 'status_summary' | 'diff_summary' | 'uncommitted_stats';
-
 export interface CheckoutScanResult {
   /** Time spent waiting for the checkout's other scans and for a slot. */
   queuedMs: number;
@@ -19,10 +17,7 @@ export interface CheckoutScanResult {
 }
 
 /** Called when a scan starts; what it returns is called when the scan ends. */
-export type CheckoutScanListener = (scan: {
-  kind: CheckoutScanKind;
-  cwd: string;
-}) => (result: CheckoutScanResult) => void;
+export type CheckoutScanListener = (cwd: string) => (result: CheckoutScanResult) => void;
 
 let listener: CheckoutScanListener | null = null;
 
@@ -39,7 +34,6 @@ export function createCheckoutScanner(takeSlot: <T>(work: () => Promise<T>) => P
   >();
 
   return async function scanCheckout<T>(
-    kind: CheckoutScanKind,
     cwd: string,
     work: () => Promise<T>,
     countFiles: (result: T) => number,
@@ -53,7 +47,7 @@ export function createCheckoutScanner(takeSlot: <T>(work: () => Promise<T>) => P
       return await queue.limit(() =>
         takeSlot(async () => {
           const queuedMs = Math.round(performance.now() - askedAt);
-          const end = listener?.({ kind, cwd });
+          const end = listener?.(cwd);
           try {
             const result = await work();
             end?.({ queuedMs, files: countFiles(result) });

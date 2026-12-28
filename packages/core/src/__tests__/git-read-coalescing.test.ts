@@ -9,7 +9,7 @@ import { resolve } from 'path';
 
 import type { Result } from 'neverthrow';
 
-import { getDiffSummary, getStatusSummary, invalidateStatusCache } from '../git/index.js';
+import { getDiffSummary, getStatusSummary, invalidateCheckout } from '../git/index.js';
 import { executeSync, getGitWriteGeneration, gitWrite } from '../git/process.js';
 
 // Each test builds a real repository with dozens of git processes, which a
@@ -48,11 +48,11 @@ describe('git read coalescing', () => {
   beforeEach(() => {
     TMP = resolve(TMP_ROOT, String(++tests));
     mkdirSync(TMP, { recursive: true });
-    invalidateStatusCache();
+    invalidateCheckout();
     repo = initRepo();
   });
   afterEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     // A status read past the cache's fresh window (a loaded machine) starts a
     // background `git status`; invalidating stops waiting for it but not the
     // process, which on Windows keeps the directory busy (EBUSY) for a while.
@@ -98,22 +98,22 @@ describe('git read coalescing', () => {
     // Still inside the 1s TTL, so the cached summary is served instead of
     // waiting for a new scan (which would count both files).
     const second = await unwrap(getStatusSummary(repo));
-    expect(second).toBe(first);
+    expect(second).toEqual(first);
   });
 
   test('concurrent shared diff summaries reuse one scan', async () => {
     writeFileSync(resolve(repo, 'new.txt'), 'x\n');
     const [a, b] = await Promise.all([
-      unwrap(getDiffSummary(repo, { shareInFlight: true })),
-      unwrap(getDiffSummary(repo, { shareInFlight: true })),
+      unwrap(getDiffSummary(repo, { onChanged: () => {} })),
+      unwrap(getDiffSummary(repo, { onChanged: () => {} })),
     ]);
-    expect(a).toBe(b);
+    expect(a.files[0]).toBe(b.files[0]);
     expect(a.files.map((f) => f.path)).toEqual(['new.txt']);
   });
 
   test('unshared diff summaries always run their own scan', async () => {
     const [a, b] = await Promise.all([
-      unwrap(getDiffSummary(repo, { shareInFlight: true })),
+      unwrap(getDiffSummary(repo, { onChanged: () => {} })),
       unwrap(getDiffSummary(repo)),
     ]);
     expect(a).not.toBe(b);
@@ -121,9 +121,9 @@ describe('git read coalescing', () => {
 
   test('a diff summary requested after a git write does not join an older scan', async () => {
     writeFileSync(resolve(repo, 'new.txt'), 'x\n');
-    const older = getDiffSummary(repo, { shareInFlight: true });
+    const older = getDiffSummary(repo, { onChanged: () => {} });
     await gitWrite(['add', 'new.txt'], { cwd: repo });
-    const newer = await unwrap(getDiffSummary(repo, { shareInFlight: true }));
+    const newer = await unwrap(getDiffSummary(repo, { onChanged: () => {} }));
     await older;
     expect(newer.files).toEqual([expect.objectContaining({ path: 'new.txt', staged: true })]);
   });

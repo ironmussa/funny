@@ -5,14 +5,20 @@
  */
 
 import { createConcurrencyLimiter } from '@funny/shared/async';
-import { processError, type DomainError } from '@funny/shared/errors';
+import type { DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
-import { getNativeGit } from './native.js';
-import { getGitWriteGeneration } from './process.js';
-import { scanStatusSummary } from './status.js';
-import { uncommittedStatsCache, type UncommittedStats } from './uncommitted-stats-cache.js';
+import { getCheckoutScan } from './checkout-state.js';
+import type { WorkingTreeScan } from './working-tree.js';
 import { isSameCheckoutPath, readWorktreeEntries } from './worktree.js';
+
+/** What a checkout has not committed yet. */
+export interface UncommittedStats {
+  /** Tracked dirty files plus untracked files, as the graph's WIP row counts them. */
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
+}
 
 /** Working trees read at once by one request. */
 const UNCOMMITTED_STATS_CONCURRENCY = 4;
@@ -120,28 +126,26 @@ function uncommittedStatsOf(
   branch: string,
   { onChanged }: BranchUncommittedStatsOptions,
 ): ResultAsync<UncommittedStats, DomainError> {
-  if (!onChanged) return scanUncommittedStats(checkout);
-  return new ResultAsync(
-    uncommittedStatsCache.get(checkout, {
-      lookup: async () => scanUncommittedStats(checkout),
-      onChanged: () => onChanged(branch),
-      version: getGitWriteGeneration(checkout),
-    }),
-  );
+  let served: UncommittedStats | undefined;
+  return getCheckoutScan(
+    checkout,
+    onChanged
+      ? {
+          onRefreshed: (scan) => {
+            if (served && !sameStats(served, statsOf(scan))) onChanged(branch);
+          },
+        }
+      : { fresh: true },
+  ).map((scan) => (served = statsOf(scan)));
 }
 
-function scanUncommittedStats(checkout: string): ResultAsync<UncommittedStats, DomainError> {
-  const native = getNativeGit();
-  if (!native?.getUncommittedStats) return statsFromStatus(checkout);
-  return ResultAsync.fromPromise(native.getUncommittedStats(checkout), (error) =>
-    processError(String(error), 1, ''),
-  ).orElse(() => statsFromStatus(checkout));
-}
+const statsOf = ({ files, linesAdded, linesDeleted }: WorkingTreeScan): UncommittedStats => ({
+  filesChanged: files.length,
+  linesAdded,
+  linesDeleted,
+});
 
-function statsFromStatus(checkout: string): ResultAsync<UncommittedStats, DomainError> {
-  return scanStatusSummary(checkout).map(({ dirtyFileCount, linesAdded, linesDeleted }) => ({
-    filesChanged: dirtyFileCount,
-    linesAdded,
-    linesDeleted,
-  }));
-}
+const sameStats = (a: UncommittedStats, b: UncommittedStats) =>
+  a.filesChanged === b.filesChanged &&
+  a.linesAdded === b.linesAdded &&
+  a.linesDeleted === b.linesDeleted;

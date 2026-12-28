@@ -26,7 +26,7 @@ import {
   getStatusSummary,
   getUnpulledHashes,
   getUnpushedHashes,
-  invalidateStatusCache,
+  invalidateCheckout,
   stageFiles,
   stashFileDiff,
   stashList,
@@ -315,7 +315,7 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
 
     const git = (...args: string[]) => executeSync('git', args, { cwd: repo });
     const scan = async () => {
-      invalidateStatusCache(repo);
+      invalidateCheckout(repo);
       const diff = (await getDiffSummary(repo))._unsafeUnwrap();
       const status = (await getStatusSummary(repo))._unsafeUnwrap();
       return {
@@ -599,9 +599,9 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     writeFileSync(resolve(repo, 'tracked.txt'), 'a\nb\nc\nd\ne\n'); // +2
     writeFileSync(resolve(repo, 'new.txt'), 'x\ny\nz\n'); // +3 untracked
 
-    invalidateStatusCache(repo);
+    invalidateCheckout(repo);
     const cli = await runCli(() => getStatusSummary(repo));
-    invalidateStatusCache(repo);
+    invalidateCheckout(repo);
     const native = await runNative(() => getStatusSummary(repo));
 
     expect(cli.isOk() && native.isOk()).toBe(true);
@@ -628,7 +628,7 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
 
     const git = (...args: string[]) => executeSync('git', args, { cwd: repo });
     const scan = async () => {
-      invalidateStatusCache(repo);
+      invalidateCheckout(repo);
       const status = (await getStatusSummary(repo))._unsafeUnwrap();
       return [status.dirtyFileCount, status.linesAdded, status.linesDeleted];
     };
@@ -643,14 +643,15 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     git('rm', '-q', 'data.bin', 'data.dat');
     await expectBoth([3, 0, 3]);
 
-    // Still on disk: the staged deletion and the untracked file are two entries.
+    // Still on disk: one file of the list, with the lines of the staged deletion
+    // and of the untracked file.
     git('rm', '-q', '--cached', 'untracked.txt');
-    await expectBoth([5, 2, 5]);
+    await expectBoth([4, 2, 5]);
 
     git('update-index', '--chmod=+x', 'run.sh');
     // The file on disk follows, so the change is only in the index.
     chmodSync(resolve(repo, 'run.sh'), 0o755);
-    await expectBoth([6, 2, 5]);
+    await expectBoth([5, 2, 5]);
     const listed = async () =>
       (await getDiffSummary(repo))
         ._unsafeUnwrap()
@@ -659,10 +660,55 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(await runNative(listed)).toEqual(['S modified +0-0']);
     expect(await runCli(listed)).toEqual(['S modified +0-0']);
 
-    // A rename is a deletion and an addition, as the file list shows it. The CLI
-    // counts one renamed file.
+    // A rename is a deletion and an addition, as the file list shows it.
     git('mv', 'old.txt', 'new.txt');
-    expect(await runNative(scan)).toEqual([8, 3, 6]);
+    await expectBoth([7, 3, 6]);
+  });
+
+  test('the status counts what the file list shows', async () => {
+    const repo = initRepo('status-is-the-list');
+    writeFileSync(resolve(repo, 'both.txt'), 'a\nb\nc\n');
+    writeFileSync(resolve(repo, 'big.txt'), 'x\n'.repeat(400_000));
+    writeFileSync(resolve(repo, 'generated.lock'), 'a\n');
+    writeFileSync(resolve(repo, '.gitattributes'), '*.lock -diff\n');
+    commitAll(repo, 'init');
+
+    // More new files than the native status used to read.
+    for (let i = 0; i < 250; i++) writeFileSync(resolve(repo, `new-${i}.txt`), '1\n2\n');
+    writeFileSync(resolve(repo, 'big.txt'), 'x\n'.repeat(400_000) + 'y\n');
+    writeFileSync(resolve(repo, 'generated.lock'), 'a\nb\nc\n');
+    writeFileSync(resolve(repo, 'both.txt'), 'a\nb\nc\nstaged\n');
+    executeSync('git', ['add', 'both.txt'], { cwd: repo });
+    writeFileSync(resolve(repo, 'both.txt'), 'a\nb\nc\nstaged\nafter\n');
+
+    const scan = async () => {
+      const list = (await getDiffSummary(repo))._unsafeUnwrap();
+      const status = (await getStatusSummary(repo))._unsafeUnwrap();
+      const linesOf = (path: string) => {
+        const file = list.files.find((f) => f.path === path);
+        return [file?.additions, file?.deletions];
+      };
+      return {
+        listed: list.total,
+        counted: status.dirtyFileCount,
+        lines: [status.linesAdded, status.linesDeleted],
+        both: linesOf('both.txt'),
+        big: linesOf('big.txt'),
+        lock: linesOf('generated.lock'),
+      };
+    };
+    const expected = {
+      listed: 253,
+      counted: 253,
+      // 250 new files, one line of big.txt and both lines of both.txt.
+      lines: [503, 0],
+      both: [1, 0],
+      big: [1, 0],
+      lock: [0, 0],
+    };
+    expect(await runNative(scan)).toEqual(expected);
+    invalidateCheckout(repo);
+    expect(await runCli(scan)).toEqual(expected);
   });
 
   test('getStatusSummary: excludes binary untracked files from line counts', async () => {
@@ -673,9 +719,9 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     writeFileSync(resolve(repo, 'text.txt'), 'a\nb\n');
     writeFileSync(resolve(repo, 'binary.bin'), Buffer.from([0, 1, 2, 0]));
 
-    invalidateStatusCache(repo);
+    invalidateCheckout(repo);
     const cli = await runCli(() => getStatusSummary(repo));
-    invalidateStatusCache(repo);
+    invalidateCheckout(repo);
     const native = await runNative(() => getStatusSummary(repo));
 
     expect(cli.isOk() && native.isOk()).toBe(true);

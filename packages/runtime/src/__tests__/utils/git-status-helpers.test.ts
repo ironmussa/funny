@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 import { mocked } from '@funny/test-kit';
 
 mock.module('@funny/core/git', () => ({
-  invalidateStatusCache: vi.fn(),
+  invalidateCheckout: vi.fn(),
   getPRForBranch: vi.fn(async () => null),
   getCurrentBranch: vi.fn(),
 }));

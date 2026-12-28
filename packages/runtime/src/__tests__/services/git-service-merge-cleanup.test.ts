@@ -26,7 +26,7 @@ mock.module('@funny/core/git', () => ({
   ...actualGit,
   mergeBranch: mocks.merge,
   git: vi.fn(() => okAsync('0')),
-  invalidateStatusCache: vi.fn(),
+  invalidateCheckout: vi.fn(),
   getCurrentBranch: mocks.getCurrentBranch,
 }));
 mock.module('../../services/checkout-activity.js', () => ({

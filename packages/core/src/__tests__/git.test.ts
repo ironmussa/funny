@@ -35,7 +35,7 @@ import {
   mergeBranch,
   addToGitignore,
   getDiffSummary,
-  invalidateStatusCache,
+  invalidateCheckout,
   getRemoteUrl,
 } from '../git/index.js';
 import { executeSync } from '../git/process.js';
@@ -61,7 +61,7 @@ describe('git operations', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     TMP = mkdtempSync(resolve(tmpdir(), 'core-git-test-'));
     repoPath = initTestRepo();
   });
@@ -828,13 +828,13 @@ describe('git operations', () => {
     });
   });
 
-  describe('invalidateStatusCache', () => {
+  describe('invalidateCheckout', () => {
     test('does not throw without arguments', () => {
-      expect(() => invalidateStatusCache()).not.toThrow();
+      expect(() => invalidateCheckout()).not.toThrow();
     });
 
     test('does not throw with a cwd argument', () => {
-      expect(() => invalidateStatusCache(repoPath)).not.toThrow();
+      expect(() => invalidateCheckout(repoPath)).not.toThrow();
     });
   });
 

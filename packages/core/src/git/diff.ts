@@ -11,7 +11,6 @@ import {
   readSync,
   closeSync,
 } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
 import { join, dirname, isAbsolute, relative, sep } from 'node:path';
 
 import type {
@@ -21,46 +20,20 @@ import type {
   NestedDirtyStats,
 } from '@funny/shared';
 import { processError, type DomainError } from '@funny/shared/errors';
-import { createStaleWhileRevalidate } from '@funny/shared/stale-while-revalidate';
-import { err, errAsync, ok, ResultAsync } from 'neverthrow';
+import { errAsync, ResultAsync } from 'neverthrow';
 
+import { getCheckoutScan } from './checkout-state.js';
 import { getNativeGit } from './native.js';
 import { resolveRepoRelativePath } from './path-validation.js';
-import { getGitWriteGeneration, gitRead, LARGE_OUTPUT_BYTES } from './process.js';
-import { unquoteGitPath } from './quoted-path.js';
+import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
+import {
+  MAX_UNTRACKED_COUNTED_BYTES,
+  readWorkingTreeFiles,
+  scanWorkingTree,
+  type WorkingTreeScan,
+} from './working-tree.js';
 
 // ─── Helpers ────────────────────────────────────────────
-
-/** `--name-status` status letters → the status the review pane shows. */
-const STATUS_BY_CODE = new Map<string, FileDiff['status']>([
-  ['A', 'added'],
-  ['M', 'modified'],
-  ['D', 'deleted'],
-  ['R', 'renamed'],
-  ['C', 'added'],
-  ['T', 'modified'],
-  ['?', 'added'],
-  ['U', 'conflicted'],
-]);
-
-/**
- * Parse one `--name-status` line. Callers pass `--no-renames`, matching the
- * native (gitoxide) summary: a rename is a delete plus an add. Should a
- * rename or copy line (`R100\told\tnew`) still arrive, its score is accepted
- * and the destination path is used, instead of dropping the line.
- */
-function parseStatusLine(line: string): {
-  status: FileDiff['status'];
-  path: string;
-} | null {
-  const match = line.match(/^([MADRCTU?])\d*\t(.+)$/) ?? line.match(/^([MADR?U])\s+(.+)$/);
-  if (!match) return null;
-
-  return {
-    status: STATUS_BY_CODE.get(match[1]) ?? 'modified',
-    path: unquoteGitPath(match[2].split('\t').at(-1)!.trim()),
-  };
-}
 
 /**
  * Split a unified diff blob into per-file chunks.
@@ -101,77 +74,6 @@ function classifyPath(cwd: string, rawPath: string): ClassifiedPath {
   return { path, isSubmodule: existsSync(dotGit) };
 }
 
-/**
- * Compute a lightweight dirty summary *inside* a nested git repository.
- *
- * Submodules / nested repos appear as a single entry in the parent's diff,
- * so the parent's line counts can't describe what happened inside. This
- * helper inspects the nested repo directly (porcelain + numstat) to surface
- * an aggregate {dirtyFileCount, linesAdded, linesDeleted} for the UI.
- *
- * `pointerMoved` indicates whether the parent's gitlink points at a different
- * commit (i.e. a "modified" submodule in the parent index even when the
- * nested working tree is clean).
- */
-async function getNestedDirtyStats(
-  submoduleAbsPath: string,
-  pointerMoved: boolean,
-): Promise<NestedDirtyStats | undefined> {
-  if (!existsSync(join(submoduleAbsPath, '.git'))) return undefined;
-
-  // Try gitoxide first — getStatusSummary computes dirty count + line totals
-  // in a single in-process call, replacing the `git status` + `git diff` pair.
-  // Pass no base branch so it skips upstream rev-list comparisons we don't
-  // need here.
-  const native = getNativeGit();
-  if (native) {
-    try {
-      const r = await native.getStatusSummary(submoduleAbsPath, null, null);
-      if (!pointerMoved && r.dirtyFileCount === 0 && r.linesAdded === 0 && r.linesDeleted === 0) {
-        return undefined;
-      }
-      return {
-        dirtyFileCount: r.dirtyFileCount,
-        linesAdded: r.linesAdded,
-        linesDeleted: r.linesDeleted,
-        pointerMoved,
-      };
-    } catch {
-      // Native module failed — fall through to CLI
-    }
-  }
-
-  try {
-    const [statusRes, diffRes] = await Promise.all([
-      gitRead(['status', '--porcelain'], { cwd: submoduleAbsPath, reject: false }),
-      gitRead(['diff', 'HEAD', '--numstat'], { cwd: submoduleAbsPath, reject: false }),
-    ]);
-    let dirtyFileCount = 0;
-    if (statusRes.exitCode === 0 && statusRes.stdout.trim()) {
-      dirtyFileCount = statusRes.stdout.trim().split('\n').filter(Boolean).length;
-    }
-    let linesAdded = 0;
-    let linesDeleted = 0;
-    if (diffRes.exitCode === 0 && diffRes.stdout.trim()) {
-      for (const line of diffRes.stdout.trim().split('\n')) {
-        const parts = line.split('\t');
-        if (parts.length >= 2) {
-          const a = parseInt(parts[0], 10);
-          const d = parseInt(parts[1], 10);
-          if (!isNaN(a)) linesAdded += a;
-          if (!isNaN(d)) linesDeleted += d;
-        }
-      }
-    }
-    if (!pointerMoved && dirtyFileCount === 0 && linesAdded === 0 && linesDeleted === 0) {
-      return undefined;
-    }
-    return { dirtyFileCount, linesAdded, linesDeleted, pointerMoved };
-  } catch {
-    return undefined;
-  }
-}
-
 function matchesAnyPattern(filePath: string, patterns: string[]): boolean {
   for (const pattern of patterns) {
     if (pattern.endsWith('/**')) {
@@ -192,49 +94,17 @@ function matchesAnyPattern(filePath: string, patterns: string[]): boolean {
 const MAX_DIFF_BYTES_PER_FILE = 512 * 1024;
 /** Maximum total diff payload size in bytes (10 MB). Beyond this, remaining files get empty diffs. */
 const MAX_TOTAL_DIFF_BYTES = 10 * 1024 * 1024;
-/** Skip line-counting for untracked files larger than this (matches native MAX_UNTRACKED_FILE_SIZE). */
-const MAX_UNTRACKED_NUMSTAT_BYTES = 512 * 1024;
-
 /** True when an untracked file should be skipped from `git diff --no-index` (too large or binary). */
 function shouldSkipUntrackedDiff(cwd: string, relPath: string): boolean {
   const abs = join(cwd, relPath);
   try {
     const st = statSync(abs);
     if (!st.isFile()) return true;
-    if (st.size > MAX_UNTRACKED_NUMSTAT_BYTES) return true;
+    if (st.size > MAX_UNTRACKED_COUNTED_BYTES) return true;
   } catch {
     return true;
   }
   return isBinaryFile(abs);
-}
-
-/**
- * Count additions for a new text file without spawning `git diff --no-index`.
- * Git represents every line in an untracked file as an addition, so reading the
- * bounded file directly produces the same numstat value at a fraction of the
- * cost. Null means the file is missing, oversized, non-regular, or binary.
- */
-export async function countUntrackedTextFileLines(
-  cwd: string,
-  relPath: string,
-): Promise<number | null> {
-  const abs = join(cwd, relPath);
-  try {
-    const fileStat = await stat(abs);
-    if (!fileStat.isFile() || fileStat.size > MAX_UNTRACKED_NUMSTAT_BYTES) return null;
-
-    const content = await readFile(abs);
-    if (content.includes(0)) return null;
-    if (content.length === 0) return 0;
-
-    let lines = content[content.length - 1] === 0x0a ? 0 : 1;
-    for (const byte of content) {
-      if (byte === 0x0a) lines++;
-    }
-    return lines;
-  } catch {
-    return null;
-  }
 }
 
 /** Detect binary files by scanning for a null byte in the first 8 KB. */
@@ -287,43 +157,6 @@ async function shouldUseNoIndexDiff(cwd: string, filePath: string): Promise<bool
   });
   // Outside a Git worktree there is no tracked baseline either.
   return result.exitCode !== 0 || Boolean(result.stdout.trim());
-}
-
-type StatusEntry = { status: FileDiff['status']; path: string };
-
-function statusLines(result: { exitCode: number; stdout: string }): string[] {
-  return (result.exitCode === 0 ? result.stdout.trim() : '').split('\n').filter(Boolean);
-}
-
-/**
- * Staged, unstaged and untracked files of the working tree via the git CLI.
- * `allUnstaged` includes untracked files (as `added`); `stagedPaths` lets
- * callers skip unstaged entries already reported as staged.
- */
-async function readWorkingTreeFiles(cwd: string): Promise<{
-  stagedFiles: StatusEntry[];
-  allUnstaged: StatusEntry[];
-  stagedPaths: Set<string>;
-}> {
-  const [stagedStatusResult, unstagedStatusResult, untrackedResult] = await Promise.all([
-    gitRead(['diff', '--staged', '--name-status', '--no-renames'], { cwd, reject: false }),
-    gitRead(['diff', '--name-status', '--no-renames'], { cwd, reject: false }),
-    gitRead(['ls-files', '--others', '--exclude-standard'], { cwd, reject: false }),
-  ]);
-  const parse = (result: { exitCode: number; stdout: string }) =>
-    statusLines(result)
-      .map(parseStatusLine)
-      .filter((entry): entry is StatusEntry => entry !== null);
-  const stagedFiles = parse(stagedStatusResult);
-  const untrackedFiles = statusLines(untrackedResult).map((p) => ({
-    status: 'added' as const,
-    path: unquoteGitPath(p.trim()),
-  }));
-  return {
-    stagedFiles,
-    allUnstaged: [...parse(unstagedStatusResult), ...untrackedFiles],
-    stagedPaths: new Set(stagedFiles.map((f) => f.path)),
-  };
 }
 
 /**
@@ -429,10 +262,7 @@ export function getDiff(cwd: string): ResultAsync<FileDiff[], DomainError> {
         await Promise.all(
           subIdx.map(async (i) => {
             const d = diffs[i];
-            const nested = await getNestedDirtyStats(
-              join(cwd, d.path),
-              d.status === 'modified' || d.status === 'added',
-            );
+            const nested = await getNestedDirtyStats(cwd, d.path, d.status);
             if (nested) diffs[i] = { ...d, nestedDirty: nested };
           }),
         );
@@ -455,12 +285,6 @@ export function getDiffSummary(
     excludePatterns?: string[];
     maxFiles?: number;
     /**
-     * Join an identical scan that is already running instead of starting
-     * another one. Only for callers that refetch on change (HTTP routes): a
-     * caller that just edited files itself must see a scan started after it.
-     */
-    shareInFlight?: boolean;
-    /**
      * Serve the last summary at once and recompute it in the background,
      * calling this when the recomputed summary differs. Implies sharing an
      * in-flight scan. Same caveat as `shareInFlight`: only for callers that
@@ -469,229 +293,82 @@ export function getDiffSummary(
     onChanged?: (summary: DiffSummaryResponse) => void;
   },
 ): ResultAsync<DiffSummaryResponse, DomainError> {
-  const exclude = options?.excludePatterns ?? [];
-  const maxFiles = options?.maxFiles ?? 0;
-  if (options?.onChanged) {
-    const onChanged = options.onChanged;
-    return new ResultAsync(
-      diffSummaryCache.get(`${cwd}|${exclude.join(',')}|${maxFiles}`, {
-        lookup: () =>
-          computeDiffSummary(cwd, exclude, maxFiles).then(
-            (summary) => ok(summary),
-            (error) => err(processError(String(error), 1, '')),
-          ),
-        onChanged,
-        version: getGitWriteGeneration(cwd),
+  const { onChanged } = options ?? {};
+  let served: string | undefined;
+  const answer = (scan: WorkingTreeScan) => listedFiles(cwd, scan, options);
+  const scan = getCheckoutScan(
+    cwd,
+    onChanged
+      ? {
+          onRefreshed: (next) =>
+            void answer(next).then((summary) => {
+              if (JSON.stringify(summary) !== served) onChanged(summary);
+            }),
+        }
+      : { fresh: true },
+  );
+  return scan.andThen((found) =>
+    ResultAsync.fromPromise(
+      answer(found).then((summary) => {
+        if (onChanged) served = JSON.stringify(summary);
+        return summary;
       }),
-    );
-  }
-  if (!options?.shareInFlight) {
-    return ResultAsync.fromPromise(computeDiffSummary(cwd, exclude, maxFiles), (error) =>
-      processError(String(error), 1, ''),
-    );
-  }
-
-  const key = `${cwd}|${exclude.join(',')}|${maxFiles}`;
-  const generation = getGitWriteGeneration(cwd);
-  const existing = diffSummaryInFlight.get(key);
-  if (existing && existing.generation === generation) {
-    return ResultAsync.fromPromise(existing.promise, (error) => processError(String(error), 1, ''));
-  }
-  const promise = computeDiffSummary(cwd, exclude, maxFiles);
-  diffSummaryInFlight.set(key, { promise, generation });
-  const clearInFlight = () => {
-    if (diffSummaryInFlight.get(key)?.promise === promise) diffSummaryInFlight.delete(key);
-  };
-  void promise.then(clearInFlight, clearInFlight);
-  return ResultAsync.fromPromise(promise, (error) => processError(String(error), 1, ''));
+      (error) => processError(String(error), 1, ''),
+    ),
+  );
 }
 
-const diffSummaryInFlight = new Map<
-  string,
-  { promise: Promise<DiffSummaryResponse>; generation: number }
->();
-
-// Stale-while-revalidate for route callers (`onChanged`): a working tree whose
-// scan takes seconds serves its last file list at once instead of holding the
-// request open. A git write made through this process in the same directory
-// bumps its generation and forces a wait for a new scan.
-const diffSummaryCache = createStaleWhileRevalidate<DiffSummaryResponse, DomainError>({
-  freshMs: 1_000,
-  maxStaleMs: 5 * 60_000,
-  capacity: 500,
-  refreshConcurrency: 2,
-});
-
-/** Drop cached diff summaries for a working tree, or all of them. */
-export function invalidateDiffSummaryCache(cwd?: string): void {
-  if (cwd) diffSummaryCache.invalidateWhere((key) => key.startsWith(cwd + '|'));
-  else diffSummaryCache.clear();
+/** The files of a scan a caller asked for, after its exclusions and its limit. */
+async function listedFiles(
+  cwd: string,
+  scan: WorkingTreeScan,
+  { excludePatterns = [], maxFiles = 0 }: { excludePatterns?: string[]; maxFiles?: number } = {},
+): Promise<DiffSummaryResponse> {
+  const all = await describedFiles(cwd, scan);
+  const files =
+    excludePatterns.length > 0
+      ? all.filter((file) => !matchesAnyPattern(file.path, excludePatterns))
+      : all;
+  const truncated = maxFiles > 0 && files.length > maxFiles;
+  return { files: truncated ? files.slice(0, maxFiles) : files, total: files.length, truncated };
 }
 
-type BaseFile = {
-  path: string;
-  status: FileDiffSummary['status'];
-  staged: boolean;
-  additions: number;
-  deletions: number;
-};
+/** The described files of each scan: asked by every view of the same scan. */
+const described = new WeakMap<WorkingTreeScan, Promise<FileDiffSummary[]>>();
 
-type BaseFileList = { baseFiles: BaseFile[]; total: number; truncated: boolean };
+/** A scan's files, with the nested repositories among them and what changed inside each. */
+function describedFiles(cwd: string, scan: WorkingTreeScan): Promise<FileDiffSummary[]> {
+  const known = described.get(scan);
+  if (known) return known;
+  const files = Promise.all(
+    scan.files.map(async (file): Promise<FileDiffSummary> => {
+      const { path, isSubmodule } = classifyPath(cwd, file.path);
+      if (!isSubmodule) return { ...file, path };
+      const nestedDirty = await getNestedDirtyStats(cwd, path, file.status);
+      return { ...file, path, kind: 'submodule', ...(nestedDirty && { nestedDirty }) };
+    }),
+  );
+  described.set(scan, files);
+  return files;
+}
 
 /**
- * File list with line stats from the native module — additions/deletions come
- * back in the same call, no numstat spawns needed. Null when the native module
- * is unavailable or fails (e.g., empty repo with no HEAD).
+ * What changed inside a nested repository. The parent lists it as one entry, so
+ * its own line counts cannot tell. `pointerMoved`: the parent's gitlink may
+ * point at another commit, even with a clean tree inside.
  */
-async function nativeBaseFiles(
+async function getNestedDirtyStats(
   cwd: string,
-  exclude: string[],
-  maxFiles: number,
-): Promise<BaseFileList | null> {
-  const native = getNativeGit();
-  if (!native) return null;
-  try {
-    const r = await native.getDiffSummary(
-      cwd,
-      exclude.length > 0 ? exclude : null,
-      maxFiles > 0 ? maxFiles : null,
-    );
-    const baseFiles = r.files.map((f) => ({
-      path: f.path,
-      // SAFETY: the native summary (native-git/src/diff_summary.rs) only
-      // emits 'added' | 'modified' | 'deleted' | 'renamed' | 'conflicted',
-      // the FileStatus values; napi types the field as a plain string.
-      status: f.status as FileDiffSummary['status'],
-      staged: f.staged,
-      additions: f.additions,
-      deletions: f.deletions,
-    }));
-    return { baseFiles, total: r.total, truncated: r.truncated };
-  } catch {
-    return null;
-  }
-}
-
-/** CLI fallback: file list via name-status / ls-files, then line stats via numstat. */
-async function cliBaseFiles(
-  cwd: string,
-  exclude: string[],
-  maxFiles: number,
-): Promise<BaseFileList> {
-  const { stagedFiles, allUnstaged, stagedPaths } = await readWorkingTreeFiles(cwd);
-
-  const included = (f: StatusEntry) => exclude.length === 0 || !matchesAnyPattern(f.path, exclude);
-  const toBaseFile = (f: StatusEntry, staged: boolean): BaseFile => ({
-    path: f.path,
-    status: f.status,
-    staged,
-    additions: 0,
-    deletions: 0,
-  });
-  const allFiles: BaseFile[] = [
-    ...stagedFiles.filter(included).map((f) => toBaseFile(f, true)),
-    ...allUnstaged
-      .filter((f) => !stagedPaths.has(f.path) && included(f))
-      .map((f) => toBaseFile(f, false)),
-  ];
-
-  const total = allFiles.length;
-  const truncated = maxFiles > 0 && total > maxFiles;
-  const listed = truncated ? allFiles.slice(0, maxFiles) : allFiles;
-  return { baseFiles: await withLineStats(cwd, listed), total, truncated };
-}
-
-async function withLineStats(cwd: string, baseFiles: BaseFile[]): Promise<BaseFile[]> {
-  // 2. Enrich with line stats via numstat (CLI fallback only — the
-  // native path already returns additions/deletions per file).
-  const [stagedNumstat, unstagedNumstat] = await Promise.all([
-    gitRead(['diff', '--staged', '--numstat', '--no-renames'], { cwd, reject: false }),
-    gitRead(['diff', '--numstat', '--no-renames'], { cwd, reject: false }),
-  ]);
-
-  const statMap = new Map<string, { additions: number; deletions: number }>();
-
-  const parseNumstat = (stdout: string, staged: boolean) => {
-    if (!stdout) return;
-    for (const line of stdout.trim().split('\n')) {
-      const parts = line.split('\t');
-      if (parts.length >= 3) {
-        const additions = parseInt(parts[0], 10);
-        const deletions = parseInt(parts[1], 10);
-        const path = parts[2].trim();
-        if (!isNaN(additions) && !isNaN(deletions)) {
-          statMap.set(`${staged ? 's' : 'u'}:${path}`, { additions, deletions });
-        }
-      }
-    }
-  };
-
-  if (stagedNumstat.exitCode === 0) parseNumstat(stagedNumstat.stdout, true);
-  if (unstagedNumstat.exitCode === 0) parseNumstat(unstagedNumstat.stdout, false);
-
-  // 2b. Untracked files don't appear in `git diff --numstat` because they're not
-  // in git's index yet. Compute their line counts via `git diff --no-index` so the
-  // UI can show +N for newly added files. Skip nested repos (path ends with "/"),
-  // oversized files, and binaries — `git diff --no-index` on a multi-GB binary can
-  // hang for tens of seconds and time the request out.
-  const untrackedToStat = baseFiles.filter((f) => {
-    if (f.staged || f.status !== 'added') return false;
-    if (f.path.endsWith('/')) return false;
-    if (statMap.has(`u:${f.path}`)) return false;
-    return !shouldSkipUntrackedDiff(cwd, f.path);
-  });
-  if (untrackedToStat.length > 0) {
-    await Promise.all(
-      untrackedToStat.map(async (f) => {
-        const stats = await numstatAgainstEmpty(cwd, f.path);
-        if (stats) statMap.set(`u:${f.path}`, stats);
-      }),
-    );
-  }
-
-  // Merge numstat results back into baseFiles before classification.
-  return baseFiles.map((f) => {
-    const stats = statMap.get(`${f.staged ? 's' : 'u'}:${f.path}`);
-    return stats ? { ...f, additions: stats.additions, deletions: stats.deletions } : f;
-  });
-}
-
-async function computeDiffSummary(
-  cwd: string,
-  exclude: string[],
-  maxFiles: number,
-): Promise<DiffSummaryResponse> {
-  // 1. Base file list, from the native module or the git CLI.
-  const { baseFiles, total, truncated } =
-    (await nativeBaseFiles(cwd, exclude, maxFiles)) ?? (await cliBaseFiles(cwd, exclude, maxFiles));
-
-  // 3. Classify submodules/nested repos and emit final summary.
-  const files: FileDiffSummary[] = baseFiles.map((f) => {
-    const { path, isSubmodule } = classifyPath(cwd, f.path);
-    return {
-      ...f,
-      path,
-      ...(isSubmodule && { kind: 'submodule' as const }),
-    };
-  });
-
-  // 4. Enrich submodule entries with nested dirty stats so the UI can show
-  // what changed inside each nested repo as a single aggregate pill.
-  const submoduleIndexes = files.flatMap((f, i) => (f.kind === 'submodule' ? [i] : []));
-  if (submoduleIndexes.length > 0) {
-    await Promise.all(
-      submoduleIndexes.map(async (i) => {
-        const f = files[i];
-        const nested = await getNestedDirtyStats(
-          join(cwd, f.path),
-          f.status === 'modified' || f.status === 'added',
-        );
-        if (nested) files[i] = { ...f, nestedDirty: nested };
-      }),
-    );
-  }
-
-  return { files, total, truncated };
+  path: string,
+  status: FileDiff['status'],
+): Promise<NestedDirtyStats | undefined> {
+  const pointerMoved = status === 'modified' || status === 'added';
+  const scan = await scanWorkingTree(join(cwd, path)).catch(() => null);
+  if (!scan) return undefined;
+  const { linesAdded, linesDeleted } = scan;
+  const dirtyFileCount = scan.files.length;
+  if (!pointerMoved && dirtyFileCount === 0) return undefined;
+  return { dirtyFileCount, linesAdded, linesDeleted, pointerMoved };
 }
 
 /**

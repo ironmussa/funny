@@ -125,10 +125,11 @@ export {
 export { getBlame } from './blame.js';
 export type { BlameHunk, BlameResult } from './blame.js';
 
+export { getCheckoutScan, invalidateCheckout } from './checkout-state.js';
+
 export {
   getStatusSummary,
   getCommittedBranchSummary,
-  invalidateStatusCache,
   deriveGitSyncState,
   type GitStatusSummary,
   type StatusSummaryOptions,

@@ -53,6 +53,12 @@ export interface DiffSummaryResponse {
 
 export type GitSyncState = 'dirty' | 'unpushed' | 'pushed' | 'merged' | 'clean';
 
+/** Lines added and deleted. */
+export interface GitLineCounts {
+  linesAdded: number;
+  linesDeleted: number;
+}
+
 export interface GitStatusInfo {
   threadId: string;
   branchKey: string;
@@ -62,8 +68,16 @@ export interface GitStatusInfo {
   unpulledCommitCount: number;
   hasRemoteBranch: boolean;
   isMergedIntoBase: boolean;
+  /** `uncommitted` when it is present, else `againstBase`. */
   linesAdded: number;
   linesDeleted: number;
+  /**
+   * What is not committed in the thread's folder. Absent when the thread's
+   * branch is not checked out in it, and from an older runner.
+   */
+  uncommitted?: GitLineCounts;
+  /** The branch's committed lines against its base. Absent without a base. */
+  againstBase?: GitLineCounts;
   /** PR number if the branch has an open/merged PR on GitHub */
   prNumber?: number;
   /** PR URL on GitHub */

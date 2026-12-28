@@ -25,7 +25,7 @@ import {
   forgetGitWriteGeneration,
   forgetThreadHead,
   type GitIdentityOptions,
-  invalidateStatusCache,
+  invalidateCheckout,
   isRegisteredWorktreePath,
   pruneOrphanWorktrees,
   pruneWorktreeRecords,
@@ -152,7 +152,7 @@ const defaultDeps: WorkspaceCleanupDeps = {
     forgetProjectIndex(dir);
   },
   forgetGitCaches: (dir) => {
-    invalidateStatusCache(dir);
+    invalidateCheckout(dir);
     forgetGitWriteGeneration(dir);
   },
   removeDirectory: async (dir) => {

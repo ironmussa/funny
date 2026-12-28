@@ -1,18 +1,18 @@
 /**
- * Git status summary with caching, binary detection, and sync state derivation.
+ * Git status of a folder and of a branch, and the sync state derived from them.
  */
 
-import type { GitSyncState } from '@funny/shared';
+import type { GitLineCounts, GitSyncState } from '@funny/shared';
 import { badRequest, processError, type DomainError } from '@funny/shared/errors';
-import { createStaleWhileRevalidate } from '@funny/shared/stale-while-revalidate';
 import { errAsync, ResultAsync } from 'neverthrow';
 
-import { countUntrackedTextFileLines, invalidateDiffSummaryCache } from './diff.js';
+import { getCurrentBranch } from './branch.js';
+import { getCheckoutScan } from './checkout-state.js';
+import { reuseCommittedSummaries } from './committed-summary-cache.js';
 import { getNativeGit } from './native.js';
-import { getGitWriteGeneration, gitRead } from './process.js';
-import { unquoteGitPath } from './quoted-path.js';
+import { gitRead } from './process.js';
 import { isSafeGitRefArg } from './ref-guard.js';
-import { invalidateUncommittedStats } from './uncommitted-stats-cache.js';
+import type { WorkingTreeScan } from './working-tree.js';
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -22,61 +22,13 @@ export interface GitStatusSummary {
   unpulledCommitCount: number;
   hasRemoteBranch: boolean;
   isMergedIntoBase: boolean;
+  /** The uncommitted lines of a scanned folder; the committed ones of a branch that is in none. */
   linesAdded: number;
   linesDeleted: number;
-}
-
-// ─── Result cache for expensive git queries ─────────────
-
-/** A summary younger than this is served without recomputing. */
-const STATUS_FRESH_MS = 1_000;
-/** A summary older than this is never served; the read waits for a new one. */
-const STATUS_MAX_STALE_MS = 5 * 60_000;
-const STATUS_CACHE_MAX_ENTRIES = 1_000;
-/** Background refreshes running at once, across all repos. */
-const STATUS_REFRESH_CONCURRENCY = 4;
-const UNTRACKED_LINE_COUNT_CONCURRENCY = 4;
-
-// Stale-while-revalidate: a repo whose status takes seconds (huge working
-// tree, slow filesystem) serves its last summary at once and recomputes in the
-// background, so a slow repo never holds a request open. A git write made
-// through this process bumps the write generation, which forces the next read
-// to wait for a new summary instead of serving one from before the write.
-const statusCache = createStaleWhileRevalidate<GitStatusSummary, DomainError>({
-  freshMs: STATUS_FRESH_MS,
-  maxStaleMs: STATUS_MAX_STALE_MS,
-  capacity: STATUS_CACHE_MAX_ENTRIES,
-  refreshConcurrency: STATUS_REFRESH_CONCURRENCY,
-});
-
-function statusCacheKey(cwd: string, baseBranch?: string, projectCwd?: string): string {
-  return `${cwd}|${baseBranch ?? ''}|${projectCwd ?? ''}`;
-}
-
-/** Invalidate status (and diff summary, and uncommitted stats) caches for a worktree path, or all entries. */
-export function invalidateStatusCache(cwd?: string): void {
-  if (cwd) statusCache.invalidateWhere((key) => key.startsWith(cwd + '|'));
-  else statusCache.clear();
-  // Every caller invalidates after changing the working tree, which also
-  // changes its diff summary and its uncommitted stats.
-  invalidateDiffSummaryCache(cwd);
-  invalidateUncommittedStats(cwd);
-}
-
-async function countUntrackedLines(cwd: string, paths: string[]): Promise<number> {
-  let cursor = 0;
-  let total = 0;
-  const worker = async () => {
-    while (cursor < paths.length) {
-      const path = paths[cursor++];
-      if (!path || path.endsWith('/')) continue;
-      const lines = await countUntrackedTextFileLines(cwd, path);
-      if (lines !== null) total += lines;
-    }
-  };
-  const workerCount = Math.min(UNTRACKED_LINE_COUNT_CONCURRENCY, paths.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return total;
+  /** What is not committed in the folder. Absent when no folder was read. */
+  uncommitted?: GitLineCounts;
+  /** The branch's committed lines against its base. Absent without a base. */
+  againstBase?: GitLineCounts;
 }
 
 // ─── CLI fallback helpers ───────────────────────────────
@@ -115,258 +67,29 @@ function sumNumstat(stdout: string): LineTotals {
   return { added, deleted };
 }
 
-/** Parse the branch from "## branch" or "## branch...upstream [ahead N]". */
-function parseBranchHeader(headerLine: string): string | null {
-  if (!headerLine.startsWith('## ')) return null;
-  const ref = headerLine.slice(3).split('...')[0].trim();
-  // Handle empty repo headers like "## No commits yet on master"
-  const noCommitsMatch = ref.match(/^No commits yet on (.+)$/);
-  if (noCommitsMatch) return noCommitsMatch[1];
-  return ref && ref !== 'HEAD (no branch)' ? ref : null;
-}
-
-/** The checked-out branch and the number of dirty files of a working tree. */
-interface PorcelainSummary {
-  branch: string | null;
-  dirtyFileCount: number;
-}
-
-/**
- * Parse `status --porcelain -b` into the branch name and dirty file count.
- * The untracked count prefers ls-files (expands directories) over porcelain
- * (collapses them).
- */
-function parsePorcelainStatus(statusStdout: string, untrackedFiles: string[]): PorcelainSummary {
-  if (!statusStdout) return { branch: null, dirtyFileCount: 0 };
-  const lines = statusStdout.split('\n');
-  const branch = parseBranchHeader(lines[0]);
-  // Count tracked dirty files (exclude untracked '??' entries — counted separately)
-  const untrackedPaths: string[] = [];
-  let trackedDirtyCount = 0;
-  for (const line of lines.slice(1).filter(Boolean)) {
-    if (line.startsWith('?? ')) untrackedPaths.push(unquoteGitPath(line.slice(3)));
-    else trackedDirtyCount++;
-  }
-  const untrackedFileCount =
-    untrackedFiles.length > 0 ? untrackedFiles.length : untrackedPaths.length;
-  return { branch, dirtyFileCount: trackedDirtyCount + untrackedFileCount };
-}
-
-interface WorkingTreeStats {
-  dirtyFileCount: number;
-  linesAdded: number;
-  linesDeleted: number;
-}
-
-/**
- * Phase 1: three git commands
- *   - `status --porcelain -b`              → branch name + tracked dirty files
- *   - `diff HEAD --numstat`                 → staged + unstaged line stats combined
- *   - `ls-files --others --exclude-standard` → accurate untracked file count
- *     (porcelain collapses untracked dirs into one entry; ls-files expands them)
- */
-async function readWorkingTree(
-  cwd: string,
-): Promise<{ branch: string | null; stats: WorkingTreeStats }> {
-  const [statusResult, diffResult, untrackedResult] = await Promise.all([
-    gitRead(['status', '--porcelain', '-b'], { cwd, reject: false }),
-    gitRead(['diff', 'HEAD', '--numstat'], { cwd, reject: false }),
-    gitRead(['ls-files', '--others', '--exclude-standard'], { cwd, reject: false }),
-  ]);
-
-  const untrackedStdout = okStdout(untrackedResult);
-  const untrackedFiles = untrackedStdout ? untrackedStdout.split('\n') : [];
-  const { branch, dirtyFileCount } = parsePorcelainStatus(okStdout(statusResult), untrackedFiles);
-  const diff = sumNumstat(okStdout(diffResult));
-
-  // Untracked files don't appear in `git diff --numstat`. Count their lines
-  // directly with bounded file-read concurrency: spawning one
-  // `git diff --no-index` per file can saturate a machine when a generated directory
-  // (vendor, node_modules, dist, etc.) is accidentally left unignored.
-  const untrackedLines = await countUntrackedLines(cwd, untrackedFiles);
-
-  return {
-    branch,
-    stats: {
-      dirtyFileCount,
-      linesAdded: diff.added + untrackedLines,
-      linesDeleted: diff.deleted,
-    },
-  };
-}
-
-/** Run a read-only git command when `cond` holds; resolves to null otherwise. */
-function gitReadIf(
-  cond: string | boolean | null | undefined,
-  args: string[],
-  cwd: string | undefined,
-): Promise<GitResult | null> {
-  return cond ? gitRead(args, { cwd, reject: false }) : Promise.resolve(null);
-}
-
-/**
- * Unpushed count uses `HEAD --not --remotes` so the Changes badge matches the
- * History tab's `getUnpushedHashes` (commits not present on any remote ref).
- * The legacy `<upstream>..HEAD` form disagreed when the upstream pointer was
- * stale or pointed at a different branch.
- * When no remote branch exists, fall back to the speculative baseBranch count.
- */
-async function readCommitCounts(
-  cwd: string,
-  remoteBranch: string | null,
-  baseCountResult: GitResult | null,
-): Promise<{ unpushedCommitCount: number; unpulledCommitCount: number }> {
-  if (remoteBranch === null) {
-    return { unpushedCommitCount: parseCount(baseCountResult), unpulledCommitCount: 0 };
-  }
-  const [unpushedResult, behindResult] = await Promise.all([
-    gitRead(['rev-list', '--count', 'HEAD', '--not', '--remotes'], { cwd, reject: false }),
-    gitRead(['rev-list', '--count', `HEAD..${remoteBranch}`], { cwd, reject: false }),
-  ]);
-  return {
-    unpushedCommitCount: parseCount(unpushedResult),
-    unpulledCommitCount: parseCount(behindResult),
-  };
-}
-
-function detectMergedIntoBase(
-  branch: string,
-  mergedResult: GitResult | null,
-  mergeBaseResult: GitResult | null,
-  branchTipResult: GitResult | null,
-): boolean {
-  const merged = okStdout(mergedResult);
-  const listedAsMerged =
-    merged !== '' &&
-    merged
-      .split('\n')
-      .map((b) => b.trim())
-      .includes(branch);
-  if (!listedAsMerged || !mergeBaseResult || !branchTipResult) return false;
-  if (mergeBaseResult.exitCode !== 0 || branchTipResult.exitCode !== 0) return true;
-  return mergeBaseResult.stdout.trim() !== branchTipResult.stdout.trim();
-}
-
-/** Phase 2: launch ALL conditional commands in parallel (consolidated from 2 phases). */
-async function readBranchState(
-  worktreeCwd: string,
-  branch: string,
-  stats: WorkingTreeStats,
-  baseBranch?: string,
-  projectCwd?: string,
-): Promise<GitStatusSummary> {
-  const withProject = baseBranch && projectCwd;
-  const [
-    remoteResult,
-    mergedResult,
-    baseCountResult,
-    mergeBaseResult,
-    branchTipResult,
-    baseDiffResult,
-  ] = await Promise.all([
-    gitRead(['rev-parse', '--abbrev-ref', `${branch}@{upstream}`], {
-      cwd: worktreeCwd,
-      reject: false,
-    }),
-    gitReadIf(
-      withProject,
-      ['branch', '--merged', `${baseBranch}`, '--format=%(refname:short)'],
-      projectCwd,
-    ),
-    // Speculatively count against baseBranch — used when no remote exists
-    gitReadIf(baseBranch, ['rev-list', '--count', `${baseBranch}..HEAD`], worktreeCwd),
-    gitReadIf(withProject, ['merge-base', `${baseBranch}`, branch], projectCwd),
-    gitReadIf(projectCwd, ['rev-parse', branch], projectCwd),
-    // Line diff against baseBranch — includes committed changes so diff stats
-    // persist after the agent commits (git diff HEAD only shows uncommitted).
-    gitReadIf(baseBranch, ['diff', `${baseBranch}...HEAD`, '--numstat'], worktreeCwd),
-  ]);
-
-  const remoteBranch = remoteResult.exitCode === 0 ? remoteResult.stdout.trim() : null;
-  const counts = await readCommitCounts(worktreeCwd, remoteBranch, baseCountResult);
-
-  // Include committed line changes against baseBranch as a FALLBACK so diff
-  // stats don't drop to zero when the agent commits its changes.
-  // Only use branch-level stats when the working tree has no uncommitted changes;
-  // otherwise the working-tree stats are authoritative (they match the per-file
-  // diff stats shown in the ReviewPane).
-  const useBaseDiff = stats.linesAdded === 0 && stats.linesDeleted === 0;
-  const base = useBaseDiff ? sumNumstat(okStdout(baseDiffResult)) : null;
-
-  return {
-    dirtyFileCount: stats.dirtyFileCount,
-    unpushedCommitCount: counts.unpushedCommitCount,
-    unpulledCommitCount: counts.unpulledCommitCount,
-    hasRemoteBranch: remoteBranch !== null,
-    isMergedIntoBase: detectMergedIntoBase(branch, mergedResult, mergeBaseResult, branchTipResult),
-    linesAdded: base ? base.added : stats.linesAdded,
-    linesDeleted: base ? base.deleted : stats.linesDeleted,
-  };
-}
-
-/** CLI fallback for `getStatusSummary`. */
-async function cliStatusSummary(
-  worktreeCwd: string,
-  baseBranch?: string,
-  projectCwd?: string,
-): Promise<GitStatusSummary> {
-  const { branch, stats } = await readWorkingTree(worktreeCwd);
-  if (branch) return readBranchState(worktreeCwd, branch, stats, baseBranch, projectCwd);
-  return {
-    dirtyFileCount: stats.dirtyFileCount,
-    unpushedCommitCount: 0,
-    unpulledCommitCount: 0,
-    hasRemoteBranch: false,
-    isMergedIntoBase: false,
-    linesAdded: stats.linesAdded,
-    linesDeleted: stats.linesDeleted,
-  };
-}
-
-/** Native fast path; null when unavailable or failed (e.g. empty repo with no HEAD). */
-async function nativeStatusSummary(
-  native: ReturnType<typeof getNativeGit>,
-  worktreeCwd: string,
-  baseBranch?: string,
-  projectCwd?: string,
-): Promise<GitStatusSummary | null> {
-  if (!native) return null;
-  try {
-    return await native.getStatusSummary(worktreeCwd, baseBranch ?? null, projectCwd ?? null);
-  } catch {
-    // Native module failed — fall through to CLI
-    return null;
-  }
-}
-
 // ─── Public API ─────────────────────────────────────────
 
 export interface StatusSummaryOptions {
   /**
-   * Called when a background refresh finds a summary different from the one
-   * this call returned (a stale value is returned at once while it refreshes).
+   * Called when the folder was scanned again and its uncommitted changes are
+   * not the ones of this answer (an older scan is answered at once while a new
+   * one runs).
    */
-  onChanged?: (summary: GitStatusSummary) => void;
+  onChanged?: () => void;
 }
 
-/** The summary scanned now, past the cache; `getStatusSummary` is what callers want. */
-export function scanStatusSummary(
-  worktreeCwd: string,
-  baseBranch?: string,
-  projectCwd?: string,
-): ResultAsync<GitStatusSummary, DomainError> {
-  const native = getNativeGit();
-  return ResultAsync.fromPromise(
-    nativeStatusSummary(native, worktreeCwd, baseBranch, projectCwd).then(
-      (summary) => summary ?? cliStatusSummary(worktreeCwd, baseBranch, projectCwd),
-    ),
-    (error) => processError(String(error), 1, ''),
-  );
-}
+/** What a branch is with nothing to compare it with: no commits, or a detached `HEAD`. */
+const NO_COMPARISON = {
+  unpushedCommitCount: 0,
+  unpulledCommitCount: 0,
+  hasRemoteBranch: false,
+  isMergedIntoBase: false,
+};
 
 /**
- * Get a summary of the git status for a worktree. May return the last known
- * summary while a newer one is computed in the background; see `onChanged`.
+ * Git status of a folder: what is not committed in it, from the folder's one
+ * scan, and the branch at its `HEAD` compared with `baseBranch`, which is kept
+ * by the commits it compares. Each caller gets its own base.
  */
 export function getStatusSummary(
   worktreeCwd: string,
@@ -379,17 +102,59 @@ export function getStatusSummary(
   // option. Treat an unsafe value as "no base branch" instead of failing the
   // whole status call.
   const baseBranch = isSafeGitRefArg(rawBaseBranch) ? rawBaseBranch : undefined;
-  return new ResultAsync(
-    statusCache.get(statusCacheKey(worktreeCwd, baseBranch, projectCwd), {
-      lookup: async () => scanStatusSummary(worktreeCwd, baseBranch, projectCwd),
-      onChanged: options?.onChanged,
-      // A merge or checkout in the project checkout changes this worktree's
-      // ahead/behind and merged state, so it counts too.
-      version:
-        getGitWriteGeneration(worktreeCwd) +
-        (projectCwd && projectCwd !== worktreeCwd ? getGitWriteGeneration(projectCwd) : 0),
-    }),
+  const onChanged = options?.onChanged;
+  let served: WorkingTreeScan | undefined;
+  const scanned = getCheckoutScan(
+    worktreeCwd,
+    onChanged && {
+      onRefreshed: (next) => {
+        if (served && !sameChanges(served, next)) onChanged();
+      },
+    },
   );
+  const compared = ResultAsync.fromSafePromise(
+    compareHead(worktreeCwd, baseBranch, projectCwd ?? worktreeCwd),
+  );
+  return scanned.andThen((scan) => {
+    served = scan;
+    const uncommitted = { linesAdded: scan.linesAdded, linesDeleted: scan.linesDeleted };
+    return compared.map((comparison) => ({
+      ...NO_COMPARISON,
+      ...comparison,
+      dirtyFileCount: scan.files.length,
+      ...uncommitted,
+      uncommitted,
+    }));
+  });
+}
+
+const sameChanges = (a: WorkingTreeScan, b: WorkingTreeScan) =>
+  a.files.length === b.files.length &&
+  a.linesAdded === b.linesAdded &&
+  a.linesDeleted === b.linesDeleted;
+
+/**
+ * The branch checked out in `cwd` against its base. The refs are the
+ * repository's, so the folders of one project share their reads and what is
+ * kept (`repoCwd`).
+ */
+async function compareHead(
+  cwd: string,
+  baseBranch: string | undefined,
+  repoCwd: string,
+): Promise<Partial<GitStatusSummary>> {
+  const branch = (await getCurrentBranch(cwd)).unwrapOr('');
+  if (!isSafeGitRefArg(branch) || branch === 'HEAD') return {};
+  // Without a base the branch is compared with itself: only its remote counts.
+  const pair = { baseBranch: baseBranch ?? branch, branch };
+  const [summary] = await reuseCommittedSummaries(repoCwd, [pair], (asked, onPartial) =>
+    getCommittedBranchSummary(repoCwd, asked.baseBranch, asked.branch, { onPartial }),
+  );
+  if (!summary?.isOk()) return {};
+  const { againstBase, ...comparison } = summary.value;
+  // A branch the base contains may be a new one with no commit yet: while it is
+  // checked out it is somebody's place to work, not a merged one.
+  return { ...comparison, isMergedIntoBase: false, ...(baseBranch && { againstBase }) };
 }
 
 export interface CommittedSummaryOptions {
@@ -431,6 +196,7 @@ async function cliCommittedSummary(
   if (failed || ![0, NO_UPSTREAM_EXIT_CODE].includes(upstream.exitCode)) options?.onPartial?.();
 
   const lines = sumNumstat(okStdout(diff));
+  const againstBase = { linesAdded: lines.added, linesDeleted: lines.deleted };
   return {
     dirtyFileCount: 0,
     unpushedCommitCount: parseCount(unpushed),
@@ -439,8 +205,8 @@ async function cliCommittedSummary(
     isMergedIntoBase: okStdout(merged)
       .split('\n')
       .some((name) => name.trim() === branch),
-    linesAdded: lines.added,
-    linesDeleted: lines.deleted,
+    ...againstBase,
+    againstBase,
   };
 }
 
@@ -460,35 +226,42 @@ export function getCommittedBranchSummary(
   if (!isSafeGitRefArg(baseBranch) || !isSafeGitRefArg(branch)) {
     return errAsync(badRequest(`Invalid git branch: ${baseBranch}...${branch}`));
   }
-  return ResultAsync.fromPromise(
-    (async () => {
-      // Native fast path: one in-process pass for the diff base...branch line
-      // counts, the merge-base check, and the upstream-existence check; only
-      // the rev-list commit counts shell out (gix's rev_walk miscounts when
-      // merge commits are involved). CLI fallback below mirrors the original
-      // 4-spawn (+2 conditional) shape.
-      const native = getNativeGit();
-      if (native) {
-        try {
-          const r = await native.getBranchSummary(repoCwd, baseBranch, branch);
-          return {
-            dirtyFileCount: 0,
-            unpushedCommitCount: r.unpushedCommitCount,
-            unpulledCommitCount: r.unpulledCommitCount,
-            hasRemoteBranch: r.hasRemoteBranch,
-            isMergedIntoBase: r.isMergedIntoBase,
-            linesAdded: r.linesAdded,
-            linesDeleted: r.linesDeleted,
-          };
-        } catch {
-          // Native module failed — fall through to CLI
-        }
-      }
-
-      return cliCommittedSummary(repoCwd, baseBranch, branch, options);
-    })(),
-    (error) => processError(String(error), 1, ''),
+  return ResultAsync.fromPromise(committedSummary(repoCwd, baseBranch, branch, options), (error) =>
+    processError(String(error), 1, ''),
   );
+}
+
+async function committedSummary(
+  repoCwd: string,
+  baseBranch: string,
+  branch: string,
+  options?: CommittedSummaryOptions,
+): Promise<GitStatusSummary> {
+  // Native fast path: one in-process pass for the diff base...branch line
+  // counts, the merge-base check, and the upstream-existence check; only
+  // the rev-list commit counts shell out (gix's rev_walk miscounts when
+  // merge commits are involved). CLI fallback below mirrors the original
+  // 4-spawn (+2 conditional) shape.
+  const native = getNativeGit();
+  if (native) {
+    try {
+      const r = await native.getBranchSummary(repoCwd, baseBranch, branch);
+      return {
+        dirtyFileCount: 0,
+        unpushedCommitCount: r.unpushedCommitCount,
+        unpulledCommitCount: r.unpulledCommitCount,
+        hasRemoteBranch: r.hasRemoteBranch,
+        isMergedIntoBase: r.isMergedIntoBase,
+        linesAdded: r.linesAdded,
+        linesDeleted: r.linesDeleted,
+        againstBase: { linesAdded: r.linesAdded, linesDeleted: r.linesDeleted },
+      };
+    } catch {
+      // Native module failed — fall through to CLI
+    }
+  }
+
+  return cliCommittedSummary(repoCwd, baseBranch, branch, options);
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   push,
   pull,
   getRemoteUrl,
-  invalidateStatusCache,
+  invalidateCheckout,
   listGitHubOrgs,
   publishRepo,
   setOrigin,
@@ -55,7 +55,7 @@ async function githubTokenOf(userId: string, projectId: string): Promise<string 
   return (await resolveIdentity(userId, projectId))?.githubToken;
 }
 
-const dropStatusSummary = ({ cwd }: { cwd: string }) => invalidateStatusCache(cwd);
+const dropStatusSummary = ({ cwd }: { cwd: string }) => invalidateCheckout(cwd);
 
 // ── Project checkout (/project/:projectId) ──────────────────────────────────
 

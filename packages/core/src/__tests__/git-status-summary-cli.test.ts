@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
-import { getStatusSummary, invalidateStatusCache } from '../git/index.js';
+import { getStatusSummary, invalidateCheckout, type GitStatusSummary } from '../git/index.js';
 import { executeSync } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-git-status-cli-' + Date.now());
@@ -36,10 +36,25 @@ function commitAll(repoPath: string, message: string): void {
 }
 
 async function summary(cwd: string, baseBranch?: string, projectCwd?: string) {
-  invalidateStatusCache();
+  invalidateCheckout();
   const result = await getStatusSummary(cwd, baseBranch, projectCwd);
   if (result.isErr()) throw new Error(String(result.error));
   return result.value;
+}
+
+/** A status whose folder has these uncommitted lines, and whose branch these committed ones. */
+function status(
+  counts: Partial<GitStatusSummary>,
+  againstBase?: [added: number, deleted: number],
+): GitStatusSummary {
+  const all = { ...CLEAN, ...counts };
+  return {
+    ...all,
+    uncommitted: { linesAdded: all.linesAdded, linesDeleted: all.linesDeleted },
+    ...(againstBase && {
+      againstBase: { linesAdded: againstBase[0], linesDeleted: againstBase[1] },
+    }),
+  };
 }
 
 const CLEAN = {
@@ -55,13 +70,13 @@ const CLEAN = {
 describe('getStatusSummary (CLI fallback)', () => {
   beforeEach(() => mkdirSync(TMP, { recursive: true }));
   afterEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     rmSync(TMP, { recursive: true, force: true });
   });
 
   test('clean repo without base branch', async () => {
     const repo = initRepo('clean');
-    expect(await summary(repo)).toEqual(CLEAN);
+    expect(await summary(repo)).toEqual(status({}));
   });
 
   test('tracked edits, deletions, and untracked dirs expanded by ls-files', async () => {
@@ -70,18 +85,18 @@ describe('getStatusSummary (CLI fallback)', () => {
     mkdirSync(resolve(repo, 'dir'));
     writeFileSync(resolve(repo, 'dir/one.txt'), '1\n2\n'); // +2
     writeFileSync(resolve(repo, 'dir/two.txt'), '1\n'); // +1
-    // ls-files quotes this name and the quoted form is passed through as-is, so
-    // its lines are not counted (current behavior, characterized here). Windows
-    // refuses '"' in a file name, so that file is POSIX-only.
+    // git quotes this name. Windows refuses '"' in a file name, so that file is
+    // POSIX-only.
     const quotedName = process.platform !== 'win32';
     if (quotedName) writeFileSync(resolve(repo, 'sp "q".txt'), 'q\n');
     writeFileSync(resolve(repo, 'bin.dat'), Buffer.from([0, 1, 2, 0])); // binary
-    expect(await summary(repo)).toEqual({
-      ...CLEAN,
-      dirtyFileCount: quotedName ? 5 : 4,
-      linesAdded: 5,
-      linesDeleted: 1,
-    });
+    expect(await summary(repo)).toEqual(
+      status({
+        dirtyFileCount: quotedName ? 5 : 4,
+        linesAdded: quotedName ? 6 : 5,
+        linesDeleted: 1,
+      }),
+    );
   });
 
   test('binary tracked change ("-" numstat) is ignored', async () => {
@@ -89,7 +104,7 @@ describe('getStatusSummary (CLI fallback)', () => {
     writeFileSync(resolve(repo, 'b.bin'), Buffer.from([0, 1, 2, 0]));
     commitAll(repo, 'bin');
     writeFileSync(resolve(repo, 'b.bin'), Buffer.from([0, 3, 4, 0, 5]));
-    expect(await summary(repo)).toEqual({ ...CLEAN, dirtyFileCount: 1 });
+    expect(await summary(repo)).toEqual(status({ dirtyFileCount: 1 }));
   });
 
   test('detached HEAD returns the early no-branch summary', async () => {
@@ -98,57 +113,50 @@ describe('getStatusSummary (CLI fallback)', () => {
     commitAll(repo, 'second');
     run(repo, ['checkout', '--detach', 'HEAD~1']);
     writeFileSync(resolve(repo, 'base.txt'), 'a\nb\nc\nd\n');
-    expect(await summary(repo, 'master', repo)).toEqual({
-      ...CLEAN,
-      dirtyFileCount: 1,
-      linesAdded: 1,
-    });
+    expect(await summary(repo, 'master', repo)).toEqual(
+      status({
+        dirtyFileCount: 1,
+        linesAdded: 1,
+      }),
+    );
   });
 
   test('empty repo with no commits ("No commits yet on")', async () => {
     const repo = initRepo('empty', false);
     writeFileSync(resolve(repo, 'new.txt'), 'x\ny\n');
-    expect(await summary(repo, 'master', repo)).toEqual({
-      ...CLEAN,
-      dirtyFileCount: 1,
-      linesAdded: 2,
-    });
+    expect(await summary(repo, 'master', repo)).toEqual(
+      status({ dirtyFileCount: 1, linesAdded: 2 }, [0, 0]),
+    );
   });
 
-  test('feature branch without remote: base count and base diff fallback', async () => {
+  test('feature branch without remote: its commits and committed lines', async () => {
     const repo = initRepo('feature');
     run(repo, ['checkout', '-b', 'feature']);
     writeFileSync(resolve(repo, 'base.txt'), 'a\nc\nz\ny\n'); // +2 -1
     commitAll(repo, 'f1');
     writeFileSync(resolve(repo, 'f2.txt'), '1\n');
     commitAll(repo, 'f2');
-    expect(await summary(repo, 'master', repo)).toEqual({
-      ...CLEAN,
-      unpushedCommitCount: 2,
-      linesAdded: 3,
-      linesDeleted: 1,
-    });
-    // Without projectCwd the base count still applies but no merge check.
-    expect(await summary(repo, 'master')).toEqual({
-      ...CLEAN,
-      unpushedCommitCount: 2,
-      linesAdded: 3,
-      linesDeleted: 1,
-    });
+    expect(await summary(repo, 'master', repo)).toEqual(status({ unpushedCommitCount: 2 }, [3, 1]));
+    // Without projectCwd the refs are read in the folder itself.
+    expect(await summary(repo, 'master')).toEqual(status({ unpushedCommitCount: 2 }, [3, 1]));
   });
 
-  test('working-tree stats take priority over base diff', async () => {
+  test('uncommitted and committed lines are told apart', async () => {
     const repo = initRepo('wt-priority');
     run(repo, ['checkout', '-b', 'feature']);
     writeFileSync(resolve(repo, 'f.txt'), '1\n2\n3\n');
     commitAll(repo, 'f');
     writeFileSync(resolve(repo, 'base.txt'), 'a\nb\n'); // -1
-    expect(await summary(repo, 'master', repo)).toEqual({
-      ...CLEAN,
-      dirtyFileCount: 1,
-      unpushedCommitCount: 1,
-      linesDeleted: 1,
-    });
+    expect(await summary(repo, 'master', repo)).toEqual(
+      status(
+        {
+          dirtyFileCount: 1,
+          unpushedCommitCount: 1,
+          linesDeleted: 1,
+        },
+        [3, 0],
+      ),
+    );
   });
 
   test('branch merged into base (ancestor) keeps isMergedIntoBase false', async () => {
@@ -159,7 +167,7 @@ describe('getStatusSummary (CLI fallback)', () => {
     run(repo, ['checkout', 'master']);
     run(repo, ['merge', '--no-ff', '-m', 'merge', 'feature']);
     run(repo, ['checkout', 'feature']);
-    expect(await summary(repo, 'master', repo)).toEqual(CLEAN);
+    expect(await summary(repo, 'master', repo)).toEqual(status({}, [0, 0]));
   });
 
   test('upstream tracking: ahead and behind counts', async () => {
@@ -178,17 +186,22 @@ describe('getStatusSummary (CLI fallback)', () => {
     writeFileSync(resolve(clone, 'local2.txt'), 'l\n');
     commitAll(clone, 'local 2');
 
-    expect(await summary(clone, 'master', clone)).toEqual({
-      ...CLEAN,
-      hasRemoteBranch: true,
-      unpushedCommitCount: 2,
-      unpulledCommitCount: 1,
-    });
-    expect(await summary(clone)).toEqual({
-      ...CLEAN,
-      hasRemoteBranch: true,
-      unpushedCommitCount: 2,
-      unpulledCommitCount: 1,
-    });
+    expect(await summary(clone, 'master', clone)).toEqual(
+      status(
+        {
+          hasRemoteBranch: true,
+          unpushedCommitCount: 2,
+          unpulledCommitCount: 1,
+        },
+        [0, 0],
+      ),
+    );
+    expect(await summary(clone)).toEqual(
+      status({
+        hasRemoteBranch: true,
+        unpushedCommitCount: 2,
+        unpulledCommitCount: 1,
+      }),
+    );
   });
 });

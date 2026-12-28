@@ -4,7 +4,7 @@ import {
   getCurrentBranch,
   getDefaultBranch,
   git,
-  invalidateStatusCache,
+  invalidateCheckout,
   findWorktreeForBranch,
   getGitWriteGeneration,
   listBranchesDetailed,
@@ -323,7 +323,7 @@ projectGitRoutes.post('/:id/checkout', async (c) => {
   });
   if (checkoutError) return c.json({ error: `Checkout failed: ${checkoutError}` }, 500);
 
-  invalidateStatusCache(project.path);
+  invalidateCheckout(project.path);
 
   if (threadId) {
     await tm.updateThread(threadId, { branch });

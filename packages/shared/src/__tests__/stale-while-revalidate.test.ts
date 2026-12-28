@@ -130,6 +130,28 @@ describe('createStaleWhileRevalidate', () => {
     expect((await swr.get('k', { lookup: async () => ok(2), version: 2 }))._unsafeUnwrap()).toBe(2);
   });
 
+  test('a read of a newer version does not take the value of a lookup already running', async () => {
+    const { swr } = setup();
+    const slow = deferred<Result<number, string>>();
+    let lookups = 0;
+    const older = swr.get('k', { lookup: () => slow.promise, version: 1 });
+    await flush();
+    const newer = () =>
+      swr.get('k', {
+        lookup: async () => {
+          lookups++;
+          return ok(2);
+        },
+        version: 2,
+      });
+    const reads = Promise.all([newer(), newer()]);
+    await flush();
+    slow.resolve(ok(1));
+    expect((await reads).map((read) => read._unsafeUnwrap())).toEqual([2, 2]);
+    expect(lookups).toBe(1);
+    await older;
+  });
+
   test('invalidateWhere drops the value and a refresh in flight', async () => {
     const { swr, advance } = setup();
     await swr.get('p1|a', { lookup: async () => ok(1) });

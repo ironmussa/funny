@@ -22,7 +22,7 @@ import {
   getStatusSummary,
   getUnpushedHashes,
   getUnpulledHashes,
-  invalidateStatusCache,
+  invalidateCheckout,
   mergeBranch,
   revertFiles,
   resetSoft,
@@ -56,7 +56,7 @@ describe('integration: full commit lifecycle', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
   });
@@ -246,7 +246,7 @@ describe('integration: stage/unstage/revert combinations', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
   });
@@ -369,7 +369,7 @@ describe('integration: branch & merge workflows', () => {
   let defaultBranch: string;
 
   beforeEach(async () => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
 
@@ -493,7 +493,7 @@ describe('integration: branch & merge workflows', () => {
 
     // Dirty state
     writeFileSync(resolve(repoPath, 'dirty.txt'), 'dirty');
-    invalidateStatusCache();
+    invalidateCheckout();
     const dirty = await getStatusSummary(repoPath);
     expect(dirty.isOk()).toBe(true);
     if (dirty.isOk()) expect(deriveGitSyncState(dirty.value)).toBe('dirty');
@@ -503,7 +503,7 @@ describe('integration: branch & merge workflows', () => {
     writeFileSync(resolve(repoPath, 'dirty.txt'), 'committed');
     executeSync('git', ['add', '.'], { cwd: repoPath });
     executeSync('git', ['commit', '-m', 'feature commit'], { cwd: repoPath });
-    invalidateStatusCache();
+    invalidateCheckout();
     const unpushed = await getStatusSummary(repoPath, defaultBranch);
     expect(unpushed.isOk()).toBe(true);
     if (unpushed.isOk()) expect(deriveGitSyncState(unpushed.value)).toBe('unpushed');
@@ -511,7 +511,7 @@ describe('integration: branch & merge workflows', () => {
     // Merge back → clean on default branch
     executeSync('git', ['checkout', defaultBranch], { cwd: repoPath });
     await mergeBranch(repoPath, 'feature-transition', defaultBranch);
-    invalidateStatusCache();
+    invalidateCheckout();
     const cleanAgain = await getStatusSummary(repoPath);
     expect(cleanAgain.isOk()).toBe(true);
     if (cleanAgain.isOk()) expect(deriveGitSyncState(cleanAgain.value)).toBe('clean');
@@ -584,7 +584,7 @@ describe('integration: stash lifecycle', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
   });
@@ -603,7 +603,7 @@ describe('integration: stash lifecycle', () => {
 
     // Verify clean
     expect(existsSync(resolve(repoPath, 'stash-target.txt'))).toBe(false);
-    invalidateStatusCache();
+    invalidateCheckout();
     const statusClean = await getStatusSummary(repoPath);
     expect(statusClean.isOk()).toBe(true);
     if (statusClean.isOk()) expect(statusClean.value.dirtyFileCount).toBe(0);
@@ -626,7 +626,7 @@ describe('integration: stash lifecycle', () => {
 
     // Verify restored
     expect(existsSync(resolve(repoPath, 'stash-target.txt'))).toBe(true);
-    invalidateStatusCache();
+    invalidateCheckout();
     const statusDirty = await getStatusSummary(repoPath);
     expect(statusDirty.isOk()).toBe(true);
     if (statusDirty.isOk()) expect(statusDirty.value.dirtyFileCount).toBe(1);
@@ -700,7 +700,7 @@ describe('integration: reset & amend workflows', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
   });
@@ -824,7 +824,7 @@ describe('integration: diff accuracy', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
   });
@@ -937,7 +937,7 @@ describe('integration: diff accuracy', () => {
       expect(summary.value.total).toBe(2);
     }
 
-    invalidateStatusCache();
+    invalidateCheckout();
     const status = await getStatusSummary(repoPath);
     expect(status.isOk()).toBe(true);
     if (status.isOk()) {
@@ -992,7 +992,7 @@ describe('integration: getIgnoredFileStats', () => {
   let repoPath: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     repoPath = initTestRepo();
     // Ignore an `openspec/` tree, mirroring the real-world case that motivated this.
@@ -1078,7 +1078,7 @@ describe('getExternalRepoFileStats', () => {
   let siblingRepo: string;
 
   beforeEach(() => {
-    invalidateStatusCache();
+    invalidateCheckout();
     mkdirSync(TMP, { recursive: true });
     threadRepo = initTestRepo();
     // A second, independent git repo the agent could touch by absolute path.

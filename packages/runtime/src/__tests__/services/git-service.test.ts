@@ -35,7 +35,7 @@ mock.module('@funny/core/git', () => {
   return {
     ...actual,
     stageFiles: mocks.stageFiles,
-    invalidateStatusCache: vi.fn(),
+    invalidateCheckout: vi.fn(),
   };
 });
 

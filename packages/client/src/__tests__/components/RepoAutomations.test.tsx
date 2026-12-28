@@ -64,6 +64,13 @@ const rows = {
   onCloseRuns: () => {},
 };
 
+/** Opens the menu of a row: what it offers is rendered only then. */
+async function openMenu(testId: string) {
+  fireEvent.click(screen.getByTestId(testId));
+  await screen.findByRole('menu');
+}
+const toggle = (id: string) => screen.getByTestId(`repo-automation-toggle-${id}`);
+
 async function show(automation: RepoAutomation, onDuplicate = mock()) {
   spies.push(
     spyOn(automationsApi, 'repository').mockReturnValue(
@@ -118,14 +125,35 @@ describe('RepoAutomations', () => {
     );
     spies.push(turnOn);
     await show(defined());
-    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('Off');
-    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    expect(toggle('dead-code')).not.toBeChecked();
+    expect(screen.queryByTestId('repo-automation-state-dead-code')).toBeNull();
+    fireEvent.click(toggle('dead-code'));
     expect(screen.getByTestId('repo-automation-check')).toHaveTextContent('bunx knip');
     expect(screen.queryByTestId('repo-automation-check-before')).toBeNull();
     expect(turnOn).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('repo-automation-confirm'));
     await waitFor(() => expect(screen.queryByTestId('repo-automation-dialog')).toBeNull());
     expect(turnOn).toHaveBeenCalledWith({ id: 'dead-code', checkVersion: 'v2' });
+  });
+
+  test('one that is on is turned off with one click', async () => {
+    const turnOff = spyOn(automationsApi, 'turnOffAutomation').mockReturnValue(
+      okAsync({ ok: true }),
+    );
+    spies.push(turnOff);
+    await show(
+      defined({
+        enabled: true,
+        owner: { name: 'Me', isYou: true },
+        automationId: 'a1',
+        canTurnOff: true,
+      }),
+    );
+    expect(toggle('dead-code')).toBeChecked();
+    fireEvent.click(toggle('dead-code'));
+    await waitFor(() => expect(turnOff).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('repo-automation-dialog')).toBeNull();
+    await waitFor(() => expect(toggle('dead-code')).not.toHaveAttribute('data-disabled'));
   });
 
   test('a changed check is approved beside the one approved before', async () => {
@@ -139,8 +167,7 @@ describe('RepoAutomations', () => {
         canTurnOff: true,
       }),
     );
-    expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('approval');
-    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    fireEvent.click(screen.getByTestId('repo-automation-approve-dead-code'));
     expect(screen.getByTestId('repo-automation-check-before')).toHaveTextContent('--old');
     expect(screen.getByTestId('repo-automation-check')).toHaveTextContent('bunx knip');
   });
@@ -158,7 +185,7 @@ describe('RepoAutomations', () => {
         canTurnOff: true,
       }),
     );
-    fireEvent.click(screen.getByTestId('repo-automation-turn-on-dead-code'));
+    fireEvent.click(screen.getByTestId('repo-automation-approve-dead-code'));
     const place = screen.getByTestId('repo-automation-place');
     expect(place).toHaveTextContent('Sandbox');
     expect(place).toHaveTextContent('Worktree');
@@ -168,19 +195,31 @@ describe('RepoAutomations', () => {
   test("another member's is shown with their name and cannot be turned on", async () => {
     await show(defined({ enabled: true, owner: { name: 'Ana', isYou: false } }));
     expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('Ana');
-    expect(screen.queryByTestId('repo-automation-turn-on-dead-code')).toBeNull();
-    expect(screen.queryByTestId('repo-automation-turn-off-dead-code')).toBeNull();
+    expect(toggle('dead-code')).toBeChecked();
+    expect(toggle('dead-code')).toHaveAttribute('data-disabled');
   });
 
   test('a file that is not valid says why, and one that is gone cannot be turned on', async () => {
     await show(defined({ removed: true, error: 'schedule: not a cron' }));
     expect(screen.getByTestId('repo-automation-error-dead-code')).toHaveTextContent('not a cron');
     expect(screen.getByTestId('repo-automation-state-dead-code')).toHaveTextContent('removed');
-    expect(screen.queryByTestId('repo-automation-turn-on-dead-code')).toBeNull();
+    expect(toggle('dead-code')).toHaveAttribute('data-disabled');
+  });
+
+  test('one whose file is gone but is still on can be turned off', async () => {
+    const turnOff = spyOn(automationsApi, 'turnOffAutomation').mockReturnValue(
+      okAsync({ ok: true }),
+    );
+    spies.push(turnOff);
+    await show(defined({ removed: true, enabled: true, automationId: 'a1', canTurnOff: true }));
+    expect(toggle('dead-code')).toBeChecked();
+    fireEvent.click(toggle('dead-code'));
+    await waitFor(() => expect(turnOff).toHaveBeenCalledTimes(1));
   });
 
   test('a copy opens with the fields of the definition, never one that uses a skill', async () => {
     const onDuplicate = await show(defined());
+    await openMenu('repo-automation-menu-dead-code');
     fireEvent.click(screen.getByTestId('repo-automation-duplicate-dead-code'));
     expect(onDuplicate).toHaveBeenCalledWith(expect.objectContaining({ id: 'dead-code' }));
     expect(formFromRepoAutomation(definition)).toMatchObject({
@@ -192,7 +231,10 @@ describe('RepoAutomations', () => {
   });
 
   test('one that uses a skill offers no copy', async () => {
-    await show(defined({ definition: { ...definition, skill: 'skills/dead-code' } }));
+    const url = 'https://github.com/acme/app/blob/master/dead-code.yaml';
+    await show(defined({ url, definition: { ...definition, skill: 'skills/dead-code' } }));
+    await openMenu('repo-automation-menu-dead-code');
+    expect(screen.getByTestId('repo-automation-file-dead-code')).toBeInTheDocument();
     expect(screen.queryByTestId('repo-automation-duplicate-dead-code')).toBeNull();
   });
 });
@@ -284,14 +326,14 @@ describe('the automations of every project', () => {
     const { rerender } = render(list('all'));
     expect(await screen.findByText('Old duplicates')).toBeInTheDocument();
     expect(screen.getAllByText('Dead code')).toHaveLength(1);
-    expect(screen.getByTestId('automation-off-badge-a3')).toBeInTheDocument();
-    expect(screen.queryByTestId('automation-off-badge-a2')).toBeNull();
+    expect(screen.getByTestId('automation-toggle-a3')).not.toBeChecked();
+    expect(screen.getByTestId('automation-toggle-a2')).toBeChecked();
 
     rerender(list('off'));
     expect(screen.queryByText('Dead code')).toBeNull();
     expect(screen.queryByText('Made in funny')).toBeNull();
     expect(screen.getByText('Paused one')).toBeInTheDocument();
-    expect(screen.getByTestId('repo-automation-turn-on-old-duplicates')).toBeInTheDocument();
+    expect(toggle('old-duplicates')).toBeInTheDocument();
 
     rerender(list('on'));
     expect(screen.queryByText('Old duplicates')).toBeNull();
@@ -325,14 +367,15 @@ describe('the row of an automation', () => {
   test('one of the repository is not edited or saved here', () => {
     showRow(buildAutomation({ id: 'a1', source: 'repo' }));
     expect(screen.getByTestId('automation-repo-badge-a1')).toBeInTheDocument();
-    expect(screen.queryByTestId('automation-save-to-repository-a1')).toBeNull();
+    expect(screen.queryByTestId('automation-menu-a1')).toBeNull();
   });
 
-  test('one made in funny can be saved, and links its open pull request', () => {
+  test('one made in funny can be saved, and links its open pull request', async () => {
     const url = 'https://github.com/acme/app/pull/1';
     showRow(buildAutomation({ id: 'a1', pendingPullRequest: url }));
-    expect(screen.getByTestId('automation-save-to-repository-a1')).toBeInTheDocument();
     expect(screen.getByTestId('automation-pull-request-a1')).toHaveAttribute('href', url);
+    await openMenu('automation-menu-a1');
+    expect(screen.getByTestId('automation-save-to-repository-a1')).toBeInTheDocument();
   });
 });
 

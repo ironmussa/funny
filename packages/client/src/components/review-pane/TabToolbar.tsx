@@ -8,10 +8,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
- * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
+ * The bar of a review-pane tab's controls (Changes, Stash, Actions, History):
  * refresh first, then the tab's filters, a spacer and the count at the right
- * edge. "Open on GitHub" sits at the right edge of the search line. It stays
- * on one line: when the pane is too narrow for it, it scrolls sideways.
+ * edge. It is above the search line, except in History, where it holds the
+ * filters alone, under the search line. It stays on one line: when the pane is
+ * too narrow for it, it scrolls sideways.
  */
 export function TabToolbar({
   children,
@@ -105,17 +106,17 @@ export function tabCountLabel(
 }
 
 /**
- * The search line under a review-pane tab's toolbar (Changes, History, Stash,
- * Worktrees, PRs, Actions, Issues): the search bar with its result count and a
- * clear button, then the tab's "open on GitHub" button (`trailing`, GitHub tabs
- * only) at the right edge. Refresh is on the toolbar above. It never takes the
- * focus on its own.
+ * The search line of a review-pane tab (Changes, History, Stash, Worktrees,
+ * PRs, Actions, Issues): the search bar with its result count and a clear
+ * button, then the tab's buttons (`trailing`) at the right edge: "open on
+ * GitHub" on GitHub tabs, and refresh where this line comes first (History,
+ * Issues, PRs). It never takes the focus on its own.
  */
 export function TabSearchRow({
   trailing,
   ...props
 }: SearchBarProps & {
-  /** Shown at the right edge, after the search bar: "open on GitHub". */
+  /** Shown at the right edge, after the search bar: refresh, "open on GitHub". */
   trailing?: ReactNode;
 }) {
   return (

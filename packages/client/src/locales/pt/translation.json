@@ -587,8 +587,6 @@
         "passed": "passou"
       },
       "bulk": {
-        "selected_one": "{{count}} selecionado",
-        "selected_other": "{{count}} selecionados",
         "updated_one": "{{count}} pull request atualizado",
         "updated_other": "{{count}} pull requests atualizados",
         "failed": "#{{number}}: {{message}}",

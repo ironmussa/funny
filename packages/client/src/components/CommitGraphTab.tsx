@@ -53,7 +53,7 @@ interface CommitGraphTabProps {
   visible?: boolean;
 }
 
-/** The search line over the graph: the query, the commit count and the Aa (match case) toggle. */
+/** The search line over the graph: the query, the commit count, the Aa (match case) toggle, then refresh. */
 function GraphSearchRow({
   filters,
   onQueryChange,
@@ -61,6 +61,8 @@ function GraphSearchRow({
   matchCount,
   total,
   loading,
+  refreshing,
+  onRefresh,
 }: {
   filters: GraphFilters;
   onQueryChange: (query: string) => void;
@@ -69,12 +71,19 @@ function GraphSearchRow({
   matchCount: number;
   /** Commits loaded. */
   total: number;
+  /** The search itself is being answered. */
   loading: boolean;
+  /** Any read of the history is in flight. */
+  refreshing: boolean;
+  onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   const { searchQuery, caseSensitive, setCaseSensitive } = filters;
   return (
     <TabSearchRow
+      trailing={
+        <TabToolbarRefresh loading={refreshing} onRefresh={onRefresh} data-testid="graph-refresh" />
+      }
       query={searchQuery}
       onQueryChange={onQueryChange}
       caseSensitive={caseSensitive}
@@ -359,6 +368,17 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
       className="flex h-full w-full min-w-0 flex-col overflow-hidden"
       data-testid="commit-graph-tab"
     >
+      <GraphSearchRow
+        filters={filters}
+        onQueryChange={updateSearchQuery}
+        onClear={() => updateSearchQuery('')}
+        matchCount={displayEntries.length}
+        total={entries.length}
+        loading={isFiltering && logLoading}
+        refreshing={logLoading}
+        onRefresh={refreshLog}
+      />
+
       <GraphToolbar
         branchScope={branchScope}
         syncFilter={syncFilter}
@@ -371,22 +391,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
         projectId={remoteProjectId}
         focus={focus}
         refs={refs}
-        refresh={
-          <TabToolbarRefresh
-            loading={logLoading}
-            onRefresh={refreshLog}
-            data-testid="graph-refresh"
-          />
-        }
-      />
-
-      <GraphSearchRow
-        filters={filters}
-        onQueryChange={updateSearchQuery}
-        onClear={() => updateSearchQuery('')}
-        matchCount={displayEntries.length}
-        total={entries.length}
-        loading={isFiltering && logLoading}
       />
 
       <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto" ref={scrollRef}>

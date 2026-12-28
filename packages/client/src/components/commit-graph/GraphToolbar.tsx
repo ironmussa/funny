@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
@@ -11,7 +11,7 @@ import { TabToolbar } from '@/components/review-pane/TabToolbar';
 import type { GraphBranchScope } from '@/lib/api/git';
 import type { CommitSyncFilter } from '@/lib/git-history-search';
 
-/** Toolbar: refresh and the filters. The commit count is on the search line. */
+/** The line under the search: the filters. Refresh and the commit count are on the search line. */
 export function GraphToolbar({
   branchScope,
   syncFilter,
@@ -24,7 +24,6 @@ export function GraphToolbar({
   projectId,
   focus,
   refs,
-  refresh,
 }: {
   branchScope: GraphBranchScope;
   syncFilter: CommitSyncFilter;
@@ -38,8 +37,6 @@ export function GraphToolbar({
   projectId: string | null | undefined;
   focus: GraphFocusControls;
   refs: GraphRefControls;
-  /** The refresh button, first on the toolbar. */
-  refresh: ReactNode;
 }) {
   const [authorsOpen, setAuthorsOpen] = useState(false);
   const { authorOptions, authorsLoading } = useGraphAuthors({
@@ -52,7 +49,6 @@ export function GraphToolbar({
   });
   return (
     <TabToolbar data-testid="graph-toolbar">
-      {refresh}
       <HistoryFilters
         branchScope={branchScope}
         onBranchScopeChange={onBranchScopeChange}

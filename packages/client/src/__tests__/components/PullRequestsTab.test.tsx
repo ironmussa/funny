@@ -364,7 +364,12 @@ describe('PullRequestsTab', () => {
     expect(screen.queryByTestId('prs-selection-bar')).toBeNull();
 
     fireEvent.click(screen.getByTestId('pr-select-52'));
-    expect(screen.getByTestId('prs-selection-bar')).toBeInTheDocument();
+    const bar = screen.getByTestId('prs-selection-bar');
+    // In the filters' place, beside the only text that says how many are selected.
+    expect(screen.queryByTestId('prs-filter-bar')).toBeNull();
+    expect(screen.getByTestId('prs-controls')).toContainElement(bar);
+    expect(screen.getByTestId('prs-selection-count')).toHaveTextContent(/^1\/2/);
+    expect(bar).not.toHaveTextContent('selected');
     expect(screen.getByTestId('prs-select-all')).toHaveAttribute('aria-checked', 'mixed');
 
     fireEvent.click(screen.getByTestId('prs-select-all'));
@@ -448,7 +453,15 @@ describe('PullRequestsTab', () => {
     // Refresh and the GitHub link are on the search line, not in the scrolling filters.
     const filters = screen.getByTestId('prs-filter-bar');
     expect(filters).toHaveClass('min-w-0', 'overflow-x-auto');
-    expect(filters).not.toContainElement(screen.getByTestId('prs-refresh'));
+    // The filters share the line of the select-all checkbox, which comes first.
+    const controls = screen.getByTestId('prs-controls');
+    const selectAll = screen.getByTestId('prs-select-all');
+    expect(controls).toContainElement(filters);
+    expect(controls).toContainElement(selectAll);
+    expect(
+      selectAll.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(controls).not.toContainElement(screen.getByTestId('prs-refresh'));
     await waitFor(() => {
       expect(screen.getByTestId('prs-open-github')).toHaveAttribute(
         'href',

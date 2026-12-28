@@ -9,7 +9,10 @@
 - [x] 1.5 Route `git:status` and `git:refs-updated` to the entries, mapping notices without a checkout to the shown keys; verify with event tests that use today's payloads
 - [x] 1.6 Add `fitness:client-git` with its shrinking exception list to `bun run lint` (D8); verify with `--self-test` and by seeing it fail on a new direct call and on an exception no longer needed
 - [x] 1.7 Update `CLAUDE.md` (data layer), `GLOSSARY.md` (checkout, branch comparison) and add an ADR; verify that every path they name exists
-- [ ] 1.8 In a `dev:instance`, edit, stage and commit from a terminal with the graph and the prompt bar visible; verify that both change together, and record the status requests in the network log before and after
+- [x] 1.8 In a `dev:instance`, edit, stage and commit from a terminal with the graph and the prompt bar visible; verify that both change together, and record the status requests in the network log before and after
+  - Measured on 2026-12-28 with three threads and one worktree without a thread, the graph and the prompt bar visible. Both showed each edit, stage and commit in the same DOM update.
+  - Status requests on page load: 4 before, 3 after (the open thread was in 3 of them, now in 1).
+  - Status requests for one edit, one stage and one commit: 5 before, 4 after. The commit still makes two: one at once for every thread, and one for the open thread about 6 s later.
 
 ## 2. The other reads
 

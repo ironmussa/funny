@@ -1,0 +1,29 @@
+# What the accessibility rules of the linter report in the client. The rules are in tools/oxlint/accessibility.json.
+# How these files work: docs/guides/repo-automations.md
+id: accessibility
+name: Accessibility
+schedule: '30 6 * * 5' # Fridays at 06:30
+model: opus-5.6
+prompt: |
+  Each finding is an accessibility rule that a file of the client breaks, with the `lines` where it does.
+
+  Read each place and the component it uses, and say what happens to a person: with a keyboard only, can they reach it and
+  use it? With a screen reader, what does it say? Look at what is around it: the same action may have another way in, such
+  as a button or a menu, and the rule reads one element at a time.
+  `packages/client/src/components/ui/` wraps Radix, which adds roles, names and keys the linter does not see.
+  Dismiss one only when you can show that nothing is lost: name the other way in, or the line that gives the name or the key.
+  When you are in doubt, propose it.
+
+  Propose one issue per area of the client, first the ones where a person cannot do something at all.
+  Write facts first: the place, what a person cannot do there, and who else uses that component.
+  Put the change under "Hypothesis, not confirmed": prefer a real `<button>`, or the component of `components/ui/` that
+  already does it, to a role and a key handler added by hand. The styles and the `data-testid` stay.
+  You only read the code. Say what has to be tried in the open app: the order of the focus, the contrast, what is read aloud.
+  Turning a rule off, or adding a role only to quiet it, is not a fix.
+check:
+  command: bun scripts/accessibility.ts
+  timeout_minutes: 3
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

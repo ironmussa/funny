@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { isTrusted, readEach, repoNodes, repoPages } from '../lib/github-read';
+import { downloadArtifacts, isTrusted, readEach, repoNodes, repoPages } from '../lib/github-read';
 
 const folder = mkdtempSync(join(tmpdir(), 'github-read-'));
 const { PATH } = process.env;
@@ -26,6 +26,15 @@ function answer(stdout: string, status = 0, stderr = '') {
 test('a refused request is an error, never an empty list', async () => {
   answer('', 4, 'gh: To use GitHub CLI, please run gh auth login');
   await expect(repoPages('actions/runs')).rejects.toThrow('gh api exited 4: gh: To use GitHub CLI');
+});
+
+test('a run without artifacts downloads none; any other failure is an error', async () => {
+  answer('', 1, 'no artifact matches any of the names or patterns provided');
+  await downloadArtifacts(1, 'report-*', folder);
+  answer('', 1, 'no valid artifacts found to download');
+  await downloadArtifacts(1, 'report-*', folder);
+  answer('', 1, 'HTTP 502');
+  await expect(downloadArtifacts(1, 'report-*', folder)).rejects.toThrow('HTTP 502');
 });
 
 test('every page of a GraphQL list', async () => {

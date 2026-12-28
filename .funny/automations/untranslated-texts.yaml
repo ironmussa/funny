@@ -1,0 +1,30 @@
+# Texts of the client that somebody who chose Spanish or Portuguese reads in English.
+# How these files work: docs/guides/repo-automations.md
+id: untranslated-texts
+name: Untranslated texts
+schedule: '30 6 * * 4' # Thursdays at 06:30
+model: opus-5.6
+prompt: |
+  There are four kinds of finding, about the languages of `packages/client/src/locales` (`en`, `es`, `pt`):
+  - `missing-translation:<key>`: English has the text and the languages in `languages` do not;
+  - `other-placeholders:<key>`: a translation whose `{{values}}` are not the ones of the English text, so a value is lost;
+  - `text-without-key:<section>`: the code asks `t()` for `keys` that no language file has. It shows the default written
+    beside the key, in English for everybody, or the key itself when there is none. `count` is how many there are;
+  - `text-in-code:<file>`: sentences written in a component outside `t()`. `texts` has the first ones.
+
+  For each one, read the component and say where a person sees the text. For a key without a default, say so first: they
+  read the key. Look for a text of the same section that already says it, before proposing a new key.
+  Dismiss one when nobody reads it in the app: a name of a product or a command, a story, a development tool. Say which.
+
+  Propose one issue for the missing translations and the placeholders together, one per section of keys, and one per area
+  of the client for the texts in the code.
+  Give the exact change: each key with its English text and its Spanish and Portuguese ones, in the tone of the texts beside
+  it and with the words this app already uses for each thing (GLOSSARY.md, and the same word in other keys).
+  Keep the `{{values}}` and the plural forms as they are. Mark the translations you are not sure of.
+check:
+  command: bun scripts/untranslated-texts.ts
+  timeout_minutes: 3
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 3

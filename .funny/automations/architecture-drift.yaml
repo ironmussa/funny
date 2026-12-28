@@ -1,0 +1,33 @@
+# What the architecture rules of the hooks and of `bun run lint` do not stop.
+# How these files work: docs/guides/repo-automations.md
+id: architecture-drift
+name: Architecture drift
+schedule: '30 6 * * 6' # Saturdays at 06:30
+model: opus-5.6
+prompt: |
+  There are three kinds of finding:
+  - `check-not-run:<file>`: a check of `scripts/fitness/` that no hook, no workflow and no `lint` runs, so nothing holds its
+    rule. `script` is its name in package.json;
+  - `import-cycle:<file>`: `size` files that import each other in a circle. `shortestLoop` is the shortest way around, and
+    `(type)` marks a file that is imported only for a type. The hooks already stop a circle of code that runs, so most of
+    these are closed by a type;
+  - `package-cycle:<folder>`: the same between packages of the workspace.
+
+  For a check, read what it holds and whether another one, or fallow in the hooks, holds the same. Look at its list of
+  exceptions and count, from the code, what it would report today. Say whether to run it, or to remove it.
+  For a circle, find which import closes it and what is shared: usually a type that lives in the file of who uses it.
+  Read what each file is responsible for and which direction the others follow, and say which import goes against it.
+  Dismiss a circle only when its files are one module that is always read and changed together: show it with the commits that
+  touched them (`git log --name-only`). When you are in doubt, propose it.
+
+  Propose one issue for the checks, and one per circle, first the ones that cross folders.
+  Write facts first: the imports with their lines, what is shared, and who else imports those files.
+  Put the change under "Hypothesis, not confirmed", as the smallest move that opens the circle, with what you did not check.
+  Moving a type to a file of loose types only to quiet the check is not a fix. Whoever takes the issue decides it.
+check:
+  command: bun scripts/architecture-drift.ts
+  timeout_minutes: 3
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

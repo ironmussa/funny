@@ -1,0 +1,27 @@
+# Guides that name files, commands and functions the repository no longer has. Links are the work of link-check.yml.
+# How these files work: docs/guides/repo-automations.md
+id: stale-docs
+name: Stale documentation
+schedule: '30 6 * * 3' # Wednesdays at 06:30
+model: opus-5.6
+prompt: |
+  Each finding is a name in a guide that this branch does not have. `kind` says what it is: a `path`, a `file`, a `command`
+  or a `symbol` (a function, a type or a variable of the environment). `lines` says where the guide names it.
+
+  For each one, find what happened to it with `git log -S` or `git log --diff-filter=DR --name-status`: it moved, it was
+  renamed, or it was removed and what took its place. Then read the whole section of the guide against the code of today:
+  a name that is gone usually means that what the section explains changed too. Say what else in it is no longer true.
+  Dismiss one when the text says on purpose that it no longer exists, when it is an example, when it belongs to another
+  program, or when it is a file made at build time or on a person's machine. Say which. When you are in doubt, propose it.
+
+  Propose one issue per guide. CLAUDE.md and AGENTS.md go first: every agent reads them and believes them.
+  Write facts first: the line, what it says, and what the code does now, with its file and the commit that changed it.
+  Put the new text under "Proposal", short and in the language of the guide. Say what you did not check.
+  Removing a sentence is a fix only when nothing took the place of what it explained.
+check:
+  command: bun scripts/stale-docs.ts
+  timeout_minutes: 3
+issues:
+  mode: grouped
+  label: maintenance
+  max_open: 2

@@ -37,6 +37,8 @@ issues:
 | `runs_in`                     | Where each run works: `worktree` (the default) or `sandbox`. See below.                                   |
 | `provider`, `model`, `effort` | The agent. Without them, funny's defaults. With a check or a skill, the provider is `claude` or `codex`.  |
 
+Without `issues`, the agent's report stays in the thread of the run, which only the member who has the automation on can read. Leave `issues` out when a finding must not be public, as a security problem in a public repository.
+
 An unknown field is refused, so a typo is not silently ignored. A folder holds at most 50 files of 32 KB.
 
 ## Where a run works

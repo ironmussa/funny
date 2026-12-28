@@ -3,10 +3,8 @@ import { filterByPath } from '@funny/shared/file-filter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
-import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { whilePending, withCleanup } from '@/lib/while-pending';
-import type { ReviewSubTab } from '@/stores/ui-store';
-
+import type { GitView } from '@/data/git/ask';
+import { gitCommands } from '@/data/git/commands';
 import { useStashes } from '@/data/git/hooks';
 import {
   askStashFileDiff,
@@ -14,9 +12,9 @@ import {
   refreshStashes,
   type StashEntry,
 } from '@/data/git/stashes';
-
-import type { GitView } from '@/data/git/ask';
-import { gitCommands } from '@/data/git/commands';
+import { useAdjustOnChange } from '@/hooks/use-resettable-state';
+import { whilePending, withCleanup } from '@/lib/while-pending';
+import type { ReviewSubTab } from '@/stores/ui-store';
 
 /** Stashes made on one other branch, in stash order. */
 export interface StashBranchGroup {

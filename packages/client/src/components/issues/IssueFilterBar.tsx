@@ -151,7 +151,7 @@ export function IssueFilterBar({
 
   return (
     <div
-      // Sits first on the tab's toolbar line and scrolls sideways when the pane is narrow.
+      // Sits on the line above the issues, after select-all, and scrolls sideways when the pane is narrow.
       className="flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden *:shrink-0"
       data-testid="issues-filter-bar"
     >

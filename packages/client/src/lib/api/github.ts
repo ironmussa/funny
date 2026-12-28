@@ -270,6 +270,17 @@ export const githubApi = {
       { method: 'POST', body: JSON.stringify({ projectId, issueNumbers }) },
     ),
 
+  /** Marks the issues as open or closed, or adds labels or assignees to them. */
+  githubBulkIssues: (
+    projectId: string,
+    issueNumbers: number[],
+    action: import('@funny/shared/contracts/github-issues').IssueBulkAction,
+  ) =>
+    request<import('@funny/shared/contracts/github-issues').IssueBulkResult>(
+      '/github/issues-bulk',
+      { method: 'POST', body: JSON.stringify({ projectId, issueNumbers, action }) },
+    ),
+
   /** Adds labels to the issues (GitHub makes a label the repository lacks). */
   githubAddIssueLabels: (projectId: string, issueNumbers: number[], labels: string[]) =>
     request<import('@funny/shared/contracts/github-issues').AddIssueLabelsResult>(

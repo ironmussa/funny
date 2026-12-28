@@ -12,9 +12,11 @@ import {
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { buildFactoryRun } from '@/data/factory/testing';
 import type { FactoryRun, FactorySettings } from '@/lib/api/factory';
 import { useProjectStore } from '@/stores/project-store';
+import { useUIStore } from '@/stores/ui-store';
 
 import { expectInstance } from '../helpers/builders-components';
 import { mockT } from '../helpers/mock-i18n';
@@ -29,6 +31,7 @@ const apiMock = (() => ({
   githubIssuesEnriched: vi.fn(),
   githubIssueTimeline: vi.fn(),
   githubDeleteIssues: vi.fn(),
+  githubBulkIssues: vi.fn(),
   githubAddIssueLabels: vi.fn(),
 }))();
 const logError = (() => vi.fn())();
@@ -696,9 +699,7 @@ describe('IssuesTab and the issue factory', () => {
       expect(factory.send).toHaveBeenCalledWith('project-1', [2, 1], 'issue-to-merge', undefined),
     );
     // The sent issues leave the selection; the closed one stays, for a delete.
-    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
-      'issues.selectedCount:1',
-    );
+    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(/^1\//);
   });
 
   test('without a lane, the issues are sent as their labels say', async () => {
@@ -758,15 +759,14 @@ describe('IssuesTab and the issue factory', () => {
     expect(screen.getByTestId('issues-factory-warning')).toHaveTextContent('#1');
     expect(screen.getByTestId('issues-factory-send')).toBeEnabled();
   });
+
   test('a send takes at most 50 issues: past that, a checkbox adds nothing', async () => {
     showIssues(Array.from({ length: 51 }, (_, i) => issue(i + 1)));
     await startSelection('issue-select-1');
     // Select-all fills the selection to its limit in one render. A click per issue
     // renders the 51 rows 50 times, which is slow on a busy machine.
     fireEvent.click(screen.getByTestId('issues-select-all'));
-    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
-      'issues.selectedCount:50',
-    );
+    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(/^50\//);
     expect(screen.getByTestId('issue-select-51')).not.toBeChecked();
     // A checkbox can add the 50th issue.
     fireEvent.click(screen.getByTestId('issue-select-50'));
@@ -809,16 +809,17 @@ describe('IssuesTab and the issue factory', () => {
     expect(bar).toHaveClass('overflow-x-auto', '*:shrink-0');
     expect(bar).not.toHaveClass('flex-wrap');
 
-    // One line: refresh first, then the filters.
-    const toolbar = screen.getByTestId('issues-toolbar');
-    expect(toolbar).toContainElement(bar);
-    const refresh = screen.getByTestId('issues-refresh');
-    expect(toolbar).toContainElement(refresh);
-    expect(refresh.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // On one line with the select-all checkbox, which comes first.
+    const controls = screen.getByTestId('issues-controls');
+    expect(controls).toContainElement(bar);
+    const selectAll = screen.getByTestId('issues-select-all');
+    expect(controls).toContainElement(selectAll);
+    expect(selectAll.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(controls).not.toContainElement(screen.getByTestId('issues-refresh'));
 
-    // The count sits beside the search box, not on the toolbar.
+    // The count sits beside the search box, not on that line.
     const count = screen.getByTestId('issues-search-count');
-    expect(toolbar).not.toContainElement(count);
+    expect(controls).not.toContainElement(count);
     expect(count).toHaveTextContent('review.toolbarCount.issues:1');
   });
 
@@ -831,13 +832,16 @@ describe('IssuesTab and the issue factory', () => {
 
     expect(screen.queryByTestId('issues-filter-bar')).toBeNull();
     const bar = screen.getByTestId('issues-selection-bar');
-    // On the toolbar line, in the filters' place, not on a row of its own.
-    expect(screen.getByTestId('issues-toolbar')).toContainElement(bar);
+    // In the filters' place, beside the only text that says how many are selected.
+    expect(screen.getByTestId('issues-controls')).toHaveTextContent('1/1');
+    expect(bar).not.toHaveTextContent('selected');
+    expect(screen.getByTestId('issues-controls')).toContainElement(bar);
     const row = screen.getByTestId('issue-item-1');
     expect(bar.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(bar).getByTestId('issues-selection-send-factory')).toBeEnabled();
 
-    fireEvent.click(screen.getByTestId('issues-selection-clear'));
+    // Unchecking the last issue brings the filters back.
+    fireEvent.click(screen.getByTestId('issue-select-1'));
     expect(screen.queryByTestId('issues-selection-bar')).toBeNull();
     expect(screen.getByTestId('issues-filter-bar')).toBeInTheDocument();
   });
@@ -851,14 +855,12 @@ describe('IssuesTab and the issue factory', () => {
 
     await startSelection('issues-select-all');
     // #2 is in the factory: it has no checkbox, so select-all leaves it out.
-    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
-      'issues.selectedCount:2',
-    );
+    expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(/^2\//);
     expect(screen.getByTestId('issue-select-1')).toBeChecked();
     expect(screen.getByTestId('issue-select-3')).toBeChecked();
     expect(selectAll()).toHaveAttribute('aria-checked', 'true');
-    // Its own line, like the Changes tab's: the count of selectable issues selected.
-    expect(screen.getByTestId('issues-select-all-row')).toHaveTextContent('2/2');
+    // The count of selectable issues selected.
+    expect(screen.getByTestId('issues-controls')).toHaveTextContent('2/2');
 
     fireEvent.click(screen.getByTestId('issue-select-3'));
     expect(selectAll()).toHaveAttribute('aria-checked', 'mixed');
@@ -893,6 +895,89 @@ describe('IssuesTab and the issue factory', () => {
     expect(apiMock.githubIssuesEnriched.mock.calls.length).toBeGreaterThan(loads);
   });
 
+  test('a selection is marked, labelled and assigned, and stays selected', async () => {
+    apiMock.githubBulkIssues.mockReturnValue(okAsync({ updated: [1, 2], failed: [] }));
+    showIssues([issue(1), issue(2)]);
+    fireEvent.click(await screen.findByTestId('issue-select-1'));
+    fireEvent.click(screen.getByTestId('issue-select-2'));
+    const loads = apiMock.githubIssuesEnriched.mock.calls.length;
+    const sent = () => apiMock.githubBulkIssues.mock.calls.at(-1);
+
+    fireEvent.click(screen.getByTestId('issues-bulk-label'));
+    fireEvent.click(await screen.findByTestId('issues-bulk-label-option-ENV · PROD'));
+    expect(sent()).toEqual(['project-1', [1, 2], { kind: 'add-labels', labels: ['ENV · PROD'] }]);
+    await waitFor(() =>
+      expect(apiMock.githubIssuesEnriched.mock.calls.length).toBeGreaterThan(loads),
+    );
+
+    // The same issues are still selected for the next field.
+    await waitFor(() => expect(screen.getByTestId('issues-bulk-assign')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('issues-bulk-assign'));
+    fireEvent.click(await screen.findByTestId('issues-bulk-assign-option-octo'));
+    expect(sent()).toEqual(['project-1', [1, 2], { kind: 'add-assignees', assignees: ['octo'] }]);
+
+    await waitFor(() => expect(screen.getByTestId('issues-bulk-mark-as')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('issues-bulk-mark-as'));
+    fireEvent.click(await screen.findByTestId('issues-bulk-not-planned'));
+    expect(sent()).toEqual(['project-1', [1, 2], { kind: 'close', reason: 'not_planned' }]);
+    await act(async () => {});
+  });
+
+  const openRowMenu = async (n: number) => {
+    fireEvent.click(await screen.findByTestId(`issue-menu-${n}`));
+  };
+
+  test('the row menu deletes that issue after a confirmation, and the list reloads', async () => {
+    apiMock.githubDeleteIssues.mockReturnValue(okAsync({ deleted: [2], failed: [] }));
+    showIssues([issue(1), issue(2)]);
+    await openRowMenu(2);
+    const loads = apiMock.githubIssuesEnriched.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('issue-delete-2'));
+    expect(apiMock.githubDeleteIssues).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+
+    expect(apiMock.githubDeleteIssues).toHaveBeenCalledWith('project-1', [2]);
+    await waitFor(() =>
+      expect(apiMock.githubIssuesEnriched.mock.calls.length).toBeGreaterThan(loads),
+    );
+    expect(screen.queryByTestId('confirm-dialog-confirm')).toBeNull();
+  });
+
+  test('the row menu starts a thread in the grid with the prompt of the issue', async () => {
+    const newThread = vi.fn(() => 1);
+    useGridThreadOpener.setState({ newThread });
+    try {
+      // An issue with a branch offers it too.
+      const linked = { ...issue(1), linkedBranch: 'repo/issue-1' };
+      showIssues([linked]);
+      await openRowMenu(1);
+      fireEvent.click(await screen.findByTestId('issue-create-thread-1'));
+      expect(newThread).toHaveBeenCalledWith(
+        'project-1',
+        'Fix GitHub issue #1: Issue 1\nURL: https://github.com/acme/repo/issues/1',
+      );
+      expect(useUIStore.getState().newThreadIssueContext).toBeNull();
+    } finally {
+      useGridThreadOpener.setState({ newThread: null });
+    }
+  });
+
+  test('without the grid, the row menu opens the composer of the project', async () => {
+    showIssues([issue(1)]);
+    await openRowMenu(1);
+    fireEvent.click(await screen.findByTestId('issue-create-thread-1'));
+    expect(useUIStore.getState().newThreadProjectId).toBe('project-1');
+    expect(useUIStore.getState().newThreadIssueContext?.title).toBe('Issue 1');
+    useUIStore.getState().cancelNewThread();
+  });
+
+  test('without steer, a row has no menu', async () => {
+    factory.canSteer = false;
+    showIssues([issue(1)]);
+    await screen.findByTestId('issue-item-1');
+    expect(screen.queryByTestId('issue-menu-1')).toBeNull();
+  });
+
   test('an issue GitHub refuses to delete stays selected', async () => {
     apiMock.githubDeleteIssues.mockReturnValue(
       okAsync({ deleted: [1], failed: [{ issueNumber: 2, message: 'Must be an admin' }] }),
@@ -905,9 +990,7 @@ describe('IssuesTab and the issue factory', () => {
     await confirmDelete();
 
     await waitFor(() =>
-      expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(
-        'issues.selectedCount:1',
-      ),
+      expect(screen.getByTestId('issues-selection-count')).toHaveTextContent(/^1\//),
     );
     expect(screen.getByTestId('issue-select-2')).toBeChecked();
   });

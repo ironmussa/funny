@@ -1,4 +1,4 @@
-import type { EnrichedGitHubIssue } from '@funny/shared';
+import type { EnrichedGitHubIssue, IssueFilterOptions } from '@funny/shared';
 import { MAX_ISSUES_PER_SEND } from '@funny/shared/contracts/factory';
 import { MAX_ISSUES_PER_DELETE } from '@funny/shared/contracts/github-issues';
 import type { TFunction } from 'i18next';
@@ -28,11 +28,13 @@ import {
   type IssueFilterState,
   type IssueState,
 } from '@/components/issues/IssueFilterBar';
+import { IssueRowMenu } from '@/components/issues/IssueRowMenu';
+import { IssuesDeleteDialog } from '@/components/issues/IssuesDeleteDialog';
 import { IssuesSelectionBar } from '@/components/issues/IssuesSelectionBar';
 import { IssueStateIcon } from '@/components/IssueStateIcon';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
+import { ListControls } from '@/components/review-pane/ListControls';
 import {
-  TabToolbar,
   TabToolbarExternalLink,
   TabSearchRow,
   TabToolbarRefresh,
@@ -43,12 +45,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { useIssueFilterOptions } from '@/data/issue-filters/hooks';
 import { useGitHubProjectId } from '@/hooks/use-github-project-id';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { usePagedGitHubList, type FetchGitHubListPage } from '@/hooks/use-paged-github-list';
 import { useResettableState } from '@/hooks/use-resettable-state';
+import { useStartThreadFromIssue } from '@/hooks/use-start-thread-from-issue';
 import { api } from '@/lib/api';
 import { buildIssueThreadPrompt } from '@/lib/build-issue-thread-prompt';
 import { selectAllState, toggleCapped } from '@/lib/capped-selection';
@@ -56,7 +58,6 @@ import { createClientLogger } from '@/lib/client-logger';
 import { issueMatchesText, issueTitleHighlights } from '@/lib/issue-text-match';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { cn } from '@/lib/utils';
-import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('issues-tab');
 
@@ -100,6 +101,7 @@ function IssuesContent({ visible }: IssuesTabProps) {
 }
 
 function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: string }) {
+  const { t } = useTranslation();
   const [state, setState] = useState<IssueState>('open');
   // Filters belong to the project: switching projects starts without any.
   const [filters, setFilters] = useResettableState<IssueFilterState>(EMPTY_ISSUE_FILTERS, [
@@ -119,6 +121,12 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
     caseSensitive,
   });
   const { list, selection, factory } = issues;
+  const createThread = useCreateIssueThread(projectId, list.repoInfo);
+  const [deletingIssue, setDeletingIssue] = useState<number | null>(null);
+  const onDeleted = (deleted: number[]) => {
+    selection.leave(deleted);
+    if (deleted.length > 0) list.refresh();
+  };
 
   // Clicking a label chip on a row toggles that label in the Labels filter, the
   // same value the filter bar's multi-select sets.
@@ -129,31 +137,6 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="issues-tab">
-      <IssuesToolbar
-        loading={list.loading}
-        onRefresh={list.refresh}
-        filters={
-          <IssuesFiltersOrSelection
-            projectId={projectId}
-            factory={factory}
-            selection={selection}
-            issues={list.items}
-            onRefresh={list.refresh}
-            filterBar={
-              <IssueFilterBar
-                value={filters}
-                onChange={setFilters}
-                options={filterOptions.options}
-                optionsLoading={filterOptions.loading}
-                state={state}
-                onStateChange={setState}
-                searchText={searchText}
-                onSearchTextChange={setSearchText}
-              />
-            }
-          />
-        }
-      />
       <IssuesSearchRow
         text={searchText}
         onTextChange={setSearchText}
@@ -163,9 +146,47 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         onCaseSensitiveChange={setCaseSensitive}
         shown={issues.shown.length}
         loaded={list.items.length}
-        trailing={<IssuesGitHubLink repoInfo={list.repoInfo} />}
+        trailing={
+          <>
+            <TabToolbarRefresh
+              loading={list.loading}
+              onRefresh={list.refresh}
+              data-testid="issues-refresh"
+            />
+            <IssuesGitHubLink repoInfo={list.repoInfo} />
+          </>
+        }
       />
-      <IssuesSelectAll selection={selection} />
+      <ListControls
+        selected={selection.selected.length}
+        selectable={selection.selectable.length}
+        max={MAX_SELECTED}
+        onToggleAll={selection.toggleAll}
+        selectAllLabel={t('issues.selectAll', 'Select all issues')}
+        testIdPrefix="issues"
+      >
+        <IssuesFiltersOrSelection
+          projectId={projectId}
+          factory={factory}
+          selection={selection}
+          issues={list.items}
+          options={filterOptions.options}
+          onUpdated={list.refresh}
+          onDeleted={onDeleted}
+          filterBar={
+            <IssueFilterBar
+              value={filters}
+              onChange={setFilters}
+              options={filterOptions.options}
+              optionsLoading={filterOptions.loading}
+              state={state}
+              onStateChange={setState}
+              searchText={searchText}
+              onSearchTextChange={setSearchText}
+            />
+          }
+        />
+      </ListControls>
       <IssuesBody
         issues={issues.shown}
         loading={list.loading}
@@ -188,14 +209,27 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
           loadingMore: list.loadingMore,
           onLoadMore: list.loadMore,
           onOpenIssue: setSelectedIssue,
+          onCreateThread: createThread,
+          onDeleteIssue: setDeletingIssue,
         }}
       />
       <SelectedIssueDialog
         projectId={projectId}
         issue={selectedIssue}
-        repoInfo={list.repoInfo}
+        onCreateThread={createThread}
         onClose={() => setSelectedIssue(null)}
       />
+      {deletingIssue !== null && (
+        <IssuesDeleteDialog
+          projectId={projectId}
+          issueNumbers={[deletingIssue]}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeletingIssue(null);
+          }}
+          onDeleted={onDeleted}
+        />
+      )}
     </div>
   );
 }
@@ -245,30 +279,35 @@ function useProjectIssueList({
   return { factory, list, localText, shown: shownIssues, selection };
 }
 
+/** Starts a thread from an issue; undefined until the repository is known. */
+function useCreateIssueThread(
+  projectId: string,
+  repoInfo: { owner: string; repo: string } | null,
+): ((issue: EnrichedGitHubIssue) => void) | undefined {
+  const startThreadFromIssue = useStartThreadFromIssue();
+  return useMemo(() => {
+    if (!repoInfo) return undefined;
+    return (issue) =>
+      startThreadFromIssue(projectId, {
+        prompt: buildIssueThreadPrompt(issue, repoInfo),
+        branchName: issue.suggestedBranchName,
+        title: issue.title,
+      });
+  }, [projectId, repoInfo, startThreadFromIssue]);
+}
+
 /** The open issue's detail; a new thread can start from it once the repository is known. */
 function SelectedIssueDialog({
   projectId,
   issue,
-  repoInfo,
+  onCreateThread,
   onClose,
 }: {
   projectId: string;
   issue: EnrichedGitHubIssue | null;
-  repoInfo: { owner: string; repo: string } | null;
+  onCreateThread?: (issue: EnrichedGitHubIssue) => void;
   onClose: () => void;
 }) {
-  const startNewThreadFromIssue = useUIStore((s) => s.startNewThreadFromIssue);
-  const handleCreateThread = useCallback(
-    (picked: EnrichedGitHubIssue) => {
-      if (!repoInfo) return;
-      startNewThreadFromIssue(projectId, {
-        prompt: buildIssueThreadPrompt(picked, repoInfo),
-        branchName: picked.suggestedBranchName,
-        title: picked.title,
-      });
-    },
-    [projectId, repoInfo, startNewThreadFromIssue],
-  );
   if (!issue) return null;
   return (
     <IssueDetailDialog
@@ -278,7 +317,7 @@ function SelectedIssueDialog({
       }}
       projectId={projectId}
       issue={issue}
-      onCreateThread={repoInfo ? handleCreateThread : undefined}
+      onCreateThread={onCreateThread}
     />
   );
 }
@@ -340,23 +379,25 @@ function IssuesFiltersOrSelection({
   factory,
   selection,
   issues,
-  onRefresh,
+  options,
+  onUpdated,
+  onDeleted,
   filterBar,
 }: {
   projectId: string;
   factory: IssueFactory;
   selection: IssueSelection;
   issues: EnrichedGitHubIssue[];
-  onRefresh: () => void;
+  options: IssueFilterOptions | null;
+  /** The selected issues changed on GitHub: the list is read again. */
+  onUpdated: () => void;
+  /** The issues GitHub deleted: they leave the selection and the list. */
+  onDeleted: (deleted: number[]) => void;
   filterBar: ReactNode;
 }) {
   if (selection.selected.length === 0) return filterBar;
   const labelsOf = (n: number) =>
     issues.find((issue) => issue.number === n)?.labels.map((label) => label.name) ?? [];
-  const onDeleted = (deleted: number[]) => {
-    selection.leave(deleted);
-    if (deleted.length > 0) onRefresh();
-  };
   return (
     <IssuesSelectionBar
       projectId={projectId}
@@ -365,14 +406,15 @@ function IssuesFiltersOrSelection({
       sendable={selection.sendable}
       labelsOf={labelsOf}
       onSent={selection.leave}
+      options={options}
+      onUpdated={onUpdated}
       onDeleted={onDeleted}
-      onClear={selection.clear}
     />
   );
 }
 
 /**
- * The search line under the toolbar, laid out like the Changes tab's. Typing
+ * The search line at the top, laid out like the Changes tab's. Typing
  * filters the loaded issues at once, by any part of a word; Enter asks GitHub
  * for the words, so every issue of the repository is searched (there a part of
  * a word is found in titles only; the body and comments match whole words).
@@ -398,7 +440,7 @@ function IssuesSearchRow({
   onCaseSensitiveChange: (value: boolean) => void;
   shown: number;
   loaded: number;
-  /** "Open on GitHub", at the right edge after the search. */
+  /** Refresh and "Open on GitHub", at the right edge after the search. */
   trailing: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -439,25 +481,6 @@ function IssuesGitHubLink({ repoInfo }: { repoInfo: { owner: string; repo: strin
       label={t('review.issues.openOnGithub', 'Open issues on GitHub')}
       data-testid="issues-open-github"
     />
-  );
-}
-
-/** Refresh, then the filters (or the selection's actions). The issue count is on the search line. */
-function IssuesToolbar({
-  filters,
-  loading,
-  onRefresh,
-}: {
-  /** After refresh: the filters, or the selection's actions while issues are selected. */
-  filters?: ReactNode;
-  loading: boolean;
-  onRefresh: () => void;
-}) {
-  return (
-    <TabToolbar data-testid="issues-toolbar">
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
-      {filters}
-    </TabToolbar>
   );
 }
 
@@ -546,7 +569,6 @@ interface IssueSelection {
   toggleAll: () => void;
   /** Drop these issues from the selection (sent or deleted). */
   leave: (gone: number[]) => void;
-  clear: () => void;
 }
 
 /**
@@ -584,38 +606,7 @@ function useIssueSelection(
     toggle,
     toggleAll: () => setSelected(allSelected ? [] : selectable.slice(0, MAX_SELECTED)),
     leave: (gone) => setSelected((current) => current.filter((n) => !gone.includes(n))),
-    clear: () => setSelected([]),
   };
-}
-
-/**
- * The line above the issues that selects every issue of the list a checkbox
- * could select, laid out like the Changes tab's select-all line.
- */
-function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
-  const { t } = useTranslation();
-  if (selection.selectable.length === 0) return null;
-  const count = selection.selected.length;
-  const state = selectAllState(count, selection.selectable.length, MAX_SELECTED);
-  return (
-    <div
-      // Same padding, gap and icon slot as the issue rows, so the checkboxes line up.
-      className="border-sidebar-border flex h-8 shrink-0 items-center gap-2 border-b px-3 py-1.5"
-      data-testid="issues-select-all-row"
-    >
-      <span className="icon-sm grid shrink-0 place-items-center">
-        <TriCheckbox
-          state={state}
-          onToggle={selection.toggleAll}
-          aria-label={t('issues.selectAll', 'Select all issues')}
-          data-testid="issues-select-all"
-        />
-      </span>
-      <span className="text-muted-foreground text-xs">
-        {count}/{selection.selectable.length} {t('review.selected', 'selected')}
-      </span>
-    </div>
-  );
 }
 
 /** The issues, plus their state in the caller's factory and their selection checkbox. */
@@ -637,6 +628,10 @@ interface IssueRowsProps {
   loadingMore: boolean;
   onLoadMore: () => void;
   onOpenIssue: (issue: EnrichedGitHubIssue) => void;
+  /** Start a thread from an issue; absent until the repository is known. */
+  onCreateThread?: (issue: EnrichedGitHubIssue) => void;
+  /** Ask to delete an issue on GitHub. */
+  onDeleteIssue: (issueNumber: number) => void;
 }
 
 function IssuesList({
@@ -654,6 +649,8 @@ function IssuesList({
   loadingMore,
   onLoadMore,
   onOpenIssue,
+  onCreateThread,
+  onDeleteIssue,
 }: IssueRowsProps & { issues: EnrichedGitHubIssue[]; loading: boolean }) {
   const now = useMinuteTick();
 
@@ -674,6 +671,8 @@ function IssuesList({
               selected={selected.includes(issue.number)}
               onToggle={onToggle}
               onOpen={onOpenIssue}
+              onCreateThread={onCreateThread}
+              onDelete={onDeleteIssue}
               activeLabels={activeLabels}
               onToggleLabel={onToggleLabel}
             />
@@ -703,6 +702,8 @@ function IssueRow({
   selected,
   onToggle,
   onOpen,
+  onCreateThread,
+  onDelete,
   activeLabels,
   onToggleLabel,
 }: {
@@ -715,6 +716,8 @@ function IssueRow({
   selected: boolean;
   onToggle: (issueNumber: number) => void;
   onOpen: (issue: EnrichedGitHubIssue) => void;
+  onCreateThread?: (issue: EnrichedGitHubIssue) => void;
+  onDelete: (issueNumber: number) => void;
   activeLabels: readonly string[];
   onToggleLabel: (name: string) => void;
 }) {
@@ -821,6 +824,14 @@ function IssueRow({
         </div>
       </div>
       <IssueAssignees issue={issue} />
+      <IssueRowMenu
+        issueNumber={issue.number}
+        // Also for an issue with a branch: a finished run or a triage leaves one behind.
+        onCreateThread={
+          onCreateThread && factory.canSteer ? () => onCreateThread(issue) : undefined
+        }
+        onDelete={canSelectIssue(factory, issue) ? () => onDelete(issue.number) : undefined}
+      />
     </div>
   );
 }

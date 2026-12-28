@@ -16,9 +16,6 @@ export interface AutomationFilter {
 export const repoAutomationName = ({ definition, path }: RepoAutomation) =>
   definition?.name ?? path.split('/').at(-1) ?? path;
 
-/** Whether some member has it on; one whose file is gone runs no more. */
-export const isRepoAutomationOn = ({ enabled, removed }: RepoAutomation) => enabled && !removed;
-
 function matches({ search, status }: AutomationFilter, on: boolean, texts: string[]) {
   if (status !== 'all' && on !== (status === 'on')) return false;
   const needle = search.trim();
@@ -29,7 +26,7 @@ export const matchesAutomation = (a: Automation, filter: AutomationFilter) =>
   matches(filter, a.enabled, [a.name, a.prompt]);
 
 export const matchesRepoAutomation = (automation: RepoAutomation, filter: AutomationFilter) =>
-  matches(filter, isRepoAutomationOn(automation), [
+  matches(filter, automation.enabled, [
     repoAutomationName(automation),
     automation.path,
     automation.definition?.prompt ?? '',

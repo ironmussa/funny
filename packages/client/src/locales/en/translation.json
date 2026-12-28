@@ -1900,6 +1900,11 @@
       "dismissed_other": "{{count}} runs dismissed",
       "pending_one": "Run moved to pending",
       "pending_other": "{{count}} runs moved to pending"
+    },
+    "automationState": {
+      "on": "\"{{name}}\" turned on",
+      "off": "\"{{name}}\" turned off",
+      "approved": "Change to \"{{name}}\" approved"
     }
   },
   "confirm": {
@@ -3259,9 +3264,7 @@
     "checkedAt": "Checked {{time}}",
     "never": "Not checked yet",
     "empty": "The repository defines no automations.",
-    "onYou": "On, by you",
     "onOther": "On, by {{name}}",
-    "off": "Off",
     "removed": "File removed",
     "invalid": "Not valid",
     "awaitsApproval": "Waiting for approval",
@@ -3284,7 +3287,9 @@
       "before": "Approved before",
       "now": "Now",
       "hadNone": "It had no check.",
-      "covers": "You approve this command line, not the scripts it runs or the project's setup. Those come from the default branch and can change without asking you again.",
+      "covers": "You approve only this command. The scripts it runs and the project's setup come from the default branch, and can change without asking you again.",
+      "agent": "Agent",
+      "file": "File",
       "confirmOn": "Turn on",
       "confirmApprove": "Approve",
       "placeChanged": "{{now}} (approved before: {{before}})"
@@ -4008,5 +4013,17 @@
     "ownerOnly": "The agent asked for a physical Android phone. Only the thread’s owner can connect one.",
     "unreadable": "This request could not be read. It may be old, or the runner may be offline.",
     "loading": "Loading the request…"
+  },
+  "automationRow": {
+    "runNow": "Run now",
+    "starting": "Starting…",
+    "history": "Run history",
+    "more": "More actions",
+    "edit": "Edit",
+    "lastRun": "Last run: {{time}}",
+    "noRuns": "No runs yet.",
+    "view": "View",
+    "close": "Close",
+    "defaultModel": "default model"
   }
 }

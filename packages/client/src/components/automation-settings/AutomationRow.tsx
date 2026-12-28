@@ -30,6 +30,7 @@ function ViewRunButton({
   threadId: string;
   onOpenThread: (threadId: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Button
       variant="ghost"
@@ -37,7 +38,7 @@ function ViewRunButton({
       data-testid={`automation-run-view-${threadId}`}
       onClick={() => onOpenThread(threadId)}
     >
-      View
+      {t('automationRow.view')}
     </Button>
   );
 }
@@ -58,10 +59,11 @@ function RunStarted({ run }: { run: AutomationRun }) {
 }
 
 export function AutomationRunHistory({ runs, onOpenThread, onClose }: AutomationRunHistoryProps) {
+  const { t } = useTranslation();
   return (
     <div className="ml-4 space-y-1">
       {runs.length === 0 ? (
-        <p className="text-muted-foreground py-2 pl-2 text-xs">No runs yet.</p>
+        <p className="text-muted-foreground py-2 pl-2 text-xs">{t('automationRow.noRuns')}</p>
       ) : (
         runs.slice(0, 10).map((run) => (
           <div
@@ -92,7 +94,7 @@ export function AutomationRunHistory({ runs, onOpenThread, onClose }: Automation
         ))
       )}
       <Button variant="ghost" size="xs" className="w-full" onClick={onClose}>
-        Close
+        {t('automationRow.close')}
       </Button>
     </div>
   );
@@ -115,15 +117,18 @@ function useAskedLine(automationId: string | undefined) {
 }
 
 /**
- * An automation on one line: its name, a muted text that takes the room left (the
- * prompt, the file), then its badges, its last run and its actions.
+ * An automation on one line. What every row has is in columns of one width, so the
+ * lists read down: when it runs, what starts its agent, its last run, its actions. The
+ * badges beside the name are only for what is out of the ordinary.
  */
 export function AutomationLine({
   automationId,
-  dot,
   name,
   detail,
+  detailHint = detail,
   mono = false,
+  schedule,
+  agent,
   badges,
   lastRunAt,
   actions,
@@ -131,74 +136,93 @@ export function AutomationLine({
 }: {
   /** The caller's automation: absent for one the repository defines and another member has on. */
   automationId?: string;
-  dot?: ReactNode;
   name: string;
+  /** A muted text that takes the room left: the prompt, the file. */
   detail: string;
+  /** The detail in full, when it is shortened. */
+  detailHint?: string;
   /** The detail is a path. */
   mono?: boolean;
-  badges: ReactNode;
+  /** A cron expression: absent while its file was never valid. */
+  schedule?: string;
+  agent?: ReactNode;
+  badges?: ReactNode;
   lastRunAt?: string;
+  /** Aligned to the end, so the ones every row has line up. */
   actions: ReactNode;
   testId?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ref = useAskedLine(automationId);
+  const when = schedule && scheduleLabel(t, i18n.language, schedule);
   return (
-    // A container: the settings page is narrower than the popup, and leaves out `AgentBadges`.
+    // A container: the settings page is narrower than the popup, and leaves out some columns.
     <div
       ref={ref}
-      className="settings-item-card group @container flex h-10 items-center"
+      className="settings-item-card @container flex h-10 items-center"
       data-testid={testId}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {dot}
-        <span className="min-w-16 truncate text-sm font-medium">{name}</span>
-        <WithTooltip
-          label={
-            detail.length > DETAIL_TOOLTIP_CHARS
-              ? `${detail.slice(0, DETAIL_TOOLTIP_CHARS)}…`
-              : detail
-          }
-        >
-          <span
-            className={cn(
-              'text-muted-foreground min-w-0 flex-1 truncate text-xs',
-              mono && 'font-mono',
-            )}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="min-w-16 truncate text-sm font-medium">{name}</span>
+          <div className="flex shrink-0 items-center gap-1 empty:hidden">{badges}</div>
+          <WithTooltip
+            label={
+              detailHint.length > DETAIL_TOOLTIP_CHARS
+                ? `${detailHint.slice(0, DETAIL_TOOLTIP_CHARS)}…`
+                : detailHint
+            }
           >
-            {detail}
-          </span>
-        </WithTooltip>
-        <div className="flex shrink-0 items-center gap-1">{badges}</div>
-        {lastRunAt && (
-          <WithTooltip label={`Last run: ${new Date(lastRunAt).toLocaleString()}`}>
-            <span className="text-muted-foreground/70 shrink-0 text-xs tabular-nums">
-              {timeAgo(lastRunAt, t)}
+            <span
+              className={cn(
+                'text-muted-foreground min-w-0 flex-1 truncate text-xs',
+                mono && 'font-mono',
+              )}
+            >
+              {detail}
             </span>
           </WithTooltip>
-        )}
-        {actions}
+        </div>
+        <WithTooltip label={when}>
+          <span className="text-muted-foreground w-40 shrink-0 truncate text-xs">{when}</span>
+        </WithTooltip>
+        <div className="hidden w-64 shrink-0 items-center gap-1 @4xl:flex">{agent}</div>
+        <span className="text-muted-foreground hidden w-8 shrink-0 text-right text-xs tabular-nums @xl:block">
+          {lastRunAt && (
+            <WithTooltip
+              label={t('automationRow.lastRun', { time: new Date(lastRunAt).toLocaleString() })}
+            >
+              <span>{timeAgo(lastRunAt, t)}</span>
+            </WithTooltip>
+          )}
+        </span>
+        <div className="flex shrink-0 items-center justify-end gap-1 @xl:min-w-36">{actions}</div>
       </div>
     </div>
   );
 }
 
-/**
- * When the agent starts, its model, and whether funny opens issues with what it
- * finds. Only where the line has room.
- */
-export function AgentBadges({ a }: { a: Automation }) {
+/** What the agent's column reads: of an automation, or of the file that defines one. */
+type AgentOf = Pick<Automation, 'id' | 'check' | 'issues'> & { model?: string; effort?: string };
+
+/** When the agent starts, its model, and whether funny opens issues with what it finds. */
+export function AgentBadges({ a }: { a: AgentOf }) {
   const { t } = useTranslation();
-  const agent = a.effort ? `${a.model} · ${a.effort}` : a.model;
+  const model = a.model ?? t('automationRow.defaultModel');
+  const agent = a.effort ? `${model} · ${a.effort}` : model;
+  const label = t(`automationCheck.${a.check ? 'badge' : 'badgeAlways'}`, { agent });
+  const hint = a.check ? a.check.command : t('automationCheck.alwaysHint');
   return (
-    <div className="hidden items-center gap-1 @3xl:flex">
-      <WithTooltip label={a.check ? a.check.command : t('automationCheck.alwaysHint')}>
+    <>
+      {/* The column has one width: a long model is cut there, and whole in the tooltip. */}
+      <WithTooltip label={`${label}: ${hint}`}>
         <Badge
           size="xs"
           variant="subtle"
+          className="min-w-0 shrink"
           data-testid={`automation-${a.check ? 'check' : 'always'}-badge-${a.id}`}
         >
-          {t(`automationCheck.${a.check ? 'badge' : 'badgeAlways'}`, { agent })}
+          <span className="truncate">{label}</span>
         </Badge>
       </WithTooltip>
       {a.issues && (
@@ -206,42 +230,21 @@ export function AgentBadges({ a }: { a: Automation }) {
           {t('automationIssues.badge')}
         </Badge>
       )}
-    </div>
+    </>
   );
 }
 
-/** Whether it is on. */
-export function EnabledDot({ enabled }: { enabled: boolean }) {
-  return (
-    <span
-      className={cn(
-        'h-2 w-2 rounded-full shrink-0',
-        enabled ? 'bg-status-success/80' : 'bg-muted-foreground/30',
-      )}
-    />
-  );
-}
-
-/** When it runs, what it runs and where it is defined. */
+/** Where it runs and where it is defined, when that is not the usual. */
 function AutomationBadges({ a }: { a: Automation }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   return (
     <>
-      <Badge size="xs" variant="subtle">
-        {scheduleLabel(t, i18n.language, a.schedule)}
-      </Badge>
-      <AgentBadges a={a} />
       {a.runsIn === 'sandbox' && (
         <WithTooltip label={t('automationPlace.sandboxHint')}>
           <Badge size="xs" variant="subtle" data-testid={`automation-place-badge-${a.id}`}>
             {t('automationPlace.sandbox')}
           </Badge>
         </WithTooltip>
-      )}
-      {!a.enabled && (
-        <Badge size="xs" variant="subtle" data-testid={`automation-off-badge-${a.id}`}>
-          {t('repoAutomations.off')}
-        </Badge>
       )}
       {a.source === 'repo' && (
         <WithTooltip label={t('repoAutomations.badge')}>
@@ -307,9 +310,10 @@ export function AutomationRow({
     <div className="space-y-1">
       <AutomationLine
         automationId={a.id}
-        dot={<EnabledDot enabled={a.enabled} />}
         name={a.name}
         detail={a.prompt}
+        schedule={a.schedule}
+        agent={<AgentBadges a={a} />}
         badges={<AutomationBadges a={a} />}
         lastRunAt={a.lastRunAt}
         actions={

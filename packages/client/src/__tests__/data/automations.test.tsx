@@ -10,6 +10,7 @@ import {
   createAutomation,
   deleteAutomation,
   saveToRepository,
+  setAutomationEnabled,
   triageRun,
   triageRuns,
   triggerAutomation,
@@ -334,6 +335,30 @@ describe('trying a check', () => {
   });
 });
 
+const lastToast = () => effects.emit.mock.calls.at(-1)?.[0];
+
+describe('turning on or off one made in funny', () => {
+  beforeEach(() => seedAutomations({ automations: [automation('a1')] }));
+
+  test.each([
+    [true, 'on'],
+    [false, 'off'],
+  ])('enabled: %p says it is turned %s', async (enabled, word) => {
+    api.updateAutomation.mockReturnValueOnce(okAsync(automation('a1', { enabled })));
+    await setAutomationEnabled(automation('a1'), enabled);
+    expect(api.updateAutomation).toHaveBeenCalledWith('a1', { enabled });
+    expect(effects.emit).toHaveBeenCalledTimes(1);
+    expect(lastToast()).toMatchObject({ level: 'success', message: `"a1" turned ${word}` });
+  });
+
+  test('a refused one only says why', async () => {
+    api.updateAutomation.mockReturnValueOnce(errAsync(failure));
+    await setAutomationEnabled(automation('a1'), false);
+    expect(effects.emit).toHaveBeenCalledTimes(1);
+    expect(lastToast()).toMatchObject({ level: 'error' });
+  });
+});
+
 describe("the repository's automations", () => {
   const listed = (enabled: boolean) => ({
     checkedAt: '2026-12-24T00:00:00.000Z',
@@ -352,6 +377,13 @@ describe("the repository's automations", () => {
     expect(api.turnOnAutomation).toHaveBeenCalledWith({ id: 'dead-code', checkVersion: 'v1' });
     expect(getAutomationsData().collection.has('a9')).toBe(true);
     await waitFor(() => expect(result.current?.automations[0]?.enabled).toBe(true));
+    expect(lastToast()).toMatchObject({ level: 'success', message: '"a9" turned on' });
+  });
+
+  test('approving a change says so, not that it was turned on', async () => {
+    api.turnOnAutomation.mockReturnValueOnce(okAsync(automation('a9', { source: 'repo' })));
+    await turnOnRepoAutomation({ id: 'dead-code', checkVersion: 'v2', awaitsApproval: true });
+    expect(lastToast()).toMatchObject({ level: 'success', message: 'Change to "a9" approved' });
   });
 
   test('a refused activation toasts and shows how the automation is now', async () => {
@@ -371,6 +403,7 @@ describe("the repository's automations", () => {
     api.turnOffAutomation.mockReturnValueOnce(okAsync({ ok: true }));
     await turnOffRepoAutomation({ id: 'dead-code', automationId: 'a9' });
     expect(getAutomationsData().collection.get('a9')?.enabled).toBe(false);
+    expect(lastToast()).toMatchObject({ level: 'success', message: '"dead-code" turned off' });
   });
 
   test('checking now shows what the server read, without a second request', async () => {

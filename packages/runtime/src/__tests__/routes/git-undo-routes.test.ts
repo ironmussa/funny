@@ -28,8 +28,6 @@ const actualThreadManager = await import('../../services/thread-manager.js');
 mock.module('../../routes/git/helpers.js', () => ({
   ...actualGitHelpers,
   requireProjectCwd: async () => ok(mocks.cwd),
-  gitStatusCache: new Map(),
-  invalidateGitStatusCache: async () => undefined,
 }));
 mock.module('../../utils/route-helpers.js', () => ({
   ...actualRouteHelpers,

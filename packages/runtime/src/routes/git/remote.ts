@@ -44,18 +44,13 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { gitStatusCache } from './helpers.js';
 
 export const remoteRoutes = new Hono<HonoEnv>();
 
-// A push or pull moves HEAD and the origin ref: also drop the core cwd-keyed
-// summary cache (1s TTL), or an immediate status read returns a stale count.
 /** The GitHub token the caller's identity carries for the project, if any. */
 async function githubTokenOf(userId: string, projectId: string): Promise<string | undefined> {
   return (await resolveIdentity(userId, projectId))?.githubToken;
 }
-
-const dropStatusSummary = ({ cwd }: { cwd: string }) => invalidateCheckout(cwd);
 
 // ── Project checkout (/project/:projectId) ──────────────────────────────────
 
@@ -63,7 +58,6 @@ const dropStatusSummary = ({ cwd }: { cwd: string }) => invalidateCheckout(cwd);
 remoteRoutes.post('/project/:projectId/push', (c) =>
   projectGitMutation(c, {
     run: async ({ projectId, userId, cwd }) => push(cwd, await resolveIdentity(userId, projectId)),
-    after: dropStatusSummary,
   }),
 );
 
@@ -73,7 +67,6 @@ remoteRoutes.post('/project/:projectId/push-branch', (c) =>
     body: pushBranchSchema,
     run: ({ projectId, userId, cwd }, { branch }) =>
       gitServicePushBranch(projectId, userId, cwd, branch, projectId),
-    after: dropStatusSummary,
   }),
 );
 
@@ -156,7 +149,7 @@ remoteRoutes.post('/project/:projectId/publish', (c) =>
           });
           return resultToResponse(c, result);
         }
-        gitStatusCache.delete(projectId);
+        invalidateCheckout(cwd);
         return c.json({ ok: true, repoUrl: result.value });
       },
     );
@@ -170,7 +163,6 @@ remoteRoutes.post('/project/:projectId/pull', (c) =>
     run: async ({ projectId, userId, cwd }, { strategy }) =>
       pull(cwd, strategy, await resolveIdentity(userId, projectId)),
     // Pull advanced HEAD and the origin ref: the unpulled badge clears on the next read.
-    after: dropStatusSummary,
   }),
 );
 
@@ -178,7 +170,7 @@ remoteRoutes.post('/project/:projectId/pull', (c) =>
 remoteRoutes.post('/project/:projectId/fetch', (c) =>
   withProjectCheckout(c, async ({ projectId, userId, cwd }) => {
     const identity = await resolveIdentity(userId, projectId);
-    const result = await gitRuntimeService.fetchProject(projectId, { cwd, identity });
+    const result = await gitRuntimeService.fetchNow({ cwd, identity });
     if (result.isErr()) return resultToResponse(c, result);
     return c.json({ ok: true });
   }),
@@ -191,7 +183,6 @@ remoteRoutes.post('/:threadId/push', (c) =>
   threadGitMutation(c, {
     run: ({ threadId, userId, cwd }) =>
       traced(c, 'git.push', { threadId }, () => gitServicePush(threadId, userId, cwd)),
-    after: dropStatusSummary,
   }),
 );
 
@@ -201,7 +192,6 @@ remoteRoutes.post('/:threadId/push-branch', (c) =>
     body: pushBranchSchema,
     run: ({ threadId, userId, cwd }, { branch }) =>
       gitServicePushBranch(threadId, userId, cwd, branch),
-    after: dropStatusSummary,
   }),
 );
 
@@ -211,7 +201,6 @@ remoteRoutes.post('/:threadId/pull', (c) =>
     body: pullSchema,
     run: ({ threadId, userId, cwd }, { strategy }) =>
       gitServicePull(threadId, userId, cwd, strategy),
-    after: dropStatusSummary,
   }),
 );
 
@@ -219,7 +208,7 @@ remoteRoutes.post('/:threadId/pull', (c) =>
 remoteRoutes.post('/:threadId/fetch', (c) =>
   withThreadCheckout(c, async ({ threadId, userId, cwd }) => {
     const identity = await resolveThreadIdentity(userId, threadId);
-    const result = await gitRuntimeService.fetchThread(threadId, { cwd, identity });
+    const result = await gitRuntimeService.fetchNow({ cwd, identity });
     if (result.isErr()) return resultToResponse(c, result);
     return c.json({ ok: true });
   }),

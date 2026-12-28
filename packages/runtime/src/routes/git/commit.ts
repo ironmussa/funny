@@ -5,7 +5,14 @@
  * @domain layer: infrastructure
  */
 
-import { getDiff, addToGitignore, commit, runHookCommand, gitRead } from '@funny/core/git';
+import {
+  getDiff,
+  addToGitignore,
+  commit,
+  runHookCommand,
+  gitRead,
+  invalidateCheckout,
+} from '@funny/core/git';
 import type { FileDiff } from '@funny/shared';
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
@@ -35,7 +42,7 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { gitStatusCache, hooksDirOf } from './helpers.js';
+import { hooksDirOf } from './helpers.js';
 
 export const commitRoutes = new Hono<HonoEnv>();
 
@@ -53,7 +60,7 @@ commitRoutes.post('/project/:projectId/commit', (c) =>
       parsed.value.noVerify,
     );
     if (result.isErr()) return resultToResponse(c, result);
-    gitStatusCache.delete(projectId);
+    invalidateCheckout(cwd);
     // Best-effort SHA capture for scheduler / automation consumers.
     const sha = await gitRead(['rev-parse', 'HEAD'], { cwd, reject: false })
       .then((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined))
@@ -81,6 +88,7 @@ onBothCheckouts(commitRoutes, 'POST', '/gitignore', async (c, { cwd }) => {
     const result = addToGitignore(cwd, p);
     if (result.isErr()) return resultToResponse(c, result);
   }
+  invalidateCheckout(cwd);
   return c.json({ ok: true });
 });
 
@@ -130,6 +138,8 @@ async function runPreCommitHook(
     return resultToResponse(c, err(badRequest(`Invalid hookIndex: ${hookIndex}`)));
   }
   const hookResult = await runHookCommand(cwd, hooks[hookIndex].command);
+  // A hook may format or generate files, also when it fails.
+  invalidateCheckout(cwd);
   if (hookResult.isErr()) return resultToResponse(c, hookResult);
   return c.json(hookResult.value);
 }

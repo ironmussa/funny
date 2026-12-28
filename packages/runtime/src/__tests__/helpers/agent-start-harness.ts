@@ -324,7 +324,6 @@ export function createStartHarness() {
       ),
     getGitStatusSummary: vi.fn(),
     deriveGitSyncState: vi.fn(),
-    invalidateGitStatusCache: vi.fn(),
     saveThreadEvent: vi.fn(async () => {}),
     dequeueMessage: async (threadId) => queues.get(threadId)?.shift() ?? null,
     enqueueMessage: async (threadId, entry) =>

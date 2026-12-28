@@ -15,7 +15,6 @@ import type { HonoEnv } from '../types/hono-env.js';
 import { commitRoutes } from './git/commit.js';
 import { diffRoutes } from './git/diff.js';
 import { followRoutes } from './git/follow.js';
-import { invalidateGitStatusCacheByProject } from './git/helpers.js';
 import { logRoutes } from './git/log.js';
 import { remoteRoutes } from './git/remote.js';
 import './git/scan-telemetry.js';
@@ -24,8 +23,6 @@ import { stashRoutes } from './git/stash.js';
 import { statusRoutes } from './git/status.js';
 import { undoRoutes } from './git/undo.js';
 import { workflowRoutes } from './git/workflow.js';
-
-export { invalidateGitStatusCacheByProject };
 
 export const gitRoutes = new Hono<HonoEnv>();
 

@@ -32,6 +32,12 @@ const MAX_PAIRS_PER_REPOSITORY = 2_000;
 /** By repository path, then by pair: only the last summary of a pair is kept. */
 const repositories = new Map<string, Map<string, KeptSummary>>();
 
+/**
+ * By repository, pair and commits, until the request that started it has kept
+ * the answer: two requests at once compute a pair once.
+ */
+const running = new Map<string, PromiseLike<Result<GitStatusSummary, DomainError>>>();
+
 function setBounded<V>(map: Map<string, V>, key: string, value: V, limit: number): void {
   map.delete(key);
   map.set(key, value);
@@ -149,37 +155,60 @@ export async function reuseCommittedSummaries<Pair extends BranchPair>(
   const kept = keptSummariesOf(repoCwd);
   const before = await readRefTips(repoCwd);
   if (before.isErr()) onRefsUnread?.(before.error);
-  const computed: Array<KeptSummary & { pair: BranchPair }> = [];
+  const refs = before.unwrapOr(undefined);
+  const computed: Computed[] = [];
+  /** What this request computes, for the others to join until it is kept. */
+  const own: string[] = [];
 
-  const summaries = await Promise.all(
-    pairs.map(async (pair) => {
-      const key = before.isOk() ? summaryKey(before.value, pair) : undefined;
-      const known = kept.get(pairName(pair));
-      if (key !== undefined && known?.key === key) return ok(known.summary);
-      let partial = false;
-      const result = await compute(pair, () => {
-        partial = true;
-      });
-      if (key !== undefined && !partial && result.isOk()) {
-        computed.push({ key, summary: result.value, pair });
-      }
-      return result;
-    }),
-  );
-  if (computed.length === 0) return summaries;
+  const summaryOf = async (pair: Pair) => {
+    const key = refs && summaryKey(refs, pair);
+    if (key === undefined) return compute(pair, () => {});
+    const known = kept.get(pairName(pair));
+    if (known?.key === key) return ok(known.summary);
+    const id = [repoCwd, pairName(pair), key].join('\n');
+    const joined = running.get(id);
+    if (joined) return joined;
+    let partial = false;
+    const started = compute(pair, () => {
+      partial = true;
+    });
+    running.set(id, started);
+    own.push(id);
+    const result = await started;
+    if (!partial && result.isOk()) computed.push({ key, summary: result.value, pair });
+    return result;
+  };
 
+  try {
+    const summaries = await Promise.all(pairs.map(summaryOf));
+    if (computed.length > 0) await keep(repoCwd, kept, computed, onRefsUnread);
+    return summaries;
+  } finally {
+    for (const id of own) running.delete(id);
+  }
+}
+
+interface Computed extends KeptSummary {
+  pair: BranchPair;
+}
+
+async function keep(
+  repoCwd: string,
+  kept: Map<string, KeptSummary>,
+  computed: Computed[],
+  onRefsUnread?: (error: DomainError) => void,
+): Promise<void> {
   // A ref that moved meanwhile may already be in the summary: under the old
   // commits' key it would come back if the ref ever did (an undone commit).
   const after = await readRefTips(repoCwd);
   if (after.isErr()) {
     onRefsUnread?.(after.error);
-    return summaries;
+    return;
   }
   for (const { pair, key, summary } of computed) {
     if (summaryKey(after.value, pair) !== key) continue;
     setBounded(kept, pairName(pair), { key, summary }, MAX_PAIRS_PER_REPOSITORY);
   }
-  return summaries;
 }
 
 /** No ref name has a space. */

@@ -7,9 +7,10 @@
  * The shared shape of the git routes that act on a checkout: resolve the
  * caller's checkout of the route's project or thread, read and validate the
  * body, and for a mutation keep its file paths inside the checkout, run the
- * operation, drop the cached git status and answer.
+ * operation, drop what was read of the checkout and answer.
  */
 
+import { invalidateCheckout } from '@funny/core/git';
 import type { DomainError } from '@funny/shared/errors';
 import type { Context, Hono } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
@@ -22,7 +23,7 @@ import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { requireThreadCwd, steerFromContext } from '../../utils/route-helpers.js';
 import { readBody, requirePathQuery } from '../../validation/request.js';
-import { gitStatusCache, invalidateGitStatusCache, requireProjectCwd } from './helpers.js';
+import { requireProjectCwd } from './helpers.js';
 
 /** Who asks, and the checkout the operation runs in. */
 export interface GitTarget {
@@ -46,8 +47,6 @@ export interface GitMutation<Target extends GitTarget, Body, Value> {
   run: (target: Target, body: Body) => PromiseLike<Result<Value, DomainError>>;
   /** The success fields besides `ok: true`; by default the result as `output`. */
   respond?: (value: Value) => object;
-  /** Runs after the cached status is dropped (e.g. other caches the operation stales). */
-  after?: (target: Target) => void;
 }
 
 /** `respond` for a route that answers only `{ ok: true }`, whatever the operation returns. */
@@ -146,9 +145,7 @@ export async function projectGitMutation<Body = undefined, Value = unknown>(
   c: Context<HonoEnv>,
   mutation: GitMutation<ProjectGitTarget, Body, Value>,
 ): Promise<Response> {
-  return runGitMutation(c, await projectCheckout(c), mutation, (t) => {
-    gitStatusCache.delete(t.projectId);
-  });
+  return runGitMutation(c, await projectCheckout(c), mutation);
 }
 
 /** A git mutation on the route's `:threadId`, in that thread's checkout. */
@@ -156,9 +153,7 @@ export async function threadGitMutation<Body = undefined, Value = unknown>(
   c: Context<HonoEnv>,
   mutation: GitMutation<ThreadGitTarget, Body, Value>,
 ): Promise<Response> {
-  return runGitMutation(c, await threadCheckout(c), mutation, (t) =>
-    invalidateGitStatusCache(t.threadId),
-  );
+  return runGitMutation(c, await threadCheckout(c), mutation);
 }
 
 /** Answers `{ diff }` for the required `?path=` file, computed by `op` inside a span. */
@@ -196,14 +191,12 @@ async function runGitMutation<Target extends GitTarget, Body, Value>(
   c: Context<HonoEnv>,
   target: Result<Target, DomainError>,
   mutation: GitMutation<Target, Body, Value>,
-  invalidate: (target: Target) => void | Promise<void>,
 ): Promise<Response> {
   const prepared = await prepareMutation(c, target, mutation);
   if (prepared.isErr()) return resultToResponse(c, prepared);
   const result = await mutation.run(prepared.value.target, prepared.value.body);
   if (result.isErr()) return resultToResponse(c, result);
-  await invalidate(prepared.value.target);
-  mutation.after?.(prepared.value.target);
+  invalidateCheckout(prepared.value.target.cwd);
   return c.json({ ok: true, ...successFields(mutation, result.value) });
 }
 

@@ -36,6 +36,7 @@ import {
   baseBranchRefs,
   getGraphRefsFingerprint,
   getRefFingerprint,
+  invalidateCheckout,
   movedBranches,
   watchRepositoryAsync,
   type RepositoryChange,
@@ -46,7 +47,6 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { unwatchFilesOf, watchFilesOf } from './checkout-file-watches.js';
-import { gitStatusCache } from './git-runtime-service.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { threadEventBus } from './thread-event-bus.js';
@@ -474,7 +474,7 @@ function historyAudience(pw: ProjectWatcher): Set<string> {
 /**
  * Tell them when any ref of the repository moved, naming the branches when only
  * the threads on them (or based on them) can be affected. Their thread list reads the
- * project's status again, so the cached one goes first.
+ * project's status again, so what was read of its folder goes first.
  */
 async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Promise<void> {
   const audience = historyAudience(pw);
@@ -484,7 +484,7 @@ async function notifyHistoryReaders(projectId: string, pw: ProjectWatcher): Prom
   if (refs.isErr() || refs.value === pw.graphRefs) return;
   const moved = movedBranches(pw.graphRefs, refs.value);
   pw.graphRefs = refs.value;
-  gitStatusCache.delete(projectId);
+  invalidateCheckout(pw.projectPath);
   for (const userId of audience) {
     wsBroker.emitToUser(userId, {
       type: 'git:refs-updated',

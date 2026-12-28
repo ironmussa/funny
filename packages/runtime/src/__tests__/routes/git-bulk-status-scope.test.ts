@@ -55,7 +55,6 @@ mock.module('../../routes/git/helpers.js', () => {
 });
 
 import { statusRoutes } from '../../routes/git/status.js';
-import { gitStatusCache } from '../../services/git-runtime-service.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 
 /** An existing folder: a project whose folder is missing gets no git work. */
@@ -92,7 +91,6 @@ async function statusIds(url: string): Promise<string[]> {
 describe('GET /status bulk thread scope', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    gitStatusCache.clear();
     mocks.requireProject.mockResolvedValue(ok({ id: 'p1', path: REPO }));
     mocks.listThreads.mockResolvedValue({
       threads: [
@@ -123,7 +121,7 @@ describe('GET /status bulk thread scope', () => {
     expect(mocks.getCommittedBranchSummary).not.toHaveBeenCalled();
   });
 
-  test('a cached scoped response is not served for a different scope', async () => {
+  test('each request answers for its own scope', async () => {
     await statusIds('/status?projectId=p1&threadIds=a');
     expect(await statusIds('/status?projectId=p1')).toEqual(['a', 'b', 'bg', 'wt']);
     expect(await statusIds('/status?projectId=p1&threadIds=a')).toEqual(['a']);
@@ -187,7 +185,6 @@ describe('GET /status of two local threads on the checked-out branch', () => {
     writeFileSync(join(repo, 'first'), 'line\nline\n');
 
     vi.clearAllMocks();
-    gitStatusCache.clear();
     mocks.requireProject.mockResolvedValue(ok({ id: 'p1', path: repo }));
     mocks.getCurrentBranch.mockReturnValue(okAsync('work'));
     mocks.getStatusSummary.mockImplementation(actualFunnyCoreGit.getStatusSummary);
@@ -241,7 +238,6 @@ describe('GET /status keeps the committed summaries of branches that did not mov
   /** The `base..branch` pairs one request computes, and the spans it records for them. */
   async function computedByRequest(url = '/status?projectId=p1') {
     vi.clearAllMocks();
-    gitStatusCache.clear();
     const ids = await statusIds(url);
     const pairs = mocks.getCommittedBranchSummary.mock.calls.map(
       ([, base, branch]) => `${base}..${branch}`,

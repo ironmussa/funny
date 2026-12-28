@@ -116,7 +116,6 @@ export interface HandlerServiceContext {
     mainRepoPath?: string,
   ): ResultAsync<GitStatusSummary, DomainError>;
   deriveGitSyncState(summary: GitStatusSummary): GitSyncState;
-  invalidateGitStatusCache(projectId: string): void;
 
   // Thread events
   saveThreadEvent(threadId: string, type: string, data: ThreadEventData): Promise<void>;

@@ -33,7 +33,7 @@ mock.module('../../lib/logger.js', () => ({
   log: { warn: vi.fn() },
 }));
 
-import { gitRuntimeService, gitStatusCache } from '../../services/git-runtime-service.js';
+import { gitRuntimeService } from '../../services/git-runtime-service.js';
 
 // Background fetches skip a folder that does not exist, so they need a real one.
 const REPO = process.cwd();
@@ -41,7 +41,6 @@ const REPO = process.cwd();
 describe('git-runtime-service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    gitStatusCache.clear();
     gitRuntimeService.clearFetchStateForTests();
     mocks.fetchRemote.mockReturnValue(okAsync(true));
     mocks.getThread.mockResolvedValue({ id: 't1', projectId: 'p1' });
@@ -50,7 +49,6 @@ describe('git-runtime-service', () => {
 
   async function runBackgroundFetch() {
     const onFetched = vi.fn();
-    gitStatusCache.set('p1', { data: { statuses: [] }, ts: Date.now() });
     const scheduled = gitRuntimeService.scheduleBackgroundFetch({
       projectId: 'p1',
       projectPath: REPO,
@@ -66,7 +64,6 @@ describe('git-runtime-service', () => {
     const onFetched = await runBackgroundFetch();
 
     expect(onFetched).not.toHaveBeenCalled();
-    expect(gitStatusCache.has('p1')).toBe(true);
     expect(mocks.invalidateCheckout).not.toHaveBeenCalled();
   });
 
@@ -78,7 +75,6 @@ describe('git-runtime-service', () => {
     const onFetched = await runBackgroundFetch();
 
     expect(onFetched).toHaveBeenCalledTimes(1);
-    expect(gitStatusCache.has('p1')).toBe(false);
     expect(mocks.invalidateCheckout).toHaveBeenCalledWith(REPO);
   });
 
@@ -88,7 +84,6 @@ describe('git-runtime-service', () => {
     const onFetched = await runBackgroundFetch();
 
     expect(onFetched).toHaveBeenCalledTimes(1);
-    expect(gitStatusCache.has('p1')).toBe(false);
   });
 
   test('dedupes background fetches by repository path while one is in flight', async () => {
@@ -125,26 +120,11 @@ describe('git-runtime-service', () => {
     expect(mocks.gitRead).not.toHaveBeenCalled();
   });
 
-  test('explicit project fetch invalidates project and cwd status caches', async () => {
-    gitStatusCache.set('p1', { data: { statuses: [] }, ts: Date.now() });
-
-    const result = await gitRuntimeService.fetchProject('p1', { cwd: '/repo' });
+  test('an explicit fetch invalidates what was read of the folder', async () => {
+    const result = await gitRuntimeService.fetchNow({ cwd: '/repo' });
 
     expect(result.isOk()).toBe(true);
     expect(mocks.fetchRemote).toHaveBeenCalledWith('/repo', undefined);
-    expect(gitStatusCache.has('p1')).toBe(false);
     expect(mocks.invalidateCheckout).toHaveBeenCalledWith('/repo');
-  });
-
-  test('explicit thread fetch invalidates the owning project cache and cwd status cache', async () => {
-    gitStatusCache.set('p1', { data: { statuses: [] }, ts: Date.now() });
-
-    const result = await gitRuntimeService.fetchThread('t1', { cwd: '/worktree' });
-
-    expect(result.isOk()).toBe(true);
-    expect(mocks.fetchRemote).toHaveBeenCalledWith('/worktree', undefined);
-    expect(mocks.getThread).toHaveBeenCalledWith('t1');
-    expect(gitStatusCache.has('p1')).toBe(false);
-    expect(mocks.invalidateCheckout).toHaveBeenCalledWith('/worktree');
   });
 });

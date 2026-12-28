@@ -1,7 +1,7 @@
 /**
  * Runtime-level Git orchestration. Low-level Git execution stays in
  * `@funny/core/git`; this service owns route-facing policy such as fetch
- * throttling, in-flight dedupe, and cache invalidation.
+ * throttling and in-flight dedupe.
  */
 
 import { existsSync } from 'fs';
@@ -12,11 +12,7 @@ import { ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
-import * as tm from './thread-manager.js';
 
-/** Bulk status per project; `scope` is the sorted thread-ID filter ('' = whole project). */
-export const gitStatusCache = new Map<string, { data: any; ts: number; scope?: string }>();
-export const GIT_STATUS_CACHE_TTL_MS = 2_000;
 const FETCH_THROTTLE_MS = 3 * 60_000;
 
 const lastFetchTs = new Map<string, number>();
@@ -82,11 +78,11 @@ class GitRuntimeService {
       span.end('ok');
       const refsAfter = await readRemoteRefs(projectPath);
       fetchInFlightByPath.delete(projectPath);
-      // Most background fetches bring nothing new. Keep the caches warm and
+      // Most background fetches bring nothing new. Keep what was read and
       // skip the client refetch wave unless a remote-tracking ref moved (an
       // unreadable snapshot counts as "moved").
       if (refsBefore !== null && refsBefore === refsAfter) return;
-      this.invalidateProjectStatus(projectId, projectPath);
+      invalidateCheckout(projectPath);
       try {
         await onFetched?.();
       } catch (err) {
@@ -100,35 +96,12 @@ class GitRuntimeService {
     return true;
   }
 
-  async fetchProject(
-    projectId: string,
-    opts: ExplicitFetchOptions,
-  ): Promise<Result<boolean, DomainError>> {
-    const result = await fetchRemote(opts.cwd, opts.identity);
-    if (result.isErr()) return result;
-    this.invalidateProjectStatus(projectId, opts.cwd);
-    return ok(result.value);
-  }
-
-  async fetchThread(
-    threadId: string,
-    opts: ExplicitFetchOptions,
-  ): Promise<Result<boolean, DomainError>> {
+  /** Fetch now, on the user's request. */
+  async fetchNow(opts: ExplicitFetchOptions): Promise<Result<boolean, DomainError>> {
     const result = await fetchRemote(opts.cwd, opts.identity);
     if (result.isErr()) return result;
     invalidateCheckout(opts.cwd);
-    await this.invalidateThreadStatus(threadId);
     return ok(result.value);
-  }
-
-  invalidateProjectStatus(projectId: string, cwd?: string): void {
-    gitStatusCache.delete(projectId);
-    if (cwd) invalidateCheckout(cwd);
-  }
-
-  async invalidateThreadStatus(threadId: string): Promise<void> {
-    const thread = await tm.getThread(threadId);
-    if (thread) gitStatusCache.delete(thread.projectId);
   }
 
   clearFetchStateForTests(): void {

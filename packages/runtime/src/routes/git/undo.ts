@@ -1,3 +1,4 @@
+import { invalidateCheckout } from '@funny/core/git';
 /**
  * @domain subdomain: Git Operations
  * @domain subdomain-type: supporting
@@ -21,7 +22,7 @@ import { restoreTracked, threadTarget } from '../../services/git-destructive.js'
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { withThreadCheckout } from './checkout-route.js';
-import { gitStatusCache, invalidateGitStatusCache, requireProjectCwd } from './helpers.js';
+import { requireProjectCwd } from './helpers.js';
 
 export const undoRoutes = new Hono<HonoEnv>();
 
@@ -35,7 +36,7 @@ undoRoutes.post('/project/:projectId/undo/:activityId', async (c) => {
     c.req.param('activityId'),
   );
   if (result.isErr()) return resultToResponse(c, result);
-  gitStatusCache.delete(projectId);
+  invalidateCheckout(cwdResult.value);
   return c.json({ ok: true, snapshot: result.value.ref });
 });
 
@@ -50,7 +51,7 @@ undoRoutes.post('/:threadId/undo/:activityId', (c) =>
     const target = await threadTarget(userId, threadId, cwd);
     const result = await restoreTracked(target, c.req.param('activityId'));
     if (result.isErr()) return resultToResponse(c, result);
-    await invalidateGitStatusCache(threadId);
+    invalidateCheckout(cwd);
     return c.json({ ok: true, snapshot: result.value.ref });
   }),
 );

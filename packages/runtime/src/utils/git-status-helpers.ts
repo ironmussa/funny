@@ -124,9 +124,6 @@ export async function emitGitStatusForThread(
 
   const summary = summaryResult.value;
 
-  // Invalidate the HTTP cache so subsequent fetches don't return stale data
-  ctx.invalidateGitStatusCache(project.id);
-
   const branchKey = computeBranchKey(thread);
 
   ctx.emitToUser(opts.userId, {

@@ -9,7 +9,6 @@ import { errorMessage } from '@funny/shared/errors';
 import type { Hono } from 'hono';
 
 import { log } from '../lib/logger.js';
-import { invalidateGitStatusCacheByProject } from '../routes/git.js';
 import { threadHasHoldingJob } from '../services/agent-job-manager.js';
 import { isTurnOpen } from '../services/agent-runner-control.js';
 import { startAgent } from '../services/agent-runner.js';
@@ -86,7 +85,6 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
       ),
     getGitStatusSummary: getStatusSummary,
     deriveGitSyncState,
-    invalidateGitStatusCache: invalidateGitStatusCacheByProject,
     saveThreadEvent: getServices().threadEvents.saveThreadEvent,
     dequeueMessage: getServices().messageQueue.dequeue,
     enqueueMessage: getServices().messageQueue.enqueue,

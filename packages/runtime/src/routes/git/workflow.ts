@@ -31,7 +31,7 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { hooksDirOf, invalidateGitStatusCache } from './helpers.js';
+import { hooksDirOf } from './helpers.js';
 
 export const workflowRoutes = new Hono<HonoEnv>();
 
@@ -154,7 +154,6 @@ workflowRoutes.post('/:threadId/merge', async (c) => {
     gitServiceMerge({ threadId, userId, targetBranch, push, cleanup }),
   );
   if (result.isErr()) return resultToResponse(c, result);
-  await invalidateGitStatusCache(threadId);
   return c.json({ ok: true, output: result.value });
 });
 

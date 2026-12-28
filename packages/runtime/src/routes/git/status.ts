@@ -40,8 +40,6 @@ import {
 } from '../../utils/route-helpers.js';
 import { traced, withProjectCheckout } from './checkout-route.js';
 import {
-  gitStatusCache,
-  GIT_STATUS_CACHE_TTL_MS,
   countUnpushedCommits,
   emitPRUpdateForThread,
   getCachedPR,
@@ -70,12 +68,6 @@ function parseThreadScope(raw: string | undefined): Set<string> | null {
   return new Set(ids);
 }
 
-function getCachedScope(projectId: string, scopeKey: string) {
-  const cached = gitStatusCache.get(projectId);
-  if (!cached || (cached.scope ?? '') !== scopeKey) return undefined;
-  return Date.now() - cached.ts < GIT_STATUS_CACHE_TTL_MS ? cached : undefined;
-}
-
 // GET /api/git/status?projectId=xxx[&threadIds=a,b] — bulk git status for the
 // project's threads, optionally scoped to the threads the client has on screen
 // (a project can hold thousands of threads; the sidebar shows a handful).
@@ -83,46 +75,22 @@ statusRoutes.get('/status', async (c) => {
   const projectId = c.req.query('projectId');
   if (!projectId) return c.json({ error: 'projectId required' }, 400);
   const threadScope = parseThreadScope(c.req.query('threadIds'));
-  const scopeKey = threadScopeKey(threadScope);
-
-  // Return cached result if still fresh (and computed for the same scope)
-  const cached = getCachedScope(projectId, scopeKey);
-  if (cached) return c.json(cached.data);
 
   const userId = c.get('userId');
   const projectResult = await requireCallerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
   const project = projectResult.value;
 
-  // Concurrent misses for the same project + scope share one computation: the
-  // client fires this alongside the per-thread status/diff calls, and every
-  // extra run is another full working-tree scan competing for disk I/O.
-  const inFlightKey = `${projectId}|${scopeKey}`;
-  let pending = bulkStatusInFlight.get(inFlightKey);
-  if (!pending) {
-    pending = computeBulkStatus(c, { project, projectId, userId, threadScope, scopeKey });
-    bulkStatusInFlight.set(inFlightKey, pending);
-    const settled = pending;
-    void settled.then(
-      () => clearBulkStatusInFlight(inFlightKey, settled),
-      () => clearBulkStatusInFlight(inFlightKey, settled),
-    );
-  }
-  return c.json(await pending);
+  // Nothing is kept or shared here: a folder's scan and a branch's comparison
+  // are, each where it is read, so this answer is never older than they are.
+  return c.json(await computeBulkStatus(c, { project, projectId, userId, threadScope }));
 });
-
-const bulkStatusInFlight = new Map<string, Promise<{ statuses: any[] }>>();
-
-function clearBulkStatusInFlight(key: string, pending: Promise<{ statuses: any[] }>): void {
-  if (bulkStatusInFlight.get(key) === pending) bulkStatusInFlight.delete(key);
-}
 
 interface BulkStatusInput {
   project: { path: string };
   projectId: string;
   userId: string;
   threadScope: Set<string> | null;
-  scopeKey: string;
 }
 
 type ProjectThread = Awaited<ReturnType<typeof tm.listThreads>>['threads'][number];
@@ -470,16 +438,12 @@ function schedulePRRefreshes(input: {
 
 async function computeBulkStatus(
   c: Context<HonoEnv>,
-  { project, projectId, userId, threadScope, scopeKey }: BulkStatusInput,
+  { project, projectId, userId, threadScope }: BulkStatusInput,
 ): Promise<{ statuses: any[] }> {
   // A project folder removed from disk has no status: every git and gh call
   // (current branch, branch summaries, background fetch, PR lookups) can only
   // fail, and the client polls this route. Answer empty without spawning any.
-  if (!existsSync(project.path)) {
-    const response = { statuses: [] };
-    gitStatusCache.set(projectId, { data: response, ts: Date.now(), scope: scopeKey });
-    return response;
-  }
+  if (!existsSync(project.path)) return { statuses: [] };
 
   const { threads: projectThreads } = await tm.listThreads({
     projectId,
@@ -499,10 +463,9 @@ async function computeBulkStatus(
 
   // Background fetch: update remote tracking refs so unpulledCommitCount is
   // accurate on the *next* request. Detached so the response isn't blocked
-  // by ~1s remote round-trips per project. Throttled per-project; on success
-  // the bulk-status cache is invalidated so the next call sees fresh refs.
+  // by ~1s remote round-trips per project. Throttled per-project.
   // On completion, hint the client to re-fetch the bulk status through its
-  // normal (now cache-fresh) path so newly-pushed origin commits surface
+  // normal path so newly-pushed origin commits surface
   // without a second manual refresh. The bulk recompute is heavy (all threads +
   // PR lookups), so we send a lightweight hint rather than recompute here.
   scheduleBackgroundFetch(projectId, project.path, identity ?? undefined, undefined, () => {
@@ -554,9 +517,6 @@ async function computeBulkStatus(
     ...fulfilledStatuses(localResults),
   ].map(attachPR);
 
-  const response = { statuses };
-  gitStatusCache.set(projectId, { data: response, ts: Date.now(), scope: scopeKey });
-
   schedulePRRefreshes({
     projectPath: project.path,
     userId,
@@ -566,7 +526,7 @@ async function computeBulkStatus(
     threadBranchMap,
   });
 
-  return response;
+  return { statuses };
 }
 
 // GET /api/git/project/:projectId/status
@@ -738,9 +698,6 @@ statusRoutes.get('/:threadId/status', async (c) => {
   return c.json(statusWithPR(baseStatus, prInfo));
 });
 
-function threadScopeKey(scope: Set<string> | null): string {
-  return scope ? [...scope].sort().join(',') : '';
-}
 function filterThreadScope<T extends { id: string }>(threads: T[], scope: Set<string> | null): T[] {
   return scope ? threads.filter((thread) => scope.has(thread.id)) : threads;
 }

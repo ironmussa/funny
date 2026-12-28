@@ -71,6 +71,13 @@ describe.each([
     git('branch', '-q', `--set-upstream-to=origin/${branch}`, branch);
   }
 
+  test('two requests at once compute a pair once', async () => {
+    const [first, second] = await Promise.all([request(), request()]);
+    expect([...first.computed, ...second.computed].sort()).toEqual(['one', 'three', 'two']);
+    expect(second.summaries).toEqual(first.summaries);
+    expect((await request()).computed).toEqual([]);
+  });
+
   test('nothing is computed again while nothing moved', async () => {
     const first = await request();
     expect(first.computed).toEqual(['one', 'three', 'two']);

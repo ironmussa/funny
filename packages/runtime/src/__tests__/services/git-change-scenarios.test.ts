@@ -10,13 +10,13 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import {
+  getCheckoutScan,
   getNativeGit,
   nativeCheckoutFilesMonitorCount,
   nativeRepositoryMonitorCount,
 } from '@funny/core/git';
 
 import { MAX_WATCHED_CHECKOUTS } from '../../services/checkout-file-watches.js';
-import { gitStatusCache } from '../../services/git-runtime-service.js';
 import { forgetThread, startWatching, stopWatching } from '../../services/git-watcher-service.js';
 import {
   LEASE_MS,
@@ -156,12 +156,16 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
     expect(told).toEqual({ statusOf: [thread.threadId], history: 1 });
   });
 
-  test('a commit drops the cached status the thread list is read from', async () => {
+  test('a commit is in the next status of the project folder', async () => {
     const thread = newThread();
     await open(thread);
-    gitStatusCache.set(PROJECT, { data: { statuses: [] }, ts: Date.now() });
-    await toldDuring(() => git(MAIN, 'commit', '--allow-empty', '-m', 'on master'));
-    expect(gitStatusCache.has(PROJECT)).toBe(false);
+    writeFileSync(join(MAIN, 'committed.txt'), 'x');
+    git(MAIN, 'add', 'committed.txt');
+    const files = async () => (await getCheckoutScan(MAIN))._unsafeUnwrap().files.length;
+    await toldDuring(() => {});
+    expect(await files()).toBe(1);
+    await toldDuring(() => git(MAIN, 'commit', '-m', 'on master'));
+    expect(await files()).toBe(0);
   });
 
   test('git add on a thread whose agent runs', async () => {

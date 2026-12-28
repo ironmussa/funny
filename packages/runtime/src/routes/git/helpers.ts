@@ -12,22 +12,12 @@ import type { Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 
 import { metric } from '../../lib/telemetry.js';
-import {
-  GIT_STATUS_CACHE_TTL_MS,
-  gitRuntimeService,
-  gitStatusCache,
-} from '../../services/git-runtime-service.js';
+import { gitRuntimeService } from '../../services/git-runtime-service.js';
 import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { requireProject, requireThreadCwd, steerFromContext } from '../../utils/route-helpers.js';
 import { requireWorkingDirectory } from '../../utils/working-directory.js';
-
-// computeBranchKey is imported from utils/git-status-helpers.ts
-
-// In-memory cache for bulk git status to avoid spawning excessive git processes.
-export { GIT_STATUS_CACHE_TTL_MS };
-export { gitStatusCache };
 
 // The per-branch PR info cache lives in services/pr-info-cache.ts so the
 // `git:changed` status path shares it with these routes.
@@ -70,25 +60,15 @@ export function emitPRUpdateForThread(opts: {
   });
 }
 
-/** Invalidate cached git status for a project after mutating git operations. */
-export async function invalidateGitStatusCache(threadId: string) {
-  await gitRuntimeService.invalidateThreadStatus(threadId);
-}
-
-/** Invalidate cached git status by project ID directly. Exported for use by event handlers. */
-export function invalidateGitStatusCacheByProject(projectId: string) {
-  gitRuntimeService.invalidateProjectStatus(projectId);
-}
-
 /** Coalesces change notices from one project's summaries (a bulk status can refresh many). */
 const STATUS_CHANGE_DEBOUNCE_MS = 250;
 const pendingStatusChanges = new Map<string, { threadId: string; timer: Timer }>();
 
 /**
  * `onChanged` for `getStatusSummary`: a read may return a stale summary while a
- * newer one is computed in the background. When the newer one differs, drop
- * the project's bulk status (it was built from the stale summary) and hint the
- * client to refetch — the same `git:refs-updated` path a background fetch uses.
+ * newer one is computed in the background. When the newer one differs, hint
+ * the client to refetch — the same `git:refs-updated` path a background fetch
+ * uses.
  */
 export function notifyStatusChanged(userId: string, projectId: string, threadId = '') {
   return () => {
@@ -104,7 +84,6 @@ export function notifyStatusChanged(userId: string, projectId: string, threadId 
     const timer = setTimeout(() => {
       const fired = pendingStatusChanges.get(key);
       pendingStatusChanges.delete(key);
-      gitRuntimeService.invalidateProjectStatus(projectId);
       wsBroker.emitToUser(userId, {
         type: 'git:refs-updated',
         threadId: fired?.threadId ?? threadId,
@@ -118,9 +97,8 @@ export function notifyStatusChanged(userId: string, projectId: string, threadId 
 /**
  * Throttled background `git fetch`. Returns immediately; the network fetch runs
  * detached so /api/git/status responses aren't blocked by remote round-trips.
- * On completion, BOTH the per-project bulk cache and the core cwd-keyed summary
- * cache are invalidated so the next status call recomputes `unpulledCommitCount`
- * against the freshly updated refs, then `onFetched` fires so the caller can
+ * On completion the folder is invalidated so the next status call recomputes
+ * `unpulledCommitCount` against the freshly updated refs, then `onFetched` fires so the caller can
  * broadcast the recomputed status over WS — otherwise the incoming-commit badge
  * only appears on a later manual refresh (the fetch landed after the response).
  *

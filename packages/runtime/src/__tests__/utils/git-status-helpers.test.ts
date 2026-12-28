@@ -40,7 +40,6 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
       }),
     ),
     deriveGitSyncState: vi.fn((): GitSyncState => 'clean'),
-    invalidateGitStatusCache: vi.fn(),
     emitToUser: vi.fn(),
     updateThread: vi.fn(async () => undefined),
     log: vi.fn(),

@@ -104,7 +104,6 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     insertComment: vi.fn(async () => undefined),
     getGitStatusSummary: vi.fn(),
     deriveGitSyncState: vi.fn(),
-    invalidateGitStatusCache: vi.fn(),
     saveThreadEvent: vi.fn(async () => undefined),
     ...overrides,
   };

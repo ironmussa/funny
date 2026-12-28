@@ -26,11 +26,15 @@ export interface StashEntry {
 const stashesPlace = (view: GitView, layer: DataLayer) =>
   `${viewRepositoryKey(view, layer)}#stashes`;
 
-/** The repository's stash list, one shared query whichever of its views asks. */
-export function stashesQuery(view: GitView, layer: DataLayer = getDataLayer()) {
+/**
+ * The stash list of `repository`, one shared query whichever of its views asks.
+ * A view that stays open follows its repository (`useStashes`): a thread's is
+ * known only once its row is loaded.
+ */
+export function stashesQuery(view: GitView, repository: string) {
   const { threadId, projectModeId } = view;
   return {
-    queryKey: ['git', 'stashes', viewRepositoryKey(view, layer)] as const,
+    queryKey: ['git', 'stashes', repository] as const,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<StashEntry[]> => {
       const { entries } = await unwrapResult(
         threadId
@@ -48,7 +52,7 @@ export async function stashesMayHaveChanged(
   view: GitView,
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
-  const { queryKey } = stashesQuery(view, layer);
+  const { queryKey } = stashesQuery(view, viewRepositoryKey(view, layer));
   markPlaceChanged(getGitData(layer), stashesPlace(view, layer));
   // A list being read now may lack the change, whether or not a view shows it.
   await layer.queryClient.cancelQueries({ queryKey, exact: true });
@@ -61,7 +65,7 @@ export async function refreshStashes(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   await stashesMayHaveChanged(view, layer);
-  await layer.queryClient.prefetchQuery(stashesQuery(view, layer));
+  await layer.queryClient.prefetchQuery(stashesQuery(view, viewRepositoryKey(view, layer)));
 }
 
 function askStash<T>(

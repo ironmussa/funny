@@ -168,6 +168,19 @@ describe.each([
 });
 
 describe('a command', () => {
+  test('is seen by a stash list opened before its thread was loaded', async () => {
+    const late = { projectId: 'p1', mode: 'local', branch: 'main', userId: 'u1' } as const;
+    renderHook(() => useStashes({ threadId: 'late', projectModeId: null }, true));
+    await waitFor(() => expect(read).toEqual(['stashes']));
+    act(() => seedProjectThreads({ p1: [buildThread({ id: 'late', ...late })] }));
+    await flushMicrotasks(10);
+    read = [];
+    await act(
+      async () => void (await gitCommands.stashPop({ threadId: 'late', projectModeId: null })),
+    );
+    await waitFor(() => expect(read).toContain('stashes'));
+  });
+
   test('ends after the view that started it was closed', async () => {
     await openOtherView();
     const running = deferred<Result<unknown, DomainError>>();

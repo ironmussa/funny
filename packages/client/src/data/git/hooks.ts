@@ -13,6 +13,7 @@ import { useThreadRowField } from '../threads/hooks';
 import { readThreadRow } from '../threads/read';
 import { getThreadsData } from '../threads/store';
 import { ensureStatusForThreads, fetchForProject, fetchForThread } from './actions';
+import { viewRepositoryKey } from './ask';
 import {
   readCheckoutChanges,
   type Checkout,
@@ -303,8 +304,11 @@ const NO_STASHES: StashEntry[] = [];
 export function useStashes(view: CheckoutsView, shown: boolean) {
   const layer = useDataLayer();
   const hasView = !!view.threadId || !!view.projectModeId;
+  // Followed, not computed while rendering: the view may open before the
+  // thread's row, which says whose repository it is.
+  const repository = useThreadRowField(view.threadId, () => viewRepositoryKey(view, layer));
   const { data, isFetching } = useDataQuery({
-    ...stashesQuery(view, layer),
+    ...stashesQuery(view, repository),
     enabled: shown && hasView,
   });
   return { entries: data ?? NO_STASHES, loading: isFetching };

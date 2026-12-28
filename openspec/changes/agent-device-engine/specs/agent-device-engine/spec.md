@@ -1,0 +1,98 @@
+# Spec Delta
+
+## Purpose
+
+Lets an agent make two-finger gestures and measure an app's performance on the Android device reserved for its thread, without reaching other devices or leaving anything on the user's phone.
+
+## ADDED Requirements
+
+### Requirement: Two-finger gestures
+
+The system SHALL let an agent pinch, rotate and pan with two fingers on its reserved device, at a point it names or at the center of the screen.
+
+#### Scenario: Pinch in a game
+
+- **WHEN** an agent with a reserved device asks for a pinch with scale 1.6
+- **THEN** the app in the foreground receives two contacts that move apart
+- **AND** the result names the gesture and the device
+
+#### Scenario: Invalid gesture
+
+- **WHEN** the scale is zero or negative, or a value the gesture needs is missing
+- **THEN** the tool refuses with the reason and the device is not touched
+
+### Requirement: Performance measurements
+
+The system SHALL report the memory and the frame figures of a named app on the reserved device, and SHALL say what the frame figures measure.
+
+#### Scenario: Memory of an app
+
+- **WHEN** an agent asks for the performance of a running app
+- **THEN** the result has its memory in use and its frame figures
+
+#### Scenario: App that shows a web page
+
+- **WHEN** the app draws its content in a WebView
+- **THEN** the result says that the figures are of the app's window and that the game's own frame rate may be lower
+
+#### Scenario: App not running
+
+- **WHEN** the named app is not running
+- **THEN** the tool says so and gives no figures
+
+### Requirement: Only the reserved device
+
+The system MUST perform every gesture and measurement on the device reserved for the calling thread, and MUST NOT start, stop or reserve a device through the engine.
+
+#### Scenario: Device of another thread
+
+- **WHEN** an agent names a device reserved for another thread
+- **THEN** the call is refused as for any other device tool, and the engine is not asked
+
+#### Scenario: No reservation
+
+- **WHEN** an agent with no reserved device asks for a gesture
+- **THEN** it is told how to get a device, and no emulator is started
+
+### Requirement: Nothing is left on the user's phone
+
+The system SHALL end the engine's session when the reservation ends, whatever ended it, and SHALL remove from a physical phone the helper app that funny's use installed. It MUST NOT change the phone's keyboard.
+
+#### Scenario: Reservation ends
+
+- **WHEN** the agent gives back a phone, or its reservation ends for another reason
+- **THEN** the helper app is uninstalled, and the apps and the keyboard are as before
+
+#### Scenario: Helper was already there
+
+- **WHEN** the helper app was on the phone before the thread used it
+- **THEN** it is left installed
+
+#### Scenario: Phone unplugged first
+
+- **WHEN** the phone is gone when its reservation ends
+- **THEN** the reservation still ends, and the helper is removed when that phone is connected again
+
+#### Scenario: Agent is told
+
+- **WHEN** a call installs the helper on a phone
+- **THEN** its result says that a helper app was installed and will be removed
+
+### Requirement: Screen reading keeps working
+
+The system SHALL let an agent read the screen's elements at any time while it holds the device, before and after gestures and measurements, in the same format.
+
+#### Scenario: Snapshot after a pinch
+
+- **WHEN** an agent pinches and then asks for a snapshot
+- **THEN** it gets the elements with references it can tap
+
+### Requirement: Works without the engine
+
+The system SHALL keep the existing device tools working when the engine is not installed or does not start, and SHALL say what is missing when a new one is called.
+
+#### Scenario: Engine missing
+
+- **WHEN** the engine is not installed on the runner
+- **THEN** screenshot, snapshot, tap, swipe, typing and logs work as before
+- **AND** a pinch answers that the engine is unavailable and how to install it

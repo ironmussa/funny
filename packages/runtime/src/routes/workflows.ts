@@ -21,6 +21,7 @@ import {
 import {
   loadWorkflowCatalog,
   parseWorkflowYaml,
+  workflowDigest,
   workflowToGraph,
   type ParsedWorkflow,
   type WorkflowCatalogEntry,
@@ -30,7 +31,6 @@ import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
-import { workflowDigest } from '../pipelines/yaml-loader.js';
 import { unattendedModeIssues } from '../services/pipeline-agent-options.js';
 import { getPipelineDispatcher } from '../services/pipeline-dispatcher-bootstrap.js';
 import { isSandboxRunner } from '../services/sandbox-runner.js';

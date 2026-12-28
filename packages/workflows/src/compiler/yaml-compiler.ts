@@ -638,20 +638,14 @@ async function dispatch(
       allowedTools: opts.allowed_tools,
       disallowedTools: opts.denied_tools,
       defaults: flowDefaults(parsed),
+      outputFormat: yamlNode.spawn_agent.output_format,
       execution: ctx.execution,
       repairs,
       memberRequests: memberRequestsOf(yamlNode, ctx, parsed),
     });
     if (!result.ok) throw new Error(`spawn_agent[${yamlNode.id}] failed: ${result.error}`);
 
-    let json: JsonObject | undefined;
-    if (yamlNode.spawn_agent.output_format && result.output) {
-      json = tryParseJson(result.output);
-      // Schema enforcement is intentionally not done here — the runtime
-      // SDK doesn't expose a structured-output API yet, so output_format
-      // is advisory. Phase 2 (replace) will wire it through.
-    }
-    return { output: result.output ?? '', json };
+    return agentOutput(result, yamlNode.spawn_agent.output_format !== undefined);
   }
 
   if (yamlNode.run_command || yamlNode.bash) {
@@ -878,6 +872,12 @@ function makePredicate(
       throw new YamlCompileError(`Predicate "${expression}" failed: ${message}`, pipelineName);
     }
   };
+}
+
+/** What an agent step gives later steps. A host that does not enforce the format leaves `json` out: best effort then. */
+function agentOutput(result: ActionResult, structured: boolean): NodeOutput {
+  const output = result.output ?? '';
+  return { output, json: result.json ?? (structured ? tryParseJson(output) : undefined) };
 }
 
 /** Pull JSON out of an agent response, ignoring surrounding prose. */

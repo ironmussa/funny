@@ -19,6 +19,8 @@ export type ActionExecution = NodeRunInfo;
 import type { AgentDefinition, EffortLevel, PermissionMode } from '@funny/shared';
 import type { JsonObject } from '@funny/shared/json';
 
+import type { OutputFormat } from '../output-format.js';
+
 // ── Action results ──────────────────────────────────────────
 
 /** The result of any pipeline action. */
@@ -26,6 +28,11 @@ export interface ActionResult {
   ok: boolean;
   /** Stdout or agent output on success. */
   output?: string;
+  /**
+   * The answer of an agent step with `outputFormat`, from a host that checked
+   * it. Without it the compiler reads what JSON it finds in `output`.
+   */
+  json?: JsonObject;
   /** Error message on failure. */
   error?: string;
   /** Arbitrary metadata from the action. */
@@ -82,6 +89,8 @@ export interface SpawnAgentOpts {
    * Tools deny-list for this spawn. Falls back to `agent.disallowedTools`.
    */
   disallowedTools?: string[];
+  /** The step's `output_format`. A host that enforces it returns `json`; the others ignore it. */
+  outputFormat?: OutputFormat;
   /** The execution this spawn belongs to: adopt `resume.recorded` work, `checkpoint` new work. */
   execution?: ActionExecution;
   /**

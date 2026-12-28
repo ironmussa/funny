@@ -9,9 +9,9 @@
 ## 2. Engine and workflow package
 
 - [x] 2.1 Carry run id, journal, gate and signal in the compile context and run called workflows with them (D9); verify with tests that fail today: resume inside a called workflow, the same workflow called from two nodes and from a loop, and cancel inside one
-- [ ] 2.2 Move `workflowDigest` to `@funny/workflows` and add the bundle type with its limits (D3); verify the digest of the built-in workflows is unchanged and that a bundle over a limit is refused
-- [ ] 2.3 Add `checkOutput` and the `output_format` diagnostics (D8); verify with table tests (fenced block, plain JSON, prose around it, missing field, wrong type, unsupported feature) and that every built-in workflow still validates
-- [ ] 2.4 Describe called workflows and `output_format` in `openwiki/architecture/pipelines-and-automation.md`; verify its examples parse with the workflow parser in a test
+- [x] 2.2 Move `workflowDigest` to `@funny/workflows` and add the bundle type with its limits (D3); verify the digest of the built-in workflows is unchanged and that a bundle over a limit is refused
+- [x] 2.3 Add `checkOutput` and the `output_format` diagnostics (D8); verify with table tests (fenced block, plain JSON, prose around it, missing field, wrong type, unsupported feature) and that every built-in workflow still validates
+- [x] 2.4 Describe called workflows and `output_format` in `openwiki/architecture/pipelines-and-automation.md`; verify its examples parse with the workflow parser in a test
 
 ## 3. Storage
 

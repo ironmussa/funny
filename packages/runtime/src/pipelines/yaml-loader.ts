@@ -21,13 +21,13 @@
  * `commit` regardless of which layer each comes from.
  */
 
-import { createHash } from 'node:crypto';
-
 import type { PipelineDefinition } from '@funny/pipelines';
 import {
+  calledWorkflows,
   loadWorkflowCatalog,
   type ParsedWorkflow,
   type WorkflowCatalogEntry,
+  workflowDigest,
 } from '@funny/workflows';
 import {
   compileYamlPipeline,
@@ -104,7 +104,7 @@ export async function loadPipelines(opts: LoadOptions): Promise<LoadResult> {
   for (const entry of ordered) {
     try {
       const subPipelines: Record<string, PipelineDefinition<YamlPipelineContext>> = {};
-      for (const ref of collectPipelineRefs(entry.workflow)) {
+      for (const ref of calledWorkflows(entry.workflow)) {
         const sub = compiled.get(ref);
         if (sub) subPipelines[ref] = sub.definition;
       }
@@ -139,32 +139,7 @@ export async function loadPipelines(opts: LoadOptions): Promise<LoadResult> {
   return { pipelines: compiled, warnings };
 }
 
-/**
- * What a run of `name` would execute, as a digest: the file itself and every
- * workflow it calls, since a checkout may replace only one of those.
- */
-export function workflowDigest(
-  workflows: ReadonlyMap<string, WorkflowCatalogEntry>,
-  name: string,
-): string {
-  const reached = new Set<string>([name]);
-  for (const reachedName of reached) {
-    const entry = workflows.get(reachedName);
-    for (const ref of entry ? collectPipelineRefs(entry.workflow) : []) reached.add(ref);
-  }
-  const files = [...reached].sort().map((file) => [file, workflows.get(file)?.yaml ?? null]);
-  return createHash('sha256').update(JSON.stringify(files)).digest('hex');
-}
-
 // ── Internals ───────────────────────────────────────────────
-
-function collectPipelineRefs(p: ParsedWorkflow): string[] {
-  const refs: string[] = [];
-  for (const node of p.nodes) {
-    if (node.pipeline?.name) refs.push(node.pipeline.name);
-  }
-  return refs;
-}
 
 function topoSortByPipelineRefs(
   parsedByLayer: Map<string, WorkflowCatalogEntry>,
@@ -187,7 +162,7 @@ function topoSortByPipelineRefs(
       return;
     }
     visiting.add(name);
-    for (const ref of collectPipelineRefs(entry.workflow)) {
+    for (const ref of calledWorkflows(entry.workflow)) {
       visit(ref, [...path, name]);
     }
     visiting.delete(name);

@@ -80,7 +80,8 @@ server from the stored bundle at every resume.
 
 The server parses YAML an agent may have written. It only validates and compiles it: expressions stay
 JSONata and Mustache as in the factory, and commands run on the owner's runner. The bundle is limited
-to 1 MiB and 50 workflows.
+to 1 MiB and 50 workflows. An agent travels with its options only: a step never used a named
+agent's `systemPrompt`.
 
 ### D4. Run states, and one driver at a time
 
@@ -143,7 +144,7 @@ with the same card.
 
 `@funny/workflows` gets a pure `checkOutput(format, text)`: it takes the last JSON block, or the whole
 text, and checks it against a declared subset of JSON Schema (`type`, `properties`, `required`,
-`items`, `enum`). A feature outside the subset is an error diagnostic of the workflow. The provider
+`items`, `enum`, and `description`, which it does not check). A feature outside the subset is an error diagnostic of the workflow. The provider
 appends the format to the step's prompt, and on a mismatch sends the problem to the same thread, two
 times at most, checkpointing the count.
 

@@ -31,6 +31,43 @@ This pipeline is implemented via `packages/runtime/src/services/pipeline-manager
 - **Loops.** `loop` may sit on several nodes. A loop on X repeats its region, every node on a path from `loop.back_to` (X itself by default) to X, until `until` holds after X succeeds; after `max_iterations` visits X fails with "loop exhausted". Regions must be nested or disjoint, and a node outside a region that depends on it waits for the loop to exit. Each execution is identified by its visit path (`"2.1"`: second visit of the outer loop, first of the inner one).
 - **Concurrency groups** (`concurrency: { group, limit }`). The node waits for a slot of the group, across every run of the host, after its `when` passes, reported as the node state `waiting_slot`, and holds it until its work has stopped (retries included). The group may use `{{inputs.*}}` only (e.g. `merge-{{inputs.repo}}`, one merge at a time per repository). A limit-1 group may batch: the first waiter leads and settles up to `max - 1` members, whose nodes do not run (`packages/pipelines/src/gate.ts`). Runtime, orchestrator, harness and scheduler share the in-memory FIFO gate of the process (`defaultConcurrencyGate`).
 - **Journal and resume.** With a `Journal`, every node execution is recorded (`packages/pipelines/src/journal.ts`, `replay.ts`). A run that starts again skips executions recorded as succeeded (using their recorded output, so `when` / `until` follow the same path) and re-runs an unfinished one with `resume.recorded`, so the action can adopt the work it started. Only the server keeps a journal; the other hosts run without one and do not resume after a restart.
+- **Called workflows** (`pipeline: { name, inputs }`). A called workflow runs inside its caller's node. It is cancelled with its caller, waits for the same concurrency groups and, on a host with a journal, is recorded in it as `<run>/<node>/<visit>`, so a resumed run repeats nothing inside the call. A retry of the calling node is a new call (`~2`, `~3`). A step reads what the called workflow's steps gave as `<node>.output.<called node>`.
+
+  ```yaml workflow
+  name: ship
+  inputs:
+    message: { type: string, required: true }
+  nodes:
+    - id: check
+      run_command: { command: bun test }
+    - id: save
+      depends_on: [check]
+      pipeline:
+        name: commit
+        inputs: { message: '{{message}}' }
+  ```
+
+- **Structured answers** (`output_format`, `packages/workflows/src/output-format.ts`). The JSON object an agent step must answer with, in a subset of JSON Schema: `type`, `properties`, `required`, `items`, `enum` and `description` (which nothing checks). Any other keyword is an error of the workflow, so a rule an author wrote is never ignored. Later steps read the answer as `<node>.json.<field>`. `checkOutput` takes the last JSON block of the answer, or the JSON object it ends with. The issue factory refuses `output_format`; the post-commit pipeline reads what JSON it finds and enforces nothing.
+
+  ```yaml workflow
+  name: triage-report
+  nodes:
+    - id: read
+      spawn_agent:
+        prompt: Read the failing test and say what kind of failure it is.
+        output_format:
+          type: object
+          properties:
+            kind: { type: string, enum: [bug, flaky, environment] }
+            files: { type: array, items: { type: string } }
+          required: [kind]
+    - id: fix
+      depends_on: [read]
+      when: 'read.json.kind = "bug"'
+      spawn_agent:
+        prompt: 'Fix the bug in: {{read.json.files}}'
+  ```
+
 - **Hosts can add rules** through the parser's `validate` hook: the issue factory refuses two agent steps in parallel branches, because its run has one agent thread (`packages/server/src/services/factory/flow/factory-flow.ts`).
 
 On the server (the issue factory), the journal lives in `workflow_node_executions` (`packages/server/src/services/workflow-engine/journal-repository.ts`), and concurrency groups are leases shared by every server instance (`lease-gate.ts`, `lease-store.ts`): a lease is renewed every 30 s and expires after 2 min without renewal, and batch members are stored with their leader's lease. The execution and lease state machines are in [`docs/architecture/state-machines.md`](../../docs/architecture/state-machines.md).

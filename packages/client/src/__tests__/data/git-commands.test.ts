@@ -130,6 +130,7 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
   stash: [[['a.ts']], ['status', 'files', 'history', 'stashes']],
   stashPop: [[], ['status', 'files', 'history', 'stashes']],
   stashDrop: [['0'], ['history', 'stashes']],
+  restoreSnapshot: [['act'], ['status', 'files', 'history', 'branches', 'worktrees', 'stashes']],
   cherryPick: [['abc'], ['status', 'files', 'history']],
   mergeInto: [['main'], MERGED],
   rebaseOnto: [['main'], ['status', 'files', 'history']],

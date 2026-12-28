@@ -33,7 +33,6 @@ const NOT_MOVED_YET = new Set(
   [
     'components/GitHubProjectGate.tsx',
     'components/PublishRepoDialog.tsx',
-    'data/activities/actions.ts',
     'data/projects/remote.ts',
     'hooks/use-follow-open-checkout.ts',
     'hooks/use-generate-commit-msg.ts',

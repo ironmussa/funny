@@ -182,6 +182,11 @@ export const gitCommands = {
   ]),
   /** Throw away the stash at a position. */
   stashDrop: command(['history', 'stashes'], () => [gitApi.stashDrop, gitApi.projectStashDrop]),
+  /** Put back what a destructive command removed: whatever that command could change. */
+  restoreSnapshot: command(
+    ['status', 'files', 'history', 'branches', 'worktrees', 'stashes'],
+    () => [gitApi.restoreSnapshot, gitApi.projectRestoreSnapshot],
+  ),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

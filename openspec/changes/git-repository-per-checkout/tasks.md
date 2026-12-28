@@ -31,7 +31,7 @@
 - [x] 3.2 Add the command layer with the typed table of what each command makes stale (D5); verify that a command with no entry fails the type check
 - [x] 3.3 Move stage, unstage, ignore, commit, push, fetch, pull and branch creation; verify with 3.1 and a test that each refreshes every view its table names, also after the starting view is unmounted
 - [x] 3.4 Move merge, rebase, cherry-pick, conflict resolution and the commit workflow; verify with 3.1 and tests of the conflict paths
-- [ ] 3.5 Move revert, discard, reset, checkout and the stash actions, one commit each; verify with 3.1 and tests that the confirmed target is used after another thread is opened, that each confirmation sends one request, and that a failure is not sent again
+- [x] 3.5 Move revert, discard, reset, checkout and the stash actions, one commit each; verify with 3.1 and tests that the confirmed target is used after another thread is opened, that each confirmation sends one request, and that a failure is not sent again
 - [ ] 3.6 In a `dev:instance` with a throwaway repository, run each action of 3.5 on a thread, a worktree and a project; verify with `git status` in a terminal that only the confirmed files changed
 - [ ] 3.7 Remove the moved files from the exception list and document commands in `CLAUDE.md`; verify that lint passes
 

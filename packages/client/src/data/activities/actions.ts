@@ -3,9 +3,9 @@ import type { DomainError } from '@funny/shared/errors';
 import { errAsync, type ResultAsync } from 'neverthrow';
 
 import { activitiesApi } from '@/lib/api/activities';
-import { gitApi } from '@/lib/api/git';
 
 import type { DataLayer } from '../data-layer';
+import { gitCommands } from '../git/commands';
 import { optimisticWrite } from '../optimistic-write';
 import { getDataLayer } from '../runtime';
 import { getActivitiesData } from './store';
@@ -59,7 +59,9 @@ export function clearFinishedActivities(
  * NOT_FOUND `snapshot-gone` when the snapshot was pruned.
  */
 export function restoreActivitySnapshot(activity: Activity): ResultAsync<unknown, DomainError> {
-  if (activity.threadId) return gitApi.restoreSnapshot(activity.threadId, activity.id);
-  if (activity.projectId) return gitApi.projectRestoreSnapshot(activity.projectId, activity.id);
-  return errAsync({ type: 'BAD_REQUEST', message: 'The activity has no workspace to restore' });
+  const view = {
+    threadId: activity.threadId ?? undefined,
+    projectModeId: activity.projectId ?? null,
+  };
+  return gitCommands.restoreSnapshot(view, activity.id);
 }

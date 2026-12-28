@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { api } from '@/lib/api';
+import { askFileDiff } from '@/data/git/diffs';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
 import { computeUnifiedDiff } from '@/lib/snippet-unified-diff';
@@ -296,12 +296,9 @@ export function EditFileCard({
       path: string,
     ): Promise<{ oldValue: string; newValue: string; rawDiff?: string } | null> => {
       if (!threadId) return null;
-      const result = await api.getFileDiff(
-        threadId,
-        makeRelativePath(path, projectPath),
-        false,
-        undefined,
-        'full',
+      const result = await askFileDiff(
+        { threadId, projectModeId: null },
+        { path: makeRelativePath(path, projectPath), staged: false, context: 'full' },
       );
       if (result.isOk()) {
         return {

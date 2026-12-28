@@ -10,6 +10,7 @@ import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -70,6 +71,7 @@ function renderPane() {
 }
 
 beforeEach(() => {
+  installTestDataLayer();
   const thread = {
     id: 't1',
     projectId: 'p1',
@@ -94,6 +96,7 @@ beforeEach(() => {
 afterEach(async () => {
   await flushAsyncUpdates();
   vi.restoreAllMocks();
+  resetTestDataLayer();
 });
 
 describe('ReviewPane', () => {

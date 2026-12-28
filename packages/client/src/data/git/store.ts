@@ -39,6 +39,8 @@ interface GitData {
   readonly comparisonSeq: Map<string, number>;
   /** When an answer last proved the branch checked out in a project's folder. */
   readonly headProvenAt: Map<string, number>;
+  /** Token of the last change noticed in each place a question is about (`ask.ts`). */
+  readonly changedAt: Map<string, number>;
   seq: number;
 }
 
@@ -50,6 +52,7 @@ export function getGitData(layer: DataLayer = getDataLayer()): GitData {
       checkoutSeq: new Map(),
       comparisonSeq: new Map(),
       headProvenAt: new Map(),
+      changedAt: new Map(),
       seq: 0,
     };
     return {
@@ -66,6 +69,11 @@ export function getGitData(layer: DataLayer = getDataLayer()): GitData {
 /** Reserve the write token of a request being made, or of an event. */
 export function nextGitSeq(data: GitData): number {
   return ++data.seq;
+}
+
+/** What was asked before now about this checkout or repository is old. */
+export function markPlaceChanged(data: GitData, place: string): void {
+  data.changedAt.set(place, nextGitSeq(data));
 }
 
 /** Write one row at `seq`: nothing when a newer write landed, or when it says the same. */
@@ -88,7 +96,11 @@ export function writeCheckout(
   state: CheckoutState,
   seq: number,
 ): boolean {
-  return writeRow(data.checkoutSeq, data.checkouts, { id: key, ...state }, seq);
+  const before = data.checkouts.getSynced(key);
+  const written = writeRow(data.checkoutSeq, data.checkouts, { id: key, ...state }, seq);
+  // Its files are not the ones a diff read before showed.
+  if (data.checkouts.getSynced(key) !== before) markPlaceChanged(data, key);
+  return written;
 }
 
 function writeComparison(data: GitData, key: string, value: BranchComparison, seq: number): void {

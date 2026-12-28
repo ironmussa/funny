@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { askFileDiff } from '@/data/git/diffs';
 import { api } from '@/lib/api';
 import { countDiffStats, parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
@@ -89,7 +90,10 @@ export function ChangedFilesSummary({
       const summary = files.find((s) => s.path === filePath);
       if (!summary) return;
       setLoadingDiff(filePath);
-      const result = await api.getFileDiff(threadId, filePath, summary.staged);
+      const result = await askFileDiff(
+        { threadId, projectModeId: null },
+        { path: filePath, staged: summary.staged },
+      );
       if (result.isOk()) {
         const diff = result.value.diff || fallbackDiffs?.get(filePath) || '';
         setDiffCache((prev) => new Map(prev).set(filePath, diff));
@@ -125,7 +129,10 @@ export function ChangedFilesSummary({
       if (!threadId) return null;
       const summary = files.find((s) => s.path === path);
       if (!summary) return null;
-      const result = await api.getFileDiff(threadId, path, summary.staged, undefined, 'full');
+      const result = await askFileDiff(
+        { threadId, projectModeId: null },
+        { path, staged: summary.staged, context: 'full' },
+      );
       const diff = result.isOk()
         ? result.value.diff || fallbackDiffs?.get(path)
         : fallbackDiffs?.get(path);

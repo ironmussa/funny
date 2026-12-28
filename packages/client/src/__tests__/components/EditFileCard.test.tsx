@@ -21,6 +21,7 @@ import {
   buildIntersectionObserver,
   expectInstance,
 } from '../helpers/builders-components';
+import { installTestDataLayer } from '../helpers/data-layer-harness';
 import { unmockedExport } from '../helpers/unmocked-export';
 
 // The proof and pre-push run these files together under `bun test --parallel`; on a
@@ -64,10 +65,11 @@ mock.module('@/components/VirtualDiff', () => ({
 
 mock.module('@/lib/api', () => ({
   api: {
-    getFileDiff: apiMocks.getFileDiff,
     readFile: apiMocks.readFile,
   },
 }));
+
+mock.module('@/lib/api/git', () => ({ gitApi: { getFileDiff: apiMocks.getFileDiff } }));
 
 mock.module('@/stores/thread-context', () => ({
   useThreadId: () => 'thread-1',
@@ -115,6 +117,7 @@ describe('EditFileCard', () => {
     intersectionObserverState.callback = null;
     intersectionObserverState.observe.mockClear();
     intersectionObserverState.disconnect.mockClear();
+    installTestDataLayer();
     apiMocks.getFileDiff.mockReset();
 
     class MockIntersectionObserver implements IntersectionObserver {
@@ -361,7 +364,7 @@ describe('EditFileCard', () => {
         'thread-1',
         '/repo/src/config.ts',
         false,
-        undefined,
+        expect.any(AbortSignal),
         'full',
       ),
     );
@@ -499,7 +502,7 @@ describe('EditFileCard', () => {
         'thread-1',
         '/repo/src/path-only.ts',
         false,
-        undefined,
+        expect.any(AbortSignal),
         'full',
       ),
     );

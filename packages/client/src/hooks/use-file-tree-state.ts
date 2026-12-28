@@ -2,7 +2,7 @@ import type { FileDiffSummary } from '@funny/shared';
 import { filterByPath } from '@funny/shared/file-filter';
 import { useCallback, useMemo, useState } from 'react';
 
-import { gitApi } from '@/lib/api/git';
+import { askSubmoduleSummary } from '@/data/git/diffs';
 import { buildTreeRows, collectAllFolderPaths, type TreeRow } from '@/lib/file-tree';
 
 export interface UseFileTreeStateResult {
@@ -109,12 +109,9 @@ export function useFileTreeState({
         return next;
       });
       try {
-        const result = effectiveThreadId
-          ? await gitApi.getSubmoduleDiffSummary(effectiveThreadId, submodulePath)
-          : projectModeId
-            ? await gitApi.projectSubmoduleDiffSummary(projectModeId, submodulePath)
-            : null;
-        if (!result) return;
+        if (!effectiveThreadId && !projectModeId) return;
+        const view = { threadId: effectiveThreadId, projectModeId };
+        const result = await askSubmoduleSummary(view, submodulePath);
         if (result.isErr()) {
           setSubmoduleStates((prev) => {
             const next = new Map(prev);

@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { ChangedFilesSummary } from '@/components/thread/ChangedFilesSummary';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
+import { installTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
 
 // ── Mocks ───────────────────────────────────────────────────────
@@ -35,6 +36,13 @@ mock.module('@/lib/api', async () => {
         revertFiles(...args);
         return okAsync({ ok: true });
       },
+    },
+  };
+});
+mock.module('@/lib/api/git', async () => {
+  const { okAsync } = await import('neverthrow');
+  return {
+    gitApi: {
       getFileDiff: (...args: unknown[]) => {
         getFileDiff(...args);
         return okAsync({ diff: '' });
@@ -64,6 +72,7 @@ function expandCard() {
 
 describe('ChangedFilesSummary', () => {
   beforeEach(() => {
+    installTestDataLayer();
     revertFiles.mockClear();
     getFileDiff.mockClear();
   });
@@ -152,7 +161,11 @@ describe('ChangedFilesSummary', () => {
 
     // Opening the file pulls its diff via the shared getFileDiff endpoint.
     await waitFor(() =>
-      expect(getFileDiff).toHaveBeenCalledWith('t1', 'docs/launch-readout.md', false),
+      expect(getFileDiff.mock.calls[0].slice(0, 3)).toEqual([
+        't1',
+        'docs/launch-readout.md',
+        false,
+      ]),
     );
     // The thread's shared diff dialog mounts (its toolbar is always present).
     await waitFor(() => expect(screen.getByTestId('diff-toggle-word-wrap')).toBeInTheDocument());

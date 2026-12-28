@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 
+import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { readThreadRow } from '@/data/threads/read';
+
 interface ReviewJumpTarget {
   path: string;
   line: number | null;
@@ -38,8 +41,12 @@ export const useReviewPaneStore = create<ReviewPaneState>((set) => ({
   generatingCommitMsg: {},
   jumpTarget: null,
 
-  notifyDirty: (threadId) =>
-    set((s) => ({ dirtySignal: s.dirtySignal + 1, dirtyThreadId: threadId })),
+  notifyDirty: (id) => {
+    // A pane with no thread open signals with its project's id.
+    checkoutMayHaveChanged({ threadId: id, projectModeId: null });
+    if (!readThreadRow(id)) checkoutMayHaveChanged({ threadId: undefined, projectModeId: id });
+    set((s) => ({ dirtySignal: s.dirtySignal + 1, dirtyThreadId: id }));
+  },
 
   setGeneratingCommitMsg: (id, value) =>
     set((s) => {

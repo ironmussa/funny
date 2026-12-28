@@ -3,7 +3,6 @@ import type { DomainError } from '@funny/shared/errors';
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -11,13 +10,13 @@ import {
 } from 'react';
 
 import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { askDiffSummary, askFileDiff, recentDiffSummary } from '@/data/git/diffs';
 import { useAutoRefreshDiff } from '@/hooks/use-auto-refresh-diff';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { gitApi } from '@/lib/api/git';
 import { isExpectedDiffLoadError } from '@/lib/diff-load-errors';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
-import { createDiffSummaryCache, gitStatusSnapshot } from '@/lib/diff-summary-cache';
 import { metric } from '@/lib/telemetry';
 import { withCleanup } from '@/lib/while-pending';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
@@ -221,15 +220,12 @@ function shouldCheckNewFiles(prev: Set<string>, fileCount: number): boolean {
   return prev.size === 0 || fileCount > prev.size;
 }
 
+/** How long a loaded summary may be shown again on a switch back to its context. */
+const SUMMARY_REUSE_MS = 15_000;
+
 interface DiffTarget {
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
-}
-
-function fetchDiffSummary({ effectiveThreadId, projectModeId }: DiffTarget, signal: AbortSignal) {
-  return effectiveThreadId
-    ? gitApi.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
-    : gitApi.projectDiffSummary(projectModeId!, undefined, undefined, signal);
 }
 
 interface SubmoduleEntry {
@@ -239,8 +235,8 @@ interface SubmoduleEntry {
 }
 
 /**
- * Fetch one file's diff for the thread (or project) in view. A file inside an
- * expanded submodule is fetched through the submodule endpoint.
+ * One file's diff for the thread (or project) in view. A file inside an
+ * expanded submodule is asked for through the submodule.
  */
 function fetchEntryDiff(
   { effectiveThreadId, projectModeId }: DiffTarget,
@@ -249,28 +245,12 @@ function fetchEntryDiff(
   signal: AbortSignal | undefined,
   context?: 'full',
 ) {
-  if ('submodulePath' in entry) {
-    return effectiveThreadId
-      ? gitApi.getSubmoduleFileDiff(
-          effectiveThreadId,
-          entry.submodulePath,
-          entry.innerPath,
-          entry.staged,
-          signal,
-          context,
-        )
-      : gitApi.projectSubmoduleFileDiff(
-          projectModeId!,
-          entry.submodulePath,
-          entry.innerPath,
-          entry.staged,
-          signal,
-          context,
-        );
-  }
-  return effectiveThreadId
-    ? gitApi.getFileDiff(effectiveThreadId, filePath, entry.staged, signal, context)
-    : gitApi.projectFileDiff(projectModeId!, filePath, entry.staged, signal, context);
+  const { staged } = entry;
+  const file =
+    'submodulePath' in entry
+      ? { path: entry.innerPath, submodule: entry.submodulePath, staged, context }
+      : { path: filePath, staged, context };
+  return askFileDiff({ threadId: effectiveThreadId, projectModeId }, file, signal);
 }
 
 interface EnsureSummaryLoadedArgs {
@@ -291,6 +271,7 @@ interface EnsureSummaryLoadedArgs {
   summaryCount: number;
   loading: boolean;
   loadError: boolean;
+  load: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -338,6 +319,7 @@ function useEnsureSummaryLoaded({
   summaryCount,
   loading,
   loadError,
+  load,
   refresh,
 }: EnsureSummaryLoadedArgs): void {
   const prevContextKeyRef = useRef<string | null>(null);
@@ -389,13 +371,14 @@ function useEnsureSummaryLoaded({
     if (ensureLoadedKeyRef.current === key) return;
     ensureLoadedKeyRef.current = key;
     // The parent's context-reset effect runs later in this same commit and owns
-    // mount + context-change refreshes (including summaryCache reuse); firing
+    // mount + context-change refreshes (including the reuse of a recent summary); firing
     // here would only start a request that gets aborted 0ms later.
     if (managedContextReset && contextChanged) return;
-    // The refresh that just ran for this context found no changes and git
-    // status agrees: asking again would only repeat its answer.
-    if (appliedContextRef.current === contextKey && dirtyFileCount === 0) return;
-    refresh();
+    // When the refresh that just ran for this context found no changes, asking
+    // again only repeats its answer if git status agrees; if it does not, that
+    // answer must not be reused.
+    if (appliedContextRef.current !== contextKey) void load();
+    else if (dirtyFileCount !== 0) void refresh();
   }, [
     reviewPaneOpen,
     hasGitContext,
@@ -409,6 +392,7 @@ function useEnsureSummaryLoaded({
     summaryCount,
     loading,
     loadError,
+    load,
     refresh,
     contextKey,
     ensureLoadedKeyRef,
@@ -416,29 +400,6 @@ function useEnsureSummaryLoaded({
     refreshingRef,
     managedContextReset,
   ]);
-}
-
-/**
- * What a refresh needs to reuse a summary: the context it is for, the git
- * status it is shown against (read by the context-change refresh, which runs
- * after this render's effects), the summaries loaded per context, and the
- * context whose summary the last refresh applied (null while one runs or after
- * one was discarded; with a clean git status the ensure-loaded effect does not
- * ask for that summary a second time).
- */
-function useSummaryReuse(
-  effectiveThreadId: string | undefined,
-  projectModeId: string | null,
-  statusSnapshot: string | null,
-) {
-  const appliedContextRef = useRef<string | null>(null);
-  const [summaryCache] = useState(createDiffSummaryCache);
-  const statusSnapshotRef = useRef(statusSnapshot);
-  useLayoutEffect(() => {
-    statusSnapshotRef.current = statusSnapshot;
-  }, [statusSnapshot]);
-  const contextKey = diffContextKey(effectiveThreadId, projectModeId);
-  return { appliedContextRef, summaryCache, contextKey, statusSnapshotRef };
 }
 
 /**
@@ -542,11 +503,11 @@ export function useDiffData({
   // truly returns no files for that snapshot.
   const ensureLoadedKeyRef = useRef<string | null>(null);
 
-  const { appliedContextRef, summaryCache, contextKey, statusSnapshotRef } = useSummaryReuse(
-    effectiveThreadId,
-    projectModeId,
-    gitStatusSnapshot(currentBranch, dirtyFileCount, linesAdded, linesDeleted),
-  );
+  // The context whose summary the last refresh applied (null while one runs or
+  // after one was discarded): with a clean git status the ensure-loaded effect
+  // does not ask for that summary a second time.
+  const appliedContextRef = useRef<string | null>(null);
+  const contextKey = diffContextKey(effectiveThreadId, projectModeId);
 
   const runRefresh = useCallback(
     async (reuseRecent: boolean) => {
@@ -554,8 +515,8 @@ export function useDiffData({
       refreshingRef.current = true;
       const epoch = ++refreshEpochRef.current;
       appliedContextRef.current = null;
-      const snapshot = statusSnapshotRef.current;
-      const reused = reuseRecent ? summaryCache.take(contextKey, snapshot) : null;
+      const view = { threadId: effectiveThreadId, projectModeId };
+      const reused = reuseRecent ? recentDiffSummary(view, SUMMARY_REUSE_MS) : undefined;
 
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -588,9 +549,7 @@ export function useDiffData({
 
       const fetchFreshDiff = async (filePath: string, staged: boolean) => {
         setLoadingDiff(filePath);
-        const diffResult = effectiveThreadId
-          ? await gitApi.getFileDiff(effectiveThreadId, filePath, staged, signal)
-          : await gitApi.projectFileDiff(projectModeId!, filePath, staged, signal);
+        const diffResult = await askFileDiff(view, { path: filePath, staged }, signal);
         if (refreshEpochRef.current === epoch && diffResult.isOk() && !signal.aborted) {
           setDiffCache((prev) => new Map(prev).set(filePath, diffResult.value.diff));
         }
@@ -629,7 +588,6 @@ export function useDiffData({
           source: reused ? 'reused' : 'fetched',
         });
         appliedContextRef.current = contextKey;
-        if (!reused) summaryCache.put(contextKey, snapshot, data);
         // Decide which visible files to reload before the state updates, so their
         // diff requests run in parallel with React batching.
         const plan = planDiffReload(data.files, selectedFile, expandedFile);
@@ -652,7 +610,7 @@ export function useDiffData({
       await withCleanup(
         async () => {
           if (reused) return applySummary(reused);
-          const result = await fetchDiffSummary({ effectiveThreadId, projectModeId }, signal);
+          const result = await askDiffSummary(view, signal);
           if (isStale()) return discardRefresh();
           if (result.isErr()) return reportLoadError(result.error);
           await applySummary(result.value);
@@ -676,9 +634,6 @@ export function useDiffData({
       effectiveThreadId,
       projectModeId,
       contextKey,
-      summaryCache,
-      statusSnapshotRef,
-      appliedContextRef,
       selectedFile,
       expandedFile,
       setSelectedFile,
@@ -686,8 +641,19 @@ export function useDiffData({
       setCheckedFiles,
     ],
   );
-  const refresh = useCallback(() => runRefresh(false), [runRefresh]);
-  const refreshForContextChange = useCallback(() => runRefresh(true), [runRefresh]);
+  // What a kept answer says is still good for these: nothing moved since.
+  const load = useCallback(() => runRefresh(false), [runRefresh]);
+  // Asked for by the user, or after an action: the files may have changed.
+  const refresh = useCallback(() => {
+    checkoutMayHaveChanged({ threadId: effectiveThreadId, projectModeId });
+    return runRefresh(false);
+  }, [runRefresh, effectiveThreadId, projectModeId]);
+  const statusKnown = dirtyFileCount !== undefined;
+  const refreshForContextChange = useCallback(
+    // Without a known status nothing tells that a kept summary is current.
+    () => runRefresh(statusKnown),
+    [runRefresh, statusKnown],
+  );
 
   // Lazy load diff content for a specific file.
   const loadDiffForFile = useCallback(
@@ -752,7 +718,7 @@ export function useDiffData({
   // Load diff when expanded file changes.
   useLoadDiffWhenMissing(expandedFile, diffCache, loadDiffForFile);
 
-  useDeferredRefresh(reviewPaneOpen, needsRefreshRef, refresh);
+  useDeferredRefresh(reviewPaneOpen, needsRefreshRef, load);
 
   useEnsureSummaryLoaded({
     ensureLoadedKeyRef,
@@ -772,10 +738,12 @@ export function useDiffData({
     summaryCount: summaries.length,
     loading,
     loadError,
+    load,
     refresh,
   });
 
-  useRefreshWhenFilesMove(dirtySignalScope(effectiveThreadId, projectModeId), refresh, {
+  // The signal it waits for already made the kept answers old.
+  useRefreshWhenFilesMove(dirtySignalScope(effectiveThreadId, projectModeId), load, {
     reviewPaneOpen,
     counts: [dirtyFileCount, linesAdded, linesDeleted],
   });

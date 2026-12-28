@@ -6,9 +6,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, ok, okAsync } from 'neverthrow';
 import { useState } from 'react';
 
+import { checkoutMayHaveChanged } from '@/data/git/ask';
 import { useDiffData } from '@/hooks/use-diff-data';
 import * as telemetry from '@/lib/telemetry';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
+
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
 const { gitApiMock, fetchForThread } = (() => ({
   gitApiMock: {
@@ -78,8 +81,11 @@ function useDiffHarness({
   return { ...diffData, selectedFile, summaries };
 }
 
+afterEach(() => resetTestDataLayer());
+
 beforeEach(() => {
   vi.clearAllMocks();
+  installTestDataLayer();
   gitApiMock.getDiffSummary.mockReturnValue(
     okAsync({
       files: [{ path: 'Dockerfile.dev', status: 'modified', staged: false }],
@@ -119,6 +125,7 @@ describe('useDiffData', () => {
       'Dockerfile.dev',
       false,
       expect.any(AbortSignal),
+      undefined,
     );
     await waitFor(() => {
       expect(result.current.diffCache.get('Dockerfile.dev')).toBe('fresh diff');
@@ -467,13 +474,14 @@ describe('useDiffData', () => {
       expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(2);
     });
 
-    test('asks again when its git status changed meanwhile', async () => {
+    test('asks again when its files changed meanwhile', async () => {
       const hook = renderSwitching();
       await act(async () => {
         await hook.result.current.refreshForContextChange();
       });
       await switchTo(hook, { threadId: 't2', dirtyFileCount: 1 });
 
+      checkoutMayHaveChanged({ threadId: 't1', projectModeId: null });
       await switchTo(hook, { threadId: 't1', dirtyFileCount: 2 });
 
       expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(3);

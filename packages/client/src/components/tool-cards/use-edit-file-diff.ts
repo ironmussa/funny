@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 
+import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { askFileDiff } from '@/data/git/diffs';
 import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { buildSections, buildVirtualRows } from '@/lib/diff/layout';
@@ -57,7 +59,10 @@ export function useLiveFileDiff({
     setIsDiffLoading(true);
     setIsDiffUnavailable(false);
     let cancelled = false;
-    api.getFileDiff(threadId, diffFilePath, false, undefined, 'full').then(
+    askFileDiff(
+      { threadId, projectModeId: null },
+      { path: diffFilePath, staged: false, context: 'full' },
+    ).then(
       (result) => {
         const rawDiff = result.isOk() ? result.value.diff : '';
         const hasUsableDiff = hasUnifiedDiffHunk(rawDiff);
@@ -101,10 +106,14 @@ export function useLiveFileDiff({
     threadId,
   ]);
 
-  const retryDiff = useCallback((path: string) => {
-    requestedDiffPathsRef.current.delete(path);
-    setDiffRequestVersion((version) => version + 1);
-  }, []);
+  const retryDiff = useCallback(
+    (path: string) => {
+      if (threadId) checkoutMayHaveChanged({ threadId, projectModeId: null });
+      requestedDiffPathsRef.current.delete(path);
+      setDiffRequestVersion((version) => version + 1);
+    },
+    [threadId],
+  );
 
   return {
     oldString,

@@ -1,6 +1,8 @@
 import type { FileDiffSummary } from '@funny/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { askDiffSummary } from '@/data/git/diffs';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { setVisibleInterval } from '@/lib/visible-interval';
@@ -142,7 +144,7 @@ export function useThreadChangedFiles(enabled: boolean = true) {
       return withCleanup(
         async () => {
           try {
-            const result = await api.getDiffSummary(threadId);
+            const result = await askDiffSummary({ threadId, projectModeId: null });
             if (!cancelled && result.isOk()) {
               const filtered = result.value.files.filter((file) => {
                 for (const path of touchedPaths) {
@@ -170,7 +172,10 @@ export function useThreadChangedFiles(enabled: boolean = true) {
     };
   }, [threadId, dirtySignal, manualRefresh, touchedPaths]);
 
-  const refresh = useCallback(() => setManualRefresh((n) => n + 1), []);
+  const refresh = useCallback(() => {
+    if (threadId) checkoutMayHaveChanged({ threadId, projectModeId: null });
+    setManualRefresh((n) => n + 1);
+  }, [threadId]);
 
   return { files, loading, refresh };
 }

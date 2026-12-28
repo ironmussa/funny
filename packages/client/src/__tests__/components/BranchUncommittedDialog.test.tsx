@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, test, vi } from 'bun:test';
+import { afterEach, beforeEach, expect, mock, test, vi } from 'bun:test';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -6,6 +6,8 @@ import { BranchUncommittedDialog } from '@/components/commit-history/BranchUncom
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { useUIStore } from '@/stores/ui-store';
+
+import { installTestDataLayer } from '../helpers/data-layer-harness';
 
 const ok = <T,>(value: T) => ({ isOk: () => true, isErr: () => false, value });
 
@@ -79,8 +81,8 @@ mock.module('@/components/FileTree', () => ({
   ),
 }));
 
-mock.module('@/lib/api', () => ({
-  api: {
+mock.module('@/lib/api/git', () => ({
+  gitApi: {
     getDiffSummary,
     getFileDiff,
     projectDiffSummary: getDiffSummary,
@@ -91,6 +93,10 @@ mock.module('@/lib/api', () => ({
     projectBranchUncommittedFileDiff: getBranchUncommittedFileDiff,
   },
 }));
+
+beforeEach(() => {
+  installTestDataLayer();
+});
 
 afterEach(() => {
   cleanup();
@@ -143,6 +149,7 @@ test('loads uncommitted files, auto-opens the first file diff, and switches file
       'src/first.ts',
       false,
       expect.any(AbortSignal),
+      undefined,
     );
   });
 
@@ -156,7 +163,13 @@ test('loads uncommitted files, auto-opens the first file diff, and switches file
   fireEvent.click(secondFile);
 
   await waitFor(() => {
-    expect(getFileDiff).toHaveBeenLastCalledWith('thread-1', 'src/second.ts', true, undefined);
+    expect(getFileDiff).toHaveBeenLastCalledWith(
+      'thread-1',
+      'src/second.ts',
+      true,
+      expect.any(AbortSignal),
+      undefined,
+    );
   });
 });
 

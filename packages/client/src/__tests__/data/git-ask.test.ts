@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test, vi 
 import type { DomainError } from '@funny/shared/errors';
 import { err, ok, okAsync, ResultAsync, type Result } from 'neverthrow';
 
+import type { GraphWalk } from '@/data/git/history';
+
 import { deferred, installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
 type Diff = Result<{ diff: string }, DomainError>;
@@ -12,11 +14,15 @@ const gitApi = {
   projectFileDiff: vi.fn(),
   getDiffSummary: vi.fn(),
   projectDiffSummary: vi.fn(),
+  getGitGraphLog: vi.fn(),
+  projectGitGraphLog: vi.fn(),
+  getCommitFiles: vi.fn(),
 };
 mock.module('@/lib/api/git', () => ({ gitApi }));
 
 const { checkoutMayHaveChanged } = await import('@/data/git/ask');
 const { askDiffSummary, askFileDiff, recentDiffSummary } = await import('@/data/git/diffs');
+const { askCommitFiles, askGraphLog, historyMayHaveChanged } = await import('@/data/git/history');
 const { applyGitStatusEvent } = await import('@/data/git/actions');
 const { useReviewPaneStore } = await import('@/stores/review-pane-store');
 const { buildThread, seedProjectThreads } = await import('@/data/threads/testing');
@@ -176,5 +182,54 @@ describe('asking Git', () => {
       },
     ]);
     expect(recentDiffSummary(thread('a'), 15_000)).toBeUndefined();
+  });
+});
+
+describe('history', () => {
+  const WALK: GraphWalk = {
+    branchScope: 'unmerged',
+    focus: null,
+    refFilter: { side: 'both', remotes: [] },
+  };
+  const PAGE = { limit: 80, skip: 0 };
+
+  test('a page is shared in flight, and read again the next time', async () => {
+    const page = { entries: [], hasMore: false, unpushedHashes: [] };
+    gitApi.getGitGraphLog.mockImplementation(() => okAsync(page));
+    await Promise.all([
+      askGraphLog(thread('a'), WALK, PAGE),
+      askGraphLog({ threadId: undefined, projectModeId: 'p1' }, WALK, PAGE),
+    ]);
+    expect(gitApi.getGitGraphLog).toHaveBeenCalledTimes(1);
+    expect(gitApi.projectGitGraphLog).not.toHaveBeenCalled();
+    await askGraphLog(thread('a'), WALK, PAGE);
+    expect(gitApi.getGitGraphLog).toHaveBeenCalledTimes(2);
+  });
+
+  test('a page asked for before a ref moved does not answer who asks after', async () => {
+    const answers: ((hash: string) => void)[] = [];
+    gitApi.getGitGraphLog.mockImplementation(() => {
+      const { promise, resolve } = deferred<Result<{ unpushedHashes: string[] }, DomainError>>();
+      answers.push((hash) => resolve(ok({ unpushedHashes: [hash] })));
+      return new ResultAsync(promise);
+    });
+    const before = askGraphLog(thread('a'), WALK, PAGE);
+    await settle();
+    historyMayHaveChanged(thread('a'));
+    const after = askGraphLog(thread('a'), WALK, PAGE);
+    await settle();
+    answers[1]('new');
+    answers[0]('old');
+    expect((await after)._unsafeUnwrap().unpushedHashes).toEqual(['new']);
+    expect((await before)._unsafeUnwrap().unpushedHashes).toEqual(['new']);
+  });
+
+  test('a commit is asked for once, whichever checkout of the repository shows it', async () => {
+    gitApi.getCommitFiles.mockImplementation(() => okAsync({ files: [] }));
+    await askCommitFiles(thread('a'), 'abc');
+    checkoutMayHaveChanged(thread('a'));
+    await askCommitFiles(thread('w'), 'abc');
+    await askCommitFiles(thread('a'), 'def');
+    expect(gitApi.getCommitFiles).toHaveBeenCalledTimes(2);
   });
 });

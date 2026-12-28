@@ -9,12 +9,19 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { api } from '@/lib/api';
 import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 import { useUIStore } from '@/stores/ui-store';
 
 import { type ActiveDiffView, DiffDetailBody } from './DiffDetailBody';
+
+import type { GitView } from '@/data/git/ask';
+import {
+  askDiffSummary,
+  askFileDiff,
+  askOtherCheckoutFileDiff,
+  askOtherCheckoutSummary,
+} from '@/data/git/diffs';
 
 interface Props {
   stats: BranchUncommittedStatsDTO | null;
@@ -28,49 +35,39 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).findLast(Boolean) ?? path;
 }
 
-function fetchBranchFiles(
-  effectiveThreadId: string | undefined,
-  projectModeId: string | null,
-  branch: string,
-  isCurrent: boolean,
-  signal: AbortSignal,
-) {
-  if (isCurrent) {
-    return effectiveThreadId
-      ? api.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
-      : api.projectDiffSummary(projectModeId!, undefined, undefined, signal);
-  }
-  return effectiveThreadId
-    ? api.getBranchUncommittedFiles(effectiveThreadId, branch, signal)
-    : api.projectBranchUncommittedFiles(projectModeId!, branch, signal);
+/** The checkout the dialog shows: the view's own, or another one of its repository. */
+interface ShownCheckout {
+  branch: string;
+  worktreePath: string;
+  isCurrent: boolean;
 }
 
-function fetchBranchFileDiff(
-  effectiveThreadId: string | undefined,
-  projectModeId: string | null,
-  branch: string,
-  isCurrent: boolean,
-  filePath: string,
-  staged: boolean,
+function askFiles(view: GitView, checkout: ShownCheckout, signal: AbortSignal) {
+  return checkout.isCurrent
+    ? askDiffSummary(view, signal)
+    : askOtherCheckoutSummary(view, checkout, signal);
+}
+
+function askDiff(
+  view: GitView,
+  checkout: ShownCheckout,
+  file: { path: string; staged: boolean },
   signal?: AbortSignal,
 ) {
-  if (isCurrent) {
-    return effectiveThreadId
-      ? api.getFileDiff(effectiveThreadId, filePath, staged, signal)
-      : api.projectFileDiff(projectModeId!, filePath, staged, signal);
-  }
-  return effectiveThreadId
-    ? api.getBranchUncommittedFileDiff(effectiveThreadId, branch, filePath, staged, signal)
-    : api.projectBranchUncommittedFileDiff(projectModeId!, branch, filePath, staged, signal);
+  return checkout.isCurrent
+    ? askFileDiff(view, file, signal)
+    : askOtherCheckoutFileDiff(view, checkout, file, signal);
 }
 
 function useBranchUncommittedData({
   branch,
+  worktreePath,
   isCurrent,
   effectiveThreadId,
   projectModeId,
 }: {
   branch: string | null;
+  worktreePath: string;
   isCurrent: boolean;
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
@@ -101,16 +98,12 @@ function useBranchUncommittedData({
   useEffect(() => {
     if (!branch || !hasGitContext) return;
     const controller = new AbortController();
+    const view = { threadId: effectiveThreadId, projectModeId };
+    const checkout = { branch, worktreePath, isCurrent };
     (async () => {
       return withCleanup(
         async () => {
-          const filesResult = await fetchBranchFiles(
-            effectiveThreadId,
-            projectModeId,
-            branch,
-            isCurrent,
-            controller.signal,
-          );
+          const filesResult = await askFiles(view, checkout, controller.signal);
           if (controller.signal.aborted) return;
           if (filesResult.isErr()) {
             if (filesResult.error.message !== 'Request aborted') {
@@ -133,15 +126,7 @@ function useBranchUncommittedData({
           setDiffContent(null);
           await withCleanup(
             async () => {
-              const diffResult = await fetchBranchFileDiff(
-                effectiveThreadId,
-                projectModeId,
-                branch,
-                isCurrent,
-                first.path,
-                first.staged,
-                controller.signal,
-              );
+              const diffResult = await askDiff(view, checkout, first, controller.signal);
               if (!controller.signal.aborted && diffResult.isOk()) {
                 setDiffContent(diffResult.value.diff);
               }
@@ -158,7 +143,7 @@ function useBranchUncommittedData({
       );
     })();
     return () => controller.abort();
-  }, [branch, isCurrent, hasGitContext, effectiveThreadId, projectModeId, t]);
+  }, [branch, worktreePath, isCurrent, hasGitContext, effectiveThreadId, projectModeId, t]);
 
   const handleFileClick = useCallback(
     async (filePath: string) => {
@@ -168,19 +153,16 @@ function useBranchUncommittedData({
       setExpandedFile(filePath);
       return whilePending(setDiffLoading, async () => {
         setDiffContent(null);
-        const result = await fetchBranchFileDiff(
-          effectiveThreadId,
-          projectModeId,
-          branch,
-          isCurrent,
-          filePath,
-          staged,
+        const result = await askDiff(
+          { threadId: effectiveThreadId, projectModeId },
+          { branch, worktreePath, isCurrent },
+          { path: filePath, staged },
         );
         if (result.isOk()) setDiffContent(result.value.diff);
         else toast.error(`Failed to load diff: ${result.error.message}`);
       });
     },
-    [branch, isCurrent, hasGitContext, effectiveThreadId, projectModeId, files],
+    [branch, worktreePath, isCurrent, hasGitContext, effectiveThreadId, projectModeId, files],
   );
 
   const treeFiles = useMemo(
@@ -249,6 +231,7 @@ export function BranchUncommittedDialog({
   const setReviewSubTab = useUIStore((s) => s.setReviewSubTab);
   const { files, filesLoading, view } = useBranchUncommittedData({
     branch: stats?.branch ?? null,
+    worktreePath: stats?.worktreePath ?? '',
     isCurrent: stats?.isCurrent ?? false,
     effectiveThreadId,
     projectModeId,

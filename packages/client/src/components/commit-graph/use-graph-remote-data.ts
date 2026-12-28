@@ -2,8 +2,8 @@ import { startTransition, useCallback, useEffect, useMemo, useState } from 'reac
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { useCommitAvatars } from '@/data/commit-avatars/hooks';
+import { askReflogEvents } from '@/data/git/history';
 import { useProjectRemoteUrl } from '@/data/projects/hooks';
-import { api } from '@/lib/api';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
 import { githubBrowseBaseUrl as resolveGithubBrowseBaseUrl } from '@/lib/github-url';
@@ -34,10 +34,8 @@ export function useRebaseEvents({
   useEffect(() => {
     if (!visible || !hasGitContext) return;
     const controller = new AbortController();
-    const request = effectiveThreadId
-      ? api.getReflogEvents(effectiveThreadId, controller.signal)
-      : api.projectReflogEvents(projectModeId!, controller.signal);
-    request.then((result) => {
+    const view = { threadId: effectiveThreadId, projectModeId };
+    void askReflogEvents(view, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.isOk()) {
         const { events } = result.value;

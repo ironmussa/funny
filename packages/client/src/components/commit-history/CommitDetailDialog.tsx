@@ -14,10 +14,10 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { askCommitBody, askCommitFileDiff, askCommitFiles } from '@/data/git/history';
 import { useCommitActions } from '@/hooks/use-commit-actions';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { api } from '@/lib/api';
 import { reflowCommitBody } from '@/lib/commit-body';
 import { copyCommitHashToClipboard } from '@/lib/commit-hash-copy';
 import { shortTimeAgo } from '@/lib/thread-utils';
@@ -124,16 +124,13 @@ function useCommitDetailData({
   useEffect(() => {
     if (!selectedHash || !hasGitContext) return;
     let cancelled = false;
+    const view = { threadId: effectiveThreadId, projectModeId };
     (async () => {
       return withCleanup(
         async () => {
           const [filesResult, bodyResult] = await Promise.all([
-            effectiveThreadId
-              ? api.getCommitFiles(effectiveThreadId, selectedHash)
-              : api.projectCommitFiles(projectModeId!, selectedHash),
-            effectiveThreadId
-              ? api.getCommitBody(effectiveThreadId, selectedHash)
-              : api.projectCommitBody(projectModeId!, selectedHash),
+            askCommitFiles(view, selectedHash),
+            askCommitBody(view, selectedHash),
           ]);
           if (cancelled) return;
           if (filesResult.isOk()) {
@@ -145,9 +142,7 @@ function useCommitDetailData({
               setDiffContent(null);
               await withCleanup(
                 async () => {
-                  const diffResult = effectiveThreadId
-                    ? await api.getCommitFileDiff(effectiveThreadId, selectedHash, firstPath)
-                    : await api.projectCommitFileDiff(projectModeId!, selectedHash, firstPath);
+                  const diffResult = await askCommitFileDiff(view, selectedHash, firstPath);
                   if (!cancelled && diffResult.isOk()) setDiffContent(diffResult.value.diff);
                 },
                 () => {
@@ -184,9 +179,8 @@ function useCommitDetailData({
       setExpandedFile(filePath);
       return whilePending(setDiffLoading, async () => {
         setDiffContent(null);
-        const result = effectiveThreadId
-          ? await api.getCommitFileDiff(effectiveThreadId, selectedHash, filePath)
-          : await api.projectCommitFileDiff(projectModeId!, selectedHash, filePath);
+        const view = { threadId: effectiveThreadId, projectModeId };
+        const result = await askCommitFileDiff(view, selectedHash, filePath);
         if (result.isOk()) setDiffContent(result.value.diff);
         else toast.error(`Failed to load diff: ${result.error.message}`);
       });

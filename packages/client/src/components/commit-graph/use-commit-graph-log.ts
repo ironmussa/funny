@@ -16,10 +16,10 @@ import { FILTER_MAX_SCAN, type GraphEntry, PAGE_SIZE } from '@/components/commit
 import { DEFAULT_GRAPH_BRANCH_SCOPE } from '@/components/commit-graph/HistoryFilters';
 import type { GraphFilters } from '@/components/commit-graph/use-graph-filters';
 import { toast } from '@/components/ui/toast';
+import { askGraphLog, historyMayHaveChanged } from '@/data/git/history';
 import { useGitHistoryAutoRefresh } from '@/hooks/use-git-history-auto-refresh';
 import { useGitSafetyPoll } from '@/hooks/use-git-safety-poll';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { api } from '@/lib/api';
 import {
   DEFAULT_GRAPH_REF_FILTER,
   type GraphBranchScope,
@@ -80,29 +80,6 @@ interface GraphLogPageSink {
   setLogErrorMessage: Dispatch<SetStateAction<string | null>>;
   setFocusInfo: Dispatch<SetStateAction<GraphFocusInfo | null>>;
   setRemotes: Dispatch<SetStateAction<string[]>>;
-}
-
-/** One page of the thread's graph log, or the project's when there is no thread. */
-function fetchGraphLogPage(
-  effectiveThreadId: string | undefined,
-  projectModeId: string | null,
-  branchScope: GraphBranchScope,
-  focus: GraphFocusQuery | null,
-  refFilter: GraphRefFilter,
-  skip: number,
-  signal: AbortSignal | undefined,
-) {
-  return effectiveThreadId
-    ? api.getGitGraphLog(effectiveThreadId, PAGE_SIZE, branchScope, skip, signal, focus, refFilter)
-    : api.projectGitGraphLog(
-        projectModeId!,
-        PAGE_SIZE,
-        branchScope,
-        skip,
-        signal,
-        focus,
-        refFilter,
-      );
 }
 
 /** Write a loaded page into the hook's state: replace on a first page, merge when appending. */
@@ -386,7 +363,7 @@ function useFilteredHistoryPaging(
  */
 function useFreshHistory(
   { logLoading, unfollowedRef, loadedLogSkipRef }: GraphLogState,
-  loadLog: LoadGraphLog,
+  reloadLog: () => Promise<GraphLogPage | null>,
   view: Pick<
     UseCommitGraphLogOptions,
     'effectiveThreadId' | 'projectModeId' | 'visible' | 'hasGitContext'
@@ -400,7 +377,7 @@ function useFreshHistory(
     visible,
     enabled: hasGitContext,
     busy: logLoading,
-    refresh: loadLog,
+    refresh: reloadLog,
   });
   const pollUnfollowed = useCallback(() => {
     if (unfollowedRef.current && loadedLogSkipRef.current <= PAGE_SIZE) invalidateHistory();
@@ -508,13 +485,10 @@ export function useCommitGraphLog({
       const signal = abortRef.current?.signal;
       return withCleanup(
         async () => {
-          const result = await fetchGraphLogPage(
-            effectiveThreadId,
-            projectModeId,
-            branchScope,
-            focus,
-            refFilter,
-            skip,
+          const result = await askGraphLog(
+            { threadId: effectiveThreadId, projectModeId },
+            { branchScope, focus, refFilter },
+            { limit: PAGE_SIZE, skip },
             signal,
           );
           if (signal?.aborted) return null;
@@ -559,7 +533,13 @@ export function useCommitGraphLog({
     loadLog(loadedLogSkipRef.current, true);
   }, [hasMore, loadLog, loadingRef, loadedLogSkipRef]);
 
-  const invalidateHistory = useFreshHistory(state, loadLog, {
+  /** Read the first page again because a commit or a ref may have moved. */
+  const reloadLog = useCallback(() => {
+    historyMayHaveChanged({ threadId: effectiveThreadId, projectModeId });
+    return loadLog(0, false);
+  }, [loadLog, effectiveThreadId, projectModeId]);
+
+  const invalidateHistory = useFreshHistory(state, reloadLog, {
     effectiveThreadId,
     projectModeId,
     contextKey: gitContextKey,
@@ -586,10 +566,14 @@ export function useCommitGraphLog({
     [refFilter, setRefFilter, remotes],
   );
 
+  const loadFirstPage = useCallback(() => {
+    loadedRef.current = true;
+    void loadLog(0, false);
+  }, [loadLog, loadedRef]);
   const refreshLog = useCallback(() => {
     loadedRef.current = true;
-    loadLog(0, false);
-  }, [loadLog, loadedRef]);
+    void reloadLog();
+  }, [reloadLog, loadedRef]);
 
   const hasLoaded = useCallback(() => loadedRef.current, [loadedRef]);
   const { resetFilters } = filters;
@@ -602,7 +586,7 @@ export function useCommitGraphLog({
     gitContextKey,
     canLoad,
     hasLoaded,
-    loadFirstPage: refreshLog,
+    loadFirstPage,
     resetContext: () => {
       const pagesOf = `${repositoryKey}::${walkKey}`;
       const keepsHistory = !!canLoad && pagesOfRef.current === pagesOf;

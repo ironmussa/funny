@@ -43,12 +43,17 @@ const githubPRFiles = vi.fn(async (_projectId: string, _prNumber: number, commit
   }),
 );
 
-mock.module('@/lib/api', () => ({
-  api: {
+mock.module('@/lib/api/git', () => ({
+  gitApi: {
     getCommitFiles: async () =>
       ok({ files: [{ path: 'src/a.ts', status: 'modified', additions: 1, deletions: 0 }] }),
     getCommitBody: async () => ok({ body: '' }),
     getCommitFileDiff: async () => ok({ diff: '' }),
+  },
+}));
+
+mock.module('@/lib/api', () => ({
+  api: {
     githubPRCommits,
     githubPRFiles,
   },

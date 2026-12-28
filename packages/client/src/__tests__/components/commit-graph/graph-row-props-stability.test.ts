@@ -136,7 +136,7 @@ describe('useCommitGraphLog', () => {
 
   test('a reload that finds the same commits keeps the same entries and sets', async () => {
     let head = 'c3';
-    const spy = spyOn(api, 'projectGitGraphLog').mockImplementation(() =>
+    const spy = spyOn(gitApi, 'projectGitGraphLog').mockImplementation(() =>
       okAsync({
         entries: [entry(head, 'c2'), entry('c2', 'c1'), entry('c1')],
         hasMore: false,
@@ -196,7 +196,7 @@ describe('useCommitGraphLog', () => {
         remotes: ['origin'],
       });
       const answers: (() => void)[] = [];
-      const spy = spyOn(api, 'getGitGraphLog').mockImplementation((threadId) =>
+      const spy = spyOn(gitApi, 'getGitGraphLog').mockImplementation((threadId) =>
         ResultAsync.fromSafePromise(
           new Promise((resolve) => {
             answers.push(() => resolve(page(threadId === 't1' ? 'one' : 'two')));
@@ -221,11 +221,16 @@ describe('useCommitGraphLog', () => {
         },
         { initialProps: { threadId: 't1', repositoryKey: 'project:p1' } },
       );
-      await act(async () => answers.shift()?.());
+      const answer = async () => {
+        await waitFor(() => expect(answers).toHaveLength(1));
+        await act(async () => answers.shift()?.());
+        await waitFor(() => expect(result.current.logLoading).toBe(false));
+      };
+      await answer();
       const shown = result.current.entries;
       expect(shown).toHaveLength(2);
       rerender({ threadId: 't2', repositoryKey: repositoryOfNext });
-      return { result, shown, onContextReset, answer: () => act(async () => answers.shift()?.()) };
+      return { result, shown, onContextReset, answer };
     }
 
     // Regression: each switch dropped the commits and drew the same graph twice,

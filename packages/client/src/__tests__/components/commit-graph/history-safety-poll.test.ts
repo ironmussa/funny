@@ -5,10 +5,15 @@ import { okAsync } from 'neverthrow';
 
 import { GIT_SAFETY_POLL_MS } from '@/hooks/use-git-safety-poll';
 
+import { installTestDataLayer } from '../../helpers/data-layer-harness';
+
 const getGitGraphLog = vi.fn();
 const fetchForThread = vi.fn();
-const actualApi = { ...(await import('@/lib/api')) };
-mock.module('@/lib/api', () => ({ ...actualApi, api: { ...actualApi.api, getGitGraphLog } }));
+const actualApi = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualApi,
+  gitApi: { ...actualApi.gitApi, getGitGraphLog },
+}));
 const actualActions = { ...(await import('@/data/git/actions')) };
 mock.module('@/data/git/actions', () => ({ ...actualActions, fetchForThread }));
 
@@ -42,6 +47,7 @@ const settle = (ms: number) =>
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  installTestDataLayer();
 });
 afterEach(() => vi.useRealTimers());
 

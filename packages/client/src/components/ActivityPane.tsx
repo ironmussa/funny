@@ -11,6 +11,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
+import { askFileDiff } from '@/data/git/diffs';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useThreadChangedFiles } from '@/hooks/use-thread-changed-files';
@@ -284,7 +285,10 @@ export function ActivityPane() {
       const summary = files.find((s) => s.path === filePath);
       if (!summary) return;
       setLoadingDiff(filePath);
-      const result = await api.getFileDiff(threadId, filePath, summary.staged);
+      const result = await askFileDiff(
+        { threadId, projectModeId: null },
+        { path: filePath, staged: summary.staged },
+      );
       if (result.isOk()) {
         setDiffCache((prev) => new Map(prev).set(filePath, result.value.diff));
       }
@@ -302,7 +306,10 @@ export function ActivityPane() {
       if (!threadId) return null;
       const summary = files.find((s) => s.path === path);
       if (!summary) return null;
-      const result = await api.getFileDiff(threadId, path, summary.staged, undefined, 'full');
+      const result = await askFileDiff(
+        { threadId, projectModeId: null },
+        { path, staged: summary.staged, context: 'full' },
+      );
       if (result.isOk()) {
         return {
           oldValue: parseDiffOld(result.value.diff),

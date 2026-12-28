@@ -6,7 +6,7 @@ import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
 import { readThreadRow } from '../threads/read';
 import type { CheckoutsView } from './checkouts';
-import { threadCheckoutKey } from './keys';
+import { threadCheckoutKey, threadCheckoutScope } from './keys';
 import { getGitData, markPlaceChanged, nextGitSeq } from './store';
 
 /**
@@ -76,6 +76,16 @@ export function viewCheckoutKey(
   return (thread && threadCheckoutKey(thread, layer.userId)) ?? `thread:${threadId}`;
 }
 
+/** Whose repository a view shows: every checkout of it has the same commits and stashes. */
+export function viewRepositoryKey(
+  { threadId, projectModeId }: GitView,
+  layer: DataLayer = getDataLayer(),
+): string {
+  if (!threadId) return projectModeId ?? '';
+  const thread = readThreadRow(threadId, layer);
+  return thread ? threadCheckoutScope(thread, layer.userId) : `thread:${threadId}`;
+}
+
 /** The files of the checkout a view shows may have changed: ask again from now on. */
 export function checkoutMayHaveChanged(view: GitView, layer: DataLayer = getDataLayer()): void {
   markPlaceChanged(getGitData(layer), viewCheckoutKey(view, layer));
@@ -133,7 +143,10 @@ function joinFlight<T>(question: Question<T>, hash: string, layer: DataLayer): F
   return startFlight(question, hash, layer);
 }
 
-/** Wait for the answer; the request is cancelled when nobody waits for it any more. */
+/**
+ * Wait for the answer, or until the request is replaced. It is cancelled when
+ * nobody waits for it any more.
+ */
 async function waitFor(
   flight: Flight,
   signal: AbortSignal | undefined,
@@ -145,10 +158,13 @@ async function waitFor(
     leave = () => resolve(err(ABORTED));
   });
   signal?.addEventListener('abort', leave, { once: true });
+  // Replaced: do not wait for the old request to notice, join the new one now.
+  flight.controller.signal.addEventListener('abort', leave, { once: true });
   try {
     return await Promise.race([flight.answer, left]);
   } finally {
     signal?.removeEventListener('abort', leave);
+    flight.controller.signal.removeEventListener('abort', leave);
     flight.waiting -= 1;
     if (signal?.aborted && flight.waiting === 0) {
       forget();

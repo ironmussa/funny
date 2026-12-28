@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { useGraphGitContext } from '@/components/commit-graph/use-graph-git-context';
-import { api } from '@/lib/api';
+import { askGraphAuthors } from '@/data/git/history';
 import type {
   GraphAuthorDTO,
   GraphBranchScope,
@@ -48,15 +48,11 @@ export function useGraphAuthors({
     const controller = new AbortController();
     const key = gitContextKey;
     const started = performance.now();
-    const request = effectiveThreadId
-      ? api.getGitGraphAuthors(effectiveThreadId, branchScope, focus, controller.signal, refFilter)
-      : api.projectGitGraphAuthors(
-          projectModeId!,
-          branchScope,
-          focus,
-          controller.signal,
-          refFilter,
-        );
+    const request = askGraphAuthors(
+      { threadId: effectiveThreadId, projectModeId },
+      { branchScope, focus, refFilter },
+      controller.signal,
+    );
     void request.then((result) => {
       if (controller.signal.aborted) return;
       if (result.isErr()) {

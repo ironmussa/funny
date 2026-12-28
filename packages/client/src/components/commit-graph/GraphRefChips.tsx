@@ -104,7 +104,7 @@ export function isThreadBranchRef(
  * on the commit's first chip the row's leader line is the shaft, so the two read
  * as one arrow. The chips keep their places whichever thread is open.
  */
-function ThreadBranchMarker({ branch, color }: { branch: string; color: string }) {
+function ThreadBranchMarker({ branch }: { branch: string }) {
   const { t } = useTranslation();
   const label = t('graph.threadBranchMarker', {
     branch,
@@ -117,7 +117,6 @@ function ThreadBranchMarker({ branch, color }: { branch: string; color: string }
           role="img"
           aria-label={label}
           className={cn('inline-flex shrink-0 items-center', BRANCH_HIGHLIGHT_TEXT_CLASSES)}
-          style={{ '--branch-color': color }}
           data-testid="graph-thread-branch-marker"
         >
           <svg
@@ -514,7 +513,7 @@ function GraphRefChip({
         BRANCH_CHIP_CLASSES,
         BRANCH_CHIP_COLOR_CLASSES,
         'max-w-full gap-0.5 px-1 transition-[filter] hover:brightness-90',
-        // The thread's chip is filled with a strong shade of its own color.
+        // The thread's chip is black, or white on a dark theme.
         isThreadBranch && BRANCH_CHIP_HIGHLIGHT_CLASSES,
       )}
       style={{
@@ -668,7 +667,7 @@ export function GraphRefChips({
                 className="absolute top-1/2 right-full mr-[var(--thread-branch-marker-gap)] inline-flex -translate-y-1/2"
                 style={{ '--thread-branch-marker-gap': `${THREAD_BRANCH_MARKER_GAP_PX}px` }}
               >
-                <ThreadBranchMarker branch={gitRef.name} color={chipColor} />
+                <ThreadBranchMarker branch={gitRef.name} />
               </span>
             )}
             <GraphRefChip

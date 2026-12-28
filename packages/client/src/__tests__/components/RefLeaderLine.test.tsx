@@ -8,7 +8,6 @@ import {
   GRAPH_REF_CHIP_HEIGHT_PX,
 } from '@/components/commit-graph/GraphRefChips';
 import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
-import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
 
 const refs: FoldedRef[] = ['master', 'feat/a', 'feat/b'].map((name) => ({
@@ -46,7 +45,6 @@ describe('RefLeaderLine', () => {
     expect(elbow).toHaveAttribute('stroke', 'currentColor');
     const svg = container.querySelector('svg');
     expect(svg).toHaveClass(...BRANCH_HIGHLIGHT_TEXT_CLASSES.split(' '));
-    expect(svg?.style.getPropertyValue('--branch-color')).toBe(branchColor(branch));
     // The first chip keeps its own line, whole, in the lane's color.
     expect(container.querySelector('line')).toHaveAttribute('x2', '88');
     expect(container.querySelector('line')).toHaveAttribute('stroke', 'blue');

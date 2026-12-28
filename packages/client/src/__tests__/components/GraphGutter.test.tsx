@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import { render } from '@testing-library/react';
 
+import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
 import { GRAPH_NODE_RADIUS, GraphGutter } from '@/components/commit-graph/GraphGutter';
 import type { GraphRow } from '@/lib/git-graph-lanes';
+import { graphLanePastel } from '@/lib/graph-colors';
 
 const row: GraphRow = { commitLane: 0, nodeColor: 0, segments: [] };
 
@@ -40,6 +42,37 @@ describe('GraphGutter node', () => {
     expect(nodeRadii(distinct.container)).toEqual(nodeRadii(same.container));
     expect(same.container.querySelector('circle[stroke-dasharray]')).toBeNull();
     expect(distinct.container.querySelector('circle[stroke-dasharray]')).not.toBeNull();
+  });
+});
+
+describe('GraphGutter highlighted branch', () => {
+  const railed: GraphRow = {
+    ...row,
+    segments: [{ fromLane: 0, fromY: 0.5, toLane: 0, toY: 1, color: 0 }],
+  };
+
+  test("the open thread's tip takes its chip's color; the rail keeps the lane's", () => {
+    const { container } = render(
+      <GraphGutter
+        row={railed}
+        laneCount={1}
+        height={22}
+        avatarUrl="https://example.com/a.png"
+        highlighted
+      />,
+    );
+    const svg = container.querySelector('svg')!;
+    expect(svg).toHaveClass(...BRANCH_HIGHLIGHT_TEXT_CLASSES.split(' '));
+    expect(container.querySelector('circle[stroke="currentColor"]')).not.toBeNull();
+    expect(container.querySelector('line')).toHaveAttribute('stroke', graphLanePastel(0));
+  });
+
+  test('any other node keeps its lane color', () => {
+    const { container } = render(
+      <GraphGutter row={railed} laneCount={1} height={22} authorName="Ada Lovelace" />,
+    );
+    expect(container.querySelector('[stroke="currentColor"]')).toBeNull();
+    expect(container.querySelector('circle[stroke]')).toHaveAttribute('stroke', graphLanePastel(0));
   });
 });
 

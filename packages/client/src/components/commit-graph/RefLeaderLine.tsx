@@ -9,7 +9,6 @@ import {
 } from '@/components/commit-graph/GraphRefChips';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
-import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
 
@@ -75,7 +74,6 @@ export function RefLeaderLine({
         'pointer-events-none absolute inset-0 overflow-visible',
         BRANCH_HIGHLIGHT_TEXT_CLASSES,
       )}
-      style={{ '--branch-color': threadBranch ? branchColor(threadBranch) : undefined }}
       aria-hidden="true"
     >
       <line

@@ -146,3 +146,31 @@ export const HoverPerLine: Story = {
     },
   },
 };
+
+/** The open thread's branch: its chip, its arrow and the author's node are black, or white on a dark theme. */
+export const ThreadBranch: Story = {
+  decorators: [
+    // One light theme and one dark.
+    (Story) => (
+      <>
+        {['theme-monochrome', 'theme-one-dark'].map((theme) => (
+          <div key={theme} className={`${theme} bg-background text-foreground relative h-16`}>
+            <Story />
+          </div>
+        ))}
+      </>
+    ),
+  ],
+  args: {
+    row: {
+      ...BranchWithEverything.args!.row!,
+      // `base` is spread in the row too, so the row's own value is the one read.
+      ...{ threadBranch: 'funny/hilo-yaml' },
+      graphRow: {
+        commitLane: 0,
+        nodeColor: 0,
+        segments: [{ fromLane: 0, fromY: 0, toLane: 0, toY: 1, color: 0 }],
+      },
+    },
+  },
+};

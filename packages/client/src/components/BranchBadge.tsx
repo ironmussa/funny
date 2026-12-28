@@ -16,7 +16,7 @@ interface BranchBadgeProps {
    */
   variant?: 'badge' | 'plain';
   /**
-   * Fill the chip with a strong shade of its own color, the way the History
+   * Fill the chip in black (white on dark themes), the way the History
    * graph marks the open thread's branch. `highlightLabel` is read by screen
    * readers and shown in the tooltip, since the fill alone says nothing.
    */
@@ -89,23 +89,18 @@ export const BRANCH_CHIP_COLOR_CLASSES = cn(
 );
 
 /**
- * The fill of the highlighted chip (the open thread's branch), in its own hue
- * but at the other end of the scale from the chips around it, so it stands out
- * without a border. Goes after `BRANCH_CHIP_COLOR_CLASSES`, which it replaces.
- * - Light themes: a dark shade of the branch's color with white text and icon.
- * - Dark themes: a near-white tint of it with black text and icon.
+ * The highlighted chip (the open thread's branch): black on light themes, white
+ * on dark ones, whatever the branch's color, so it stands out from the colored
+ * chips around it. Goes after `BRANCH_CHIP_COLOR_CLASSES`, which it replaces.
  */
-export const BRANCH_CHIP_HIGHLIGHT_CLASSES = cn(
-  'bg-[color:color-mix(in_oklab,var(--branch-color)_25%,white)] text-black',
-  'light-theme:bg-[color:color-mix(in_oklab,var(--branch-color)_50%,black)] light-theme:text-white light-theme:[&_svg]:text-white',
-);
+export const BRANCH_CHIP_HIGHLIGHT_CLASSES =
+  'bg-white text-black light-theme:bg-black light-theme:text-white light-theme:[&_svg]:text-white';
 
 /**
- * The highlighted chip's fill as a text color, for what points at the chip (the
- * History graph's arrow, drawn with `currentColor`). Set `--branch-color`.
+ * The highlighted chip's fill as a text color, for what goes with the chip in
+ * the History graph (its arrow and its commit's node, drawn with `currentColor`).
  */
-export const BRANCH_HIGHLIGHT_TEXT_CLASSES =
-  'text-[color:color-mix(in_oklab,var(--branch-color)_25%,white)] light-theme:text-[color:color-mix(in_oklab,var(--branch-color)_50%,black)]';
+export const BRANCH_HIGHLIGHT_TEXT_CLASSES = 'text-white light-theme:text-black';
 
 /** The chip's colors, with a fill of its own when it is the highlighted one. */
 function branchChipColors(highlighted: boolean) {

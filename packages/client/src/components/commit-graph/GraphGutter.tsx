@@ -1,7 +1,9 @@
 import { memo, useId } from 'react';
 
+import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
 import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
 import { graphLanePastel } from '@/lib/graph-colors';
+import { cn } from '@/lib/utils';
 
 // Wide enough that an avatar node sits inside a single lane without colliding
 // with neighbouring rails.
@@ -42,6 +44,11 @@ interface Props {
    * hidden: a hollow ring with no avatar, where the branch's line ends.
    */
   boundary?: boolean;
+  /**
+   * This commit is the tip of the open thread's branch: the node takes the color
+   * of the branch's highlighted chip and arrow. The rails keep their lane's.
+   */
+  highlighted?: boolean;
 }
 
 const laneX = (lane: number) => lane * LANE_WIDTH + LANE_WIDTH / 2;
@@ -231,6 +238,7 @@ export const GraphGutter = memo(function GraphGutter({
   distinctCommitter,
   nodeYFrac = 0.5,
   boundary = false,
+  highlighted = false,
 }: Props) {
   const width = laneCount * LANE_WIDTH;
   const nodeY = nodeYFrac * height;
@@ -239,7 +247,7 @@ export const GraphGutter = memo(function GraphGutter({
   const segY = (frac: number) => (frac === 0.5 ? nodeY : frac * height);
   const clipId = useId();
   const nodeX = laneX(row.commitLane);
-  const nodeColor = graphLanePastel(row.nodeColor);
+  const nodeColor = highlighted ? 'currentColor' : graphLanePastel(row.nodeColor);
   const segments = row.segments.map((s, i) =>
     s.reserved ? null : <GutterSegment key={i} segment={s} segY={segY} />,
   );
@@ -250,7 +258,10 @@ export const GraphGutter = memo(function GraphGutter({
       height={height}
       // `overflow-visible` so the node avatar (which sits centered half a lane
       // from the left edge) isn't clipped by the SVG bounds when it's on lane 0.
-      className="h-[var(--graph-gutter-svg-height)] w-[var(--graph-gutter-svg-width)] shrink-0 overflow-visible"
+      className={cn(
+        'h-[var(--graph-gutter-svg-height)] w-[var(--graph-gutter-svg-width)] shrink-0 overflow-visible',
+        highlighted && BRANCH_HIGHLIGHT_TEXT_CLASSES,
+      )}
       style={{
         '--graph-gutter-svg-width': `${width}px`,
         '--graph-gutter-svg-height': `${height}px`,

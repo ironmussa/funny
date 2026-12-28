@@ -29,6 +29,7 @@ import {
   GRAPH_REF_CHIP_GAP_PX,
   GRAPH_REF_CHIP_HEIGHT_PX,
   GraphRefChips,
+  isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
 import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
 import { type GitStat, GitStatGroup } from '@/components/git/GitStatChip';
@@ -438,6 +439,7 @@ export function GraphCommitRow({
             parentLabel={parentLabel}
             branchColorByLabel={branchColorByLabel}
             unpushed={unpushed}
+            highlighted={foldedRefs.some((ref) => isThreadBranchRef(ref, threadBranch))}
             controlsMounted={controlsMounted}
           />
         )}
@@ -612,6 +614,8 @@ interface GraphCommitNodeProps extends Pick<
   graphRow: GraphRow;
   nodeYFrac: number;
   hasDistinctCommitter: boolean;
+  /** This commit is the tip of the open thread's branch. */
+  highlighted: boolean;
   /** The row was hovered or focused: mount the node's tooltip. */
   controlsMounted: boolean;
 }
@@ -633,6 +637,7 @@ function GraphCommitNode({
   parentLabel,
   branchColorByLabel,
   unpushed,
+  highlighted,
   controlsMounted,
 }: GraphCommitNodeProps) {
   // Anchor the identity tooltip to the avatar node itself, not the whole
@@ -665,6 +670,7 @@ function GraphCommitNode({
           distinctCommitter={hasDistinctCommitter}
           nodeYFrac={nodeYFrac}
           boundary={entry.boundary}
+          highlighted={highlighted}
         />
         {controlsMounted && (
           <Tooltip>

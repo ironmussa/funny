@@ -239,14 +239,11 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-ref-chip-local:master')).not.toHaveAttribute(
       'data-thread-branch',
     );
-    // The arrow and the chip's fill are the same strong shade of the branch's
-    // own color (not the theme's primary).
+    // The arrow and the chip are black (white on dark themes), whatever the
+    // branch's color; the other chips keep theirs.
     const marker = screen.getByTestId('graph-thread-branch-marker');
-    const ownColor = branchColor('funny/fix-issues');
-    expect(marker.style.getPropertyValue('--branch-color')).toBe(ownColor);
     expect(marker).toHaveClass(...BRANCH_HIGHLIGHT_TEXT_CLASSES.split(' '));
     const threadChip = screen.getByTestId('graph-ref-chip-local:funny/fix-issues');
-    expect(threadChip.style.getPropertyValue('--branch-color')).toBe(ownColor);
     expect(threadChip).toHaveClass(...BRANCH_CHIP_HIGHLIGHT_CLASSES.split(' '));
     expect(threadChip).not.toHaveClass('bg-[color:var(--branch-color)]');
     expect(threadChip).toHaveClass('border-0');

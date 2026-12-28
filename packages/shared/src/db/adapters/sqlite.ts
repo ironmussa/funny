@@ -9,6 +9,7 @@ import { chmodSync } from 'fs';
 
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 
+import { measureSqliteCalls } from '../measured-sqlite.js';
 import type { DatabaseProvider } from '../provider.js';
 import * as sqliteSchema from '../schema.sqlite.js';
 
@@ -32,7 +33,7 @@ export function createSqliteProvider(options: CreateSqliteOptions): DatabaseProv
   const { drizzle } = require('drizzle-orm/bun-sqlite') as typeof import('drizzle-orm/bun-sqlite');
 
   const logger = options.log ?? noop;
-  const sqliteDb = new Database(options.path);
+  const sqliteDb = measureSqliteCalls(new Database(options.path));
 
   // Restrict database file permissions to owner-only (0600)
   try {

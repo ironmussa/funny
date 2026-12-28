@@ -108,6 +108,17 @@ describe('threads tRPC procedures', () => {
       expect(legacy.body.result.data.toolPolicy).toBeUndefined();
     });
 
+    test('get and list say which threads are read-only', async () => {
+      seedThread(t.db, { id: 't-ro', projectId: 'p1', userId: 'user-1' });
+      t.db.run(sql`UPDATE threads SET read_only = 1 WHERE id = 't-ro'`);
+
+      expect((await query('user-1', 'get', { id: 't-ro' })).body.result.data.readOnly).toBe(true);
+      expect((await query('user-1', 'get', { id: 't1' })).body.result.data.readOnly).toBe(false);
+      const list = await query('user-1', 'list');
+      const row = list.body.result.data.threads.find((th: any) => th.id === 't-ro');
+      expect(row.readOnly).toBe(true);
+    });
+
     test('a view sharee can read the thread and its messages, with its share level', async () => {
       await shareWithUser2('view');
       const detail = await query('user-2', 'get', { id: 't1' });

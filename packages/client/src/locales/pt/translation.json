@@ -2528,7 +2528,7 @@
     "cancelQueued": "Tirar da fila",
     "pausedSend": "O factory está pausado. Retome-o nas configurações do projeto.",
     "settingsUnavailable": "Não foi possível carregar seu issue factory, então ainda não dá para selecionar issues para ele.",
-    "send": "Enviar ao factory",
+    "send": "Enviar para a factory",
     "blockerWarning": "Bloqueado por {{blockers}}, que não está no factory: envie-a também, ou essas issues não vão começar.",
     "sent_one": "{{count}} issue enviada ao factory",
     "sent_other": "{{count}} issues enviadas ao factory",
@@ -2772,7 +2772,9 @@
       "resume": "Retomar agora",
       "resumed": "Factory retomado"
     },
-    "testsOnly": "Só mudam testes"
+    "testsOnly": "Só mudam testes",
+    "notConfigured": "Primeiro configure a issue factory nas configurações do projeto.",
+    "nothingToSend": "Só issues abertas podem ir para a factory."
   },
   "projectSecrets": {
     "title": "Segredos",
@@ -3825,6 +3827,10 @@
     "panel": {
       "title": "Esta thread não tem worktree",
       "description": "O checkout não existe mais. O aviso abaixo da conversa diz o que você pode fazer."
+    },
+    "readOnly": {
+      "body": "O agente dela é somente leitura e não pode alterar arquivos aqui. Continue em uma nova thread para fazer uma alteração, ou reabra esta para fazer mais perguntas.",
+      "reopen": "Reabrir para consultar"
     }
   },
   "browserZoom": {
@@ -3989,5 +3995,11 @@
     "view": "Ver",
     "close": "Fechar",
     "defaultModel": "modelo padrão"
+  },
+  "readOnlyThread": {
+    "label": "Somente leitura",
+    "description": "Este agente lê e responde, mas não pode alterar arquivos.",
+    "continue": "Continuar em uma nova thread",
+    "continuing": "Continuando a thread: {{title}}"
   }
 }

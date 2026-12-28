@@ -27,6 +27,7 @@ interface UsePromptInputStateArgs {
   isNewThread: boolean;
   propProjectId?: string;
   fixedThreadMode?: ThreadMode;
+  defaultThreadMode?: 'local' | 'worktree';
   initialPromptProp?: string;
   threadOverride?: ThreadOverride;
 }

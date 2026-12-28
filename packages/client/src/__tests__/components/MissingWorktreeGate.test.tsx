@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import type { Thread } from '@funny/shared';
 import { mocked } from '@funny/test-kit';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 const actualApi = { ...(await import('@/lib/api')) };
@@ -19,6 +19,7 @@ import { buildThread, withThreadIndex } from '@/data/threads/testing';
 import { useThreadStore } from '@/stores/thread-store';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
+import { renderWithProviders } from '../helpers/render';
 
 function renderGate(overrides: Partial<Thread>) {
   const thread = buildThread({
@@ -30,7 +31,7 @@ function renderGate(overrides: Partial<Thread>) {
     ...overrides,
   });
   useThreadStore.setState(withThreadIndex({ threadsById: { t1: thread } }));
-  render(
+  renderWithProviders(
     <MissingWorktreeGate threadId="t1" ownerId="me" selfUserId="me">
       <div data-testid="composer" />
     </MissingWorktreeGate>,

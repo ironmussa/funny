@@ -5,8 +5,7 @@
  * selected is said beside the select-all checkbox, on the same line.
  */
 import type { IssueFilterOptions } from '@funny/shared';
-import type { TFunction } from 'i18next';
-import { Factory, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,54 +15,9 @@ import {
 } from '@/components/issues/IssueFactoryControls';
 import { IssuesBulkActions } from '@/components/issues/IssuesBulkActions';
 import { IssuesDeleteDialog } from '@/components/issues/IssuesDeleteDialog';
+import { sendOffReason, SendToFactoryButton } from '@/components/issues/SendToFactoryButton';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
-
-/** Why "Send to factory" is off, or null: no factory yet, or nothing open to send. */
-function sendOffReason(t: TFunction, factory: IssueFactory, sendable: number[]): string | null {
-  if (!factory.settings) {
-    return t('factory.notConfigured', 'Set up the issue factory in the project settings first.');
-  }
-  return sendable.length === 0
-    ? t('factory.nothingToSend', 'Only open issues can go to the factory.')
-    : null;
-}
-
-/** "Send to factory", with how many of the selection can go and why it is off. */
-function SendToFactoryButton({
-  sendOff,
-  sendableCount,
-  selectedCount,
-  onSend,
-}: {
-  sendOff: string | null;
-  sendableCount: number;
-  selectedCount: number;
-  onSend: () => void;
-}) {
-  const { t } = useTranslation();
-  const partial = sendableCount > 0 && sendableCount < selectedCount;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* A disabled button gets no pointer events: the span keeps the tooltip. */}
-        <span>
-          <Button
-            size="xs"
-            onClick={onSend}
-            disabled={sendOff !== null}
-            data-testid="issues-selection-send-factory"
-          >
-            <Factory className="icon-xs" />
-            {t('factory.send', 'Send to factory')}
-            {partial ? ` (${sendableCount})` : ''}
-          </Button>
-        </span>
-      </TooltipTrigger>
-      {sendOff && <TooltipContent side="bottom">{sendOff}</TooltipContent>}
-    </Tooltip>
-  );
-}
+import { WithTooltip } from '@/components/ui/tooltip';
 
 export function IssuesSelectionBar({
   projectId,
@@ -115,6 +69,7 @@ export function IssuesSelectionBar({
         sendableCount={sendable.length}
         selectedCount={selected.length}
         onSend={() => setSending(true)}
+        testId="issues-selection-send-factory"
       />
       {/* Its icon only: with every action written out, a narrow pane cut it off. */}
       <WithTooltip label={t('issues.delete')}>

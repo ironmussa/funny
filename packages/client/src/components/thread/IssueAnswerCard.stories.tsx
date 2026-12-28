@@ -1,6 +1,11 @@
+import type { Automation } from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 
 import '@/i18n/config';
+import { seedAutomations } from '@/data/automations/testing';
+import { seedFactoryRuns, seedFactorySettings } from '@/data/factory/testing';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { ThreadProvider } from '@/stores/thread-context';
 
 import { MessageContent } from './MessageContent';
@@ -19,6 +24,24 @@ const ANSWER = {
     },
   ],
   dismissed: [{ finding: 'jOz-8dH4RTNS', reason: 'A measurement, not a behavior test.' }],
+};
+
+const AUTOMATION: Automation = {
+  id: 'a1',
+  projectId: 'p1',
+  userId: 'user-1',
+  name: 'Skipped tests',
+  prompt: '',
+  schedule: '0 9 * * *',
+  provider: 'claude',
+  model: 'sonnet',
+  mode: 'local',
+  permissionMode: 'autoEdit',
+  runsIn: 'worktree',
+  enabled: true,
+  maxRunHistory: 20,
+  createdAt: '2026-12-28T00:00:00Z',
+  updatedAt: '2026-12-28T00:00:00Z',
 };
 
 const meta = {
@@ -42,4 +65,46 @@ export const Proposals: StoryObj<typeof meta> = {
   args: {
     content: `I checked them all.\n\n\`\`\`json\n${JSON.stringify(ANSWER, null, 2)}\n\`\`\``,
   },
+};
+
+/** Its run ended and one issue was opened: what the user can do about it. */
+export const Opened: StoryObj<typeof meta> = {
+  args: Proposals.args,
+  beforeEach: () => {
+    seedThreadIndex({
+      threadsById: { 't-auto': buildThread({ id: 't-auto', projectId: 'p1', readOnly: true }) },
+    });
+    seedFactorySettings('p1', null);
+    seedFactoryRuns('p1', []);
+    seedAutomations({
+      inbox: [
+        {
+          run: {
+            id: 'r1',
+            automationId: 'a1',
+            threadId: 't-auto',
+            status: 'completed',
+            triageStatus: 'pending',
+            startedAt: '2026-12-28T00:00:00Z',
+            issues: [
+              {
+                number: 848,
+                url: 'https://github.com/ironmussa/funny/issues/848',
+                findings: 1,
+                findingIds: ['oq-Lpp7Rqhtn'],
+              },
+            ],
+          },
+          automation: AUTOMATION,
+        },
+      ],
+    });
+  },
+  render: (args) => (
+    <MemoryRouter>
+      <ThreadProvider threadId="t-auto">
+        <MessageContent {...args} />
+      </ThreadProvider>
+    </MemoryRouter>
+  ),
 };

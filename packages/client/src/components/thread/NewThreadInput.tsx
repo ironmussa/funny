@@ -33,7 +33,7 @@ import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
-import { useUIStore } from '@/stores/ui-store';
+import { type NewThreadContext, useUIStore } from '@/stores/ui-store';
 
 import { AvailableMcpServers } from '../AvailableMcpServers';
 import { PromptInput } from '../PromptInput';
@@ -79,6 +79,8 @@ interface NewThreadInputProps {
   onCreateFailed?: (threadId: string, prompt: string) => void;
   /** Text the composer starts with (a failed create's prompt, given back). */
   initialPrompt?: string;
+  /** With `initialPrompt`: start in worktree mode, whatever the project's default is. */
+  initialWorktree?: boolean;
 }
 
 const log = createClientLogger('new-thread-input');
@@ -167,7 +169,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
     defaultThreadMode,
     projectPath,
     defaultProvider,
-  } = useComposeProject(projectIdOverride, isScratchOverride);
+  } = useComposeProject(projectIdOverride, isScratchOverride, props.initialWorktree);
   const newThreadIdleOnly = useUIStore((s) => s.newThreadIdleOnly);
   const addScratchThread = useThreadStore((s) => s.addScratchThread);
   const adoptCreatedThread = useThreadStore((s) => s.adoptCreatedThread);
@@ -420,6 +422,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
           <ProjectComposeView
             projectId={effectiveProjectId || undefined}
             projectPath={projectPath || undefined}
+            defaultThreadMode={defaultThreadMode}
             issueContext={issueContext}
             onDismissIssue={clearIssueContext}
             leave={leave}
@@ -441,6 +444,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
 function ProjectComposeView({
   projectId,
   projectPath,
+  defaultThreadMode,
   issueContext,
   onDismissIssue,
   leave,
@@ -454,7 +458,8 @@ function ProjectComposeView({
 }: {
   projectId: string | undefined;
   projectPath: string | undefined;
-  issueContext: { title: string } | null | undefined;
+  defaultThreadMode: 'local' | 'worktree';
+  issueContext: NewThreadContext | null;
   onDismissIssue: () => void;
   leave: ReturnType<typeof useComposeLeaveGuard>;
   onSubmit: ComponentProps<typeof PromptInput>['onSubmit'];
@@ -469,9 +474,7 @@ function ProjectComposeView({
     <div className="text-muted-foreground flex flex-1 items-center justify-center px-4">
       <div className="w-full max-w-3xl min-w-0">
         <NewThreadGreeting projectId={projectId} />
-        {issueContext && (
-          <IssueContextBanner title={issueContext.title} onDismiss={onDismissIssue} />
-        )}
+        {issueContext && <IssueContextBanner context={issueContext} onDismiss={onDismissIssue} />}
         <PromptInput
           key={leave.promptKey}
           onSubmit={onSubmit}
@@ -480,6 +483,7 @@ function ProjectComposeView({
           showBacklog
           newThreadContextBar={contextBar}
           projectId={projectId}
+          defaultThreadMode={defaultThreadMode}
           initialPrompt={leave.initialPrompt}
           onContentChange={onContentChange}
           onWorktreeModeChange={onWorktreeModeChange}
@@ -640,6 +644,7 @@ function finishCreatedThread(
 function useComposeProject(
   projectIdOverride: string | undefined,
   isScratchOverride: boolean | undefined,
+  initialWorktree: boolean | undefined,
 ) {
   const newThreadProjectId = useUIStore((s) => s.newThreadProjectId);
   const newThreadIsScratchStore = useUIStore((s) => s.newThreadIsScratch);
@@ -651,7 +656,12 @@ function useComposeProject(
     ? projects.find((p) => p.id === effectiveProjectId)
     : undefined;
   // Local/worktree comes from the caller's runtime row (project-runtime-settings).
-  const defaultThreadMode = useProjectThreadMode(effectiveProjectId);
+  const projectThreadMode = useProjectThreadMode(effectiveProjectId);
+  // Kept from the mount: a grid cell forgets its preset once the composer took it.
+  const [startsInWorktree] = useState(initialWorktree ?? false);
+  const contextWantsWorktree = useUIStore((s) => s.newThreadIssueContext?.worktree ?? false);
+  const defaultThreadMode =
+    startsInWorktree || contextWantsWorktree ? 'worktree' : projectThreadMode;
   return {
     newThreadIsScratch,
     effectiveProjectId,

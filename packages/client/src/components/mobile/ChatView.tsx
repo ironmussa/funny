@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { PromptInput } from '@/components/PromptInput';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
+import { ReadOnlyThreadNotice } from '@/components/thread/ReadOnlyThreadNotice';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
@@ -201,6 +202,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
             prefersReducedMotion={prefersReducedMotion}
           />
           <div className="bg-background shrink-0" data-testid="mobile-chat-prompt">
+            <ReadOnlyThreadNotice thread={activeThread} />
             <PromptInput
               onSubmit={handleSend}
               onStop={handleStop}

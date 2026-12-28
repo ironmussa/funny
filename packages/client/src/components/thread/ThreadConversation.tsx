@@ -16,6 +16,7 @@ import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { MissingWorktreeGate } from '@/components/thread/MissingWorktreeNotice';
+import { ReadOnlyThreadNotice } from '@/components/thread/ReadOnlyThreadNotice';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
@@ -276,6 +277,7 @@ export function ThreadConversation({
                   ownerId={activeThread.userId}
                   selfUserId={selfUserId}
                 >
+                  <ReadOnlyThreadNotice thread={activeThread} />
                   <RenderProfiler surface="prompt">
                     <PromptInput
                       onSubmit={handleSend}

@@ -28,6 +28,8 @@ interface Props {
   onCreateFailed: (threadId: string, prompt: string, projectId: string | null) => void;
   /** The prompt the composer starts with: a failed create's, or an issue's. */
   initialPrompt?: string;
+  /** With `initialPrompt`: the composer starts in worktree mode. */
+  initialWorktree?: boolean;
   /** The composer took `initialPrompt`, or was cancelled: forget it. */
   onDiscardPrompt?: () => void;
 }
@@ -43,6 +45,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   onSeeded,
   onCreateFailed,
   initialPrompt,
+  initialWorktree,
   onDiscardPrompt,
 }: Props) {
   const { t } = useTranslation();
@@ -140,6 +143,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         onSeeded={onSeeded}
         onCreateFailed={handleProjectFailed}
         initialPrompt={initialPrompt}
+        initialWorktree={initialWorktree}
       />
     </div>
   );

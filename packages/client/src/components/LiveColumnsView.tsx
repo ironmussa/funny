@@ -315,7 +315,7 @@ export function LiveColumnsView() {
   // A thread about an issue comes with the prompt's start.
   const { presetPrompt } = cellCreate;
   const addColumn = useCallback(
-    (pid: string, prompt?: string) => {
+    (pid: string, prompt?: string, worktree?: boolean) => {
       const insertIndex = gridCols;
       revealPickedProject(pid);
       setGridCells((prev) => withInsertedColumn(prev, insertIndex, gridCols));
@@ -323,7 +323,7 @@ export function LiveColumnsView() {
         ...withInsertedColumn(prev, insertIndex, gridCols),
         [insertIndex]: pid,
       }));
-      if (prompt !== undefined) presetPrompt(insertIndex, prompt);
+      if (prompt !== undefined) presetPrompt(insertIndex, prompt, worktree);
       insertColumnAt(insertIndex);
       localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');

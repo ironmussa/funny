@@ -2559,7 +2559,7 @@
     "cancelQueued": "Quitar de la cola",
     "pausedSend": "El factory está en pausa. Reanúdalo en la configuración del proyecto.",
     "settingsUnavailable": "No se pudo cargar tu issue factory, así que todavía no puedes seleccionar issues para enviarlos.",
-    "send": "Enviar al factory",
+    "send": "Enviar a factory",
     "blockerWarning": "Bloqueado por {{blockers}}, que no está en el factory: envíalo también, o esas issues no van a empezar.",
     "sent_one": "Se envió {{count}} issue al factory",
     "sent_other": "Se enviaron {{count}} issues al factory",
@@ -2803,7 +2803,9 @@
       "resume": "Reanudar ahora",
       "resumed": "Factory reanudado"
     },
-    "testsOnly": "Solo cambian pruebas"
+    "testsOnly": "Solo cambian pruebas",
+    "notConfigured": "Primero configura el issue factory en los ajustes del proyecto.",
+    "nothingToSend": "Solo los issues abiertos pueden ir a la factory."
   },
   "projectSecrets": {
     "title": "Secretos",
@@ -3856,6 +3858,10 @@
     "panel": {
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
+    },
+    "readOnly": {
+      "body": "Su agente es de solo lectura y no puede cambiar archivos aquí. Continúa en un hilo nuevo para hacer un cambio, o reabre este para hacerle más preguntas.",
+      "reopen": "Reabrir para consultar"
     }
   },
   "browserZoom": {
@@ -4020,5 +4026,11 @@
     "view": "Ver",
     "close": "Cerrar",
     "defaultModel": "modelo por defecto"
+  },
+  "readOnlyThread": {
+    "label": "Solo lectura",
+    "description": "Este agente lee y responde, pero no puede cambiar archivos.",
+    "continue": "Continuar en un hilo nuevo",
+    "continuing": "Continuando el hilo: {{title}}"
   }
 }

@@ -5,6 +5,7 @@ import type { Thread } from '@funny/shared';
 import { buildThread } from '@/data/threads/testing';
 import {
   canDeleteWhileBusy,
+  isReadOnlyThread,
   isWorktreeMissing,
   rowReportsMissingWorktree,
   runsInSandbox,
@@ -285,6 +286,15 @@ describe('isAutomatedThread', () => {
     // List rows of an automation run carry only `source` (no `automationId`).
     expect(isAutomatedThread(makeThread({ source: 'automation' }))).toBe(true);
     expect(isAutomatedThread(makeThread({}))).toBe(false);
+  });
+});
+
+describe('isReadOnlyThread', () => {
+  test('only a thread the server says is read-only', () => {
+    expect(isReadOnlyThread(makeThread({ readOnly: true }))).toBe(true);
+    expect(isReadOnlyThread(makeThread({ readOnly: false }))).toBe(false);
+    expect(isReadOnlyThread(makeThread({}))).toBe(false);
+    expect(isReadOnlyThread(null)).toBe(false);
   });
 });
 

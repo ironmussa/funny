@@ -3,11 +3,7 @@ import { useCallback } from 'react';
 import { newThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { buildPath } from '@/lib/url';
-import { useUIStore } from '@/stores/ui-store';
-
-type IssueContext = Parameters<
-  ReturnType<typeof useUIStore.getState>['startNewThreadFromIssue']
->[1];
+import { type NewThreadContext, useUIStore } from '@/stores/ui-store';
 
 /**
  * Opens the new-thread composer with the issue's prompt written, for the user
@@ -15,11 +11,11 @@ type IssueContext = Parameters<
  * project's own composer (whose route is needed too: from a thread's URL the
  * route sync would re-select that thread and drop the composer).
  */
-export function useStartThreadFromIssue(): (projectId: string, issue: IssueContext) => void {
+export function useStartThreadFromIssue(): (projectId: string, issue: NewThreadContext) => void {
   const navigate = useStableNavigate();
   return useCallback(
     (projectId, issue) => {
-      if (newThreadInGrid(projectId, issue.prompt).shown) return;
+      if (newThreadInGrid(projectId, issue.prompt, issue.worktree).shown) return;
       useUIStore.getState().startNewThreadFromIssue(projectId, issue);
       navigate(buildPath(`/projects/${projectId}`));
     },

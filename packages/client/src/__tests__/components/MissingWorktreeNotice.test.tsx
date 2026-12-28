@@ -21,6 +21,7 @@ const mocks = (() => ({
   removeFromGrid: vi.fn(),
   cleanupActor: vi.fn(),
   toastSuccess: vi.fn(),
+  continueInNewThread: vi.fn(),
 }))();
 
 mock.module('@/data/worktree-state/actions', () => ({
@@ -33,6 +34,9 @@ mock.module('@/data/threads/actions', () => ({
 }));
 mock.module('@/components/live-columns/grid-thread-opener', () => ({
   removeThreadFromGrid: mocks.removeFromGrid,
+}));
+mock.module('@/hooks/use-continue-in-new-thread', () => ({
+  useContinueInNewThread: () => mocks.continueInNewThread,
 }));
 mock.module('@/stores/thread-machine-bridge', () => ({
   cleanupThreadActor: mocks.cleanupActor,
@@ -58,6 +62,7 @@ import { MissingWorktreeNotice } from '@/components/thread/MissingWorktreeNotice
 const thread = {
   id: 't1',
   projectId: 'p1',
+  title: 'Slow operations',
   branch: 'funny/feat',
   baseBranch: 'master',
   stage: 'in_progress' as const,
@@ -79,7 +84,10 @@ function stateOf(partial: Partial<WorktreeState>): WorktreeState {
 function renderNotice(
   state: WorktreeState | undefined,
   isOwner = true,
-  noticeThread: typeof thread | (Omit<typeof thread, 'stage'> & { stage: 'done' }) = thread,
+  noticeThread: Omit<typeof thread, 'stage'> & {
+    stage: 'in_progress' | 'done';
+    readOnly?: boolean;
+  } = thread,
 ) {
   return render(
     <MissingWorktreeNotice
@@ -103,6 +111,27 @@ beforeEach(() => {
 });
 
 describe('MissingWorktreeNotice', () => {
+  test('read-only: a new thread first, and the worktree only to ask again', () => {
+    renderNotice(stateOf({ state: 'integrated' }), true, { ...thread, readOnly: true });
+    expect(screen.getByTestId('missing-worktree-body').textContent).toBe(
+      en.missingWorktree.readOnly.body,
+    );
+    expect(actionIds()).toEqual([
+      'missing-worktree-new-thread',
+      'missing-worktree-continue',
+      'missing-worktree-done',
+      'missing-worktree-archive',
+    ]);
+    expect(screen.getByTestId('missing-worktree-new-thread').className).not.toContain('border');
+    expect(screen.getByTestId('missing-worktree-continue').textContent).toBe(
+      en.missingWorktree.readOnly.reopen,
+    );
+
+    fireEvent.click(screen.getByTestId('missing-worktree-new-thread'));
+    expect(mocks.continueInNewThread).toHaveBeenCalledTimes(1);
+    expect(mocks.continue).not.toHaveBeenCalled();
+  });
+
   test('restorable: names the branch, offers Restore, Done then Archive', () => {
     renderNotice(stateOf({ state: 'restorable' }));
     expect(screen.getByTestId('missing-worktree-title').textContent).toContain('funny/feat');

@@ -20,6 +20,7 @@ import { useUIStore } from '@/stores/ui-store';
 
 import { expectInstance } from '../helpers/builders-components';
 import { installTestDataLayer } from '../helpers/data-layer-harness';
+import { factorySettings } from '../helpers/factory-settings';
 import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -398,41 +399,6 @@ const issue = (number: number, state: 'open' | 'closed' = 'open') => ({
   labels: [],
   comments: 0,
   created_at: '2026-01-01T00:00:00Z',
-});
-
-const factorySettings = (over: Partial<FactorySettings> = {}): FactorySettings => ({
-  projectId: 'project-1',
-  enabled: true,
-  mode: 'manual',
-  label: 'ready-for-agent',
-  flowName: 'issue-to-merge',
-  maxConcurrent: 2,
-  usageHoldPercent: 90,
-  autoMerge: 'low_risk',
-  sensitivePaths: [],
-  sizeGateEnabled: false,
-  maxLowRiskLines: 400,
-  approvalAdjustMaxLines: 0,
-  sizeIgnoredPaths: [],
-  overlapIgnoredPaths: [],
-  stageLimits: {},
-  stepOverrides: {},
-  stageAgents: {},
-  batch: { size: 5, waitSeconds: 60 },
-  dependencies: 'wait',
-  tooBig: 'ask',
-  commitSpecPath: '',
-  holdPathsAwaitingApproval: false,
-  prComments: false,
-  prCommentBots: [],
-  prCommentsSince: null,
-  baseBranch: '',
-  laneLabelPrefix: 'lane:',
-  laneBranchPrefix: 'lane/',
-  laneFinishBranch: '',
-  blockedReason: null,
-  updatedAt: '2026-11-16T00:00:00.000Z',
-  ...over,
 });
 
 const factoryRun = (over: Partial<FactoryRun>): FactoryRun =>
@@ -961,6 +927,8 @@ describe('IssuesTab and the issue factory', () => {
       expect(newThread).toHaveBeenCalledWith(
         'project-1',
         'Fix GitHub issue #1: Issue 1\nURL: https://github.com/acme/repo/issues/1',
+        // The project's own default mode.
+        undefined,
       );
       expect(useUIStore.getState().newThreadIssueContext).toBeNull();
     } finally {

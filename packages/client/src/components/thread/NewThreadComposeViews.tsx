@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import type { NewThreadContext } from '@/stores/ui-store';
 
 import { PromptInput } from '../PromptInput';
 import { ThreadPreparationView } from './ThreadPreparationView';
@@ -63,7 +64,13 @@ export function ScratchComposeView({
 }
 
 /** Banner shown when the new thread is being created from a GitHub issue. */
-export function IssueContextBanner({ title, onDismiss }: { title: string; onDismiss: () => void }) {
+export function IssueContextBanner({
+  context,
+  onDismiss,
+}: {
+  context: Pick<NewThreadContext, 'title' | 'continuesThread'>;
+  onDismiss: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -72,7 +79,9 @@ export function IssueContextBanner({ title, onDismiss }: { title: string; onDism
     >
       <CircleDot className="text-status-success size-3.5 shrink-0" />
       <span className="text-muted-foreground truncate">
-        {t('issues.creatingFromIssue', { title })}
+        {t(context.continuesThread ? 'readOnlyThread.continuing' : 'issues.creatingFromIssue', {
+          title: context.title,
+        })}
       </span>
       <Button
         variant="ghost"

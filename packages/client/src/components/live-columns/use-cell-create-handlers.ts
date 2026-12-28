@@ -19,6 +19,13 @@ import { useUIStore } from '@/stores/ui-store';
 
 import { SCRATCH_PICK } from './scratch-pick';
 
+/** What a cell's composer starts with. */
+interface CellPrompt {
+  prompt: string;
+  /** Starts in worktree mode, whatever the project's default is. */
+  worktree?: boolean;
+}
+
 interface CellCreateDeps {
   gridCells: GridCellAssignments;
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
@@ -36,7 +43,7 @@ export function useCellCreateHandlers({
 }: CellCreateDeps) {
   // The prompt a cell's composer starts with (a failed create's, or an issue's);
   // dropped once the composer took it.
-  const [pendingPromptByCell, setPendingPromptByCell] = useState<Record<number, string>>({});
+  const [pendingPromptByCell, setPendingPromptByCell] = useState<Record<number, CellPrompt>>({});
   const gridCellsRef = useRef(gridCells);
   useEffect(() => {
     gridCellsRef.current = gridCells;
@@ -51,9 +58,9 @@ export function useCellCreateHandlers({
     });
   }, []);
 
-  /** The cell's composer starts with `prompt`. */
-  const presetPrompt = useCallback((cellIndex: number, prompt: string) => {
-    setPendingPromptByCell((prev) => ({ ...prev, [cellIndex]: prompt }));
+  /** The cell's composer starts with `prompt`, and in worktree mode when asked. */
+  const presetPrompt = useCallback((cellIndex: number, prompt: string, worktree?: boolean) => {
+    setPendingPromptByCell((prev) => ({ ...prev, [cellIndex]: { prompt, worktree } }));
   }, []);
 
   /** The send placed the unconfirmed thread: the cell shows its column from now on. */
@@ -112,7 +119,8 @@ export function useCellCreateHandlers({
     onSeeded: (threadId: string) => handleSeeded(cellIndex, threadId),
     onCreateFailed: (threadId: string, prompt: string, projectId: string | null) =>
       handleCreateFailed(cellIndex, threadId, prompt, projectId),
-    initialPrompt: pendingPromptByCell[cellIndex],
+    initialPrompt: pendingPromptByCell[cellIndex]?.prompt,
+    initialWorktree: pendingPromptByCell[cellIndex]?.worktree,
     onDiscardPrompt: () => dropPendingPrompt(cellIndex),
     onConsumePreset: () => consumePreset(cellIndex),
   });

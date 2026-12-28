@@ -68,6 +68,7 @@ export function toThread(row: ListedThreadRow): Thread {
     externalRequestId: row.externalRequestId ?? undefined,
     parentThreadId: row.parentThreadId ?? undefined,
     toolPolicy: shownToolPolicy(row.toolPolicy),
+    readOnly: row.readOnly === 1,
     designId: row.designId ?? undefined,
     runtime: row.runtime as ThreadRuntime,
     containerUrl: row.containerUrl ?? undefined,

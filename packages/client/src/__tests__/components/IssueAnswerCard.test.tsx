@@ -5,10 +5,17 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { MessageContent } from '@/components/thread/MessageContent';
 import { seedAutomations } from '@/data/automations/testing';
+import { buildFactoryRun, seedFactoryRuns, seedFactorySettings } from '@/data/factory/testing';
+import { projectRoleQuery } from '@/data/projects/role';
+import { githubItemQuery } from '@/data/pull-requests/queries';
+import { getDataLayer } from '@/data/runtime';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { ThreadProvider } from '@/stores/thread-context';
+import { useUIStore } from '@/stores/ui-store';
 
 import { buildAutomation } from '../helpers/builders-lib';
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
+import { factorySettings } from '../helpers/factory-settings';
 import { renderWithProviders } from '../helpers/render';
 
 const ANSWER = {
@@ -70,6 +77,75 @@ describe('IssueAnswerCard', () => {
     await waitFor(() => expect(card.querySelector('strong')?.textContent).toBe('skip'));
     fireEvent.click(screen.getByTestId('issue-answer-dismissed'));
     expect(await screen.findByText('bench.test.ts')).toBeInTheDocument();
+  });
+
+  describe('on an issue it opened', () => {
+    const opened = {
+      issues: [
+        { number: 8, url: 'https://github.com/o/r/issues/8', findings: 1, findingIds: ['f3'] },
+      ],
+    };
+    const seedProject = (role: 'owner' | 'viewer' = 'owner', state: 'open' | 'closed' = 'open') => {
+      seedThreadIndex({
+        threadsById: { t1: buildThread({ id: 't1', projectId: 'p1', readOnly: true }) },
+      });
+      const { queryClient } = getDataLayer();
+      queryClient.setQueryData(projectRoleQuery('p1').queryKey, role);
+      queryClient.setQueryData(githubItemQuery('p1', 8).queryKey, {
+        kind: 'issue',
+        number: 8,
+        title: 'Never run',
+        state,
+        url: opened.issues[0].url,
+      });
+      seedFactorySettings('p1', null);
+      seedFactoryRuns('p1', []);
+    };
+
+    test('continues in a new worktree thread that links back to this one', async () => {
+      seedProject();
+      show(opened);
+      fireEvent.click(await screen.findByTestId('issue-answer-continue-8'));
+      const context = useUIStore.getState().newThreadIssueContext;
+      expect(context).toMatchObject({ title: 'Never run', worktree: true });
+      expect(context?.prompt).toContain('Fix GitHub issue #8: Never run');
+      expect(context?.prompt).toContain('https://github.com/o/r/issues/8');
+      expect(context?.prompt).toContain('/threads?thread=t1');
+      useUIStore.getState().clearIssueContext();
+    });
+
+    test('without a factory, the send is there and off', async () => {
+      seedProject();
+      show(opened);
+      expect(await screen.findByTestId('issue-answer-send-factory-8')).toBeDisabled();
+    });
+
+    test('with a factory, the send opens the same dialog as the Issues tab', async () => {
+      seedProject();
+      seedFactorySettings('p1', factorySettings({ projectId: 'p1' }));
+      show(opened);
+      fireEvent.click(await screen.findByTestId('issue-answer-send-factory-8'));
+      expect(await screen.findByTestId('issues-factory-dialog')).toHaveTextContent('#8');
+    });
+
+    test('an issue the factory works on shows its state instead of the send', async () => {
+      seedProject();
+      seedFactoryRuns('p1', [buildFactoryRun({ issueNumber: 8, state: 'working' })]);
+      show(opened);
+      expect(await screen.findByTestId('issue-factory-status-8')).toBeInTheDocument();
+      expect(screen.queryByTestId('issue-answer-send-factory-8')).toBeNull();
+    });
+
+    test.each([
+      ['a closed issue', 'owner', 'closed'],
+      ['who may not start threads in the project', 'viewer', 'open'],
+    ] as const)('offers nothing for %s', async (_name, role, state) => {
+      seedProject(role, state);
+      show(opened);
+      await screen.findByTestId('issue-answer-card');
+      await waitFor(() => expect(screen.queryByTestId('issue-answer-continue-8')).toBeNull());
+      expect(screen.queryByTestId('issue-answer-send-factory-8')).toBeNull();
+    });
   });
 
   test('a failed run says its issues were not opened', async () => {

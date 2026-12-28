@@ -104,9 +104,10 @@ mock.module('@/components/PromptInput', () => ({
     onContentChange?: (hasContent: boolean, text: string) => void;
     onProviderChange?: (provider: string) => void;
     initialPrompt?: string;
+    defaultThreadMode?: string;
     newThreadContextBar?: ReactNode;
   }) => (
-    <div data-testid="mock-prompt-input">
+    <div data-testid="mock-prompt-input" data-thread-mode={props.defaultThreadMode}>
       <MockModelPick />
       {props.newThreadContextBar ? (
         <div data-testid="new-thread-context-bar">{props.newThreadContextBar}</div>
@@ -289,6 +290,40 @@ describe('NewThreadInput', () => {
     fireEvent.click(screen.getByTestId('issue-context-dismiss'));
     await flushAsyncUpdates();
     expect(useUIStore.getState().newThreadIssueContext).toBeNull();
+  });
+
+  test('starts in worktree mode when asked, on a project whose default is local', async () => {
+    const mode = () => screen.getByTestId('mock-prompt-input').getAttribute('data-thread-mode');
+    const plain = renderWithProviders(<NewThreadInput projectIdOverride="p1" />);
+    await flushAsyncUpdates();
+    expect(mode()).toBe('local');
+    plain.unmount();
+
+    // A grid cell, which forgets its preset once the composer took it.
+    const cell = renderWithProviders(
+      <NewThreadInput projectIdOverride="p1" initialPrompt="Fix it" initialWorktree />,
+    );
+    cell.rerender(<NewThreadInput projectIdOverride="p1" />);
+    await flushAsyncUpdates();
+    expect(mode()).toBe('worktree');
+    cell.unmount();
+
+    // The project's own composer, continuing a read-only thread.
+    useUIStore.setState({
+      newThreadIssueContext: {
+        title: 'Slow operations',
+        prompt: 'Continue',
+        branchName: '',
+        worktree: true,
+        continuesThread: true,
+      },
+    });
+    renderWithProviders(<NewThreadInput projectIdOverride="p1" />);
+    await flushAsyncUpdates();
+    expect(mode()).toBe('worktree');
+    expect(screen.getByTestId('issue-context-banner')).toHaveTextContent(
+      'readOnlyThread.continuing',
+    );
   });
 
   test('uses compose prefill prompt once on mount', async () => {

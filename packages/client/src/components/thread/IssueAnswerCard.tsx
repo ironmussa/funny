@@ -5,11 +5,12 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useThreadAutomationRun } from '@/data/automations/hooks';
-import { useOptionalThreadId } from '@/stores/thread-context';
+import { useOptionalThreadId, useOptionalThreadProjectId } from '@/stores/thread-context';
 
 import { AnswerCardRow } from './AnswerCardRow';
 import { EventCard, EventCardBar } from './EventCard';
 import { MarkdownGitHubRef } from './MarkdownGitHubRef';
+import { OpenedIssueActions } from './OpenedIssueActions';
 
 type ProposedIssue = AutomationIssueAnswer['issues'][number];
 
@@ -50,6 +51,7 @@ function ProposedIssueRow({
     // A server from before this field sends none.
     findingIds?.some((id) => issue.findings.includes(id)),
   );
+  const projectId = useOptionalThreadProjectId();
   const ended = run?.status === 'failed' || (run?.status === 'completed' && !run.issues);
   return (
     <AnswerCardRow
@@ -63,6 +65,17 @@ function ProposedIssueRow({
               {t('automationIssues.notOpened')}
             </span>
           )
+        )
+      }
+      actions={
+        opened &&
+        run?.threadId &&
+        projectId && (
+          <OpenedIssueActions
+            threadId={run.threadId}
+            projectId={projectId}
+            issue={{ number: opened.number, url: opened.url, title: issue.title }}
+          />
         )
       }
       testId={`issue-answer-toggle-${index}`}

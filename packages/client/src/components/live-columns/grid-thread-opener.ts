@@ -11,7 +11,7 @@ import { withEmptiedColumnClosed } from './grid-layout';
 
 const log = createClientLogger('LiveColumnsView');
 
-type NewGridThread = (projectId: string, prompt?: string) => number | null;
+type NewGridThread = (projectId: string, prompt?: string, worktree?: boolean) => number | null;
 
 /**
  * How the thread list opens a thread while the grid view is shown: in the grid
@@ -31,7 +31,8 @@ interface GridThreadOpenerState {
   /**
    * Add a column composing a new thread on `projectId`; answers the index of
    * the cell it composes in, or null when the grid has no room for a column.
-   * With a `prompt`, the composer starts with it.
+   * With a `prompt`, the composer starts with it; with `worktree`, in worktree
+   * mode whatever the project's default is.
    */
   newThread: NewGridThread | null;
   setNewThread: (newThread: NewGridThread | null) => void;
@@ -157,10 +158,11 @@ export function showThreadInGrid(threadId: string, navigate: (path: string) => v
 export function newThreadInGrid(
   projectId: string,
   prompt?: string,
+  worktree?: boolean,
 ): { shown: false } | { shown: true; cellIndex: number | null } {
   const newThread = useGridThreadOpener.getState().newThread;
   if (!newThread) return { shown: false };
-  return { shown: true, cellIndex: newThread(projectId, prompt) };
+  return { shown: true, cellIndex: newThread(projectId, prompt, worktree) };
 }
 
 /**

@@ -1268,10 +1268,9 @@ describe('AgentOrchestrator', () => {
       expect(orchestrator.getIdleCandidates(at + 10_000, POLICY)).toEqual([]);
     });
 
-    // Open bug: the reap goes on after its kill as if the thread still had no process.
     // The runner answers agent:reaped by revoking the thread's MCP token, which by then is
-    // the new agent's, and the result the new agent delivered is forgotten.
-    test.failing('a start that overtakes a slow reap is not reported as reaped', async () => {
+    // the new agent's.
+    test('a start that overtakes a slow reap is not reported as reaped', async () => {
       const reaped: string[] = [];
       orchestrator.on('agent:reaped', (threadId: string) => reaped.push(threadId));
       await orchestrator.startAgent(baseOpts({ provider: 'codex', model: 'gpt-5.5' }));
@@ -1296,6 +1295,39 @@ describe('AgentOrchestrator', () => {
 
       expect(orchestrator.isRunning('t1')).toBe(true);
       expect(reaped).toEqual([]);
+    });
+
+    test('a start still waiting for the same kill, and a Stop, take the process from the reap', async () => {
+      const events: string[] = [];
+      orchestrator.on('agent:reaped', () => events.push('reaped'));
+      orchestrator.on('agent:stopped', () => events.push('stopped'));
+      for (const takeOver of ['start', 'stop']) {
+        events.length = 0;
+        await orchestrator.startAgent(baseOpts({ provider: 'codex', model: 'gpt-5.5' }));
+        const first = factory.lastProcess;
+        first.simulateMessage(result());
+        const sent: string[] = [];
+        Object.assign(first, { sendPrompt: async (prompt: string) => sent.push(prompt) });
+        let release!: () => void;
+        const killed = new Promise<void>((resolve) => (release = resolve));
+        first.kill = () => killed;
+
+        const reaping = orchestrator.reapIdleAgent('t1');
+        const taking =
+          takeOver === 'start'
+            ? orchestrator.startAgent(
+                baseOpts({ provider: 'codex', model: 'gpt-5.5', prompt: 'next' }),
+              )
+            : orchestrator.stopAgent('t1');
+        first.simulateExit(143);
+        release();
+        await Promise.all([reaping, taking]);
+
+        // A process on its way out takes no prompt.
+        expect(sent).toEqual([]);
+        expect(events).toEqual(takeOver === 'start' ? [] : ['stopped']);
+        expect(orchestrator.isRunning('t1')).toBe(takeOver === 'start');
+      }
     });
   });
 

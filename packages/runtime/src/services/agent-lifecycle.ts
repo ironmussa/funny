@@ -25,6 +25,7 @@ import { clearThreadTrace, metric, setThreadTrace, startSpan } from '../lib/tele
 import { isString } from '../lib/value-guards.js';
 import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
+import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
 import {
   createLaunchInputsLoader,
@@ -179,6 +180,11 @@ export class AgentLifecycleManager {
   ) {
     this.orchestrator.on('agent:resume-lost', (threadId: string) => {
       void this.restartWithRecoveredContext(threadId);
+    });
+    this.orchestrator.on('agent:reaped', (threadId: string) => {
+      // The process that held the MCP bearer token is gone, so the grant (and its tool
+      // context) can go. A start being prepared may already hold the same token.
+      if (!this.isStarting(threadId)) revokeAgentMcpHttp(threadId);
     });
     threadEventBus.on('agent:completed', this.forgetFinishedStart);
     threadEventBus.on('agent:turn-ended', this.forgetFinishedStart);

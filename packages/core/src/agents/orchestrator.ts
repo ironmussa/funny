@@ -319,6 +319,8 @@ export class AgentOrchestrator extends EventEmitter {
   private manuallyStopped = new WeakSet<IAgentProcess>();
   /** Processes whose failure was already reported as `agent:error`: their exit is not a second one. */
   private errorReported = new WeakSet<IAgentProcess>();
+  /** Processes the idle reaper is ending, until a start or a Stop takes them over. */
+  private reaping = new Set<IAgentProcess>();
   /**
    * Last process options applied per thread, used to gate process reuse.
    * Reusing via `sendPrompt()` is only safe when the new request matches
@@ -359,6 +361,7 @@ export class AgentOrchestrator extends EventEmitter {
   private isReusable(threadId: string, next: ProcessOptionsSnapshot): boolean {
     const existing = this.activeAgents.get(threadId);
     if (!existing || existing.exited || this.manuallyStopped.has(existing)) return false;
+    if (this.reaping.has(existing)) return false;
     return isCompatibleSnapshot(this.lastOptions.get(threadId), next);
   }
 
@@ -588,6 +591,7 @@ export class AgentOrchestrator extends EventEmitter {
   private async killForRestart(threadId: string, existing: IAgentProcess): Promise<void> {
     dlog.info('Stopping existing agent before restart', { threadId });
     this.manuallyStopped.add(existing);
+    this.reaping.delete(existing);
     try {
       await existing.kill();
     } catch {
@@ -603,6 +607,7 @@ export class AgentOrchestrator extends EventEmitter {
     const proc = this.activeAgents.get(threadId);
     if (proc) {
       this.manuallyStopped.add(proc);
+      this.reaping.delete(proc);
       try {
         await proc.kill();
       } catch (e) {
@@ -716,19 +721,21 @@ export class AgentOrchestrator extends EventEmitter {
     const last = this.lastActivityAt.get(threadId);
     const idleMs = last !== undefined ? Date.now() - last : 0;
 
+    this.reaping.add(proc);
     try {
       await proc.kill();
     } catch (e) {
       dlog.error('Error reaping idle agent', { threadId, error: String(e).slice(0, 200) });
     }
 
-    // Only remove if THIS proc is still the active one (the exit handler may
-    // race us). resultReceived is true here, so the exit handler will not
-    // emit agent:unexpected-exit.
-    if (this.activeAgents.get(threadId) === proc) {
-      this.activeAgents.delete(threadId);
-      this.lastOptions.delete(threadId);
-    }
+    // A message or a Stop took the process over during kill(): the thread's state is
+    // theirs, or already the new process's, and nothing was reaped. A gone entry (it
+    // exited during kill) is still ours. resultReceived is true here, so the exit
+    // handler does not emit agent:unexpected-exit.
+    const takenOver = !this.reaping.delete(proc);
+    if (takenOver || (this.activeAgents.get(threadId) ?? proc) !== proc) return;
+    this.activeAgents.delete(threadId);
+    this.lastOptions.delete(threadId);
     this.lastActivityAt.delete(threadId);
     this.resultReceived.delete(threadId);
 

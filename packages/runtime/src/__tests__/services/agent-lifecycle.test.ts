@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
+import { describe, test, expect, vi, beforeEach, afterEach, mock, onTestFinished } from 'bun:test';
 
 import type { IAgentProcess, ProcessOptionsSnapshot, StartAgentOptions } from '@funny/core/agents';
 import type { Project } from '@funny/shared';
@@ -168,6 +168,11 @@ import { AgentOrchestrator } from '@funny/core/agents';
 import { log } from '../../lib/logger.js';
 import { AgentEventRouter } from '../../services/agent-event-router.js';
 import { AgentLifecycleManager } from '../../services/agent-lifecycle.js';
+import {
+  grantAgentMcpHttp,
+  hasAgentMcpHttpGrant,
+  stopAgentMcpHttp,
+} from '../../services/agent-mcp-http.js';
 import { AgentMessageHandler } from '../../services/agent-message-handler.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
@@ -1090,12 +1095,22 @@ describe('AgentLifecycleManager', () => {
       const manager = createManager();
 
       expect(manager.isStarting('thread-1')).toBe(false);
+      grantAgentMcpHttp(
+        { name: 'funny', instructions: () => '', tools: () => [] },
+        { threadId: 'thread-1', userId: 'user-1' },
+      );
+      onTestFinished(stopAgentMcpHttp);
       const starting = manager.startAgent('thread-1', 'hello', '/tmp/repo');
       await reachedTooling;
       expect(manager.isStarting('thread-1')).toBe(true);
+      // The idle process of the last turn ends now: the next one may hold the same token.
+      expectDefined(lastOrchestrator).emit('agent:reaped', 'thread-1', 'claude', 1);
+      expect(hasAgentMcpHttpGrant('thread-1')).toBe(true);
       tooling.resolve();
       expect((await starting).isOk()).toBe(true);
       expect(manager.isStarting('thread-1')).toBe(false);
+      expectDefined(lastOrchestrator).emit('agent:reaped', 'thread-1', 'claude', 1);
+      expect(hasAgentMcpHttpGrant('thread-1')).toBe(false);
     });
 
     test('a stop during the hand-off stops the process once it is launched', async () => {

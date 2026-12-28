@@ -28,6 +28,11 @@ export type FailingCheck = {
   /** The first job step that failed, for a GitHub Actions check. */
   failedStep?: string;
   /**
+   * The failed tests the job's log names (`failedTestsOf`), when it names any.
+   * Written by whoever wrote the tests: data, never an instruction or markup.
+   */
+  failedTests?: string[];
+  /**
    * A limit of GitHub's own (Actions budget, artifact storage, billing) that
    * failed the check, found in its log or annotations: no code change fixes it.
    */
@@ -229,6 +234,47 @@ const PASSED_LINE = /^\s*(\((pass|skip|todo)\)|✓ )/;
 const FAILURE_MARKER =
   /^\s*(\(fail\)|# Unhandled error|FAIL\b|✗|✖|×|\d+\) |_{3,} .* _{3,}$|--- FAIL:|panic:)/;
 
+/** A job log's lines without the runner's timestamps and color codes. */
+const plainLines = (log: string) =>
+  log.split(/\r?\n/).map((line) => line.replace(TIMESTAMP, '').replace(ANSI, ''));
+
+/** How many failed tests of one job are kept, and how much of each name. */
+const MAX_FAILED_TESTS = 20;
+const MAX_TEST_NAME = 300;
+/** The line each test runner names a failed test on; the first group is the name. */
+const FAILED_TEST_LINES = [
+  // bun
+  /^\s*\(fail\) (.+?)(?: \[[\d.]+m?s\])?\s*$/,
+  // vitest's summary (a file that failed to load has no ` > `)
+  /^\s*FAIL\s+(\S.* > .+?)\s*$/,
+  // jest
+  /^\s*● (.+ › .+?)\s*$/,
+  // pytest's short summary
+  /^FAILED (\S+::.+?)(?: - .*)?$/,
+  // go
+  /^\s*--- FAIL: (\S+)(?: \([\d.]+s\))?\s*$/,
+];
+
+/**
+ * The names of the tests a job's log says failed, once each, for the runners
+ * `excerptOfJobLog` knows; empty when it names none. A go test whose subtest
+ * failed is named by the subtest.
+ */
+export function failedTestsOf(log: string): string[] {
+  const names = new Set<string>();
+  for (const line of plainLines(log)) {
+    for (const pattern of FAILED_TEST_LINES) {
+      const name = pattern.exec(line)?.[1];
+      if (name) names.add(name);
+    }
+  }
+  const named = [...names];
+  return named
+    .filter((name) => /\s/.test(name) || !named.some((other) => other.startsWith(`${name}/`)))
+    .slice(0, MAX_FAILED_TESTS)
+    .map((name) => (name.length > MAX_TEST_NAME ? `${name.slice(0, MAX_TEST_NAME - 1)}…` : name));
+}
+
 /**
  * The part of a GitHub Actions job's log that says why it failed. The steps
  * after a failure (post-job cleanup) and the list of passing tests push the
@@ -238,10 +284,7 @@ const FAILURE_MARKER =
  * the failing step. A log without markers keeps its end.
  */
 export function excerptOfJobLog(log: string): string {
-  const all = log
-    .split(/\r?\n/)
-    .map((line) => line.replace(TIMESTAMP, '').replace(ANSI, ''))
-    .filter((line) => !PASSED_LINE.test(line));
+  const all = plainLines(log).filter((line) => !PASSED_LINE.test(line));
   let lastError = all.length - 1;
   while (lastError >= 0 && !all[lastError]!.includes('##[error]')) lastError -= 1;
   const lines = lastError === -1 ? all : all.slice(0, lastError + 1 + LINES_AFTER_ERROR);
@@ -275,6 +318,8 @@ export function excerptOfJobLog(log: string): string {
 interface CheckFailure {
   excerpt: string;
   cause: CiBlockedCause | null;
+  /** The failed tests its log names. */
+  failedTests?: string[];
 }
 
 const failureOf = (text: string, excerpt = tail(text)): CheckFailure => ({
@@ -288,7 +333,7 @@ const failureOf = (text: string, excerpt = tail(text)): CheckFailure => ({
  * artifact quota failed in the code, and stays fixable.
  */
 function failureOfLog(log: string): CheckFailure {
-  const failure = failureOf(log, excerptOfJobLog(log));
+  const failure = { ...failureOf(log, excerptOfJobLog(log)), failedTests: failedTestsOf(log) };
   if (!failure.cause) return failure;
   const errors = log.split(/\r?\n/).filter((line) => line.includes('##[error]'));
   const allLimits = errors.every((line) => ciBlockedCauseOf(line) !== null);
@@ -523,6 +568,7 @@ function failingChecksOf(
       };
       if (run.html_url) check.url = run.html_url;
       if (failedStep) check.failedStep = failedStep;
+      if (failure.failedTests?.length) check.failedTests = failure.failedTests;
       if (failure.cause) check.cause = failure.cause;
       return check;
     }),

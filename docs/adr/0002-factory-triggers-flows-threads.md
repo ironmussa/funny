@@ -74,4 +74,20 @@ is taken with a compare-and-set on the row's stored next run time before anythin
 Scheduled work that must change code or run several steps uses a factory schedule (a
 trigger, openspec `flow-triggers`). A scheduled read-only look at a project uses an
 automation. The runtime's workflow runs (`/api/workflows`) remain a second, smaller
-executor on the runner.
+executor on the runner. (No longer: see the next amendment.)
+
+## Amendment: workflow runs have a server host of their own
+
+The runner's executor is gone (openspec `durable-workflow-runs`). It kept its runs and their
+approvals in memory, so a restart lost them. Ordinary workflow runs are now stored and
+driven by the server, in `services/workflow-runs/`, beside the factory and not inside it:
+
+- The factory's executor could not take them as it is: it needs a factory, a GitHub
+  repository and a flow of the default branch. A workflow run is a member's own: it runs
+  the file of a thread's checkout, on that member's runner, with nothing of GitHub required.
+- The two hosts share the engine (`@funny/pipelines`), the journal code and the leases
+  (`services/workflow-engine/`) and the waiting for threads (`services/thread-waits/`).
+  They share no rule: `services/workflow-runs/` never imports `services/factory`.
+- Each has its own tables, so neither can break the other's stored runs.
+
+The runner keeps one use of the engine: the review pipeline after a commit.

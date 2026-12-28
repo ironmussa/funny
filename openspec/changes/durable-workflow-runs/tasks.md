@@ -50,6 +50,6 @@
 
 ## 8. Whole system
 
-- [ ] 8.1 Amend ADR 0002 and update `CLAUDE.md` and the wiki with the two server hosts; verify the paths they name exist
+- [x] 8.1 Amend ADR 0002 and update `CLAUDE.md` and the wiki with the two server hosts; verify the paths they name exist
 - [ ] 8.2 On an isolated instance, run a workflow with an agent step, an approval, a command and a pull request on a test repository; restart the server and then the runner at each kind of step; verify no step repeats and the run completes after an approval given following both restarts
 - [ ] 8.3 Run `bun run lint`, `bun run typecheck` and the test suites of the packages touched; verify they pass

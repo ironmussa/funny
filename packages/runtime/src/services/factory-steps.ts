@@ -139,7 +139,7 @@ export function recordedOutput(text: string, secrets: readonly string[]): string
 
 // ── run_command ───────────────────────────────────────────────
 
-async function runShell(
+export async function runShell(
   command: string,
   cwd: string,
   signal: AbortSignal,

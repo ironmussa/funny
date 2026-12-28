@@ -22,8 +22,8 @@
 
 ## 4. Runner routes
 
-- [ ] 4.1 Add the bundle route for a thread's checkout, setting up the worktree of a thread that has none; verify with route tests: override of a built-in, called workflows, missing worktree, another user's thread
-- [ ] 4.2 Add `workflow-steps` (start by key, poll, stop) for command, commit, push and pull request (D5); verify that one key starts one process, two keys run in parallel, stop ends the process tree, and an unknown key answers 404
+- [x] 4.1 Add the bundle route for a thread's checkout, setting up the worktree of a thread that has none; verify with route tests: override of a built-in, called workflows, missing worktree, another user's thread
+- [x] 4.2 Add `workflow-steps` (start by key, poll, stop) for command, commit, push and pull request (D5); verify that one key starts one process, two keys run in parallel, stop ends the process tree, and an unknown key answers 404
 
 ## 5. Driver on the server
 

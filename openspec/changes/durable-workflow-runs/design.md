@@ -78,6 +78,10 @@ YAML of every workflow it reaches, and the built-in agents they name. The server
 was shown, parses and compiles the bundle, checks the inputs, and stores it. Compiling happens on the
 server from the stored bundle at every resume.
 
+A worktree thread that never started has no worktree yet: the runner makes it, as the thread's first
+message would, and answers that it is being prepared. Its setup can take minutes, so the server
+holds no request open: the browser asks again until the bundle is there, and no run is stored before.
+
 The server parses YAML an agent may have written. It only validates and compiles it: expressions stay
 JSONata and Mustache as in the factory, and commands run on the owner's runner. The bundle is limited
 to 1 MiB and 50 workflows. An agent travels with its options only: a step never used a named

@@ -108,7 +108,8 @@ export function buildWorkflowBundle(
     for (const agentName of namedAgents(entry.workflow)) {
       const agent = findAgent(agentName);
       if (!agent) return { ok: false, error: `Unknown agent "${agentName}" in "${reached}"` };
-      bundle.agents[agentName] = agent;
+      // Only its options: a registry's agent holds more.
+      bundle.agents[agentName] = bundledAgentSchema.parse(agent);
     }
   }
   const problem = limitProblem(bundle);

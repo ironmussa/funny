@@ -13,7 +13,7 @@ const view = (patch: Partial<ViewInputs> = {}) =>
     addProjectOpen: false,
     liveColumnsOpen: false,
     allThreadsOpen: false,
-    workflowsProjectId: null,
+    workflowsOpen: false,
     externalClaudeSessionId: null,
     leftView: { view: 'threads', fillsWindow: false },
     ...patch,

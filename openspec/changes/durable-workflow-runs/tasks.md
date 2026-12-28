@@ -3,8 +3,8 @@
 ## 1. Before the move
 
 - [x] 1.1 Land `fix-workflow-thread-actions` (tasks 1.1 to 2.1); verify its specs' scenarios pass and that its task 2.2 is marked as moved to 4.1 here
-- [ ] 1.2 Always show the Workflows button and add the `/workflows` project picker (D11); verify with component tests for zero, one and several picked projects, and that choosing one leaves the filter unchanged
-- [ ] 1.3 Add the new route to the view registry and the e2e view-switch spec, and update the toolbar text in `CLAUDE.md`; verify the registry tests pass
+- [x] 1.2 Always show the Workflows button and add the `/workflows` project picker (D11); verify with component tests for zero, one and several picked projects, and that choosing one leaves the filter unchanged
+- [x] 1.3 Add the new route to the view registry and the e2e view-switch spec, and update the toolbar text in `CLAUDE.md`; verify the registry tests pass
 
 ## 2. Engine and workflow package
 

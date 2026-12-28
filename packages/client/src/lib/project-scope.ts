@@ -61,7 +61,7 @@ export function showsScope(route: ParsedRoute): boolean {
   if (route.liveColumns) return true;
   const projectPage =
     route.settingsPage === null &&
-    route.workflowsProjectId === null &&
+    !route.workflows &&
     route.designId === null &&
     !route.designsList;
   if (route.projectId !== null) return projectPage;
@@ -141,7 +141,8 @@ export function pickWithCreatedThread(
  * is open, so nothing of that project stays on screen: the board that was
  * beside the thread, for the pick; the same page of the one picked project
  * (its settings page, workflows, designs, or the project itself); or the
- * start, when several are picked and no board is open.
+ * start (the workflows' project picker, from that view), when several are picked
+ * and no board is open.
  */
 export function pathForPick(
   pathname: string,
@@ -150,8 +151,8 @@ export function pathForPick(
 ): string {
   const beside = leftViewOf(pathname, search).view;
   if (beside !== 'threads') return scopedViewPath(LEFT_VIEW_ROUTES[beside], projectIds);
-  if (projectIds.length !== 1) return '/';
   const route = parseRoute(pathname);
+  if (projectIds.length !== 1) return route.workflows ? '/workflows' : '/';
   const base = `/projects/${projectIds[0]}`;
   if (route.settingsPage) return `${base}/settings/${route.settingsPage}`;
   if (route.workflowsProjectId) return `${base}/workflows`;
@@ -237,12 +238,14 @@ function decideScopedView(
 
 /**
  * The pick after entering a project's page that `projectIds` leave out: that
- * project alone (null: unchanged). Staying in the same project keeps the pick.
+ * project alone (null: unchanged). Staying in the same project keeps the pick,
+ * and so do a project's workflows: that view has its own project picker.
  */
 function followPage(input: SyncInput, projectIds: readonly string[]): string[] | null {
   const pathProjectId = input.route.projectId;
   if (
     pathProjectId !== null &&
+    !input.route.workflows &&
     projectIds.length > 0 &&
     !projectIds.includes(pathProjectId) &&
     input.previousPathProjectId !== pathProjectId &&

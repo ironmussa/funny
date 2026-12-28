@@ -73,7 +73,7 @@ function isSingleViewRoute(r: Route): boolean {
     r.globalSearch ||
     r.analytics ||
     r.artifacts ||
-    r.workflowsProjectId ||
+    r.workflows ||
     r.settingsPage ||
     r.preferencesPage ||
     r.addProject ||

@@ -33,11 +33,11 @@ export function useActiveView(): ActiveView {
       resolveActiveView({
         ...flags,
         liveColumnsOpen: route.liveColumns,
-        workflowsProjectId: route.workflowsProjectId,
+        workflowsOpen: route.workflows,
         externalClaudeSessionId: route.externalClaudeSessionId,
         leftView,
       }),
-    [flags, route.liveColumns, route.workflowsProjectId, route.externalClaudeSessionId, leftView],
+    [flags, route.liveColumns, route.workflows, route.externalClaudeSessionId, leftView],
   );
 }
 

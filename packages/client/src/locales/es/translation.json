@@ -3887,6 +3887,10 @@
     "saverHint": "Menos datos"
   },
   "workflows": {
+    "pickProject": "¿Los workflows de qué proyecto?",
+    "pickedProjects": "En el filtro de proyectos",
+    "otherProjects": "Otros proyectos",
+    "projects": "Proyectos",
     "started": "Workflow iniciado",
     "differs": "El checkout de este hilo tiene su propia versión de {{name}}. Léela antes de ejecutarla.",
     "differsBuiltIn": "El checkout usa la versión integrada de funny, no la de tu proyecto.",

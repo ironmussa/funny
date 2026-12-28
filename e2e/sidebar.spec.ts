@@ -53,6 +53,13 @@ test.describe('2. Sidebar', () => {
     await expect(page).toHaveURL(/\/analytics/);
   });
 
+  test('2.7b Workflows without one picked project asks for one', async ({ authedPage: page }) => {
+    await waitForSidebar(page);
+    await page.getByTestId('app-sidebar-view-workflows').click();
+    await expect(page).toHaveURL(/\/workflows$/);
+    await expect(page.getByTestId('workflows-project-picker')).toBeVisible();
+  });
+
   test('2.8 Add project navigates to /new', async ({ authedPage: page }) => {
     await waitForSidebar(page);
     await page.getByTestId('sidebar-new-project').click();

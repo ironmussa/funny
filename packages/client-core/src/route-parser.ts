@@ -13,6 +13,8 @@ export interface ParsedClientRoute {
   artifacts: boolean;
   /** Full-screen Code Tours view (`/code-tours`). */
   codeTours: boolean;
+  /** The workflows view: of `workflowsProjectId`, or asking which project (`/workflows`). */
+  workflows: boolean;
   workflowsProjectId: string | null;
   liveColumns: boolean;
   addProject: boolean;
@@ -37,6 +39,7 @@ const STATIC_ROUTES = new Set([
   'artifacts',
   'code-tours',
   'factory',
+  'workflows',
   'grid',
   'threads',
   'new',
@@ -81,6 +84,7 @@ function blank(orgSlug: string | null): ParsedClientRoute {
     analytics: false,
     artifacts: false,
     codeTours: false,
+    workflows: false,
     workflowsProjectId: null,
     liveColumns: false,
     addProject: false,
@@ -128,6 +132,7 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
     return {
       ...result,
       projectId: legacyWorkflows.projectId ?? null,
+      workflows: true,
       workflowsProjectId: legacyWorkflows.projectId ?? null,
     };
   }
@@ -158,6 +163,7 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
     return {
       ...result,
       projectId: workflows.projectId ?? null,
+      workflows: true,
       workflowsProjectId: workflows.projectId ?? null,
     };
   }
@@ -175,6 +181,7 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
   if (scopedView) return { ...result, ...scopedView };
   // `/grid` is the old address of the threads grid, kept for saved links.
   if (path === '/threads' || path === '/grid') return { ...result, liveColumns: true };
+  if (path === '/workflows') return { ...result, workflows: true };
   if (path === '/new') return { ...result, addProject: true };
   if (path === '/scratch/new') return { ...result, scratchNew: true };
   const externalSession = matchPath('/external/claude/:sessionId', path);

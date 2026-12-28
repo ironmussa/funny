@@ -40,7 +40,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { useAutomationInbox } from '@/data/automations/hooks';
-import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -50,14 +49,12 @@ interface ViewItem {
   icon: LucideIcon;
   labelKey: string;
   labelFallback: string;
-  /** Needs a picked project (workflows are per project). */
-  needsProject?: boolean;
 }
 
 /**
- * The primary views, in switcher order: the composed ones and, with one project
- * picked, its workflows, last so that they move no other button. The test runner opens from the workbench's launcher
- * (`ToolLauncher`).
+ * The primary views, in switcher order: the composed ones and the workflows,
+ * which ask for a project unless one is picked. The test runner opens from the
+ * workbench's launcher (`ToolLauncher`).
  */
 const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
   {
@@ -79,7 +76,6 @@ const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
     icon: Workflow,
     labelKey: 'sidebar.workflows',
     labelFallback: 'Workflows',
-    needsProject: true,
   },
 ];
 
@@ -136,17 +132,14 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
 }
 
 function PrimaryViews() {
-  const { projectId } = useProjectScope();
   const { pendingCount } = useAutomationInbox();
-  return PRIMARY_VIEW_ITEMS.map((item) =>
-    item.needsProject && !projectId ? null : (
-      <ViewButton
-        key={item.id}
-        item={item}
-        pending={item.id === 'inbox' ? pendingCount : undefined}
-      />
-    ),
-  );
+  return PRIMARY_VIEW_ITEMS.map((item) => (
+    <ViewButton
+      key={item.id}
+      item={item}
+      pending={item.id === 'inbox' ? pendingCount : undefined}
+    />
+  ));
 }
 
 /** The menu of the views that have no button of their own. Marked while one of them is open. */

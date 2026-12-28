@@ -3856,6 +3856,10 @@
     "saverHint": "Menos dados"
   },
   "workflows": {
+    "pickProject": "Os workflows de qual projeto?",
+    "pickedProjects": "No filtro de projetos",
+    "otherProjects": "Outros projetos",
+    "projects": "Projetos",
     "started": "Workflow iniciado",
     "differs": "O checkout desta thread tem sua própria versão de {{name}}. Leia-a antes de executá-la.",
     "differsBuiltIn": "O checkout usa a versão integrada do funny, não a do seu projeto.",

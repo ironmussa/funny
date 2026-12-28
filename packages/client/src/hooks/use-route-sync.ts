@@ -21,7 +21,7 @@ function isAnyRouteActive(parsed: ParsedRoute): boolean {
     parsed.inbox ||
     parsed.analytics ||
     parsed.artifacts ||
-    parsed.workflowsProjectId ||
+    parsed.workflows ||
     parsed.liveColumns ||
     parsed.factory ||
     parsed.kanban ||

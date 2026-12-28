@@ -77,18 +77,19 @@ const SCOPED_VIEW_PATHS: Record<Exclude<PathView, 'threads' | 'workflows'>, stri
   'code-tours': '/code-tours',
 };
 
-/** Where a view other than the tests and the grid opens (null: it cannot open now). */
+/** Where a view other than the tests and the grid opens. */
 function pathOfView(
   view: PathView,
   { threadLocation, projectId, projectIds }: ViewPathContext,
-): string | null {
+): string {
   if (view === 'threads') {
     return threadLocation
       ? withLeftView(withoutTestsView(threadLocation), null)
       : buildPath(pathBehindThreadlessView());
   }
   if (view === 'workflows') {
-    return projectId ? buildPath(`/projects/${projectId}/workflows`) : null;
+    // Without one picked project the view asks which one.
+    return buildPath(projectId ? `/projects/${projectId}/workflows` : '/workflows');
   }
   return buildPath(scopedViewPath(SCOPED_VIEW_PATHS[view], projectIds));
 }
@@ -151,7 +152,7 @@ export function useViewSwitch(): ViewSwitch {
       // From a thread beside a board, the thread stays and only the board leaves.
       const threadLocation = threadInUrl && active !== 'grid' ? `${pathname}${search}` : null;
       const path = pathOfView(view, { threadLocation, projectId, projectIds });
-      if (path !== null) go(switcherDestination(viewDef(view), path));
+      go(switcherDestination(viewDef(view), path));
     },
     [active, navigate, pathname, search, threadInUrl],
   );

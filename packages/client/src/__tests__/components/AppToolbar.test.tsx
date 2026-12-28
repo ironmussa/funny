@@ -302,15 +302,22 @@ describe('AppToolbar', () => {
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });
 
-    test('workflows need exactly one picked project', () => {
-      useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
-      renderToolbar('/');
-      expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
-    });
+    // Regression: the button was hidden unless exactly one project was picked.
+    for (const picked of [[], ['p1', 'p2']]) {
+      test(`workflows with ${picked.length} picked projects opens the view that asks for one`, () => {
+        useSidebarProjectStore.getState().setProjectIds(picked);
+        renderToolbar('/kanban');
+        fireEvent.click(view('workflows'));
+        expect(screen.getByTestId('location')).toHaveTextContent(/^\/workflows$/);
+        expect(isActive('workflows')).toBe(true);
+      });
+    }
 
-    test('workflows are offered only with a project picked', () => {
-      renderToolbar('/');
-      expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
+    test("workflows with one picked project opens that project's", () => {
+      useSidebarProjectStore.getState().setProjectIds(['p2']);
+      renderToolbar('/projects/p2/threads/t1');
+      fireEvent.click(view('workflows'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/workflows');
     });
   });
 });

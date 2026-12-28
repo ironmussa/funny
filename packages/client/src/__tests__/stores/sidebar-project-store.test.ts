@@ -138,6 +138,8 @@ describe('a pick that leaves out the open page', () => {
 
   test('several picked projects, with no board open, go to the start', () => {
     expect(pathForPick('/projects/p1/threads/t1', '', ['p2', 'p3'])).toBe('/');
+    // The workflows ask which of them.
+    expect(pathForPick('/projects/p1/workflows', '', ['p2', 'p3'])).toBe('/workflows');
   });
 });
 

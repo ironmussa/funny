@@ -10,6 +10,7 @@ import {
   parseInstanceRecord,
   planInstanceEnv,
   portsProblem,
+  publicOrigin,
   reservedPortClashes,
   reservedPorts,
   startupLines,
@@ -102,6 +103,60 @@ describe('the environment of an instance', () => {
   });
 });
 
+describe('an instance behind a public HTTPS proxy', () => {
+  const input = {
+    name: 'x',
+    inherited: { DEV_PUBLIC_URL: 'https://caller.example.com' },
+    base: {
+      VITE_HTTPS: 'true',
+      CORS_ORIGIN: 'http://localhost:5173',
+      DEV_PUBLIC_URL: 'https://main.example.com',
+      RUNNER_PUBLIC_MEDIA_URL: 'http://127.0.0.1:3003',
+    },
+    ports,
+    dataDir: '/d',
+  };
+
+  test('signs in and accepts requests on the public origin, over plain HTTP to Vite', () => {
+    const env = planInstanceEnv({ ...input, publicUrl: 'https://dev.example.com' });
+    expect(env).toMatchObject({
+      BETTER_AUTH_BASE_URL: 'https://dev.example.com',
+      CORS_ORIGIN: 'https://dev.example.com',
+      DEV_PUBLIC_URL: 'https://dev.example.com',
+      VITE_HTTPS: 'false',
+      TEAM_SERVER_URL: 'http://127.0.0.1:5010',
+    });
+    expect(clientUrl(env, ports)).toBe('http://localhost:5180');
+  });
+
+  test('offers no loopback media address to a remote browser', () => {
+    const env = planInstanceEnv({ ...input, publicUrl: 'https://dev.example.com' });
+    expect(env.RUNNER_PUBLIC_MEDIA_URL).toBe('');
+  });
+
+  test('changes nothing without --public-url, whoever else names one', () => {
+    const env = planInstanceEnv(input);
+    expect(env.BETTER_AUTH_BASE_URL).toBe('http://localhost:5010');
+    expect(env.CORS_ORIGIN).toBeUndefined();
+    expect(env.DEV_PUBLIC_URL).toBeUndefined();
+    expect(env.VITE_HTTPS).toBe('true');
+    expect(env.RUNNER_PUBLIC_MEDIA_URL).toBe('http://127.0.0.1:3010');
+  });
+
+  test('is an https origin, with nothing after the host', () => {
+    expect(publicOrigin('https://Dev.example.com/')).toBe('https://dev.example.com');
+    for (const raw of [
+      'http://dev.example.com',
+      'dev.example.com',
+      'https://dev.example.com/app',
+      'https://dev.example.com/?a=1',
+      'https://me:pw@dev.example.com',
+    ]) {
+      expect(() => publicOrigin(raw)).toThrow('https origin');
+    }
+  });
+});
+
 describe('an instance name', () => {
   test('becomes a safe folder name', () => {
     expect(instanceName('Feat/Client Header')).toBe('feat-client-header');
@@ -146,6 +201,13 @@ describe('the command line', () => {
     expect(parseCliArgs([])).toEqual({ print: false });
   });
 
+  test('takes a public URL in either form', () => {
+    const expected = { publicUrl: 'https://a.example.com', print: false };
+    expect(parseCliArgs(['--public-url', 'https://a.example.com/'])).toEqual(expected);
+    expect(parseCliArgs(['--public-url=https://a.example.com'])).toEqual(expected);
+    expect(() => parseCliArgs(['--public-url'])).toThrow('--public-url');
+  });
+
   test('refuses an unknown argument or a name without value', () => {
     expect(() => parseCliArgs(['--port', '1'])).toThrow('--port');
     expect(() => parseCliArgs(['--name'])).toThrow('--name');
@@ -177,5 +239,12 @@ describe('what the launcher prints', () => {
     expect(fresh[3]).toContain('/d/admin-password.txt');
     expect(fresh[3]).toContain('ADMIN_PASSWORD');
     expect(startupLines({ ...info, newDatabase: false, env: {} })).toHaveLength(3);
+  });
+
+  test('names the public URL and the address its proxy forwards to', () => {
+    const publicUrl = 'https://dev.example.com';
+    const lines = startupLines({ ...info, publicUrl, newDatabase: false, env: {} });
+    expect(lines[0]).toBe('a: https://dev.example.com');
+    expect(lines[1]).toContain('http://localhost:5180');
   });
 });

@@ -115,8 +115,15 @@ function httpsServerOptions(httpsCert: HttpsCert | undefined): { https?: HttpsCe
   return httpsCert ? { https: httpsCert } : {};
 }
 
-function forwardedProto(httpsEnabled: boolean): 'https' | 'http' {
-  return httpsEnabled ? 'https' : 'http';
+/**
+ * How the browser reached this request: over https when Vite serves it itself,
+ * or when it asks for the host of DEV_PUBLIC_URL (`dev:instance --public-url`),
+ * whose proxy ended TLS before Vite.
+ */
+function forwardedProto(env: ViteEnv, host: string): 'https' | 'http' {
+  if (isHttpsEnabled(env)) return 'https';
+  const publicHost = env.DEV_PUBLIC_URL ? new URL(env.DEV_PUBLIC_URL).host : undefined;
+  return host === publicHost ? 'https' : 'http';
 }
 
 export default defineConfig(({ mode }) => {
@@ -271,7 +278,7 @@ export default defineConfig(({ mode }) => {
               const host = req.headers.host;
               if (host) {
                 proxyReq.setHeader('X-Forwarded-Host', host);
-                proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(httpsEnabled));
+                proxyReq.setHeader('X-Forwarded-Proto', forwardedProto(env, host));
               }
             });
           },

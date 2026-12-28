@@ -4,12 +4,18 @@
  *   bun run dev:instance                 # named after the checkout's folder
  *   bun run dev:instance --name review   # an explicit name
  *   bun run dev:instance --print         # show the plan, start nothing
+ *   bun run dev:instance --public-url https://dev.example.com
+ *                                        # opened through an HTTPS proxy (Railway)
  *
  * Each instance has its own ports and data directory (`~/.funny-dev/<name>`,
  * or `$FUNNY_DEV_INSTANCES_DIR/<name>`): its own SQLite database, auth secret,
  * keyring and PTY daemon. Ports are chosen once and kept in `instance.env`, so
  * a restart opens the same URL. It refuses a port of the main funny (read from
  * the main checkout's `.env`), because the runner kills whatever holds its port.
+ *
+ * `--public-url` is the origin of a proxy that ends TLS and forwards plain HTTP
+ * to the client's port. Whoever opens it can run commands on this machine, and
+ * Vite serves the checkout's files: put access control in front of it.
  *
  * Agents start it with `funny_run_command` and `service: true`, never with `&`.
  * Stopping this process stops the three.
@@ -192,17 +198,25 @@ async function main(): Promise<number> {
   const ports = previous?.ports ?? (await allocatePorts(taken));
   failIf(portsProblem(ports, reserved, previous ? await busyRoles(ports) : []));
 
-  const env = planInstanceEnv({ name, inherited: process.env, base, ports, dataDir });
+  const { publicUrl } = args;
+  const env = planInstanceEnv({
+    name,
+    inherited: process.env,
+    base,
+    ports,
+    dataDir,
+    publicUrl,
+  });
   const url = clientUrl(env, ports);
   if (args.print) {
-    console.log(JSON.stringify({ name, checkout, dataDir, url, ports }, null, 2));
+    console.log(JSON.stringify({ name, checkout, dataDir, url, publicUrl, ports }, null, 2));
     return 0;
   }
 
   const newDatabase = !existsSync(join(dataDir, 'data.db'));
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(join(dataDir, INSTANCE_FILE), formatInstanceRecord({ name, checkout, ports }));
-  for (const line of startupLines({ name, url, ports, dataDir, newDatabase, env })) {
+  for (const line of startupLines({ name, url, publicUrl, ports, dataDir, newDatabase, env })) {
     console.log(`[dev-instance] ${line}`);
   }
   return runAll(checkout, env);

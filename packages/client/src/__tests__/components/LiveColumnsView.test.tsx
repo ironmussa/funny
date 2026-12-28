@@ -95,7 +95,7 @@ mock.module('@/components/ImageLightbox', () => ({
   ImageLightbox: () => null,
 }));
 
-mock.module('@/data/git-status/actions', () => ({
+mock.module('@/data/git/actions', () => ({
   fetchForThread: () => {},
   fetchForProject: () => {},
   refreshScopedProjects: () => {},

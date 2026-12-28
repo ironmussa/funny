@@ -6,11 +6,11 @@ import { okAsync } from 'neverthrow';
 
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { createDataLayer } from '@/data/data-layer';
-import { applyGitStatusEvent } from '@/data/git-status/actions';
-import type { Checkout } from '@/data/git-status/checkouts';
-import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
-import { resetGitStatusScopes } from '@/data/git-status/store';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { applyGitStatusEvent } from '@/data/git/actions';
+import type { Checkout } from '@/data/git/checkouts';
+import { useOpenThreadGitStatus } from '@/data/git/hooks';
+import { resetGitStatusScopes } from '@/data/git/scopes';
+import { seedGitStatus } from '@/data/git/testing';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { gitApi, type BranchUncommittedStatsDTO } from '@/lib/api/git';
@@ -23,22 +23,28 @@ import { notifyUncommittedStatsChanged } from '@/lib/git-history-invalidation';
  * and is asked for one way only.
  */
 
-const MAIN = 'p1:main';
-const WORKTREE = 'wt:p1:feat:t2';
+const main = buildThread({ id: 't1', projectId: 'p1', mode: 'local', branch: 'main' });
+const feat = buildThread({
+  id: 't2',
+  projectId: 'p1',
+  mode: 'worktree',
+  branch: 'feat',
+  worktreePath: '/wt/feat',
+});
 
 const restore: Array<() => void> = [];
 
 /** What the runner counts now in each checkout. */
 let onDisk: Record<string, number>;
-/** The threads whose status was asked for, one by one or in a project's bulk request. */
-let statusRequests: string[];
+/** The threads whose status was asked for, one entry per request. */
+let statusRequests: string[][];
 /** The branches the graph asked for by itself, one entry per request. */
 let graphRequests: string[][];
 
-function status(threadId: string, branchKey: string, lines: number): GitStatusInfo {
+function status(threadId: string, lines: number): GitStatusInfo {
   return {
     threadId,
-    branchKey,
+    branchKey: '',
     state: lines ? 'dirty' : 'clean',
     dirtyFileCount: lines ? 1 : 0,
     unpushedCommitCount: 0,
@@ -69,22 +75,11 @@ beforeEach(() => {
   statusRequests = [];
   graphRequests = [];
   resetGitStatusScopes();
-  seedProjectThreads({
-    p1: [
-      buildThread({ id: 't1', projectId: 'p1', mode: 'local', branch: 'main' }),
-      buildThread({
-        id: 't2',
-        projectId: 'p1',
-        mode: 'worktree',
-        branch: 'feat',
-        worktreePath: '/wt/feat',
-      }),
-    ],
-  });
-  seedGitStatus({
-    statusByBranch: { [MAIN]: status('t1', MAIN, 5), [WORKTREE]: status('t2', WORKTREE, 7) },
-    threadToBranchKey: { t1: MAIN, t2: WORKTREE },
-  });
+  seedProjectThreads({ p1: [main, feat] });
+  seedGitStatus([
+    [main, status('t1', 5)],
+    [feat, status('t2', 7)],
+  ]);
   const stats = spyOn(gitApi, 'getBranchUncommittedStats').mockImplementation(
     (_id, _signal, branches) => {
       graphRequests.push([...(branches ?? ['every checkout'])]);
@@ -92,8 +87,8 @@ beforeEach(() => {
     },
   );
   const bulk = spyOn(gitApi, 'getGitStatuses').mockImplementation((_id, _signal, threadIds) => {
-    statusRequests.push(...(threadIds ?? ['every thread']));
-    return okAsync({ statuses: [status('t2', WORKTREE, onDisk.feat)] });
+    statusRequests.push([...(threadIds ?? ['every thread'])]);
+    return okAsync({ statuses: [status('t2', onDisk.feat)] });
   });
   restore.push(
     () => stats.mockRestore(),
@@ -124,19 +119,18 @@ const checkouts: Checkout[] = [
 /** The graph of `t1`, beside the powerlines of `t1` and `t2`. */
 function open() {
   const { result } = renderHook(() => {
-    const main = useOpenThreadGitStatus('t1');
-    const feat = useOpenThreadGitStatus('t2');
+    const mainStatus = useOpenThreadGitStatus('t1');
+    const featStatus = useOpenThreadGitStatus('t2');
     const graph = useBranchUncommittedStats({
       visible: true,
       hasGitContext: true,
       effectiveThreadId: 't1',
       projectModeId: null,
-      repositoryKey: 'project:p1',
       checkouts,
       summaries,
     });
     return {
-      powerline: { main: main?.linesAdded, feat: feat?.linesAdded },
+      powerline: { main: mainStatus?.linesAdded, feat: featStatus?.linesAdded },
       graph: Object.fromEntries([...graph].map(([branch, { linesAdded }]) => [branch, linesAdded])),
     };
   });
@@ -147,22 +141,22 @@ test('each checkout is asked for one way only: by its thread, or by the graph wh
   const shown = open();
   await waitFor(() => expect(shown.current.graph).toEqual({ main: 5, feat: 7, loose: 3 }));
   expect(graphRequests).toEqual([['loose']]);
-  // The graph's own thread is asked for by its view, never through the graph's chips.
-  expect(statusRequests).toEqual(['t2']);
+  // The graph and both powerlines: one request.
+  expect(statusRequests).toEqual([['t1', 't2']]);
 });
 
 test('a status event of any checkout reaches the graph and the powerline at once', async () => {
   const shown = open();
   await waitFor(() => expect(shown.current.graph.loose).toBe(3));
 
-  act(() => applyGitStatusEvent([status('t1', MAIN, 50), status('t2', WORKTREE, 9)]));
+  act(() => applyGitStatusEvent([status('t1', 50), status('t2', 9)]));
   expect(shown.current.powerline).toEqual({ main: 50, feat: 9 });
   expect(shown.current.graph).toEqual({ main: 50, feat: 9, loose: 3 });
 
-  act(() => applyGitStatusEvent([status('t2', WORKTREE, 0)]));
+  act(() => applyGitStatusEvent([status('t2', 0)]));
   expect(shown.current.graph).not.toHaveProperty('feat');
 
-  act(() => applyGitStatusEvent([status('t2', WORKTREE, 4)]));
+  act(() => applyGitStatusEvent([status('t2', 4)]));
   expect(shown.current.graph.feat).toBe(4);
   expect(graphRequests).toEqual([['loose']]);
 });
@@ -180,13 +174,9 @@ test('a notice asks only for the checkouts no thread works in', async () => {
 
 test("a local thread on another branch says nothing about the project folder's changes", async () => {
   act(() => {
-    seedProjectThreads({
-      p1: [buildThread({ id: 't1', projectId: 'p1', mode: 'local', branch: 'old' })],
-    });
-    seedGitStatus({
-      statusByBranch: { 'p1:old': status('t1', 'p1:old', 0) },
-      threadToBranchKey: { t1: 'p1:old' },
-    });
+    const old = { ...main, branch: 'old' };
+    seedProjectThreads({ p1: [old] });
+    seedGitStatus([[old, status('t1', 0)]]);
   });
   const shown = open();
   await waitFor(() => expect(shown.current.graph).toEqual({ main: 5, feat: 7, loose: 3 }));
@@ -196,13 +186,9 @@ test("a local thread on another branch says nothing about the project folder's c
 
 test("a sandbox thread's graph shows its own status and asks for nothing", () => {
   act(() => {
-    seedProjectThreads({
-      p1: [buildThread({ id: 't1', projectId: 'p1', branch: 'main', runtime: 'sandbox' })],
-    });
-    seedGitStatus({
-      statusByBranch: { 'sb:t1': status('t1', 'sb:t1', 8) },
-      threadToBranchKey: { t1: 'sb:t1' },
-    });
+    const box = { ...main, runtime: 'sandbox' as const };
+    seedProjectThreads({ p1: [box] });
+    seedGitStatus([[box, status('t1', 8)]]);
   });
   const { result } = renderHook(() =>
     useBranchUncommittedStats({
@@ -210,7 +196,6 @@ test("a sandbox thread's graph shows its own status and asks for nothing", () =>
       hasGitContext: true,
       effectiveThreadId: 't1',
       projectModeId: null,
-      repositoryKey: 'thread:t1',
       checkouts: NONE,
       summaries,
     }),

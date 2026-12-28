@@ -1,8 +1,8 @@
 import type { Thread } from '@funny/shared';
 import { useEffect } from 'react';
 
-import { fetchForThread } from '@/data/git-status/actions';
-import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
+import { fetchForThread } from '@/data/git/actions';
+import { useOpenThreadGitStatus } from '@/data/git/hooks';
 import { gitApi } from '@/lib/api/git';
 import { EVERY_GIT_HISTORY, subscribeGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { canFollowCheckout, isWorktreeMissing } from '@/lib/thread-variant';

@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { useGitStatuses } from '@/data/git-status/hooks';
+import { useGitStatuses } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/views';

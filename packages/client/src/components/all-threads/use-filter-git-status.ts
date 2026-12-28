@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { useGitStatusMaps } from '@/data/git-status/hooks';
+import { useGitStatusLookup } from '@/data/git/hooks';
 
 const NO_PROJECTS: readonly string[] = [];
 
@@ -12,7 +12,7 @@ const NO_PROJECTS: readonly string[] = [];
  */
 export function useFilterGitStatus(wholeProjects: readonly string[], filtering: boolean) {
   const [gitMenuOpened, setGitMenuOpened] = useState(false);
-  const maps = useGitStatusMaps(filtering || gitMenuOpened ? wholeProjects : NO_PROJECTS);
+  const statusOf = useGitStatusLookup(filtering || gitMenuOpened ? wholeProjects : NO_PROJECTS);
   const openGitMenu = useCallback(() => setGitMenuOpened(true), []);
-  return { ...maps, openGitMenu };
+  return { statusOf, openGitMenu };
 }

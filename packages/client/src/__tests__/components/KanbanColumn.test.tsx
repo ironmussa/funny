@@ -24,7 +24,7 @@ mock.module('@/components/kanban/KanbanCard', () => ({
 
 // The threads the column asked the git status of, as of its last render.
 const asked = ((): { ids: string[] } => ({ ids: [] }))();
-mock.module('@/data/git-status/hooks', () => ({
+mock.module('@/data/git/hooks', () => ({
   useGitStatuses: (shown: Thread[]) => {
     asked.ids = shown.map((thread) => thread.id);
     return {};

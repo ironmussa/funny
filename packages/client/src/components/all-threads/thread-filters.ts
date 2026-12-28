@@ -2,8 +2,7 @@ import type { GitSyncState, Thread, ThreadStatus } from '@funny/shared';
 import { useMemo } from 'react';
 
 import { normalize } from '@/components/ui/highlight-text';
-import type { GitStatusMaps } from '@/data/git-status/keys';
-import { statusBranchKeyForThread } from '@/data/git-status/keys';
+import type { GitStatusLookup } from '@/data/git/hooks';
 import { isFactoryThread, isScratch } from '@/lib/thread-variant';
 
 interface ThreadFilterInput {
@@ -16,8 +15,7 @@ interface ThreadFilterInput {
   typeFilter: Set<string>;
   originFilter: Set<string>;
   automationFilter: Set<string>;
-  statusByBranch: GitStatusMaps['statusByBranch'];
-  threadToBranchKey: GitStatusMaps['threadToBranchKey'];
+  statusOf: GitStatusLookup;
   projectFilter: string | null;
   projectNameById: Record<string, string>;
   sortField: 'updated' | 'created';
@@ -50,8 +48,7 @@ export function filterAndSortThreads({
   typeFilter,
   originFilter,
   automationFilter,
-  statusByBranch,
-  threadToBranchKey,
+  statusOf,
   projectFilter,
   projectNameById,
   sortField,
@@ -87,7 +84,7 @@ export function filterAndSortThreads({
   // Git status filter (multi-select)
   if (gitFilter.size > 0) {
     result = result.filter((t) => {
-      const gs = statusByBranch[statusBranchKeyForThread(t, threadToBranchKey)];
+      const gs = statusOf(t);
       return gs ? gitFilter.has(gs.state) : false;
     });
   }
@@ -124,11 +121,7 @@ export function filterAndSortThreads({
 }
 
 /** Counts per type, origin, automation, status and git state for the filter dropdowns. */
-export function useThreadFilterCounts(
-  allThreads: Thread[],
-  statusByBranch: GitStatusMaps['statusByBranch'],
-  threadToBranchKey: GitStatusMaps['threadToBranchKey'],
-) {
+export function useThreadFilterCounts(allThreads: Thread[], statusOf: GitStatusLookup) {
   // Counts for type filter (scratch vs normal)
   const typeCounts = useMemo(() => {
     const counts = { scratch: 0, normal: 0 };
@@ -167,13 +160,13 @@ export function useThreadFilterCounts(
   const gitCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const t of allThreads) {
-      const gs = statusByBranch[statusBranchKeyForThread(t, threadToBranchKey)];
+      const gs = statusOf(t);
       if (gs) {
         counts[gs.state] = (counts[gs.state] || 0) + 1;
       }
     }
     return counts;
-  }, [allThreads, statusByBranch, threadToBranchKey]);
+  }, [allThreads, statusOf]);
 
   return { typeCounts, originCounts, automationCounts, statusCounts, gitCounts };
 }

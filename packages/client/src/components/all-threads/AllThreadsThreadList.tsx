@@ -20,7 +20,7 @@ import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { normalize } from '@/components/ui/highlight-text';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
 import { ThreadListViewport } from '@/components/ui/thread-list-viewport';
-import { useGitStatuses } from '@/data/git-status/hooks';
+import { useGitStatuses } from '@/data/git/hooks';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';

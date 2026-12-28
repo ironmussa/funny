@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { ProjectGitStatus } from '@/data/git-status/keys';
+import type { ProjectGitStatus } from '@/data/git/entries';
 import type { CommitAction } from '@/hooks/use-commit-workflow';
 import { cn } from '@/lib/utils';
 import { editorLabels, useSettingsStore } from '@/stores/settings-store';

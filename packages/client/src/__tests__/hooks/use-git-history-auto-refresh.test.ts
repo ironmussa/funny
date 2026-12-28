@@ -4,16 +4,16 @@ import type { GitStatusInfo } from '@funny/shared';
 import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook } from '@testing-library/react';
 
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useGitHistoryAutoRefresh } from '@/hooks/use-git-history-auto-refresh';
 import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
 import { HISTORY_REFRESH_DEBOUNCE_MS } from '@/machines/history-refresh-machine';
 
-const BK = 'p1:main';
+const thread = buildThread({ id: 't1', projectId: 'p1', branch: 'main' });
 const clean: GitStatusInfo = {
   threadId: 't1',
-  branchKey: BK,
+  branchKey: '',
   state: 'clean',
   dirtyFileCount: 0,
   unpushedCommitCount: 0,
@@ -26,10 +26,7 @@ const clean: GitStatusInfo = {
 
 function setStatus(status: GitStatusInfo) {
   act(() => {
-    seedGitStatus({
-      statusByBranch: { [BK]: status },
-      threadToBranchKey: { t1: BK },
-    });
+    seedGitStatus([[thread, status]]);
   });
 }
 
@@ -61,7 +58,8 @@ describe('useGitHistoryAutoRefresh', () => {
   beforeEach(() => {
     // bun fakes timers and Date together; it takes no `toFake` list.
     vi.useFakeTimers();
-    seedGitStatus({ statusByBranch: {}, threadToBranchKey: {} });
+    seedProjectThreads({ p1: [thread] });
+    seedGitStatus([]);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -121,7 +119,6 @@ describe('useGitHistoryAutoRefresh', () => {
   });
 
   test("reloads when a ref of the thread's project moves, not of another project", async () => {
-    seedProjectThreads({ p1: [buildThread({ id: 't1', projectId: 'p1' })] });
     const { refresh } = renderAutoRefresh();
     act(() => notifyGitHistoryChanged('p2'));
     await flushDebounce();

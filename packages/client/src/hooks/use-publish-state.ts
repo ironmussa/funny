@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
-import { fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchProjectStatus } from '@/data/git/actions';
 import { invalidateProjectRemoteUrl } from '@/data/projects/remote';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { gitApi } from '@/lib/api/git';

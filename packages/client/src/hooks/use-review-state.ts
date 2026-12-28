@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import type { ConfirmDialogState } from '@/components/review-pane/ReviewDialogs';
-import type { ProjectGitStatus } from '@/data/git-status/keys';
+import type { ProjectGitStatus } from '@/data/git/entries';
 import { useCommitDraft } from '@/hooks/use-commit-draft';
 import { useCommitWorkflow } from '@/hooks/use-commit-workflow';
 import { useDiffData } from '@/hooks/use-diff-data';

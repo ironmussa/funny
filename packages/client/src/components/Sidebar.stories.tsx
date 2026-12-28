@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { SidebarProvider } from '@/components/ui/sidebar';
 import '@/i18n/config';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { seedProjectCurrentBranches, withProjects } from '@/data/projects/testing';
 import { seedProjectThreads, seedThreadIndex, withThreadIndex } from '@/data/threads/testing';
 import { useAuthStore } from '@/stores/auth-store';
@@ -50,6 +50,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 function makeThread(overrides: Partial<Thread> = {}): Thread {
   return {
     id: 'thread-1',
+    worktreePath: `/home/user/worktrees/${overrides.id ?? 'thread-1'}`,
     projectId: 'proj-1',
     userId: 'user-1',
     title: 'add the line diff github component to storybook',
@@ -118,6 +119,7 @@ function seedDefault() {
       makeThread({
         id: 't1',
         projectId: 'proj-1',
+        branch: 'feat/auth-refactor',
         status: 'running',
         title: 'refactor authentication module',
         lastAssistantMessage: 'Installing the new OAuth provider…',
@@ -154,6 +156,7 @@ function seedDefault() {
       makeThread({
         id: 't5',
         projectId: 'proj-2',
+        branch: 'feat/node22',
         title: 'upgrade to Node 22',
         lastAssistantMessage: 'Updated package.json engines field.',
         createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
@@ -177,46 +180,23 @@ function seedDefault() {
   seedSessionAndSelection('t2');
 
   // Seed git status
-  seedGitStatus({
-    statusByBranch: {
-      'proj-1:feat/inline-diff': makeGitStatus({
-        threadId: 't2',
-        branchKey: 'proj-1:feat/inline-diff',
-      }),
-      'proj-1:feat/auth-refactor': makeGitStatus({
-        threadId: 't1',
-        branchKey: 'proj-1:feat/auth-refactor',
-        state: 'dirty',
-        dirtyFileCount: 8,
-        linesAdded: 120,
-        linesDeleted: 30,
-      }),
-      'proj-2:feat/dark-mode': makeGitStatus({
-        threadId: 't4',
-        branchKey: 'proj-2:feat/dark-mode',
-        state: 'dirty',
-        dirtyFileCount: 3,
-        linesAdded: 80,
-        linesDeleted: 10,
-      }),
-      'proj-2:feat/node22': makeGitStatus({
-        threadId: 't5',
-        branchKey: 'proj-2:feat/node22',
+  const [auth, inlineDiff] = threadsByProject['proj-1'];
+  const [darkMode, node22] = threadsByProject['proj-2'];
+  seedGitStatus([
+    [inlineDiff, makeGitStatus()],
+    [auth, makeGitStatus({ dirtyFileCount: 8, linesAdded: 120, linesDeleted: 30 })],
+    [darkMode, makeGitStatus({ dirtyFileCount: 3, linesAdded: 80, linesDeleted: 10 })],
+    [
+      node22,
+      makeGitStatus({
         state: 'pushed',
         dirtyFileCount: 0,
         linesAdded: 0,
         linesDeleted: 0,
         hasRemoteBranch: true,
       }),
-    },
-    threadToBranchKey: {
-      t1: 'proj-1:feat/auth-refactor',
-      t2: 'proj-1:feat/inline-diff',
-      t4: 'proj-2:feat/dark-mode',
-      t5: 'proj-2:feat/node22',
-    },
-    statusByProject: {},
-  });
+    ],
+  ]);
 }
 
 function seedEmpty() {
@@ -230,11 +210,7 @@ function seedEmpty() {
   );
   seedThreadIndex({ threadsById: {}, threadIdsByProject: {} });
   seedSessionAndSelection(null);
-  seedGitStatus({
-    statusByBranch: {},
-    threadToBranchKey: {},
-    statusByProject: {},
-  });
+  seedGitStatus([]);
 }
 
 // ── Wrapper ──────────────────────────────────────────────────────
@@ -334,16 +310,7 @@ export const SingleProjectNoActive: Story = {
       activeOrgSlug: null,
     });
     useUIStore.setState({ settingsOpen: false });
-    seedGitStatus({
-      statusByBranch: {
-        'proj-1:feat/inline-diff': makeGitStatus({
-          threadId: 't1',
-          branchKey: 'proj-1:feat/inline-diff',
-        }),
-      },
-      threadToBranchKey: { t1: 'proj-1:feat/inline-diff' },
-      statusByProject: {},
-    });
+    seedGitStatus([[projThreads[0], makeGitStatus()]]);
     return (
       <SidebarWrapper>
         <ThreadSidebar />

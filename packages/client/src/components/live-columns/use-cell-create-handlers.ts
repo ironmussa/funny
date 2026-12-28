@@ -14,7 +14,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { fetchForThread } from '@/data/git-status/actions';
+import { fetchForThread } from '@/data/git/actions';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 import { isUnconfirmedThread } from '@/lib/thread-variant';
 import { useThreadViewSelect } from '@/stores/thread-context';

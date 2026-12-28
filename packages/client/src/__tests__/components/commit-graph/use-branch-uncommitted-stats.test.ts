@@ -76,7 +76,6 @@ function open(visible = true) {
       hasGitContext: true,
       effectiveThreadId: undefined,
       projectModeId: 'p1',
-      repositoryKey: 'project:p1',
       checkouts,
       summaries: [summary('a', '1'), summary('b', '1'), summary('not-checked-out', '1')],
     },
@@ -86,7 +85,6 @@ function open(visible = true) {
     hasGitContext: true,
     effectiveThreadId: undefined,
     projectModeId: 'p1',
-    repositoryKey: 'project:p1',
     checkouts,
   };
   return {

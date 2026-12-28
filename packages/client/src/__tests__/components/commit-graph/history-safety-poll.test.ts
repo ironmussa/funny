@@ -9,8 +9,8 @@ const getGitGraphLog = vi.fn();
 const fetchForThread = vi.fn();
 const actualApi = { ...(await import('@/lib/api')) };
 mock.module('@/lib/api', () => ({ ...actualApi, api: { ...actualApi.api, getGitGraphLog } }));
-const actualActions = { ...(await import('@/data/git-status/actions')) };
-mock.module('@/data/git-status/actions', () => ({ ...actualActions, fetchForThread }));
+const actualActions = { ...(await import('@/data/git/actions')) };
+mock.module('@/data/git/actions', () => ({ ...actualActions, fetchForThread }));
 
 const { useCommitGraphLog } = await import('@/components/commit-graph/use-commit-graph-log');
 const { useGraphFilters } = await import('@/components/commit-graph/use-graph-filters');

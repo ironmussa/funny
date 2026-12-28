@@ -2,7 +2,7 @@ import { useMachine } from '@xstate/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { fromPromise } from 'xstate';
 
-import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git/hooks';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitHistoryFingerprint } from '@/lib/git-history-fingerprint';

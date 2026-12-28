@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import { renderHook } from '@testing-library/react';
 
+import { declareProjectRoot } from '@/data/git/scopes';
+import { getDataLayer } from '@/data/runtime';
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { setThreadRoute } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
@@ -10,7 +12,7 @@ import { useUIStore } from '@/stores/ui-store';
 
 const fetchForThread = vi.fn();
 const fetchProjectStatus = vi.fn();
-mock.module('@/data/git-status/actions', () => ({ fetchForThread, fetchProjectStatus }));
+mock.module('@/data/git/actions', () => ({ fetchForThread, fetchProjectStatus }));
 
 const { GIT_SAFETY_POLL_MS, useGitSafetyPoll } = await import('@/hooks/use-git-safety-poll');
 const { useRefreshOnFocus } = await import('@/hooks/use-refresh-on-focus');
@@ -71,6 +73,20 @@ describe('useGitSafetyPoll', () => {
 });
 
 describe('useRefreshOnFocus', () => {
+  /** A view shows the project's own folder. */
+  let hideRoot: () => void;
+  beforeEach(() => (hideRoot = declareProjectRoot('p1', getDataLayer())));
+  afterEach(() => hideRoot());
+
+  test("no view shows the project's folder: nothing is asked about it", () => {
+    hideRoot();
+    hideRoot = () => {};
+    useProjectStore.setState({ selectedProjectId: 'p1' });
+    renderHook(() => useRefreshOnFocus());
+    window.dispatchEvent(new Event('focus'));
+    expect(fetchProjectStatus).not.toHaveBeenCalled();
+  });
+
   test('the window focus refreshes a tab that was never hidden', () => {
     useProjectStore.setState({ selectedProjectId: 'p1' });
     renderHook(() => useRefreshOnFocus());

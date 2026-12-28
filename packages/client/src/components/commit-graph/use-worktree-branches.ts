@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
-import type { Checkout } from '@/data/git-status/checkouts';
+import type { Checkout } from '@/data/git/checkouts';
 import { useProjectCurrentBranch } from '@/data/projects/hooks';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 import { api } from '@/lib/api';

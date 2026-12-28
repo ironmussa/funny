@@ -48,10 +48,7 @@ export function useKanbanFilters({
     () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
     [projectId, threads],
   );
-  const { statusByBranch, threadToBranchKey, openGitMenu } = useFilterGitStatus(
-    wholeProjects,
-    gitFilter.size > 0,
-  );
+  const { statusOf, openGitMenu } = useFilterGitStatus(wholeProjects, gitFilter.size > 0);
   const contentMatches = useThreadContentSearch(search, projectId, caseSensitive);
 
   const projectNameById = useMemo(
@@ -71,8 +68,7 @@ export function useKanbanFilters({
         typeFilter,
         originFilter,
         automationFilter,
-        statusByBranch,
-        threadToBranchKey,
+        statusOf,
         projectFilter: projectId,
         projectNameById,
         sortField,
@@ -89,8 +85,7 @@ export function useKanbanFilters({
       typeFilter,
       originFilter,
       automationFilter,
-      statusByBranch,
-      threadToBranchKey,
+      statusOf,
       projectId,
       projectNameById,
       sortField,
@@ -99,7 +94,7 @@ export function useKanbanFilters({
     ],
   );
 
-  const counts = useThreadFilterCounts(threads, statusByBranch, threadToBranchKey);
+  const counts = useThreadFilterCounts(threads, statusOf);
   const automationOptions = useAutomationFilterOptions(
     counts.automationCounts,
     automationFilter,

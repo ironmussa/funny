@@ -3,10 +3,10 @@
 ## 1. Checkout and branch status
 
 - [x] 1.1 Add the checkout key function to `@funny/shared` (design D3) and verify with a table test over local, worktree, worktree being prepared, sandbox, shared, scratch and project-root cases
-- [ ] 1.2 Create `data/git/` with checkout and comparison entries and the pure join into `GitStatusInfo` (D2); verify with tests for a branch not checked out, two base branches, a detached `HEAD`, a missing worktree, and a late answer that must not win
-- [ ] 1.3 Add the request planner (D4) and verify with tests that count requests: list, graph and Changes together ask once; the open thread is not asked for apart; nothing on screen asks for nothing
-- [ ] 1.4 Move the readers of `data/git-status/` to `data/git/` and delete the old folder, including the separate project-root and `checkoutStats` rows; verify that `graph-chips-share-git-status.test.ts` and the present git-status tests pass, with a new test for project root and local thread sharing one entry
-- [ ] 1.5 Route `git:status` and `git:refs-updated` to the entries, mapping notices without a checkout to the shown keys; verify with event tests that use today's payloads
+- [x] 1.2 Create `data/git/` with checkout and comparison entries and the pure join into `GitStatusInfo` (D2); verify with tests for a branch not checked out, two base branches, a detached `HEAD`, a missing worktree, and a late answer that must not win
+- [x] 1.3 Add the request planner (D4) and verify with tests that count requests: list, graph and Changes together ask once; the open thread is not asked for apart; nothing on screen asks for nothing
+- [x] 1.4 Move the readers of `data/git-status/` to `data/git/` and delete the old folder, including the separate project-root and `checkoutStats` rows; verify that `graph-chips-share-git-status.test.ts` and the present git-status tests pass, with a new test for project root and local thread sharing one entry
+- [x] 1.5 Route `git:status` and `git:refs-updated` to the entries, mapping notices without a checkout to the shown keys; verify with event tests that use today's payloads
 - [ ] 1.6 Add `fitness:client-git` with its shrinking exception list to `bun run lint` (D8); verify with `--self-test` and by seeing it fail on a new direct call and on an exception no longer needed
 - [ ] 1.7 Update `CLAUDE.md` (data layer), `GLOSSARY.md` (checkout, branch comparison) and add an ADR; verify that every path they name exists
 - [ ] 1.8 In a `dev:instance`, edit, stage and commit from a terminal with the graph and the prompt bar visible; verify that both change together, and record the status requests in the network log before and after

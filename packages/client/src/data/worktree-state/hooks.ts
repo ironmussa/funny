@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 
 import { isWorktreeMissing } from '@/lib/thread-variant';
 
-import { useOpenThreadGitStatus } from '../git-status/hooks';
+import { useOpenThreadGitStatus } from '../git/hooks';
 import { useDataQuery } from '../hooks';
 import { useThreadRowField } from '../threads/hooks';
 import { settleIntegratedThread } from './actions';

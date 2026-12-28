@@ -60,6 +60,17 @@ export function readProjectCurrentBranch(
   return layer.queryClient.getQueryData<ProjectBranches>(queryKey)?.currentBranch ?? undefined;
 }
 
+/** The checked-out branch of the cached listing, with when it was read. */
+export function readProjectHead(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): { branch: string; readAt: number } | undefined {
+  const { queryKey } = projectBranchesQuery(projectId);
+  const state = layer.queryClient.getQueryState<ProjectBranches>(queryKey);
+  const branch = state?.data?.currentBranch;
+  return state && branch ? { branch, readAt: state.dataUpdatedAt } : undefined;
+}
+
 /**
  * Record a branch the caller already knows (e.g. it just checked it out).
  * Cancels an in-flight listing, which read the pre-checkout branch, so it

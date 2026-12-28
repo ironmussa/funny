@@ -104,8 +104,8 @@ const gitActionOverrides = (() => {
   const overrides: Record<string, (...args: any[]) => unknown> = {};
   return overrides;
 })();
-const actualDataGitStatusActions = { ...(await import('@/data/git-status/actions')) };
-mock.module('@/data/git-status/actions', () => {
+const actualDataGitStatusActions = { ...(await import('@/data/git/actions')) };
+mock.module('@/data/git/actions', () => {
   const real = actualDataGitStatusActions;
   const wrapped: Record<string, (...args: any[]) => unknown> = {};
   for (const [name, fn] of Object.entries(real)) {
@@ -156,12 +156,18 @@ mock.module('@/stores/thread-store-internals', () => {
   };
 });
 
-import { fetchForProject } from '@/data/git-status/actions';
-import { readGitStatusMaps } from '@/data/git-status/read';
-import { resetGitStatusScopes, setGitStatusScope } from '@/data/git-status/store';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { fetchForProject } from '@/data/git/actions';
+import { readThreadGitStatus } from '@/data/git/read';
+import { declareProjectRoot, resetGitStatusScopes, setGitStatusScope } from '@/data/git/scopes';
+import { seedGitStatus } from '@/data/git/testing';
+import { getDataLayer } from '@/data/runtime';
 import { readThreadIndex } from '@/data/threads/read';
-import { buildThread, buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
+import {
+  buildThread,
+  buildThreadWithMessages,
+  seedProjectThreads,
+  withThreadIndex,
+} from '@/data/threads/testing';
 import {
   dispatchRealtimeEvent,
   clearWSDispatchState,
@@ -200,10 +206,7 @@ afterAll(() => {
 describe('ws-event-dispatch — thread/git/terminal events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    seedGitStatus({
-      statusByBranch: {},
-      threadToBranchKey: {},
-    });
+    seedGitStatus([]);
     useProjectStore.setState({ selectedProjectId: null });
   });
 
@@ -376,6 +379,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
   });
 
   test('git:status updates git store and marks review pane dirty', async () => {
+    seedProjectThreads({ p1: [buildThread({ id: 't1', branch: 'main' })] });
     const status = {
       threadId: 't1',
       branchKey: 'p1:main',
@@ -398,14 +402,13 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(mockNotifyDirty).toHaveBeenCalledWith('t1');
     });
 
-    expect(readGitStatusMaps().statusByBranch['p1:main']).toMatchObject({
-      threadId: 't1',
-      dirtyFileCount: 2,
-    });
-    expect(readGitStatusMaps().threadToBranchKey.t1).toBe('p1:main');
+    expect(readThreadGitStatus('t1')).toMatchObject({ dirtyFileCount: 2, linesAdded: 3 });
   });
 
   test('git:status with prOnly updates the store without marking review dirty', async () => {
+    const thread = buildThread({ id: 't1', branch: 'feature' });
+    seedProjectThreads({ p1: [thread] });
+    seedGitStatus([[thread, { state: 'dirty', dirtyFileCount: 2, linesAdded: 3 }]]);
     captureHandlers()['git:status']({
       threadId: 't1',
       data: {
@@ -429,9 +432,8 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     });
 
     await waitFor(() => {
-      expect(readGitStatusMaps().statusByBranch['p1:feature']).toMatchObject({
-        prNumber: 42,
-      });
+      // The status it came with is as old as the lookup: only the pull request is news.
+      expect(readThreadGitStatus('t1')).toMatchObject({ prNumber: 42, linesAdded: 3 });
     });
     expect(mockNotifyDirty).not.toHaveBeenCalled();
   });
@@ -448,6 +450,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     useProjectStore.setState({ selectedProjectId: 'p1' });
     mocked(getProjectIdForThread).mockReturnValue('p1');
     const handler = captureHandlers()['git:refs-updated'];
+    const hideRoot = declareProjectRoot('p1', getDataLayer());
 
     handler({ threadId: '', data: { projectId: 'p2' } });
 
@@ -458,8 +461,36 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     handler({ threadId: '', data: { projectId: 'p1' } });
 
     expect(fetchForThread.mock.calls).toEqual([['t1', true]]);
-    expect(fetchProjectStatus).toHaveBeenCalledWith('p1', true);
+    expect(fetchProjectStatus.mock.calls).toEqual([['p1', true]]);
     expect(fetchForProject).toHaveBeenCalledWith('p1');
+
+    // No view shows the project's folder apart from its threads.
+    hideRoot();
+    handler({ threadId: '', data: { projectId: 'p1' } });
+    expect(fetchProjectStatus).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression: the open thread was asked for by its id and again with its project.
+  test('git:refs-updated asks for the open thread and the listed ones in one request', async () => {
+    seedProjectThreads({
+      p1: [buildThread({ id: 't1', branch: 'main' }), buildThread({ id: 't2', branch: 'dev' })],
+    });
+    setGitStatusScope('list', { p1: ['t1', 't2'] });
+    const asked = vi.fn();
+    const spy = spyOn(gitApi, 'getGitStatuses').mockImplementation((_projectId, _signal, ids) => {
+      asked(ids);
+      return okAsync({ statuses: [] });
+    });
+    try {
+      setThreadRoute({ threadId: 't1', grid: false });
+      mocked(getProjectIdForThread).mockReturnValue('p1');
+      captureHandlers()['git:refs-updated']({ threadId: '', data: { projectId: 'p1' } });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(asked.mock.calls).toEqual([[['t1', 't2']]]);
+    } finally {
+      spy.mockRestore();
+      resetGitStatusScopes();
+    }
   });
 
   test('git:refs-updated with changed diff refreshes only the review pane', async () => {
@@ -621,9 +652,9 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
 
     test('leaves the other statuses, and a list request in flight, alone', async () => {
       const projectId = `p-named-${project}`;
-      const status = (threadId: string, branch: string, linesAdded: number): GitStatusInfo => ({
+      const status = (threadId: string, linesAdded: number): GitStatusInfo => ({
         threadId,
-        branchKey: `${projectId}:${branch}`,
+        branchKey: '',
         state: 'clean',
         dirtyFileCount: 0,
         unpushedCommitCount: 0,
@@ -634,17 +665,16 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
         linesDeleted: 0,
       });
       const shownLines = () =>
-        ['a', 'b'].map(
-          (branch) => readGitStatusMaps().statusByBranch[`${projectId}:${branch}`]?.linesAdded,
-        );
-      seedGitStatus({ statusByBranch: { [`${projectId}:b`]: status('on-b', 'b', 1) } });
+        ['on-a', 'on-b'].map((threadId) => readThreadGitStatus(threadId)?.linesAdded);
+      const onB = buildThread({ id: 'on-b', projectId, branch: 'b', baseBranch: 'master' });
+      seedGitStatus([[onB, status('on-b', 1)]]);
       let answerList!: (statuses: GitStatusInfo[]) => void;
       const list = new Promise<GitStatusInfo[]>((resolve) => (answerList = resolve));
       statuses.mockRestore();
       statuses = spyOn(gitApi, 'getGitStatuses').mockImplementation((_projectId, _signal, ids) =>
         ids?.includes('on-b')
           ? ResultAsync.fromSafePromise(list.then((answered) => ({ statuses: answered })))
-          : okAsync({ statuses: [status('on-a', 'a', 7)] }),
+          : okAsync({ statuses: [status('on-a', 7)] }),
       );
 
       const whole = fetchForProject(projectId, true);
@@ -652,7 +682,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(shownLines()).toEqual([7, 1]);
 
       // The older list request still lands, but not over the newer answer.
-      answerList([status('on-a', 'a', 3), status('on-b', 'b', 4)]);
+      answerList([status('on-a', 3), status('on-b', 4)]);
       await whole;
       expect(shownLines()).toEqual([7, 4]);
     });

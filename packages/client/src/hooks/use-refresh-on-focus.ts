@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
-import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import { isProjectRootShown } from '@/data/git/scopes';
 import { createClientLogger } from '@/lib/client-logger';
 import { focusedThreadId } from '@/lib/thread-focus';
 import { useProjectStore } from '@/stores/project-store';
@@ -32,7 +33,7 @@ export function useRefreshOnFocus() {
       const { selectedProjectId } = useProjectStore.getState();
       const threadId = focusedThreadId();
 
-      if (selectedProjectId) {
+      if (selectedProjectId && isProjectRootShown(selectedProjectId)) {
         fetchProjectStatus(selectedProjectId, true);
       }
 

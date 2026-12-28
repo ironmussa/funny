@@ -13,7 +13,7 @@ import {
 
 import { KanbanColumnSurface } from '@/components/kanban/KanbanColumnHeader';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
-import { useGitStatuses } from '@/data/git-status/hooks';
+import { useGitStatuses } from '@/data/git/hooks';
 
 import { KanbanCard } from './KanbanCard';
 

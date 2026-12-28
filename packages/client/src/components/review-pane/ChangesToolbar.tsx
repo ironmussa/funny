@@ -19,7 +19,7 @@ import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolb
 import { Button } from '@/components/ui/button';
 import { ButtonIndicator } from '@/components/ui/button-indicator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { ProjectGitStatus } from '@/data/git-status/keys';
+import type { ProjectGitStatus } from '@/data/git/entries';
 import { cn } from '@/lib/utils';
 
 interface ChangesToolbarProps {

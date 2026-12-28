@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
-import type { useOpenThreadGitStatus } from '@/data/git-status/hooks';
-import type { ProjectGitStatus } from '@/data/git-status/keys';
+import type { ProjectGitStatus } from '@/data/git/entries';
+import type { useOpenThreadGitStatus } from '@/data/git/hooks';
 import type { usePRDetail } from '@/data/pull-requests/hooks';
 import type { useReviewState } from '@/hooks/use-review-state';
 import type { ReviewSubTab } from '@/stores/ui-store';

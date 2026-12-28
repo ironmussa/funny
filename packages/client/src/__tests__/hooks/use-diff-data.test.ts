@@ -24,7 +24,7 @@ mock.module('@/lib/api/git', () => ({
   gitApi: gitApiMock,
 }));
 
-mock.module('@/data/git-status/actions', () => ({ fetchForThread, fetchProjectStatus: vi.fn() }));
+mock.module('@/data/git/actions', () => ({ fetchForThread, fetchProjectStatus: vi.fn() }));
 
 mock.module('@/hooks/use-auto-refresh-diff', () => ({
   useAutoRefreshDiff: vi.fn(),

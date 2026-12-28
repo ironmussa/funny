@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
 import { useAutoRefreshDiff } from '@/hooks/use-auto-refresh-diff';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useStableCallback } from '@/hooks/use-stable-callback';

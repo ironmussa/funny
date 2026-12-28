@@ -1,7 +1,7 @@
 import { memo, useEffect, type ReactNode } from 'react';
 
 import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
-import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
 import * as variant from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';

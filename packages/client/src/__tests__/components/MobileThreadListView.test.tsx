@@ -4,7 +4,7 @@ import type { Thread } from '@funny/shared';
 import { act, fireEvent, screen } from '@testing-library/react';
 
 import { ThreadListView } from '@/components/mobile/ThreadListView';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { useAppStore } from '@/stores/app-store';
@@ -48,8 +48,8 @@ const { threads } = (() => ({ threads: new Array<Thread>() }))();
 mock.module('@/lib/thread-selectors', () => ({ useThreadsForProject: () => threads }));
 
 const ensureStatus = (() => vi.fn())();
-const actualDataGitStatusActions = { ...(await import('@/data/git-status/actions')) };
-mock.module('@/data/git-status/actions', () => ({
+const actualDataGitStatusActions = { ...(await import('@/data/git/actions')) };
+mock.module('@/data/git/actions', () => ({
   ...actualDataGitStatusActions,
   ensureStatusForThreads: ensureStatus,
 }));
@@ -74,10 +74,7 @@ beforeEach(() => {
       loadThreadsForProject: vi.fn(),
     }),
   );
-  seedGitStatus({
-    statusByBranch: {},
-    threadToBranchKey: {},
-  });
+  seedGitStatus([]);
 });
 
 test('shows desktop metadata on mobile and updates the git state when git status arrives', () => {
@@ -105,11 +102,10 @@ test('shows desktop metadata on mobile and updates the git state when git status
   expect(ensureStatus).toHaveBeenCalledWith([threads[0]], expect.anything());
 
   act(() =>
-    seedGitStatus({
-      statusByBranch: {
-        'project-1:main': {
-          threadId: 'thread-1',
-          branchKey: 'project-1:main',
+    seedGitStatus([
+      [
+        threads[0],
+        {
           state: 'dirty',
           dirtyFileCount: 2,
           linesAdded: 12,
@@ -119,9 +115,8 @@ test('shows desktop metadata on mobile and updates the git state when git status
           hasRemoteBranch: true,
           isMergedIntoBase: false,
         },
-      },
-      threadToBranchKey: { 'thread-1': 'project-1:main' },
-    }),
+      ],
+    ]),
   );
   // The row shows the git state as an icon with the dirty-file count; the
   // +/- line stats live in its tooltip.

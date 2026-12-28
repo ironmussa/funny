@@ -9,8 +9,9 @@ import {
   refetchThreadStatuses,
   shownThreadsOn,
   type MovedRefs,
-} from '@/data/git-status/actions';
-import { readGitStatusMaps } from '@/data/git-status/read';
+} from '@/data/git/actions';
+import { readThreadGitStatus } from '@/data/git/read';
+import { isProjectRootShown } from '@/data/git/scopes';
 import { fetchProjectBranches } from '@/data/projects/branches';
 import { readThreadRow } from '@/data/threads/read';
 import {
@@ -18,7 +19,6 @@ import {
   notifyUncommittedStatsChanged,
 } from '@/lib/git-history-invalidation';
 import { focusedThreadId } from '@/lib/thread-focus';
-import { useProjectStore } from '@/stores/project-store';
 import { getProjectIdForThread } from '@/stores/thread-store-internals';
 
 import { notifyReviewDirty } from './ws-event-dispatch-shared';
@@ -27,7 +27,7 @@ import { notifyReviewDirty } from './ws-event-dispatch-shared';
 
 export function handleGitStatus(threadId: string, data: any): void {
   // Fresh server state; also makes the matching request caches stale.
-  applyGitStatusEvent(data.statuses);
+  applyGitStatusEvent(data.statuses, { prOnly: !!data.prOnly });
   // PR-lookup updates don't touch the working tree — refetching the diff
   // summary for them only repeats an expensive request.
   if (!data.prOnly) notifyReviewDirty(threadId);
@@ -119,20 +119,16 @@ function refetchGitStatusAfterRefsMoved(projectId: string): void {
   // refresh. The store's staleness guard keeps a late stale response from
   // overwriting this fresh one.
   //
-  // Refresh the bulk slice for the project that emitted the event. The
-  // thread/project-mode slices are only relevant when that same project is
-  // active; refreshing them for unrelated repositories created a second
-  // startup wave and repeatedly recomputed the same thread's status.
-  // Mark the project's status stale so the bulk sidebar refetch isn't served from cache.
+  // The notice names no checkout, so every one of the project's on screen is
+  // read again: its threads in one request, which answers for the open thread
+  // too unless that one needs its own, and its folder when a view shows it.
   markGitStatusStale([projectId]);
   const focusedId = focusedThreadId();
   if (focusedId && getProjectIdForThread(focusedId) === projectId) {
-    void fetchForThread(focusedId, true); // thread-mode pane
+    void fetchForThread(focusedId, true);
   }
-  if (useProjectStore.getState().selectedProjectId === projectId) {
-    void fetchProjectStatus(projectId, true); // project-mode pane slice
-  }
-  void fetchForProject(projectId); // sidebar bulk badges
+  if (isProjectRootShown(projectId)) void fetchProjectStatus(projectId, true);
+  void fetchForProject(projectId);
 }
 
 /** Delay before a completed workflow's progress entry is closed, keyed by thread. */
@@ -207,10 +203,7 @@ export function handleGitWorkflowProgress(threadId: string, data: any) {
     import('@/data/pull-requests/queries').then(({ invalidatePR }) => {
       const thread = readThreadRow(threadId);
       if (thread) {
-        const gitStatus = readGitStatusMaps();
-        const bk =
-          gitStatus.threadToBranchKey[threadId] ?? `${thread.projectId}:${thread.branch ?? ''}`;
-        const prNum = gitStatus.statusByBranch[bk]?.prNumber;
+        const prNum = readThreadGitStatus(threadId)?.prNumber;
         if (prNum) {
           invalidatePR(thread.projectId, prNum);
         }

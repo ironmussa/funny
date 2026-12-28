@@ -5,8 +5,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useThreadWorkspaceFields } from '@/components/commit-graph/use-graph-git-context';
 import { resolveBasePath } from '@/components/review-pane/resolve-base-path';
 import { isGitToolPanelId } from '@/components/workbench/workbench-controller';
-import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-status/actions';
-import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
+import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git/actions';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
 import { usePRDetail } from '@/data/pull-requests/hooks';
 import { useWorktreeMissing } from '@/data/worktree-state/hooks';
@@ -188,7 +188,9 @@ function useReviewGitStatus(
   localThreadProjectId: string | null,
 ) {
   const threadGitStatus = useOpenThreadGitStatus(effectiveThreadId);
-  const projectGitStatus = useProjectGitStatus(projectModeId ?? localThreadProjectId);
+  const projectGitStatus = useProjectGitStatus(
+    threadGitStatus ? null : (projectModeId ?? localThreadProjectId),
+  );
   return threadGitStatus ?? projectGitStatus;
 }
 

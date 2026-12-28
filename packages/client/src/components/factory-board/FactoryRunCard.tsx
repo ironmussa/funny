@@ -40,7 +40,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useGitStatusForThread } from '@/data/git-status/hooks';
+import { useGitStatusForThread } from '@/data/git/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';

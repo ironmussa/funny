@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { isDivergedBranchesError } from '@/components/pull-strategy-dialog';
 import { toast } from '@/components/ui/toast';
-import { refreshGitStatus } from '@/data/git-status/actions';
+import { refreshGitStatus } from '@/data/git/actions';
 import type { PullStrategy } from '@/lib/api/_core';
 import { gitApi } from '@/lib/api/git';
 

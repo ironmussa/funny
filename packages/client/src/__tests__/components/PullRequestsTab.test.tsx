@@ -53,8 +53,8 @@ mock.module('react-i18next', () => ({
 
 const { PullRequestsTab } = await import('@/components/PullRequestsTab');
 const { createDataLayer } = await import('@/data/data-layer');
-const { readGitStatusMaps } = await import('@/data/git-status/read');
-const { seedGitStatus } = await import('@/data/git-status/testing');
+const { readThreadGitStatus } = await import('@/data/git/read');
+const { seedGitStatus } = await import('@/data/git/testing');
 const { seedProjectCurrentBranches, withProjects } = await import('@/data/projects/testing');
 const { replaceDataLayer } = await import('@/data/runtime');
 const { buildThreadWithMessages, withThreadIndex } = await import('@/data/threads/testing');
@@ -217,11 +217,7 @@ describe('PullRequestsTab', () => {
         activeThread: thread,
       }),
     );
-    seedGitStatus({
-      statusByBranch: { 'project-1:feature/pr-branch': makeStatus() },
-      threadToBranchKey: { [thread.id]: 'project-1:feature/pr-branch' },
-      statusByProject: {},
-    });
+    seedGitStatus([[thread, makeStatus()]]);
   });
 
   test('does not log a request cancelled on unmount', async () => {
@@ -290,7 +286,7 @@ describe('PullRequestsTab', () => {
     );
 
     await waitFor(() => {
-      expect(readGitStatusMaps().statusByBranch['project-1:feature/pr-branch']?.prNumber).toBe(51);
+      expect(readThreadGitStatus('thread-pr')?.prNumber).toBe(51);
     });
   });
 

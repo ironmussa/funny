@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { SwitchBranchDialog } from '@/components/SwitchBranchDialog';
 import { toast } from '@/components/ui/toast';
-import { fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchProjectStatus } from '@/data/git/actions';
 import { readProjectCurrentBranch } from '@/data/projects/branches';
 import { api } from '@/lib/api';
 import { whilePending } from '@/lib/while-pending';

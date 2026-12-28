@@ -19,7 +19,7 @@ import { KanbanColumn } from '@/components/kanban/KanbanColumn';
 import type { KanbanColumnPages } from '@/components/kanban/use-column-pages';
 import { SlideUpPrompt } from '@/components/SlideUpPrompt';
 import { toast } from '@/components/ui/toast';
-import { readGitStatusOfThread } from '@/data/git-status/read';
+import { readThreadGitStatus } from '@/data/git/read';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { groupThreadsByStage } from '@/data/threads/views';
@@ -314,7 +314,7 @@ function dirtyDoneWarning(drop: KanbanCardDrop, threads: Thread[]): MergeWarning
   if (drop.newStage !== 'done') return null;
   const thread = threads.find((th) => th.id === drop.threadId);
   // The dragged card is on screen, so its column asked for its status.
-  const gitStatus = thread && readGitStatusOfThread(thread);
+  const gitStatus = readThreadGitStatus(drop.threadId);
   if (!thread?.branch || gitStatus?.state !== 'dirty') return null;
   return {
     threadId: drop.threadId,

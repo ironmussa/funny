@@ -285,7 +285,6 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     effectiveThreadId,
     projectModeId,
     remoteProjectId,
-    repositoryKey,
     entries,
     refreshLog,
   });

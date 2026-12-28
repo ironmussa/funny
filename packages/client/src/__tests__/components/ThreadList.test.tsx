@@ -6,7 +6,7 @@ import { errAsync, okAsync } from 'neverthrow';
 
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { ThreadList } from '@/components/sidebar/ThreadList';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { projectRoleQuery } from '@/data/projects/role';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { getDataLayer } from '@/data/runtime';
@@ -164,10 +164,7 @@ describe('ThreadList', () => {
       }),
     );
     useUIStore.setState({ gridSelectedThreadId: null });
-    seedGitStatus({
-      statusByBranch: {},
-      threadToBranchKey: {},
-    });
+    seedGitStatus([]);
   });
 
   test('shows empty state when no visible threads exist', () => {
@@ -863,34 +860,29 @@ describe('ThreadList', () => {
       mode: 'local',
       title: 'PR branch thread',
     });
-    const branchKey = 'p1:feature/pr';
     useThreadStore.setState(
       withThreadIndex({
         ...seedThreads({ p1: [thread] }),
         scratchThreadIds: [],
       }),
     );
-    seedGitStatus({
-      statusByBranch: { [branchKey]: makeStatus({ branchKey }) },
-      threadToBranchKey: { [thread.id]: branchKey },
-    });
+    seedGitStatus([[thread, makeStatus()]]);
 
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
     expect(screen.queryByTestId(`thread-pr-badge-${thread.id}`)).not.toBeInTheDocument();
 
     act(() => {
-      seedGitStatus({
-        statusByBranch: {
-          [branchKey]: makeStatus({
-            branchKey,
+      seedGitStatus([
+        [
+          thread,
+          makeStatus({
             prNumber: 52,
             prState: 'OPEN',
             prUrl: 'https://github.com/example/repo/pull/52',
           }),
-        },
-        threadToBranchKey: { [thread.id]: branchKey },
-      });
+        ],
+      ]);
     });
 
     await waitFor(() => {
@@ -898,7 +890,7 @@ describe('ThreadList', () => {
     });
   });
 
-  test('uses server-provided branch key mapping for Activity PR badges', async () => {
+  test('shows the PR of a thread whose branch was merged away', async () => {
     const thread = makeThread('t-pr', {
       branch: undefined,
       baseBranch: 'main',
@@ -912,17 +904,17 @@ describe('ThreadList', () => {
         scratchThreadIds: [],
       }),
     );
-    seedGitStatus({
-      statusByBranch: {
-        [branchKey]: makeStatus({
+    seedGitStatus([
+      [
+        thread,
+        makeStatus({
           branchKey,
           prNumber: 67,
           prState: 'OPEN',
           prUrl: 'https://github.com/example/repo/pull/67',
         }),
-      },
-      threadToBranchKey: { [thread.id]: branchKey },
-    });
+      ],
+    ]);
 
     renderWithProviders(<ThreadList {...noopHandlers} />);
 

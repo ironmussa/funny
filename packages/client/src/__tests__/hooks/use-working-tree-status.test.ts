@@ -20,12 +20,12 @@ const { useOpenThreadGitStatusMock, fetchForThread, fetchProjectStatus, storeSta
   };
 })();
 
-mock.module('@/data/git-status/hooks', () => ({
+mock.module('@/data/git/hooks', () => ({
   useOpenThreadGitStatus: useOpenThreadGitStatusMock,
   useProjectGitStatus: (projectId: string | null | undefined) =>
     projectId ? storeState.statusByProject[projectId] : undefined,
 }));
-mock.module('@/data/git-status/actions', () => ({
+mock.module('@/data/git/actions', () => ({
   fetchForThread: storeState.fetchForThread,
   fetchProjectStatus: storeState.fetchProjectStatus,
 }));

@@ -7,7 +7,7 @@ import { ThreadFilterButton } from '@/components/mobile/ThreadFilterButton';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
-import { useGitStatusForThread } from '@/data/git-status/hooks';
+import { useGitStatusForThread } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectListTotals } from '@/data/threads/hooks';
 import { useThreadsForProject } from '@/lib/thread-selectors';

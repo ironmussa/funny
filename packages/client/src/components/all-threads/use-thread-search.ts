@@ -114,7 +114,7 @@ export function useThreadSearch({
   const { typeFilter, originFilter, automationFilter, showArchived, sortField, sortDir } = filters;
 
   // Filters and counts by git state run across every loaded thread.
-  const { statusByBranch, threadToBranchKey, openGitMenu } = useFilterGitStatus(
+  const { statusOf, openGitMenu } = useFilterGitStatus(
     Object.keys(threadsByProject),
     gitFilter.size > 0,
   );
@@ -171,8 +171,7 @@ export function useThreadSearch({
         typeFilter,
         originFilter,
         automationFilter,
-        statusByBranch,
-        threadToBranchKey,
+        statusOf,
         projectFilter,
         projectNameById,
         sortField,
@@ -189,8 +188,7 @@ export function useThreadSearch({
       typeFilter,
       originFilter,
       automationFilter,
-      statusByBranch,
-      threadToBranchKey,
+      statusOf,
       projectFilter,
       projectNameById,
       sortField,
@@ -199,7 +197,7 @@ export function useThreadSearch({
     ],
   );
 
-  const counts = useThreadFilterCounts(allThreads, statusByBranch, threadToBranchKey);
+  const counts = useThreadFilterCounts(allThreads, statusOf);
   const automationOptions = useAutomationFilterOptions(
     counts.automationCounts,
     automationFilter,

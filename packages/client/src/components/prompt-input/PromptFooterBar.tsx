@@ -10,7 +10,7 @@ import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
 import { ProjectSegmentMenu } from '@/components/thread/ProjectSegmentMenu';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus } from '@/data/git/hooks';
 import { useProjectById } from '@/data/projects/hooks';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
 import { useThreadById } from '@/lib/thread-selectors';

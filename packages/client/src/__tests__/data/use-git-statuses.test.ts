@@ -1,6 +1,5 @@
 import { beforeEach, expect, mock, test, vi } from 'bun:test';
 
-import type { GitStatusInfo } from '@funny/shared';
 import { waitFor } from '@funny/test-kit';
 import { act, renderHook } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
@@ -13,55 +12,65 @@ mock.module('@/lib/api/git', () => ({
   gitApi: { ...actualLibApiGit.gitApi, getGitStatuses },
 }));
 
-import { useGitStatuses, useGitStatusForThread, useGitStatusMaps } from '@/data/git-status/hooks';
-import { resetGitStatusScopes, resolveThreadScope } from '@/data/git-status/store';
-import { seedGitStatus } from '@/data/git-status/testing';
-import { buildThread } from '@/data/threads/testing';
+import {
+  useGitStatuses,
+  useGitStatusForThread,
+  useGitStatusLookup,
+  useOpenThreadGitStatus,
+} from '@/data/git/hooks';
+import { resetGitStatusScopes, resolveThreadScope } from '@/data/git/scopes';
+import { seedGitStatus } from '@/data/git/testing';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 
-function status(branchKey: string, dirtyFileCount: number): GitStatusInfo {
-  return {
-    threadId: 't1',
-    branchKey,
-    state: 'dirty',
-    dirtyFileCount,
-    unpushedCommitCount: 0,
-    unpulledCommitCount: 0,
-    hasRemoteBranch: true,
-    isMergedIntoBase: false,
-    linesAdded: 0,
-    linesDeleted: 0,
-  };
-}
+const changed = (dirtyFileCount: number) => ({ state: 'dirty' as const, dirtyFileCount });
 
 test('keeps the same object until a listed thread status changes', () => {
-  const threads = [buildThread({ id: 't1' })];
-  const keys = { t1: 'p1:mine', other: 'p1:other' };
-  seedGitStatus({
-    statusByBranch: { 'p1:mine': status('p1:mine', 1), 'p1:other': status('p1:other', 1) },
-    threadToBranchKey: keys,
-  });
+  const mine = buildThread({ id: 't1', mode: 'worktree', worktreePath: '/wt/mine' });
+  const other = buildThread({ id: 'other', mode: 'worktree', worktreePath: '/wt/other' });
+  const threads = [mine];
+  seedGitStatus([
+    [mine, changed(1)],
+    [other, changed(1)],
+  ]);
   const { result } = renderHook(() => useGitStatuses(threads));
   const first = result.current;
   expect(first.t1?.dirtyFileCount).toBe(1);
 
   // A thread outside this list changes: the caller keeps its object.
   act(() => {
-    seedGitStatus({
-      statusByBranch: { 'p1:mine': status('p1:mine', 1), 'p1:other': status('p1:other', 9) },
-      threadToBranchKey: keys,
-    });
+    seedGitStatus([
+      [mine, changed(1)],
+      [other, changed(9)],
+    ]);
   });
   expect(result.current).toBe(first);
 
   // The listed thread changes: a new object with the new status.
   act(() => {
-    seedGitStatus({
-      statusByBranch: { 'p1:mine': status('p1:mine', 4), 'p1:other': status('p1:other', 9) },
-      threadToBranchKey: keys,
-    });
+    seedGitStatus([
+      [mine, changed(4)],
+      [other, changed(9)],
+    ]);
   });
   expect(result.current).not.toBe(first);
   expect(result.current.t1?.dirtyFileCount).toBe(4);
+});
+
+// The list, the prompt's powerline and the Changes tool show the open thread
+// at once: it used to be asked for with its project and again by its id.
+test('a list and two views of the open thread make one request', async () => {
+  const threads = [
+    buildThread({ id: 'a', projectId: 'pq', branch: 'main' }),
+    buildThread({ id: 'b', projectId: 'pq', branch: 'dev' }),
+  ];
+  seedProjectThreads({ pq: threads });
+  renderHook(() => {
+    useOpenThreadGitStatus('a');
+    useGitStatuses(threads);
+    useOpenThreadGitStatus('a');
+  });
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
+  expect(getGitStatuses.mock.calls.map((call: unknown[]) => call[2])).toEqual([['a', 'b']]);
 });
 
 beforeEach(() => {
@@ -112,7 +121,7 @@ test('reading one row declares its thread', () => {
 });
 
 test('reading every status names the projects it needs whole', () => {
-  const { rerender } = renderHook(({ whole }: { whole: string[] }) => useGitStatusMaps(whole), {
+  const { rerender } = renderHook(({ whole }: { whole: string[] }) => useGitStatusLookup(whole), {
     initialProps: { whole: ['pw'] },
   });
   expect(resolveThreadScope('pw')).toBe('all');

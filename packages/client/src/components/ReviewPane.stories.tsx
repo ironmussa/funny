@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { Toaster } from '@/components/ui/toast';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import '@/i18n/config';
 import { seedProjectCurrentBranches, withProjects } from '@/data/projects/testing';
 import { withThreadIndex } from '@/data/threads/testing';
@@ -424,9 +424,10 @@ function seedStores(
     );
   }
 
-  seedGitStatus({
-    statusByBranch: {
-      'proj-1:feat/review-pane': makeGitStatus({
+  seedGitStatus([
+    [
+      thread,
+      makeGitStatus({
         dirtyFileCount: hasChanges ? mockFiles.length : 0,
         linesAdded: hasChanges ? 417 : 0,
         linesDeleted: hasChanges ? 194 : 0,
@@ -435,10 +436,8 @@ function seedStores(
         prUrl: hasPR ? 'https://github.com/user/funny/pull/42' : undefined,
         prState: hasPR ? 'OPEN' : undefined,
       }),
-    },
-    threadToBranchKey: { 'thread-1': 'proj-1:feat/review-pane' },
-    statusByProject: {},
-  });
+    ],
+  ]);
 
   useUIStore.setState({
     openPanels: { right: 'review' },

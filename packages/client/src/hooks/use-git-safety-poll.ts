@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
+import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
 import { setVisibleInterval } from '@/lib/visible-interval';
 
 /** How often a visible Changes or History asks for the git status by itself. */

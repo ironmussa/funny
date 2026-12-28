@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { act, renderHook } from '@testing-library/react';
 
 const scope = ((): { projectIds: string[] } => ({ projectIds: [] }))();
-mock.module('@/data/git-status/hooks', () => ({
-  useGitStatusMaps: (wholeProjects: string[]) => {
+mock.module('@/data/git/hooks', () => ({
+  useGitStatusLookup: (wholeProjects: string[]) => {
     scope.projectIds = [...wholeProjects];
-    return { statusByBranch: {}, threadToBranchKey: {} };
+    return () => undefined;
   },
 }));
 mock.module('@/components/all-threads/use-automation-filter-options', () => ({

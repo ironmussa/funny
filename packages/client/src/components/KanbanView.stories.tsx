@@ -1,10 +1,10 @@
-import type { GitStatusInfo, Thread, ThreadStage, Project } from '@funny/shared';
+import type { Thread, ThreadStage, Project } from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MemoryRouter } from 'react-router-dom';
 
 import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { buildThread } from '@/data/threads/testing';
 import { useAuthStore } from '@/stores/auth-store';
@@ -20,8 +20,9 @@ function uid() {
 }
 
 function makeThread(overrides: Partial<Thread> = {}): Thread {
+  const id = overrides.id ?? uid();
   return buildThread({
-    id: overrides.id ?? uid(),
+    id,
     projectId: 'proj-1',
     userId: 'user-1',
     title: 'Refactor auth module',
@@ -29,6 +30,7 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     stage: 'backlog',
     branch: 'feat/auth',
     baseBranch: 'master',
+    worktreePath: `/home/user/worktrees/${id}`,
     cost: 0.12,
     createdAt: new Date(Date.now() - 60 * 60_000).toISOString(),
     updatedAt: new Date().toISOString(),
@@ -83,7 +85,7 @@ function seedStores(projects: Project[] = [makeProject()]) {
     selectedThreadId: null,
   });
 
-  seedGitStatus({ statusByBranch: {} });
+  seedGitStatus([]);
 }
 
 function makeThreadsForStages(stages: Partial<Record<ThreadStage, number>>): Thread[] {
@@ -256,44 +258,48 @@ export const MultiProject: Story = {
   },
 };
 
+const gitStatusThreads = makeThreadsForStages({ review: 2, done: 2, in_progress: 1 });
+
 export const WithGitStatus: Story = {
   name: 'With Git Status',
   decorators: [
     (Story) => {
       counter = 0;
-      const statusByBranch = {
-        'proj-1:feat/review-0': {
-          threadId: 'id-1',
-          branchKey: 'proj-1:feat/review-0',
-          state: 'dirty',
-          dirtyFileCount: 8,
-          unpushedCommitCount: 0,
-          unpulledCommitCount: 0,
-          hasRemoteBranch: false,
-          isMergedIntoBase: false,
-          linesAdded: 245,
-          linesDeleted: 42,
-        },
-        'proj-1:feat/review-1': {
-          threadId: 'id-2',
-          branchKey: 'proj-1:feat/review-1',
-          state: 'unpushed',
-          dirtyFileCount: 0,
-          unpushedCommitCount: 3,
-          unpulledCommitCount: 0,
-          hasRemoteBranch: true,
-          isMergedIntoBase: false,
-          linesAdded: 120,
-          linesDeleted: 15,
-        },
-      } satisfies Record<string, GitStatusInfo>;
       seedStores();
-      seedGitStatus({ statusByBranch });
+      const [dirty, unpushed] = gitStatusThreads;
+      seedGitStatus([
+        [
+          dirty,
+          {
+            state: 'dirty',
+            dirtyFileCount: 8,
+            unpushedCommitCount: 0,
+            unpulledCommitCount: 0,
+            hasRemoteBranch: false,
+            isMergedIntoBase: false,
+            linesAdded: 245,
+            linesDeleted: 42,
+          },
+        ],
+        [
+          unpushed,
+          {
+            state: 'unpushed',
+            dirtyFileCount: 0,
+            unpushedCommitCount: 3,
+            unpulledCommitCount: 0,
+            hasRemoteBranch: true,
+            isMergedIntoBase: false,
+            linesAdded: 120,
+            linesDeleted: 15,
+          },
+        ],
+      ]);
       return <Story />;
     },
   ],
   args: {
-    threads: makeThreadsForStages({ review: 2, done: 2, in_progress: 1 }),
+    threads: gitStatusThreads,
   },
 };
 

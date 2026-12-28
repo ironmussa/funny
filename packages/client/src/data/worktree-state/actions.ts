@@ -7,7 +7,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 
 import type { DataLayer } from '../data-layer';
-import { fetchForThread, forgetMissingWorktree } from '../git-status/actions';
+import { fetchForThread, forgetMissingWorktree } from '../git/actions';
 import { getDataLayer } from '../runtime';
 import { writeWorktreeState } from './queries';
 

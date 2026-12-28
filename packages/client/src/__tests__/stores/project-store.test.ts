@@ -65,7 +65,7 @@ mock.module('@/stores/store-bridge', () => ({
   registerProjectStore: vi.fn(),
 }));
 
-mock.module('@/data/git-status/actions', () => ({
+mock.module('@/data/git/actions', () => ({
   fetchForProject: (...args: unknown[]) => mockFetchForProject(...args),
 }));
 

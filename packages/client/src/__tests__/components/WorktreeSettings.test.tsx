@@ -33,7 +33,7 @@ mock.module('@/lib/api/git', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorktreeSettings } from '@/components/WorktreeSettings';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { seedProjects } from '@/data/projects/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
@@ -149,13 +149,12 @@ describe('WorktreeSettings refresh', () => {
         branch: 'feature-x',
         worktreePath: feature.path,
       });
-    seedProjectThreads({ p1: [thread('wt-one'), thread('wt-two')] });
-    seedGitStatus({
-      threadToBranchKey: { 'wt-one': 'p1:feature-x', 'wt-two': 'p1:feature-x' },
-      statusByBranch: {
-        'p1:feature-x': {
-          threadId: 'wt-one',
-          branchKey: 'p1:feature-x',
+    const [one, two] = [thread('wt-one'), thread('wt-two')];
+    seedProjectThreads({ p1: [one, two] });
+    seedGitStatus([
+      [
+        one,
+        {
           state: 'unpushed',
           dirtyFileCount: 0,
           unpushedCommitCount: 5,
@@ -165,8 +164,8 @@ describe('WorktreeSettings refresh', () => {
           linesAdded: 0,
           linesDeleted: 0,
         },
-      },
-    });
+      ],
+    ]);
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     renderSettings();
 

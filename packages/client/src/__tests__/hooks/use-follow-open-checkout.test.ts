@@ -13,8 +13,8 @@ const fetchForThread = vi.fn();
 let status: { worktreeMissing?: boolean } | undefined;
 
 mock.module('@/lib/api/git', () => ({ gitApi: { followCheckout } }));
-mock.module('@/data/git-status/actions', () => ({ fetchForThread, fetchProjectStatus: vi.fn() }));
-mock.module('@/data/git-status/hooks', () => ({ useOpenThreadGitStatus: () => status }));
+mock.module('@/data/git/actions', () => ({ fetchForThread, fetchProjectStatus: vi.fn() }));
+mock.module('@/data/git/hooks', () => ({ useOpenThreadGitStatus: () => status }));
 
 const { FOLLOW_RENEW_MS, useFollowOpenCheckout } = await import('@/hooks/use-follow-open-checkout');
 

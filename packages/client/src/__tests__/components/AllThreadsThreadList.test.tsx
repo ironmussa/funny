@@ -6,7 +6,7 @@ import { okAsync } from 'neverthrow';
 import type { KeyboardEvent, MutableRefObject } from 'react';
 
 import { AllThreadsThreadList } from '@/components/all-threads/AllThreadsThreadList';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildThread } from '@/data/threads/testing';
 
 import { mockT } from '../helpers/mock-i18n';
@@ -140,10 +140,7 @@ function expectThreadHighlighted(threadId: string, highlighted: boolean) {
 
 describe('AllThreadsThreadList', () => {
   beforeEach(() => {
-    seedGitStatus({
-      statusByBranch: {},
-      threadToBranchKey: {},
-    });
+    seedGitStatus([]);
   });
 
   test('uses the sidebar ThreadItem layout with PR badge and menu actions', () => {
@@ -163,10 +160,7 @@ describe('AllThreadsThreadList', () => {
       prState: 'OPEN',
       prUrl: 'https://example.test/pull/42',
     };
-    seedGitStatus({
-      statusByBranch: { 'project-1:main': gitStatus },
-      threadToBranchKey: { [thread.id]: 'project-1:main' },
-    });
+    seedGitStatus([[thread, gitStatus]]);
 
     renderWithProviders(
       <AllThreadsThreadList

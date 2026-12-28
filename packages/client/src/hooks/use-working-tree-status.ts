@@ -1,9 +1,9 @@
 import type { GitStatusInfo } from '@funny/shared';
 import { useEffect, useRef } from 'react';
 
-import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
-import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
-import type { ProjectGitStatus } from '@/data/git-status/keys';
+import { fetchForThread, fetchProjectStatus } from '@/data/git/actions';
+import type { ProjectGitStatus } from '@/data/git/entries';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git/hooks';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 
 function fetchStatus(threadId: string | undefined, projectId: string | null, force: boolean): void {

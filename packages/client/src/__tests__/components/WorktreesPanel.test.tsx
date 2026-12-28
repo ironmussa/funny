@@ -7,7 +7,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { WorktreesPanel } from '@/components/review-pane/panels/WorktreesPanel';
 import { buildSettingsItems, routableSettingsIds } from '@/components/settings/items';
-import { seedGitStatus } from '@/data/git-status/testing';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { api } from '@/lib/api';
@@ -52,7 +52,7 @@ beforeEach(() => {
       { path: '/second/feature', branch: 'feature/test', commit: 'abcdef12', isMain: false },
     ]),
   );
-  seedGitStatus({ statusByBranch: {}, threadToBranchKey: {} });
+  seedGitStatus([]);
   mocked(api.listBranches).mockReturnValue(
     okAsync({
       branches: ['main'],
@@ -236,15 +236,12 @@ describe('Worktrees sidebar', () => {
   });
 
   test("shows a worktree's changes and pull request, but not its commits to push", async () => {
-    seedProjectThreads({
-      p2: [buildThread({ id: 't-wt', projectId: 'p2', worktreePath: '/second/feature' })],
-    });
-    seedGitStatus({
-      threadToBranchKey: { 't-wt': 'bk-feature' },
-      statusByBranch: {
-        'bk-feature': {
-          threadId: 't-wt',
-          branchKey: 'bk-feature',
+    const thread = buildThread({ id: 't-wt', projectId: 'p2', worktreePath: '/second/feature' });
+    seedProjectThreads({ p2: [thread] });
+    seedGitStatus([
+      [
+        thread,
+        {
           state: 'dirty',
           dirtyFileCount: 3,
           unpushedCommitCount: 2,
@@ -256,8 +253,8 @@ describe('Worktrees sidebar', () => {
           prNumber: 440,
           prState: 'OPEN',
         },
-      },
-    });
+      ],
+    ]);
     renderWithProviders(<WorktreesPanel />);
 
     expect(await screen.findByTestId('thread-git-dirty-t-wt')).toHaveTextContent('3');

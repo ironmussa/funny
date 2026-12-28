@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { refreshScopedProjects } from '@/data/git-status/actions';
+import { refreshScopedProjects } from '@/data/git/actions';
 import { setVisibleInterval } from '@/lib/visible-interval';
 
 /** How often the shown projects' git status (and their PR badges) is asked again. */

@@ -36,7 +36,7 @@ mock.module('react-i18next', () => ({
 }));
 mock.module('@/components/ui/toast', () => ({ toast: { success: toastSuccess } }));
 mock.module('@/lib/toast-error', () => ({ toastError: toastErrorFn }));
-mock.module('@/data/git-status/actions', () => ({ fetchForThread, fetchProjectStatus }));
+mock.module('@/data/git/actions', () => ({ fetchForThread, fetchProjectStatus }));
 mock.module('@/lib/api', () => ({ api }));
 
 beforeEach(() => {

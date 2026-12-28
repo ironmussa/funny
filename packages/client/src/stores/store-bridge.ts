@@ -33,9 +33,7 @@ export function registerThreadStore(store: StoreApi<any>): void {
 /** Refetch git status for a project (fire-and-forget). */
 export function fetchGitStatusForProject(projectId: string): void {
   // Loaded lazily, as before: the bridge stays out of the git request graph.
-  void import('@/data/git-status/actions').then(({ fetchForProject }) =>
-    fetchForProject(projectId),
-  );
+  void import('@/data/git/actions').then(({ fetchForProject }) => fetchForProject(projectId));
 }
 
 // ── Git Status → Thread operations ───────────────────────────

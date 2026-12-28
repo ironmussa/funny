@@ -30,7 +30,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
-import { applyPRMetadata } from '@/data/git-status/actions';
+import { applyPRMetadata } from '@/data/git/actions';
 import { useProjectCurrentBranch } from '@/data/projects/hooks';
 import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
 import { fetchPRDetail } from '@/data/pull-requests/queries';

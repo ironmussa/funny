@@ -111,6 +111,16 @@ describe.skipIf(!hasNativeAdd)('native worktree add', () => {
     expect(git(repoPath, ['worktree', 'list'])).toContain(gitPath(nativePath));
   });
 
+  // Open bug: with `core.fileMode=false` (a repository made on, or copied from, a disk without
+  // permissions) git still writes a script as executable, and gitoxide does not. Windows has no bit.
+  const failingWithModes = process.platform === 'win32' ? test.skip : test.failing;
+  failingWithModes('core.fileMode=false keeps scripts executable, as git does', async () => {
+    git(repoPath, ['config', 'core.fileMode', 'false']);
+    const cliPath = (await withCli(() => createWorktree(repoPath, 'via-cli')))._unsafeUnwrap();
+    const nativePath = (await createWorktree(repoPath, 'via-native'))._unsafeUnwrap();
+    expect(snapshot(nativePath).executable).toBe(snapshot(cliPath).executable);
+  });
+
   test('the native call creates it, not the CLI fallback', async () => {
     const dest = resolve(TMP, `case-${count}`, 'direct');
     const outcome = await native!.addWorktree!(repoPath, dest, {

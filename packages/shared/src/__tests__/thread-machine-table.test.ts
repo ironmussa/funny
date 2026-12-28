@@ -225,6 +225,28 @@ describe('the result of the last run', () => {
     }
   });
 
+  test('is cleared when a thread is set up again, or its ended run is stopped', () => {
+    const again: Array<[ThreadStatus, ThreadEvent]> = [
+      ['setting_up', { type: 'SETUP_COMPLETE' }],
+      ['failed', { type: 'SET_STATUS', status: 'setting_up' }],
+      ['completed', { type: 'STOP' }],
+      ['completed', { type: 'INTERRUPT' }],
+    ];
+    for (const [from, event] of again) {
+      expect({ from, event, result: after(from, event).resultInfo }).toEqual({
+        from,
+        event,
+        result: undefined,
+      });
+    }
+  });
+
+  test('a run that starts to wait, or goes on waiting, updates the cost', () => {
+    for (const from of ['running', 'waiting'] as const) {
+      expect(after(from, { type: 'WAIT', cost: 3 }).cost).toBe(3);
+    }
+  });
+
   test('is replaced by the result that arrives, with its cost, duration and error', () => {
     for (const from of ['running', 'waiting', ...ENDED] as const) {
       expect(after(from, { type: 'COMPLETE', cost: 3, duration: 4 })).toMatchObject({

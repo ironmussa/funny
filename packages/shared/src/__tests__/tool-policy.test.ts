@@ -63,6 +63,22 @@ describe('per-tool permissions as lists', () => {
     });
   });
 
+  test('the standard tools are the ones Preferences lists', () => {
+    expect([...STANDARD_TOOLS].sort()).toEqual([
+      'Bash',
+      'Edit',
+      'Glob',
+      'Grep',
+      'NotebookEdit',
+      'Read',
+      'Task',
+      'TodoWrite',
+      'WebFetch',
+      'WebSearch',
+      'Write',
+    ]);
+  });
+
   test('"ask" is in neither list', () => {
     expect(toolListsOfPermissions({ Read: 'allow', Bash: 'ask', WebSearch: 'deny' })).toEqual({
       allowedTools: ['Read'],
@@ -185,6 +201,14 @@ describe('deniedToolsProviderProblem', () => {
     // Its own web search is not part of the read-only profile.
     expect(deniedToolsProviderProblem('codex', ['WebSearch'], true)).toContain('WebSearch');
   });
+
+  test.each(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'WebFetch', 'ExitPlanMode'])(
+    'Codex holds a denied %s on a read-only thread only',
+    (tool) => {
+      expect(deniedToolsProviderProblem('codex', [tool], true)).toBeNull();
+      expect(deniedToolsProviderProblem('codex', [tool], false)).toContain(`denies ${tool}`);
+    },
+  );
 
   test('every automation provider holds the automation list', () => {
     for (const id of AUTOMATION_PROVIDERS) {

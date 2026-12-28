@@ -123,6 +123,17 @@ describe('checkTestWeakening', () => {
     expect(classifyRisk({ headSha: SHA, change, findings }).level).toBe('low');
   });
 
+  test('a test renamed in place beside a new one is not a removed test', () => {
+    const findings = check(
+      file('src/a.test.ts', [
+        "-test('adds', () => {",
+        "+test('sums', () => {",
+        "+test('subtracts', () => {",
+      ]),
+    );
+    expect(findings).toEqual([]);
+  });
+
   test('more tests gone than renamed: every title that went is named', () => {
     const findings = check(
       file('src/sum.test.ts', [
@@ -633,6 +644,7 @@ describe('classifyRisk', () => {
     '.envrc',
     '.vscode/tasks.json',
     '.cursor/mcp.json',
+    '.cursor/hooks/check.sh',
     '.gemini/settings.json',
     '.claude/settings.json',
     '.claude/hooks/check.sh',

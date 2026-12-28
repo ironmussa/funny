@@ -3882,6 +3882,9 @@
     "monthly": "Day {{day}} of each month at {{time}}"
   },
   "devicePanel": {
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomHelperHint": "The first time, funny puts a small helper app on the phone. It removes it when you stop using the zoom.",
     "phone": {
       "connect": "Connect phone",
       "connectTitle": "Connect a phone",

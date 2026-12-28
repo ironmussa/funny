@@ -11,12 +11,14 @@ import { Hono } from 'hono';
 import { okAsync } from 'neverthrow';
 
 import * as adb from '../../services/device-automation/device-adb.js';
+import * as engine from '../../services/device-automation/device-engine.js';
 import type { DeviceLeases } from '../../services/device-automation/device-leases.js';
 import { DeviceLeaseWorld } from '../helpers/device-lease-world.js';
 
 let world: DeviceLeaseWorld;
 let leases: DeviceLeases;
 const touched = vi.fn((_serial: string) => okAsync(undefined));
+const pinched = vi.fn((_serial: string, _gesture: engine.TwoFingerGesture) => okAsync(undefined));
 const spawned = vi.fn((_avd: string) => okAsync({ pid: 7 }));
 const stopped = vi.fn((serial: string) => world.deps().stop(serial));
 
@@ -34,6 +36,11 @@ mock.module('../../services/device-automation/device-lease-runtime.js', () => ({
 }));
 mock.module('../../services/device-automation/device-touch.js', () => ({
   deviceTouch: { apply: touched },
+}));
+
+mock.module('../../services/device-automation/device-engine.js', () => ({
+  ...engine,
+  deviceEngine: () => ({ gesture: pinched }),
 }));
 
 const { deviceRoutes } = await import('../../routes/device.js');
@@ -109,6 +116,16 @@ test('the panel acts on a device a thread holds', async () => {
   const response = await post('touch', { serial: 'emulator-5554', ops });
   expect(response.status).toBe(200);
   expect(touched).toHaveBeenCalledTimes(1);
+});
+
+test('the user zooms on a phone nobody reserved', async () => {
+  world.phone('R1', 'HW1');
+  const response = await post('input', { serial: 'R1', action: 'pinch', scale: 1.6 });
+  expect(response.status).toBe(200);
+  expect(pinched).toHaveBeenCalledWith('R1', { kind: 'pinch', scale: 1.6 });
+  expect(world.saved.helperDevices).toEqual(['HW1']);
+  expect((await post('input', { serial: 'R1', action: 'pinch', scale: 0 })).status).toBe(400);
+  expect(pinched).toHaveBeenCalledTimes(1);
 });
 
 test('the user’s start of an AVD that agents run copies of says who has it', async () => {

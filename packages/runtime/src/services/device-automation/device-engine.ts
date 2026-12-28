@@ -89,7 +89,7 @@ const failureSchema = z
   .catch({ message: 'The device engine failed without a reason.' });
 type EngineFailure = z.infer<typeof failureSchema>;
 
-/** What an agent is told when the engine fails. */
+/** What an agent, or the user in the Device panel, is told when the engine fails. */
 export function engineError({ message, details }: EngineFailure): DeviceToolError {
   if (details?.reason === 'GESTURE_TRAJECTORY_OUT_OF_BOUNDS') {
     return {
@@ -108,7 +108,7 @@ export function engineError({ message, details }: EngineFailure): DeviceToolErro
   if (/install/i.test(message)) {
     return {
       code: 'command-failed',
-      message: `${message}. A two-finger gesture needs a small helper app on the device. If the phone shows a question about installing it, ask the user to accept it.`,
+      message: `${message}. A two-finger gesture needs a small helper app on the device. If the phone shows a question about installing it, it must be accepted there.`,
     };
   }
   return { code: 'command-failed', message };

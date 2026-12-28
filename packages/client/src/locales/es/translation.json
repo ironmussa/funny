@@ -3876,6 +3876,9 @@
     "monthly": "El día {{day}} de cada mes, {{time}}"
   },
   "devicePanel": {
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomHelperHint": "La primera vez, funny pone una pequeña app auxiliar en el teléfono. La quita cuando dejas de usar el zoom.",
     "phone": {
       "connect": "Conectar teléfono",
       "connectTitle": "Conectar un teléfono",

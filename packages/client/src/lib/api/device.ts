@@ -66,12 +66,14 @@ export interface DeviceStatusDTO {
 
 interface DeviceInputBody {
   serial: string;
-  action: 'tap' | 'long_press' | 'swipe' | 'type' | 'key';
+  action: 'tap' | 'long_press' | 'swipe' | 'type' | 'key' | 'pinch';
   x?: number;
   y?: number;
   toX?: number;
   toY?: number;
   durationMs?: number;
+  /** For pinch: above 1 zooms in. */
+  scale?: number;
   key?: string;
   text?: string;
 }

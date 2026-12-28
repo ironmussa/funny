@@ -14,7 +14,7 @@
  * - POST /api/device/leave-line     — take a thread out of the line for an emulator
  * - GET  /api/device/screen?serial= — one frame (scaled JPEG, see device-screen.ts)
  * - POST /api/device/stream         — start, renew or stop the live video (device-stream.ts)
- * - POST /api/device/input          — forward tap, swipe, key, or text to `adb shell input`
+ * - POST /api/device/input          — forward tap, swipe, key, or text to `adb shell input`; pinch with two fingers
  * - GET  /api/device/logs?serial=   — read recent `adb logcat` lines
  * - GET  /api/device/emulator?serial= — a running emulator's network profile and snapshots
  * - POST /api/device/emulator       — rotate, change the network, save/load/delete a snapshot
@@ -221,12 +221,14 @@ deviceRoutes.post('/stream', async (c) => {
 
 const inputBodySchema = z.object({
   serial: z.string().trim().min(1).max(200),
-  action: z.enum(['tap', 'long_press', 'swipe', 'type', 'key']),
+  action: z.enum(['tap', 'long_press', 'swipe', 'type', 'key', 'pinch']),
   x: z.number().int().min(0).optional(),
   y: z.number().int().min(0).optional(),
   toX: z.number().int().min(0).optional(),
   toY: z.number().int().min(0).optional(),
   durationMs: z.number().int().min(50).max(5_000).optional(),
+  /** For pinch: above 1 zooms in. */
+  scale: z.number().min(0.2).max(5).optional(),
   key: z.string().max(64).optional(),
   text: z.string().max(1_000).optional(),
 });

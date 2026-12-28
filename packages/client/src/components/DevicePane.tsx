@@ -26,6 +26,7 @@ import { DeviceReservationsSection } from '@/components/device-panel/DeviceReser
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
 import { KnownPhones } from '@/components/device-panel/KnownPhones';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
+import { PhoneZoom } from '@/components/device-panel/PhoneZoom';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { StreamQualityMenu } from '@/components/StreamQualityMenu';
 import { Button } from '@/components/ui/button';
@@ -617,6 +618,7 @@ function DeviceToolbar({
               <ScrollText className="icon-xs" />
             </Button>
           </WithTooltip>
+          {!activeDevice.isEmulator && <PhoneZoom serial={activeDevice.serial} />}
           {activeDevice.isEmulator && (
             <>
               <EmulatorControls serial={activeDevice.serial} />

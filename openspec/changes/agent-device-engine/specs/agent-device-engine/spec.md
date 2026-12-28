@@ -21,6 +21,20 @@ The system SHALL let an agent pinch, rotate and pan with two fingers on its rese
 - **WHEN** the scale is zero or negative, or a value the gesture needs is missing
 - **THEN** the tool refuses with the reason and the device is not touched
 
+### Requirement: Zoom from the Device panel
+
+The system SHALL let the user zoom in and out on a phone shown in the Device panel, where the mouse is one finger. It SHALL remove the helper app a while after the last zoom, unless a thread holds the phone or the helper was there before.
+
+#### Scenario: Zoom on a phone
+
+- **WHEN** the user presses Zoom in on a phone
+- **THEN** a two-finger pinch is played at the center of its screen, whether or not a thread reserved it
+
+#### Scenario: The user stops
+
+- **WHEN** five minutes pass after the last zoom and no thread holds the phone
+- **THEN** the helper app is uninstalled
+
 ### Requirement: Performance measurements
 
 The system SHALL report the memory and the frame figures of a named app on the reserved device, and SHALL say what the frame figures measure.

@@ -70,7 +70,7 @@ export interface DeviceAdbDeps {
   runAdbBinary: typeof runAdbBinary;
   leases: () => Pick<
     DeviceLeases,
-    'use' | 'start' | 'stop' | 'overview' | 'askForPhone' | 'beforeGesture'
+    'use' | 'start' | 'stop' | 'overview' | 'askForPhone' | 'beforeGesture' | 'beforePanelGesture'
   >;
   gesture: (serial: string, gesture: TwoFingerGesture) => ResultAsync<void, DeviceToolError>;
   sleep: (ms: number) => Promise<void>;
@@ -134,6 +134,7 @@ export const panelContext = (userId: string): DeviceToolContext => ({
   threadId: `${PANEL_PREFIX}${userId}`,
 });
 const PANEL_PREFIX = 'panel:';
+const isPanel = (ctx: DeviceToolContext) => ctx.threadId.startsWith(PANEL_PREFIX);
 
 /** The sandbox's own Android, waited for while it boots. */
 function sandboxSerial(
@@ -156,7 +157,7 @@ function resolveTargetSerial(
   explicitSerial: string | undefined,
   deps: DeviceAdbDeps,
 ): ResultAsync<string, DeviceToolError> {
-  const needsNoLease = isAndroidSandbox() || ctx.threadId.startsWith(PANEL_PREFIX);
+  const needsNoLease = isAndroidSandbox() || isPanel(ctx);
   if (explicitSerial && needsNoLease) return okAsync(explicitSerial);
   if (isAndroidSandbox()) return sandboxSerial(ctx, deps);
   return deps.leases().use(ctx, explicitSerial);
@@ -623,12 +624,15 @@ function runTwoFingerAction(
   args: DeviceActArgs,
   deps: DeviceAdbDeps,
 ): ToolResult {
+  const noteHelper = async (): Promise<boolean> => {
+    // A sandbox's Android is thrown away with it.
+    if (isAndroidSandbox()) return false;
+    const leases = deps.leases();
+    return isPanel(ctx) ? leases.beforePanelGesture(serial) : leases.beforeGesture(serial);
+  };
   return twoFingerGesture(ctx, args).asyncAndThen((gesture) =>
     inUiTurn(serial, () =>
-      // A sandbox's Android is thrown away with it.
-      ResultAsync.fromSafePromise(
-        isAndroidSandbox() ? Promise.resolve(false) : deps.leases().beforeGesture(serial),
-      ).andThen((installs) =>
+      ResultAsync.fromSafePromise(noteHelper()).andThen((installs) =>
         deps.gesture(serial, gesture).map(() => {
           const done = `Played ${args.action} with two fingers on ${serial}.`;
           return [text(installs ? `${done}\n${HELPER_NOTE}` : done)];

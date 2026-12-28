@@ -756,3 +756,33 @@ describe('DevicePane', () => {
     expect(screen.getByTestId('device-screen-container')).toBeInTheDocument();
   });
 });
+
+describe('zoom on a phone', () => {
+  test('plays one pinch at a time', async () => {
+    mockStatus.mockImplementation(() =>
+      okAsync({ ...NO_DEVICE, devices: [{ serial: 'R1', state: 'device', isEmulator: false }] }),
+    );
+    let played = () => {};
+    mockInput.mockImplementationOnce(() =>
+      ResultAsync.fromSafePromise(
+        new Promise<{ ok: boolean }>((resolve) => {
+          played = () => resolve({ ok: true });
+        }),
+      ),
+    );
+    renderWithProviders(<DevicePane />);
+    fireEvent.click(await screen.findByTestId('device-zoom-in'));
+    expect(mockInput).toHaveBeenLastCalledWith({ serial: 'R1', action: 'pinch', scale: 1.6 });
+    expect(screen.getByTestId('device-zoom-out')).toBeDisabled();
+    await act(async () => played());
+    fireEvent.click(screen.getByTestId('device-zoom-out'));
+    expect(mockInput).toHaveBeenLastCalledWith({ serial: 'R1', action: 'pinch', scale: 0.625 });
+    await waitFor(() => expect(screen.getByTestId('device-zoom-in')).toBeEnabled());
+  });
+
+  test('an emulator does not offer it: Ctrl+drag pinches there', async () => {
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-stop-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('device-zoom-in')).toBeNull();
+  });
+});

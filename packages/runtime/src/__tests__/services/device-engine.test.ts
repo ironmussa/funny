@@ -12,6 +12,7 @@ import {
   engineError,
   engineFolder,
 } from '../../services/device-automation/device-engine.js';
+import { PANEL_KEEP_MS } from '../../services/device-automation/device-gesture-helper.js';
 import {
   parseGfxinfo,
   parseMeminfo,
@@ -72,7 +73,7 @@ describe('the device engine', () => {
     const held = new Error('Android automation helper output could not be parsed');
     expect(engineError(held).message).toContain('another program');
     expect(engineError(new Error('INSTALL_FAILED_USER_RESTRICTED')).message).toContain(
-      'ask the user to accept',
+      'must be accepted',
     );
   });
 
@@ -210,6 +211,58 @@ describe('the helper app on a phone', () => {
     await leases.beforeGesture('R1');
     world.helpers.add('R1');
     await leases.overview('u', world.connected());
+    await world.settle();
+    expect(world.helpers.has('R1')).toBe(true);
+  });
+});
+
+describe('the helper app after a zoom in the Device panel', () => {
+  test('stays while the user zooms and is taken off a while after, with no reservation', async () => {
+    const world = new DeviceLeaseWorld();
+    world.phone('R1', 'HW1');
+    const leases = world.leases();
+    expect(await leases.beforePanelGesture('R1')).toBe(true);
+    world.helpers.add('R1');
+    // The panel asks for the status all the time.
+    await leases.overview('u', world.connected());
+    await world.settle();
+    expect(world.helpers.has('R1')).toBe(true);
+
+    world.now += PANEL_KEEP_MS - 1;
+    expect(await leases.beforePanelGesture('R1')).toBe(false);
+    world.now += PANEL_KEEP_MS - 1;
+    await leases.scan();
+    await world.settle();
+    expect(world.helpers.has('R1')).toBe(true);
+
+    world.now += 1;
+    await leases.scan();
+    await world.settle();
+    expect(world.helpers.size).toBe(0);
+    expect(world.saved.helperDevices).toEqual([]);
+  });
+
+  test('stays when it was there before', async () => {
+    const world = new DeviceLeaseWorld();
+    world.phone('R1', 'HW1');
+    world.helpers.add('R1');
+    const leases = world.leases();
+    expect(await leases.beforePanelGesture('R1')).toBe(false);
+    world.now += PANEL_KEEP_MS;
+    await leases.scan();
+    await world.settle();
+    expect(world.helpers.has('R1')).toBe(true);
+  });
+
+  test('stays for the thread that holds the phone', async () => {
+    const world = new DeviceLeaseWorld();
+    world.phone('R1', 'HW1');
+    const leases = world.leases();
+    await leases.use({ userId: 'u', threadId: 't' }, 'R1');
+    await leases.beforePanelGesture('R1');
+    world.helpers.add('R1');
+    world.now += PANEL_KEEP_MS;
+    await leases.scan();
     await world.settle();
     expect(world.helpers.has('R1')).toBe(true);
   });

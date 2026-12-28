@@ -127,7 +127,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
   }
 
   const holdsSomething = () =>
-    book.leases.length > 0 || book.waiters.length > 0 || phones.waiting();
+    book.leases.length > 0 || book.waiters.length > 0 || phones.waiting() || helpers.kept();
 
   function arm(): void {
     armPhones();
@@ -198,6 +198,11 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
 
     /** Call before a gesture; answers whether it puts funny's helper app on the device. */
     beforeGesture: (serial: string): Promise<boolean> => helpers.beforeGesture(serial),
+
+    /** The same for the user's own gesture in the panel, which needs no reservation. */
+    beforePanelGesture: (serial: string): Promise<boolean> =>
+      // The scan takes the helper off once the user stops.
+      helpers.beforePanelGesture(serial).finally(arm),
 
     /** The agent is done with its device (or its place in line). Answers what happened. */
     stop: (threadId: string, serial?: string): ResultAsync<string, DeviceToolError> =>

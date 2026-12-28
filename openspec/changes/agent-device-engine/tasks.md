@@ -26,3 +26,7 @@
 
 - [x] 5.1 On an isolated instance, have a thread pinch, rotate and measure a game on an emulator; verify the answers and that the helper is gone afterwards
 - [x] 5.2 The same on a real phone, with the user's permission; verify that its package list and keyboard are the same before and after
+
+## 6. Zoom in the Device panel
+
+- [x] 6.1 Zoom in and out buttons for a phone, over the panel's input route; the helper is taken off five minutes after the last one. Verify with tests of the panel, the route and the helper

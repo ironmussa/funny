@@ -13,10 +13,10 @@ import {
   WORKFLOW_RUN_WRITTEN_FROM,
   type WorkflowRunState,
 } from '@funny/shared/workflow-run-machine';
-import { and, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../../db/index.js';
-import { workflowRuns } from '../../db/schema.js';
+import { threads, workflowRuns } from '../../db/schema.js';
 
 export type WorkflowRunRow = typeof workflowRuns.$inferSelect;
 
@@ -96,14 +96,21 @@ export async function workingRunOf(threadId: string): Promise<ListedWorkflowRun 
   );
 }
 
-/** The user's runs in a project, newest first. */
-export async function listRuns(projectId: string, userId: string): Promise<ListedWorkflowRun[]> {
+export type TitledWorkflowRun = ListedWorkflowRun & { threadTitle: string };
+
+/** The user's runs in a project: the working ones, then the newest. */
+export async function listRuns(projectId: string, userId: string): Promise<TitledWorkflowRun[]> {
   return dbAll(
     db
-      .select(LISTED)
+      .select({ ...LISTED, threadTitle: threads.title })
       .from(workflowRuns)
+      .innerJoin(threads, eq(threads.id, workflowRuns.threadId))
       .where(and(eq(workflowRuns.projectId, projectId), eq(workflowRuns.userId, userId)))
-      .orderBy(desc(workflowRuns.createdAt))
+      .orderBy(
+        // A run may wait for weeks: it stays in the list whatever ran since.
+        sql`CASE WHEN ${workflowRuns.status} = 'running' THEN 0 ELSE 1 END`,
+        desc(workflowRuns.createdAt),
+      )
       .limit(LIST_LIMIT),
   );
 }

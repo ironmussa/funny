@@ -13,16 +13,21 @@ import { scheduleRepeating } from '@funny/shared/async';
 import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../../lib/logger.js';
-import type { BrowserEventSink } from '../runner-ports.js';
-import type { RunnerPorts } from '../runner-thread-launcher.js';
 import { createThreadWaits } from '../thread-waits/thread-waits.js';
 import { mayStartWork } from '../work-access.js';
 import { createLeaseGate } from '../workflow-engine/lease-gate.js';
 import { createRunControl, type RunControl } from './run-control.js';
 import { createRunDriver, type RunDriver } from './run-driver.js';
+import type { ToBrowser } from './run-events.js';
 import type { ThreadLifecycle } from './run-provider.js';
 import { deleteRunsEndedBefore, getRun, workingRunOf } from './run-store.js';
-import { createRunnerGateway } from './runner-gateway.js';
+import type { RunnerGateway } from './runner-gateway.js';
+
+export { openApprovalsOf } from './approval-store.js';
+export { createRunnerGateway } from './runner-gateway.js';
+export type { RunControl, RunRefusal } from './run-control.js';
+export { getRun } from './run-store.js';
+export { approvalView, runDetail, runSummaries } from './run-view.js';
 
 const SWEEP_MS = 60_000;
 /** How long an ended run stays in the list. */
@@ -43,13 +48,13 @@ const warn =
   (error) =>
     log.warn(message, { namespace: 'workflow-runs', error: errorMessage(error) });
 
-/** Start driving runs, with the server's runner transport. */
+/** Start driving runs. */
 export function startWorkflowRuns(deps: {
-  ports: RunnerPorts;
-  browserEvents: BrowserEventSink;
+  runner: RunnerGateway;
+  toBrowser: ToBrowser;
   lifecycle: ThreadLifecycle;
 }): void {
-  const runner = createRunnerGateway(deps.ports);
+  const { runner } = deps;
   const gate = createLeaseGate();
   const driver = createRunDriver({
     owner: crypto.randomUUID(),
@@ -57,7 +62,7 @@ export function startWorkflowRuns(deps: {
     lifecycle: deps.lifecycle,
     waitThread: createThreadWaits(),
     gate,
-    toBrowser: (userId, event) => deps.browserEvents.toUser(userId, event),
+    toBrowser: deps.toBrowser,
     mayStartWork,
   });
   const tick = async () => {
@@ -86,6 +91,9 @@ export async function stopWorkflowRuns(): Promise<void> {
   service = null;
   await stopped?.stop();
 }
+
+/** Starts, cancels and resumes runs; null while this server has no runner transport. */
+export const workflowRunControl = (): RunControl | null => service?.control ?? null;
 
 /** Cancel the working run of a thread that is archived or deleted, and wait until its steps stop. */
 export async function cancelRunOfThread(threadId: string): Promise<void> {

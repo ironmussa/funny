@@ -8,7 +8,13 @@
  * durable-workflow-runs, D3 and D4). Nothing is stored for a start that is
  * refused. The caller checked that the user owns the thread or the run.
  */
-import type { JsonObject } from '@funny/shared/json';
+import {
+  WORKFLOW_APPROVAL_ANSWERED,
+  WORKFLOW_RUN_WORKING,
+  type AnswerWorkflowApprovalInput,
+  type StartWorkflowRunInput,
+  type StartWorkflowRunResult,
+} from '@funny/shared/contracts/workflow-runs';
 import { WORKFLOW_DIFFERS } from '@funny/shared/types/workflows';
 import { openWorkflowBundle, type OpenedBundle, type ParsedNode } from '@funny/workflows';
 import { nanoid } from 'nanoid';
@@ -44,36 +50,10 @@ export type RunThread = Pick<
   | 'title'
 >;
 
-export interface StartRunRequest {
-  name: string;
-  /** The definition its owner was shown (`WorkflowSummary.digest`). */
-  digest: string;
-  prompt?: string;
-  inputs?: JsonObject;
-}
-
-type StartedRun =
-  | { state: 'started'; runId: string }
-  /** The thread's worktree is being made: ask again. */
-  | { state: 'preparing' };
-
 export interface RunRefusal {
   status: 400 | 403 | 404 | 409 | 502;
   message: string;
   code?: string;
-}
-
-/** The `code` of a start refused because the thread has a working run. */
-const WORKING = 'workflow-run-working';
-
-/** The `code` of an answer to an approval that is not open any more. */
-const ANSWERED = 'workflow-approval-answered';
-
-export interface ApprovalAnswer {
-  approvalId: string;
-  decision: 'approved' | 'rejected';
-  /** The comment of an approval, or why it was rejected. */
-  text?: string;
 }
 
 /** Why an approval takes no answer. */
@@ -137,7 +117,7 @@ export function createRunControl(deps: RunControlDeps) {
       ? refusal(
           409,
           `The workflow "${working.workflowName}" is still working on this thread. Cancel it to start another.`,
-          WORKING,
+          WORKFLOW_RUN_WORKING,
         )
       : null;
   };
@@ -156,7 +136,7 @@ export function createRunControl(deps: RunControlDeps) {
   /** The definition in the thread's checkout, when it is the one its owner was shown. */
   async function definitionOf(
     thread: RunThread,
-    { name, digest }: StartRunRequest,
+    { name, digest }: Omit<StartWorkflowRunInput, 'id'>,
   ): Promise<Result<OpenedBundle | typeof PREPARING, RunRefusal>> {
     const answer = await runner.readBundle(thread.userId, thread.id, name);
     if (answer.isErr()) {
@@ -181,7 +161,7 @@ export function createRunControl(deps: RunControlDeps) {
     /** Answer what a run asks, once. */
     async answer(
       run: WorkflowRunRow,
-      { approvalId, decision, text }: ApprovalAnswer,
+      { approvalId, decision, text }: Omit<AnswerWorkflowApprovalInput, 'id'>,
     ): Promise<Result<void, RunRefusal>> {
       const approval = await getApproval(approvalId);
       if (!approval || approval.runId !== run.id) return err(refusal(404, 'Approval not found'));
@@ -191,15 +171,16 @@ export function createRunControl(deps: RunControlDeps) {
         run.status === 'running' &&
         !late &&
         (await settleApproval(approvalId, decision, now(), text?.trim() || undefined));
-      if (!answered) return err(refusal(409, await settledAs(approvalId, late), ANSWERED));
+      if (!answered)
+        return err(refusal(409, await settledAs(approvalId, late), WORKFLOW_APPROVAL_ANSWERED));
       driver.answered(approvalId);
       return ok(undefined);
     },
 
     async start(
       thread: RunThread,
-      request: StartRunRequest,
-    ): Promise<Result<StartedRun, RunRefusal>> {
+      request: Omit<StartWorkflowRunInput, 'id'>,
+    ): Promise<Result<StartWorkflowRunResult, RunRefusal>> {
       const refused = await startRefusal(thread, thread);
       if (refused) return err(refused);
       const { projectId } = thread;
@@ -233,7 +214,8 @@ export function createRunControl(deps: RunControlDeps) {
       });
       if (started) return ok({ state: 'started', runId });
       return err(
-        (await alreadyWorking(thread.id)) ?? refusal(409, 'Another run just started', WORKING),
+        (await alreadyWorking(thread.id)) ??
+          refusal(409, 'Another run just started', WORKFLOW_RUN_WORKING),
       );
     },
 

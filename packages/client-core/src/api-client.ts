@@ -153,17 +153,18 @@ function parseBody(text: string): JsonObject {
 }
 
 /**
- * A tRPC procedure answers `{ error: { message, friendlyMessage?, data: { httpStatus } } }`
- * where a REST route answers `{ error: string, friendlyMessage? }`; read both the same way.
+ * A tRPC procedure answers `{ error: { message, friendlyMessage?, reason?, data: { httpStatus } } }`
+ * where a REST route answers `{ error: string, friendlyMessage?, code? }`; read both the same way.
  */
 function flattenTrpcError(body: JsonObject): JsonObject {
   const error = body.error;
   if (!isJsonObject(error) || !isString(error.message)) return body;
   const { data } = error;
   if (!isJsonObject(data) || !isNumber(data.httpStatus)) return body;
-  return isString(error.friendlyMessage)
-    ? { error: error.message, friendlyMessage: error.friendlyMessage }
-    : { error: error.message };
+  const flat: JsonObject = { error: error.message };
+  if (isString(error.friendlyMessage)) flat.friendlyMessage = error.friendlyMessage;
+  if (isString(error.reason)) flat.code = error.reason;
+  return flat;
 }
 
 function httpErrorMessage(body: JsonObject, status: number): string {

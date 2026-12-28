@@ -60,9 +60,10 @@ const STORED_JSON_SCHEMA = z.json();
 /** A decoded JSON column of the journal. */
 export type StoredJson = z.infer<typeof STORED_JSON_SCHEMA>;
 
-/** An execution as read back: its output is the decoded JSON column. */
-export interface LoadedExecution extends Omit<StoredExecution, 'output'> {
+/** An execution as read back: its output and data are the decoded JSON columns. */
+export interface LoadedExecution extends Omit<StoredExecution, 'output' | 'data'> {
   output?: StoredJson;
+  data?: StoredJson;
 }
 
 /** A stored JSON column, or undefined when empty; a corrupt value throws (the load fails). */

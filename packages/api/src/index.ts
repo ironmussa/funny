@@ -34,6 +34,7 @@ import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
 import { uiStateRouter } from './routers/ui-state.js';
+import { workflowRunsRouter } from './routers/workflow-runs.js';
 import { router } from './trpc.js';
 
 export const appRouter = router({
@@ -64,6 +65,7 @@ export const appRouter = router({
   artifacts: artifactsRouter,
   codeTours: codeToursRouter,
   storageCleanup: storageCleanupRouter,
+  workflowRuns: workflowRunsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -108,6 +110,7 @@ export type {
   PushPort,
   RunnerCaller,
   RunnersPort,
+  WorkflowRunsPort,
   SettingsPort,
   StorageCleanupPort,
   ThreadAccessLevel,

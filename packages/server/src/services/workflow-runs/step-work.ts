@@ -13,6 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 
+import type { JsonValue } from '@funny/shared/json';
 import type { ActionExecution } from '@funny/workflows/compiler';
 import { z } from 'zod';
 
@@ -68,6 +69,12 @@ const keyOf = (name: ExecutionName, origin: number, slot: string, round: number)
   createHash('sha256')
     .update(JSON.stringify([name.runId, name.nodeId, name.visit, origin, slot, round]))
     .digest('hex');
+
+/** The agent threads an execution remembers, the try's before its fixer's. */
+export function startedThreads(data: JsonValue | undefined): string[] {
+  const work = stepMemory.safeParse(data).data?.work ?? {};
+  return Object.values(work).flatMap(({ threadId }) => (threadId === undefined ? [] : [threadId]));
+}
 
 /** The threads and runner steps an unfinished execution may still have at work. */
 export function unfinishedWork(execution: ExecutionName & { data?: unknown }) {

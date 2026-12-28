@@ -8,7 +8,7 @@ import { startWorkflowRuns, stopWorkflowRuns } from '../../../services/workflow-
 import { getRun, insertRun } from '../../../services/workflow-runs/run-store.js';
 import { createThreadsPort } from '../../../trpc/ports/threads.js';
 import { seedUser } from '../../helpers/test-db.js';
-import { runOf, until } from './driver-harness.js';
+import { runHarnessOver, runOf, until } from './driver-harness.js';
 import { installRunDb } from './run-fixtures.js';
 
 const YAML = `
@@ -17,28 +17,19 @@ nodes:
   - id: check
     run_command: { command: "make check" }
 `;
-const nowhere = async () => {};
-const browserEvents = {
-  publish: nowhere,
-  toUser: nowhere,
-  toAll: nowhere,
-  toThreadStream: nowhere,
-  toThreadPresence: nowhere,
-  joinThread: nowhere,
-  leaveThread: nowhere,
-};
 const background: Array<Promise<void>> = [];
 const threads = createThreadsPort(undefined, { background: (task) => background.push(task()) });
 
 beforeEach(async () => {
-  seedUser(await installRunDb(), 'alice');
+  const db = await installRunDb();
+  seedUser(db, 'alice');
+  const h = runHarnessOver(db);
+  h.runner.online = false;
   // Left by a server that is gone.
   await insertRun(runOf('r1', YAML), { owner: 'gone', expiresAt: 1 });
   startWorkflowRuns({
-    ports: {
-      requests: { request: async () => Promise.reject(new Error('no runner')) },
-    } as never,
-    browserEvents: browserEvents as never,
+    runner: h.runner.gateway,
+    toBrowser: () => {},
     lifecycle: threads,
   });
   await until(async () => (await getRun('r1'))?.waitReason === 'runner', 'the take-over');

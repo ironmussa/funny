@@ -182,6 +182,14 @@ import type {
 } from '@funny/shared/contracts/threads';
 import type { UiStatePatchBody, UiStateResponse } from '@funny/shared/contracts/ui-state';
 import type {
+  AnswerWorkflowApprovalInput,
+  StartWorkflowRunInput,
+  StartWorkflowRunResult,
+  WorkflowApproval,
+  WorkflowRunDetail,
+  WorkflowRunSummary,
+} from '@funny/shared/contracts/workflow-runs';
+import type {
   EnrollmentInfo,
   ProjectRunnerSettingsResponse,
   RunnerInfo,
@@ -984,6 +992,29 @@ export interface SecretRequestsPort {
   decline(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
 }
 
+/**
+ * Stored workflow runs (openspec durable-workflow-runs). A run is its thread
+ * owner's only: the methods on one run follow `authorizeAccess`, and `start`
+ * follows the thread's `owner` check.
+ */
+export interface WorkflowRunsPort {
+  /** 404 for another user's run, as for a missing one. */
+  authorizeAccess(userId: string, id: string): Promise<ApiFailure | null>;
+  list(userId: string, projectId: string): PortResult<WorkflowRunSummary[]>;
+  approvals(userId: string): PortResult<WorkflowApproval[]>;
+  get(id: string): PortResult<WorkflowRunDetail>;
+  start(
+    threadId: string,
+    request: Omit<StartWorkflowRunInput, 'id'>,
+  ): PortResult<StartWorkflowRunResult>;
+  /** 409 when the run ended. */
+  cancel(id: string): PortResult<{ ok: true }>;
+  /** 409 when the run did not fail, or the thread has a working one. */
+  resume(id: string): PortResult<{ ok: true }>;
+  /** 409, saying how, when the approval was answered or closed. */
+  answer(id: string, answer: Omit<AnswerWorkflowApprovalInput, 'id'>): PortResult<{ ok: true }>;
+}
+
 /** Storage cleanup (openspec storage-cleanup): the caller's policy, runs, a project's override. */
 export interface StorageCleanupPort {
   get(userId: string): PortResult<StorageCleanupState>;
@@ -1040,6 +1071,7 @@ export interface ApiPorts {
   secretRequests: SecretRequestsPort;
   mcpConnections: McpConnectionsPort;
   storageCleanup: StorageCleanupPort;
+  workflowRuns: WorkflowRunsPort;
   threadAccess: ThreadAccessPort;
   authz: AuthzPort;
 }

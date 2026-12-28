@@ -38,6 +38,7 @@ import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
 import { uiStatePort } from './ports/ui-state.js';
+import { workflowRunsPort } from './ports/workflow-runs.js';
 
 /**
  * The server's ports for one request: writes broadcast through the request's
@@ -77,6 +78,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     mcpConnections: mcpConnectionsPort,
     secretRequests: secretRequestsPort,
     storageCleanup: storageCleanupPort,
+    workflowRuns: workflowRunsPort,
     threadAccess: threadAccessPort,
     authz: authzPort,
   };

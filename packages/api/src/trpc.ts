@@ -37,9 +37,13 @@ const t = initTRPC.context<ApiContext>().create({
   errorFormatter({ shape: base, error }) {
     const cause = error.cause;
     if (cause instanceof ApiFailureCause) {
-      return cause.failure.friendlyMessage === undefined
-        ? base
-        : { ...base, friendlyMessage: cause.failure.friendlyMessage };
+      const { friendlyMessage, code } = cause.failure;
+      return {
+        ...base,
+        ...(friendlyMessage !== undefined && { friendlyMessage }),
+        // `code` is JSON-RPC's own number.
+        ...(code !== undefined && { reason: code }),
+      };
     }
     if (error.code === 'BAD_REQUEST') {
       // Same text the REST routes answer: the first validation issue.

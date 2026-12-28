@@ -462,11 +462,12 @@ async function startServerJobs(
   browserEvents: BrowserEventSink,
 ): Promise<void> {
   await startIssueFactory(ports, browserEvents);
-  const { startWorkflowRuns } = await import('../../services/workflow-runs/index.js');
+  const { createRunnerGateway, startWorkflowRuns } =
+    await import('../../services/workflow-runs/index.js');
   const { createThreadsPort } = await import('../../trpc/ports/threads.js');
   startWorkflowRuns({
-    ports,
-    browserEvents,
+    runner: createRunnerGateway(ports),
+    toBrowser: (userId, event) => browserEvents.toUser(userId, event),
     lifecycle: createThreadsPort(browserEvents, { runnerPorts: ports }),
   });
   const { startStorageCleanup } = await import('../../services/storage-cleanup/index.js');

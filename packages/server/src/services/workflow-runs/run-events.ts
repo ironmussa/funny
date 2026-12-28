@@ -27,7 +27,7 @@ type NamedRun = Pick<
 const NAMESPACE = 'workflow-runs';
 
 /** A stored execution status as the browser shows a node. */
-const NODE_STATUS: Record<ExecutionStatus, WorkflowNodeRunStatus> = {
+export const NODE_STATUS: Record<ExecutionStatus, WorkflowNodeRunStatus> = {
   running: 'running',
   succeeded: 'completed',
   failed: 'failed',

@@ -29,7 +29,7 @@ const away: RunnerRefusal = { kind: 'away', message: 'runner unavailable' };
 type Step = { action: WorkflowStepAction; answer: WorkflowStepAnswer };
 
 /** A runner that creates threads in the database and holds steps in memory, as the real one does. */
-function fakeRunner(testDb: Awaited<ReturnType<typeof installRunDb>>) {
+function fakeRunner(testDb: Parameters<typeof seedThread>[0]) {
   const steps = new Map<string, Step>();
   const state = {
     online: true,
@@ -131,8 +131,11 @@ export function bundleOf(files: Record<string, string>): {
   return { bundle: { name, workflows: files, agents: {} }, digest: workflowDigest(parsed, name) };
 }
 
-export async function runHarness() {
-  const testDb = await installRunDb();
+export const runHarness = async () => runHarnessOver(await installRunDb());
+
+/** Servers and a runner over a database that is already the process's. */
+export function runHarnessOver(testDb: Parameters<typeof seedThread>[0]) {
+  const lifecycle = { setStatus: async () => err(notUsed), setStage: async () => err(notUsed) };
   const runner = fakeRunner(testDb);
   const events: Array<{ type: string; threadId?: string; data?: unknown }> = [];
   const servers: RunDriver[] = [];
@@ -141,7 +144,7 @@ export async function runHarness() {
     const driver = createRunDriver({
       owner,
       runner: runner.gateway,
-      lifecycle: { setStatus: async () => err(notUsed), setStage: async () => err(notUsed) },
+      lifecycle,
       waitThread: createThreadWaits({ pollMs: 3, resumeGraceMs: 0 }),
       gate: createLeaseGate({ pollMs: 3 }),
       toBrowser: (_userId, event) => void events.push(event),
@@ -154,7 +157,7 @@ export async function runHarness() {
   };
   /** Stop every server: one left working would write to the next test's database. */
   const close = () => Promise.all(servers.map((driver) => driver.stop()));
-  return { testDb, runner, events, server, close };
+  return { testDb, lifecycle, runner, events, server, close };
 }
 
 const notUsed = { status: 500, message: 'not used' };

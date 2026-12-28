@@ -97,6 +97,9 @@ export async function runSingleNode<T>(
   return new NodeExecution(node, ctxIn, params).run();
 }
 
+/** What the caller tells the node about its execution; the runner knows the rest. */
+export type ExecutionInfo = Omit<NodeRunInfo, 'iteration' | 'nodeId' | 'tryNumber' | 'signal'>;
+
 export interface SingleNodeParams<T> {
   signal?: AbortSignal;
   emit: (c: PipelineStateChange<T>) => void;
@@ -111,7 +114,7 @@ export interface SingleNodeParams<T> {
   /** A batch member's result context from the output its leader settled. */
   adoptBatchOutput?: (input: T, output: NodeData) => T;
   /** The rest of what the node is told about its execution. */
-  info?: Omit<NodeRunInfo, 'iteration'>;
+  info?: ExecutionInfo;
 }
 
 type Ending = 'skipped' | 'completed';
@@ -133,12 +136,18 @@ class NodeExecution<T> {
     private readonly params: SingleNodeParams<T>,
   ) {
     this.ctx = ctxIn;
-    this.runInfo = {
+    const info: ExecutionInfo = params.info ?? {
+      runId: '',
       visit: String(params.iteration),
+      attempt: 1,
       checkpoint: async () => {},
-      ...params.info,
-      iteration: params.iteration,
     };
+    this.runInfo = Object.assign(info, {
+      nodeId: node.name,
+      iteration: params.iteration,
+      tryNumber: 1,
+      signal: params.signal ?? new AbortController().signal,
+    });
   }
 
   async run(): Promise<SingleNodeResult<T>> {
@@ -212,6 +221,7 @@ class NodeExecution<T> {
     const maxAttempts = Math.max(1, (isResolver(max) ? max(this.ctx) : max) ?? 1);
     return Effect.gen({ self: this }, function* () {
       for (let attempt = 1; ; attempt++) {
+        this.runInfo.tryNumber = attempt;
         const result = yield* Effect.result(this.attempt());
         if (Result.isSuccess(result)) {
           this.ctx = result.success;
@@ -228,6 +238,7 @@ class NodeExecution<T> {
   /** One call of the node's `execute`. */
   private attempt(): Effect.Effect<T, Error> {
     return invoke((abortSignal) => {
+      this.runInfo.signal = abortSignal;
       const next = this.node.execute(this.ctx, abortSignal, this.runInfo);
       // A synchronous node can commit its result and request cancellation in
       // the same call. Preserve that completed work, but never adopt a late
@@ -250,7 +261,12 @@ class NodeExecution<T> {
       const { shouldRetry, beforeRetry, delayMs } = retry;
       if (shouldRetry && !(yield* invoke(() => shouldRetry(error, this.ctx, attempt))))
         return false;
-      if (beforeRetry) this.ctx = yield* invoke(() => beforeRetry(error, this.ctx, attempt));
+      if (beforeRetry) {
+        this.ctx = yield* invoke((abortSignal) => {
+          this.runInfo.signal = abortSignal;
+          return beforeRetry(error, this.ctx, attempt, this.runInfo);
+        });
+      }
       const delay = isResolver(delayMs) ? delayMs(this.ctx) : (delayMs ?? 0);
       if (delay > 0) yield* Effect.sleep(delay);
       return true;

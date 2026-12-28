@@ -28,6 +28,9 @@ export type NodeFn<T> = (ctx: T, signal: AbortSignal, info: NodeRunInfo) => T | 
 
 /** What the engine tells a node about the execution it is running. */
 export interface NodeRunInfo {
+  /** The run this execution belongs to (`PipelineRunOptions.runId`, or the random one it got). */
+  runId: string;
+  nodeId: string;
   /**
    * The visit of the innermost loop region the node belongs to, from 1
    * (always 1 outside loops). Hosts expose it to templates as `LOOP_ITERATION`.
@@ -38,6 +41,19 @@ export interface NodeRunInfo {
    * by dots ("1" outside loops). Identifies this execution in the journal.
    */
   visit: string;
+  /** How many times the engine started this execution, from 1 (`JournalEntry.attempt`). */
+  attempt: number;
+  /** Which try of the node's `retry` this is, from 1 in every start. */
+  tryNumber: number;
+  /** Aborted when this try must stop: the run was cancelled, or another branch failed it. */
+  signal: AbortSignal;
+  /**
+   * What this execution last checkpointed, in this start or in the unfinished
+   * one it resumes. A checkpoint replaces it whole.
+   */
+  data?: unknown;
+  /** What the start before this one last checkpointed, however it ended. */
+  previousData?: unknown;
   /**
    * Set when the run resumes an execution that started but never finished:
    * what was recorded for it, including what it checkpointed, so the node can
@@ -93,11 +109,11 @@ export interface NodeRetryConfig<T> {
   /**
    * Hook invoked between attempts (after a failed attempt, before the next).
    * Receives the error, the context as it was when the node started, and
-   * the attempt number that just failed. Return value becomes the context
+   * the attempt number that just failed (and the node's run info). Return value becomes the context
    * for the next attempt — use this to spawn a fixer agent, log, or reset
    * state. Throwing here aborts the retry loop and fails the pipeline.
    */
-  beforeRetry?: (err: Error, ctx: T, attempt: number) => T | Promise<T>;
+  beforeRetry?: (err: Error, ctx: T, attempt: number, info: NodeRunInfo) => T | Promise<T>;
 }
 
 /** A single pipeline node. */

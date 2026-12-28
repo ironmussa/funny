@@ -27,12 +27,15 @@ import {
   node as engineNode,
   runPipeline,
   type CompiledPredicate,
+  type ConcurrencyGate,
+  type Journal,
   type NodeConcurrency,
   type NodeData,
   type NodeRetryConfig,
   type NodeRunInfo,
   type PipelineDefinition,
   type PipelineNode,
+  type PipelineRunOptions,
   type TemplateScope,
 } from '@funny/pipelines';
 import type { AgentDefinition, PermissionMode } from '@funny/shared';
@@ -42,6 +45,7 @@ import {
   type JsonObject,
   type JsonValue,
 } from '@funny/shared/json';
+import { z } from 'zod';
 
 import type { ParsedNode, ParsedWorkflow } from '../schema.js';
 import type {
@@ -85,6 +89,12 @@ export interface YamlPipelineContext extends PipelineContext {
    * checkpoint and batch.
    */
   execution?: NodeRunInfo;
+  /**
+   * What a workflow called by this one shares with the run: its journal, so a
+   * resumed run repeats nothing inside the call, and its concurrency gate.
+   * Absent on a host without a journal.
+   */
+  nested?: { journal: Journal<YamlPipelineContext>; gate?: ConcurrencyGate };
 }
 
 // A type, not an interface, so a node output is itself JSON (`TemplateScope`).
@@ -283,6 +293,7 @@ function approvalEngineNode(
         message: render(approval.message, scopeOf(scoped)),
         captureResponse: approval.capture_response,
         timeoutMs: approval.timeout_ms,
+        execution: info,
         visit: info?.iteration,
         rejectionRouted: (comment) => routed(ctx, comment),
       });
@@ -605,6 +616,8 @@ async function dispatch(
   options: CompileOptions,
   /** The step id the provider sees; the node id unless a synthesized node stands for a step. */
   stepId: string = yamlNode.id,
+  /** The execution a retry's fixer agent repairs. */
+  repairs?: NodeRunInfo,
 ): Promise<NodeOutput> {
   const scope = scopeOf(ctx);
   const provider = ctx.provider;
@@ -626,6 +639,7 @@ async function dispatch(
       disallowedTools: opts.denied_tools,
       defaults: flowDefaults(parsed),
       execution: ctx.execution,
+      repairs,
       memberRequests: memberRequestsOf(yamlNode, ctx, parsed),
     });
     if (!result.ok) throw new Error(`spawn_agent[${yamlNode.id}] failed: ${result.error}`);
@@ -647,6 +661,7 @@ async function dispatch(
       command: opts.command,
       cwd: opts.cwd ?? ctx.cwd,
       timeout: opts.timeout_ms,
+      execution: ctx.execution,
     });
     if (!result.ok) throw new Error(`run_command[${yamlNode.id}] failed: ${result.error}`);
     return { output: result.output ?? '' };
@@ -660,6 +675,7 @@ async function dispatch(
       files: opts.files,
       amend: opts.amend,
       noVerify: opts.no_verify,
+      execution: ctx.execution,
     });
     if (!result.ok) throw new Error(`git_commit[${yamlNode.id}] failed: ${result.error}`);
     return { output: result.output ?? '', json: result.metadata };
@@ -672,6 +688,7 @@ async function dispatch(
       branch: opts.branch,
       setUpstream: opts.set_upstream,
       force: opts.force,
+      execution: ctx.execution,
     });
     if (!result.ok) throw new Error(`git_push[${yamlNode.id}] failed: ${result.error}`);
     return { output: result.output ?? '' };
@@ -685,6 +702,7 @@ async function dispatch(
       body: opts.body,
       base: opts.base,
       draft: opts.draft,
+      execution: ctx.execution,
     });
     if (!result.ok) throw new Error(`create_pr[${yamlNode.id}] failed: ${result.error}`);
     return { output: result.output ?? '' };
@@ -716,11 +734,11 @@ async function dispatch(
     const subInputs = yamlNode.pipeline.inputs
       ? interpolateObject(yamlNode.pipeline.inputs, scope)
       : {};
-    const result = await runPipeline(sub, {
-      ...ctx,
-      inputs: { ...ctx.inputs, ...subInputs },
-      outputs: {},
-    });
+    const result = await runPipeline(
+      sub,
+      { ...ctx, execution: undefined, inputs: { ...ctx.inputs, ...subInputs }, outputs: {} },
+      await calledRunOptions(ctx),
+    );
     if (result.outcome !== 'completed') {
       throw new Error(
         `pipeline[${yamlNode.id}] sub "${subName}" ${result.outcome}: ${result.error ?? ''}`,
@@ -734,6 +752,33 @@ async function dispatch(
     `Node "${yamlNode.id}" has no action — schema validation should have caught this`,
     parsed.name,
   );
+}
+
+/**
+ * What a `pipeline` node checkpoints: which call of the workflow its
+ * executions belong to, beside what the host records on it.
+ */
+const calledRunData = z.object({ call: z.number().int().positive().optional() }).catchall(z.json());
+
+/**
+ * The options a called workflow runs with: cancelled with its caller and, on a
+ * host with a journal, recorded in it as `<run>/<node>/<visit>`. A retry of
+ * the node calls the workflow anew (`~2`, `~3`), and a resumed run goes on
+ * with the call it was in.
+ */
+async function calledRunOptions(
+  ctx: YamlPipelineContext,
+): Promise<PipelineRunOptions<YamlPipelineContext>> {
+  const { execution, nested } = ctx;
+  if (!execution) return {};
+  const { signal, runId, nodeId, visit, tryNumber } = execution;
+  if (!nested) return { signal };
+  const recorded = calledRunData.safeParse(execution.data ?? execution.previousData).data ?? {};
+  const known = recorded.call ?? 0;
+  const call = Math.max(1, tryNumber > 1 ? known + 1 : known);
+  await execution.checkpoint({ ...recorded, call });
+  const id = `${runId}/${nodeId}/${visit}`;
+  return { signal, runId: call > 1 ? `${id}~${call}` : id, ...nested };
 }
 
 // ── Retry compiler ──────────────────────────────────────────
@@ -763,7 +808,7 @@ function compileRetry(
         })()
       : undefined,
     beforeRetry: cfg.before_retry
-      ? async (err, ctx, attempt) => {
+      ? async (err, ctx, attempt, info) => {
           // Schema restricts `before_retry` to a spawn_agent shape — we
           // synthesize a single-action node and dispatch it inline. The
           // previous error is exposed as `LAST_ERROR` and the failed
@@ -779,7 +824,8 @@ function compileRetry(
             ...ctx,
             inputs: { ...ctx.inputs, LAST_ERROR: err.message, ATTEMPT: attempt },
           };
-          await dispatch(fakeNode, augmentedScope, parsed, options, `${yamlNode.id}.before_retry`);
+          const stepId = `${yamlNode.id}.before_retry`;
+          await dispatch(fakeNode, augmentedScope, parsed, options, stepId, info);
           return ctx;
         }
       : undefined,

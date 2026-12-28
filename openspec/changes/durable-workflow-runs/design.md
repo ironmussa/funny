@@ -57,9 +57,11 @@ while the runner is offline, could not be cancelled, and approvals would still n
   `lease_expires_at`, `created_at`, `started_at`, `ended_at`.
 - `workflow_run_executions`: the columns of `workflow_node_executions`, with its foreign key to
   `workflow_runs`.
-- `workflow_run_approvals`: `id`, `run_id`, `node_id`, `visit`, `message`, `capture_response`,
-  `status`, `response`, `deadline`, `created_at`, `answered_at`; unique on (`run_id`, `node_id`,
-  `visit`).
+- `workflow_run_approvals`: `id`, `run_id`, `node_id`, `visit`, `attempt`, `message`,
+  `capture_response`, `status`, `response`, `deadline`, `created_at`, `answered_at`; unique on
+  (`run_id`, `node_id`, `visit`, `attempt`). The attempt is the one that first asked, checkpointed
+  by the step: a restart finds the same question, and resuming a run whose gate was rejected or
+  expired asks again.
 
 `createWorkflowJournalRepository` takes the table it works on. A partial unique index on
 `thread_id WHERE status = 'running'` is what keeps one working run per thread, not a read before the
@@ -129,6 +131,10 @@ process and a slow poll, so an answer given on another server process is seen. A
 `open → approved | rejected` by compare-and-set; the deadline is `open → expired` by the same path; a
 run that ends moves its open ones to `closed`.
 
+The YAML schema already accepts `on_reject`, but the compiler ignores it. The compiler runs that
+agent, with the reason in its prompt, before the rejection takes its usual course (a later step whose
+`when` reads the gate handles it, or the run ends). The factory refuses `on_reject` in its flows.
+
 Answers go through tRPC (`workflowRuns.answer`), as an owner's browser session. The runner's
 in-memory store and its REST routes stay only for the post-commit pipeline. The client shows both
 with the same card.
@@ -149,9 +155,11 @@ on every provider, while a text answer works with all of them.
 
 ### D9. Called workflows share the run's journal
 
-The compile context carries the run's id, journal, gate and signal. A called workflow runs with id
+The compile context carries the run's journal and gate (`nested`); a node's own execution gives it the
+run's id and signal. A called workflow runs with id
 `<runId>/<node>/<visit>`, under the same journal, and its rows keep the root run's id with that prefix
-in `node_id`, so the foreign key and the cascade hold. The step list shows them indented. Hosts
+in `node_id`, so the foreign key and the cascade hold. A retry of the calling node is a new call
+(`~2`, `~3`), and the call number is checkpointed so that a resume continues the call it was in. The step list shows them indented. Hosts
 without a journal behave as today, except that cancelling now reaches the called workflow.
 
 ### D10. Browser API and events

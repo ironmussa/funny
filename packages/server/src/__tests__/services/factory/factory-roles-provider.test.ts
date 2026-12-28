@@ -1938,6 +1938,11 @@ describe('merge brings the branch up to date with its base first', () => {
 
   describe("where the base branch requires GitHub's merge queue", () => {
     const queueExecution = (events: string[]): NonNullable<MergeOpts['execution']> => ({
+      runId: 'run-1',
+      nodeId: 'merge',
+      attempt: 1,
+      tryNumber: 1,
+      signal: new AbortController().signal,
       iteration: 1,
       visit: '1',
       checkpoint: async () => {},

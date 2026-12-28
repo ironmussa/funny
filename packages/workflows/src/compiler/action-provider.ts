@@ -85,6 +85,11 @@ export interface SpawnAgentOpts {
   /** The execution this spawn belongs to: adopt `resume.recorded` work, `checkpoint` new work. */
   execution?: ActionExecution;
   /**
+   * For a retry's fixer agent, which has no execution of its own: the one of
+   * the step it repairs, whose `tryNumber` is the try that failed.
+   */
+  repairs?: ActionExecution;
+  /**
    * What a member asked for when they rejected a gate this step handles (a
    * gate it depends on or whose answer its `when` reads), one entry per gate:
    * the member's restated request, for the host to put in the step's prompt.
@@ -117,6 +122,8 @@ export interface RunCommandOpts {
   cwd: string;
   /** Timeout in milliseconds. */
   timeout?: number;
+  /** The execution this command belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface GitCommitOpts {
@@ -128,6 +135,8 @@ export interface GitCommitOpts {
   amend?: boolean;
   /** Skip pre-commit hooks (--no-verify). */
   noVerify?: boolean;
+  /** The execution this commit belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface GitPushOpts {
@@ -136,6 +145,8 @@ export interface GitPushOpts {
   force?: boolean;
   /** Set upstream tracking. */
   setUpstream?: boolean;
+  /** The execution this push belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface CreatePrOpts {
@@ -144,6 +155,8 @@ export interface CreatePrOpts {
   body?: string;
   base?: string;
   draft?: boolean;
+  /** The execution this pull request belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface NotifyOpts {
@@ -316,6 +329,8 @@ export interface RequestApprovalOpts {
    * an `ApprovalTimeoutError`. Default: no timeout (waits indefinitely).
    */
   timeoutMs?: number;
+  /** The gate's own execution. */
+  execution?: ActionExecution;
   /** Which visit of the gate this is (1 first; a loop back to it asks again). */
   visit?: number;
   /**

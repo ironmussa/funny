@@ -111,6 +111,80 @@ describe('journal', () => {
     expect(resumed.ctx.outputs).toEqual({ agent: 'adopted' });
   });
 
+  // Regression: the second start recorded nothing until its node checkpointed,
+  // so an interruption before that lost the thread the first one had started.
+  test('a second interruption before a checkpoint keeps what the first start recorded', async () => {
+    const journal = createMemoryJournal<Ctx>();
+    await journal.record(entry({ nodeId: 'agent', status: 'running', data: 't-1' }));
+    const controller = new AbortController();
+    const flow = (onRun: () => void) =>
+      definePipeline<Ctx>({
+        name: 'twice',
+        nodes: [
+          node<Ctx>('agent', async (ctx, signal, info) => {
+            seen.push([info.attempt, info.data]);
+            onRun();
+            signal.throwIfAborted();
+            return ctx;
+          }),
+        ],
+      });
+    const seen: unknown[] = [];
+    const opts = { journal, runId: 'run-1' };
+    await runPipeline(
+      flow(() => controller.abort()),
+      init(),
+      { ...opts, signal: controller.signal },
+    );
+    await runPipeline(
+      flow(() => {}),
+      init(),
+      opts,
+    );
+    expect(seen).toEqual([
+      [2, 't-1'],
+      [3, 't-1'],
+    ]);
+  });
+
+  test('a node knows its execution, and a failed one starts over with no data', async () => {
+    const journal = createMemoryJournal<Ctx>();
+    await journal.record(entry({ nodeId: 'cmd', status: 'failed', data: 'old' }));
+    const seen: unknown[] = [];
+    const result = await runPipeline(
+      definePipeline<Ctx>({
+        name: 'who',
+        nodes: [
+          node<Ctx>(
+            'cmd',
+            (ctx, _signal, { runId, nodeId, visit, attempt, tryNumber, data, previousData }) => {
+              seen.push([runId, nodeId, visit, attempt, tryNumber, data, previousData]);
+              if (tryNumber === 1) throw new Error('once');
+              return ctx;
+            },
+            {
+              retry: {
+                maxAttempts: 2,
+                beforeRetry: (_err, ctx, attempt, info) => {
+                  seen.push(['fix', attempt, info.nodeId, info.tryNumber]);
+                  return ctx;
+                },
+              },
+            },
+          ),
+        ],
+      }),
+      init(),
+      { journal, runId: 'run-1' },
+    );
+    expect(result.outcome).toBe('completed');
+    expect(seen).toEqual([
+      ['run-1', 'cmd', '1', 2, 1, undefined, 'old'],
+      ['fix', 1, 'cmd', 1],
+      ['run-1', 'cmd', '1', 2, 2, undefined, 'old'],
+    ]);
+  });
+
   test('resume inside a loop does not repeat the first visit', async () => {
     const journal = createMemoryJournal<Ctx>();
     const runs: string[] = [];

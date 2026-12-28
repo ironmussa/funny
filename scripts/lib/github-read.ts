@@ -7,7 +7,7 @@
 const PARALLEL_CALLS = 12;
 
 async function gh(args: string[]): Promise<string> {
-  const run = Bun.spawn(['gh', 'api', ...args], {
+  const run = Bun.spawn(['gh', ...args], {
     // Without it Bun looks for gh in the PATH the process started with.
     env: process.env,
     stdout: 'pipe',
@@ -18,16 +18,26 @@ async function gh(args: string[]): Promise<string> {
     new Response(run.stderr).text(),
   ]);
   const status = await run.exited;
-  if (status !== 0) throw new Error(`gh api exited ${status}: ${error.trim().slice(0, 300)}`);
+  if (status !== 0)
+    throw new Error(`gh ${args[0]} exited ${status}: ${error.trim().slice(0, 300)}`);
   return output;
 }
 
 /** The answer of `GET /repos/<this repository>/<path>` as text. */
-export const repoText = (path: string) => gh([`repos/{owner}/{repo}/${path}`]);
+export const repoText = (path: string) => gh(['api', `repos/{owner}/{repo}/${path}`]);
 
 /** Every page of a list of `GET /repos/<this repository>/<path>`; `Page` is one of them. */
 export async function repoPages<Page>(path: string): Promise<Page[]> {
-  return JSON.parse(await gh(['--paginate', '--slurp', `repos/{owner}/{repo}/${path}`]));
+  return JSON.parse(await gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/${path}`]));
+}
+
+/** Put the artifacts of a workflow's run whose name matches `pattern` in `folder`, each in its own. */
+export async function downloadArtifacts(
+  runId: number,
+  pattern: string,
+  folder: string,
+): Promise<void> {
+  await gh(['run', 'download', String(runId), '--pattern', pattern, '--dir', folder]);
 }
 
 interface Connection<Node> {
@@ -43,7 +53,7 @@ export async function repoNodes<Node>(selection: string): Promise<Node[]> {
   const query = `query($owner: String!, $repo: String!, $endCursor: String) {
     repository(owner: $owner, name: $repo) { ${selection} } }`;
   const output = await gh([
-    ...['graphql', '--paginate', '--slurp'],
+    ...['api', 'graphql', '--paginate', '--slurp'],
     ...['-F', 'owner={owner}', '-F', 'repo={repo}', '-f', `query=${query}`],
   ]);
   const pages: { data: { repository: { list: Connection<Node> } } }[] = JSON.parse(output);

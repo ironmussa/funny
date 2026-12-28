@@ -1,0 +1,94 @@
+name: E2E Nightly
+
+# Every browser test, every night: a pull request runs only two files (e2e.yml).
+# The automation failing-e2e (.funny/automations) reads the reports of the last runs.
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # A part that fails says nothing of the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ADMIN_USERNAME: admin
+      E2E_ADMIN_USERNAME: admin
+      FUNNY_PROJECT_ROOT: /tmp
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.5.0
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium
+
+      - name: Build
+        run: bun run build
+
+      - name: Choose the password of the admin
+        run: |
+          suffix=$(openssl rand -hex 12)
+          for name in ADMIN_PASSWORD E2E_ADMIN_PASSWORD; do
+            echo "$name=E2e-$suffix" >> "$GITHUB_ENV"
+          done
+
+      - name: Start server
+        run: bun start &
+        env:
+          NODE_ENV: production
+
+      - name: Wait for server
+        run: |
+          timeout 30 bash -c 'until curl -sf http://localhost:3001 > /dev/null 2>&1; do sleep 1; done'
+
+      - name: Run Playwright tests
+        run: bunx playwright test --shard=${{ matrix.shard }}/4 --reporter=list,json,html
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3001
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json
+
+      - name: Upload the results
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: e2e-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the report with its traces
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 7

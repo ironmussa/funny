@@ -72,6 +72,8 @@ export interface UseDiffDataResult {
   // Refs
   abortRef: React.MutableRefObject<AbortController | null>;
   needsRefreshRef: React.MutableRefObject<boolean>;
+  /** The files the last refresh listed: the parent's context reset empties it with the list. */
+  listedPathsRef: React.MutableRefObject<ReadonlySet<string>>;
 
   // Operations
   refresh: () => Promise<void>;
@@ -222,19 +224,32 @@ function loadFor(files: FileDiffSummary[], path: string | null): DiffLoad | null
 
 /**
  * The checked files after a refresh: files that left the list are dropped, and
- * new files are checked when nothing was checked or the list grew. An empty
- * result checks every file.
+ * the ones that were not `listed` before are checked. A file the user unchecked
+ * stays unchecked, so that a refresh never puts it back into what a commit or a
+ * discard acts on. When every checked file left the list, the rest is checked.
  */
-function nextCheckedFiles(prev: Set<string>, files: FileDiffSummary[]): Set<string> {
+function nextCheckedFiles(
+  prev: Set<string>,
+  files: FileDiffSummary[],
+  listed: ReadonlySet<string>,
+): Set<string> {
   const paths = files.map((f) => f.path);
-  const current = new Set(paths);
-  const next = new Set([...prev].filter((p) => current.has(p)));
-  if (shouldCheckNewFiles(prev, files.length)) for (const path of paths) next.add(path);
-  return next.size === 0 ? new Set(paths) : next;
+  const next = new Set(paths.filter((path) => prev.has(path) || !listed.has(path)));
+  return next.size === 0 && prev.size > 0 ? new Set(paths) : next;
 }
 
-function shouldCheckNewFiles(prev: Set<string>, fileCount: number): boolean {
-  return prev.size === 0 || fileCount > prev.size;
+/** Checks the files each refresh adds to the list, and says which ones it listed. */
+function useCheckNewFiles(setCheckedFiles: UseDiffDataArgs['setCheckedFiles']) {
+  const listedPathsRef = useRef<ReadonlySet<string>>(new Set());
+  const checkNewFiles = useCallback(
+    (files: FileDiffSummary[]) => {
+      const listed = listedPathsRef.current;
+      listedPathsRef.current = new Set(files.map((f) => f.path));
+      setCheckedFiles((prev) => nextCheckedFiles(prev, files, listed));
+    },
+    [setCheckedFiles],
+  );
+  return { listedPathsRef, checkNewFiles };
 }
 
 /** How long a loaded summary may be shown again on a switch back to its context. */
@@ -526,6 +541,8 @@ export function useDiffData({
   const appliedContextRef = useRef<string | null>(null);
   const contextKey = diffContextKey(effectiveThreadId, projectModeId);
 
+  const { listedPathsRef, checkNewFiles } = useCheckNewFiles(setCheckedFiles);
+
   const runRefresh = useCallback(
     async (reuseRecent: boolean) => {
       if (!hasGitContext) return;
@@ -619,7 +636,7 @@ export function useDiffData({
         const diffLoads = signal.aborted
           ? []
           : plan.loads.map((load) => fetchFreshDiff(load.path, load.staged));
-        setCheckedFiles((prev) => nextCheckedFiles(prev, data.files));
+        checkNewFiles(data.files);
         if (plan.fileToLoad !== selectedFile) setSelectedFile(plan.fileToLoad);
         await Promise.all(diffLoads);
       };
@@ -655,7 +672,7 @@ export function useDiffData({
       expandedFile,
       setSelectedFile,
       setSummaries,
-      setCheckedFiles,
+      checkNewFiles,
     ],
   );
   // What a kept answer says is still good for these: nothing moved since.
@@ -776,6 +793,7 @@ export function useDiffData({
     setLoadErrorMessage,
     abortRef,
     needsRefreshRef,
+    listedPathsRef,
     refresh,
     refreshForContextChange,
     loadDiffForFile,

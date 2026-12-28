@@ -56,7 +56,7 @@ function useDiffHarness({
 } = {}) {
   const [summaries, setSummaries] = useState<FileDiffSummary[]>(initialSummaries);
   const [selectedFile, setSelectedFile] = useState<string | null>(initialSelectedFile);
-  const [, setCheckedFiles] = useState<Set<string>>(new Set());
+  const [checkedFiles, setCheckedFiles] = useState<Set<string>>(new Set());
 
   const diffData = useDiffData({
     hasGitContext: true,
@@ -78,7 +78,7 @@ function useDiffHarness({
     worktreeMissing,
   });
 
-  return { ...diffData, selectedFile, summaries };
+  return { ...diffData, selectedFile, summaries, checkedFiles, setCheckedFiles };
 }
 
 afterEach(() => resetTestDataLayer());
@@ -107,6 +107,49 @@ interface DirtyCountProps {
 interface BranchProps {
   currentBranch?: string;
 }
+
+/** A pane whose first list is `paths`, with a way to read another list and see what is checked. */
+async function paneWith(...paths: string[]) {
+  const { result } = renderHook(() =>
+    useDiffHarness({ initialSummaries: [], initialSelectedFile: null }),
+  );
+  const refreshTo = async (...next: string[]) => {
+    const files = next.map((path) => ({ path, status: 'modified', staged: false }));
+    gitApiMock.getDiffSummary.mockReturnValue(
+      okAsync({ files, total: files.length, truncated: false }),
+    );
+    await act(() => result.current.refresh());
+    return [...result.current.checkedFiles];
+  };
+  const check = (...checked: string[]) =>
+    act(() => result.current.setCheckedFiles(new Set(checked)));
+  expect(await refreshTo(...paths)).toEqual(paths);
+  return { refreshTo, check };
+}
+
+describe('the checked files after a refresh', () => {
+  // Regression: any refresh with a file unchecked checked every file again, so
+  // a discard or a commit took the one the user had just left out.
+  test('an unchecked file stays unchecked, and a new one is checked', async () => {
+    const { refreshTo, check } = await paneWith('a.ts', 'b.ts');
+    check('a.ts');
+    expect(await refreshTo('a.ts', 'b.ts')).toEqual(['a.ts']);
+    expect(await refreshTo('a.ts', 'b.ts', 'new.ts')).toEqual(['a.ts', 'new.ts']);
+  });
+
+  test('none stays none until a new file shows', async () => {
+    const { refreshTo, check } = await paneWith('a.ts', 'b.ts');
+    check();
+    expect(await refreshTo('a.ts', 'b.ts')).toEqual([]);
+    expect(await refreshTo('a.ts', 'b.ts', 'new.ts')).toEqual(['new.ts']);
+  });
+
+  test('the rest is checked once every checked file left the list', async () => {
+    const { refreshTo, check } = await paneWith('a.ts', 'b.ts');
+    check('a.ts');
+    expect(await refreshTo('b.ts')).toEqual(['b.ts']);
+  });
+});
 
 describe('useDiffData', () => {
   test('reloads the selected file diff on refresh even when the path is already cached', async () => {

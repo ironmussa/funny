@@ -196,6 +196,7 @@ function useResetOnContextChange({
     setLoadErrorMessage,
     refreshForContextChange,
     needsRefreshRef,
+    listedPathsRef,
   } = diffData;
 
   // Track the last-seen context + branch so the reset effect can tell a real
@@ -265,6 +266,7 @@ function useResetOnContextChange({
     }
 
     setSummaries([]);
+    listedPathsRef.current = new Set();
     setDiffCache(new Map());
     setSelectedFile(null);
     setCheckedFiles(new Set());
@@ -337,6 +339,7 @@ function pickDiffData(d: DiffData) {
     setLoadErrorMessage: d.setLoadErrorMessage,
     abortRef: d.abortRef,
     needsRefreshRef: d.needsRefreshRef,
+    listedPathsRef: d.listedPathsRef,
     refresh: d.refresh,
     loadDiffForFile: d.loadDiffForFile,
     requestFullDiff: d.requestFullDiff,

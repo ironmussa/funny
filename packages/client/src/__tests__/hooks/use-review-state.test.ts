@@ -25,6 +25,7 @@ mock.module('@/hooks/use-diff-data', () => ({
     setLoadErrorMessage: vi.fn(),
     abortRef: { current: { abort: abortSpy } },
     needsRefreshRef: { current: false },
+    listedPathsRef: { current: new Set<string>() },
     refresh: refreshSpy,
     refreshForContextChange: refreshSpy,
     loadDiffForFile: vi.fn(),

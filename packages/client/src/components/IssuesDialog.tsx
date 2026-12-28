@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { IssueBadges } from '@/components/IssueBadges';
+import { IssueStateIcon } from '@/components/IssueStateIcon';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Button } from '@/components/ui/button';
 import {
@@ -145,11 +146,7 @@ export function IssuesDialog({ projectId, open, onOpenChange, onCreateThread }: 
                   className="group hover:bg-accent/50 flex items-start gap-2 rounded-md p-2 transition-colors"
                   data-testid={`issue-item-${issue.number}`}
                 >
-                  {issue.state === 'open' ? (
-                    <CircleDot className="icon-base text-status-success mt-0.5 shrink-0" />
-                  ) : (
-                    <CircleCheck className="icon-base text-status-violet mt-0.5 shrink-0" />
-                  )}
+                  <IssueStateIcon issue={issue} className="icon-base mt-0.5 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
                       <a

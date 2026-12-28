@@ -2223,6 +2223,9 @@
     "assignedTo": "Asignado a {{names}}",
     "openedBy": "<author/> lo abrió hace {{time}}",
     "subIssues": "{{completed}} de {{total}} sub-issues cerrados",
+    "blocked": "Bloqueado",
+    "blockedBy_one": "Bloqueado por {{count}} issue abierto",
+    "blockedBy_other": "Bloqueado por {{count}} issues abiertos",
     "opened": "abierto hace {{time}}",
     "commentCount_one": "{{count}} comentario",
     "commentCount_other": "{{count}} comentarios"

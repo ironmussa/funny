@@ -39,6 +39,14 @@ export interface GitHubIssue {
   assignees?: Array<{ login: string; avatar_url: string }>;
   /** Its sub-issues and how many are closed, under GitHub's REST name. Absent when not reported. */
   sub_issues_summary?: { total: number; completed: number };
+  /** How many OPEN issues block it, under GitHub's REST name. Absent when not reported. */
+  issue_dependencies_summary?: { blocked_by: number };
+  /**
+   * Its planning status ("In review"). GitHub's categories are `backlog`,
+   * `planned`, `started`, `completed`, `not_planned` and `duplicate`, and it may
+   * add more. Null or absent where the repository has none.
+   */
+  status?: { name: string; category: string } | null;
   pull_request?: unknown;
 }
 

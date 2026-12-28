@@ -1,11 +1,12 @@
 import type { EnrichedGitHubIssue } from '@funny/shared';
-import { CircleCheck, CircleDot, ExternalLink, Plus, X } from 'lucide-react';
+import { ExternalLink, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { IssueTimeline, type TimelineState } from '@/components/issue-detail/IssueTimeline';
 import { IssueBadges } from '@/components/IssueBadges';
+import { IssueStateIcon } from '@/components/IssueStateIcon';
 import { MarkdownBody } from '@/components/MarkdownBody';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -97,11 +98,7 @@ export function IssueDetailDialog({
         data-testid="issue-detail-dialog"
       >
         <div className="border-border flex shrink-0 items-start gap-2 border-b px-4 py-3">
-          {issue.state === 'open' ? (
-            <CircleDot className="icon-base text-status-success mt-1 shrink-0" />
-          ) : (
-            <CircleCheck className="icon-base text-status-violet mt-1 shrink-0" />
-          )}
+          <IssueStateIcon issue={issue} className="icon-base mt-1 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <DialogTitle size="sm" leading="snug" data-testid="issue-detail-title">
               {issue.title}{' '}

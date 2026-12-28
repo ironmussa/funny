@@ -2229,6 +2229,9 @@
     "assignedTo": "Assigned to {{names}}",
     "openedBy": "<author/> opened {{time}} ago",
     "subIssues": "{{completed}} of {{total}} sub-issues closed",
+    "blocked": "Blocked",
+    "blockedBy_one": "Blocked by {{count}} open issue",
+    "blockedBy_other": "Blocked by {{count}} open issues",
     "opened": "opened {{time}} ago",
     "commentCount_one": "{{count}} comment",
     "commentCount_other": "{{count}} comments"

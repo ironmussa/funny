@@ -41,6 +41,8 @@ const ISSUE_FIELDS = `
     updatedAt
     comments { totalCount }
     subIssuesSummary { total completed }
+    issueDependenciesSummary { blockedBy }
+    status { name category { key } }
     author { __typename login avatarUrl }
     assignees(first: 10) { nodes { login avatarUrl } }
     labels(first: 10) { nodes { name color } }
@@ -106,6 +108,8 @@ interface IssueNode {
   updatedAt: string;
   comments: { totalCount: number };
   subIssuesSummary: { total: number; completed: number };
+  issueDependenciesSummary: { blockedBy: number };
+  status: { name: string; category: { key: string } } | null;
   author: { login: string; avatarUrl: string } | null;
   assignees: { nodes: Array<{ login: string; avatarUrl: string }> } | null;
   labels: { nodes: Array<{ name: string; color: string }> } | null;
@@ -177,6 +181,8 @@ function toGitHubIssue(node: IssueNode & { number: number }): GitHubIssue {
     labels: node.labels?.nodes ?? [],
     comments: node.comments.totalCount,
     sub_issues_summary: node.subIssuesSummary,
+    issue_dependencies_summary: { blocked_by: node.issueDependenciesSummary.blockedBy },
+    status: node.status && { name: node.status.name, category: node.status.category.key },
   };
 }
 

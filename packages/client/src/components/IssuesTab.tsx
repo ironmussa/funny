@@ -2,13 +2,14 @@ import type { EnrichedGitHubIssue } from '@funny/shared';
 import { MAX_ISSUES_PER_SEND } from '@funny/shared/contracts/factory';
 import { MAX_ISSUES_PER_DELETE } from '@funny/shared/contracts/github-issues';
 import type { TFunction } from 'i18next';
-import { CircleCheck, CircleDot } from 'lucide-react';
+import { CircleDot } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
+import { IssueBlockedBadge } from '@/components/IssueBlockedBadge';
 import { IssueChip } from '@/components/IssueChip';
 import { IssueDetailDialog } from '@/components/IssueDetailDialog';
 import { IssueAssignees } from '@/components/issues/IssueAssignees';
@@ -28,6 +29,7 @@ import {
   type IssueState,
 } from '@/components/issues/IssueFilterBar';
 import { IssuesSelectionBar } from '@/components/issues/IssuesSelectionBar';
+import { IssueStateIcon } from '@/components/IssueStateIcon';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import {
   TabToolbar,
@@ -691,15 +693,6 @@ function IssuesList({
   );
 }
 
-/** Open (green dot) or closed (purple check). */
-function IssueStateIcon({ state, className }: { state: string; className?: string }) {
-  return state === 'open' ? (
-    <CircleDot className={cn(className, 'text-status-success')} />
-  ) : (
-    <CircleCheck className={cn(className, 'text-status-violet')} />
-  );
-}
-
 function IssueRow({
   projectId,
   highlight,
@@ -740,12 +733,12 @@ function IssueRow({
       {canSelectIssue(factory, issue) ? (
         <IssueSelectToggle
           issueNumber={issue.number}
-          icon={<IssueStateIcon state={issue.state} className="icon-sm" />}
+          icon={<IssueStateIcon issue={issue} className="icon-sm" />}
           checked={selected}
           onToggle={onToggle}
         />
       ) : (
-        <IssueStateIcon state={issue.state} className="icon-sm mt-[3px] shrink-0" />
+        <IssueStateIcon issue={issue} className="icon-sm mt-[3px] shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* The number as the issue chip (its arrow opens GitHub), then the title… */}
@@ -803,6 +796,7 @@ function IssueRow({
               })
             )}
           </span>
+          <IssueBlockedBadge issue={issue} />
           <SubIssuesBadge issue={issue} />
           {issue.labels.length > 0 && (
             <span

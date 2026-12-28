@@ -212,6 +212,10 @@ issueRoutes.get('/issue', async (c) => {
         total: raw.sub_issues_summary.total,
         completed: raw.sub_issues_summary.completed,
       },
+      issue_dependencies_summary: raw.issue_dependencies_summary && {
+        blocked_by: raw.issue_dependencies_summary.blocked_by,
+      },
+      status: raw.status && { name: raw.status.name, category: raw.status.category },
       linkedBranch: null,
       linkedPR: null,
       suggestedBranchName: suggestBranchName(raw.number, raw.title),

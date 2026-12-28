@@ -40,6 +40,8 @@ function issueNode(number: number, closedBy: PR[] = []) {
     updatedAt: '2026-01-02T00:00:00Z',
     comments: { totalCount: 3 },
     subIssuesSummary: { total: 2, completed: 1 },
+    issueDependenciesSummary: { blockedBy: 1 },
+    status: { name: 'In review', category: { key: 'started' } },
     author: { login: 'octo', avatarUrl: 'https://avatars/octo' },
     assignees: { nodes: [{ login: 'juan', avatarUrl: 'https://avatars/juan' }] },
     labels: { nodes: [{ name: 'bug', color: 'd73a4a' }] },
@@ -96,6 +98,8 @@ describe('mapIssuesWithLinks', () => {
         labels: [{ name: 'bug', color: 'd73a4a' }],
         comments: 3,
         sub_issues_summary: { total: 2, completed: 1 },
+        issue_dependencies_summary: { blocked_by: 1 },
+        status: { name: 'In review', category: 'started' },
       },
     ]);
   });

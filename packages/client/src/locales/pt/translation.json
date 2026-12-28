@@ -2192,6 +2192,9 @@
     "assignedTo": "Atribuída a {{names}}",
     "openedBy": "<author/> abriu há {{time}}",
     "subIssues": "{{completed}} de {{total}} sub-issues fechadas",
+    "blocked": "Bloqueado",
+    "blockedBy_one": "Bloqueado por {{count}} issue aberta",
+    "blockedBy_other": "Bloqueado por {{count}} issues abertas",
     "opened": "aberta há {{time}}",
     "commentCount_one": "{{count}} comentário",
     "commentCount_other": "{{count}} comentários"

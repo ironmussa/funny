@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { execute, gitRead, type GitIdentityOptions, SHELL } from '@funny/core/git';
+import { workIn } from '@funny/core/git/working-folders';
 import {
   CHECKS_QUEUE,
   commandQueues,
@@ -149,7 +150,11 @@ async function runInQueue(
 }
 
 /** Run a check on trial, from the fetch to its findings. The temporary checkout is always removed. */
-export async function runCheck(request: CheckRequest, signal: AbortSignal): Promise<CheckResult> {
+export function runCheck(request: CheckRequest, signal: AbortSignal): Promise<CheckResult> {
+  return workIn(request.projectPath, () => runTrialCheck(request, signal));
+}
+
+async function runTrialCheck(request: CheckRequest, signal: AbortSignal): Promise<CheckResult> {
   await sweepLeftoverCheckouts(request.projectPath);
   const found = await defaultBranchHead(request.projectPath, request.identity);
   if (found.isErr()) return refused(found.error);
@@ -190,7 +195,7 @@ export async function runThreadCheck(
   });
   if (head.exitCode !== 0) return refused('its workspace has no commit');
   const waitMs = CHECK_PREPARATION_MINUTES * MINUTE_MS;
-  const ran = await runInQueue(request, path, signal, waitMs);
+  const ran = await workIn(path, () => runInQueue(request, path, signal, waitMs));
   return 'reason' in ran
     ? refused(ran.reason)
     : { ok: true, commit: head.stdout.trim(), branch, lines: ran.lines };

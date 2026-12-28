@@ -5,7 +5,8 @@
   "description": "Test helpers for bun test that bun:test does not provide (global/env stubs, waitFor, async fake timers).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./git-objects": "./src/git-objects.ts"
   },
   "scripts": {
     "test": "bun test",

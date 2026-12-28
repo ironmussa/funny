@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { createHash } from 'crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
+
+import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 
 import { fetchRemote } from '../git/branch.js';
 import { evidenceGit } from '../git/evidence-git.js';
@@ -14,6 +15,7 @@ import {
   gitNetwork,
   gitWrite,
 } from '../git/process.js';
+import { pull } from '../git/remote.js';
 
 // The slow commands below sleep for seconds (wide margins against a loaded
 // machine), and more of them than the network pool holds wait their turn.
@@ -160,9 +162,8 @@ describe('git process pools', () => {
    * A clone source with a commit to fetch, and a repository over git's
    * threshold for automatic maintenance: `gc.auto`, or in newer versions of git,
    * which repack geometrically instead, `maintenance.geometric-repack.auto`.
-   * Git estimates its loose objects from those whose hash starts with 17, so
-   * every file here is one of them. The maintenance runs in the foreground, so
-   * it is over when the fetch that started it returns.
+   * The maintenance runs in the foreground, so it is over when the fetch that
+   * started it returns.
    */
   function repositoryOverItsMaintenanceThreshold(): string {
     const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
@@ -176,13 +177,7 @@ describe('git process pools', () => {
 
     const local = repo('gc-local');
     executeSync('git', ['remote', 'add', 'origin', remote], { cwd: local });
-    let files = 0;
-    for (let i = 0; files < 5; i++) {
-      const content = `loose ${i}`;
-      const hash = createHash('sha1').update(`blob ${content.length}\0${content}`).digest('hex');
-      if (!hash.startsWith('17')) continue;
-      writeFileSync(resolve(local, `${files++}.txt`), content);
-    }
+    writeFilesOverGcThreshold(local);
     commitAll(local);
     executeSync('git', ['config', 'gc.auto', '1'], { cwd: local });
     executeSync('git', ['config', 'maintenance.geometric-repack.auto', '1'], { cwd: local });
@@ -211,6 +206,7 @@ describe('git process pools', () => {
     ],
     ['gitNetwork', (cwd: string) => gitNetwork(['fetch', 'origin'], { cwd })],
     ['gitWrite', (cwd: string) => gitWrite(['fetch', 'origin'], { cwd })],
+    ['pull', (cwd: string) => pull(cwd)],
     ['evidenceGit', (cwd: string) => evidenceGit.network(['fetch', 'origin'], { cwd })],
   ])("funny's fetch starts no maintenance in that repository (%s)", async (_name, fetch) => {
     const local = repositoryOverItsMaintenanceThreshold();

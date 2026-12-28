@@ -9,10 +9,13 @@
  * fetches never start one (`NO_AUTO_MAINTENANCE`, core `git/process.ts`),
  * because it stalled the disk while agents worked; so the runner does it here,
  * one repository at a time, only while no agent and no command is at work in
- * the repository or its worktrees, and records each one.
+ * the repository or its worktrees, and records each one. A command funny runs
+ * is seen when it is a job or a startup command, or when core
+ * `git/working-folders.ts` notes it.
  */
 import { cleanUpRepository, gitCommonDir, type RepositoryCleanup } from '@funny/core/git';
-import { scheduleRepeating } from '@funny/shared/async';
+import { workingFolders } from '@funny/core/git/working-folders';
+import { runAsync, scheduleRepeating } from '@funny/shared/async';
 import { type DomainError, errorMessage, internal } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
@@ -39,10 +42,10 @@ const REST_MS = 24 * 60 * 60_000;
 export interface GitMaintenanceDeps {
   /** The projects' checkouts on this machine. */
   projectPaths: () => Promise<string[]>;
-  /** Where the agents running or starting work, now. */
-  agentCwds: () => string[];
-  /** Where the running jobs and startup commands work. */
-  commandCwds: () => Promise<string[]>;
+  /** Where the running jobs work: the server keeps them. */
+  jobCwds: () => Promise<string[]>;
+  /** Where this process has agents (running or starting) and commands at work, now. */
+  localCwds: () => string[];
   cleanUp: typeof cleanUpRepository;
   now: () => number;
 }
@@ -50,14 +53,19 @@ export interface GitMaintenanceDeps {
 const defaultDeps: GitMaintenanceDeps = {
   projectPaths: async () => {
     const projects = await getServices().projects.listProjects('');
-    return projects.map((project) => project.localPath ?? project.path);
+    return projects.flatMap((project) => {
+      if (project.localPath) return project.localPath;
+      // A project of someone else (`memberRole`) with no folder chosen here: its
+      // path is on its owner's machine, and what is at that path here is not it.
+      return 'memberRole' in project ? [] : project.path;
+    });
   },
-  agentCwds: activeAgentCwds,
-  commandCwds: async () => {
+  jobCwds: async () => {
     const jobs = await getServices().jobs.listRunningJobs();
     // Only an agent's own task has no folder: its agent, still running, tells it.
-    return [...jobs.flatMap((job) => job.cwd ?? []), ...activeCommandCwds()];
+    return jobs.flatMap((job) => job.cwd ?? []);
   },
+  localCwds: () => [...activeAgentCwds(), ...activeCommandCwds(), ...workingFolders()],
   cleanUp: cleanUpRepository,
   now: Date.now,
 };
@@ -113,8 +121,8 @@ export class GitMaintenance {
   /**
    * Whether an agent or a command works in the repository, in any of its
    * worktrees or folders. A folder whose repository cannot be told counts as
-   * this one. The agents are read last, with nothing awaited after the read
-   * that decides.
+   * this one. What this process runs is read last, with nothing awaited after
+   * the read that decides.
    */
   private async isBusy(repository: string): Promise<boolean> {
     const repositoryOf = new Map<string, string | null>();
@@ -125,13 +133,13 @@ export class GitMaintenance {
     };
     const inRepository = (cwd: string) => repositoryOf.get(cwd) === repository;
 
-    const commands = await this.deps.commandCwds();
-    await locate(commands);
-    if (commands.some(inRepository)) return true;
+    const jobs = await this.deps.jobCwds();
+    await locate(jobs);
+    if (jobs.some(inRepository)) return true;
     for (;;) {
-      const agents = this.deps.agentCwds();
-      const unknown = agents.filter((cwd) => !repositoryOf.has(cwd));
-      if (unknown.length === 0) return agents.some(inRepository);
+      const local = this.deps.localCwds();
+      const unknown = local.filter((cwd) => !repositoryOf.has(cwd));
+      if (unknown.length === 0) return local.some(inRepository);
       await locate(unknown);
     }
   }
@@ -179,36 +187,46 @@ function recordDuration(
   });
 }
 
-let stopSchedule: (() => void) | null = null;
+/** How long the shutdown waits for a cleanup it cut short: git ends on the signal. */
+const STOP_WAIT_MS = 3_000;
 
-/** Runs a pass every `PASS_INTERVAL_MS`, the first one after that long, until the shutdown. */
-export function startGitMaintenance(): void {
-  if (stopSchedule) return;
-  const maintenance = new GitMaintenance();
+let stopSchedule: (() => Promise<void>) | null = null;
+
+/**
+ * Runs a pass every `intervalMs`, the first one after that long, until the
+ * shutdown or the returned function, which also ends a cleanup at work.
+ */
+export function startGitMaintenance(
+  maintenance: Pick<GitMaintenance, 'runPass'> = new GitMaintenance(),
+  intervalMs = PASS_INTERVAL_MS,
+): () => Promise<void> {
+  if (stopSchedule) return stopSchedule;
   const shutdown = new AbortController();
-  const failed = (error: string) =>
+  let pass: Promise<void> = Promise.resolve();
+  const failed = (error: string) => {
     log.warn('Repository cleanup pass failed', { namespace: NS, error });
+  };
   const schedule = scheduleRepeating(
     async () => {
-      // The projects and the running commands are the server's to say.
+      // The projects and the running jobs are the server's to say.
       if (!isServerSessionActive()) return;
-      await maintenance.runPass(shutdown.signal).match(
+      pass = maintenance.runPass(shutdown.signal).match(
         () => undefined,
         (error) => failed(error.message),
       );
+      await pass;
     },
-    PASS_INTERVAL_MS,
+    intervalMs,
     { unref: true, onError: (error) => failed(errorMessage(error)) },
   );
-  stopSchedule = () => {
+  const stop = async () => {
+    stopSchedule = null;
     schedule.stop();
     shutdown.abort();
+    await runAsync(() => pass, { timeoutMs: STOP_WAIT_MS }).catch(() => undefined);
   };
+  stopSchedule = stop;
+  return stop;
 }
 
-function stopGitMaintenance(): void {
-  stopSchedule?.();
-  stopSchedule = null;
-}
-
-shutdownManager.register('git-maintenance', () => stopGitMaintenance(), ShutdownPhase.SERVER);
+shutdownManager.register('git-maintenance', () => stopSchedule?.(), ShutdownPhase.SERVER);

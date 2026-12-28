@@ -31,6 +31,7 @@ import {
   gitNetwork,
   mergeBase,
 } from '@funny/core/git';
+import { workIn } from '@funny/core/git/working-folders';
 import {
   postCreateCommands,
   readProjectConfig,
@@ -570,8 +571,11 @@ export function startProofJob(
   };
   jobs.set(threadId, job);
 
-  sweepLeftoverCheckouts(projectPath)
-    .then(() => runProof(projectPath, request, controller.signal))
+  // Its commands run in temporary worktrees of the project.
+  workIn(projectPath, async () => {
+    await sweepLeftoverCheckouts(projectPath);
+    return runProof(projectPath, request, controller.signal);
+  })
     .then((result) => {
       job.result = result;
       job.state = 'done';

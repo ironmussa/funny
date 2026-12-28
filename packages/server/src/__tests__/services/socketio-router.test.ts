@@ -1,5 +1,6 @@
-import { describe, test, expect } from 'bun:test';
+import { describe, test, expect, spyOn } from 'bun:test';
 
+import { log } from '../../lib/logger.js';
 import {
   registerSocketHandlers,
   registerSocketRpc,
@@ -40,6 +41,35 @@ describe('socketio router', () => {
     await socket.trigger('demo:blocked', { ok: true });
     expect(calls).toBe(0);
   });
+
+  test.each(['handler', 'middleware'])(
+    'registerSocketHandlers logs a rejecting %s with its event and does not reject',
+    async (source) => {
+      const logged = spyOn(log, 'error').mockImplementation(() => log);
+      try {
+        const socket = createMockSocket();
+        const fail = async () => {
+          throw new Error('boom');
+        };
+        registerSocketHandlers(socket, {
+          events: ['demo:failing'],
+          middleware: source === 'middleware' ? [fail] : [],
+          handler: source === 'handler' ? fail : () => {},
+        });
+
+        await expect(
+          socket.trigger('demo:failing', { secret: 'typed text' }),
+        ).resolves.toBeUndefined();
+
+        expect(logged).toHaveBeenCalledTimes(1);
+        const entry: unknown[] = logged.mock.calls[0] ?? [];
+        expect(entry[1]).toMatchObject({ event: 'demo:failing', error: 'boom' });
+        expect(JSON.stringify(logged.mock.calls)).not.toContain('typed text');
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
 
   test('registerSocketRpc requires an ack callback', async () => {
     const socket = createMockSocket();

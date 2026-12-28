@@ -304,6 +304,7 @@
       "requesting": "Waiting for the model's first answer…"
     },
     "reconnectingRunner": "Reconnecting to the runner...",
+    "unseenDivider": "New",
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
     "autoContinued": "Continued after reaching the turn limit",

@@ -37,6 +37,8 @@ import {
   buildRowKeyIndexMap,
   buildVirtualRows,
   getRowSectionId,
+  UNSEEN_DIVIDER_KEY,
+  withUnseenDivider,
   type MessageItem,
   type VirtualRow,
 } from './message-list-rows';
@@ -118,11 +120,13 @@ function* rowsReachingBelow(container: HTMLElement, vpTop: number): Generator<Vi
  * is not a stuck section header. A stuck header sits at the viewport's top
  * wherever the user is inside its section, so it says nothing about the
  * position: anchoring to it reopened the thread at the start of the section.
- * It is used only when no other row is visible.
+ * It is used only when no other row is visible. The "New" line is never the
+ * anchor either: it is gone on the next visit.
  */
 function findVisibleAnchorRow(container: HTMLElement, vpTop: number): VisibleRow | null {
   let stickyFallback: VisibleRow | null = null;
   for (const visible of rowsReachingBelow(container, vpTop)) {
+    if (visible.row.dataset.virtualRowKey === UNSEEN_DIVIDER_KEY) continue;
     if (!visible.row.matches(STICKY_ROW_SELECTOR)) return visible;
     if (!stickyFallback) stickyFallback = visible;
   }
@@ -487,9 +491,16 @@ function useFrozenRowModel({
   threadStatus,
   threadId,
   sessionChanges,
+  unseenIds,
 }: Pick<
   MessageListProps,
-  'messages' | 'threadEvents' | 'compactionEvents' | 'threadStatus' | 'threadId' | 'sessionChanges'
+  | 'messages'
+  | 'threadEvents'
+  | 'compactionEvents'
+  | 'threadStatus'
+  | 'threadId'
+  | 'sessionChanges'
+  | 'unseenIds'
 >) {
   const groupedItems = useGroupedRenderItems(
     messages,
@@ -499,8 +510,9 @@ function useFrozenRowModel({
     threadId,
   );
   const virtualRows = useMemo(
-    () => buildVirtualRows(groupedItems, sessionChanges),
-    [groupedItems, sessionChanges],
+    () =>
+      withUnseenDivider(buildVirtualRows(groupedItems, sessionChanges), groupedItems, unseenIds),
+    [groupedItems, sessionChanges, unseenIds],
   );
   const sections = useMemo(() => buildRowSections(virtualRows), [virtualRows]);
   const rowKeys = useMemo(() => virtualRows.map((row) => row.key), [virtualRows]);

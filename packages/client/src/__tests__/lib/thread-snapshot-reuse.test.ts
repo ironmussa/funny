@@ -4,6 +4,12 @@ import type { ThreadWithMessages } from '@funny/shared';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
+import {
+  resetThreadScrollPositionForTests,
+  saveThreadScrollPosition,
+} from '@/lib/thread-scroll-position';
+import { seenMarkOf } from '@/lib/unseen-messages';
+import { saveSeenMark } from '@/stores/thread-seen-store';
 
 import { buildMessage } from '../helpers/builders-stores';
 
@@ -65,6 +71,61 @@ function threadWithLast(
     ...overrides,
   });
 }
+
+// The page the "New" line needs (`stores/thread-seen-store`).
+describe('fetchThreadForOpen after an absence', () => {
+  beforeEach(() => {
+    mockGetThread.mockReset();
+    mockGetThreadMessages.mockReset();
+    resetThreadSnapshots();
+    window.localStorage.clear();
+    resetThreadScrollPositionForTests();
+  });
+
+  const seenUpTo = (n: number) => {
+    const mark = seenMarkOf([messageAt('t1', n)]);
+    if (mark) saveSeenMark('t1', mark);
+  };
+
+  test('loads the thread around the last message the user saw', async () => {
+    seenUpTo(40);
+    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, 900)));
+    await fetchThreadForOpen('t1', 'data-actor');
+    const options = mockGetThread.mock.calls[0][3];
+    expect(options.messageAnchorId).toBe('m40');
+    // From 0.999 on the server reads it as "at the bottom" and ignores the anchor.
+    expect(options.messageProgress).toBeLessThan(0.999);
+  });
+
+  test('a position the user left higher up comes first', async () => {
+    seenUpTo(40);
+    saveThreadScrollPosition('t1', {
+      progress: 0.2,
+      anchor: { key: 'm7', offsetFromViewportTop: 0 },
+    });
+    mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, 900)));
+    await fetchThreadForOpen('t1', 'data-actor');
+    expect(mockGetThread.mock.calls[0][3].messageAnchorId).toBe('m7');
+  });
+
+  test('a kept snapshot is still extended, unless the last seen message falls out of it', async () => {
+    const open = async (seen: number, total: number) => {
+      resetThreadSnapshots();
+      mockGetThread.mockReset();
+      mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, 300)));
+      await fetchThreadForOpen('t1', 'data-actor');
+      seenUpTo(seen);
+      mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 1, total)));
+      mockGetThreadMessages.mockReturnValueOnce(okAsync(pageAfter('t1', 289, total)));
+      mockGetThread.mockReturnValueOnce(okAsync(threadWithLast('t1', 200, total)));
+      await fetchThreadForOpen('t1', 'data-actor');
+      return mockGetThread.mock.calls.length;
+    };
+    // The first open and the probe; then those and a full load.
+    expect(await open(299, 320)).toBe(2);
+    expect(await open(150, 480)).toBe(3);
+  });
+});
 
 describe('fetchThreadForOpen', () => {
   beforeEach(() => {

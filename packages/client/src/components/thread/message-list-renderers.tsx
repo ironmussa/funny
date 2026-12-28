@@ -30,6 +30,7 @@ import type { MessageItem, VirtualRow } from './message-list-rows';
 import { CopyButton } from './MessageContent';
 import { SandboxErrorCard } from './SandboxErrorCard';
 import { SandboxRecoveredCard } from './SandboxRecoveredCard';
+import { UnseenDivider } from './UnseenDivider';
 import { UserMessageCard } from './UserMessageCard';
 import { WorkflowEventGroup } from './WorkflowEventGroup';
 
@@ -451,6 +452,8 @@ export function VirtualRowContent({
   if (row.type === 'turn-end') {
     return <TurnEndBar row={row} threadId={threadId} />;
   }
+
+  if (row.type === 'unseen-divider') return <UnseenDivider />;
 
   const item = row.item;
   if (isUserMessageItem(item)) {

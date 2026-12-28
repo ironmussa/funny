@@ -29,6 +29,7 @@ import { api } from '@/lib/api';
 import { metric } from '@/lib/telemetry';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
+import { loadSeenMark } from '@/stores/thread-seen-store';
 
 type ThreadDetail =
   Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
@@ -216,6 +217,21 @@ function mergeKeptWindow(kept: ThreadDetail, probe: ThreadDetail): ThreadDetail 
   };
 }
 
+/**
+ * A progress the server does not take for "at the bottom", where it ignores the
+ * anchor. It is only used when the anchor is no longer in the thread.
+ */
+const NEAR_END = 0.998;
+
+/**
+ * Whether the window has the message the user had read up to, so the "New" line
+ * has a place in it. When more was written than one page holds, the thread is
+ * loaded around that message; with less, that window is the newest page as well.
+ */
+function holdsSeenEnd(thread: ThreadWithMessages, seenEnd: string | undefined): boolean {
+  return !thread.hasMore || !seenEnd || thread.messages.some((m) => m.id === seenEnd);
+}
+
 function recordLoad(
   source: ThreadLoadSource,
   mode: 'full' | 'reused' | 'updated' | 'changed',
@@ -234,6 +250,8 @@ export async function fetchThreadForOpen(
   signal?: AbortSignal,
 ): Promise<Awaited<ReturnType<typeof api.getThread>>> {
   const scrollOptions = loadThreadScrollFetchOptions(threadId);
+  // The scroll position the user left on purpose comes before the "New" line.
+  const seenEnd = scrollOptions.messageAnchorId ? undefined : loadSeenMark(threadId)?.messageId;
   const kept = retained.get(threadId);
   if (kept) {
     const probe = await api.getThread(threadId, 1, signal);
@@ -254,7 +272,7 @@ export async function fetchThreadForOpen(
       scrollOptions.messageAnchorId,
       signal,
     );
-    if (updated) {
+    if (updated && holdsSeenEnd(updated, seenEnd)) {
       retain(threadId, updated);
       recordLoad(source, 'updated');
       return probe.map(() => updated);
@@ -263,7 +281,12 @@ export async function fetchThreadForOpen(
   } else {
     recordLoad(source, 'full');
   }
-  const full = await api.getThread(threadId, THREAD_MESSAGE_PAGE_SIZE, signal, scrollOptions);
+  const full = await api.getThread(
+    threadId,
+    THREAD_MESSAGE_PAGE_SIZE,
+    signal,
+    seenEnd ? { messageProgress: NEAR_END, messageAnchorId: seenEnd } : scrollOptions,
+  );
   if (full.isOk()) retain(threadId, full.value);
   else retained.delete(threadId);
   return full;

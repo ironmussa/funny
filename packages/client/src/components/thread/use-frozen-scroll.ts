@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { metric } from '@/lib/telemetry';
 import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread-scroll-position';
 
+import { UNSEEN_DIVIDER_KEY } from './message-list-rows';
 import type { MessageListHandle } from './message-list-types';
 import {
   devicePixelGap,
@@ -13,17 +14,24 @@ import {
   USER_SCROLL_INTENT_MS,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
+import { useUnseenItems } from './use-unseen-items';
 import { useVisibleMessageObserver } from './use-visible-message-observer';
 
 type UseFrozenScrollOptions = Pick<
   MessageStreamProps,
-  'threadId' | 'pagination' | 'compact' | 'onVisibleMessageChange'
+  'threadId' | 'messages' | 'pagination' | 'compact' | 'onVisibleMessageChange'
 >;
 
 // The saved position only matters once the scroll has stopped, and reading it
 // measures rows: it is taken this long after the last scroll event, not on
 // every frame of a scroll.
 const SAVE_AFTER_SCROLL_MS = 150;
+
+/**
+ * Where the "New" line lands, from the viewport's top: below the stuck prompt of
+ * its turn, with the end of what the user had read above it.
+ */
+const UNSEEN_LINE_VIEWPORT_SHARE = 0.3;
 
 /**
  * Scroll orchestration for the frozen viewer. Rows live in normal document
@@ -34,12 +42,14 @@ const SAVE_AFTER_SCROLL_MS = 150;
  * - bidirectional infinite scroll via IntersectionObserver sentinels wired to
  *   the existing `hasMore` / `hasMoreAfter` windowed pagination (§6.3),
  * - per-thread position persistence via the list's visible-anchor handle (§6.4),
+ * - opening at the "New" line when something was written while the user was away,
  * - sticky-bottom that follows the content's growth unless the user scrolled up
  *   (§6.5) — the one thing native anchoring does NOT do, since it anchors to a
  *   visible row rather than the bottom edge.
  */
 export function useFrozenScroll({
   threadId,
+  messages,
   pagination,
   compact = false,
   onVisibleMessageChange,
@@ -50,6 +60,9 @@ export function useFrozenScroll({
   const messageListRef = useRef<MessageListHandle>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
+
+  // What was written while the user was away: the view goes to the line before it.
+  const unseenIds = useUnseenItems({ threadId, messages, pagination, scrollViewportRef });
 
   const threadIdRef = useRef(threadId);
   const userHasScrolledUpRef = useRef(false);
@@ -173,6 +186,34 @@ export function useFrozenScroll({
     });
     return () => cancelAnimationFrame(raf1);
   }, [pinToBottom, threadId, updateScrollDownButton]);
+
+  // ── Go to the "New" line when the user comes back ────────────────────────
+  // A view the user had left higher up stays there: the line is below.
+  useLayoutEffect(() => {
+    const viewport = scrollViewportRef.current;
+    if (!unseenIds?.length || !viewport || userHasScrolledUpRef.current) return;
+    const goToLine = () => {
+      const offsetFromViewportTop = viewport.clientHeight * UNSEEN_LINE_VIEWPORT_SHARE;
+      const found = messageListRef.current?.restoreScrollAnchor({
+        key: UNSEEN_DIVIDER_KEY,
+        offsetFromViewportTop,
+      });
+      if (!found) return;
+      pinningToBottomRef.current = false;
+      previousScrollTopRef.current = viewport.scrollTop;
+      // What is new may fit below the line: the view is then at the bottom, and follows it.
+      userHasScrolledUpRef.current = getDistanceFromBottom(viewport) > 1;
+      viewport.dispatchEvent(new Event('scroll'));
+      updateScrollDownButton(viewport);
+    };
+    goToLine();
+    // Rows mounted around the line take their real height in the next frames.
+    let frame = requestAnimationFrame(() => {
+      goToLine();
+      frame = requestAnimationFrame(goToLine);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [unseenIds, updateScrollDownButton]);
 
   // ── Native scroll listener: track pin state, persist, toggle button ─────
   useEffect(() => {
@@ -302,6 +343,7 @@ export function useFrozenScroll({
 
   return {
     scrollViewportRef,
+    unseenIds,
     contentStackRef,
     scrollDownRef,
     messageListRef,

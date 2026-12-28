@@ -42,6 +42,8 @@ export interface MessageListProps {
   /** Per-session changed files, keyed by the session's user-message id.
    *  Each entry renders a changed-files summary where its snapshot was taken. */
   sessionChanges?: Map<string, SessionChanges>;
+  /** What was written while the user was away, oldest first: the "New" line goes before it. */
+  unseenIds?: readonly string[];
   /** Whether the agent is running (disables the latest session's revert). */
   changeSummaryRunning?: boolean;
 }

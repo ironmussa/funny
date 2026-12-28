@@ -302,6 +302,7 @@
       "requesting": "Aguardando a primeira resposta do modelo…"
     },
     "reconnectingRunner": "Reconectando ao runner...",
+    "unseenDivider": "Novo",
     "autoResumed": "Retomado após reiniciar o runner",
     "autoResumedTooltip": "O runner reiniciou no meio do turno, então o funny retomou a sessão automaticamente.",
     "autoContinued": "Continuou após atingir o limite de turnos",

@@ -8,7 +8,7 @@ import { createConcurrencyLimiter } from '@funny/shared/async';
 import type { DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
-import { getCheckoutScan } from './checkout-state.js';
+import { getCheckoutScan, tellOnce } from './checkout-state.js';
 import type { WorkingTreeScan } from './working-tree.js';
 import { isSameCheckoutPath, readWorktreeEntries } from './worktree.js';
 
@@ -126,17 +126,11 @@ function uncommittedStatsOf(
   branch: string,
   { onChanged }: BranchUncommittedStatsOptions,
 ): ResultAsync<UncommittedStats, DomainError> {
-  let served: UncommittedStats | undefined;
+  const reader = onChanged && tellOnce(sameStats, () => onChanged(branch));
   return getCheckoutScan(
     checkout,
-    onChanged
-      ? {
-          onRefreshed: (scan) => {
-            if (served && !sameStats(served, statsOf(scan))) onChanged(branch);
-          },
-        }
-      : { fresh: true },
-  ).map((scan) => (served = statsOf(scan)));
+    reader ? { onRefreshed: (scan) => reader.next(statsOf(scan)) } : { fresh: true },
+  ).map((scan) => reader?.serve(statsOf(scan)) ?? statsOf(scan));
 }
 
 const statsOf = ({ files, linesAdded, linesDeleted }: WorkingTreeScan): UncommittedStats => ({

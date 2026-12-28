@@ -2,7 +2,7 @@
  * Shared git-status helpers used by route handlers and event handlers.
  */
 
-import { invalidateCheckout, getCurrentBranch } from '@funny/core/git';
+import { getCurrentBranch } from '@funny/core/git';
 import type { GitCheckoutChange, GitCheckoutFact } from '@funny/shared';
 import { checkoutKey, rootCheckoutKey } from '@funny/shared/git-checkout';
 
@@ -132,14 +132,16 @@ export async function emitGitStatusForThread(
     }
   }
 
-  // Invalidate core-level cache so we get fresh data
-  invalidateCheckout(effectiveCwd);
-
   const branchForPR = branch || thread.baseBranch;
 
-  // Run git status + PR lookup in parallel
+  // Run git status + PR lookup in parallel. The files changed by themselves, so
+  // the status waits for a new scan and nobody else does: the Changes list keeps
+  // the last one meanwhile, and is told when it was wrong. A change funny made
+  // called `invalidateCheckout` itself.
   const [summaryResult, prInfo] = await Promise.all([
-    ctx.getGitStatusSummary(effectiveCwd, thread.baseBranch ?? undefined, project.path),
+    ctx.getGitStatusSummary(effectiveCwd, thread.baseBranch ?? undefined, project.path, {
+      fresh: true,
+    }),
     branchForPR ? getPRInfoCached(project.path, branchForPR, opts.ghEnv) : Promise.resolve(null),
   ]);
 

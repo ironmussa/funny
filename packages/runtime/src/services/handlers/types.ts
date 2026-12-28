@@ -6,7 +6,7 @@
  * Generic interface for self-describing, declarative event handlers.
  */
 
-import type { GitStatusSummary } from '@funny/core/git';
+import type { GitStatusSummary, StatusSummaryOptions } from '@funny/core/git';
 import type { GitSyncState, ImageAttachment } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
 import type { ResultAsync } from 'neverthrow';
@@ -114,6 +114,7 @@ export interface HandlerServiceContext {
     cwd: string,
     baseBranch?: string,
     mainRepoPath?: string,
+    options?: StatusSummaryOptions,
   ): ResultAsync<GitStatusSummary, DomainError>;
   deriveGitSyncState(summary: GitStatusSummary): GitSyncState;
 

@@ -22,7 +22,7 @@ import type {
 import { processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, ResultAsync } from 'neverthrow';
 
-import { getCheckoutScan } from './checkout-state.js';
+import { getCheckoutScan, tellOnce } from './checkout-state.js';
 import { getNativeGit } from './native.js';
 import { resolveRepoRelativePath } from './path-validation.js';
 import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
@@ -286,7 +286,7 @@ export function getDiffSummary(
     maxFiles?: number;
     /**
      * Serve the last summary at once and recompute it in the background,
-     * calling this when the recomputed summary differs. Implies sharing an
+     * calling this once when a recomputed summary differs. Implies sharing an
      * in-flight scan. Same caveat as `shareInFlight`: only for callers that
      * refetch when told the summary changed.
      */
@@ -294,28 +294,28 @@ export function getDiffSummary(
   },
 ): ResultAsync<DiffSummaryResponse, DomainError> {
   const { onChanged } = options ?? {};
-  let served: string | undefined;
+  const reader =
+    onChanged &&
+    tellOnce<DiffSummaryResponse>(
+      (a, b) => JSON.stringify(a) === JSON.stringify(b),
+      (summary) => onChanged(summary),
+    );
+  /** Set once there is a scan to answer with: nested repositories take longer. */
+  let answered: Promise<DiffSummaryResponse> | undefined;
   const answer = (scan: WorkingTreeScan) => listedFiles(cwd, scan, options);
   const scan = getCheckoutScan(
     cwd,
-    onChanged
+    reader
       ? {
           onRefreshed: (next) =>
-            void answer(next).then((summary) => {
-              if (JSON.stringify(summary) !== served) onChanged(summary);
-            }),
+            void Promise.all([answer(next), answered]).then(([summary]) => reader.next(summary)),
         }
       : { fresh: true },
   );
-  return scan.andThen((found) =>
-    ResultAsync.fromPromise(
-      answer(found).then((summary) => {
-        if (onChanged) served = JSON.stringify(summary);
-        return summary;
-      }),
-      (error) => processError(String(error), 1, ''),
-    ),
-  );
+  return scan.andThen((found) => {
+    answered = answer(found).then((summary) => reader?.serve(summary) ?? summary);
+    return ResultAsync.fromPromise(answered, (error) => processError(String(error), 1, ''));
+  });
 }
 
 /** The files of a scan a caller asked for, after its exclusions and its limit. */

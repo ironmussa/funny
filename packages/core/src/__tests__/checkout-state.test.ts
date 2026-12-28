@@ -8,6 +8,7 @@ import { tmpdir } from 'os';
 import { basename, join } from 'path';
 
 import { setCheckoutScanListener } from '../git/checkout-scan.js';
+import { getCheckoutScan } from '../git/checkout-state.js';
 import {
   deriveGitSyncState,
   getBranchUncommittedStats,
@@ -16,7 +17,7 @@ import {
   invalidateCheckout,
   stageFiles,
 } from '../git/index.js';
-import { getNativeGit } from '../git/native.js';
+import { getNativeGit, withHeavySlot } from '../git/native.js';
 import { executeSync } from '../git/process.js';
 
 const nothing = () => {};
@@ -25,6 +26,8 @@ const asked = { onChanged: nothing };
 let root: string;
 let repo: string;
 let scans: string[];
+/** Ends what a test held, also one that failed first. */
+let held: (() => void)[] = [];
 
 const git = (cwd: string, ...args: string[]) => executeSync('git', args, { cwd });
 const write = (cwd: string, file: string, lines: number) =>
@@ -56,6 +59,8 @@ for (const mode of ['native', 'git CLI'] as const) {
     });
 
     afterEach(() => {
+      for (const release of held) release();
+      held = [];
       setCheckoutScanListener(null);
       invalidateCheckout();
       delete process.env.FUNNY_DISABLE_NATIVE_GIT;
@@ -150,6 +155,128 @@ for (const mode of ['native', 'git CLI'] as const) {
       expect(told.toSorted()).toEqual(['files', 'main', 'status']);
       expect((await status()).dirtyFileCount).toBe(1);
       expect(scans).toEqual(['repo', 'repo']);
+    });
+
+    /** Keeps every slot scans need until `release`, so a scan asked meanwhile stays queued. */
+    function holdScans(): () => void {
+      const gate = Promise.withResolvers<void>();
+      for (let slot = 0; slot < 16; slot++) void withHeavySlot(() => gate.promise);
+      held.push(gate.resolve);
+      return gate.resolve;
+    }
+    const refresh = () => getStatusSummary(repo, undefined, undefined, { fresh: true });
+    /** A read of the list, and what it was told after. */
+    async function readList() {
+      const told: string[][] = [];
+      const summary = await getDiffSummary(repo, {
+        onChanged: (next) => told.push(next.files.map((file) => file.path)),
+      });
+      return { files: summary._unsafeUnwrap().files.map((file) => file.path), told };
+    }
+
+    /** The same, for a read that must not wait for the scan that is held. */
+    const readAtOnce = () =>
+      Promise.race([
+        readList(),
+        Bun.sleep(2_000).then(() => ({ files: ['waited for the scan'], told: [] })),
+      ]);
+
+    // Regression (#848): a status refresh dropped the last scan, so the Changes
+    // list waited for the new one each time an agent edited the folder.
+    test('a read during a status refresh gets the last list, and is told once of the new one', async () => {
+      await files();
+      write(repo, 'new.txt', 1);
+      scans.length = 0;
+      const release = holdScans();
+      const refreshed = refresh();
+      const read = await readAtOnce();
+      expect(read).toEqual({ files: [], told: [] });
+      expect(scans).toEqual([]);
+      release();
+      expect((await refreshed)._unsafeUnwrap().dirtyFileCount).toBe(1);
+      await Bun.sleep(20);
+      expect(read).toEqual({ files: [], told: [['new.txt']] });
+      expect(scans).toEqual(['repo']);
+      expect((await readList()).files).toEqual(['new.txt']);
+    });
+
+    test('a read during a status refresh is not told of the same list', async () => {
+      write(repo, 'new.txt', 1);
+      await files();
+      const release = holdScans();
+      const refreshed = refresh();
+      const read = await readList();
+      release();
+      await refreshed;
+      await Bun.sleep(20);
+      expect(read).toEqual({ files: ['new.txt'], told: [] });
+    });
+
+    test('refreshes that follow each other tell a reader once, at the first that differs', async () => {
+      await files();
+      const release = holdScans();
+      const first = refresh();
+      const read = await readList();
+      write(repo, 'new.txt', 1);
+      const later = [refresh(), refresh()];
+      release();
+      // Each has a scan of its own, never one asked before it.
+      for (const one of [first, ...later])
+        expect((await one)._unsafeUnwrap().dirtyFileCount).toBe(1);
+      await Bun.sleep(20);
+      expect(read.told).toEqual([['new.txt']]);
+      expect(scans).toEqual(['repo', 'repo', 'repo', 'repo']);
+    });
+
+    // A folder several agents work in may always have a newer scan asked for.
+    test('a reader is told by a scan that a newer one is already waiting behind', async () => {
+      await files();
+      write(repo, 'new.txt', 1);
+      // Scans alone: a status also compares the branch, in a slot of its own.
+      const rescan = () => getCheckoutScan(repo, { fresh: true });
+      const release = holdScans();
+      const refreshed = rescan();
+      const read = await readAtOnce();
+      let releaseNext = nothing;
+      let next: ReturnType<typeof rescan> | undefined;
+      setCheckoutScanListener(() => () => {
+        setCheckoutScanListener(null);
+        releaseNext = holdScans();
+        next = rescan();
+      });
+      release();
+      await refreshed;
+      await Bun.sleep(20);
+      expect(read).toEqual({ files: [], told: [['new.txt']] });
+      // What it is told of is what it reads, though the newer scan still waits.
+      expect((await readAtOnce()).files).toEqual(['new.txt']);
+      releaseNext();
+      await next;
+      expect(read.told).toHaveLength(1);
+    });
+
+    test.each([
+      ['a git write', () => stageFiles(repo, ['new.txt'])],
+      [
+        'invalidateCheckout',
+        async () => {
+          git(repo, 'add', 'new.txt');
+          invalidateCheckout(repo);
+        },
+      ],
+    ])('a read after %s waits, also while a status refresh runs', async (_name, change) => {
+      write(repo, 'new.txt', 1);
+      await files();
+      const release = holdScans();
+      const refreshed = refresh();
+      await change();
+      let answered = false;
+      const read = files().finally(() => (answered = true));
+      await Bun.sleep(20);
+      expect(answered).toBe(false);
+      release();
+      expect((await read).files).toMatchObject([{ path: 'new.txt', staged: true }]);
+      expect((await refreshed).isOk()).toBe(true);
     });
 
     // Regression: the native module called every pushed branch with work merged.

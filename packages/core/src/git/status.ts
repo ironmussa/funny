@@ -7,7 +7,7 @@ import { badRequest, processError, type DomainError } from '@funny/shared/errors
 import { errAsync, ResultAsync } from 'neverthrow';
 
 import { getCurrentBranch } from './branch.js';
-import { getCheckoutScan } from './checkout-state.js';
+import { getCheckoutScan, tellOnce } from './checkout-state.js';
 import { reuseCommittedSummaries } from './committed-summary-cache.js';
 import { getNativeGit } from './native.js';
 import { gitRead } from './process.js';
@@ -76,6 +76,8 @@ export interface StatusSummaryOptions {
    * one runs).
    */
   onChanged?: () => void;
+  /** Wait for a scan started now; other readers keep getting the last one until it ends. */
+  fresh?: boolean;
 }
 
 /** What a branch is with nothing to compare it with: no commits, or a detached `HEAD`. */
@@ -102,21 +104,14 @@ export function getStatusSummary(
   // option. Treat an unsafe value as "no base branch" instead of failing the
   // whole status call.
   const baseBranch = isSafeGitRefArg(rawBaseBranch) ? rawBaseBranch : undefined;
-  const onChanged = options?.onChanged;
-  let served: WorkingTreeScan | undefined;
-  const scanned = getCheckoutScan(
-    worktreeCwd,
-    onChanged && {
-      onRefreshed: (next) => {
-        if (served && !sameChanges(served, next)) onChanged();
-      },
-    },
-  );
+  const { onChanged, fresh } = options ?? {};
+  const reader = onChanged && tellOnce(sameChanges, () => onChanged());
+  const scanned = getCheckoutScan(worktreeCwd, { fresh, onRefreshed: reader?.next });
   const compared = ResultAsync.fromSafePromise(
     compareHead(worktreeCwd, baseBranch, projectCwd ?? worktreeCwd),
   );
   return scanned.andThen((scan) => {
-    served = scan;
+    reader?.serve(scan);
     const uncommitted = { linesAdded: scan.linesAdded, linesDeleted: scan.linesDeleted };
     return compared.map((comparison) => ({
       ...NO_COMPARISON,

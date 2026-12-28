@@ -11,6 +11,10 @@
  * - `FiberMap` (`onlyIfMissing`) keeps at most one background refresh per key.
  * - `Semaphore` bounds how many keys refresh at once.
  *
+ * `refresh` is for a caller that knows the source changed and needs the new
+ * value: it waits for a lookup of its own, while the other readers keep getting
+ * the last value. After `invalidateWhere` they wait too.
+ *
  * Lookups return a neverthrow `Result`; `get` returns one too, so service
  * boundaries keep their `Result` contracts. A failed refresh keeps serving the
  * previous value. Interrupting a refresh (on `invalidate`) stops waiting for
@@ -51,6 +55,10 @@ interface Entry<A> {
   value: A;
   at: number;
   version: number | undefined;
+  /** Which lookup made it: they are numbered as they start. */
+  order: number;
+  /** A refresh of it failed: the next read tries again, however recent it is. */
+  outdated?: boolean;
 }
 
 class LookupFailure<E> {
@@ -65,6 +73,9 @@ export function createStaleWhileRevalidate<A, E = unknown>(
   const now = options.now ?? (() => Date.now());
   const isEqual = options.isEqual ?? jsonEqual;
   const latest = new Map<string, ReadOptions<A, E>>();
+  /** The last value of a key while `refresh` computes a new one; only then is it here. */
+  const refreshing = new Map<string, Entry<A>>();
+  let lookups = 0;
   const scope = Scope.makeUnsafe();
   const permits = Semaphore.makeUnsafe(options.refreshConcurrency);
   const refreshes = Effect.runSync(Scope.provide(FiberMap.make<string>(), scope));
@@ -75,8 +86,16 @@ export function createStaleWhileRevalidate<A, E = unknown>(
         Effect.gen(function* () {
           const read = latest.get(key);
           if (!read) return yield* Effect.die(new Error(`No lookup registered for ${key}`));
+          const order = ++lookups;
           const result = yield* Effect.promise(() => read.lookup());
-          if (result.isOk()) return { value: result.value, at: now(), version: read.version };
+          if (result.isOk()) {
+            const entry = { value: result.value, at: now(), version: read.version, order };
+            // A later `refresh` took this lookup's place in the cache: until that
+            // one ends, this is the last value known.
+            const last = refreshing.get(key);
+            if (last && last.order < order) refreshing.set(key, entry);
+            return entry;
+          }
           // A refresh that fails keeps the value it was refreshing: `Cache.refresh`
           // leaves the previous entry readable until the new lookup settles.
           const previous = yield* Cache.getSuccess(cache, key);
@@ -118,29 +137,58 @@ export function createStaleWhileRevalidate<A, E = unknown>(
       { onlyIfMissing: true },
     );
 
-  const read = (key: string): Effect.Effect<A, LookupFailure<E>> =>
+  /** The value of a lookup started for this read, or one it may share. */
+  const awaitLookup = (key: string): Effect.Effect<A, LookupFailure<E>> =>
     Effect.gen(function* () {
-      const version = latest.get(key)?.version;
-      const cached = yield* Cache.getSuccess(cache, key);
-      if (Option.isSome(cached)) {
-        const entry = cached.value;
-        const age = now() - entry.at;
-        if (entry.version === version && age <= options.maxStaleMs) {
-          if (age > options.freshMs) yield* refreshInBackground(key, entry);
-          return entry.value;
-        }
-        // Too old, or computed before a write: never serve it.
-        yield* invalidateEffect(key);
-      }
       while (true) {
         const entry = yield* Cache.get(cache, key);
+        const current = latest.get(key);
+        // Invalidated while this read waited, and nobody asked again: the value
+        // is for whoever asked before.
+        if (!current) return entry.value;
         // This read may have joined a lookup that started before the source
         // changed: that value is for whoever asked before.
-        if (entry.version === latest.get(key)?.version) return entry.value;
+        if (entry.version === current.version) return entry.value;
         // The first of several such reads drops it; the others join its lookup.
         const kept = yield* Cache.getSuccess(cache, key);
         if (Option.isSome(kept) && kept.value === entry) yield* invalidateEffect(key);
       }
+    });
+
+  const read = (key: string): Effect.Effect<A, LookupFailure<E>> =>
+    Effect.gen(function* () {
+      const version = latest.get(key)?.version;
+      const cached = Option.getOrUndefined(yield* Cache.getSuccess(cache, key));
+      const entry = cached ?? refreshing.get(key);
+      if (entry) {
+        const age = now() - entry.at;
+        if (entry.version === version && age <= options.maxStaleMs) {
+          if (cached && (cached.outdated || age > options.freshMs))
+            yield* refreshInBackground(key, cached);
+          return entry.value;
+        }
+        // Too old, or computed before a write: never serve it. A `refresh` under
+        // way keeps its lookup, which this read joins.
+        refreshing.delete(key);
+        if (cached) yield* invalidateEffect(key);
+      }
+      return yield* awaitLookup(key);
+    });
+
+  const recompute = (key: string): Effect.Effect<A, LookupFailure<E>> =>
+    Effect.gen(function* () {
+      const cached = yield* Cache.getSuccess(cache, key);
+      if (Option.isSome(cached)) refreshing.set(key, cached.value);
+      yield* invalidateEffect(key);
+      const exit = yield* Effect.exit(awaitLookup(key));
+      const settled = Option.isSome(yield* Cache.getSuccess(cache, key));
+      // A later refresh still computing keeps the last value for its own end.
+      if (settled || !(yield* Cache.has(cache, key))) {
+        const last = refreshing.get(key);
+        refreshing.delete(key);
+        if (last && !settled) yield* Cache.set(cache, key, { ...last, outdated: true });
+      }
+      return yield* exit;
     });
 
   const invalidateEffect = (key: string) =>
@@ -161,24 +209,45 @@ export function createStaleWhileRevalidate<A, E = unknown>(
     }
   };
 
+  const run = async (
+    key: string,
+    readOptions: ReadOptions<A, E>,
+    effect: Effect.Effect<A, LookupFailure<E>>,
+  ): Promise<Result<A, E>> => {
+    latest.set(key, readOptions);
+    const exit = await Effect.runPromiseExit(effect);
+    pruneLatest();
+    if (Exit.isSuccess(exit)) return ok(exit.value);
+    const failure = Cause.squash(exit.cause);
+    if (failure instanceof LookupFailure) {
+      // SAFETY: LookupFailure is private to this module and only created from the
+      // lookup's own Err(E) above, so its `error` is an E.
+      return err(failure.error as E);
+    }
+    throw failure;
+  };
+
   return {
     /** The cached value for `key`: fresh, stale (refreshing in the background), or newly computed. */
-    async get(key: string, readOptions: ReadOptions<A, E>): Promise<Result<A, E>> {
-      latest.set(key, readOptions);
-      const exit = await Effect.runPromiseExit(read(key));
-      pruneLatest();
-      if (Exit.isSuccess(exit)) return ok(exit.value);
-      const failure = Cause.squash(exit.cause);
-      if (failure instanceof LookupFailure) {
-        // SAFETY: LookupFailure is private to this module and only created from the
-        // lookup's own Err(E) above, so its `error` is an E.
-        return err(failure.error as E);
-      }
-      throw failure;
+    get(key: string, readOptions: ReadOptions<A, E>): Promise<Result<A, E>> {
+      return run(key, readOptions, read(key));
+    },
+
+    /**
+     * A value computed by a lookup started now, never one kept or under way.
+     * Until it ends, `get` answers with the last value when it may still be
+     * served, and starts no lookup. A failure is returned, and leaves the last
+     * value in place. `onChanged` is not called.
+     */
+    refresh(key: string, readOptions: Omit<ReadOptions<A, E>, 'onChanged'>): Promise<Result<A, E>> {
+      return run(key, readOptions, recompute(key));
     },
 
     /** Drop the value (and any refresh in flight) for every key matching `predicate`. */
     invalidateWhere(predicate: (key: string) => boolean): void {
+      for (const key of refreshing.keys()) {
+        if (predicate(key)) refreshing.delete(key);
+      }
       const keys = Effect.runSync(Cache.keys(cache));
       for (const key of keys) {
         if (predicate(key)) Effect.runSync(invalidateEffect(key));
@@ -192,6 +261,7 @@ export function createStaleWhileRevalidate<A, E = unknown>(
     clear(): void {
       Effect.runSync(Effect.andThen(FiberMap.clear(refreshes), Cache.invalidateAll(cache)));
       latest.clear();
+      refreshing.clear();
     },
 
     has(key: string): boolean {

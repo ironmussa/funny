@@ -1,17 +1,12 @@
-/** A line that goes on with the one before: not blank, nor a list item, a title, a quote or a fence. */
-const CONTINUES = /([^\s])[ \t]*\n[ \t]*(?!\s|[-*+#>|]|\d+[.)] |```)/g;
-
-/** A fenced block, whose lines are all kept. */
-const FENCE = /(^[ \t]*```[\s\S]*?^[ \t]*```)/m;
+/** Code, which stays as it is, or what Markdown would hide: raw HTML and link definitions. */
+const CODE_OR_HIDDEN =
+  /^[ \t]*```[\s\S]*?^[ \t]*```|`[^`\n]*(?:\n(?![ \t]*\n)[^`\n]*)*`|<|^[ \t]*\[(?=[^\]\n]*\]:)/gm;
 
 /**
- * A prompt as it is read. A file breaks its lines at some width, and a narrower box
- * would break them again in the middle: the lines of one paragraph are joined. Only
- * spaces and line breaks change, never a word.
+ * A prompt to show as Markdown to who decides whether it runs: nothing it says may
+ * disappear, so an HTML comment or a tag is read as it was written.
  */
-export const unwrappedPrompt = (prompt: string) =>
-  prompt
-    .trim()
-    .split(FENCE)
-    .map((part) => (FENCE.test(part) ? part : part.replace(CONTINUES, '$1 ')))
-    .join('');
+export const promptMarkdown = (prompt: string) =>
+  prompt.replace(CODE_OR_HIDDEN, (found) =>
+    found.includes('`') ? found : found.replace(/[<[]/, '\\$&'),
+  );

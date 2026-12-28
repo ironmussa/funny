@@ -3250,7 +3250,9 @@
       "before": "Aprovada antes",
       "now": "Agora",
       "hadNone": "Não tinha verificação.",
-      "covers": "Você aprova esta linha de comando, não os scripts que ela executa nem a preparação do projeto. Eles vêm do branch padrão e podem mudar sem perguntar de novo.",
+      "covers": "Você aprova só este comando. Os scripts que ele executa e a preparação do projeto vêm do branch padrão, e podem mudar sem perguntar de novo.",
+      "agent": "Agente",
+      "file": "Arquivo",
       "confirmOn": "Ativar",
       "confirmApprove": "Aprovar",
       "placeChanged": "{{now}} (aprovado antes: {{before}})"

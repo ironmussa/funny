@@ -3281,7 +3281,9 @@
       "before": "Aprobada antes",
       "now": "Ahora",
       "hadNone": "No tenía comprobación.",
-      "covers": "Apruebas esta línea de comando, no los scripts que ejecuta ni la preparación del proyecto. Esos vienen de la rama por defecto y pueden cambiar sin volver a preguntarte.",
+      "covers": "Solo apruebas este comando. Los scripts que ejecuta y la preparación del proyecto vienen de la rama por defecto, y pueden cambiar sin volver a preguntarte.",
+      "agent": "Agente",
+      "file": "Archivo",
       "confirmOn": "Activar",
       "confirmApprove": "Aprobar",
       "placeChanged": "{{now}} (aprobado antes: {{before}})"

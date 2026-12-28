@@ -3287,7 +3287,9 @@
       "before": "Approved before",
       "now": "Now",
       "hadNone": "It had no check.",
-      "covers": "You approve this command line, not the scripts it runs or the project's setup. Those come from the default branch and can change without asking you again.",
+      "covers": "You approve only this command. The scripts it runs and the project's setup come from the default branch, and can change without asking you again.",
+      "agent": "Agent",
+      "file": "File",
       "confirmOn": "Turn on",
       "confirmApprove": "Approve",
       "placeChanged": "{{now}} (approved before: {{before}})"

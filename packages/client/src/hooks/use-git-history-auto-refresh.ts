@@ -5,7 +5,7 @@ import { fromPromise } from 'xstate';
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git/hooks';
 import { useGitHistoryChanged } from '@/hooks/use-git-history-changed';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { gitHistoryFingerprint } from '@/lib/git-history-fingerprint';
+import { gitHistoryFingerprint, gitHistoryMoved } from '@/lib/git-history-fingerprint';
 import { metric } from '@/lib/telemetry';
 import { historyRefreshMachine } from '@/machines/history-refresh-machine';
 
@@ -19,7 +19,7 @@ interface GitHistoryAutoRefreshOptions<Loaded> {
   enabled: boolean;
   /** A history load is already in flight. */
   busy: boolean;
-  /** Reload the first page of history (called with no arguments). */
+  /** Reload the history (called with no arguments). */
   refresh: () => Promise<Loaded>;
 }
 
@@ -89,7 +89,7 @@ export function useGitHistoryAutoRefresh<Loaded>({
       return;
     }
     if (baseline.fingerprint !== null && fingerprint !== null) {
-      if (baseline.fingerprint !== fingerprint) send({ type: 'INVALIDATED' });
+      if (gitHistoryMoved(baseline.fingerprint, fingerprint)) send({ type: 'INVALIDATED' });
     } else if (fingerprint === null) {
       // Status dropped (e.g. evicted); keep the last known baseline.
       baselineRef.current = baseline;

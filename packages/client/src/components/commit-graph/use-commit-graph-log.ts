@@ -12,7 +12,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FILTER_MAX_SCAN, type GraphEntry, PAGE_SIZE } from '@/components/commit-graph/graph-entry';
+import {
+  FILTER_MAX_SCAN,
+  type GraphEntry,
+  MAX_PAGE_SIZE,
+  PAGE_SIZE,
+} from '@/components/commit-graph/graph-entry';
 import { DEFAULT_GRAPH_BRANCH_SCOPE } from '@/components/commit-graph/HistoryFilters';
 import type { GraphFilters } from '@/components/commit-graph/use-graph-filters';
 import { toast } from '@/components/ui/toast';
@@ -111,6 +116,15 @@ function applyGraphLogPage(
     sink.setRemotes((prev) => (sameList(prev, page.remotes ?? []) ? prev : (page.remotes ?? [])));
   });
   return { entries: merged, hasMore: more };
+}
+
+/**
+ * How many commits a load from the top asks for: the ones already loaded, in one
+ * request. With the first page only, a list scrolled further down lost its end,
+ * which came into view and asked for the next page again.
+ */
+function reloadLimit(loaded: number): number {
+  return Math.min(Math.max(loaded, PAGE_SIZE), MAX_PAGE_SIZE);
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -358,8 +372,8 @@ function useFilteredHistoryPaging(
 
 /**
  * Keeps the graph in sync with new commits and refs. When the runner cannot
- * tell us a ref moved, ask, together with the status: only with no more than the
- * first page loaded, since a reload goes back to it.
+ * tell us a ref moved, ask, together with the status: only while one reload
+ * brings back every commit loaded, since it drops the ones past that.
  */
 function useFreshHistory(
   { logLoading, unfollowedRef, loadedLogSkipRef }: GraphLogState,
@@ -380,7 +394,7 @@ function useFreshHistory(
     refresh: reloadLog,
   });
   const pollUnfollowed = useCallback(() => {
-    if (unfollowedRef.current && loadedLogSkipRef.current <= PAGE_SIZE) invalidateHistory();
+    if (unfollowedRef.current && loadedLogSkipRef.current <= MAX_PAGE_SIZE) invalidateHistory();
   }, [invalidateHistory, unfollowedRef, loadedLogSkipRef]);
   useGitSafetyPoll(effectiveThreadId, projectModeId, !!visible && hasGitContext, pollUnfollowed);
 }
@@ -487,7 +501,7 @@ export function useCommitGraphLog({
           const result = await askGraphLog(
             { threadId: effectiveThreadId, projectModeId },
             { branchScope, focus, refFilter },
-            { limit: PAGE_SIZE, skip },
+            { limit: append ? PAGE_SIZE : reloadLimit(loadedLogSkipRef.current), skip },
             signal,
           );
           if (signal?.aborted) return null;
@@ -520,6 +534,7 @@ export function useCommitGraphLog({
       t,
       pageSink,
       loadingRef,
+      loadedLogSkipRef,
       abortRef,
       setLogLoading,
       setLogAppending,
@@ -532,7 +547,7 @@ export function useCommitGraphLog({
     loadLog(loadedLogSkipRef.current, true);
   }, [hasMore, loadLog, loadingRef, loadedLogSkipRef]);
 
-  /** Read the first page again because a commit or a ref may have moved. */
+  /** Read the loaded commits again because a commit or a ref may have moved. */
   const reloadLog = useCallback(() => {
     historyMayHaveChanged({ threadId: effectiveThreadId, projectModeId });
     return loadLog(0, false);

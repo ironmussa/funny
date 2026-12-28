@@ -47,6 +47,8 @@ export function hasDistinctCommitterIdentity(entry: GraphEntry): boolean {
 }
 
 export const PAGE_SIZE = 80;
+/** The most commits the runner answers in one page (`parseLogPagingFrom`). */
+export const MAX_PAGE_SIZE = 200;
 // The title/meta text is rendered with the SAME Tailwind classes as the History
 // list (`text-xs` + `text-2xs`) so the font is identical across every
 // Review-pane tab. This px value is only used to *estimate* row heights for

@@ -14,7 +14,8 @@ import { createDataLayer } from '@/data/data-layer';
 import { replaceDataLayer } from '@/data/runtime';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { api } from '@/lib/api';
-import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { gitApi, type BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { notifyUncommittedStatsChanged } from '@/lib/git-history-invalidation';
 import { patchThreadRow } from '@/stores/thread-row-writes';
 
 /**
@@ -77,7 +78,7 @@ describe('useBranchUncommittedStats', () => {
         linesDeleted: 0,
       },
     ];
-    const spy = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
+    const spy = spyOn(gitApi, 'projectBranchUncommittedStats').mockImplementation(() =>
       okAsync({ stats: stats.map((entry) => ({ ...entry })) }),
     );
     restore.push(() => spy.mockRestore());
@@ -93,23 +94,22 @@ describe('useBranchUncommittedStats', () => {
         primaryAction: 'none' as const,
       },
     ];
-    const { result, rerender } = renderHook(
-      ({ linesAdded }) =>
-        useBranchUncommittedStats({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: undefined,
-          projectModeId: 'p1',
-          repositoryKey: 'project:p1',
-          status: { state: 'dirty', dirtyFileCount: 1, linesAdded, linesDeleted: 0 },
-          summaries,
-        }),
-      { initialProps: { linesAdded: 2 } },
+    const checkouts = [{ branch: 'feat', path: '/wt/feat', isMain: false }];
+    const { result } = renderHook(() =>
+      useBranchUncommittedStats({
+        visible: true,
+        hasGitContext: true,
+        effectiveThreadId: undefined,
+        projectModeId: 'p1',
+        repositoryKey: 'project:p1',
+        checkouts,
+        summaries,
+      }),
     );
     await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
     const first = result.current;
 
-    rerender({ linesAdded: 3 });
+    act(() => notifyUncommittedStatsChanged('p1'));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     await act(async () => {});
     expect(result.current).toBe(first);
@@ -327,7 +327,7 @@ describe('sameCommitListRowProps', () => {
 describe('useBranchCheckouts', () => {
   test('new uncommitted numbers do not renew the props every row shares', async () => {
     let linesAdded = 2;
-    const stats = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
+    const stats = spyOn(gitApi, 'projectBranchUncommittedStats').mockImplementation(() =>
       okAsync({
         stats: [
           {
@@ -341,7 +341,9 @@ describe('useBranchCheckouts', () => {
         ],
       }),
     );
-    const worktrees = spyOn(api, 'listWorktrees').mockImplementation(() => okAsync([]));
+    const worktrees = spyOn(api, 'listWorktrees').mockImplementation(() =>
+      okAsync([{ path: '/wt/feat', branch: 'feat', commit: 'f1', isMain: false }]),
+    );
     restore.push(
       () => stats.mockRestore(),
       () => worktrees.mockRestore(),
@@ -365,20 +367,17 @@ describe('useBranchCheckouts', () => {
         headBranch: null,
       },
     ];
-    const { result, rerender } = renderHook(
-      ({ status }) =>
-        useBranchCheckouts({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: undefined,
-          projectModeId: 'p1',
-          repositoryKey: 'project:p1',
-          remoteProjectId: null,
-          status,
-          entries,
-          refreshLog,
-        }),
-      { initialProps: { status: { state: 'dirty', linesAdded: 2, linesDeleted: 0 } } },
+    const { result } = renderHook(() =>
+      useBranchCheckouts({
+        visible: true,
+        hasGitContext: true,
+        effectiveThreadId: undefined,
+        projectModeId: 'p1',
+        repositoryKey: 'project:p1',
+        remoteProjectId: 'p1',
+        entries,
+        refreshLog,
+      }),
     );
     await waitFor(() =>
       expect(result.current.branchUncommittedStats.get('feat')?.linesAdded).toBe(2),
@@ -386,7 +385,7 @@ describe('useBranchCheckouts', () => {
     const shared = result.current.checkoutRowProps;
 
     linesAdded = 5;
-    rerender({ status: { state: 'dirty', linesAdded: 5, linesDeleted: 0 } });
+    act(() => notifyUncommittedStatsChanged('p1', ['feat']));
     await waitFor(() =>
       expect(result.current.branchUncommittedStats.get('feat')?.linesAdded).toBe(5),
     );

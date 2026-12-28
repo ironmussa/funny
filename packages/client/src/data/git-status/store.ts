@@ -6,10 +6,12 @@ import { getDataLayer } from '../runtime';
 import { statusEqual, type ProjectGitStatus } from './keys';
 
 /**
- * Git status as three collections:
+ * Git status as four collections:
  * - statuses keyed by branch key (threads sharing a working state share one);
  * - the server's thread → branch key mapping;
- * - project-root status keyed by project id.
+ * - project-root status keyed by project id;
+ * - the uncommitted changes of the checkouts no thread works in, which have no
+ *   status (`checkouts.ts`), keyed by repository and branch.
  * They are fed by status requests (`actions.ts`) and `git:status` events.
  *
  * Several paths write the same branch row (a thread fetch, a project bulk
@@ -22,13 +24,26 @@ export type StatusRow = GitStatusInfo & { id: string };
 export type ThreadKeyRow = { id: string; branchKey: string };
 export type ProjectStatusRow = ProjectGitStatus & { id: string };
 
+type CheckoutStatsRow = {
+  id: string;
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
+};
+
+/** Git branch names never contain a newline. */
+export const checkoutStatsId = (repositoryKey: string, branch: string) =>
+  `${repositoryKey}\n${branch}`;
+
 export interface GitStatusData {
   readonly statuses: EntityStore<StatusRow>;
   readonly threadKeys: EntityStore<ThreadKeyRow>;
   readonly projects: EntityStore<ProjectStatusRow>;
+  readonly checkoutStats: EntityStore<CheckoutStatsRow>;
   /** Newest token that wrote each branch row / project row. */
   readonly appliedSeqByBranch: Map<string, number>;
   readonly appliedSeqByProject: Map<string, number>;
+  readonly appliedSeqByCheckout: Map<string, number>;
   seq: number;
   /** Scope key ('' = whole project) of the last bulk fetch per project. */
   readonly fetchedScopeByProject: Map<string, string>;
@@ -40,6 +55,8 @@ export function getGitStatusData(layer: DataLayer = getDataLayer()): GitStatusDa
       statuses: createEntityStore<StatusRow>(layer, 'git-status'),
       threadKeys: createEntityStore<ThreadKeyRow>(layer, 'git-status-thread-keys'),
       projects: createEntityStore<ProjectStatusRow>(layer, 'git-status-projects'),
+      checkoutStats: createEntityStore<CheckoutStatsRow>(layer, 'git-status-checkouts'),
+      appliedSeqByCheckout: new Map(),
       appliedSeqByBranch: new Map(),
       appliedSeqByProject: new Map(),
       seq: 0,
@@ -48,7 +65,7 @@ export function getGitStatusData(layer: DataLayer = getDataLayer()): GitStatusDa
     return {
       value: data,
       dispose: () => {
-        for (const store of [data.statuses, data.threadKeys, data.projects]) {
+        for (const store of [data.statuses, data.threadKeys, data.projects, data.checkoutStats]) {
           void store.collection.cleanup({ dependents: true }).catch(() => undefined);
         }
       },
@@ -101,6 +118,21 @@ export function writeProjectStatus(
 ): void {
   if (!claim(data.appliedSeqByProject, projectId, seq)) return;
   data.projects.upsert([{ ...status, id: projectId }]);
+}
+
+/** Write what a request dispatched at `seq` found in the checkouts it asked for. */
+export function writeCheckoutStats(
+  data: GitStatusData,
+  rows: readonly CheckoutStatsRow[],
+  seq: number,
+): void {
+  data.checkoutStats.upsert(
+    rows.filter(
+      (row) =>
+        claim(data.appliedSeqByCheckout, row.id, seq) &&
+        JSON.stringify(row) !== JSON.stringify(data.checkoutStats.getSynced(row.id)),
+    ),
+  );
 }
 
 /** Patch a branch row as a fresh write (e.g. PR metadata found by the PR tab). */

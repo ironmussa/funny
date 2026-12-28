@@ -1,372 +1,159 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 
 import { internal } from '@funny/shared/errors';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { okAsync, ResultAsync } from 'neverthrow';
+import { ResultAsync } from 'neverthrow';
 
-import {
-  uncommittedStatsRefreshKey,
-  useBranchUncommittedStats,
-} from '@/components/commit-graph/use-branch-uncommitted-stats';
-import { api } from '@/lib/api';
-import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
+import { createDataLayer } from '@/data/data-layer';
+import { replaceDataLayer } from '@/data/runtime';
+import { gitApi, type BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { notifyUncommittedStatsChanged } from '@/lib/git-history-invalidation';
 import type { GraphBranchSummary } from '@/lib/graph-refs';
 
-function summary(
-  branch: string,
-  state: GraphBranchSummary['state'],
-  localHash: string | undefined = 'aaa',
-): GraphBranchSummary {
+/** The checkouts no thread works in, the only ones the graph asks for. */
+
+type Answer = { stats: BranchUncommittedStatsDTO[] };
+
+const restore: Array<() => void> = [];
+/** The requests made, each answered when told to, in any order. */
+let requests: {
+  branches: readonly string[] | undefined;
+  answer: (lines: Record<string, number>) => Promise<void>;
+  fail: () => Promise<void>;
+}[];
+
+beforeEach(() => {
+  replaceDataLayer(createDataLayer({ userId: null }));
+  requests = [];
+  const spy = spyOn(gitApi, 'projectBranchUncommittedStats').mockImplementation(
+    (_id, _signal, branches) => {
+      let resolve: (answer: Answer) => void = () => {};
+      let reject: (error: Error) => void = () => {};
+      const promise = new Promise<Answer>((onAnswer, onFail) => {
+        resolve = onAnswer;
+        reject = onFail;
+      });
+      const statsOf = (lines: Record<string, number>) =>
+        Object.entries(lines).map(([branch, linesAdded]) => ({
+          branch,
+          worktreePath: `/wt/${branch}`,
+          isCurrent: false,
+          filesChanged: 1,
+          linesAdded,
+          linesDeleted: 0,
+        }));
+      requests.push({
+        branches,
+        answer: (lines) => act(async () => resolve({ stats: statsOf(lines) })),
+        fail: () => act(async () => reject(new Error('offline'))),
+      });
+      return ResultAsync.fromPromise(promise, (error) => internal(String(error)));
+    },
+  );
+  restore.push(() => spy.mockRestore());
+});
+afterEach(() => {
+  for (const undo of restore.splice(0)) undo();
+});
+
+const summary = (branch: string, localHash: string): GraphBranchSummary => ({
+  branch,
+  localRef: `refs/heads/${branch}`,
+  localHash,
+  isCurrent: false,
+  ahead: 0,
+  behind: 0,
+  state: 'synced',
+  primaryAction: 'none',
+});
+const checkouts = ['a', 'b'].map((branch) => ({ branch, path: `/wt/${branch}`, isMain: false }));
+
+function open(visible = true) {
+  const { result, rerender } = renderHook((props) => useBranchUncommittedStats(props), {
+    initialProps: {
+      visible,
+      hasGitContext: true,
+      effectiveThreadId: undefined,
+      projectModeId: 'p1',
+      repositoryKey: 'project:p1',
+      checkouts,
+      summaries: [summary('a', '1'), summary('b', '1'), summary('not-checked-out', '1')],
+    },
+  });
+  const props = {
+    visible,
+    hasGitContext: true,
+    effectiveThreadId: undefined,
+    projectModeId: 'p1',
+    repositoryKey: 'project:p1',
+    checkouts,
+  };
   return {
-    branch,
-    localRef: localHash ? `refs/heads/${branch}` : undefined,
-    localHash,
-    isCurrent: false,
-    ahead: 0,
-    behind: 0,
-    state,
-    primaryAction: 'none',
+    shown: () =>
+      Object.fromEntries(
+        [...result.current].map(([branch, { linesAdded }]) => [branch, linesAdded]),
+      ),
+    showTips: (...summaries: GraphBranchSummary[]) => rerender({ ...props, summaries }),
   };
 }
 
-const onlyFeat = [summary('feat', 'synced')];
-const clean = { state: 'clean', dirtyFileCount: 0, linesAdded: 0, linesDeleted: 0 };
-const dirty = { state: 'dirty', dirtyFileCount: 1, linesAdded: 4, linesDeleted: 1 };
+test('asks for the checked-out branches, and again when one of them moves', async () => {
+  const graph = open();
+  expect(requests.map(({ branches }) => branches)).toEqual([['a', 'b']]);
+  await requests[0].answer({ a: 2 });
+  expect(graph.shown()).toEqual({ a: 2 });
 
-describe('uncommittedStatsRefreshKey', () => {
-  const summaries = [summary('main', 'synced'), summary('feat', 'behind', 'bbb')];
-
-  test('changes when the git status of this checkout refreshes with other numbers', () => {
-    expect(uncommittedStatsRefreshKey(clean, summaries)).not.toBe(
-      uncommittedStatsRefreshKey(dirty, summaries),
-    );
-    expect(uncommittedStatsRefreshKey(dirty, summaries)).toBe(
-      uncommittedStatsRefreshKey({ ...dirty }, summaries),
-    );
-  });
-
-  test('changes when a local tip moves, whatever its sync state, and not on order', () => {
-    const moved = [summary('main', 'synced'), summary('feat', 'behind', 'ccc')];
-    expect(uncommittedStatsRefreshKey(clean, summaries)).not.toBe(
-      uncommittedStatsRefreshKey(clean, moved),
-    );
-    expect(uncommittedStatsRefreshKey(clean, [...summaries].reverse())).toBe(
-      uncommittedStatsRefreshKey(clean, summaries),
-    );
-    // A remote-only branch has no checkout: its tip does not count.
-    expect(
-      uncommittedStatsRefreshKey(clean, [...summaries, summary('remote', 'remote-only', '')]),
-    ).toBe(uncommittedStatsRefreshKey(clean, summaries));
-  });
+  // Another page of the graph, or a branch checked out nowhere: nothing to ask.
+  graph.showTips(summary('a', '1'), summary('b', '1'), summary('not-checked-out', '2'));
+  expect(requests).toHaveLength(1);
+  graph.showTips(summary('a', '1'), summary('b', '2'));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  // The numbers stay shown while they are asked for.
+  expect(graph.shown()).toEqual({ a: 2 });
 });
 
-describe('useBranchUncommittedStats', () => {
-  const restore: Array<() => void> = [];
-  afterEach(() => {
-    for (const undo of restore.splice(0)) undo();
-  });
+test('asks nothing while hidden', () => {
+  const graph = open(false);
+  expect(requests).toEqual([]);
+  expect(graph.shown()).toEqual({});
+});
 
-  const stats: BranchUncommittedStatsDTO[] = [
-    {
-      branch: 'feat',
-      worktreePath: '/wt/feat',
-      isCurrent: false,
-      filesChanged: 1,
-      linesAdded: 2,
-      linesDeleted: 0,
-    },
-  ];
+test('two graphs of one repository share the request and the numbers', async () => {
+  const one = open();
+  const two = open();
+  expect(requests).toHaveLength(1);
+  await requests[0].answer({ a: 2 });
+  expect(one.shown()).toEqual({ a: 2 });
+  expect(two.shown()).toEqual({ a: 2 });
+});
 
-  test('asks for every checked-out branch, synced ones included, and reloads when the status refreshes', async () => {
-    const spy = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
-      okAsync({ stats }),
-    );
-    restore.push(() => spy.mockRestore());
-    const summaries = [summary('feat', 'synced')];
+test('a notice asks for the branches it names, when it is about this view', async () => {
+  const graph = open();
+  await requests[0].answer({ a: 2, b: 3 });
+  act(() => notifyUncommittedStatsChanged('p2', ['a']));
+  act(() => notifyUncommittedStatsChanged('p1', ['a']));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[1].branches).toEqual(['a']);
+  // Not in the answer: its checkout is clean now.
+  await requests[1].answer({});
+  expect(graph.shown()).toEqual({ b: 3 });
+});
 
-    const { result, rerender } = renderHook(
-      ({ status }) =>
-        useBranchUncommittedStats({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: undefined,
-          projectModeId: 'p1',
-          repositoryKey: 'project:p1',
-          status,
-          summaries,
-        }),
-      { initialProps: { status: clean } },
-    );
+test('the last request made for a branch wins, whatever order they are answered in', async () => {
+  const graph = open();
+  act(() => notifyUncommittedStatsChanged('p1', ['a']));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  await requests[1].answer({ a: 9 });
+  await requests[0].answer({ a: 2, b: 3 });
+  expect(graph.shown()).toEqual({ a: 9, b: 3 });
+});
 
-    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0]).toBe('p1');
-
-    rerender({ status: dirty });
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    // The stats stay shown while they reload.
-    expect(result.current.get('feat')?.linesAdded).toBe(2);
-  });
-
-  test('asks again when the runtime says the stats of this view changed', async () => {
-    let linesAdded = 2;
-    const spy = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(() =>
-      okAsync({ stats: [{ ...stats[0], linesAdded }] }),
-    );
-    restore.push(() => spy.mockRestore());
-    const { result } = renderHook(() =>
-      useBranchUncommittedStats({
-        visible: true,
-        hasGitContext: true,
-        effectiveThreadId: undefined,
-        projectModeId: 'p1',
-        repositoryKey: 'project:p1',
-        status: clean,
-        summaries: onlyFeat,
-      }),
-    );
-    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
-
-    linesAdded = 9;
-    act(() => notifyUncommittedStatsChanged('p2'));
-    expect(spy).toHaveBeenCalledTimes(1);
-    act(() => notifyUncommittedStatsChanged('p1'));
-    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(9));
-  });
-
-  test('asks nothing while hidden', () => {
-    const spy = spyOn(api, 'getBranchUncommittedStats').mockImplementation(() =>
-      okAsync({ stats }),
-    );
-    restore.push(() => spy.mockRestore());
-    const { result } = renderHook(() =>
-      useBranchUncommittedStats({
-        visible: false,
-        hasGitContext: true,
-        effectiveThreadId: 't1',
-        projectModeId: null,
-        repositoryKey: 'project:p1',
-        status: dirty,
-        summaries: [],
-      }),
-    );
-    expect(spy).not.toHaveBeenCalled();
-    expect(result.current.size).toBe(0);
-  });
-
-  test('waits until branch summaries exist before fetching', async () => {
-    const spy = spyOn(api, 'getBranchUncommittedStats').mockImplementation(() =>
-      okAsync({ stats }),
-    );
-    restore.push(() => spy.mockRestore());
-
-    const { result, rerender } = renderHook(
-      ({ summaries }) =>
-        useBranchUncommittedStats({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: 't1',
-          projectModeId: null,
-          repositoryKey: 'project:p1',
-          status: clean,
-          summaries,
-        }),
-      { initialProps: { summaries: [] as GraphBranchSummary[] } },
-    );
-
-    await Promise.resolve();
-    expect(spy).not.toHaveBeenCalled();
-    expect(result.current.size).toBe(0);
-
-    rerender({ summaries: [summary('feat', 'synced')] });
-    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
-    expect(spy).toHaveBeenCalledTimes(1);
-  });
-
-  test("another thread of the repository keeps the last stats, another repository's never show", async () => {
-    const spy = spyOn(api, 'getBranchUncommittedStats').mockImplementation(() =>
-      okAsync({ stats }),
-    );
-    restore.push(() => spy.mockRestore());
-    const { result, rerender } = renderHook(
-      ({ threadId, repositoryKey }) =>
-        useBranchUncommittedStats({
-          visible: true,
-          hasGitContext: true,
-          effectiveThreadId: threadId,
-          projectModeId: null,
-          repositoryKey,
-          status: clean,
-          summaries: onlyFeat,
-        }),
-      { initialProps: { threadId: 't1', repositoryKey: 'project:p1' } },
-    );
-    await waitFor(() => expect(result.current.get('feat')?.linesAdded).toBe(2));
-    const shown = result.current;
-
-    spy.mockImplementation(() => ResultAsync.fromSafePromise(new Promise(() => {})));
-    rerender({ threadId: 't2', repositoryKey: 'project:p1' });
-    expect(spy.mock.calls.at(-1)?.[0]).toBe('t2');
-    expect(result.current).toBe(shown);
-
-    rerender({ threadId: 't3', repositoryKey: 'thread:t3' });
-    expect(result.current.size).toBe(0);
-  });
-
-  describe('a notice that names branches', () => {
-    type Answer = { stats: BranchUncommittedStatsDTO[] };
-    const of = (branch: string, linesAdded: number): BranchUncommittedStatsDTO => ({
-      ...stats[0],
-      branch,
-      worktreePath: `/wt/${branch}`,
-      linesAdded,
-    });
-
-    /** The hook over requests that answer when told to, in any order. */
-    function open(mode: 'thread' | 'project' = 'project') {
-      const requests: {
-        id: string;
-        branches: readonly string[] | undefined;
-        answer: (...stats: BranchUncommittedStatsDTO[]) => Promise<void>;
-        fail: () => Promise<void>;
-      }[] = [];
-      const ask = (id: string, _signal?: AbortSignal, branches?: readonly string[]) => {
-        let resolve: (answer: Answer) => void = () => {};
-        let reject: (error: Error) => void = () => {};
-        const promise = new Promise<Answer>((onAnswer, onFail) => {
-          resolve = onAnswer;
-          reject = onFail;
-        });
-        requests.push({
-          id,
-          branches,
-          answer: (...answered) => act(async () => resolve({ stats: answered })),
-          fail: () => act(async () => reject(new Error('offline'))),
-        });
-        return ResultAsync.fromPromise(promise, (error) => internal(String(error)));
-      };
-      const byThread = spyOn(api, 'getBranchUncommittedStats').mockImplementation(ask);
-      const byProject = spyOn(api, 'projectBranchUncommittedStats').mockImplementation(ask);
-      restore.push(
-        () => byThread.mockRestore(),
-        () => byProject.mockRestore(),
-      );
-      const { result, rerender } = renderHook(
-        (props) =>
-          useBranchUncommittedStats({
-            visible: true,
-            hasGitContext: true,
-            effectiveThreadId: mode === 'thread' ? props.id : undefined,
-            projectModeId: mode === 'thread' ? null : props.id,
-            repositoryKey: props.repositoryKey,
-            status: props.status,
-            summaries: onlyFeat,
-          }),
-        { initialProps: { id: 'v1', repositoryKey: 'r1', status: clean } },
-      );
-      return {
-        requests,
-        result,
-        rerender,
-        shown: () =>
-          Object.fromEntries(
-            [...result.current].map(([branch, { linesAdded }]) => [branch, linesAdded]),
-          ),
-        notice: (branches?: string[]) => act(() => notifyUncommittedStatsChanged('v1', branches)),
-      };
-    }
-
-    for (const mode of ['thread', 'project'] as const) {
-      test(`asks only for those and merges the answer (${mode})`, async () => {
-        const graph = open(mode);
-        await graph.requests[0].answer(of('feat', 2), of('done', 3), of('other', 4));
-        const other = graph.result.current.get('other');
-
-        graph.notice(['feat', 'done']);
-        expect(graph.requests.map(({ id, branches }) => [id, branches])).toEqual([
-          ['v1', undefined],
-          ['v1', ['feat', 'done']],
-        ]);
-        expect(graph.shown()).toEqual({ feat: 2, done: 3, other: 4 });
-        // `done` is not in the answer: its checkout is clean now.
-        await graph.requests[1].answer(of('feat', 9));
-        expect(graph.shown()).toEqual({ feat: 9, other: 4 });
-        expect(graph.result.current.get('other')).toBe(other);
-      });
-    }
-
-    test('keeps the same map when the numbers are the same', async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('feat', 2), of('other', 4));
-      const before = graph.result.current;
-      graph.notice(['feat']);
-      await graph.requests[1].answer(of('feat', 2));
-      expect(graph.result.current).toBe(before);
-    });
-
-    test('asks for every checkout when it names none', async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('feat', 2), of('other', 4));
-      graph.notice();
-      graph.notice([]);
-      expect(graph.requests.map((request) => request.branches)).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      await graph.requests[2].answer(of('feat', 3));
-      expect(graph.shown()).toEqual({ feat: 3 });
-    });
-
-    test('a full answer asked for before it keeps the newer numbers', async () => {
-      const graph = open();
-      graph.notice(['feat', 'done']);
-      await graph.requests[1].answer(of('feat', 9));
-      expect(graph.shown()).toEqual({ feat: 9 });
-      await graph.requests[0].answer(of('feat', 2), of('done', 3), of('other', 4));
-      expect(graph.shown()).toEqual({ feat: 9, other: 4 });
-    });
-
-    test('a full answer asked for after it wins', async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('feat', 2));
-      graph.notice(['feat']);
-      graph.rerender({ id: 'v1', repositoryKey: 'r1', status: dirty });
-      expect(graph.requests[2].branches).toBeUndefined();
-      await graph.requests[2].answer(of('feat', 5), of('other', 4));
-      await graph.requests[1].answer(of('feat', 3));
-      expect(graph.shown()).toEqual({ feat: 5, other: 4 });
-    });
-
-    test('partial requests in flight together each keep their branches', async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('a', 1), of('b', 1), of('c', 1));
-      graph.notice(['a', 'b']);
-      graph.notice(['b', 'c']);
-      await graph.requests[2].answer(of('b', 3), of('c', 3));
-      await graph.requests[1].answer(of('a', 2), of('b', 2));
-      expect(graph.shown()).toEqual({ a: 2, b: 3, c: 3 });
-    });
-
-    test('a failed request drops only the numbers it asked for', async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('feat', 2), of('other', 4));
-      graph.notice(['feat']);
-      await graph.requests[1].fail();
-      expect(graph.shown()).toEqual({ other: 4 });
-    });
-
-    test("another repository's answer is never merged", async () => {
-      const graph = open();
-      await graph.requests[0].answer(of('feat', 2), of('other', 4));
-      graph.notice(['feat']);
-      graph.rerender({ id: 'v2', repositoryKey: 'r2', status: clean });
-      await graph.requests[1].answer(of('feat', 9));
-      expect(graph.shown()).toEqual({});
-      act(() => notifyUncommittedStatsChanged('v2', ['main']));
-      await graph.requests[3].answer(of('main', 1));
-      expect(graph.shown()).toEqual({ main: 1 });
-    });
-  });
+test('a failed request keeps the numbers there were', async () => {
+  const graph = open();
+  await requests[0].answer({ a: 2 });
+  act(() => notifyUncommittedStatsChanged('p1', ['a']));
+  await waitFor(() => expect(requests).toHaveLength(2));
+  await requests[1].fail();
+  expect(graph.shown()).toEqual({ a: 2 });
 });

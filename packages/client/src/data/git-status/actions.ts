@@ -9,8 +9,10 @@ import type { DataLayer } from '../data-layer';
 import { DataRequestError, unwrapResult } from '../query-client';
 import { getDataLayer } from '../runtime';
 import { heldProjectThreadIds, readThreadRow } from '../threads/read';
+import type { CheckoutsView } from './checkouts';
 import { branchKey } from './keys';
 import {
+  checkoutStatsId,
   getGitStatusData,
   nextStatusSeq,
   patchStatus,
@@ -18,6 +20,7 @@ import {
   resolveThreadScope,
   scopedProjectIds,
   scopeWidened,
+  writeCheckoutStats,
   writeProjectStatus,
   writeStatuses,
 } from './store';
@@ -294,6 +297,39 @@ export function fetchProjectStatus(
   return request(layer, rootKey(projectId), force, async (signal, seq) => {
     const status = await unwrapResult(gitApi.projectGitStatus(projectId, signal));
     writeProjectStatus(data, projectId, status, seq);
+  });
+}
+
+/**
+ * What is uncommitted in the checkouts of these branches: the ones no thread's
+ * status covers (`readCheckoutChanges`), never another. `version` names the
+ * commits they are on: at another one, a recent answer is not reused.
+ */
+export function fetchCheckoutStats(
+  { threadId, projectModeId, repositoryKey }: CheckoutsView,
+  branches: readonly string[],
+  { version = '', force = false }: { version?: string; force?: boolean } = {},
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  if (branches.length === 0 || (!threadId && !projectModeId)) return Promise.resolve();
+  const key = ['git-status', 'checkouts', repositoryKey, branches.join('\n'), version];
+  return request(layer, key, force, async (signal, seq) => {
+    const { stats } = await unwrapResult(
+      threadId
+        ? gitApi.getBranchUncommittedStats(threadId, signal, branches)
+        : gitApi.projectBranchUncommittedStats(projectModeId ?? '', signal, branches),
+    );
+    const rows = branches.map((branch) => {
+      // A branch that is not in the answer has a clean checkout.
+      const found = stats.find((entry) => entry.branch === branch);
+      return {
+        id: checkoutStatsId(repositoryKey, branch),
+        filesChanged: found?.filesChanged ?? 0,
+        linesAdded: found?.linesAdded ?? 0,
+        linesDeleted: found?.linesDeleted ?? 0,
+      };
+    });
+    writeCheckoutStats(getGitStatusData(layer), rows, seq);
   });
 }
 

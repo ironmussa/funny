@@ -1,12 +1,19 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useDataLayer } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { readThreadRow } from '../threads/read';
+import { getThreadsData } from '../threads/store';
 import { ensureStatusForThreads, fetchForProject } from './actions';
+import {
+  readCheckoutChanges,
+  type Checkout,
+  type CheckoutChanges,
+  type CheckoutsView,
+} from './checkouts';
 import {
   branchKey,
   gitStatusForThreadFromState,
@@ -210,3 +217,56 @@ export function useProjectGitStatus(
   const row = rows?.[0];
   return useMemo(() => (row ? withoutId(data.projects.fromRow(row)) : undefined), [row, data]);
 }
+
+/**
+ * The uncommitted changes of a repository's checkouts (`checkouts.ts`), and the
+ * branches of the ones the caller must ask for (`fetchCheckoutStats`). While
+ * `enabled`, the threads it reads count as shown, so their status is kept
+ * fresh. The same object until something in it changes: every commit row of
+ * the graph is memoized on what is made of it.
+ */
+export function useCheckoutChanges(
+  { threadId, projectModeId, repositoryKey }: CheckoutsView,
+  checkouts: readonly Checkout[],
+  enabled: boolean,
+): CheckoutChanges {
+  const layer = useDataLayer();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const data = getGitStatusData(layer);
+      const subscriptions = [
+        data.statuses.collection.subscribeChanges(onChange),
+        data.threadKeys.collection.subscribeChanges(onChange),
+        data.projects.collection.subscribeChanges(onChange),
+        data.checkoutStats.collection.subscribeChanges(onChange),
+        getThreadsData(layer).collection.subscribeChanges(onChange),
+      ];
+      return () => {
+        for (const subscription of subscriptions) subscription.unsubscribe();
+      };
+    },
+    [layer],
+  );
+  const snapshot = useSyncExternalStore(subscribe, () =>
+    enabled
+      ? JSON.stringify(
+          readCheckoutChanges({ threadId, projectModeId, repositoryKey }, checkouts, layer),
+        )
+      : NO_CHECKOUT_CHANGES,
+  );
+  // SAFETY: the snapshot is a CheckoutChanges written just above.
+  const changes = useMemo(() => JSON.parse(snapshot) as CheckoutChanges, [snapshot]);
+
+  const projectId = threadId ? readThreadRow(threadId, layer)?.projectId : projectModeId;
+  const readsKey = JSON.stringify(
+    projectId && changes.threadIds.length > 0 ? [[projectId, [...changes.threadIds].sort()]] : [],
+  );
+  useDeclaredScope(readsKey);
+  useEffect(() => {
+    // Their status may be old: no view needed it. A fresh one is reused.
+    for (const [id] of JSON.parse(readsKey)) void fetchForProject(id, false, layer);
+  }, [readsKey, layer]);
+  return changes;
+}
+
+const NO_CHECKOUT_CHANGES = JSON.stringify({ stats: [], threadIds: [], uncovered: [] });

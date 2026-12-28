@@ -72,7 +72,7 @@ remoteRoutes.post('/project/:projectId/push-branch', (c) =>
   projectGitMutation(c, {
     body: pushBranchSchema,
     run: ({ projectId, userId, cwd }, { branch }) =>
-      gitServicePushBranch(projectId, userId, cwd, branch),
+      gitServicePushBranch(projectId, userId, cwd, branch, projectId),
     after: dropStatusSummary,
   }),
 );

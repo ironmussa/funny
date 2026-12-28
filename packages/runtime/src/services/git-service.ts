@@ -59,12 +59,16 @@ export async function resolveIdentity(
   return { author, githubToken };
 }
 
-/** Identity for a thread's git operation — uses the project's own GitHub token if set. */
+/**
+ * Identity for a thread's git operation — uses the project's own GitHub token if set.
+ * An operation on a project's folder passes `projectId`: it has no thread to look up.
+ */
 export async function resolveThreadIdentity(
   userId: string,
   threadId: string,
+  projectId?: string,
 ): Promise<GitIdentityOptions | undefined> {
-  return resolveIdentity(userId, await getProjectId(threadId));
+  return resolveIdentity(userId, projectId ?? (await getProjectId(threadId)));
 }
 
 /** Validate that all file paths stay within the working directory. */
@@ -315,12 +319,13 @@ export function checkoutHash(
   userId: string,
   cwd: string,
   hash: string,
+  projectId?: string,
 ): ResultAsync<string, DomainError> {
   return git(['checkout', hash], cwd).map(async (output) => {
     threadEventBus.emit('git:checkout', {
       threadId,
       userId,
-      projectId: await getProjectId(threadId),
+      projectId: projectId ?? (await getProjectId(threadId)),
       cwd,
       hash,
       output,
@@ -335,15 +340,16 @@ export function revertCommit(
   userId: string,
   cwd: string,
   hash: string,
+  projectId?: string,
 ): ResultAsync<string, DomainError> {
-  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId)).andThen(
+  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId, projectId)).andThen(
     (identity) => {
       const env = identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined;
       return git(['revert', hash, '--no-edit'], cwd, env).map(async (output) => {
         threadEventBus.emit('git:revert', {
           threadId,
           userId,
-          projectId: await getProjectId(threadId),
+          projectId: projectId ?? (await getProjectId(threadId)),
           cwd,
           hash,
           output,
@@ -360,12 +366,13 @@ export function resetHard(
   userId: string,
   cwd: string,
   hash: string,
+  projectId?: string,
 ): ResultAsync<string, DomainError> {
   return git(['reset', '--hard', hash], cwd).map(async (output) => {
     threadEventBus.emit('git:reset-hard', {
       threadId,
       userId,
-      projectId: await getProjectId(threadId),
+      projectId: projectId ?? (await getProjectId(threadId)),
       cwd,
       hash,
       output,
@@ -388,8 +395,9 @@ export function cherryPickCommit(
   userId: string,
   cwd: string,
   hash: string,
+  projectId?: string,
 ): ResultAsync<string, DomainError> {
-  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId)).andThen(
+  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId, projectId)).andThen(
     (identity) => {
       const env = identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined;
       return git(['cherry-pick', '--no-edit', hash], cwd, env).map((output) => {
@@ -447,22 +455,23 @@ export function mergeCurrentBranchInto(
       return errAsync(badRequest(`Already on ${targetBranch}`));
     }
 
-    return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId)).andThen(
-      (identity) =>
-        gitMerge(cwd, currentBranch, targetBranch, identity).map(async (output) => {
-          if (options?.emitEvent !== false) {
-            threadEventBus.emit('git:merged', {
-              threadId,
-              userId,
-              projectId: options?.projectId ?? (await getProjectId(threadId)),
-              sourceBranch: currentBranch,
-              targetBranch,
-              output,
-            });
-          }
-          invalidateStatusCache(cwd);
-          return output;
-        }),
+    return ResultAsync.fromSafePromise(
+      resolveThreadIdentity(userId, threadId, options?.projectId),
+    ).andThen((identity) =>
+      gitMerge(cwd, currentBranch, targetBranch, identity).map(async (output) => {
+        if (options?.emitEvent !== false) {
+          threadEventBus.emit('git:merged', {
+            threadId,
+            userId,
+            projectId: options?.projectId ?? (await getProjectId(threadId)),
+            sourceBranch: currentBranch,
+            targetBranch,
+            output,
+          });
+        }
+        invalidateStatusCache(cwd);
+        return output;
+      }),
     );
   });
 }
@@ -496,18 +505,23 @@ export function pushBranchToOrigin(
   userId: string,
   cwd: string,
   branch: string,
+  projectId?: string,
 ): ResultAsync<string, DomainError> {
-  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId)).andThen((identity) =>
-    gitPushBranch(cwd, branch, identity).map(async (output) => {
-      threadEventBus.emit('git:pushed', {
-        threadId,
-        userId,
-        projectId: await getProjectId(threadId),
-        cwd,
-      });
-      invalidateStatusCache(cwd);
-      return output;
-    }),
+  return ResultAsync.fromSafePromise(resolveThreadIdentity(userId, threadId, projectId)).andThen(
+    (identity) =>
+      gitPushBranch(cwd, branch, identity).map(async (output) => {
+        // The event is kept in a thread's history: a project's folder has none.
+        if (projectId === undefined) {
+          threadEventBus.emit('git:pushed', {
+            threadId,
+            userId,
+            projectId: await getProjectId(threadId),
+            cwd,
+          });
+        }
+        invalidateStatusCache(cwd);
+        return output;
+      }),
   );
 }
 

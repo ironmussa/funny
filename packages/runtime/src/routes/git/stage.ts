@@ -122,7 +122,7 @@ stageRoutes.post('/project/:projectId/checkout-commit', (c) =>
   projectGitMutation(c, {
     body: checkoutHashSchema,
     run: ({ projectId, userId, cwd }, { hash }) =>
-      gitServiceCheckoutHash(projectId, userId, cwd, hash),
+      gitServiceCheckoutHash(projectId, userId, cwd, hash, projectId),
   }),
 );
 
@@ -131,7 +131,7 @@ stageRoutes.post('/project/:projectId/revert-commit', (c) =>
   projectGitMutation(c, {
     body: revertCommitSchema,
     run: ({ projectId, userId, cwd }, { hash }) =>
-      gitServiceRevertCommit(projectId, userId, cwd, hash),
+      gitServiceRevertCommit(projectId, userId, cwd, hash, projectId),
   }),
 );
 
@@ -141,7 +141,7 @@ stageRoutes.post('/project/:projectId/reset-hard', (c) =>
     body: resetHardSchema,
     run: (target, { hash }) =>
       resetHardTracked(target, hash, () =>
-        gitServiceResetHard(target.projectId, target.userId, target.cwd, hash),
+        gitServiceResetHard(target.projectId, target.userId, target.cwd, hash, target.projectId),
       ),
   }),
 );
@@ -151,7 +151,7 @@ stageRoutes.post('/project/:projectId/cherry-pick', (c) =>
   projectGitMutation(c, {
     body: cherryPickSchema,
     run: ({ projectId, userId, cwd }, { hash }) =>
-      gitServiceCherryPick(projectId, userId, cwd, hash),
+      gitServiceCherryPick(projectId, userId, cwd, hash, projectId),
   }),
 );
 

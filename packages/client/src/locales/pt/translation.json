@@ -1764,7 +1764,7 @@
     "noWorktrees": "Nenhum worktree encontrado. Crie um para começar.",
     "loadFailed": "Não foi possível carregar os worktrees",
     "openThread": "Abrir thread: {{title}}",
-    "noThread": "sem thread"
+    "threadCount": "{{count}} threads"
   },
   "common": {
     "cancel": "Cancelar",

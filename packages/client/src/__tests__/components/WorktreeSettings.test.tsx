@@ -112,7 +112,7 @@ describe('WorktreeSettings refresh', () => {
     expect(screen.getByTestId('worktree-menu-master').closest('.group\\/swap')).toBeNull();
   });
 
-  test('a thread row shows when it ended, and does not repeat the project', async () => {
+  test("a worktree with a thread shows when it ended, and not the thread's title", async () => {
     seedProjects([{ id: 'p1', path: '/repo', name: 'funny', color: '#3b82f6' } as never]);
     const hour = 60 * 60 * 1000;
     seedProjectThreads({
@@ -131,15 +131,16 @@ describe('WorktreeSettings refresh', () => {
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     renderSettings();
 
-    const row = await screen.findByTestId('thread-item-wt-thread');
-    expect(screen.queryByTestId('thread-powerline-wt-thread')).not.toBeInTheDocument();
+    const row = await screen.findByTestId('worktree-row-feature-x');
+    expect(row).toContainElement(screen.getByTestId('worktree-thread-wt-thread'));
+    expect(row).not.toHaveTextContent('Work on feature x');
     // The date is when the thread ended (hours ago), not when it was created
     // (days ago). The exact hour is not asserted: the shared minute tick may lag.
-    expect(row.parentElement).toHaveTextContent(/time\.hours:/);
-    expect(row.parentElement).not.toHaveTextContent(/time\.days:/);
+    expect(row).toHaveTextContent(/time\.hours:/);
+    expect(row).not.toHaveTextContent(/time\.days:/);
   });
 
-  test("the branch's state is beside the branch, and the thread's title has the thread icon", async () => {
+  test('several threads show as one count, whose menu lists them, and commits to push are not shown', async () => {
     const thread = (id: string) =>
       buildThread({
         id,
@@ -169,15 +170,14 @@ describe('WorktreeSettings refresh', () => {
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     renderSettings();
 
-    const header = await screen.findByTestId('worktree-threads-header-feature-x');
-    expect(header).toContainElement(screen.getByTestId('worktree-branch-feature-x'));
-    // Said once, for the two threads that share the checkout.
-    expect(header).toHaveTextContent('5');
-    for (const id of ['wt-one', 'wt-two']) {
-      const row = screen.getByTestId(`thread-item-${id}`);
-      expect(row).not.toHaveTextContent('5');
-      expect(row).toContainElement(screen.getByTestId(`thread-item-icon-${id}`));
-    }
+    const widget = await screen.findByTestId('worktree-threads-feature-x');
+    expect(widget).toHaveTextContent('2');
+    expect(screen.getByTestId('worktree-row-feature-x')).not.toHaveTextContent('5');
+    expect(screen.queryByTestId('thread-git-sync-wt-one')).not.toBeInTheDocument();
+
+    fireEvent.click(widget);
+    expect(await screen.findByTestId('worktree-thread-wt-one')).toHaveTextContent('Work of wt-one');
+    expect(screen.getByTestId('worktree-thread-wt-two')).toHaveTextContent('Work of wt-two');
   });
 
   test('a failed load shows the error in place of the list, not as a banner', async () => {

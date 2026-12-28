@@ -1,15 +1,14 @@
-import type { Project, Thread, ThreadStatus } from '@funny/shared';
+import type { Thread, ThreadStatus } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
+import type { TFunction } from 'i18next';
 import { Plus, AlertCircle, GitFork, ChevronUp } from 'lucide-react';
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
-import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { TabSearchRow, tabCountLabel } from '@/components/review-pane/TabToolbar';
 import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
-import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { ThreadBranchState } from '@/components/sidebar/ThreadItemRows';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -21,18 +20,13 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
-import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
-import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { api } from '@/lib/api';
 import { listRowClassName } from '@/lib/list-row-styles';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { threadListTime, timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { withCleanup } from '@/lib/while-pending';
-import { goToThread } from '@/navigation/go-to-thread';
-import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 
 import { BranchPicker } from './SearchablePicker';
@@ -43,6 +37,7 @@ import {
   worktreeLabel,
   type WorktreeInfo,
 } from './worktree-settings/WorktreeRowParts';
+import { WorktreeThreadWidget } from './worktree-settings/WorktreeThreadWidget';
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -145,128 +140,30 @@ function worktreeMatchesSearch(
   return fields.some((field) => !!field && includesSearchText(field, needle, caseSensitive));
 }
 
-/**
- * One thread working in a worktree, drawn as the left sidebar draws it
- * (`ThreadItem`: status, title, snippet, and the time that swaps with its ⋮ on
- * hover), so the two lists read the same. Its branch's state is on the
- * worktree's line (`WorktreeThreadsHeader`), not here. The thread's ⋮ also holds the worktree's actions (`menuItems`), and
- * the row drags into a grid column like a sidebar row.
- */
-function WorktreeThreadItem({
-  thread,
-  project,
-  query,
-  menuItems,
-}: {
-  thread: Thread;
-  project: Pick<Project, 'path'>;
-  query: string;
-  /** The worktree's actions; absent when the list is read-only (no menu then). */
-  menuItems?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
-  const navigate = useStableNavigate();
-  const isSelected = useFocusedThreadId() === thread.id;
-  const { dragRef, isDragging } = useGridThreadDrag(thread.id, thread.projectId);
-  const onSelect = useCallback(() => {
-    // In the grid view the thread opens in the grid, as from the sidebar.
-    if (openThreadInGrid(thread.id)) return;
-    goToThread(navigate, thread);
-  }, [navigate, thread]);
-  return (
-    <div ref={dragRef} className={cn(isDragging && 'opacity-50')}>
-      <ThreadItem
-        thread={thread}
-        projectPath={project.path}
-        isSelected={isSelected}
-        onSelect={onSelect}
-        timeValue={threadListTime(thread, t, now)}
-        href={buildThreadPath(thread)}
-        search={query.trim() || undefined}
-        hideActions={!menuItems}
-        extraMenuItems={menuItems}
-        underBranch
-      />
-    </div>
-  );
-}
-
-/**
- * The line over the threads of a worktree: its branch, then what there is to say
- * about it (pull request, changes, commits to push, Actions runs). The threads
- * share the checkout, so it is said once, read through the first of them.
- */
-function WorktreeThreadsHeader({
-  worktree,
-  thread,
-  query,
-}: {
-  worktree: WorktreeInfo;
-  thread: Thread;
-  query: string;
-}) {
+/** What there is to say about a worktree's branch besides its commits: its pull request, changes and Actions runs. */
+function WorktreeBranchState({ thread }: { thread: Thread }) {
+  // The threads of a worktree share its checkout: any of them reads its state.
   const gitStatus = useGitStatusForThread(thread);
-  return (
-    <div
-      className="flex min-w-0 items-center gap-1.5 px-2 pt-1"
-      data-testid={`worktree-threads-header-${worktreeLabel(worktree)}`}
-    >
-      <WorktreeBranchLabel worktree={worktree} query={query} />
-      <ThreadBranchState thread={thread} gitStatus={gitStatus} />
-    </div>
-  );
+  return <ThreadBranchState thread={thread} gitStatus={gitStatus} />;
 }
 
-/**
- * What names a worktree's row: the rows of the threads working in it, or its
- * branch (the house first for the original checkout) when no thread does.
- */
-function WorktreeRowName({
-  worktree,
-  threads,
-  project,
-  query,
-  menuItems,
-}: {
-  worktree: WorktreeInfo;
-  threads: Thread[];
-  project: Pick<Project, 'path'>;
-  query: string;
-  menuItems?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  return threads.length > 0 ? (
-    // The worktree's branch heads its threads' sidebar rows, which do not repeat it.
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="worktree-threads">
-      <WorktreeThreadsHeader worktree={worktree} thread={threads[0]} query={query} />
-      {threads.map((thread) => (
-        <WorktreeThreadItem
-          key={thread.id}
-          thread={thread}
-          project={project}
-          query={query}
-          menuItems={menuItems}
-        />
-      ))}
-    </div>
-  ) : (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      {worktree.isMain && <MainCheckoutGlyph />}
-      <WorktreeBranchLabel worktree={worktree} query={query} />
-      {!worktree.isMain && (
-        <span className="text-muted-foreground text-2xs shrink-0">
-          {t('worktreeSettings.noThread')}
-        </span>
-      )}
-    </div>
-  );
+/** The row's date: when its latest thread ended, or when a worktree with no thread was created. */
+function worktreeTime(
+  worktree: WorktreeInfo,
+  threads: Thread[],
+  t: TFunction,
+  now: number,
+): string | undefined {
+  if (threads.length === 0) {
+    return worktree.createdAtMs ? timeAgo(worktree.createdAtMs, t, now) : undefined;
+  }
+  const latest = threads.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+  return threadListTime(latest, t, now);
 }
 
 function WorktreeCard({
   worktree,
   threads,
-  project,
   onRemove,
   removing,
   active,
@@ -275,9 +172,8 @@ function WorktreeCard({
 }: {
   worktree: WorktreeInfo;
   threads: Thread[];
-  /** The list's filter: the matching part of the branch and thread rows is marked. */
+  /** The list's filter: the matching part of the branch is marked. */
   query: string;
-  project: Pick<Project, 'path'>;
   onRemove: () => void;
   removing: boolean;
   active: boolean;
@@ -286,50 +182,33 @@ function WorktreeCard({
   const { t } = useTranslation();
   const now = useMinuteTick();
   const rowKey = worktreeLabel(worktree);
-  const hasThreads = threads.length > 0;
-  // A thread row carries its own date; a worktree with no thread shows when it was created.
-  const createdAgo =
-    !hasThreads && worktree.createdAtMs ? timeAgo(worktree.createdAtMs, t, now) : undefined;
-  const menuItems = readOnly ? undefined : (
-    <WorktreeMenuItems
-      worktree={worktree}
-      removing={removing}
-      onRemove={onRemove}
-      withOpenDirectory={!hasThreads}
-    />
-  );
+  const time = worktreeTime(worktree, threads, t, now);
   return (
     <div
       // oxlint-disable-next-line shadcn/require-static-classes -- listRowClassName is a static constant from list-row-styles
-      className={cn(
-        listRowClassName,
-        // Thread rows bring the sidebar's own padding; a worktree with no thread is one line.
-        hasThreads && 'px-1 py-0.5',
-        active && 'bg-sidebar-selected hover:bg-sidebar-selected',
-      )}
+      className={cn(listRowClassName, active && 'bg-sidebar-selected hover:bg-sidebar-selected')}
       aria-current={active || undefined}
       data-active={active || undefined}
       data-testid={`worktree-row-${rowKey}`}
     >
-      {/* A thread row carries the worktree's actions in its own ⋮, which swaps with its time. */}
-      <WorktreeRowName
-        worktree={worktree}
-        threads={threads}
-        project={project}
-        query={query}
-        menuItems={menuItems}
-      />
-      {readOnly && createdAgo && (
-        <span
-          className="text-muted-foreground shrink-0 text-xs tabular-nums"
-          data-testid={`worktree-created-${rowKey}`}
-        >
-          {createdAgo}
-        </span>
-      )}
-      {menuItems && !hasThreads && (
-        <ListRowMenu testId={`worktree-menu-${rowKey}`} time={createdAgo} busy={removing}>
-          {menuItems}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {worktree.isMain && <MainCheckoutGlyph />}
+        <WorktreeBranchLabel worktree={worktree} query={query} />
+        <WorktreeThreadWidget threads={threads} rowKey={rowKey} />
+        {threads.length > 0 && <WorktreeBranchState thread={threads[0]} />}
+      </div>
+      {readOnly ? (
+        time && (
+          <span
+            className="text-muted-foreground shrink-0 text-xs tabular-nums"
+            data-testid={`worktree-time-${rowKey}`}
+          >
+            {time}
+          </span>
+        )
+      ) : (
+        <ListRowMenu testId={`worktree-menu-${rowKey}`} time={time} busy={removing}>
+          <WorktreeMenuItems worktree={worktree} removing={removing} onRemove={onRemove} />
         </ListRowMenu>
       )}
     </div>
@@ -763,7 +642,6 @@ export function WorktreeSettings({
                   key={wt.path}
                   worktree={wt}
                   threads={threadsByWorktree.get(wt.path) ?? []}
-                  project={project}
                   active={!!activePath && wt.path === activePath}
                   readOnly={readOnly}
                   onRemove={() => setConfirmRemove(wt)}

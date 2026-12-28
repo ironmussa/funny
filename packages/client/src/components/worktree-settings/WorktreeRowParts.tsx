@@ -26,39 +26,31 @@ export function worktreeLabel(worktree: WorktreeInfo | null): string | undefined
   return worktree.branch ?? worktree.commit.slice(0, 7);
 }
 
-/**
- * A worktree's own actions: open its directory and, for a linked one, delete it.
- * In a thread's ⋮ the thread's own "Open directory" (the same folder) already
- * stands there, so `withOpenDirectory` is off.
- */
+/** A worktree's own actions: open its directory and, for a linked one, delete it. */
 export function WorktreeMenuItems({
   worktree,
   removing,
   onRemove,
-  withOpenDirectory,
 }: {
   worktree: WorktreeInfo;
   removing: boolean;
   onRemove: () => void;
-  withOpenDirectory: boolean;
 }) {
   const { t } = useTranslation();
   const rowKey = worktreeLabel(worktree);
   return (
     <>
-      {withOpenDirectory && (
-        <DropdownMenuItem
-          onClick={async (e) => {
-            e.stopPropagation();
-            const result = await api.openDirectory({ path: worktree.path });
-            if (result.isErr()) toastError(result.error);
-          }}
-          data-testid={`worktree-open-directory-${rowKey}`}
-        >
-          <ExternalLink />
-          {t('sidebar.openDirectory')}
-        </DropdownMenuItem>
-      )}
+      <DropdownMenuItem
+        onClick={async (e) => {
+          e.stopPropagation();
+          const result = await api.openDirectory({ path: worktree.path });
+          if (result.isErr()) toastError(result.error);
+        }}
+        data-testid={`worktree-open-directory-${rowKey}`}
+      >
+        <ExternalLink />
+        {t('sidebar.openDirectory')}
+      </DropdownMenuItem>
       {!worktree.isMain && (
         <DropdownMenuItem
           variant="destructive"
@@ -79,7 +71,7 @@ export function WorktreeMenuItems({
 
 /**
  * The house that marks the repository's original checkout. A linked worktree
- * has no glyph: its chip's worktree icon and "no thread" say what it is.
+ * has no glyph: its chip's worktree icon says what it is.
  */
 export function MainCheckoutGlyph() {
   const { t } = useTranslation();

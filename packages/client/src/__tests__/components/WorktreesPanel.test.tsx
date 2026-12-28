@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { mocked } from '@funny/test-kit';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
+import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { WorktreesPanel } from '@/components/review-pane/panels/WorktreesPanel';
 import { buildSettingsItems, routableSettingsIds } from '@/components/settings/items';
 import { seedGitStatus } from '@/data/git-status/testing';
@@ -175,7 +176,7 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('worktree-row-feature/test')).not.toHaveAttribute('data-active');
   });
 
-  test("the filter marks the match in a worktree thread's title", async () => {
+  test("the filter keeps a worktree whose thread's title matches", async () => {
     seedProjectThreads({
       p2: [
         buildThread({
@@ -189,15 +190,16 @@ describe('Worktrees sidebar', () => {
       ],
     });
     renderWithProviders(<WorktreesPanel />);
-    const item = await screen.findByTestId('thread-item-t-wt');
+    await screen.findByTestId('worktree-thread-t-wt');
     const input = screen.getByTestId('worktree-settings-search-input');
 
     fireEvent.change(input, { target: { value: 'COMMENT' } });
-    const titleMarks = within(item).getAllByText('comment');
-    expect(titleMarks.some((el) => el.tagName === 'MARK')).toBe(true);
+    expect(screen.getByTestId('worktree-row-feature/test')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'nothing-like-this' } });
+    expect(screen.queryByTestId('worktree-row-feature/test')).not.toBeInTheDocument();
   });
 
-  test("draws a worktree's thread with the sidebar's own row", async () => {
+  test('says a worktree has a thread with a widget that opens it, not with its title', async () => {
     seedProjectThreads({
       p2: [
         buildThread({
@@ -213,35 +215,27 @@ describe('Worktrees sidebar', () => {
     });
     renderWithProviders(<WorktreesPanel />);
 
-    const item = await screen.findByTestId('thread-item-t-wt');
-    expect(screen.getByTestId('worktree-row-feature/test')).toContainElement(item);
-    expect(within(item).getByText('mover comment y share')).toBeInTheDocument();
-    // The worktree's branch heads the thread's row, above its title, as History's
-    // chip draws a branch checked out in a worktree (a worktree icon).
-    const header = screen.getByTestId('worktree-threads-header-feature/test');
-    const chip = screen.getByTestId('worktree-branch-feature/test');
-    expect(header).toContainElement(chip);
-    expect(chip.querySelector('.lucide-folder-git-2')).not.toBeNull();
-    // The panel is one project's: the row repeats neither the project nor the branch.
-    expect(within(item).queryByTestId('thread-powerline-t-wt')).toBeNull();
-    expect(within(item).queryByText('Second')).toBeNull();
-    expect(header.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The worktree's actions are in the thread's own ⋮ (which swaps with its time), not a second menu.
-    expect(screen.queryByTestId('worktree-menu-feature/test')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('thread-item-more-t-wt'));
+    const widget = await screen.findByTestId('worktree-thread-t-wt');
+    const row = screen.getByTestId('worktree-row-feature/test');
+    expect(row).toContainElement(widget);
+    expect(row).not.toHaveTextContent(/mover comment y share/i);
+    expect(widget).toHaveAccessibleName(/mover comment y share/i);
+    // The widget drags into a grid column, like a sidebar row.
+    expect(widget.closest('[draggable="true"]')).not.toBeNull();
+
+    // The row has the same ⋮ as a worktree with no thread.
+    fireEvent.click(screen.getByTestId('worktree-menu-feature/test'));
     expect(await screen.findByTestId('worktree-delete-feature/test')).toBeInTheDocument();
-    // The thread's own "Open directory" opens that folder: the worktree's is not repeated.
-    expect(
-      screen
-        .getAllByRole('menuitem')
-        .filter((el) => /open.?directory|openDirectory/i.test(el.textContent ?? '')),
-    ).toHaveLength(1);
-    expect(screen.queryByTestId('worktree-open-directory-feature/test')).not.toBeInTheDocument();
-    // The row drags into a grid column, like a sidebar row.
-    expect(item.closest('[draggable="true"]')).not.toBeNull();
+    expect(screen.getByTestId('worktree-open-directory-feature/test')).toBeInTheDocument();
+
+    const open = vi.fn();
+    act(() => useGridThreadOpener.getState().setOpen(open));
+    fireEvent.click(widget);
+    expect(open).toHaveBeenCalledWith('t-wt');
+    act(() => useGridThreadOpener.getState().setOpen(null));
   });
 
-  test("shows a worktree's git state with the sidebar's chips", async () => {
+  test("shows a worktree's changes and pull request, but not its commits to push", async () => {
     seedProjectThreads({
       p2: [buildThread({ id: 't-wt', projectId: 'p2', worktreePath: '/second/feature' })],
     });
@@ -267,7 +261,7 @@ describe('Worktrees sidebar', () => {
     renderWithProviders(<WorktreesPanel />);
 
     expect(await screen.findByTestId('thread-git-dirty-t-wt')).toHaveTextContent('3');
-    expect(screen.getByTestId('thread-git-sync-t-wt')).toHaveTextContent('2');
+    expect(screen.queryByTestId('thread-git-sync-t-wt')).not.toBeInTheDocument();
     expect(screen.getByTestId('thread-pr-badge-t-wt')).toHaveTextContent('440');
   });
 
@@ -334,12 +328,11 @@ describe('Worktrees sidebar', () => {
       'worktree-row-orphan-new',
       'worktree-row-orphan',
     ]);
-    // A worktree no thread works in says so in words: its chip's worktree icon
-    // already says what it is, so no glyph is drawn before it.
-    const orphan = screen.getByTestId('worktree-row-orphan');
-    expect(orphan).toHaveTextContent('no thread');
-    expect(within(orphan).queryByRole('img')).toBeNull();
-    expect(screen.getByTestId('worktree-row-busy')).not.toHaveTextContent('no thread');
+    // Only a worktree with a thread has the thread widget.
+    expect(
+      within(screen.getByTestId('worktree-row-orphan')).queryByTestId(/^worktree-thread-/),
+    ).toBeNull();
+    expect(screen.getByTestId('worktree-thread-t-busy')).toBeInTheDocument();
   });
 
   test('removes worktrees from project settings', () => {

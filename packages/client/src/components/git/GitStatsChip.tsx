@@ -31,6 +31,8 @@ interface GitStatsChipProps {
    * row, whose card tells the rest.
    */
   iconsOnly?: boolean;
+  /** Leave out the commits not yet pushed. */
+  hideUnpushed?: boolean;
 }
 
 /**
@@ -51,6 +53,7 @@ function GitStatIcons({
   testIdPrefix,
   prTestId,
   projectId,
+  hideUnpushed = false,
 }: Omit<GitStatsChipProps, 'iconsOnly'>) {
   const { t } = useTranslation();
   const { dirty, unpushed } = visibleGitStats(gitStatus);
@@ -82,7 +85,7 @@ function GitStatIcons({
     },
     {
       key: 'unpushed',
-      node: unpushed && (
+      node: unpushed && !hideUnpushed && (
         <GitStatIcon
           testId={`${testIdPrefix}-sync-${id}`}
           className={unpushedCfg.className}
@@ -101,6 +104,7 @@ function GitStatCounts({
   testIdPrefix,
   prTestId,
   projectId,
+  hideUnpushed = false,
 }: Omit<GitStatsChipProps, 'iconsOnly'>) {
   const { t } = useTranslation();
   const { dirty, unpushed } = visibleGitStats(gitStatus);
@@ -153,7 +157,7 @@ function GitStatCounts({
       ),
     });
   }
-  if (unpushed) {
+  if (unpushed && !hideUnpushed) {
     stats.push({
       key: 'unpushed',
       node: (

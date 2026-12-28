@@ -75,18 +75,7 @@ export interface ThreadItemProps {
   metadataBadge?: ReactNode;
   hideActions?: boolean;
   /**
-   * Items of the place that lists the row, at the end of the thread's ⋮ menu
-   * (e.g. a worktree's "Open directory" and "Delete worktree" in the worktrees list).
-   */
-  extraMenuItems?: ReactNode;
-  /**
-   * The row is listed under its branch, whose line already shows the branch and
-   * its state (the worktrees list, `ThreadBranchState`): the row repeats neither,
-   * and a thread icon before the title says what it is.
-   */
-  underBranch?: boolean;
-  /**
-   * Always one line (the sidebar's list): the title and its icons, with the
+   * One line (the sidebar's list): the title and its icons, with the
    * branch and the changes in the card the row opens on hover.
    * `with-project` adds the project's icon, for a list that mixes projects.
    */
@@ -124,8 +113,6 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'titleBadge',
   'metadataBadge',
   'hideActions',
-  'extraMenuItems',
-  'underBranch',
   'hoverCard',
   'compact',
   'projectPath',
@@ -214,7 +201,6 @@ interface ThreadItemActionsProps {
   onArchive?: () => void;
   onPin?: () => void;
   onDelete?: () => void;
-  extraMenuItems?: ReactNode;
 }
 
 /**
@@ -402,7 +388,6 @@ function ThreadItemActions({
   onArchive,
   onPin,
   onDelete,
-  extraMenuItems,
 }: ThreadItemActionsProps) {
   const { t } = useTranslation();
   const [openDropdown, setOpenDropdown] = useState(false);
@@ -443,12 +428,6 @@ function ThreadItemActions({
             onArchive={onArchive}
             onDelete={onDelete}
           />
-          {extraMenuItems && (
-            <>
-              <DropdownMenuSeparator />
-              {extraMenuItems}
-            </>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </RowHoverActions>
@@ -519,7 +498,6 @@ interface ThreadItemTrailingProps {
   onArchive?: () => void;
   onPin?: () => void;
   onDelete?: () => void;
-  extraMenuItems?: ReactNode;
 }
 
 function ThreadItemTrailing({ hideActions, rest, thread, ...actions }: ThreadItemTrailingProps) {
@@ -611,14 +589,13 @@ export const ThreadItem = memo(function ThreadItem({
   showLastMessage = false,
   titleBadge,
   metadataBadge,
-  underBranch,
   compact,
   hoverCard = false,
   onRename,
   gitStatus,
   href,
   // What it passes through to the row's end: whether it has actions, and the
-  // hover and ⋮ ones (pin, archive, delete and the lister's own).
+  // hover and ⋮ ones (pin, archive, delete).
   ...menuActions
 }: ThreadItemProps) {
   const {
@@ -671,7 +648,6 @@ export const ThreadItem = memo(function ThreadItem({
             search={search}
             titleBadge={titleBadge}
             compact={!!compact}
-            threadIcon={underBranch}
             indicators={
               <ThreadRowIndicators
                 thread={thread}
@@ -696,7 +672,6 @@ export const ThreadItem = memo(function ThreadItem({
             contentSnippet={contentSnippet}
             showLastMessage={showLastMessage}
             search={search}
-            underBranch={underBranch}
           />
         </div>
       </ThreadRowCard>

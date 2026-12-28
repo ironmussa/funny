@@ -6,7 +6,6 @@ import {
   Folder,
   FolderX,
   Globe,
-  MessageSquare,
   Monitor,
   NotebookPen,
   Smartphone,
@@ -93,7 +92,6 @@ export function ThreadItemTitleRow({
   search,
   titleBadge,
   compact = false,
-  threadIcon = false,
   indicators,
 }: {
   thread: Thread;
@@ -101,8 +99,6 @@ export function ThreadItemTitleRow({
   titleBadge?: ReactNode;
   /** The row is this line alone: its icons are shown here. */
   compact?: boolean;
-  /** Mark the title as a thread's, in a list that is not of threads. */
-  threadIcon?: boolean;
   /** A compact row's icons, after the title. */
   indicators?: ReactNode;
 }) {
@@ -128,13 +124,6 @@ export function ThreadItemTitleRow({
           'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
       )}
     >
-      {threadIcon && (
-        <MessageSquare
-          className="icon-xs text-muted-foreground shrink-0"
-          aria-hidden="true"
-          data-testid={`thread-item-icon-${thread.id}`}
-        />
-      )}
       {title}
       {titleBadge}
       {/* External creator icon */}
@@ -364,20 +353,17 @@ function ThreadActivityIcons({
   thread,
   gitStatus,
   surfaces,
-  underBranch = false,
 }: {
   thread: Thread;
   gitStatus?: GitStatusInfo;
   surfaces: LiveSurfaces;
-  /** The branch's Actions runs are on the lister's own line. */
-  underBranch?: boolean;
 }) {
   return (
     <>
       {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
       <ThreadWatcherIndicator threadId={thread.id} />
       {/* GitHub Actions runs working on the thread's branch */}
-      {!underBranch && <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />}
+      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
       {surfaces.browser && <LiveBrowserIcon threadId={thread.id} />}
       {surfaces.desktop && <DesktopInUseIcon threadId={thread.id} />}
       {surfaces.device && <DeviceInUseIcon threadId={thread.id} />}
@@ -451,8 +437,6 @@ interface ThreadItemMetaRowProps {
   /** Show the agent's last message when nothing else fills the snippet slot. */
   showLastMessage?: boolean;
   search?: string;
-  /** The lister's own line shows the branch and its state (`ThreadBranchState`). */
-  underBranch?: boolean;
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -460,14 +444,10 @@ function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
   liveSurface: boolean,
-  { thread, metadataBadge, gitStatus, underBranch }: ThreadItemMetaRowProps,
+  { thread, metadataBadge, gitStatus }: ThreadItemMetaRowProps,
 ): boolean {
   return (
-    showPowerline ||
-    scratch ||
-    liveSurface ||
-    !!metadataBadge ||
-    (!underBranch && showsGitState(thread, gitStatus))
+    showPowerline || scratch || liveSurface || !!metadataBadge || showsGitState(thread, gitStatus)
   );
 }
 
@@ -476,19 +456,12 @@ function resolveMetaRow(
   /** The thread shows a live browser or desktop icon, or a background job / watcher. */
   liveSurface: boolean,
 ) {
-  const {
-    thread,
-    subtitle,
-    contentSnippet,
-    search,
-    showLastMessage = false,
-    underBranch = false,
-  } = props;
+  const { thread, subtitle, contentSnippet, search, showLastMessage = false } = props;
   const highlight = !!(contentSnippet && search);
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = !underBranch && hasPowerlineContent(thread, subtitle);
+  const showPowerline = hasPowerlineContent(thread, subtitle);
   return {
     snippetText,
     snippetKind,
@@ -506,9 +479,12 @@ function ThreadGitState({
   thread,
   gitStatus,
   compact = false,
+  hideUnpushed = false,
 }: {
   thread: Thread;
   gitStatus: GitStatusInfo | undefined;
+  /** Leave out the count of commits to push. */
+  hideUnpushed?: boolean;
   /** Icons without numbers: the row's card tells the rest. */
   compact?: boolean;
 }) {
@@ -524,15 +500,15 @@ function ThreadGitState({
       prTestId={`thread-pr-badge-${thread.id}`}
       projectId={thread.projectId || undefined}
       iconsOnly={compact}
+      hideUnpushed={hideUnpushed}
     />
   );
 }
 
 /**
- * What there is to say about a thread's branch: its git state (pull request,
- * uncommitted changes, commits to push) and the Actions runs working on it. For
- * the line of a list that names the branch itself, over its threads' rows
- * (`ThreadItemProps.underBranch`).
+ * What there is to say about a thread's branch: its pull request, its
+ * uncommitted changes and the Actions runs working on it, without the commits to
+ * push. For a list that names the branch itself (the worktrees list).
  */
 export function ThreadBranchState({
   thread,
@@ -543,7 +519,7 @@ export function ThreadBranchState({
 }) {
   return (
     <span className="flex shrink-0 items-center gap-1.5 empty:hidden">
-      <ThreadGitState thread={thread} gitStatus={gitStatus} />
+      <ThreadGitState thread={thread} gitStatus={gitStatus} hideUnpushed />
       <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
     </span>
   );
@@ -566,7 +542,6 @@ export function ThreadItemMetaRow({
 
 function MetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
-  const { underBranch } = props;
   const surfaces = useLiveSurfaces(thread);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
   const liveSurface = surfaces.browser || surfaces.desktop || surfaces.device;
@@ -575,7 +550,7 @@ function MetaRow(props: ThreadItemMetaRowProps) {
 
   return (
     <div className="flex min-h-[22px] min-w-0 flex-col items-stretch gap-1.5 sm:flex-row sm:items-center">
-      {!underBranch && (row.showPowerline || gitStatus) && (
+      {(row.showPowerline || gitStatus) && (
         <div className="flex min-w-0 items-center gap-1.5">
           {row.showPowerline && (
             <ThreadPowerline
@@ -593,12 +568,7 @@ function MetaRow(props: ThreadItemMetaRowProps) {
           <ThreadGitState thread={thread} gitStatus={gitStatus} />
         </div>
       )}
-      <ThreadActivityIcons
-        thread={thread}
-        gitStatus={gitStatus}
-        surfaces={surfaces}
-        underBranch={underBranch}
-      />
+      <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
       <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />

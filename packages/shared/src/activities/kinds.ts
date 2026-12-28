@@ -334,6 +334,26 @@ export const ACTIVITY_KINDS = {
       checks: z.array(z.string().max(256)).max(20),
     }),
   },
+  // The failed checks of a red base branch, run again by the factory before it
+  // looks for the merge that broke it (openspec factory-flaky-base-recheck).
+  'factory.base_recheck': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      branch: z.string().max(256),
+      sha: z.string().max(64),
+      checks: z.array(z.string().max(256)).max(20),
+    }),
+  },
+  // The issue of a test that failed on a base branch and passed when run again:
+  // opened, or commented on when it exists.
+  'factory.flaky_issue': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({ issueNumber: z.number().int().optional(), test: z.string().max(400) }),
+  },
   // flow-triggers: a schedule occurrence that started no run.
   'factory.trigger_skipped': {
     scope: 'project',

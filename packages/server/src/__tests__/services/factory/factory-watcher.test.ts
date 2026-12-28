@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   createRepoGithub,
   type CiState,
+  type FailingCheck,
   type IssueBlocker,
   type PullRequestFile,
 } from '@funny/core/github-app';
@@ -176,6 +177,8 @@ interface GithubScript {
   baseCi?: CiState;
   /** Per-branch CI checks override (falls back to `baseCi`, then green). */
   baseCiByBranch?: Record<string, CiState>;
+  /** The host can run a base commit's failed checks again: what was asked, and whether each had passed on it. */
+  baseReruns?: { asked: string[][]; passed: boolean };
   /** The factory's "merge into" branch as GitHub reads resolve it now (default `main`). */
   mergeInto?: { branch: string };
   /** The commit each merged pull request made, by number. */
@@ -419,6 +422,14 @@ function fakeGithub(
         sha: 'base-sha',
         ci: script.baseCiByBranch?.[branch] ?? script.baseCi ?? { kind: 'green' as const },
       }),
+    ...(script.baseReruns && {
+      passedElsewhere: (_reader: unknown, _sha: string, checks: FailingCheck[]) =>
+        okAsync(script.baseReruns?.passed ? checks : []),
+      rerunFailedChecks: (_reader: unknown, checks: FailingCheck[]) => {
+        script.baseReruns?.asked.push(checks.map(({ name }) => name));
+        return okAsync(undefined);
+      },
+    }),
     // Merge commits whose checks are unknown: every recent merge stays a suspect.
     mergeCommitState: () => okAsync(null),
     issueText: (_reader: unknown, issue: number) =>
@@ -2108,6 +2119,46 @@ describe('factory watcher', () => {
       await poll.ticks[0]!();
       expect(launcher.calls.filter(isImplementerLaunch)).toHaveLength(1);
       expect(sentinels()).toEqual([]);
+    });
+
+    // openspec factory-flaky-base-recheck: a red base is checked again before anybody is told.
+    describe('on a host that can run the failed checks again', () => {
+      test('without an earlier pass, admissions wait for the re-run and then go on', async () => {
+        const reruns: string[][] = [];
+        const script: GithubScript = { baseCi: red, baseReruns: { asked: reruns, passed: false } };
+        const { poll, launcher, blockedReason, sentinels } = await afterAMerge(script);
+        await poll.ticks[0]!();
+        await poll.ticks[0]!();
+        expect(reruns).toEqual([['test']]);
+        expect(launcher.calls).toEqual([]);
+        expect(await blockedReason()).toContain('is being checked again (test)');
+
+        script.baseCi = { kind: 'green' };
+        await poll.ticks[0]!();
+        expect(launcher.calls.filter(isImplementerLaunch)).toHaveLength(1);
+        expect(sentinels()).toEqual([]);
+        expect(await blockedReason()).toBeNull();
+        // The flaky failure became an issue, and what the factory did is in the activities.
+        const kinds = testDb.sqlite
+          .query<{ kind: string }, []>('SELECT kind FROM activities')
+          .all()
+          .map(({ kind }) => kind);
+        expect(kinds).toContain('factory.base_recheck');
+        expect(kinds).toContain('factory.flaky_issue');
+      });
+
+      test('with an earlier pass on the commit, the factory keeps admitting', async () => {
+        const reruns: string[][] = [];
+        const { poll, launcher, blockedReason, sentinels } = await afterAMerge({
+          baseCi: red,
+          baseReruns: { asked: reruns, passed: true },
+        });
+        await poll.ticks[0]!();
+        expect(reruns).toHaveLength(1);
+        expect(launcher.calls.filter(isImplementerLaunch)).toHaveLength(1);
+        expect(sentinels()).toEqual([]);
+        expect(await blockedReason()).toBeNull();
+      });
     });
 
     // openspec factory-lanes, D6: an incident on one lane holds only that lane.

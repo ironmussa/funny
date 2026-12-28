@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { type FactoryAccountHolds, usageHoldPercentSchema } from './factory-account.js';
 import type { FactoryMemberChangeKind } from './factory-change-kind.js';
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
+import type { FactoryIncident } from './factory-incidents.js';
 import type { FactoryMergeCheck } from './factory-outcomes.js';
 import type { FactoryRunBranchProblem } from './factory-run-branch-flow.js';
 import type {
@@ -1468,45 +1469,7 @@ export const factoryLaneInput = z
 
 export * from './factory-flow-setup.js';
 
-export const factoryIncidentCandidateSchema = z.object({
-  issueNumber: z.number().int(),
-  prUrl: z.string(),
-  mergedAt: z.string(),
-  /** The run's enabler: who is told. */
-  userId: z.string(),
-  /** The commit the merge made on the base branch, when GitHub said (absent on older incidents). */
-  mergeSha: z.string().optional(),
-});
-export type FactoryIncidentCandidate = z.infer<typeof factoryIncidentCandidateSchema>;
-
-/** What an incident ended up with. */
-export const factoryIncidentResultSchema = z.object({
-  decision: z.enum(['revert', 'escalate', 'unknown', 'unrelated']),
-  reason: z.string(),
-  /** The pull request named as the cause (`revert`). */
-  culpritPrUrl: z.string().optional(),
-  /** The pull request that reverts it, when GitHub could open one. */
-  revertPrUrl: z.string().optional(),
-});
-export type FactoryIncidentResult = z.infer<typeof factoryIncidentResultSchema>;
-
-export type FactoryIncidentState = 'open' | 'investigating' | 'reported' | 'closed';
-
-/** A base branch that turned red after a factory merge: admissions are paused on the repository. */
-export interface FactoryIncident {
-  id: string;
-  /** `owner/name`. */
-  repo: string;
-  baseBranch: string;
-  state: FactoryIncidentState;
-  /** The red commit of the base branch. */
-  redSha: string;
-  openedAt: string;
-  closedAt: string | null;
-  /** The merges that may have broken the branch (whose they are stays on the server). */
-  candidates: Array<Omit<FactoryIncidentCandidate, 'userId'>>;
-  result: FactoryIncidentResult | null;
-}
+export * from './factory-incidents.js';
 
 const RISK_HINT_PREFIX = 'the contract names a risk: ';
 /** How much of a contract's risk note a risk reason keeps. */

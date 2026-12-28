@@ -24,12 +24,11 @@
 
 import { contractOf, type FactoryTrigger } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
-import { err, ok, type Result } from 'neverthrow';
+import { err, type Result } from 'neverthrow';
 
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
 import { serverActivities } from '../../activities/server-activities.js';
-import { sendPush } from '../../web-push.js';
 import { mayStartWork } from '../../work-access.js';
 import {
   deleteLease,
@@ -45,12 +44,7 @@ import {
   createLaneSync,
   createFactoryLanesRepository,
 } from '../lanes/index.js';
-import { createRoleRunner } from '../role-runner/index.js';
-import {
-  createFactoryIncidentsRepository,
-  createFactorySentinel,
-  setFactorySpecHost,
-} from '../roles/index.js';
+import { setFactorySpecHost } from '../roles/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from '../runner-jobs/index.js';
 import {
   createFactoryRunsRepository,
@@ -70,6 +64,7 @@ import {
 } from '../settings/index.js';
 import { accountPauseOf } from './factory-account-limit.js';
 import { accountUsageHold } from './factory-account-usage.js';
+import { superviseBases } from './factory-base-branches.js';
 import { startChangeRelay, stopChangeRelay } from './factory-change-relay.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
@@ -78,7 +73,6 @@ import { sweepLaneCommentsOf } from './factory-lane-comment-sweep.js';
 import { measureFactory } from './factory-measures.js';
 import { factoryBlockedReason } from './factory-missing-base.js';
 import { sweepPrCommentsOf } from './factory-pr-comment-sweep.js';
-import { sentinelRoleThreads } from './factory-role-threads.js';
 import { createSpecHost } from './factory-spec-host.js';
 import {
   cleanupFactoryWorktrees,
@@ -110,7 +104,6 @@ import {
   type LaunchMode,
   type TickHolds,
   setupStatusFor,
-  stageAgentOf,
 } from './factory-watcher-state.js';
 import { enterTickPhase, runTick } from './factory-watcher-tick.js';
 
@@ -680,82 +673,6 @@ async function watchEarlyIntegration(
     });
   }
 }
-
-/**
- * The sentinel's look at every base branch with a recent factory merge or open
- * incident for this tick (change factory-lanes, D6): maps each broken base
- * branch to its incident reason.
- */
-async function superviseBases(
-  w: FactoryWatcherContext,
-  factory: WatchedFactory,
-  repo: string,
-  mode: LaunchMode,
-): Promise<Map<string, string>> {
-  const d = w.deps;
-  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
-  const sentinel = createFactorySentinel(
-    {
-      incidents: d.incidents ?? createFactoryIncidentsRepository(),
-      agent: () => stageAgentOf(d, factory, 'sentinel'),
-      recentMerges: async (ofRepo, since) => {
-        const merged = await w.runs.mergedSince(ofRepo, since);
-        if (merged.isErr()) return [];
-        return merged.value.flatMap((run) =>
-          run.prUrl && run.issueNumber !== null
-            ? [
-                {
-                  issueNumber: run.issueNumber,
-                  prUrl: run.prUrl,
-                  mergedAt: run.completedAt ?? run.startedAt,
-                  userId: run.userId,
-                  baseBranch: run.baseBranch,
-                },
-              ]
-            : [],
-        );
-      },
-      defaultBranch: async () => {
-        const branch = await d.github.defaultBranch(reader);
-        return branch.isOk() ? branch.value : null;
-      },
-      branchState: async (branch) => {
-        return (await d.github.branchState(reader, branch)).mapErr((error) => error.kind);
-      },
-      // Unreadable: not now.
-      mayWrite: async () => (await d.github.mayWrite(reader)).unwrapOr(false),
-      mergeState: async (prNumber) => {
-        const state = await d.github.mergeCommitState(reader, prNumber);
-        return state.isOk() ? state.value : null;
-      },
-      cleared: clearedRedCommits,
-      roles: createRoleRunner(sentinelRoleThreads(d, factory)),
-      revert: async (prNumber, text) => {
-        const reverted = await d.github.revertPullRequest(reader, prNumber, text);
-        return reverted.isOk() ? ok({ url: reverted.value.url }) : err(reverted.error);
-      },
-      notify: d.notify ?? sendPush,
-      mode,
-    },
-    factory,
-    repo,
-  );
-  return sentinel.superviseBases();
-}
-
-/**
- * Red base commits the sentinel found were no factory merge's, kept so a tick
- * does not read the same merge commits again. Bounded: the oldest go first.
- */
-const clearedRedCommits = new (class extends Set<string> {
-  override add(key: string): this {
-    if (this.size >= 500) {
-      // SAFETY: size >= 500 just held, so the iterator's first step yields a stored key.
-      this.delete(this.values().next().value as string);
-    }
-    return super.add(key);
-  }
-})();
 
 /**
  * An enabled factory, or a paused one with runs still in flight or a parked run

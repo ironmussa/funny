@@ -17,6 +17,12 @@
  *   base branch) and a sentinel agent starts on a new read-only thread, as the
  *   enabler of the factory that saw it, with the suspects as candidates and
  *   the failing checks.
+ * - Before that, the failed checks run again once (openspec
+ *   factory-flaky-base-recheck): the incident is `confirming`, nobody is told,
+ *   and the factory goes on when each of them had passed on the same commit.
+ *   They pass: the failure was flaky, the incident closes and its test gets an
+ *   issue (`factory-flaky-tests.ts`). They fail again, give no answer, or
+ *   cannot be run again: the incident opens as above.
  * - While an incident is not closed, no factory on the repository admits
  *   issues: `superviseBase` answers the reason and the watcher skips admission.
  * - The sentinel names a merge: the server opens a pull request that reverts
@@ -25,7 +31,8 @@
  *   factory merge made after it. Anything else (no answer, `escalate`,
  *   `unknown`, a merge that is not a candidate): every affected enabler is
  *   told. A revert is never merged by the factory.
- * - The base branch green again closes the incident; so can a member.
+ * - The base branch green again closes the incident; so can a member, and none
+ *   opens again for the commit they closed it at.
  *
  * A base branch red long after any factory merge opens nothing: it is not the
  * factory's to explain.
@@ -51,10 +58,17 @@ import {
   type RoleRunner,
 } from '../role-runner/index.js';
 import {
+  createBaseRecheck,
+  type BaseBranchState,
+  type RecheckHost,
+} from './factory-base-recheck.js';
+import {
   NO_OPENER,
+  pausesAdmissions,
   type FactoryIncidentRecord,
   type FactoryIncidentsRepository,
 } from './factory-incidents.js';
+import { RECHECK_LIMIT_MS } from './factory-recheck.js';
 
 /** A red base branch is the factory's to explain for this long after one of its merges. */
 export const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -85,12 +99,6 @@ export interface SentinelFactory {
   projectId: string;
 }
 
-/** A commit and its checks. */
-interface BaseBranchState {
-  sha: string;
-  ci: CiState;
-}
-
 /** A recent factory merge, carrying the base branch it merged into (null before factory-lanes). */
 export interface SentinelMerge extends FactoryIncidentCandidate {
   baseBranch?: string | null;
@@ -102,7 +110,7 @@ export interface SentinelDeps {
   recentMerges(repo: string, since: string): Promise<SentinelMerge[]>;
   /** The repository's default branch (the base the factory merges into), or null when unreadable. */
   defaultBranch(): Promise<string | null>;
-  /** The commit `branch` is at and its checks, or why it could not be read. */
+  /** The commit `branch` (or a commit's own SHA) is at and its checks, or why it could not be read. */
   branchState(branch: string): Promise<Result<BaseBranchState, HostCallErrorKind>>;
   /**
    * Whether the factory's enabler may write to the repository now. An incident
@@ -110,6 +118,11 @@ export interface SentinelDeps {
    * write there opens it or acts on its sentinel's answer.
    */
   mayWrite(): Promise<boolean>;
+  /**
+   * Running the failed checks of a red commit again, before it is investigated.
+   * Absent: the host cannot, and every failure is taken as real.
+   */
+  recheck?: RecheckHost;
   /** The commit merged pull request `prNumber` made and its checks, or null when unreadable. */
   mergeState(prNumber: number): Promise<{ sha: string; ci: CiState } | null>;
   /**
@@ -136,7 +149,19 @@ export interface SentinelDeps {
   now?: () => number;
 }
 
-/** Why a factory on the repository admits nothing while the incident is not closed. */
+/**
+ * Why a factory on the repository admits nothing while the incident is not
+ * closed, or null while it goes on: its failed checks run again, and each had
+ * passed on the same commit.
+ */
+function pauseReason(incident: FactoryIncidentRecord): string | null {
+  if (!pausesAdmissions(incident)) return null;
+  if (incident.state !== 'confirming') return incidentReason(incident);
+  const names = incident.recheck?.checks.map((check) => check.name).join(', ');
+  return `Incident: the base branch ${incident.baseBranch} of ${incident.repo} is red (commit ${incident.redSha.slice(0, 12)}) after a factory merge and is being checked again${names ? ` (${names})` : ''}, so no new issue starts until that ends.`;
+}
+
+/** What a confirmed incident says. */
 function incidentReason(incident: FactoryIncidentRecord): string {
   const where = `the base branch ${incident.baseBranch} of ${incident.repo}`;
   const base = `Incident: ${where} is red (commit ${incident.redSha.slice(0, 12)}) after a factory merge, so no new issue starts.`;
@@ -235,6 +260,63 @@ async function suspectsOf(
 }
 
 /**
+ * The factory merges into `baseBranch` made since the sentinel last found
+ * that branch broken by something else: one of those is not reopened for the
+ * merges it cleared.
+ */
+async function mergesToWatch(
+  deps: Pick<SentinelDeps, 'incidents'>,
+  repo: string,
+  baseBranch: string,
+  branchMerges: readonly SentinelMerge[],
+): Promise<FactoryIncidentCandidate[]> {
+  if (branchMerges.length === 0) return [];
+  const candidates: FactoryIncidentCandidate[] = branchMerges.map(
+    ({ baseBranch: _base, ...candidate }) => candidate,
+  );
+  const last = await deps.incidents.lastClosed(repo, baseBranch);
+  if (last.isErr() || last.value?.closedBy !== 'unrelated') return candidates;
+  const clearedAt = last.value.openedAt;
+  return candidates.filter((candidate) => candidate.mergedAt > clearedAt);
+}
+
+/** The merges that may have broken the branch where it is now; the incident's own when none is left. */
+async function suspectsNow(
+  deps: Pick<SentinelDeps, 'incidents' | 'mergeState'>,
+  incident: FactoryIncidentRecord,
+  branchMerges: readonly SentinelMerge[],
+): Promise<FactoryIncidentCandidate[]> {
+  const suspects = await suspectsOf(
+    deps,
+    await mergesToWatch(deps, incident.repo, incident.baseBranch, branchMerges),
+  );
+  return suspects.length > 0 ? suspects : incident.candidates;
+}
+
+/** The candidate a `revert` answer names, when it is one of them. */
+const candidateOf = (incident: FactoryIncidentRecord, culprit: number) =>
+  incident.candidates.find(
+    (candidate) =>
+      candidate.prUrl.toLowerCase() ===
+      `https://github.com/${incident.repo.toLowerCase()}/pull/${culprit}`,
+  );
+
+/** The title and body of the pull request that reverts the merge the sentinel named. */
+function revertText(
+  incident: FactoryIncidentRecord,
+  result: Extract<FactorySentinelResult, { decision: 'revert' }>,
+) {
+  return {
+    title: `Revert #${result.culprit}: it broke ${incident.baseBranch}`,
+    body: [
+      `The issue factory merged #${result.culprit} and \`${incident.baseBranch}\` fails its checks since (commit ${incident.redSha}).`,
+      `Its sentinel points at that change: ${result.reason.replace(/@(?=[\w-])/g, '@​')}`,
+      '_Opened by the issue factory. It does not merge reverts: review and merge this, or fix the branch another way._',
+    ].join('\n\n'),
+  };
+}
+
+/**
  * Who hears how an incident ended: a named merge's enabler, otherwise the
  * factory's enabler and everyone whose merge is a candidate.
  */
@@ -290,6 +372,18 @@ function noteGreenAfterMerge(repo: string, baseBranch: string, redSha: string): 
   });
 }
 
+/** An incident is open: its merge is looked for. */
+function noteOpened(incident: FactoryIncidentRecord): void {
+  log.warn('Issue factory incident: a base branch is red after a factory merge', {
+    namespace: 'factory',
+    incidentId: incident.id,
+    repo: incident.repo,
+    baseBranch: incident.baseBranch,
+    redSha: incident.redSha,
+    candidates: incident.candidates.length,
+  });
+}
+
 /** The recent merges by the base branch they went into (`fallbackBase` for one without a recorded base). */
 function groupMergesByBranch(
   merges: readonly SentinelMerge[],
@@ -313,7 +407,8 @@ async function knownIncidentBlock(
 ): Promise<Map<string, string>> {
   const blocked = new Map<string, string>();
   const known = await deps.incidents.activeForFactory(factoryId);
-  if (known.isOk() && known.value) blocked.set(known.value.baseBranch, incidentReason(known.value));
+  const reason = known.isOk() && known.value ? pauseReason(known.value) : null;
+  if (known.isOk() && known.value && reason) blocked.set(known.value.baseBranch, reason);
   return blocked;
 }
 
@@ -331,10 +426,39 @@ function stillKnown(
   return passing && incident?.affectedFactories.includes(factoryId) ? incident : null;
 }
 
+/** Another factory's tick opened the incident first: this one is paused by it too. */
+async function joinTheirs(
+  deps: Pick<SentinelDeps, 'incidents'>,
+  factoryId: string,
+  repo: string,
+  baseBranch: string,
+): Promise<FactoryIncidentRecord | null> {
+  const theirs = await deps.incidents.active(repo, baseBranch);
+  if (theirs.isErr() || !theirs.value) return null;
+  await deps.incidents.noteAffected(theirs.value, factoryId);
+  return theirs.value;
+}
+
+/**
+ * Whether a member closed the last incident of `baseBranch` at the commit it
+ * is still at: they know it is red. Another red commit is a new incident.
+ */
+async function closedByMember(
+  deps: Pick<SentinelDeps, 'incidents'>,
+  repo: string,
+  baseBranch: string,
+  sha: string,
+): Promise<boolean> {
+  const last = await deps.incidents.lastClosed(repo, baseBranch);
+  if (last.isErr() || !last.value) return false;
+  return last.value.closedByMemberAt === sha;
+}
+
 export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFactory, repo: string) {
   const now = deps.now ?? Date.now;
   const count = (event: string) =>
     metric('factory.integration_event', 1, { unit: '1', type: 'sum', attributes: { event, repo } });
+  const recheck = createBaseRecheck({ deps, factory, repo, now, count });
 
   /** Store what the incident ended up with and tell who must know. */
   async function report(
@@ -382,14 +506,6 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     await deps.incidents.investigating(incident.id, threadId);
   }
 
-  /** The candidate a `revert` answer names, when it is one of them. */
-  const candidateOf = (incident: FactoryIncidentRecord, culprit: number) =>
-    incident.candidates.find(
-      (candidate) =>
-        candidate.prUrl.toLowerCase() ===
-        `https://github.com/${incident.repo.toLowerCase()}/pull/${culprit}`,
-    );
-
   /** Act on the sentinel's answer: open the revert it names, or tell the enablers. */
   async function conclude(
     incident: FactoryIncidentRecord,
@@ -411,14 +527,7 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
         `The sentinel named #${result.culprit}, which is not one of the factory's recent merges.`,
       );
     }
-    const reverted = await deps.revert(result.culprit, {
-      title: `Revert #${result.culprit}: it broke ${incident.baseBranch}`,
-      body: [
-        `The issue factory merged #${result.culprit} and \`${incident.baseBranch}\` fails its checks since (commit ${incident.redSha}).`,
-        `Its sentinel points at that change: ${result.reason.replace(/@(?=[\w-])/g, '@​')}`,
-        '_Opened by the issue factory. It does not merge reverts: review and merge this, or fix the branch another way._',
-      ].join('\n\n'),
-    });
+    const reverted = await deps.revert(result.culprit, revertText(incident, result));
     const outcome: FactoryIncidentResult = {
       decision: 'revert',
       reason: result.reason,
@@ -443,7 +552,9 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     const poll = await deps.roles.poll(threadId, SENTINEL_READ);
     if (poll.kind === 'missing') return escalate(incident, "The sentinel's thread is missing.");
     if (poll.kind === 'running') {
-      if (now() - Date.parse(incident.openedAt) > SENTINEL_TIMEOUT_MS) {
+      // It started after the re-run, which had its own time.
+      const limit = SENTINEL_TIMEOUT_MS + (incident.recheck ? RECHECK_LIMIT_MS : 0);
+      if (now() - Date.parse(incident.openedAt) > limit) {
         return escalate(incident, 'The sentinel did not answer in time.');
       }
       return;
@@ -459,33 +570,39 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     await deps.roles.release(threadId);
   }
 
-  /**
-   * The factory merges into `baseBranch` made since the sentinel last found
-   * that branch broken by something else: one of those is not reopened for the
-   * merges it cleared.
-   */
-  async function mergesToWatch(
-    baseBranch: string,
+  /** The base branch is green again: nothing is broken any more. */
+  async function closeOnGreen(incident: FactoryIncidentRecord): Promise<void> {
+    const closed = await deps.incidents.close(incident.id, 'green');
+    if (closed.isOk() && closed.value) count('incident_closed_green');
+  }
+
+  /** The failed checks of the incident's commit run again: look for the merge once they failed again. */
+  async function followRecheck(
+    incident: FactoryIncidentRecord,
+    state: BaseBranchState,
     branchMerges: readonly SentinelMerge[],
-  ): Promise<FactoryIncidentCandidate[]> {
-    if (branchMerges.length === 0) return [];
-    const candidates: FactoryIncidentCandidate[] = branchMerges.map(
-      ({ baseBranch: _base, ...candidate }) => candidate,
+  ): Promise<void> {
+    const settled = await recheck.settle(incident, state, () =>
+      suspectsNow(deps, incident, branchMerges),
     );
-    const last = await deps.incidents.lastClosed(repo, baseBranch);
-    if (last.isErr() || last.value?.closedBy !== 'unrelated') return candidates;
-    const clearedAt = last.value.openedAt;
-    return candidates.filter((candidate) => candidate.mergedAt > clearedAt);
+    if (settled === 'recovered') await closeOnGreen(incident);
+    else if (settled) await startOpened(settled.incident, settled.ci);
   }
 
   /** An incident already open: close it on green, else keep collecting. */
   async function follow(
     incident: FactoryIncidentRecord,
     state: BaseBranchState,
+    branchMerges: readonly SentinelMerge[],
   ): Promise<FactoryIncidentRecord | null> {
+    if (state.ci.kind === 'failing') await deps.incidents.noteSeen(incident.id, state.sha);
+    if (incident.state === 'confirming') {
+      await deps.incidents.noteAffected(incident, factory.id);
+      await followRecheck(incident, state, branchMerges);
+      return incident;
+    }
     if (state.ci.kind === 'green') {
-      const closed = await deps.incidents.close(incident.id, 'green');
-      if (closed.isOk() && closed.value) count('incident_closed_green');
+      await closeOnGreen(incident);
       return null;
     }
     await deps.incidents.noteAffected(incident, factory.id);
@@ -529,34 +646,36 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
       noteGreenAfterMerge(repo, baseBranch, state.sha);
       return null;
     }
+    return openIncident(baseBranch, state, suspects);
+  }
+
+  /** Open the incident, unless another tick did, and check its commit again or look into it. */
+  async function openIncident(
+    baseBranch: string,
+    state: BaseBranchState,
+    candidates: FactoryIncidentCandidate[],
+  ): Promise<FactoryIncidentRecord | null> {
+    const planned = await recheck.plan(baseBranch, state);
     const opened = await deps.incidents.open({
       repo,
       baseBranch,
       redSha: state.sha,
-      candidates: suspects,
+      candidates,
       factoryId: factory.id,
+      ...(planned && { recheck: planned }),
     });
     if (opened.isErr()) return null;
-    if (!opened.value) return joinTheirs(baseBranch);
-    count('incident_opened');
-    log.warn('Issue factory incident: a base branch is red after a factory merge', {
-      namespace: 'factory',
-      incidentId: opened.value.id,
-      repo,
-      baseBranch,
-      redSha: state.sha,
-      candidates: suspects.length,
-    });
-    await investigate(opened.value, state.ci);
+    if (!opened.value) return joinTheirs(deps, factory.id, repo, baseBranch);
+    const rechecks = planned && (await recheck.start(opened.value, state.ci));
+    if (!rechecks) await startOpened(opened.value, state.ci);
     return opened.value;
   }
 
-  /** Another factory's tick opened the incident first: this one is paused by it too. */
-  async function joinTheirs(baseBranch: string): Promise<FactoryIncidentRecord | null> {
-    const theirs = await deps.incidents.active(repo, baseBranch);
-    if (theirs.isErr() || !theirs.value) return null;
-    await deps.incidents.noteAffected(theirs.value, factory.id);
-    return theirs.value;
+  /** Look for the merge behind an incident that is `open`. */
+  async function startOpened(incident: FactoryIncidentRecord, ci: CiState): Promise<void> {
+    count('incident_opened');
+    noteOpened(incident);
+    await investigate(incident, ci);
   }
 
   /** The incident of `baseBranch`, opening one when it just turned red after a merge. */
@@ -568,12 +687,13 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     if (active.isErr()) return null;
     const incident = active.value;
     // Without an incident, only a recent factory merge makes the branch worth reading.
-    const merges = incident ? [] : await mergesToWatch(baseBranch, branchMerges);
+    const merges = incident ? [] : await mergesToWatch(deps, repo, baseBranch, branchMerges);
     if (!incident && merges.length === 0) return null;
     const read = await deps.branchState(baseBranch);
     if (read.isErr()) return stillKnown(incident, factory.id, read.error);
-    if (incident) return follow(incident, read.value);
+    if (incident) return follow(incident, read.value, branchMerges);
     if (read.value.ci.kind !== 'failing') return null;
+    if (await closedByMember(deps, repo, baseBranch, read.value.sha)) return null;
     return openFor(baseBranch, read.value, merges);
   }
 
@@ -618,7 +738,7 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     if (!incident) return null;
     const latest = await deps.incidents.get(incident.id);
     const current = latest.isOk() && latest.value ? latest.value : incident;
-    return current.state === 'closed' ? null : incidentReason(current);
+    return pauseReason(current);
   }
 
   return {

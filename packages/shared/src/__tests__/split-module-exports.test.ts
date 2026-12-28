@@ -70,6 +70,7 @@ describe('split shared entry points keep their exports', () => {
       'factoryBatches',
       'factoryBenchmarkRuns',
       'factoryBenchmarkTrials',
+      'factoryFlakyTests',
       'factoryFlowSetups',
       'factoryGateAnswers',
       'factoryGateOutcomes',

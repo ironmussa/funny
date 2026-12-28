@@ -843,7 +843,7 @@ export const factoryIncidents = pgTable('factory_incidents', {
   /** `owner/name`. */
   repo: text('repo').notNull(),
   baseBranch: text('base_branch').notNull(),
-  /** `open` → `investigating` → `reported` → `closed` (`factory-incidents.ts`). */
+  /** `confirming` → `open` → `investigating` → `reported` → `closed` (`factory-incidents.ts`). */
   state: text('state').notNull().default('open'),
   /** The red commit of the base branch when the incident opened. */
   redSha: text('red_sha').notNull(),
@@ -858,9 +858,49 @@ export const factoryIncidents = pgTable('factory_incidents', {
   result: text('result'),
   openedAt: text('opened_at').notNull(),
   closedAt: text('closed_at'),
-  /** Who closed it: a user id, or `green` when the base branch recovered. */
+  /**
+   * Who closed it: a user id, `green` when the base branch recovered,
+   * `unrelated`, or `flaky` when its failed checks passed when run again.
+   */
   closedBy: text('closed_by'),
+  /** JSON: the re-run of its failed checks (`FactoryRecheck`), when one was asked. */
+  recheck: text('recheck'),
+  /** The red commit the base branch was last seen at, when it moved past `red_sha`. */
+  seenSha: text('seen_sha'),
 });
+
+/**
+ * A test (or a check, when its log named none) that failed on a base branch and
+ * passed when run again (openspec factory-flaky-base-recheck, D6): one row, and
+ * one issue, per test and repository. Written only by `roles/factory-flaky-tests.ts`.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryFlakyTests = pgTable(
+  'factory_flaky_tests',
+  {
+    id: text('id').primaryKey(),
+    /** `owner/name`. */
+    repo: text('repo').notNull(),
+    /** Hash of the check's and the test's name. */
+    key: text('key').notNull(),
+    /** The test's name, or the check's. */
+    title: text('title').notNull(),
+    issueNumber: integer('issue_number'),
+    issueUrl: text('issue_url'),
+    timesSeen: integer('times_seen').notNull(),
+    lastSeenAt: text('last_seen_at').notNull(),
+    /** The factory that writes its issue, as its enabler. */
+    factoryId: text('factory_id').notNull(),
+    /** JSON: the failure its issue does not tell yet, or null when it does. */
+    pending: text('pending'),
+    /** When a server last took `pending` to write it. */
+    askedAt: text('asked_at'),
+    /** When the issue was first asked for, until its number is known. */
+    firstAskedAt: text('first_asked_at'),
+  },
+  (t) => [uniqueIndex('factory_flaky_tests_repo_key').on(t.repo, t.key)],
+);
 
 /**
  * An agent's request that the member approve merging a held high-risk change

@@ -3888,6 +3888,35 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // openspec factory-flaky-base-recheck: the re-run of an incident's failed
+    // checks, and the tests found flaky with the issue of each.
+    name: '202612282014_factory_flaky_recheck',
+    async up() {
+      await ctx().addColumn('factory_incidents', 'recheck', 'TEXT');
+      await ctx().addColumn('factory_incidents', 'seen_sha', 'TEXT');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_flaky_tests (
+          id TEXT PRIMARY KEY,
+          repo TEXT NOT NULL,
+          key TEXT NOT NULL,
+          title TEXT NOT NULL,
+          issue_number INTEGER,
+          issue_url TEXT,
+          times_seen INTEGER NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          factory_id TEXT NOT NULL,
+          pending TEXT,
+          asked_at TEXT,
+          first_asked_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_flaky_tests_repo_key
+        ON factory_flaky_tests (repo, key)
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

@@ -14,4 +14,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Run `bun run lint` and `bun run typecheck`, and the tests of `packages/core`, `packages/workflows` and `packages/runtime` that cover these files
+- [x] 3.1 Run `bun run lint` and `bun run typecheck`, and the tests of `packages/core`, `packages/workflows` and `packages/runtime` that cover these files

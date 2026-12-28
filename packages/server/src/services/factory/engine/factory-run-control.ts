@@ -736,6 +736,9 @@ export function createFactoryRunControl(
       });
 
   return {
+    /** The head commit of the run's pull request as the host says it now; null when unknown. */
+    currentHead: (run: FactoryRunView): Promise<string | null> => runPullHead(engine, run),
+
     stop(
       userId: string,
       factoryId: string,

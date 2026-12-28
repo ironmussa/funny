@@ -11,6 +11,7 @@
  *   open ──▶ approved   (member approves in browser for matching headSha)
  *   open ──▶ rejected   (member rejects in browser for matching headSha)
  *   open ──▶ timed_out  (expiresAt passed without an answer)
+ *   open ──▶ open       (approved after the pull request moved: the gate now names the new head)
  *
  * Every transition is written with a compare-and-set (`WHERE id = ? AND state = 'open'`).
  */
@@ -23,7 +24,7 @@ import type {
   FactoryGateState,
 } from '@funny/shared/contracts/factory-gates';
 import { errorMessage } from '@funny/shared/errors';
-import { and, asc, eq, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lte } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -56,6 +57,7 @@ export type FactoryGateError =
   | { kind: 'not-found'; message: string }
   | { kind: 'already-answered'; message: string; current: FactoryGateAnswer }
   | { kind: 'head-moved'; message: string; currentSha: string }
+  | { kind: 'head-unknown'; message: string }
   | { kind: 'storage'; message: string };
 
 type Row = typeof factoryGateAnswers.$inferSelect;
@@ -103,6 +105,11 @@ export interface AnswerGateInput {
   userId: string;
   comment?: string | null;
   expectedSha?: string | null;
+  /**
+   * The pull request's head as the host says it now, null when it could not be
+   * read: an approval of a gate that names a commit needs it to be that one.
+   */
+  currentHead: string | null;
 }
 
 export interface FactoryGatesDeps {
@@ -138,6 +145,34 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
         ),
       storage,
     ).map(([row]) => (row ? toView(row) : null));
+
+  const headMoved = (currentSha: string): FactoryGateError => ({
+    kind: 'head-moved',
+    message: `The pull request head moved to ${currentSha.slice(0, 7)}. Reload and review the current commit before answering.`,
+    currentSha,
+  });
+
+  /** Name the new head on a gate still open for the old one, so a member can answer for it. */
+  const moveHead = (
+    gate: FactoryGateAnswer,
+    currentSha: string,
+  ): ResultAsync<never, FactoryGateError> =>
+    ResultAsync.fromPromise(
+      db
+        .update(factoryGateAnswers)
+        .set({ headSha: currentSha })
+        .where(
+          and(
+            eq(factoryGateAnswers.id, gate.id),
+            eq(factoryGateAnswers.state, 'open'),
+            eq(factoryGateAnswers.headSha, gate.headSha ?? ''),
+          ),
+        ),
+      storage,
+    ).andThen(() => {
+      noticeGateChange(gate.runId);
+      return errAsync<never, FactoryGateError>(headMoved(currentSha));
+    });
 
   return {
     get: findById,
@@ -180,7 +215,8 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
 
     /**
      * Answer an open gate by compare-and-set (`open -> approved | rejected`).
-     * Refuses if the gate is not open or if `headSha` moved from `expectedSha`.
+     * Refuses if the gate is not open, if `headSha` moved from `expectedSha`, or,
+     * for an approval, if the pull request's head is not (or may not be) `headSha`.
      */
     answer(input: AnswerGateInput): ResultAsync<FactoryGateAnswer, FactoryGateError> {
       return findById(input.gateId).andThen((gate) => {
@@ -198,11 +234,16 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
           });
         }
         if (gate.headSha && input.expectedSha !== gate.headSha) {
-          return errAsync<FactoryGateAnswer, FactoryGateError>({
-            kind: 'head-moved',
-            message: `The pull request head moved to ${gate.headSha.slice(0, 7)}. Reload and review the current commit before answering.`,
-            currentSha: gate.headSha,
-          });
+          return errAsync<FactoryGateAnswer, FactoryGateError>(headMoved(gate.headSha));
+        }
+        if (gate.headSha && input.decision === 'approved') {
+          if (!input.currentHead) {
+            return errAsync<FactoryGateAnswer, FactoryGateError>({
+              kind: 'head-unknown',
+              message: 'The pull request could not be read, so nothing was approved. Try again.',
+            });
+          }
+          if (input.currentHead !== gate.headSha) return moveHead(gate, input.currentHead);
         }
 
         const transition =
@@ -224,6 +265,9 @@ export function createFactoryGatesRepository(deps: FactoryGatesDeps = {}) {
               and(
                 eq(factoryGateAnswers.id, gate.id),
                 eq(factoryGateAnswers.state, transition.from),
+                gate.headSha
+                  ? eq(factoryGateAnswers.headSha, gate.headSha)
+                  : isNull(factoryGateAnswers.headSha),
               ),
             )
             .returning({ id: factoryGateAnswers.id }),

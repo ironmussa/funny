@@ -5,7 +5,7 @@
  */
 
 import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
 import {
@@ -25,11 +25,12 @@ function gateFailure(error: FactoryGateError): ApiFailure {
   if (error.kind === 'already-answered' || error.kind === 'head-moved') {
     return failure(409, error.message);
   }
+  if (error.kind === 'head-unknown') return failure(502, error.message);
   return storageFailure(error);
 }
 
 export function gatePortMethods(
-  { runs }: FactoryPortDeps,
+  { runs, control }: Pick<FactoryPortDeps, 'runs' | 'control'>,
   { ownFactory }: FactoryScope,
   gates: FactoryGatesRepository = createFactoryGatesRepository(),
 ): Pick<FactoryPort, 'gates' | 'answerGate'> {
@@ -57,7 +58,13 @@ export function gatePortMethods(
               ? okAsync(run)
               : errAsync<never, ApiFailure>(failure(404, 'Run not found')),
           )
-          .andThen(() =>
+          // Only an approval is for a commit; a rejection needs no answer from the host.
+          .andThen((run) =>
+            ResultAsync.fromSafePromise(
+              input.decision === 'approved' ? control.currentHead(run) : Promise.resolve(null),
+            ),
+          )
+          .andThen((currentHead) =>
             gates
               .answer({
                 gateId: input.gateId,
@@ -66,6 +73,7 @@ export function gatePortMethods(
                 userId,
                 comment: input.comment ?? null,
                 expectedSha: input.expectedSha ?? null,
+                currentHead,
               })
               .mapErr(gateFailure),
           )

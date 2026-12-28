@@ -417,6 +417,7 @@ describe('factory agent tools', () => {
         runId: run.id,
         decision: 'approved',
         userId: 'alice',
+        currentHead: null,
       })
     )._unsafeUnwrap();
     await runs.update(run.id, { failureReason: 'waiting at gate confirm-schema: Approve?' });

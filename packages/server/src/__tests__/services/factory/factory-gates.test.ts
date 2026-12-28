@@ -75,6 +75,7 @@ describe('factory_gate_answers store', () => {
         userId: 'alice',
         comment: 'looks good',
         expectedSha: 'abc1234567890',
+        currentHead: 'abc1234567890',
       }),
       repo.answer({
         gateId: opened.id,
@@ -83,6 +84,7 @@ describe('factory_gate_answers store', () => {
         userId: 'bob',
         comment: 'wait',
         expectedSha: 'abc1234567890',
+        currentHead: 'abc1234567890',
       }),
     ]);
 
@@ -111,9 +113,55 @@ describe('factory_gate_answers store', () => {
       decision: 'approved',
       userId: 'alice',
       expectedSha: 'oldsha0000000',
+      currentHead: 'oldsha0000000',
     });
     expect(answer.isErr()).toBe(true);
     expect(answer._unsafeUnwrapErr().kind).toBe('head-moved');
+  });
+
+  test('an approval holds only for the commit the pull request is at now', async () => {
+    const repo = createFactoryGatesRepository({ now: () => new Date(nowMs) });
+    const gate = (
+      await repo.open({ runId, stepId: 'gate-2', message: 'Check diff', headSha: 'commit-a' })
+    )._unsafeUnwrap();
+    const approve = (expectedSha: string, currentHead: string | null) =>
+      repo.answer({
+        gateId: gate.id,
+        runId,
+        decision: 'approved',
+        userId: 'alice',
+        expectedSha,
+        currentHead,
+      });
+
+    expect((await approve('commit-a', null))._unsafeUnwrapErr().kind).toBe('head-unknown');
+    expect((await approve('commit-a', 'commit-b'))._unsafeUnwrapErr()).toMatchObject({
+      kind: 'head-moved',
+      currentSha: 'commit-b',
+    });
+    // Still open, now for the new commit: what was seen before does not answer it.
+    expect((await repo.get(gate.id))._unsafeUnwrap()).toMatchObject({
+      state: 'open',
+      headSha: 'commit-b',
+    });
+    expect((await approve('commit-a', 'commit-b')).isErr()).toBe(true);
+    expect((await approve('commit-b', 'commit-b'))._unsafeUnwrap().state).toBe('approved');
+  });
+
+  test('a rejection needs no answer from the host', async () => {
+    const repo = createFactoryGatesRepository({ now: () => new Date(nowMs) });
+    const gate = (
+      await repo.open({ runId, stepId: 'gate-3', message: 'Check diff', headSha: 'commit-a' })
+    )._unsafeUnwrap();
+    const rejected = await repo.answer({
+      gateId: gate.id,
+      runId,
+      decision: 'rejected',
+      userId: 'alice',
+      expectedSha: 'commit-a',
+      currentHead: null,
+    });
+    expect(rejected._unsafeUnwrap().state).toBe('rejected');
   });
 
   test('closes unanswered gates at expiresAt using a fake clock', async () => {

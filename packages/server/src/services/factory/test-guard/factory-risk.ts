@@ -33,8 +33,9 @@ export const MAX_LOW_RISK_LINES = DEFAULT_MAX_LOW_RISK_LINES;
  * Paths that make any change high risk, whatever the factory configures: CI
  * and repository settings, the factory's own configuration, the files whose
  * commands run on the machine of whoever works on the repository next (git
- * hooks, an agent's or an editor's hooks, tasks and MCP servers), database migrations, and
- * authentication code.
+ * hooks, an agent's or an editor's hooks, tasks and MCP servers, what a
+ * package manager loads), the instructions its next agents follow, database
+ * migrations, and authentication code.
  */
 const DEFAULT_SENSITIVE_PATHS = [
   '.github/**',
@@ -47,12 +48,17 @@ const DEFAULT_SENSITIVE_PATHS = [
   '**/.pre-commit-config.{yaml,yml}',
   '**/.envrc',
   '**/.vscode/{tasks,launch,settings}.json',
-  '**/.cursor/{mcp,hooks}.json',
-  '**/.cursor/hooks/**',
-  '**/.gemini/settings.json',
-  '**/.claude/settings*.json',
-  '**/.claude/hooks/**',
+  '**/.cursor/**',
+  '**/.cursorrules',
+  '**/.gemini/**',
+  '**/.claude/**',
   '**/.codex/**',
+  '**/.agents/**',
+  '**/{CLAUDE,CLAUDE.local,AGENTS,AGENTS.override,GEMINI}.md',
+  '**/bunfig.toml',
+  '**/.npmrc',
+  '**/.yarnrc{,.yml}',
+  '**/.pnpmfile.{cjs,mjs}',
   '**/.mcp.json',
   '**/migrations/**',
   '**/migrate.ts',
@@ -262,15 +268,31 @@ function sensitiveReasons(input: RiskInput): RiskReason[] {
   return reasons;
 }
 
-/** A `package.json` line that names a command installing the repository runs by itself. */
-const INSTALL_SCRIPT =
-  /^\+\s*"(preinstall|install|postinstall|preprepare|prepare|postprepare)"\s*:/m;
+const PACKAGE_JSON = /(^|\/)package\.json$/;
+
+/** The scripts installing the repository runs by itself. */
+const INSTALL_SCRIPT_KEY =
+  '"(preinstall|install|postinstall|preprepare|prepare|postprepare|prepublish)"';
+/** An added line that names one, wherever it is on the line. */
+const ADDED_INSTALL_SCRIPT = new RegExp(`^\\+.*${INSTALL_SCRIPT_KEY}\\s*:`, 'm');
+/** One whose value is on a later line, added or not: the change may be that value. */
+const SPLIT_INSTALL_SCRIPT = new RegExp(`^[+ ].*${INSTALL_SCRIPT_KEY}\\s*:?\\s*$`, 'm');
+/** An added line with an escaped ASCII character, which can spell any key. */
+const ADDED_ESCAPE = /^\+.*\\u00/im;
+
+/** Whether the change to a `package.json` may change what installing runs. */
+function mayChangeInstallScripts(file: PullRequestFiles['files'][number]): boolean {
+  const { patch, previousPath } = file;
+  // Not shown by GitHub, or made from another file: its scripts were not read.
+  if (patch === undefined || (previousPath && !PACKAGE_JSON.test(previousPath))) return true;
+  return [ADDED_INSTALL_SCRIPT, SPLIT_INSTALL_SCRIPT, ADDED_ESCAPE].some((rule) =>
+    rule.test(patch),
+  );
+}
 
 function installScriptReasons(input: RiskInput): RiskReason[] {
   return input.change.files
-    .filter(
-      ({ path, patch }) => /(^|\/)package\.json$/.test(path) && INSTALL_SCRIPT.test(patch ?? ''),
-    )
+    .filter((file) => PACKAGE_JSON.test(file.path) && mayChangeInstallScripts(file))
     .map(({ path }) => ({
       key: `install-script:${path}`,
       text: `changes a script that installing runs: ${path}`,

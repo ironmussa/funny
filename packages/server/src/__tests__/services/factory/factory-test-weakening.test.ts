@@ -376,7 +376,7 @@ describe('classifyRisk', () => {
     const result = risk([
       file('src/__tests__/a.test.ts', [], big),
       file('docs/guide.md', [], big),
-      file('CLAUDE.md', [], big),
+      file('CHANGELOG.md', [], big),
       file('packages/client/src/locales/es/translation.json', [], big),
       file('src/Button.stories.tsx', [], big),
       file('src/__snapshots__/a.snap', [], big),
@@ -486,7 +486,14 @@ describe('classifyRisk', () => {
     '.claude/hooks/check.sh',
     '.codex/config.toml',
     '.mcp.json',
-  ])('%s, whose commands run on the next machine, is high', (path) => {
+    '.claude/skills/release/SKILL.md',
+    '.claude/agents/reviewer.md',
+    '.cursor/rules/style.mdc',
+    'CLAUDE.md',
+    'packages/app/AGENTS.md',
+    'bunfig.toml',
+    'packages/app/.npmrc',
+  ])('%s, which the next machine or its agents run or follow, is high', (path) => {
     expect(risk([file(path, ['+x'])]).level).toBe('high');
   });
 
@@ -497,6 +504,27 @@ describe('classifyRisk', () => {
       reasons: ['changes a script that installing runs: packages/app/package.json'],
     });
     expect(risk([file('package.json', ['+    "build": "vite build",'])]).level).toBe('low');
+  });
+
+  test.each([
+    ['on one line', ['+  "scripts": { "postinstall": "node x.js" },']],
+    ['with its value on another line', ['     "postinstall":', '-      "true"', '+      "x"']],
+    ['with its colon on another line', ['+    "postinstall"', '+    : "node x.js"']],
+    ['with an escaped name', ['+    "post\\u0069nstall": "node x.js",']],
+  ])('a script that installing runs, %s, is high', (_name, lines) => {
+    expect(risk([file('package.json', lines)]).keys).toEqual(['install-script:package.json']);
+  });
+
+  test('a package.json whose scripts were not read is high', () => {
+    const unread = file('package.json', [], { patch: undefined, additions: 9 });
+    expect(risk([unread]).level).toBe('high');
+    const renamed = file('package.json', ['+  "a": "b"'], {
+      status: 'renamed',
+      previousPath: 'template.json',
+    });
+    expect(risk([renamed]).level).toBe('high');
+    const removed = file('package.json', ['-    "postinstall": "node x.js",']);
+    expect(risk([removed]).level).toBe('low');
   });
 
   test('a file moved out of a sensitive path still counts', () => {

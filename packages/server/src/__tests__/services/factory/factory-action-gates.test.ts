@@ -81,6 +81,7 @@ describe('createApprovalGateHandler', () => {
         comment: 'Looks safe',
         userId: 'alice',
         expectedSha: 'a'.repeat(40),
+        currentHead: 'a'.repeat(40),
       })
     )._unsafeUnwrap();
 
@@ -100,7 +101,13 @@ describe('createApprovalGateHandler', () => {
     expect(notes).toEqual(['waiting at gate confirm: Go on?']);
     const [open] = (await gates.listForRun(runId))._unsafeUnwrap();
     (
-      await gates.answer({ gateId: open.id, runId, decision: 'approved', userId: 'alice' })
+      await gates.answer({
+        gateId: open.id,
+        runId,
+        decision: 'approved',
+        userId: 'alice',
+        currentHead: null,
+      })
     )._unsafeUnwrap();
     await pending;
     expect(notes).toEqual(['waiting at gate confirm: Go on?', null]);
@@ -168,6 +175,7 @@ describe('createApprovalGateHandler', () => {
         decision,
         userId: 'alice',
         comment: 'Keep the old column',
+        currentHead: null,
       })
     )._unsafeUnwrap();
     return { decision: await pending, notes, parked };

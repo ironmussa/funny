@@ -4,18 +4,19 @@
 // native module lacks getGraphLog, so it never passes as a CLI-only run.
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { getGraphLog } from '../git/log.js';
 import { getNativeGit } from '../git/native.js';
-import { executeSync } from '../git/process.js';
+import { execute, executeSync, LARGE_OUTPUT_BYTES } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-graph-log-native-' + Date.now());
 const REPO = resolve(TMP, 'repo');
 const WORKTREE = resolve(TMP, 'detached');
 const EMPTY = resolve(TMP, 'empty');
+const SNAPSHOT = resolve(TMP, 'snapshot');
 
 /** Fixed dates make ties: several commits share one committer second. */
 let clock = 1_700_000_000;
@@ -43,6 +44,83 @@ async function bothPaths(cwd: string, options: GraphOptions) {
   } finally {
     delete process.env.FUNNY_DISABLE_NATIVE_GIT;
   }
+}
+
+/** What the native module answers for a page of every ref, without `getGraphLog`'s CLI fallback. */
+async function nativeHashes(cwd: string, limit: number, skip = 0): Promise<string[]> {
+  const entries = await getNativeGit()!.getGraphLog!(cwd, {
+    limit,
+    skip,
+    revisions: [],
+    refPrefixes: ['refs/'],
+    excludeRefs: ['refs/t3/*', 'refs/funny/*'],
+    includeHead: true,
+    worktreeHeads: true,
+  });
+  return entries.map((entry) => entry.hash);
+}
+
+/**
+ * Copies the refs, `HEAD` and history of the repository the suite runs in to
+ * `SNAPSHOT`. Other worktrees move the refs of that repository at any time, so
+ * two reads of it may differ though both are right; nobody writes to the copy.
+ * It is only read: its objects are borrowed while the pack is made in the copy.
+ * The pack leaves out files and their folders, which a log does not read.
+ */
+async function snapshotThisRepository(): Promise<void> {
+  const source = (...args: string[]) => executeSync('git', args).stdout.trim();
+  const sourcePath = (name: string) =>
+    source('rev-parse', '--path-format=absolute', '--git-path', name);
+
+  mkdirSync(SNAPSHOT, { recursive: true });
+  git(SNAPSHOT, ['init', '-q', '-b', 'master']);
+  // A clone can have thousands of refs; flushing each to disk takes many seconds.
+  git(SNAPSHOT, ['config', 'core.fsync', 'none']);
+  // CI's checkout is shallow: its oldest commits name parents it does not have.
+  const shallow = sourcePath('shallow');
+  if (existsSync(shallow)) copyFileSync(shallow, resolve(SNAPSHOT, '.git/shallow'));
+
+  const head = source('rev-parse', 'HEAD');
+  const headBranch = executeSync('git', ['symbolic-ref', '-q', 'HEAD'], { reject: false });
+  const refs = source('for-each-ref', '--format=%(objectname) %(refname) %(symref)')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [id, name, target] = line.split(' ');
+      return { id, name, target };
+    });
+
+  const write = (args: string[], lines: string[], env?: Record<string, string>) =>
+    execute('git', args, {
+      cwd: SNAPSHOT,
+      env,
+      stdin: lines.map((line) => `${line}\n`).join(''),
+      maxOutputBytes: LARGE_OUTPUT_BYTES,
+    });
+  const borrowed = { GIT_ALTERNATE_OBJECT_DIRECTORIES: sourcePath('objects') };
+  const tips = [head, ...refs.map((ref) => ref.id)];
+  const reachable = await write(
+    ['rev-list', '--objects', '--no-object-names', '--filter=tree:0', '--stdin'],
+    tips,
+    borrowed,
+  );
+  const pack = resolve(SNAPSHOT, '.git/objects/pack/pack');
+  // The tips again: the filter drops the ones that are a tree (funny's checkpoints).
+  const objects = [...tips, ...reachable.stdout.trim().split('\n')];
+  await write(['pack-objects', '-q', pack], objects, borrowed);
+
+  const direct = refs.filter((ref) => !ref.target);
+  await write(
+    ['update-ref', '--stdin'],
+    direct.map((ref) => `create ${ref.name} ${ref.id}`),
+  );
+  git(SNAPSHOT, ['pack-refs', '--all']);
+  for (const { name, target } of refs) {
+    if (target) git(SNAPSHOT, ['symbolic-ref', name, target]);
+  }
+  const branch = headBranch.stdout.trim();
+  if (branch) git(SNAPSHOT, ['symbolic-ref', 'HEAD', branch]);
+  else git(SNAPSHOT, ['update-ref', '--no-deref', 'HEAD', head]);
 }
 
 const available = getNativeGit()?.getGraphLog !== undefined;
@@ -108,17 +186,8 @@ describe.skipIf(!available)('getGraphLog native parity', () => {
   }
 
   test('the native module answers by itself (no silent CLI fallback)', async () => {
-    const entries = await getNativeGit()!.getGraphLog!(REPO, {
-      limit: 50,
-      skip: 0,
-      revisions: [],
-      refPrefixes: ['refs/'],
-      excludeRefs: ['refs/t3/*', 'refs/funny/*'],
-      includeHead: true,
-      worktreeHeads: true,
-    });
-    const cli = await bothPaths(REPO, { all: true });
-    expect(entries.map((entry) => entry.hash)).toEqual(cli.cli.map((entry) => entry.hash));
+    const { cli } = await bothPaths(REPO, { all: true });
+    expect(await nativeHashes(REPO, 50)).toEqual(cli.map((entry) => entry.hash));
   });
 
   test('a past-the-end page is empty on both', async () => {
@@ -136,10 +205,13 @@ describe.skipIf(!available)('getGraphLog native parity', () => {
   });
 
   test('this repository: two pages of every ref', async () => {
-    const root = executeSync('git', ['rev-parse', '--show-toplevel']).stdout.trim();
+    await snapshotThisRepository();
     for (const skip of [0, 150]) {
-      const { native, cli } = await bothPaths(root, { all: true, limit: 150, skip });
+      const { native, cli } = await bothPaths(SNAPSHOT, { all: true, limit: 150, skip });
+      // The second page is empty in a shallow checkout; the first never is.
+      if (skip === 0) expect(cli.length).toBeGreaterThan(0);
       expect(native).toEqual(cli);
+      expect(await nativeHashes(SNAPSHOT, 150, skip)).toEqual(cli.map((entry) => entry.hash));
     }
   });
 });

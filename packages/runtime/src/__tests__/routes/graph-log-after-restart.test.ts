@@ -60,6 +60,13 @@ let root = '';
 let store: PRInfoStore;
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
 
+/** A branch with a commit of its own, not the one checked out. */
+function addBranch(branch: string): void {
+  git('checkout', '-q', '-b', branch, 'main');
+  git('commit', '-q', '--allow-empty', '-m', branch);
+  git('checkout', '-q', 'main');
+}
+
 function useStoreOnDisk(): void {
   resetPRInfoCacheForTests();
   setPRBatchWindowForTests(null);
@@ -108,11 +115,9 @@ describe('the graph with merged branches hidden, after a restart', () => {
     git('config', 'user.email', 't@example.com');
     git('commit', '-q', '--allow-empty', '-m', 'init');
     for (const branch of ['done', 'open', 'none']) {
-      git('checkout', '-q', '-b', branch, 'main');
-      git('commit', '-q', '--allow-empty', '-m', branch);
+      addBranch(branch);
     }
     git('branch', 'done-copy', 'done');
-    git('checkout', '-q', 'main');
     lookupPRForBranch.mockReset();
     useStoreOnDisk();
   });
@@ -167,9 +172,26 @@ describe('the graph with merged branches hidden, after a restart', () => {
     expect(events.length > 0).toBe(reloads);
   });
 
+  test('waits for a branch never answered, and not for the ones that were', async () => {
+    await restartedDaysLater();
+    addBranch('new');
+    lookupPRForBranch.mockImplementation((_path: string, branch: string) =>
+      ResultAsync.fromSafePromise(
+        branch === 'new' ? Bun.sleep(30).then(() => pr('MERGED')) : new Promise<never>(() => {}),
+      ),
+    );
+
+    const { branches, ms } = await openGraph();
+
+    expect(branches).toEqual(['main', 'none', 'open']);
+    expect(ms).toBeLessThan(1_400); // the limit of the wait is 1500
+    const asked = lookupPRForBranch.mock.calls.map(([, branch]) => branch);
+    expect(asked).toEqual(expect.arrayContaining(['done', 'done-copy', 'none', 'open']));
+  });
+
   test('still waits a little for a branch never answered', async () => {
     await restartedDaysLater();
-    git('branch', 'new', 'open');
+    addBranch('new');
     lookupPRForBranch.mockImplementation(() =>
       ResultAsync.fromSafePromise(Bun.sleep(30).then(() => pr('MERGED'))),
     );

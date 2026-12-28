@@ -19,6 +19,7 @@ import type { GitSyncState } from '@funny/shared';
 import { processError } from '@funny/shared/errors';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
+import { log } from '../../lib/logger.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import {
   getPRInfoCached,
@@ -354,11 +355,11 @@ describe('emitGitStatusForThread and the pull request of the branch', () => {
   });
 
   /** The branch had this answer, which has expired since. */
-  async function expiredAnswer(pr: BranchPRInfo | null): Promise<void> {
+  async function expiredAnswer(pr: BranchPRInfo | null, minutes = 6): Promise<void> {
     vi.useFakeTimers();
     lookupPRForBranch.mockReturnValueOnce(okAsync(pr));
     await getPRInfoCached('/repo', 'feat');
-    vi.advanceTimersByTime(6 * 60_000);
+    vi.advanceTimersByTime(minutes * 60_000);
     lookupPRForBranch.mockClear();
   }
 
@@ -424,6 +425,38 @@ describe('emitGitStatusForThread and the pull request of the branch', () => {
     await refresh(ctx);
     expect(sent(ctx)).toMatchObject([{ statuses: [PR] }, { statuses: [PR] }]);
     expect(sent(ctx).some((data) => data.prOnly)).toBe(false);
+  });
+
+  test.each([
+    ['never asked about', async () => {}, true],
+    ['answered too long ago to show', () => expiredAnswer(PR, 40), true],
+    ['known to have none', () => expiredAnswer(null), undefined],
+  ])('says whether the pull request is unknown: a branch %s', async (_name, given, unknown) => {
+    await given();
+    heldLookup();
+    const ctx = context();
+    void refresh(ctx);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(sent(ctx)).toHaveLength(1);
+    expect(sent(ctx)[0].statuses[0].prNumber).toBeUndefined();
+    expect(sent(ctx)[0].statuses[0].prUnknown).toBe(unknown);
+  });
+
+  test('an answer that cannot be sent is logged with its thread and error as fields', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    lookupPRForBranch.mockReturnValueOnce(okAsync(PR));
+    const getThread = vi.fn(async () => thread);
+    const ctx = context({ getThread });
+    getThread.mockResolvedValueOnce(thread).mockRejectedValueOnce(new Error('server away'));
+    await refresh(ctx);
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('Could not send the pull request of a thread', {
+        namespace: 'git-status',
+        threadId: 't-1',
+        error: 'server away',
+      }),
+    );
+    warn.mockRestore();
   });
 
   test('a fresh answer needs no lookup and no second message', async () => {

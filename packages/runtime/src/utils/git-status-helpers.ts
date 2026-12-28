@@ -7,6 +7,7 @@ import type { GitCheckoutChange, GitCheckoutFact, WSGitStatusData } from '@funny
 import { errorMessage } from '@funny/shared/errors';
 import { checkoutKey, rootCheckoutKey } from '@funny/shared/git-checkout';
 
+import { log } from '../lib/logger.js';
 import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { getCachedPR, getLastKnownPR, schedulePRLookup } from '../services/pr-info-cache.js';
 import { isScratchThread, runsInSandbox } from '../services/thread-context.js';
@@ -163,6 +164,7 @@ export async function emitGitStatusForThread(
       prNumber: pr?.prNumber,
       prUrl: pr?.prUrl,
       prState: pr?.prState,
+      ...(pr === undefined && { prUnknown: true }),
     };
     ctx.emitToUser(opts.userId, {
       type: 'git:status',
@@ -172,7 +174,8 @@ export async function emitGitStatusForThread(
   };
 
   // GitHub answers later, in a message of its own: the local counts never wait
-  // for it, and the last known pull request stays shown meanwhile.
+  // for it, and the last known pull request stays shown meanwhile. When none is
+  // known, the status says so, and a view keeps the badge it has.
   send(branchForPR ? getLastKnownPR(project.path, branchForPR) : null, {
     checkouts: changedCheckouts(thread, 'files', 'commits'),
   });
@@ -188,9 +191,11 @@ export async function emitGitStatusForThread(
     ghEnv: opts.ghEnv,
     onUpdate: (pr) => {
       sendAnswer(pr).catch((error) => {
-        ctx.log(
-          `Failed to send the pull request of thread ${opts.threadId}: ${errorMessage(error)}`,
-        );
+        log.warn('Could not send the pull request of a thread', {
+          namespace: 'git-status',
+          threadId: opts.threadId,
+          error: errorMessage(error),
+        });
       });
     },
   });

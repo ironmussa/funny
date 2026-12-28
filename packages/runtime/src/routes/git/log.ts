@@ -513,6 +513,22 @@ function answeredPR(projectPath: string, branch: string): BranchPRInfo | null | 
   return shown === undefined ? getRememberedPR(projectPath, branch) : shown;
 }
 
+/** What is known of each branch's PR, and the branches to look up: with an old answer, or none. */
+function knownPRs(projectPath: string, refs: readonly BranchRefTip[]) {
+  const served = new Map<string, BranchPRInfo | null | undefined>();
+  const neverAnswered: string[] = [];
+  const stale: string[] = [];
+  for (const { ref } of refs) {
+    const branch = branchOfFullRef(ref);
+    if (branch === null || served.has(branch)) continue;
+    const last = answeredPR(projectPath, branch);
+    served.set(branch, last);
+    if (getListedPR(projectPath, branch) !== undefined) continue;
+    (last === undefined ? neverAnswered : stale).push(branch);
+  }
+  return { served, neverAnswered, stale };
+}
+
 /** Whether a new answer changes which branches {@link refsToHide} leaves out. */
 function hidingChanged(
   before: BranchPRInfo | null | undefined,
@@ -545,31 +561,30 @@ async function mergedBranchRefs(
   if (query.isErr() || !query.value.hideMerged) return [];
   const [refs, baseBranch] = await Promise.all([listBranchRefs(cwd), getDefaultBranch(cwd)]);
   if (refs.isErr()) return [];
-  const served = new Map<string, BranchPRInfo | null | undefined>();
-  const stale: string[] = [];
-  for (const { ref } of refs.value) {
-    const branch = branchOfFullRef(ref);
-    if (branch === null || served.has(branch)) continue;
-    served.set(branch, answeredPR(prs.path, branch));
-    if (getListedPR(prs.path, branch) === undefined) stale.push(branch);
-  }
+  const { served, neverAnswered, stale } = knownPRs(prs.path, refs.value);
   // Until the answer is sent, a lookup that lands is read back below instead
   // of asking the client to reload.
   let answered = false;
   const hiddenBranches = new Set<string | null>();
   const notify = graphPRChangeNotifier(audience);
-  const lookups = schedulePRLookups({
-    projectPath: prs.path,
-    branches: stale,
-    ghEnv: prs.ghEnv,
-    onUpdate: (branch, next) => {
-      if (answered && hidingChanged(served.get(branch), next, hiddenBranches.has(branch))) notify();
-    },
-  });
-  // A branch never looked up (a cold cache) would show as
-  // unmerged and then disappear on the reload; wait a little for its answer.
-  if (stale.some((branch) => served.get(branch) === undefined)) {
-    await waitAtMost(lookups, COLD_PR_WAIT_MS);
+  const lookUp = (branches: string[]) =>
+    schedulePRLookups({
+      projectPath: prs.path,
+      branches,
+      ghEnv: prs.ghEnv,
+      onUpdate: (branch, next) => {
+        if (answered && hidingChanged(served.get(branch), next, hiddenBranches.has(branch)))
+          notify();
+      },
+    });
+  // Apart, so that the many branches answered before (all of them, after a
+  // restart) do not hold up the few that were not, e.g. with a listing.
+  const firstAnswers = lookUp(neverAnswered);
+  void lookUp(stale);
+  // A branch never looked up (a cold cache) would show as unmerged and then
+  // disappear on the reload; wait a little for its answer.
+  if (neverAnswered.length > 0) {
+    await waitAtMost(firstAnswers, COLD_PR_WAIT_MS);
     for (const branch of served.keys()) served.set(branch, answeredPR(prs.path, branch));
   }
   answered = true;

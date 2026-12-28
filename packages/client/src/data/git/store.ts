@@ -131,8 +131,15 @@ export function writePlaced(
     if (written && provenHead) data.headProvenAt.set(projectId, Date.now());
   }
   if (!comparison) return;
-  if (comparison.onlyIfUnknown && data.comparisons.getSynced(comparison.key)) return;
-  writeComparison(data, comparison.key, comparison.value, seq);
+  const known = data.comparisons.getSynced(comparison.key);
+  if (comparison.onlyIfUnknown && known) return;
+  const value = { ...comparison.value };
+  if (comparison.keepPullRequest && known) {
+    value.prNumber = known.prNumber;
+    value.prUrl = known.prUrl;
+    value.prState = known.prState;
+  }
+  writeComparison(data, comparison.key, value, seq);
 }
 
 /**

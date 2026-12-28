@@ -1880,6 +1880,11 @@
       "dismissed_other": "{{count}} execuções descartadas",
       "pending_one": "Execução devolvida para pendente",
       "pending_other": "{{count}} execuções devolvidas para pendente"
+    },
+    "automationState": {
+      "on": "\"{{name}}\" ativada",
+      "off": "\"{{name}}\" desativada",
+      "approved": "Mudança de \"{{name}}\" aprovada"
     }
   },
   "confirm": {
@@ -3222,9 +3227,7 @@
     "checkedAt": "Verificado {{time}}",
     "never": "Ainda não verificado",
     "empty": "O repositório não define automações.",
-    "onYou": "Ativada por você",
     "onOther": "Ativada por {{name}}",
-    "off": "Desativada",
     "removed": "Arquivo removido",
     "invalid": "Inválido",
     "awaitsApproval": "Aguarda aprovação",
@@ -3247,7 +3250,9 @@
       "before": "Aprovada antes",
       "now": "Agora",
       "hadNone": "Não tinha verificação.",
-      "covers": "Você aprova esta linha de comando, não os scripts que ela executa nem a preparação do projeto. Eles vêm do branch padrão e podem mudar sem perguntar de novo.",
+      "covers": "Você aprova só este comando. Os scripts que ele executa e a preparação do projeto vêm do branch padrão, e podem mudar sem perguntar de novo.",
+      "agent": "Agente",
+      "file": "Arquivo",
       "confirmOn": "Ativar",
       "confirmApprove": "Aprovar",
       "placeChanged": "{{now}} (aprovado antes: {{before}})"
@@ -3971,5 +3976,17 @@
     "ownerOnly": "O agente pediu um telefone Android físico. Só o dono do thread pode conectar um.",
     "unreadable": "Não foi possível ler este pedido. Ele pode ser antigo ou o runner pode estar offline.",
     "loading": "Carregando o pedido…"
+  },
+  "automationRow": {
+    "runNow": "Executar agora",
+    "starting": "Iniciando…",
+    "history": "Histórico de execuções",
+    "more": "Mais ações",
+    "edit": "Editar",
+    "lastRun": "Última execução: {{time}}",
+    "noRuns": "Ainda não há execuções.",
+    "view": "Ver",
+    "close": "Fechar",
+    "defaultModel": "modelo padrão"
   }
 }

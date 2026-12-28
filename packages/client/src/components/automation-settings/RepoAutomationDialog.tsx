@@ -3,10 +3,10 @@ import {
   DEFAULT_AUTOMATION_PLACE,
   type RepoAutomation,
 } from '@funny/shared/contracts/automations';
-import { useState, type ReactNode } from 'react';
+import { ExternalLink, TriangleAlert } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/dialog';
 import { turnOnRepoAutomation } from '@/data/automations/actions';
 
+import { AgentBadges } from './AutomationRow';
+import { PromptText } from './PromptText';
 import { scheduleLabel } from './schedule-label';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -26,6 +28,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <p className="settings-label">{label}</p>
       {children}
     </div>
+  );
+}
+
+/** One line of what the file says: its label, and its value beside it. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </>
   );
 }
 
@@ -88,11 +100,29 @@ function CheckReview({ automation }: { automation: RepoAutomation }) {
         />
       </Field>
       {definition?.check && (
-        <Alert variant="warning">
-          <AlertDescription size="xs">{t('repoAutomations.dialog.covers')}</AlertDescription>
-        </Alert>
+        <p className="flex items-start gap-1.5 text-xs">
+          <TriangleAlert className="icon-sm text-status-warning mt-px shrink-0" />
+          {t('repoAutomations.dialog.covers')}
+        </p>
       )}
     </div>
+  );
+}
+
+/** The file it comes from, with a link to it. */
+function FilePath({ path, url }: Pick<RepoAutomation, 'path' | 'url'>) {
+  if (!url) return <span className="font-mono text-xs break-all">{path}</span>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-mono text-xs break-all hover:underline"
+      data-testid="repo-automation-dialog-file"
+    >
+      {path}
+      <ExternalLink className="icon-xs text-muted-foreground ml-1 inline" />
+    </a>
   );
 }
 
@@ -102,8 +132,8 @@ function PlaceReview({ automation }: { automation: RepoAutomation }) {
   const place = automation.definition?.runs_in ?? DEFAULT_AUTOMATION_PLACE;
   const before = automation.approvedPlace;
   return (
-    <Field label={t('automationPlace.title')}>
-      <p className="text-sm" data-testid="repo-automation-place">
+    <Fact label={t('automationPlace.title')}>
+      <p data-testid="repo-automation-place">
         {before !== undefined && before !== place
           ? t('repoAutomations.dialog.placeChanged', {
               before: t(`automationPlace.${before}`),
@@ -112,7 +142,7 @@ function PlaceReview({ automation }: { automation: RepoAutomation }) {
           : t(`automationPlace.${place}`)}
       </p>
       <p className="text-muted-foreground text-xs">{t(`automationPlace.${place}Hint`)}</p>
-    </Field>
+    </Fact>
   );
 }
 
@@ -125,7 +155,8 @@ interface RepoAutomationDialogProps {
 export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDialogProps) {
   const { t, i18n } = useTranslation();
   const [saving, setSaving] = useState(false);
-  const { definition, awaitsApproval, path } = automation;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const { definition, awaitsApproval, path, url } = automation;
   if (!definition) return null;
 
   const confirm = async () => {
@@ -137,7 +168,9 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-h-[90vh] max-w-2xl overflow-y-auto"
+        className="flex max-h-[90vh] max-w-2xl flex-col"
+        // Not the link to the file, which comes first, nor the button that approves.
+        initialFocus={cancelRef}
         data-testid="repo-automation-dialog"
       >
         <DialogHeader>
@@ -146,30 +179,39 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
               name: definition.name,
             })}
           </DialogTitle>
-          <DialogDescription>
-            <span className="font-mono">{path}</span>
-            {!awaitsApproval && <> · {t('repoAutomations.dialog.runsAs')}</>}
-          </DialogDescription>
+          <DialogDescription>{t('repoAutomations.dialog.runsAs')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        {/* The one part that scrolls: the title and the buttons stay in view. */}
+        <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6">
+          <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2 text-sm">
+            <Fact label={t('repoAutomations.dialog.schedule')}>
+              {scheduleLabel(t, i18n.language, definition.schedule)}
+            </Fact>
+            <Fact label={t('repoAutomations.dialog.agent')}>
+              <span className="flex flex-wrap gap-1">
+                <AgentBadges a={definition} />
+              </span>
+            </Fact>
+            <PlaceReview automation={automation} />
+            <Fact label={t('repoAutomations.dialog.file')}>
+              <FilePath path={path} url={url} />
+            </Fact>
+            {definition.skill && (
+              <Fact label={t('repoAutomations.dialog.skill')}>
+                <span className="font-mono text-xs break-all">{definition.skill}</span>
+              </Fact>
+            )}
+          </dl>
           <CheckReview automation={automation} />
-          <PlaceReview automation={automation} />
-          <Field label={t('repoAutomations.dialog.schedule')}>
-            <p className="text-sm">{scheduleLabel(t, i18n.language, definition.schedule)}</p>
-          </Field>
-          {definition.skill && (
-            <Field label={t('repoAutomations.dialog.skill')}>
-              <p className="font-mono text-xs">{definition.skill}</p>
-            </Field>
-          )}
           <Field label={t('repoAutomations.dialog.prompt')}>
-            <p className="bg-muted max-h-60 overflow-auto rounded-md p-2 text-sm whitespace-pre-wrap">
-              {definition.prompt}
-            </p>
+            <div className="rounded-md border p-3" data-testid="repo-automation-prompt">
+              <PromptText prompt={definition.prompt} />
+            </div>
           </Field>
         </div>
         <DialogFooter>
           <Button
+            ref={cancelRef}
             variant="outline"
             size="sm"
             data-testid="repo-automation-cancel"

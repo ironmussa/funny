@@ -11,6 +11,7 @@ import { BaseAgentProcess } from './base-process.js';
 import { isJsonPayloadObject } from './json-payload.js';
 import { connectMcpTools, type McpToolBridge } from './mcp-tool-bridge.js';
 import { createPiSessionManager } from './pi-sdk-session.js';
+import { registerPiShell } from './pi-shell.js';
 import { askedCallOf, holdToMode, ToolApprovals } from './tool-approval.js';
 import type { CLIMessage, PermissionDecision } from './types.js';
 
@@ -149,7 +150,17 @@ export class PiSDKProcess extends BaseAgentProcess {
     return this.approvals.get(requestId);
   }
 
-  /** funny's extension in the session: every call is held to the thread's permission mode. */
+  /** funny's extension in the session: the approval gate, and shell tools in the agent's environment. */
+  private extendPi(
+    pi: PiExtensionApi,
+    sdk: PiSdk,
+    settings: ReturnType<PiSdk['SettingsManager']['create']>,
+  ): void {
+    this.gateToolCalls(pi);
+    registerPiShell(pi, sdk, { cwd: this.options.cwd, env: this.options.env, settings });
+  }
+
+  /** Every call is held to the thread's permission mode. */
   private gateToolCalls(pi: Pick<PiExtensionApi, 'on'>): void {
     pi.on('tool_call', async (event) => {
       // SAFETY: pi validated `input` against the tool's JSON Schema; it is the model's JSON object.
@@ -192,7 +203,7 @@ export class PiSDKProcess extends BaseAgentProcess {
         this.options.cwd,
         agentDir,
         settingsManager,
-        (pi) => this.gateToolCalls(pi),
+        (pi) => this.extendPi(pi, sdk, settingsManager),
       );
 
       // funny's own tools (and other HTTP MCP servers) as pi custom tools.
@@ -859,7 +870,7 @@ async function createResourceLoader(
   cwd: string,
   agentDir: string,
   settingsManager: ReturnType<PiSdk['SettingsManager']['create']>,
-  toolGate: (pi: PiExtensionApi) => void,
+  funnyExtension: (pi: PiExtensionApi) => void,
 ): Promise<InstanceType<PiSdk['DefaultResourceLoader']>> {
   const additionalExtensionPaths = resolvePiExtensionPaths(cwd);
 
@@ -868,7 +879,7 @@ async function createResourceLoader(
     agentDir,
     settingsManager,
     additionalExtensionPaths,
-    extensionFactories: [{ name: 'funny-tool-gate', factory: toolGate, hidden: true }],
+    extensionFactories: [{ name: 'funny', factory: funnyExtension, hidden: true }],
     // The codex harness injects AGENTS.md into its own system prompt; skip pi's
     // context-file injection to avoid double-loading it (mirrors pi-codex's
     // `--no-context-files`).

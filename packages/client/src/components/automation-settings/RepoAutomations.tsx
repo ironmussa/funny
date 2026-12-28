@@ -6,27 +6,38 @@ import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
-import { deleteAutomation } from '@/data/automations/actions';
-import { checkRepository, turnOffRepoAutomation } from '@/data/automations/actions';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { WithTooltip } from '@/components/ui/tooltip';
+import {
+  checkRepository,
+  deleteAutomation,
+  turnOffRepoAutomation,
+} from '@/data/automations/actions';
 import { useRepoAutomations } from '@/data/automations/hooks';
 import { timeAgo } from '@/lib/thread-utils';
 import { useUIStore } from '@/stores/ui-store';
 
 import {
   type AutomationStatus,
-  isRepoAutomationOn,
   matchesRepoAutomation,
   repoAutomationName,
 } from './automation-filter';
-import { AgentBadges, AutomationLine, AutomationRunHistory, EnabledDot } from './AutomationRow';
-import { RunHistoryAction, RunNowAction } from './AutomationRowActions';
+import { AgentBadges, AutomationLine, AutomationRunHistory } from './AutomationRow';
+import { EnabledSwitch, RowMenu, RunHistoryAction, RunNowAction } from './AutomationRowActions';
 import { RepoAutomationDialog } from './RepoAutomationDialog';
 import type { AutomationRowContext } from './row-context';
-import { scheduleLabel } from './schedule-label';
 
-/** Who has it on, or why it does not run. */
-function StateBadge({ automation }: { automation: RepoAutomation }) {
+/** Whether the caller may turn it on, or approve its changed check. */
+function mayOpen({ definition, removed, enabled, awaitsApproval, owner }: RepoAutomation) {
+  if (!definition || removed) return false;
+  return !enabled || (awaitsApproval && owner?.isYou === true);
+}
+
+/**
+ * Why it does not run, or who else has it on: nothing for one that is just on or off.
+ * A change the caller may approve is the button that does it.
+ */
+function StateBadge({ automation, onOpen }: { automation: RepoAutomation; onOpen: () => void }) {
   const { t } = useTranslation();
   const { id, enabled, removed, awaitsApproval, owner } = automation;
   const testId = `repo-automation-state-${id}`;
@@ -37,6 +48,20 @@ function StateBadge({ automation }: { automation: RepoAutomation }) {
       </Badge>
     );
   }
+  if (awaitsApproval && mayOpen(automation)) {
+    return (
+      <WithTooltip label={t('repoAutomations.awaitsApproval')}>
+        <Button
+          size="xs"
+          variant="outline"
+          data-testid={`repo-automation-approve-${id}`}
+          onClick={onOpen}
+        >
+          {t('repoAutomations.approve')}
+        </Button>
+      </WithTooltip>
+    );
+  }
   if (awaitsApproval) {
     return (
       <Badge size="xs" variant="warning" data-testid={testId}>
@@ -44,26 +69,12 @@ function StateBadge({ automation }: { automation: RepoAutomation }) {
       </Badge>
     );
   }
-  if (!enabled || !owner) {
-    return (
-      <Badge size="xs" variant="subtle" data-testid={testId}>
-        {t('repoAutomations.off')}
-      </Badge>
-    );
-  }
+  if (!enabled || !owner || owner.isYou) return null;
   return (
-    <Badge size="xs" variant="success" data-testid={testId}>
-      {owner.isYou
-        ? t('repoAutomations.onYou')
-        : t('repoAutomations.onOther', { name: owner.name })}
+    <Badge size="xs" variant="subtle" data-testid={testId}>
+      {t('repoAutomations.onOther', { name: owner.name })}
     </Badge>
   );
-}
-
-/** Whether the caller may turn it on, or approve its changed check. */
-function mayOpen({ definition, removed, enabled, awaitsApproval, owner }: RepoAutomation) {
-  if (!definition || removed) return false;
-  return !enabled || (awaitsApproval && owner?.isYou === true);
 }
 
 /** The run history and the actions this list shares with the automations made in funny. */
@@ -110,96 +121,79 @@ function OwnRunActions({
 }
 
 /** What is done with its file: open it, copy it, or delete what is left of a removed one. */
-function FileActions({
+function FileMenu({
   automation,
   onDuplicate,
 }: Pick<RowActionsProps, 'automation' | 'onDuplicate'>) {
   const { t } = useTranslation();
   const { id, url, removed, definition, automationId } = automation;
+  // An automation made in funny has no skill: a copy would lose it.
+  const canCopy = definition && !definition.skill;
+  const deletable = removed ? automationId : undefined;
+  if (!url && !canCopy && !deletable) return null;
   return (
-    <>
+    <RowMenu testId={`repo-automation-menu-${id}`}>
       {url && (
-        <TooltipIconButton
-          size="icon-xs"
-          variant="muted"
-          tooltip={t('repoAutomations.openFile')}
+        <DropdownMenuItem
           data-testid={`repo-automation-file-${id}`}
           onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
         >
-          <ExternalLink className="icon-sm" />
-        </TooltipIconButton>
+          <ExternalLink />
+          {t('repoAutomations.openFile')}
+        </DropdownMenuItem>
       )}
-      {/* An automation made in funny has no skill: a copy would lose it. */}
-      {definition && !definition.skill && (
-        <TooltipIconButton
-          size="icon-xs"
-          variant="muted"
-          tooltip={t('repoAutomations.duplicate')}
+      {canCopy && (
+        <DropdownMenuItem
           data-testid={`repo-automation-duplicate-${id}`}
           onClick={() => onDuplicate(automation)}
         >
-          <Copy className="icon-sm" />
-        </TooltipIconButton>
+          <Copy />
+          {t('repoAutomations.duplicate')}
+        </DropdownMenuItem>
       )}
-      {removed && automationId && (
-        <TooltipIconButton
-          size="icon-xs"
-          variant="muted-destructive"
-          tooltip={t('repoAutomations.delete')}
+      {deletable && (
+        <DropdownMenuItem
           data-testid={`repo-automation-delete-${id}`}
-          onClick={() => void deleteAutomation(automationId)}
+          onClick={() => void deleteAutomation(deletable)}
         >
-          <Trash2 className="icon-sm" />
-        </TooltipIconButton>
+          <Trash2 />
+          {t('repoAutomations.delete')}
+        </DropdownMenuItem>
       )}
-    </>
+    </RowMenu>
+  );
+}
+
+/** Turning one on shows first what it runs; turning it off is one click. */
+function RepoSwitch({ automation, onOpen }: Pick<RowActionsProps, 'automation' | 'onOpen'>) {
+  const { t } = useTranslation();
+  const [saving, setSaving] = useState(false);
+  // One whose file is gone stays on until the server turns it off: it can still be stopped.
+  const { id, canTurnOff, owner, enabled: on } = automation;
+  const turnOff = async () => {
+    setSaving(true);
+    await turnOffRepoAutomation(automation);
+    setSaving(false);
+  };
+  const someoneElse = on && !canTurnOff && owner && !owner.isYou;
+  return (
+    <EnabledSwitch
+      name={repoAutomationName(automation)}
+      enabled={on}
+      hint={someoneElse ? t('repoAutomations.onOther', { name: owner.name }) : undefined}
+      disabled={saving || !(on ? canTurnOff : mayOpen(automation))}
+      testId={`repo-automation-toggle-${id}`}
+      onToggle={on ? () => void turnOff() : onOpen}
+    />
   );
 }
 
 function RepoRowActions({ automation, own, rows, onOpen, onDuplicate }: RowActionsProps) {
-  const { t } = useTranslation();
-  const { id, awaitsApproval, canTurnOff } = automation;
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <OwnRunActions automation={automation} own={own} rows={rows} />
-      <FileActions automation={automation} onDuplicate={onDuplicate} />
-      {canTurnOff && (
-        <Button
-          size="xs"
-          variant="outline"
-          data-testid={`repo-automation-turn-off-${id}`}
-          onClick={() => void turnOffRepoAutomation(automation)}
-        >
-          {t('repoAutomations.turnOff')}
-        </Button>
-      )}
-      {mayOpen(automation) && (
-        <Button size="xs" data-testid={`repo-automation-turn-on-${id}`} onClick={onOpen}>
-          {t(`repoAutomations.${awaitsApproval ? 'approve' : 'turnOn'}`)}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** Its schedule, its agent, who has it on, and whether its file is valid. */
-function RowBadges({ automation, own }: Pick<RowActionsProps, 'automation' | 'own'>) {
-  const { t, i18n } = useTranslation();
-  const { definition, error } = automation;
   return (
     <>
-      {definition && (
-        <Badge size="xs" variant="subtle">
-          {scheduleLabel(t, i18n.language, definition.schedule)}
-        </Badge>
-      )}
-      {own && <AgentBadges a={own} />}
-      {definition && <StateBadge automation={automation} />}
-      {error && (
-        <Badge size="xs" variant="error">
-          {t('repoAutomations.invalid')}
-        </Badge>
-      )}
+      <OwnRunActions automation={automation} own={own} rows={rows} />
+      <FileMenu automation={automation} onDuplicate={onDuplicate} />
+      <RepoSwitch automation={automation} onOpen={onOpen} />
     </>
   );
 }
@@ -213,11 +207,23 @@ function RepoAutomationRow(props: RowActionsProps) {
       <AutomationLine
         automationId={props.automation.automationId}
         testId={`repo-automation-${id}`}
-        dot={<EnabledDot enabled={isRepoAutomationOn(props.automation)} />}
         name={repoAutomationName(props.automation)}
-        detail={path}
+        // The folder is the same for all: the tooltip has it.
+        detail={path.replace(`${REPO_AUTOMATIONS_DIR}/`, '')}
+        detailHint={path}
         mono
-        badges={<RowBadges automation={props.automation} own={own} />}
+        schedule={definition?.schedule}
+        agent={definition && <AgentBadges a={own ?? definition} />}
+        badges={
+          <>
+            <StateBadge automation={props.automation} onOpen={props.onOpen} />
+            {error && (
+              <Badge size="xs" variant="error">
+                {t('repoAutomations.invalid')}
+              </Badge>
+            )}
+          </>
+        }
         lastRunAt={own?.lastRunAt}
         actions={<RepoRowActions {...props} />}
       />

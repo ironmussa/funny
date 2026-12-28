@@ -1,56 +1,21 @@
 import type { Automation } from '@funny/shared';
-import { FolderGit2, History, Pause, Pencil, Play, Trash2 } from 'lucide-react';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { FolderGit2, History, MoreVertical, Pencil, Play, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
+import { Switch } from '@/components/ui/switch';
+import { WithTooltip } from '@/components/ui/tooltip';
+import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 
 import { SaveToRepositoryDialog } from './SaveToRepositoryDialog';
-
-interface RowActionProps {
-  /** The accessible name of the button. */
-  label: string;
-  /** The tooltip's text. */
-  tooltip: string;
-  testId: string;
-  onClick: () => void;
-  variant?: ComponentProps<typeof Button>['variant'];
-  /** The action's request is waiting for the server's answer. */
-  busy?: boolean;
-  children: ReactNode;
-}
-
-function RowAction({
-  label,
-  tooltip,
-  testId,
-  onClick,
-  variant = 'muted',
-  busy,
-  children,
-}: RowActionProps) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant={variant}
-          size="icon-xs"
-          aria-label={label}
-          aria-busy={busy}
-          disabled={busy}
-          data-testid={testId}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function RunNowAction({
   a,
@@ -58,20 +23,23 @@ export function RunNowAction({
   onTrigger,
 }: {
   a: Automation;
+  /** The request is waiting for the server's answer. */
   triggering: boolean;
   onTrigger: (a: Automation) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <RowAction
-      label="Run now"
-      tooltip={triggering ? 'Starting…' : 'Run Now'}
-      testId={`automation-run-${a.id}`}
-      variant="ghost-success-soft"
-      busy={triggering}
+    <TooltipIconButton
+      variant="muted"
+      aria-label={t('automationRow.runNow')}
+      aria-busy={triggering}
+      tooltip={t(`automationRow.${triggering ? 'starting' : 'runNow'}`)}
+      disabled={triggering}
+      data-testid={`automation-run-${a.id}`}
       onClick={() => onTrigger(a)}
     >
       {triggering ? <Spinner size="sm" /> : <Play className="icon-sm" />}
-    </RowAction>
+    </TooltipIconButton>
   );
 }
 
@@ -82,41 +50,78 @@ export function RunHistoryAction({
   automationId: string;
   onViewRuns: (automationId: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <RowAction
-      label="Run history"
-      tooltip="Run History"
-      testId={`automation-history-${automationId}`}
+    <TooltipIconButton
+      variant="muted"
+      aria-label={t('automationRow.history')}
+      tooltip={t('automationRow.history')}
+      data-testid={`automation-history-${automationId}`}
       onClick={() => onViewRuns(automationId)}
     >
       <History className="icon-sm" />
-    </RowAction>
+    </TooltipIconButton>
   );
 }
 
-function ToggleEnabledAction({
-  a,
-  onToggleEnabled,
-}: {
-  a: Automation;
-  onToggleEnabled: (a: Automation) => void;
-}) {
-  const label = a.enabled ? 'Pause' : 'Enable';
-  const Icon = a.enabled ? Pause : Play;
+/** The menu at the end of a row's actions: what is not done every day. */
+export function RowMenu({ testId, children }: { testId: string; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
-    <RowAction
-      label={label}
-      tooltip={label}
-      testId={`automation-toggle-${a.id}`}
-      onClick={() => onToggleEnabled(a)}
-    >
-      <Icon className="icon-sm" />
-    </RowAction>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="muted"
+          size="icon-xs"
+          aria-label={t('automationRow.more')}
+          data-testid={testId}
+        >
+          <MoreVertical className="icon-sm" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Whether it is on, and what turns it on or off: the same control in every row. */
+export function EnabledSwitch({
+  name,
+  enabled,
+  hint,
+  disabled,
+  testId,
+  onToggle,
+}: {
+  name: string;
+  enabled: boolean;
+  /** What the tooltip says in place of what a click does: why it cannot be changed. */
+  hint?: string;
+  disabled?: boolean;
+  testId: string;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <WithTooltip label={hint ?? t(`repoAutomations.${enabled ? 'turnOff' : 'turnOn'}`)}>
+      {/* A disabled switch gets no pointer: the span keeps its tooltip. */}
+      <span className="flex shrink-0 items-center">
+        <Switch
+          checked={enabled}
+          disabled={disabled}
+          aria-label={name}
+          data-testid={testId}
+          onCheckedChange={onToggle}
+        />
+      </span>
+    </WithTooltip>
   );
 }
 
 /** Edit, save as a file and delete: only for an automation made in funny. */
-function OwnAutomationActions({
+function OwnAutomationMenu({
   a,
   onEdit,
   onDelete,
@@ -129,31 +134,23 @@ function OwnAutomationActions({
   const [saving, setSaving] = useState(false);
   return (
     <>
-      <RowAction
-        label="Edit"
-        tooltip="Edit"
-        testId={`automation-edit-${a.id}`}
-        onClick={() => onEdit(a)}
-      >
-        <Pencil className="icon-sm" />
-      </RowAction>
-      <RowAction
-        label={t('repoAutomations.save.action')}
-        tooltip={t('repoAutomations.save.action')}
-        testId={`automation-save-to-repository-${a.id}`}
-        onClick={() => setSaving(true)}
-      >
-        <FolderGit2 className="icon-sm" />
-      </RowAction>
-      <RowAction
-        label="Delete"
-        tooltip="Delete"
-        testId={`automation-delete-${a.id}`}
-        variant="muted-destructive"
-        onClick={() => onDelete(a)}
-      >
-        <Trash2 className="icon-sm" />
-      </RowAction>
+      <RowMenu testId={`automation-menu-${a.id}`}>
+        <DropdownMenuItem data-testid={`automation-edit-${a.id}`} onClick={() => onEdit(a)}>
+          <Pencil />
+          {t('automationRow.edit')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={`automation-save-to-repository-${a.id}`}
+          onClick={() => setSaving(true)}
+        >
+          <FolderGit2 />
+          {t('repoAutomations.save.action')}
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid={`automation-delete-${a.id}`} onClick={() => onDelete(a)}>
+          <Trash2 />
+          {t('common.delete')}
+        </DropdownMenuItem>
+      </RowMenu>
       {saving && <SaveToRepositoryDialog automation={a} onClose={() => setSaving(false)} />}
     </>
   );
@@ -170,7 +167,6 @@ interface AutomationRowActionsProps {
   triggering: boolean;
 }
 
-/** The buttons a row shows on hover (and while its run-now request is pending). */
 export function AutomationRowActions({
   a,
   onTrigger,
@@ -180,22 +176,24 @@ export function AutomationRowActions({
   onDelete,
   triggering,
 }: AutomationRowActionsProps) {
+  const { t } = useTranslation();
+  // One of the repository is turned on where its check is shown (RepoAutomations).
+  const onlyInRepository = a.source === 'repo' && !a.enabled;
   return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100',
-        triggering && 'opacity-100',
-      )}
-    >
+    <>
       <RunNowAction a={a} triggering={triggering} onTrigger={onTrigger} />
-      {/* One of the repository is turned on where its check is shown (RepoAutomations). */}
-      {(a.source !== 'repo' || a.enabled) && (
-        <ToggleEnabledAction a={a} onToggleEnabled={onToggleEnabled} />
-      )}
       <RunHistoryAction automationId={a.id} onViewRuns={onViewRuns} />
       {(a.source ?? 'ui') === 'ui' && (
-        <OwnAutomationActions a={a} onEdit={onEdit} onDelete={onDelete} />
+        <OwnAutomationMenu a={a} onEdit={onEdit} onDelete={onDelete} />
       )}
-    </div>
+      <EnabledSwitch
+        name={a.name}
+        enabled={a.enabled}
+        disabled={onlyInRepository}
+        hint={onlyInRepository ? t('repoAutomations.badge') : undefined}
+        testId={`automation-toggle-${a.id}`}
+        onToggle={() => onToggleEnabled(a)}
+      />
+    </>
   );
 }

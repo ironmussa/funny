@@ -75,6 +75,15 @@ A worktree thread can lose its checkout (removed by hand, by a cleanup of a merg
 - **A cleared path.** When funny removes a worktree itself (storage cleanup, archive, a move to Done) the server clears the thread's `worktree_path`, and its `branch` when that went too. `isWorktreeRemoved` (`@funny/shared/worktree-state`) tells such a row from one whose worktree is still to come (`idle`, `setting_up`, `pending`) and from a sandbox thread. The runner and the client both ask it; its status is not requested from the runner.
 - **The UI** decides "missing" in one place, `isWorktreeMissing` (`lib/thread-variant.ts`), from the thread's row (`isWorktreeRemoved`) or the git status the runner answers (`worktreeMissing: true` in the bulk status and from the `409 worktree-missing` of a thread's status). `MissingWorktreeGate` replaces the composer with `MissingWorktreeNotice`; Changes and History show `NoWorktreeState`; the branch chip is dimmed without numbers and the thread row shows a `FolderX` icon, except for a worktree funny removed itself or a done thread (`rowReportsMissingWorktree`): the row keeps its pull request. A follow-up to such a thread is refused with `409 worktree-missing`.
 
+## The Git state of a folder
+
+Threads that work in one folder share what is uncommitted there, so it is read once and shown once (openspec `git-repository-per-checkout`, [ADR 0004](../../docs/adr/0004-one-git-state-per-checkout.md)). The client's half is `data/git/`; this is the runner's.
+
+- **One scan.** `getCheckoutScan(cwd)` (`packages/core/src/git/checkout-state.ts`) gives the changed files and their lines; the status, the uncommitted line counts and the list in Changes are read from it. Requests at the same time share a scan, and an answer is kept until a Git write in that folder (each one raises its write generation) or for a second, then shown once more while a new scan runs. `fitness:client-git` fails on a scan that goes around it.
+- **After a change that is not a Git write** (a hook that rewrites files, an edited `.gitignore`, the file watcher) call `invalidateCheckout(cwd)`.
+- **Compared with its base.** Commits and base lines belong to a branch and its base, so two threads in one folder with different bases get different ones; `reuseCommittedSummaries` keeps them by the two commits.
+- **Notices.** `git:status` and `git:refs-updated` carry `checkouts: [{ key, changed }]`, keys from `@funny/shared/git-checkout`, and the client reads again only what it shows of those folders. The field is absent when any folder may be concerned (moved refs) and from an older runner: then everything shown of the project is read again. The server takes it out of the copy a sharee gets, since a key can hold the owner's path.
+
 ## Thread fork flow
 
 `POST /api/threads/:id/fork` and `POST /api/threads/:id/fork-and-rewind` run the same server sequence as creation, as the `makeForkThread` use case in `packages/server/src/modules/threads/` (wired by `composeForkThread`):

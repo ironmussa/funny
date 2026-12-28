@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { createOutputParser } from '../../packages/shared/src/checks';
 import { type FailedTest, type FlakyFile, flakyFindings } from '../flaky-tests';
 
 const folders = new Map([['@funny/server', 'packages/server']]);
@@ -47,6 +48,51 @@ describe('the flaky test files', () => {
     expect(finding.tests).toEqual([
       { test: 'a > inside a library' },
       { test: 'a > works', error: 'timed out   in <path>' },
+    ]);
+  });
+
+  test.each(['src/a.test.ts', './src/a.test.ts'])(
+    'names a test recorded with its file relative to the package: %s',
+    (file) => {
+      const failures = [
+        failed('1', { file }),
+        failed('1', { file: 'src/b.test.ts', test: 'b > works' }),
+        failed('1', { file: 'lib/src/a.test.ts', test: 'c > works' }),
+        failed('1', { file, suite: '@funny/core', test: 'd > works' }),
+        failed('1', { file: undefined, test: 'e > works' }),
+      ];
+      const [finding] = read(flakyFindings([flaky('1'), flaky('2')], failures, folders));
+      expect(finding.tests).toEqual([{ test: 'a > works' }]);
+    },
+  );
+
+  test('names a test that timed out and one that failed in a helper, from what bun printed', () => {
+    const parse = createOutputParser();
+    const output = [
+      'bun test v1.5.0 (9749a871a)',
+      '',
+      'src/a.test.ts:',
+      '(fail) a > waits [50.11ms]',
+      '  ^ this test timed out after 50ms.',
+      '331 |     throw new ProcessExecutionError(message);',
+      '                ^',
+      'ProcessExecutionError: git failed: exit 128',
+      '      at executeSync (/home/someone/checkout/packages/core/src/git/process.ts:331:11)',
+      '      at <anonymous> (/home/someone/checkout/packages/server/src/a.test.ts:8:24)',
+      '(fail) a > commits [0.77ms]',
+      '',
+      ' 0 pass',
+      ' 2 fail',
+    ];
+    const counts = output.map(parse).at(-1);
+    const failures = (counts?.failures ?? []).map(({ name, file, message }): FailedTest =>
+      failed('1', { test: name, file, error: message }),
+    );
+    const [finding] = read(flakyFindings([flaky('1'), flaky('2')], failures, folders));
+    expect(finding.tests).toEqual([
+      // `publicText` masks numbers, and this name for having the length of an id.
+      { test: 'a > commits', error: '<id>: git failed: exit <n>' },
+      { test: 'a > waits', error: 'this test timed out after <n>ms.' },
     ]);
   });
 });

@@ -16,6 +16,7 @@ import {
   setGeneralRunner,
   setProjectDedicatedRunner,
   setRunnerRole,
+  type RunnerRole,
   type ProjectRunnerPolicy,
   type RunnerScopeRecord,
 } from '../../services/runner-scope.js';
@@ -35,7 +36,7 @@ async function bindTestDb() {
   });
 }
 
-function runner(id: string, userId: string, role: 'general' | 'dedicated' = 'general') {
+function runner(id: string, userId: string, role: RunnerRole = 'general') {
   seedRunner(testDb.db, { id, userId, token: `tok-${id}`, hostname: id, role });
 }
 
@@ -144,6 +145,11 @@ describe('runner scope persistence', () => {
     expect(await setGeneralRunner('alice', 'b')).toBe(true);
     expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
     expect(await setGeneralRunner('alice', 'bob-r')).toBe(false);
+
+    // A sandbox stays its thread's own, and the choice made before stays.
+    runner('box', 'alice', 'sandbox');
+    expect(await setGeneralRunner('alice', 'box')).toBe(false);
+    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
 
     // Designating a dedicated runner as general switches its role.
     expect(await setGeneralRunner('alice', 'd')).toBe(true);

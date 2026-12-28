@@ -572,6 +572,8 @@ export async function setGeneralRunner(userId: string, runnerId: string | null):
   if (runnerId) {
     const runner = await getRunnerScopeRecord(runnerId);
     if (!runner || runner.userId !== userId) return false;
+    // A sandbox is one thread's machine, where others may work: it never serves anything else.
+    if (runner.role === 'sandbox') return false;
     if (runner.role !== 'general') await setRunnerRole(runnerId, 'general');
   }
   const now = new Date().toISOString();

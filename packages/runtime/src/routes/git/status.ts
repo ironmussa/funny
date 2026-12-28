@@ -268,8 +268,9 @@ function sharedSummaryStatuses(
   }));
 }
 
-// Active group: one getStatusSummary call shared across all threads on
-// the currently-checked-out branch.
+// Active group: the threads on the checked-out branch share the project
+// folder's changes (one scan, kept by `getStatusSummary`), and each base is
+// compared for the threads that have it.
 async function activeThreadStatuses(
   projectPath: string,
   projectId: string,
@@ -277,23 +278,29 @@ async function activeThreadStatuses(
   statusSpan: StatusSpan,
   userId: string,
 ): Promise<Array<PromiseSettledResult<any>>> {
-  if (activeThreads.length === 0) return [];
-  const span = startSpan('git.status_summary', {
-    traceId: statusSpan.traceId,
-    parentSpanId: statusSpan.spanId,
-    attributes: { projectId, mode: 'local-active', threadCount: activeThreads.length },
-  });
-  const summaryResult = await getStatusSummary(
-    projectPath,
-    activeThreads[0].baseBranch ?? undefined,
-    projectPath,
-    { onChanged: notifyStatusChanged(userId, projectId) },
+  const byBase = new Map<string | undefined, ProjectThread[]>();
+  for (const thread of activeThreads) {
+    const base = thread.baseBranch ?? undefined;
+    byBase.set(base, [...(byBase.get(base) ?? []), thread]);
+  }
+  const groups = await Promise.all(
+    [...byBase].map(async ([baseBranch, threads]) => {
+      const span = startSpan('git.status_summary', {
+        traceId: statusSpan.traceId,
+        parentSpanId: statusSpan.spanId,
+        attributes: { projectId, mode: 'local-active', threadCount: threads.length },
+      });
+      const summaryResult = await getStatusSummary(projectPath, baseBranch, projectPath, {
+        onChanged: notifyStatusChanged(userId, projectId),
+      });
+      span.end(
+        summaryResult.isOk() ? 'ok' : 'error',
+        summaryResult.isErr() ? summaryResult.error.message : undefined,
+      );
+      return sharedSummaryStatuses(summaryResult, threads);
+    }),
   );
-  span.end(
-    summaryResult.isOk() ? 'ok' : 'error',
-    summaryResult.isErr() ? summaryResult.error.message : undefined,
-  );
-  return sharedSummaryStatuses(summaryResult, activeThreads);
+  return groups.flat();
 }
 
 // Background groups: committed-only diff shared by the threads on one

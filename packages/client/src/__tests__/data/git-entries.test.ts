@@ -92,13 +92,42 @@ test('two threads with different bases keep their own comparison and share the c
     thread('two', { branch: 'main', baseBranch: 'v2' }),
   );
   seedProjectCurrentBranches({ p1: 'main' });
-  project(status('one', { linesAdded: 10 }), status('two', { linesAdded: 20 }));
-  expect(readThreadGitStatus('one')?.linesAdded).toBe(10);
-  expect(readThreadGitStatus('two')?.linesAdded).toBe(20);
+  project(status('one', { unpushedCommitCount: 1 }), status('two', { unpushedCommitCount: 2 }));
 
-  folder(dirty('one', 3));
-  expect(readThreadGitStatus('one')?.linesAdded).toBe(3);
-  expect(readThreadGitStatus('two')).toMatchObject({ state: 'dirty', linesAdded: 3 });
+  folder(dirty('one', 3, { unpushedCommitCount: 1 }));
+  expect(readThreadGitStatus('one')).toMatchObject({ linesAdded: 3, unpushedCommitCount: 1 });
+  expect(readThreadGitStatus('two')).toMatchObject({
+    state: 'dirty',
+    linesAdded: 3,
+    unpushedCommitCount: 2,
+  });
+});
+
+describe('a runner that tells uncommitted and committed lines apart', () => {
+  const lines = (linesAdded: number) => ({ linesAdded, linesDeleted: 0 });
+
+  test('a clean folder has no lines to show, and proves which branch is checked out', () => {
+    show(thread('a'), thread('b'));
+    seedProjectCurrentBranches({ p1: 'b' });
+    project(
+      status('a', { uncommitted: lines(0), againstBase: lines(40) }),
+      status('b', { linesAdded: 7, againstBase: lines(7) }),
+    );
+    // What the branch committed is not a change of its folder.
+    expect(readThreadGitStatus('a')).toMatchObject({ state: 'clean', linesAdded: 0 });
+    expect(readThreadGitStatus('b')).toMatchObject({ state: 'clean', linesAdded: 7 });
+    expect(getGitData().checkouts.read('p1:root')).toMatchObject({ branch: 'a', filesChanged: 0 });
+  });
+
+  test("a dirty folder's answer also tells the branch's committed lines", () => {
+    show(thread('a'), thread('b'));
+    project(dirty('a', 5, { uncommitted: lines(5), againstBase: lines(40) }));
+    expect(readThreadGitStatus('a')).toMatchObject({ state: 'dirty', linesAdded: 5 });
+    // Another branch is checked out: the thread shows its branch's lines at once.
+    project(dirty('b', 2, { uncommitted: lines(2), againstBase: lines(9) }));
+    expect(readThreadGitStatus('a')).toMatchObject({ state: 'pushed', linesAdded: 40 });
+    expect(readThreadGitStatus('b')).toMatchObject({ state: 'dirty', linesAdded: 2 });
+  });
 });
 
 test('a project and its local thread share one checkout', () => {

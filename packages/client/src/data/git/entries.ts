@@ -31,10 +31,7 @@ export interface BranchComparison {
   unpulledCommitCount: number;
   hasRemoteBranch: boolean;
   isMergedIntoBase: boolean;
-  /**
-   * Committed lines against the base. Absent when the answer counted
-   * uncommitted ones in their place, as the runner does for a dirty folder.
-   */
+  /** Committed lines against the base. Absent when the answer did not tell them. */
   linesAdded?: number;
   linesDeleted?: number;
   prNumber: GitStatusInfo['prNumber'];
@@ -59,36 +56,44 @@ export function changesOf(status: ProjectGitStatus, branch: string | undefined):
   if (status.dirtyFileCount === 0) {
     return { branch, filesChanged: 0, linesAdded: 0, linesDeleted: 0 };
   }
-  const { dirtyFileCount: filesChanged, linesAdded, linesDeleted } = status;
+  const { dirtyFileCount: filesChanged } = status;
+  const { linesAdded, linesDeleted } = status.uncommitted ?? status;
   return { branch, filesChanged, linesAdded, linesDeleted };
 }
 
 export function comparisonOf(status: ProjectGitStatus): BranchComparison {
-  const dirty = status.dirtyFileCount > 0;
+  // An older runner does not name the committed lines: they are the ones of a
+  // clean answer, and are not told in one with changes.
+  const unnamed = !status.uncommitted && status.dirtyFileCount === 0 ? status : undefined;
+  const committed = status.againstBase ?? unnamed;
   return {
     state: cleanState(status),
     unpushedCommitCount: status.unpushedCommitCount,
     unpulledCommitCount: status.unpulledCommitCount,
     hasRemoteBranch: status.hasRemoteBranch,
     isMergedIntoBase: status.isMergedIntoBase,
-    linesAdded: dirty ? undefined : status.linesAdded,
-    linesDeleted: dirty ? undefined : status.linesDeleted,
+    linesAdded: committed?.linesAdded,
+    linesDeleted: committed?.linesDeleted,
     prNumber: status.prNumber,
     prUrl: status.prUrl,
     prState: status.prState,
   };
 }
 
-/** A comparison with the changes of the checkout it is shown with, if any. */
+/**
+ * A comparison with the changes of the checkout it is shown with, if any. The
+ * lines are the checkout's own, also when it has none: the committed ones are
+ * shown only for a branch with no folder to look at.
+ */
 export function joinStatus(
   comparison: BranchComparison,
   changes: CheckoutState | undefined,
 ): ProjectGitStatus {
-  const dirty = changes && changes.filesChanged > 0 ? changes : undefined;
-  const lines = dirty ?? comparison;
+  const filesChanged = changes?.filesChanged ?? 0;
+  const lines = changes ?? comparison;
   return {
-    state: dirty ? 'dirty' : comparison.state,
-    dirtyFileCount: dirty?.filesChanged ?? 0,
+    state: filesChanged > 0 ? 'dirty' : comparison.state,
+    dirtyFileCount: filesChanged,
     unpushedCommitCount: comparison.unpushedCommitCount,
     unpulledCommitCount: comparison.unpulledCommitCount,
     hasRemoteBranch: comparison.hasRemoteBranch,
@@ -204,11 +209,19 @@ export function placeStatus(
     return { checkout: changes(head ?? branch), comparison };
   }
   if (!branch) return { comparison: { ...comparison, onlyIfUnknown: true } };
-  if (status.dirtyFileCount > 0) {
-    return { checkout: changes(branch), comparison, provenHead: branch };
-  }
-  // Clean, or on a branch that is not checked out: only the known head tells.
-  return head === branch ? { checkout: changes(branch), comparison } : { comparison };
+  const { proven, checkedOut } = checkedOutIn(status, branch, head);
+  if (!checkedOut) return { comparison };
+  return { checkout: changes(branch), comparison, ...(proven && { provenHead: branch }) };
+}
+
+/**
+ * Whether a `project` answer's branch is the one checked out in the project's
+ * folder. Only that one has uncommitted lines to tell; an older runner says so
+ * just by having some, and otherwise only the known head tells.
+ */
+function checkedOutIn(status: GitStatusInfo, branch: string, head: string | undefined) {
+  const proven = !!status.uncommitted || status.dirtyFileCount > 0;
+  return { proven, checkedOut: proven || (!status.againstBase && head === branch) };
 }
 
 type WorktreeRow = NonNullable<Parameters<typeof isWorktreeRemoved>[0]>;

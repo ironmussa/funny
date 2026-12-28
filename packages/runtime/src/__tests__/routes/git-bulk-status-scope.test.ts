@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import type { GitStatusInfo } from '@funny/shared';
 import { Hono } from 'hono';
 import { ok, okAsync } from 'neverthrow';
 
@@ -160,6 +161,62 @@ describe('GET /status bulk thread scope', () => {
     });
     expect(await statusIds('/status?projectId=p1')).toEqual(['a']);
     expect(await statusIds('/status?projectId=p1&threadIds=box')).toEqual([]);
+  });
+});
+
+describe('GET /status of two local threads on the checked-out branch', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'bulk-status-bases-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const commit = (file: string, lines: number) => {
+    writeFileSync(join(repo, file), 'line\n'.repeat(lines));
+    git('add', '-A');
+    git('commit', '-q', '-m', file);
+  };
+  afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+  // Regression: both got the comparison with the first thread's base.
+  test('compares each with its own base, and both have the same changes', async () => {
+    git('init', '-q', '-b', 'old');
+    git('config', 'user.email', 'test@test.com');
+    git('config', 'user.name', 'Test');
+    commit('first', 1);
+    git('checkout', '-q', '-b', 'new');
+    commit('second', 5);
+    git('checkout', '-q', '-b', 'work');
+    commit('third', 7);
+    writeFileSync(join(repo, 'first'), 'line\nline\n');
+
+    vi.clearAllMocks();
+    gitStatusCache.clear();
+    mocks.requireProject.mockResolvedValue(ok({ id: 'p1', path: repo }));
+    mocks.getCurrentBranch.mockReturnValue(okAsync('work'));
+    mocks.getStatusSummary.mockImplementation(actualFunnyCoreGit.getStatusSummary);
+    mocks.getCommittedBranchSummary.mockImplementation(
+      actualFunnyCoreGit.getCommittedBranchSummary,
+    );
+    mocks.listThreads.mockResolvedValue({
+      threads: [
+        thread('far', { branch: 'work', baseBranch: 'old' }),
+        thread('near', { branch: 'work', baseBranch: 'new' }),
+      ],
+    });
+    const res = await app.request('/status?projectId=p1');
+    const body: { statuses: GitStatusInfo[] } = await res.json();
+    const [far, near] = ['far', 'near'].map((id) => body.statuses.find((s) => s.threadId === id));
+    const uncommitted = { linesAdded: 1, linesDeleted: 0 };
+    expect(far).toMatchObject({
+      unpushedCommitCount: 2,
+      uncommitted,
+      againstBase: { linesAdded: 12, linesDeleted: 0 },
+      // The fields earlier clients read.
+      dirtyFileCount: 1,
+      ...uncommitted,
+    });
+    expect(near).toMatchObject({
+      unpushedCommitCount: 1,
+      uncommitted,
+      againstBase: { linesAdded: 7, linesDeleted: 0 },
+    });
   });
 });
 

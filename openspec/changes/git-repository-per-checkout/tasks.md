@@ -39,7 +39,7 @@
 
 - [x] 4.1 Measure status, uncommitted lines and diff summary, apart and as one scan, on a small and a large repository in about a minute; write the figures and the choice of one or two levels into design.md D6
 - [x] 4.2 Add the scan coordinator to `core/src/git/` and derive the three answers from it; verify with tests for concurrent questions, a write during a scan, two folders, a cancelled caller and a missing native module
-- [ ] 4.3 Compare each thread with its own base and send uncommitted and base lines as separate added fields; verify with a test of two local threads with different bases, which fails on today's code
+- [x] 4.3 Compare each thread with its own base and send uncommitted and base lines as separate added fields; verify with a test of two local threads with different bases, which fails on today's code
 - [ ] 4.4 Replace the separate invalidations with `invalidateCheckout(cwd)`; verify that a test over every Git write reads the new state right after
 - [ ] 4.5 Add `checkouts` to both notices (D7) and use it in the client; verify new client with old payload, old client's fields in the new payload, and that a user who may not see a checkout gets no notice
 - [ ] 4.6 Add the runner side of the lint rule and update OpenWiki; verify with `--self-test`

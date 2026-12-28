@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
+
+import { advanceTimersByTimeAsync } from '@funny/test-kit';
 
 import {
   AccessUnitSplitter,
@@ -152,9 +154,20 @@ function harness(
   return { manager, recorders, videos, frames, states, display };
 }
 
-const settle = (ms = 25) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Let the manager read what the recorder wrote, then move the fake clock past
+ * its idle flush. No real time passes, so a busy machine changes nothing.
+ */
+const settle = (ms = 25) => advanceTimersByTimeAsync(ms);
 
 describe('DeviceStreamManager', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test('sends each frame of the recorder in order, the last one once the stream goes quiet', async () => {
     const { manager, recorders, frames } = harness();
     const started = await manager.start('u1', { serial: 'emulator-5554' });
@@ -198,7 +211,11 @@ describe('DeviceStreamManager', () => {
     recorders[1]!.write(SPS, PPS, idr(3));
     await settle();
     // A new stream numbers its frames from 1: the browser starts again at its keyframe.
-    expect(frames().at(-1)).toMatchObject({ seq: 1, key: true });
+    expect(frames().at(-1)).toMatchObject({
+      seq: 1,
+      key: true,
+      data: Buffer.from(bytes(SPS, PPS, idr(3))).toString('base64'),
+    });
     manager.stopAll();
   });
 

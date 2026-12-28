@@ -96,6 +96,9 @@ mock.module('@/lib/api/device', () => ({
     logs: mockLogs,
     screenFrame: mockScreenFrame,
     stream: mockStream,
+    pairing: () => okAsync({ pairing: null, discovery: false, host: 'studio-pc', phones: [] }),
+    cancelPairing: vi.fn(),
+    startPairing: vi.fn(),
   },
 }));
 
@@ -693,5 +696,56 @@ describe('DevicePane', () => {
 
     renderWithProviders(<DevicePane />);
     expect(await screen.findByTestId('device-pane-unavailable')).toBeInTheDocument();
+  });
+
+  test('a runner that can connect a phone offers it from the toolbar and with no device', async () => {
+    stayWithoutDevice({ phoneConnect: true });
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-empty-connect-phone')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('device-connect-phone'));
+    expect(await screen.findByTestId('connect-phone-dialog')).toBeInTheDocument();
+    expect(await screen.findByTestId('connect-phone-no-discovery')).toBeInTheDocument();
+  });
+
+  test('an AVD-less runner offers it in the empty state too', async () => {
+    stayWithoutDevice({ phoneConnect: true, avds: [] });
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-pane-empty')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('device-empty-connect-phone'));
+    expect(await screen.findByTestId('connect-phone-dialog')).toBeInTheDocument();
+    expect(await screen.findByTestId('connect-phone-no-discovery')).toBeInTheDocument();
+  });
+
+  test('it is offered while another device is shown', async () => {
+    mockStatus.mockImplementation(() =>
+      connectedEmulator().map((status) => ({ ...status, phoneConnect: true })),
+    );
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-screen-container')).toBeInTheDocument();
+    expect(screen.getByTestId('device-connect-phone')).toBeInTheDocument();
+  });
+
+  test.each([
+    ['an older runner', {}],
+    ['a sandbox', { phoneConnect: false }],
+  ])('%s does not offer it', async (_who, extra) => {
+    stayWithoutDevice(extra);
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-avd-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('device-connect-phone')).toBeNull();
+    expect(screen.queryByTestId('device-empty-connect-phone')).toBeNull();
+    expect(screen.queryByTestId('device-phone-problems')).toBeNull();
+  });
+
+  test('a phone that cannot be used is listed with its problem, beside the device shown', async () => {
+    mockStatus.mockImplementation(() =>
+      connectedEmulator().map((status) => ({
+        ...status,
+        phoneProblems: [{ serial: 'R58M1', transport: 'usb', problem: 'unauthorized' }],
+      })),
+    );
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-phone-problem-R58M1')).toBeInTheDocument();
+    expect(screen.getByTestId('device-screen-container')).toBeInTheDocument();
   });
 });

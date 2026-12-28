@@ -1,4 +1,5 @@
 import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
+import { phoneTransport } from '@funny/shared/phone-connect';
 import {
   ArrowLeft,
   Circle,
@@ -11,13 +12,16 @@ import {
   Smartphone,
   Square,
   Trash2,
+  TabletSmartphone,
   Volume1,
   Volume2,
 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { AvdStartMenu, useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
+import { AvdLauncherList } from '@/components/device-panel/AvdLauncherList';
+import { useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu';
+import { ConnectPhoneDialog } from '@/components/device-panel/connect-phone/ConnectPhoneDialog';
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
@@ -57,7 +61,8 @@ const BOOT_WAIT_MS = 90_000;
 
 function deviceLabel(device: ConnectedDeviceDTO): string {
   const name = device.model || device.device || device.serial;
-  return device.isEmulator ? `${name} (${device.serial})` : `${name} · USB`;
+  if (device.isEmulator) return `${name} (${device.serial})`;
+  return `${name} · ${phoneTransport(device.serial) === 'wifi' ? 'Wi-Fi' : 'USB'}`;
 }
 
 /**
@@ -501,75 +506,21 @@ function DeviceLogcatPanel({ serial }: { serial: string }) {
   );
 }
 
-/** No AVD: the stable default of an absent list. */
-const NO_AVDS: readonly string[] = [];
-
-function AvdLauncherList({
-  avds,
-  coldBootAvds = NO_AVDS,
-  startingAvd,
-  onStart,
-}: {
-  avds: readonly string[];
-  coldBootAvds?: readonly string[];
-  startingAvd: string | null;
-  onStart: (avd: string, options?: EmulatorStartOptions) => void;
-}) {
+function ConnectPhoneButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation();
-  if (avds.length === 0) {
-    return (
-      <EmptyState
-        icon={Smartphone}
-        fill
-        title={t('devicePanel.noDevicesTitle', 'No Android devices connected')}
-        description={t(
-          'devicePanel.noDevicesDesc',
-          'Connect a phone with USB Debugging or create an AVD in Android Studio Device Manager.',
-        )}
-        testId="device-pane-empty"
-      />
-    );
-  }
+  const label = t('devicePanel.phone.connect');
   return (
-    <div
-      className="flex flex-1 flex-col items-center justify-center gap-3 p-4"
-      data-testid="device-avd-list"
-    >
-      <Smartphone className="text-muted-foreground size-8 opacity-40" />
-      <p className="text-muted-foreground text-xs">
-        {t('devicePanel.pickAvd', 'Start an Android Virtual Device or connect a physical phone')}
-      </p>
-      <div className="flex w-full max-w-xs flex-col gap-1.5">
-        {avds.map((avd) => (
-          <div
-            key={avd}
-            className="border-border flex items-center justify-between rounded-md border px-2.5 py-1.5"
-          >
-            <span className="truncate font-mono text-xs">{avd}</span>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={() => onStart(avd)}
-                disabled={startingAvd !== null}
-                data-testid={`device-start-avd-${avd}`}
-              >
-                <Play className="icon-xs" />
-                {startingAvd === avd
-                  ? t('devicePanel.starting', 'Starting…')
-                  : t('devicePanel.start', 'Start')}
-              </Button>
-              <AvdStartMenu
-                avd={avd}
-                alwaysCold={coldBootAvds.includes(avd)}
-                disabled={startingAvd !== null}
-                onStart={onStart}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <WithTooltip label={label}>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={onClick}
+        aria-label={label}
+        data-testid="device-connect-phone"
+      >
+        <TabletSmartphone className="icon-xs" />
+      </Button>
+    </WithTooltip>
   );
 }
 
@@ -581,6 +532,7 @@ function DeviceToolbar({
   showLogs,
   onSelectSerial,
   onRefresh,
+  onConnectPhone,
   onToggleLive,
   onToggleLogs,
   onStop,
@@ -592,6 +544,8 @@ function DeviceToolbar({
   showLogs: boolean;
   onSelectSerial: (serial: string) => void;
   onRefresh: () => void;
+  /** Absent when this runner cannot connect a phone. */
+  onConnectPhone?: () => void;
   onToggleLive: () => void;
   onToggleLogs: () => void;
   onStop: () => void;
@@ -625,6 +579,7 @@ function DeviceToolbar({
           {t('devicePanel.title', 'Android Device')}
         </span>
       )}
+      {onConnectPhone && <ConnectPhoneButton onClick={onConnectPhone} />}
       <WithTooltip label={refreshLabel}>
         <Button
           variant="ghost"
@@ -776,6 +731,14 @@ export function DevicePane() {
     useDeviceStatus(useDockPanelVisible(true));
   const [live, setLive] = useState(true);
   const [showLogs, setShowLogs] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const showPhone = useCallback(
+    (serial: string) => {
+      setSelectedSerial(serial);
+      void refresh();
+    },
+    [setSelectedSerial, refresh],
+  );
 
   const { startingAvd, handleStartAvd } = useStartAvd(refresh, expectDevice);
 
@@ -824,6 +787,8 @@ export function DevicePane() {
 
   const onlineDevices = onlineDevicesOf(status, stoppingSerial);
   const activeDevice = onlineDevices.find((d) => d.serial === selectedSerial) ?? null;
+  // An older runner does not say it can, and a sandbox cannot.
+  const connectPhone = status.phoneConnect ? () => setConnecting(true) : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="device-pane">
@@ -835,6 +800,7 @@ export function DevicePane() {
         showLogs={showLogs}
         onSelectSerial={setSelectedSerial}
         onRefresh={() => void refresh()}
+        onConnectPhone={connectPhone}
         onToggleLive={() => setLive((v) => !v)}
         onToggleLogs={() => setShowLogs((v) => !v)}
         onStop={() => void handleStop()}
@@ -854,8 +820,10 @@ export function DevicePane() {
           coldBootAvds={status.coldBootAvds}
           startingAvd={startingAvd}
           onStart={handleStartAvd}
+          onConnectPhone={connectPhone}
         />
       )}
+      <ConnectPhoneDialog open={connecting} onOpenChange={setConnecting} onConnected={showPhone} />
     </div>
   );
 }

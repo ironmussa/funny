@@ -89,6 +89,7 @@
     "satteri": "^0.12.0",
     "socket.io-client": "4",
     "tailwind-merge": "^3.7.3",
+    "uqr": "0.1.3",
     "vaul": "^1.1.2",
     "xstate": "^5.33.5",
     "zustand": "^5.1.1"
@@ -126,6 +127,7 @@
     "@welldone-software/why-did-you-render": "^10.0.1",
     "bun-types": "^1.5.0",
     "jsdom": "^30.1.3",
+    "jsqr": "1.4.0",
     "monaco-editor": "^0.58.0",
     "oxc-parser": "0.164.0",
     "oxc-transform-react": "^0.164.0",

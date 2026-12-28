@@ -15,9 +15,9 @@
 
 ## 3. Connect phone dialog
 
-- [ ] 3.1 Add the QR encoder after checking its license, size and dependencies; verify by decoding a rendered code in a test and that the client builds
-- [ ] 3.2 Build `ConnectPhoneDialog` (QR, code, USB, causes after 20 s, runner's host, notice about agents) with `data-testid`s and translations; verify with component tests per state and stories in light and dark
-- [ ] 3.3 Open it from the panel's toolbar and empty state, hidden without `phoneConnect`; verify with `DevicePane` tests, an older runner's status included
+- [x] 3.1 Add the QR encoder after checking its license, size and dependencies; verify by decoding a rendered code in a test and that the client builds
+- [x] 3.2 Build `ConnectPhoneDialog` (QR, code, USB, causes after 20 s, runner's host, notice about agents) with `data-testid`s and translations; verify with component tests per state and stories in light and dark
+- [x] 3.3 Open it from the panel's toolbar and empty state, hidden without `phoneConnect`; verify with `DevicePane` tests, an older runner's status included
 
 ## 4. Known phones
 

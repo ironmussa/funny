@@ -1,3 +1,4 @@
+import { spyOn } from 'bun:test';
 import { EventEmitter } from 'events';
 
 import type {
@@ -1252,6 +1253,167 @@ describe('AgentOrchestrator', () => {
       expect(reaped[1][0]).toBe('t1');
       expect(reaped[1][1]).toBe('codex');
       expect(typeof reaped[1][2]).toBe('number');
+    });
+
+    test('the window is exact, and only the end of a turn opens it', async () => {
+      await orchestrator.startAgent(baseOpts({ provider: 'codex', model: 'gpt-5.5' }));
+      const proc = factory.lastProcess;
+      proc.simulateMessage(result());
+      const { lastActivityAt } = orchestrator.extractActiveAgentSnapshot();
+      const at = lastActivityAt.get('t1') ?? 0;
+      orchestrator.adoptProcess('t1', proc, { resultReceived: true, lastActivityAt: at });
+      expect(orchestrator.getIdleCandidates(at + 10_000, POLICY)).toEqual([]);
+      expect(orchestrator.getIdleCandidates(at + 10_001, POLICY)).toEqual(['t1']);
+      proc.simulateMessage({ type: 'assistant', message: { id: 'm', content: [] } });
+      expect(orchestrator.getIdleCandidates(at + 10_000, POLICY)).toEqual([]);
+    });
+
+    // Open bug: the reap goes on after its kill as if the thread still had no process.
+    // The runner answers agent:reaped by revoking the thread's MCP token, which by then is
+    // the new agent's, and the result the new agent delivered is forgotten.
+    test.failing('a start that overtakes a slow reap is not reported as reaped', async () => {
+      const reaped: string[] = [];
+      orchestrator.on('agent:reaped', (threadId: string) => reaped.push(threadId));
+      await orchestrator.startAgent(baseOpts({ provider: 'codex', model: 'gpt-5.5' }));
+      const first = factory.lastProcess;
+      first.simulateMessage(result());
+      let release!: () => void;
+      const slowKill = new Promise<void>((resolve) => (release = resolve));
+      let kills = 0;
+      first.kill = async () => {
+        kills++;
+        if (kills === 1) await slowKill;
+        first.simulateExit(143);
+      };
+
+      const reaping = orchestrator.reapIdleAgent('t1');
+      await orchestrator.startAgent(
+        baseOpts({ provider: 'codex', model: 'gpt-5.5', prompt: 'next' }),
+      );
+      expect(factory.lastProcess).not.toBe(first);
+      release();
+      await reaping;
+
+      expect(orchestrator.isRunning('t1')).toBe(true);
+      expect(reaped).toEqual([]);
+    });
+  });
+
+  describe('what only the live process may answer', () => {
+    const live = () => {
+      const calls: unknown[][] = [];
+      const proc = Object.assign(factory.lastProcess, {
+        respondToPermission: async (...args: unknown[]) => calls.push(args) > 0,
+        getPendingPermission: (id: string) => (id === 'r1' ? { toolName: 'Bash' } : undefined),
+        stopBackgroundTask: async (...args: unknown[]) => calls.push(args) > 0,
+      });
+      return { proc, calls };
+    };
+
+    test('a decision, a pending request and a task stop reach it', async () => {
+      await orchestrator.startAgent(baseOpts());
+      const { calls } = live();
+      expect(await orchestrator.respondToPermission('t1', 'r1', 'allow')).toBe(true);
+      expect(orchestrator.getPendingPermission('t1', 'r1')).toEqual({ toolName: 'Bash' });
+      expect(await orchestrator.stopBackgroundTask('t1', 'task')).toBe(true);
+      expect(calls).toEqual([['r1', 'allow'], ['task']]);
+    });
+
+    test('an ended process, one that cannot answer and another thread get nothing', async () => {
+      const nothing = async (threadId: string) => {
+        expect(await orchestrator.respondToPermission(threadId, 'r1', 'allow')).toBe(false);
+        expect(orchestrator.getPendingPermission(threadId, 'r1')).toBeUndefined();
+        expect(await orchestrator.stopBackgroundTask(threadId, 'task')).toBe(false);
+      };
+      await orchestrator.startAgent(baseOpts());
+      await nothing('t1');
+      const { proc, calls } = live();
+      await nothing('t2');
+      // Ended, and its exit not reported yet.
+      await proc.kill();
+      await nothing('t1');
+      expect(calls).toEqual([]);
+    });
+  });
+
+  describe('a process handed to another orchestrator', () => {
+    test('the earlier one reports nothing more of it, and the new one reports all', async () => {
+      await orchestrator.startAgent(baseOpts());
+      const proc = factory.lastProcess;
+      const seen: string[] = [];
+      for (const event of ['agent:message', 'agent:unexpected-exit']) {
+        orchestrator.on(event, () => seen.push(`old ${event}`));
+      }
+      const { agents } = orchestrator.extractActiveAgentSnapshot();
+      expect([...agents.keys()]).toEqual(['t1']);
+      expect(orchestrator.isRunning('t1')).toBe(false);
+
+      const next = new AgentOrchestrator(factory);
+      for (const event of ['agent:message', 'agent:unexpected-exit']) {
+        next.on(event, () => seen.push(`new ${event}`));
+      }
+      next.adoptProcess('t1', proc);
+      proc.simulateMessage({ type: 'assistant', message: { id: 'm', content: [] } });
+      proc.simulateExit(1);
+      expect(seen).toEqual(['new agent:message', 'new agent:unexpected-exit']);
+      expect(next.isRunning('t1')).toBe(false);
+    });
+  });
+
+  describe('a resumed session that fails at once', () => {
+    const failed = (num_turns: number | undefined): CLIMessage => ({
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      duration_ms: 0,
+      // SAFETY: a CLI that fails before its first turn may leave the count out.
+      num_turns: num_turns as number,
+      total_cost_usd: 0,
+      session_id: 's',
+    });
+
+    test.each([
+      [0, true],
+      [undefined, true],
+      [1, false],
+    ])('after %p turns: starts again with the conversation: %p', async (turns, lost) => {
+      const events: string[] = [];
+      orchestrator.on('agent:resume-lost', () => events.push('lost'));
+      orchestrator.on('agent:message', (_id: string, msg: CLIMessage) => {
+        if (msg.type === 'result') events.push('result');
+      });
+      await orchestrator.startAgent(baseOpts({ sessionId: 's' }));
+      factory.lastProcess.simulateMessage(failed(turns));
+      factory.lastProcess.simulateExit(1);
+      expect(events).toEqual([lost ? 'lost' : 'result']);
+    });
+
+    test('progress before the session answers is not an answer', async () => {
+      const silent = createFactory(SilentMockProcess);
+      const resumed = new AgentOrchestrator(silent);
+      const lost: string[] = [];
+      resumed.on('agent:resume-lost', (threadId: string) => lost.push(threadId));
+      await resumed.startAgent(baseOpts({ sessionId: 's' }));
+      // SAFETY: only the type of a start-progress message is read here.
+      silent.lastProcess.simulateMessage({ type: 'startup' } as CLIMessage);
+      silent.lastProcess.simulateExit(1);
+      expect(lost).toEqual(['t1']);
+    });
+
+    test('a fresh start that cannot launch either is an error, and nothing runs', async () => {
+      const silent = createFactory(SilentMockProcess);
+      const resumed = new AgentOrchestrator(silent);
+      const errors: string[] = [];
+      resumed.on('agent:error', (_id: string, error: Error) => errors.push(error.message));
+      await resumed.startAgent(baseOpts({ sessionId: 's' }));
+      const first = silent.lastProcess;
+      const start = spyOn(SilentMockProcess.prototype, 'start').mockImplementation(() => {
+        throw new Error('no executable');
+      });
+      first.simulateExit(1);
+      start.mockRestore();
+      expect(errors).toEqual(['no executable']);
+      expect(resumed.isRunning('t1')).toBe(false);
     });
   });
 });

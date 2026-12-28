@@ -509,7 +509,10 @@ function RunRow({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className={cn(listRowTitleClassName, 'min-w-0 truncate text-left')}
+                    className={cn(
+                      listRowTitleClassName,
+                      'min-w-0 truncate text-left text-sm font-normal',
+                    )}
                     tabIndex={-1}
                     data-testid={`actions-run-title-${run.id}`}
                   >

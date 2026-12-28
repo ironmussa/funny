@@ -152,19 +152,19 @@ export function PRCompactIdentity({
           className="mt-0.5"
           data-testid={numberTestId}
         />
-        <div className="min-w-0 flex-1 text-xs leading-5 break-words">
+        <div className="min-w-0 flex-1 text-sm leading-5 break-words">
           {onTitleClick ? (
             <button
               type="button"
               onClick={onTitleClick}
-              className="focus-ring-outset text-foreground min-w-0 text-left font-medium hover:underline"
+              className="focus-ring-outset text-foreground min-w-0 text-left hover:underline"
               data-testid={titleTestId}
             >
               {title}
             </button>
           ) : (
             <span
-              className={cn('font-medium', pr.title ? 'text-foreground' : 'text-muted-foreground')}
+              className={pr.title ? 'text-foreground' : 'text-muted-foreground'}
               data-testid={titleTestId}
             >
               {title}

@@ -760,7 +760,7 @@ function IssueRow({
             onClick={() => onOpen(issue)}
             className={cn(
               listRowTitleClassName,
-              'hover:text-primary min-w-0 flex-1 cursor-pointer text-left break-words transition-colors',
+              'hover:text-primary min-w-0 flex-1 cursor-pointer text-left text-sm font-normal break-words transition-colors',
             )}
             data-testid={`issue-title-${issue.number}`}
           >

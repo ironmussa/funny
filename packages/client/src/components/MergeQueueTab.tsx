@@ -276,18 +276,31 @@ function EntryRow({
               <CheckIcon check={rollupIcon(entry.checksState)} />
             </button>
           </CollapsibleTrigger>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <WithTooltip label={entry.pr.title}>
-              <a
-                href={entry.pr.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cn(listRowTitleClassName, 'truncate hover:underline')}
-                data-testid={`merge-queue-pr-link-${number}`}
-              >
-                <span className="text-muted-foreground">#{number}</span> {entry.pr.title}
-              </a>
-            </WithTooltip>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {/* The number as the PR chip (a click opens the PR in funny), then the title, up to two lines. */}
+            <span className="flex min-w-0 items-start gap-1.5">
+              <PRBadge
+                prNumber={number}
+                prUrl={entry.pr.url}
+                projectId={projectId}
+                className="mt-0.5 shrink-0"
+                data-testid={`merge-queue-pr-number-${number}`}
+              />
+              <WithTooltip label={entry.pr.title}>
+                <a
+                  href={entry.pr.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    listRowTitleClassName,
+                    'line-clamp-2 min-w-0 flex-1 text-sm font-normal break-words hover:underline',
+                  )}
+                  data-testid={`merge-queue-pr-link-${number}`}
+                >
+                  {entry.pr.title}
+                </a>
+              </WithTooltip>
+            </span>
             <span className="text-muted-foreground flex min-w-0 items-center gap-1">
               <LabelBadge
                 tone={ENTRY_STATE_TONES[entry.state]}

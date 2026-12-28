@@ -5,6 +5,7 @@ import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread
 
 import type { MessageListHandle } from './message-list-types';
 import {
+  devicePixelGap,
   getDistanceFromBottom,
   LOAD_MORE_THRESHOLD_PX,
   resolveScrolledUp,
@@ -246,8 +247,15 @@ export function useFrozenScroll({
     const viewport = scrollViewportRef.current;
     const content = contentStackRef.current;
     if (!viewport || !content || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (!userHasScrolledUpRef.current) pinToBottom(viewport);
+    const observer = new ResizeObserver((entries) => {
+      if (!userHasScrolledUpRef.current) {
+        // A margin is outside the observed box, so this does not run the observer again.
+        const height = entries?.[0]?.borderBoxSize?.[0]?.blockSize ?? 0;
+        const overflows = viewport.scrollHeight > viewport.clientHeight;
+        const gap = overflows ? devicePixelGap(height, window.devicePixelRatio) : 0;
+        content.style.marginTop = `${gap}px`;
+        pinToBottom(viewport);
+      }
       updateScrollDownButton(viewport);
     });
     observer.observe(content);

@@ -5,6 +5,7 @@ import { clientComposition } from './platform/client-composition';
 import { prefetchInitialThread } from './platform/prefetch-initial-thread';
 import { startSessionDataPrefetch } from './platform/prefetch-session-data';
 import { preloadThreadView } from './platform/thread-view-loader';
+import { preloadActiveFonts } from './platform/web/font-family-effects';
 
 // Swallow benign "ResizeObserver loop completed with undelivered notifications"
 // errors before any other listener (Abbacchio, React) sees them. They surface
@@ -141,6 +142,7 @@ const githubReturn = takeGithubReturn();
 // behind them on the browser's per-origin connections; the App graph follows
 // at once instead of after AuthGate's first commit.
 if (!formToken) {
+  preloadActiveFonts();
   // The interface state that follows the user between browsers: applied before
   // the App module loads (`preloadAppModule`), saved before a sign-out clears
   // the storage.

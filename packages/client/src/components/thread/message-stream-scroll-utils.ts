@@ -47,3 +47,18 @@ export function resolveScrolledUp({
 export function getDistanceFromBottom(viewport: HTMLDivElement) {
   return Math.max(0, viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight);
 }
+
+/**
+ * What is missing from `height` to end on a whole device pixel.
+ *
+ * Rows have fractional heights and a scroll offset cannot, so a view pinned to
+ * the bottom of the content moved by the rounded-off fraction each time rows
+ * mounted out of view: the text shook by up to a pixel while a thread opened.
+ */
+export function devicePixelGap(height: number, devicePixelRatio: number): number {
+  const ratio = devicePixelRatio > 0 ? devicePixelRatio : 1;
+  const pixels = height * ratio;
+  // Layout heights are multiples of 1/64: less than that is float noise.
+  const missing = Math.ceil(pixels - 1 / 128) - pixels;
+  return Math.max(0, missing) / ratio;
+}

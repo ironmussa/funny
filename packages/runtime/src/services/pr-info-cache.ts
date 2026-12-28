@@ -10,6 +10,11 @@
  * `null` is a valid cached value meaning "no PR exists for this branch". Where
  * a lookup is asked (the GitHub gateway, or `gh` for a repository it cannot
  * ask about) is `pr-lookup-source.ts`'s decision.
+ *
+ * `prInfoCache` holds what this process was answered, and only that can be
+ * fresh. The answers are also kept across restarts (`pr-info-store.ts`): one
+ * from there is a last known answer, looked up again before anything is decided
+ * from it, since the branch's name may have been used again meanwhile.
  */
 
 import type { BranchPRInfo, RepoPRListing } from '@funny/core/git';
@@ -18,6 +23,7 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
+import { prInfoStore, PRInfoStore, setPRInfoStore, type StoredPRAnswer } from './pr-info-store.js';
 import { listRepoPRs, lookupPRForBranch, lookupPRsForBranches } from './pr-lookup-source.js';
 
 const PR_INFO_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
@@ -55,9 +61,7 @@ const PR_FAILURE_BACKOFF_MS = 30_000;
 // PRs of a large repository takes 2-5 s.
 const BULK_LOOKUP_MIN_BRANCHES = 61;
 
-interface CachedPR {
-  data: BranchPRInfo | null;
-  ts: number;
+interface CachedPR extends StoredPRAnswer {
   /** How many lookups in a row said "no PR" before this one. */
   noPRRepeats: number;
 }
@@ -210,7 +214,7 @@ function isMerged(data: BranchPRInfo | null): boolean {
 }
 
 /** Whether an answer is too old to be shown at all (a merged one never is). */
-function tooOldToShow(entry: CachedPR, now: number): boolean {
+function tooOldToShow(entry: StoredPRAnswer, now: number): boolean {
   return !isMerged(entry.data) && now - entry.ts >= PR_INFO_STALE_MAX_MS;
 }
 
@@ -225,15 +229,30 @@ function inFailureBackoff(key: string): boolean {
 
 /**
  * The last answer for a branch even when it has expired (up to
- * {@link PR_INFO_STALE_MAX_MS}), to show while a fresh lookup revalidates it.
- * Same `undefined` / `null` meaning as {@link getCachedPR}.
+ * {@link PR_INFO_STALE_MAX_MS}) or is from before a restart, to show while a
+ * fresh lookup revalidates it. Same `undefined` / `null` meaning as
+ * {@link getCachedPR}.
  */
 export function getLastKnownPR(
   projectPath: string,
   branch: string,
 ): BranchPRInfo | null | undefined {
   if (isDefaultBranch(branch)) return null;
-  return cachedEntry(projectPath, branch)?.data;
+  const entry =
+    cachedEntry(projectPath, branch) ?? prInfoStore().get(prCacheKey(projectPath, branch));
+  return entry && !tooOldToShow(entry, Date.now()) ? entry.data : undefined;
+}
+
+/**
+ * The last answer for a branch however old it is, also from before a restart;
+ * `undefined` when there never was one. Too old to show as a badge, but it
+ * tells a branch that was asked about from one that never was.
+ */
+export function getRememberedPR(
+  projectPath: string,
+  branch: string,
+): BranchPRInfo | null | undefined {
+  return prInfoStore().get(prCacheKey(projectPath, branch))?.data;
 }
 
 function cachedEntry(projectPath: string, branch: string) {
@@ -250,6 +269,7 @@ function cachedEntry(projectPath: string, branch: string) {
 function storePR(key: string, data: BranchPRInfo | null): void {
   dropExpired();
   setAnswer(key, data);
+  prInfoStore().put([[key, data]]);
 }
 
 function setAnswer(key: string, data: BranchPRInfo | null): void {
@@ -321,8 +341,9 @@ function fetchPR(
 /**
  * PR info for a branch: the cached value when fresh, otherwise one lookup
  * shared by every concurrent caller. A failed lookup is not cached: it
- * resolves to the last known answer (or `null`), and the branch is retried
- * once {@link PR_FAILURE_BACKOFF_MS} has passed.
+ * resolves to the last answer this process got (or `null`), never to one from
+ * before a restart, and the branch is retried once
+ * {@link PR_FAILURE_BACKOFF_MS} has passed.
  */
 export async function getPRInfoCached(
   projectPath: string,
@@ -331,7 +352,7 @@ export async function getPRInfoCached(
 ): Promise<BranchPRInfo | null> {
   const cached = getCachedPR(projectPath, branch);
   if (cached !== undefined) return cached;
-  const lastKnown = () => getLastKnownPR(projectPath, branch) ?? null;
+  const lastKnown = () => cachedEntry(projectPath, branch)?.data ?? null;
   if (inFailureBackoff(prCacheKey(projectPath, branch))) return lastKnown();
   try {
     return await fetchPR(projectPath, branch, ghEnv, false);
@@ -347,6 +368,8 @@ export async function getPRInfoCached(
  * up `gh pr list` invocations: a caller that arrives while a lookup is in
  * flight joins it, and its `onUpdate` still runs when it lands. The returned
  * promise settles once the answer is cached and `onUpdate` ran; it never rejects.
+ * An answer from before an {@link invalidatePRInfo} is not reported: it would
+ * clear the badge of the pull request just created.
  */
 export function schedulePRLookup(opts: {
   projectPath: string;
@@ -362,7 +385,9 @@ export function schedulePRLookup(opts: {
   }
   if (inFailureBackoff(prCacheKey(projectPath, branch))) return Promise.resolve();
   return fetchPR(projectPath, branch, ghEnv, true).then(
-    (pr) => onUpdate?.(pr),
+    (pr) => {
+      if (getCachedPR(projectPath, branch) === pr) onUpdate?.(pr);
+    },
     () => {}, // logged once by fetchPR
   );
 }
@@ -411,6 +436,7 @@ export function schedulePRLookups(opts: {
     (listing) => {
       if (invalidations !== startedAt) return;
       dropExpired();
+      const answers: [branch: string, pr: BranchPRInfo | null][] = [];
       for (const branch of misses) {
         const pr = listing.prFor(branch);
         // Past the listing's limit a branch may still have an older PR: leave it unknown.
@@ -418,8 +444,10 @@ export function schedulePRLookups(opts: {
         const key = prCacheKey(projectPath, branch);
         failedAt.delete(key);
         setAnswer(key, pr);
-        onUpdate?.(branch, pr);
+        answers.push([branch, pr]);
       }
+      prInfoStore().put(answers.map(([branch, pr]) => [prCacheKey(projectPath, branch), pr]));
+      for (const [branch, pr] of answers) onUpdate?.(branch, pr);
     },
     () => {}, // logged once by fetchRepoListing
   );
@@ -477,9 +505,11 @@ export function invalidatePRInfo(branch: string): void {
   // changed), and the next caller starts a fresh listing instead of joining one.
   listingInflight.clear();
   const suffix = `::${branch}`;
-  const keys = new Set([...prInfoCache.keys(), ...prFetchInflight.keys()]);
+  const store: PRInfoStore = prInfoStore();
+  const known = [...prInfoCache.keys(), ...prFetchInflight.keys(), ...store.keys()];
+  const keys = new Set(known.filter((key) => key.endsWith(suffix)));
+  store.remove([...keys]);
   for (const key of keys) {
-    if (!key.endsWith(suffix)) continue;
     prInfoCache.delete(key);
     failedAt.delete(key);
     // Detach a lookup already in flight: callers start a fresh one, and its
@@ -498,12 +528,13 @@ export function setPRBatchWindowForTests(ms: number | null): void {
   batchWindowMs = ms;
 }
 
-/** Test-only: clear all cached and in-flight PR lookups. */
+/** Test-only: clear all cached and in-flight PR lookups, and forget the store in use. */
 export function resetPRInfoCacheForTests(): void {
   for (const batch of pendingBatches.values()) clearTimeout(batch.timer);
   pendingBatches.clear();
   batchWindowMs = PR_BATCH_WINDOW_MS;
   prInfoCache.clear();
+  setPRInfoStore(new PRInfoStore());
   prFetchInflight.clear();
   detachedLookups.clear();
   failedAt.clear();

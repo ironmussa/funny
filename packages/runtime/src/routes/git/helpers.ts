@@ -25,6 +25,7 @@ export {
   getCachedPR,
   getLastKnownPR,
   getListedPR,
+  getRememberedPR,
   schedulePRLookup,
   schedulePRLookups,
 } from '../../services/pr-info-cache.js';

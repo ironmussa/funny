@@ -2,12 +2,13 @@
  * Shared git-status helpers used by route handlers and event handlers.
  */
 
-import { getCurrentBranch } from '@funny/core/git';
-import type { GitCheckoutChange, GitCheckoutFact } from '@funny/shared';
+import { getCurrentBranch, type BranchPRInfo } from '@funny/core/git';
+import type { GitCheckoutChange, GitCheckoutFact, WSGitStatusData } from '@funny/shared';
+import { errorMessage } from '@funny/shared/errors';
 import { checkoutKey, rootCheckoutKey } from '@funny/shared/git-checkout';
 
 import type { HandlerServiceContext } from '../services/handlers/types.js';
-import { getPRInfoCached } from '../services/pr-info-cache.js';
+import { getCachedPR, getLastKnownPR, schedulePRLookup } from '../services/pr-info-cache.js';
 import { isScratchThread, runsInSandbox } from '../services/thread-context.js';
 
 /** Compute a stable cache key that groups threads sharing the same git working state. */
@@ -76,7 +77,8 @@ async function checkoutBranch(cwd: string): Promise<string | null> {
 /**
  * Fetch fresh git status for a thread and emit it via WebSocket.
  * Shared by the debounced git-changed handler, the agent-completed handler,
- * and agent-message-handler's emitGitStatus method.
+ * and agent-message-handler's emitGitStatus method. Settles once the local
+ * status is sent: a pull request not known yet follows as a `prOnly` message.
  */
 // fallow-ignore-next-line complexity
 export async function emitGitStatusForThread(
@@ -134,16 +136,15 @@ export async function emitGitStatusForThread(
 
   const branchForPR = branch || thread.baseBranch;
 
-  // Run git status + PR lookup in parallel. The files changed by themselves, so
-  // the status waits for a new scan and nobody else does: the Changes list keeps
-  // the last one meanwhile, and is told when it was wrong. A change funny made
-  // called `invalidateCheckout` itself.
-  const [summaryResult, prInfo] = await Promise.all([
-    ctx.getGitStatusSummary(effectiveCwd, thread.baseBranch ?? undefined, project.path, {
-      fresh: true,
-    }),
-    branchForPR ? getPRInfoCached(project.path, branchForPR, opts.ghEnv) : Promise.resolve(null),
-  ]);
+  // The files changed by themselves, so the status waits for a new scan and
+  // nobody else does: the Changes list keeps the last one meanwhile, and is told
+  // when it was wrong. A change funny made called `invalidateCheckout` itself.
+  const summaryResult = await ctx.getGitStatusSummary(
+    effectiveCwd,
+    thread.baseBranch ?? undefined,
+    project.path,
+    { fresh: true },
+  );
 
   if (summaryResult.isErr()) {
     ctx.log(
@@ -153,25 +154,44 @@ export async function emitGitStatusForThread(
   }
 
   const summary = summaryResult.value;
+  const send = (pr: BranchPRInfo | null | undefined, about: Omit<WSGitStatusData, 'statuses'>) => {
+    const status = {
+      threadId: opts.threadId,
+      branchKey: computeBranchKey(thread),
+      state: ctx.deriveGitSyncState(summary),
+      ...summary,
+      prNumber: pr?.prNumber,
+      prUrl: pr?.prUrl,
+      prState: pr?.prState,
+    };
+    ctx.emitToUser(opts.userId, {
+      type: 'git:status',
+      threadId: opts.threadId,
+      data: { ...about, statuses: [status] },
+    });
+  };
 
-  const branchKey = computeBranchKey(thread);
-
-  ctx.emitToUser(opts.userId, {
-    type: 'git:status',
-    threadId: opts.threadId,
-    data: {
-      checkouts: changedCheckouts(thread, 'files', 'commits'),
-      statuses: [
-        {
-          threadId: opts.threadId,
-          branchKey,
-          state: ctx.deriveGitSyncState(summary),
-          ...summary,
-          prNumber: prInfo ? prInfo.prNumber : undefined,
-          prUrl: prInfo ? prInfo.prUrl : undefined,
-          prState: prInfo ? prInfo.prState : undefined,
-        },
-      ],
+  // GitHub answers later, in a message of its own: the local counts never wait
+  // for it, and the last known pull request stays shown meanwhile.
+  send(branchForPR ? getLastKnownPR(project.path, branchForPR) : null, {
+    checkouts: changedCheckouts(thread, 'files', 'commits'),
+  });
+  if (!branchForPR || getCachedPR(project.path, branchForPR) !== undefined) return;
+  const sendAnswer = async (pr: BranchPRInfo | null) => {
+    // The thread may be on another branch by now, with a pull request of its own.
+    const now = await ctx.getThread(opts.threadId);
+    if (now && (now.branch || now.baseBranch) === branchForPR) send(pr, { prOnly: true });
+  };
+  void schedulePRLookup({
+    projectPath: project.path,
+    branch: branchForPR,
+    ghEnv: opts.ghEnv,
+    onUpdate: (pr) => {
+      sendAnswer(pr).catch((error) => {
+        ctx.log(
+          `Failed to send the pull request of thread ${opts.threadId}: ${errorMessage(error)}`,
+        );
+      });
     },
   });
 }

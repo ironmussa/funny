@@ -27,6 +27,7 @@ import { DEFAULT_STREAM_QUALITY, STREAM_QUALITIES } from '@funny/shared/stream-q
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { log } from '../lib/logger.js';
 import { coldBootAvds } from '../services/device-automation/avd-config.js';
 import {
   listAvds,
@@ -202,6 +203,9 @@ const screenQuerySchema = z.object({
   quality: streamQualitySchema.default(DEFAULT_STREAM_QUALITY),
 });
 
+/** Last screen-capture error code logged per serial, to log once per failing streak. */
+const lastScreenErrorBySerial = new Map<string, string>();
+
 deviceRoutes.get('/screen', async (c) => {
   const query = parseQuery(c, screenQuerySchema);
   if (query.isErr()) return c.json({ error: query.error.message }, 400);
@@ -209,8 +213,23 @@ deviceRoutes.get('/screen', async (c) => {
   deviceLeases().viewed(serial);
   const { jpeg } = DEVICE_STREAM_PROFILES[quality];
   const frame = await (isIosDevice(serial) ? captureIosFrame : captureDeviceFrame)(serial, jpeg);
-  return frame.match(frameResponse, (error) =>
-    c.json({ error: error.message, code: error.code }, 502),
+  return frame.match(
+    (captured) => {
+      lastScreenErrorBySerial.delete(serial);
+      return frameResponse(captured);
+    },
+    (error) => {
+      if (lastScreenErrorBySerial.get(serial) !== error.code) {
+        lastScreenErrorBySerial.set(serial, error.code);
+        log.warn('Device screen capture failed', {
+          namespace: 'device',
+          serial,
+          code: error.code,
+          error: error.message,
+        });
+      }
+      return c.json({ error: error.message, code: error.code }, 502);
+    },
   );
 });
 

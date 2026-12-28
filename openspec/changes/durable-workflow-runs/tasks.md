@@ -15,10 +15,10 @@
 
 ## 3. Storage
 
-- [ ] 3.1 Add the run state machine in `@funny/shared` and list it in `docs/architecture/state-machines.md` (D4); verify with a test of every legal and refused transition
-- [ ] 3.2 Add the three tables and the partial unique index for SQLite and PostgreSQL (D2); verify the migration runs on both and that a second working run on a thread is refused by the database
-- [ ] 3.3 Give the journal repository its table as a parameter; verify the factory's journal tests pass unchanged and the same suite passes on the new table
-- [ ] 3.4 Write the run repository: insert, compare-and-set transitions, lease take / renew / release, list, 90-day cleanup; verify that two concurrent takes give one owner and that a stale owner's write changes nothing
+- [x] 3.1 Add the run state machine in `@funny/shared` and list it in `docs/architecture/state-machines.md` (D4); verify with a test of every legal and refused transition
+- [x] 3.2 Add the three tables and the partial unique index for SQLite and PostgreSQL (D2); verify the migration runs on both and that a second working run on a thread is refused by the database
+- [x] 3.3 Give the journal repository its table as a parameter; verify the factory's journal tests pass unchanged and the same suite passes on the new table
+- [x] 3.4 Write the run repository: insert, compare-and-set transitions, lease take / renew / release, list, 90-day cleanup; verify that two concurrent takes give one owner and that a stale owner's write changes nothing
 
 ## 4. Runner routes
 

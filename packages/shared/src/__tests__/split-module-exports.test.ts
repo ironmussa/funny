@@ -147,6 +147,9 @@ describe('split shared entry points keep their exports', () => {
       'workflowConcurrencyLeases',
       'workflowConcurrencyWaiters',
       'workflowNodeExecutions',
+      'workflowRunApprovals',
+      'workflowRunExecutions',
+      'workflowRuns',
       'worktreeCleanupSettings',
     ]);
   });

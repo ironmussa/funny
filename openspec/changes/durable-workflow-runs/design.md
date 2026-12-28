@@ -53,8 +53,8 @@ while the runner is offline, could not be cancelled, and approvals would still n
 ### D2. Three tables; the factory's journal table is untouched
 
 - `workflow_runs`: `id`, `user_id`, `project_id`, `thread_id`, `workflow_name`, `definition` (D3),
-  `inputs`, `status`, `current_step`, `wait_reason`, `error`, `source` (`manual`), `lease_owner`,
-  `lease_expires_at`, `created_at`, `started_at`, `ended_at`.
+  `digest`, `inputs`, `status`, `current_step`, `wait_reason`, `error`, `source` (`manual`), `lease_owner`,
+  `lease_expires_at`, `created_at` (a run starts when it is stored), `ended_at`.
 - `workflow_run_executions`: the columns of `workflow_node_executions`, with its foreign key to
   `workflow_runs`.
 - `workflow_run_approvals`: `id`, `run_id`, `node_id`, `visit`, `attempt`, `message`,

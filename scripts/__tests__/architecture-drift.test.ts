@@ -75,4 +75,6 @@ test('a check nothing runs, directly or through another script', () => {
     '{"id":"check-not-run:scripts/fitness/check-two.ts","script":"fitness:two"}',
     '{"id":"check-not-run:scripts/fitness/check-four.ts","script":null}',
   ]);
+  const off = '  # bun run lint\n# bun scripts/fitness/check-three.ts';
+  expect(checkFindings(checks, scripts, off)).toHaveLength(4);
 });

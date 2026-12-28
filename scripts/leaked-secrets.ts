@@ -45,8 +45,7 @@ export const leakFindings = (
   ...new Set(
     leaks.map(({ RuleID, File, StartLine, Commit, Date: date }) =>
       JSON.stringify({
-        id: `leaked-secret:${RuleID}:${File}:${Commit.slice(0, 12)}`,
-        line: StartLine,
+        id: `leaked-secret:${RuleID}:${File}:${Commit.slice(0, 12)}:${StartLine}`,
         date: date.slice(0, 10),
         branches: branchesWith(Commit).slice(0, 5),
       }),

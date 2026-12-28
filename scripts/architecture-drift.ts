@@ -130,7 +130,8 @@ export function checkFindings(
   scripts: Readonly<Record<string, string>>,
   text: string,
 ): string[] {
-  const commands = [text, ...[...scriptsRun(text, scripts)].map((name) => scripts[name])].join(
+  const active = text.replace(/^\s*#.*$/gm, '');
+  const commands = [active, ...[...scriptsRun(active, scripts)].map((name) => scripts[name])].join(
     '\n',
   );
   return checks.flatMap((file) => {

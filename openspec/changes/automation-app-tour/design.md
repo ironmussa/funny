@@ -26,14 +26,14 @@ The tour seeds an instance through the fixtures of `e2e/`: two projects, threads
 
 ### D3. What is a finding
 
-| Finding                         | How it is told                                                        |
-| ------------------------------- | --------------------------------------------------------------------- |
-| `tour-error:<screen>:<message>` | an exception or a `console.error`, passed through `public-text.ts`    |
-| `tour-request:<screen>:<route>` | an answer of 500 or more, or a request that never ended               |
-| `tour-key:<key>`                | a visible text with the form of a key (`section.name`)                |
-| `tour-cut:<screen>:<test id>`   | a control whose text does not fit, by language and size               |
-| `tour-a11y:<rule>:<test id>`    | axe on the open page, only the rules that the linter cannot check     |
-| `tour-empty:<screen>`           | the main area has no text and no control two seconds after it settled |
+| Finding                               | How it is told                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `tour-error:<screen>:<message>`       | an exception or a `console.error`, through `public-text.ts` and with its times taken out |
+| `tour-request:<screen>:<route>`       | an answer of 500 or more, a request that failed with no answer, or one that never ended  |
+| `tour-key:<key>`                      | a visible text with the form of a key (`section.name`)                                   |
+| `tour-cut:<screen>:<test id>`         | a control whose text does not fit, by language and size                                  |
+| `tour-a11y:<screen>:<rule>:<test id>` | axe on the open page, only the rules that the linter cannot check                        |
+| `tour-empty:<screen>`                 | the main area has no text and no control two seconds after it settled                    |
 
 A screen is named by its view or page and never by its text, so a new wording is not a new finding.
 

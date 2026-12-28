@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 
 import { e2eFindings, type Outcome, type Report, troubleIn, wholeRun } from '../failing-e2e';
 
-const spec = (title: string, status: string, message?: string) => ({
+const spec = (title: string, status: string, ...messages: string[]) => ({
   ...{ title, file: 'app.spec.ts', line: 7 },
-  tests: [{ status, results: [{}, message ? { error: { message } } : {}] }],
+  tests: [{ status, results: [{}, ...messages.map((message) => ({ error: { message } }))] }],
 });
 
 test('the tests that failed or were repeated, by their groups', () => {
@@ -61,11 +61,13 @@ test('a run with a part missing, or where nothing passed in one, says nothing', 
 });
 
 test('a run where the app stopped halfway says nothing', () => {
-  const run = (message: string): Report => ({
+  const run = (...messages: string[]): Report => ({
     ...{ config: { shard: null }, stats: { expected: 30 } },
-    suites: [{ title: 'app.spec.ts', specs: [spec('opens', 'unexpected', message)] }],
+    suites: [{ title: 'app.spec.ts', specs: [spec('opens', 'unexpected', ...messages)] }],
   });
   expect(wholeRun([run('Test timeout of 30000ms exceeded.')])).not.toBeNull();
   expect(wholeRun([run('apiRequestContext.get: connect ECONNREFUSED ::1:5065')])).toBeNull();
   expect(wholeRun([run('page.goto: net::ERR_CONNECTION_REFUSED at <url>')])).toBeNull();
+  // Only the repetition met it.
+  expect(wholeRun([run('not visible', 'connect ECONNREFUSED ::1:5065')])).toBeNull();
 });

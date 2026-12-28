@@ -31,13 +31,23 @@ export async function repoPages<Page>(path: string): Promise<Page[]> {
   return JSON.parse(await gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/${path}`]));
 }
 
-/** Put the artifacts of a workflow's run whose name matches `pattern` in `folder`, each in its own. */
+/** What gh says of a run that kept no artifact, or none with that name. */
+const NO_ARTIFACT = /no artifact matches any|no valid artifacts found/;
+
+/**
+ * Put the artifacts of a workflow's run whose name matches `pattern` in `folder`, each in
+ * its own. A run that has none leaves it empty; any other failure throws.
+ */
 export async function downloadArtifacts(
   runId: number,
   pattern: string,
   folder: string,
 ): Promise<void> {
-  await gh(['run', 'download', String(runId), '--pattern', pattern, '--dir', folder]);
+  try {
+    await gh(['run', 'download', String(runId), '--pattern', pattern, '--dir', folder]);
+  } catch (error) {
+    if (!NO_ARTIFACT.test(String(error))) throw error;
+  }
 }
 
 interface Connection<Node> {

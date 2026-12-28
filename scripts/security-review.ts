@@ -4,9 +4,9 @@
 //
 //   bun scripts/security-review.ts
 //
-// A week goes from Monday to Monday, UTC, and only a week that ended is a finding: its
-// commits do not change after that. The one before is listed too, so a run that did not
-// happen loses nothing; the automation gives its agent each finding once.
+// A week goes from Monday to Monday, UTC, and only a week that ended is a finding. The one
+// before is listed too, so a run that did not happen loses nothing; the automation gives
+// its agent each finding once.
 //
 // The automation opens no issue, on purpose: this repository is public.
 
@@ -64,6 +64,15 @@ export const weekOf = (at: number) => {
   return (day - ((day + 3) % 7)) * DAY_MS;
 };
 
+/** A short name for a set of commits. */
+const setOf = (commits: readonly Commit[]) =>
+  Bun.hash(
+    commits
+      .map(({ sha }) => sha)
+      .sort()
+      .join(),
+  ).toString(36);
+
 /** The findings for the commits of the last weeks that ended, the last week first. */
 export function reviewFindings(commits: readonly Commit[], now: number): string[] {
   const thisWeek = weekOf(now);
@@ -77,9 +86,10 @@ export function reviewFindings(commits: readonly Commit[], now: number): string[
         let left = MAX_COMMIT_CHARS;
         const listed = all
           .map(({ sha, subject }) => `${sha} ${subject.slice(0, MAX_SUBJECT_CHARS)}`)
-          .filter((line) => (left -= line.length + 3) >= 0);
+          .filter((line) => (left -= JSON.stringify(line).length + 1) >= 0);
         return JSON.stringify({
-          id: `security-review:${dayOf(start)}:${area}`,
+          // A commit can reach master after its week ended: then the week is another finding.
+          id: `security-review:${dayOf(start)}:${area}:${setOf(all)}`,
           ...{ count: all.length, notListed: all.length - listed.length, commits: listed },
         });
       });

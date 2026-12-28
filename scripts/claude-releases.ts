@@ -62,7 +62,7 @@ export function behindFinding(
     all.flatMap((change) => {
       if (!isNewer(version) || !MATTERS.test(change)) return [];
       const line = `${version}: ${change}`.slice(0, 200);
-      left -= line.length + 3;
+      left -= JSON.stringify(line).length + 1;
       return left >= 0 ? line : [];
     }),
   );

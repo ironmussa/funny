@@ -78,6 +78,15 @@ export function troubleIn({ suites }: Pick<Report, 'suites'>): Outcome[] {
   return suites.flatMap((file) => inSuite(file, []));
 }
 
+/** What each attempt of each test said: a repeated test can fail for another reason. */
+const errorsIn = (suites: readonly Suite[]): string[] =>
+  suites.flatMap(({ specs = [], suites: children = [] }) => [
+    ...specs.flatMap(({ tests }) =>
+      tests.flatMap(({ results }) => results.map(({ error }) => error?.message ?? '')),
+    ),
+    ...errorsIn(children),
+  ]);
+
 /** The findings for the last runs, the newest first; `day` is when each one ran. */
 export function e2eFindings(runs: readonly { day: string; trouble: readonly Outcome[] }[]) {
   const [last] = runs;
@@ -108,7 +117,7 @@ export function wholeRun(parts: readonly Report[]): Pick<Report, 'suites'> | nul
   const isWhole = parts.length === total && parts.every(({ stats }) => stats.expected > 0);
   if (!isWhole) return null;
   const run = { suites: parts.flatMap(({ suites }) => suites) };
-  return troubleIn(run).some(({ error }) => APP_IS_GONE.test(error)) ? null : run;
+  return errorsIn(run.suites).some((error) => APP_IS_GONE.test(error)) ? null : run;
 }
 
 async function reportsOf(runId: number): Promise<Report[]> {
@@ -124,7 +133,9 @@ async function reportsOf(runId: number): Promise<Report[]> {
 }
 
 if (import.meta.main) {
-  const path = `actions/workflows/${WORKFLOW}/runs?status=completed&per_page=${RUNS}`;
+  // A run started by hand on another branch says nothing of master.
+  const query = `branch=master&status=completed&per_page=${RUNS}`;
+  const path = `actions/workflows/${WORKFLOW}/runs?${query}`;
   const { workflow_runs: runs }: { workflow_runs: { id: number; created_at: string }[] } =
     JSON.parse(await repoText(path));
   if (Date.parse(runs[0]?.created_at ?? '1970-01-01') < daysAgo(MAX_AGE_DAYS)) {

@@ -49,24 +49,34 @@ test('one finding per ended week and area; this week waits', () => {
   const found = reviewFindings(commits, at('2026-12-28')).map((line) => JSON.parse(line));
   expect(found).toEqual([
     {
-      id: 'security-review:2026-12-21:accounts-and-access',
+      id: expect.stringMatching(/^security-review:2026-12-21:accounts-and-access:\w+$/),
       ...{ count: 1, notListed: 0, commits: ['a change a'] },
     },
     {
-      id: 'security-review:2026-12-21:build-and-dependencies',
+      id: expect.stringMatching(/^security-review:2026-12-21:build-and-dependencies:\w+$/),
       ...{ count: 1, notListed: 0, commits: ['b change b'] },
     },
     {
-      id: 'security-review:2026-12-14:build-and-dependencies',
+      id: expect.stringMatching(/^security-review:2026-12-14:build-and-dependencies:\w+$/),
       ...{ count: 1, notListed: 0, commits: ['old change old'] },
     },
   ]);
 });
 
+test('a commit that arrives after its week ended makes it another finding', () => {
+  const idsOf = (...shas: string[]) =>
+    reviewFindings(
+      shas.map((sha) => commit(sha, '2026-12-22', ['bun.lock'])),
+      at('2026-12-28'),
+    ).map((line) => JSON.parse(line).id);
+  expect(idsOf('a', 'b')).toEqual(idsOf('b', 'a'));
+  expect(idsOf('a', 'b', 'late')).not.toEqual(idsOf('a', 'b'));
+});
+
 test('a finding fits in what funny keeps, and says how many it left out', () => {
   const many = Array.from({ length: 80 }, (_, n) => ({
     ...commit(`sha${n}`, '2026-12-22', ['bun.lock']),
-    subject: 'x'.repeat(200),
+    subject: '"\\'.repeat(100),
   }));
   const [line = ''] = reviewFindings(many, at('2026-12-28'));
   const { commits, count, notListed } = JSON.parse(line);

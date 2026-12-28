@@ -46,6 +46,14 @@ describe('the pinned Claude Code', () => {
     });
   });
 
+  test('fits in what funny keeps of a finding, whatever it quotes', () => {
+    const changes = Array.from({ length: 40 }, () => `Fixed hooks ${'"'.repeat(300)}`);
+    const published = { '2.1.11': '2026-12-01T00:00:00Z' };
+    const found = behindFinding('2.1.10', published, [{ version: '2.1.11', changes }], NOW) ?? '';
+    expect(found.length).toBeLessThan(3_500);
+    expect(JSON.parse(found).changes.length).toBeGreaterThan(0);
+  });
+
   test('is not when the newer ones are recent, or there is none', () => {
     const published = { '2.1.10': '2026-12-01T00:00:00Z', '2.1.12': '2026-12-27T00:00:00Z' };
     expect(behindFinding('2.1.10', published, releases, NOW)).toBeUndefined();

@@ -19,9 +19,10 @@ test('a finding says where the secret is and never what it is', () => {
   const found = leakFindings([leak, leak], () => ['funny/x']);
   expect(found).toEqual([
     JSON.stringify({
-      ...{ id: 'leaked-secret:github-pat:a.ts:aaaaaaaaaaaa', line: 3, date: '2026-12-25' },
+      ...{ id: 'leaked-secret:github-pat:a.ts:aaaaaaaaaaaa:3', date: '2026-12-25' },
       branches: ['funny/x'],
     }),
   ]);
+  expect(leakFindings([leak, { ...leak, StartLine: 9 }], () => [])).toHaveLength(2);
   expect(found.join()).not.toContain('the-secret');
 });

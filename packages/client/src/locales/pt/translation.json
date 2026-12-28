@@ -3847,7 +3847,7 @@
   "devicePanel": {
     "zoomIn": "Aproximar",
     "zoomOut": "Afastar",
-    "zoomHelperHint": "Na primeira vez, o funny coloca um pequeno app auxiliar no telefone. Ele o remove quando você para de usar o zoom.",
+    "zoomHelperHint": "Na primeira vez, o funny coloca um pequeno app auxiliar no telefone, e o Google Play Protect pode perguntar a você nele. O funny o remove quando você para de usar o zoom.",
     "phone": {
       "connect": "Conectar celular",
       "connectTitle": "Conectar um celular",
@@ -3923,6 +3923,17 @@
       "forget": "Esquecer este telefone",
       "forgetName": "Esquecer {{name}}",
       "forgotten": "{{name}} foi esquecido. Para revogar o acesso deste computador, esqueça-o também no telefone, em Depuração por Wi-Fi > Dispositivos pareados.",
+      "helper": {
+        "title": "Leitor de tela neste telefone",
+        "unasked": "Os agentes podem ler a tela deste telefone mais rápido, também enquanto ela se move, com um pequeno app auxiliar da Callstack que fica no telefone. O Google Play Protect pode perguntar sobre ele no telefone, e o Android pode marcá-lo como nocivo. Sem ele, a leitura é mais lenta e nada é instalado para isso.",
+        "installing": "Instalando o app auxiliar. Olhe para o telefone: o Google Play Protect pode pedir que você o aceite.",
+        "failed": "O app auxiliar não foi instalado no telefone. Se o telefone perguntou sobre ele, aceite-o lá e tente de novo.",
+        "declined": "Os agentes leem a tela deste telefone sem app auxiliar. Com um da Callstack, leem mais rápido, também enquanto ela se move. O Google Play Protect pode perguntar sobre ele, e o Android pode marcá-lo como nocivo.",
+        "kept": "O app auxiliar está neste telefone, então os agentes leem a tela mais rápido. Ele fica até você removê-lo aqui.",
+        "install": "Instalar",
+        "notNow": "Agora não",
+        "remove": "Remover do telefone"
+      },
       "reconnectProblem": {
         "not-found": "O telefone não foi encontrado. Ative nele a depuração por Wi-Fi: o Android a desativa ao reiniciar ou ao mudar de rede.",
         "not-connected": "O telefone foi encontrado, mas não se conectou. Se você removeu este computador dos dispositivos pareados, conecte-o de novo com um código."

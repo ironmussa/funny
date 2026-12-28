@@ -43,6 +43,11 @@ export class DeviceLeaseWorld {
   adbDown = false;
   /** Devices with the helper app of two-finger gestures. */
   helpers = new Set<string>();
+  /** What the user said about keeping it, by a phone's own serial. */
+  helperAnswers = new Map<string, 'kept' | 'declined'>();
+  /** The user accepts it on the phone, once this ends. */
+  acceptsHelper = true;
+  installing: Promise<void> = Promise.resolve();
   saved: LeaseBook = emptyBook();
   private pid = 100;
   private sleepers: { at: number; wake: () => void }[] = [];
@@ -100,6 +105,12 @@ export class DeviceLeaseWorld {
           if (this.machines.has(serial)) this.helpers.delete(serial);
           return this.machines.has(serial);
         },
+        install: async (serial) => {
+          await this.installing;
+          if (this.acceptsHelper) this.helpers.add(serial);
+        },
+        answer: (id) => this.helperAnswers.get(id) ?? null,
+        setAnswer: (id, answer) => this.helperAnswers.set(id, answer),
       },
       onWaited: (ms) => this.waits.push(ms),
       onLine: (length) => this.lineLengths.push(length),

@@ -46,7 +46,10 @@ const phoneSchema = z.object({
   id: z.string(),
   model: z.string().nullable(),
   lastConnectedAt: z.number(),
+  /** What the user said about the helper app (`device-gesture-helper.ts`); absent until they do. */
+  helper: z.enum(['kept', 'declined']).optional(),
 });
+export type PhoneHelperAnswer = 'kept' | 'declined';
 type StoredPhone = z.infer<typeof phoneSchema>;
 
 export interface PhoneStore {
@@ -115,7 +118,12 @@ export function createKnownPhones(deps: KnownPhonesDeps) {
 
   function remember(id: string, model: string | undefined): void {
     const known = phones.find((phone) => phone.id === id);
-    const phone = { id, model: model ?? known?.model ?? null, lastConnectedAt: deps.now() };
+    const phone = {
+      ...known,
+      id,
+      model: model ?? known?.model ?? null,
+      lastConnectedAt: deps.now(),
+    };
     phones = [phone, ...phones.filter((other) => other !== known)].slice(0, MAX_PHONES);
     deps.store.save(phones);
   }
@@ -189,10 +197,20 @@ export function createKnownPhones(deps: KnownPhonesDeps) {
 
     /** The phones that were connected, the last one first, and whether each is now. */
     list(connected: readonly ConnectedDevice[]): KnownPhone[] {
-      return phones.map((phone) => ({
-        ...phone,
-        connected: connected.some((d) => d.hardwareId === phone.id && isOnlinePhone(d)),
+      return phones.map(({ id, model, lastConnectedAt }) => ({
+        id,
+        model,
+        lastConnectedAt,
+        connected: connected.some((d) => d.hardwareId === id && isOnlinePhone(d)),
       }));
+    },
+
+    helperAnswer: (id: string): PhoneHelperAnswer | null =>
+      phones.find((phone) => phone.id === id)?.helper ?? null,
+
+    setHelperAnswer(id: string, helper: PhoneHelperAnswer): void {
+      phones = phones.map((phone) => (phone.id === id ? { ...phone, helper } : phone));
+      deps.store.save(phones);
     },
 
     /** Connect a paired phone again; null when it is not a known one. */

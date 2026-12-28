@@ -3884,7 +3884,7 @@
   "devicePanel": {
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomHelperHint": "The first time, funny puts a small helper app on the phone. It removes it when you stop using the zoom.",
+    "zoomHelperHint": "The first time, funny puts a small helper app on the phone, and Google Play Protect may ask you there. funny removes it when you stop using the zoom.",
     "phone": {
       "connect": "Connect phone",
       "connectTitle": "Connect a phone",
@@ -3960,6 +3960,17 @@
       "forget": "Forget this phone",
       "forgetName": "Forget {{name}}",
       "forgotten": "{{name}} was forgotten. To revoke this computer’s access, also forget it on the phone, in Wireless debugging > Paired devices.",
+      "helper": {
+        "title": "Screen reader on this phone",
+        "unasked": "Agents can read this phone’s screen faster, also while it moves, with a small helper app by Callstack that stays on the phone. Google Play Protect may ask about it on the phone, and Android may mark it as harmful. Without it, reading is slower and nothing is installed for it.",
+        "installing": "Installing the helper app. Look at the phone: Google Play Protect may ask you to accept it.",
+        "failed": "The helper app did not get on the phone. If the phone asked about it, accept it there and try again.",
+        "declined": "Agents read this phone’s screen without a helper app. With one by Callstack they read it faster, also while it moves. Google Play Protect may ask about it, and Android may mark it as harmful.",
+        "kept": "The helper app is on this phone, so agents read its screen faster. It stays until you remove it here.",
+        "install": "Install",
+        "notNow": "Not now",
+        "remove": "Remove from the phone"
+      },
       "reconnectProblem": {
         "not-found": "The phone was not found. Turn on Wireless debugging on it: Android turns it off after a restart or a change of network.",
         "not-connected": "The phone was found but did not connect. If you removed this computer from its paired devices, connect it again with a code."

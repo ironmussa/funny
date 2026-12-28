@@ -145,7 +145,21 @@ export interface KnownPhone {
   /** When it last came online (ms). */
   lastConnectedAt: number;
   connected: boolean;
+  /** Absent from an older runner, which asks nothing. */
+  helper?: PhoneHelperState;
 }
+
+/**
+ * The helper app that reads a phone's screen faster, which stays on it only with
+ * the user's yes:
+ * - `unasked`: the user has not answered.
+ * - `installing`: it waits for the phone, where Google Play Protect may ask.
+ * - `failed`: the user said yes, and it did not get on the phone.
+ */
+export type PhoneHelperState = 'unasked' | 'declined' | 'installing' | 'failed' | 'kept';
+
+/** The user's answer about a phone; `keep: false` also takes the app off. */
+export const phoneHelperBodySchema = z.object({ keep: z.boolean() });
 
 /**
  * - `not-found`: the phone does not announce itself (Wireless debugging is off,

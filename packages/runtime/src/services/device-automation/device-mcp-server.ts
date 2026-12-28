@@ -59,6 +59,8 @@ const DEVICE_INSTRUCTIONS =
   'device_logs (adb logcat), and measure memory and frames with device_performance → call device_stop as soon as you are done. ' +
   'When the task needs a real phone, call device_connect_phone: it reserves one that is connected, ' +
   'or asks the user to connect one. ' +
+  'A phone is read more slowly, and its screen only by device_snapshot, unless the user keeps the helper app on it (the Device panel asks them). ' +
+  'A two-finger gesture may put that app on the phone, and Google Play Protect may ask about it there: tell the user first. ' +
   'If device_start says you are in line, end your turn: funny wakes this thread when its ' +
   'emulator has booted. Your emulator starts from the AVD as the user left it and keeps nothing ' +
   'afterwards. If you run adb from a shell, always pass the serial you were given ' +

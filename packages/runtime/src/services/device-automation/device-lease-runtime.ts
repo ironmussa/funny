@@ -24,12 +24,12 @@ import { getServices } from '../service-registry.js';
 import { shutdownManager, ShutdownPhase } from '../shutdown-manager.js';
 import { wsBroker } from '../ws-broker.js';
 import { runAdb, spawnEmulatorAvd, stopEmulatorDevice } from './device-adb.js';
-import { GESTURE_HELPER_PACKAGE } from './device-engine.js';
+import { deviceEngine, GESTURE_HELPER_PACKAGE } from './device-engine.js';
 import type { DeviceLeaseDeps, LeaseThread } from './device-lease-book.js';
 import { fileLeaseStore } from './device-lease-store.js';
 import { createDeviceLeases, type DeviceLeases } from './device-leases.js';
 import { inUiTurn } from './device-ui-turn.js';
-import { listIdentifiedDevices } from './known-phones.js';
+import { knownPhones, listIdentifiedDevices } from './known-phones.js';
 import { isAndroidSandbox } from './sandbox-android.js';
 
 const NS = 'device-leases';
@@ -130,6 +130,9 @@ async function wake(userId: string, threadId: string, content: string): Promise<
   return sent.isOk();
 }
 
+/** Google Play Protect may ask on the phone, and the user has to see it and answer. */
+const HELPER_INSTALL_TIMEOUT_MS = 90_000;
+
 async function helperInstalled(serial: string): Promise<boolean | null> {
   const listed = await runAdb(['shell', 'pm', 'list', 'packages', GESTURE_HELPER_PACKAGE], {
     serial,
@@ -185,7 +188,20 @@ function deps(): DeviceLeaseDeps {
         wsBroker.emitToUser(userId, { type: 'device-session:leases', threadId: '', data: {} });
       }
     },
-    gestureHelper: { installed: helperInstalled, remove: removeHelper },
+    gestureHelper: {
+      installed: helperInstalled,
+      remove: removeHelper,
+      // The engine puts it there with its first read. Its answer is not read:
+      // what counts is that the phone lists the app.
+      install: async (serial) => {
+        await inUiTurn(serial, () => deviceEngine().screen(serial, HELPER_INSTALL_TIMEOUT_MS));
+      },
+      answer: (id) => knownPhones().helperAnswer(id),
+      setAnswer: (id, answer) => {
+        knownPhones().setHelperAnswer(id, answer);
+        metric('device.phone.helper', 1, { unit: '1', type: 'sum', attributes: { answer } });
+      },
+    },
     onWaited: (ms) => recordHistogram('device.lease.wait.duration', ms, { unit: 'ms' }),
     onLine: (length) => metric('device.lease.line', length, { unit: '1', type: 'gauge' }),
     onEnded: (reason) => {

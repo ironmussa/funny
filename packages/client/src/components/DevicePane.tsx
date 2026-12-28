@@ -1,5 +1,5 @@
 import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
-import { phoneTransport } from '@funny/shared/phone-connect';
+import { type KnownPhone, phoneTransport } from '@funny/shared/phone-connect';
 import {
   ArrowLeft,
   Circle,
@@ -25,6 +25,7 @@ import { ConnectPhoneDialog } from '@/components/device-panel/connect-phone/Conn
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
 import { KnownPhones } from '@/components/device-panel/KnownPhones';
+import { PhoneHelperMenu, PhoneHelperNotice } from '@/components/device-panel/PhoneHelper';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
 import { PhoneZoom } from '@/components/device-panel/PhoneZoom';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
@@ -530,6 +531,7 @@ function DeviceToolbar({
   onlineDevices,
   selectedSerial,
   activeDevice,
+  activePhone,
   live,
   showLogs,
   onSelectSerial,
@@ -542,6 +544,8 @@ function DeviceToolbar({
   onlineDevices: readonly ConnectedDeviceDTO[];
   selectedSerial: string | null;
   activeDevice: ConnectedDeviceDTO | null;
+  /** The known phone behind the active device; none for an emulator. */
+  activePhone: KnownPhone | undefined;
   live: boolean;
   showLogs: boolean;
   onSelectSerial: (serial: string) => void;
@@ -618,7 +622,15 @@ function DeviceToolbar({
               <ScrollText className="icon-xs" />
             </Button>
           </WithTooltip>
-          {!activeDevice.isEmulator && <PhoneZoom serial={activeDevice.serial} />}
+          {!activeDevice.isEmulator && (
+            <>
+              <PhoneZoom
+                serial={activeDevice.serial}
+                helperStays={activePhone?.helper === 'kept'}
+              />
+              <PhoneHelperMenu phone={activePhone} onAnswered={onRefresh} />
+            </>
+          )}
           {activeDevice.isEmulator && (
             <>
               <EmulatorControls serial={activeDevice.serial} />
@@ -790,6 +802,7 @@ export function DevicePane() {
 
   const onlineDevices = onlineDevicesOf(status, stoppingSerial);
   const activeDevice = onlineDevices.find((d) => d.serial === selectedSerial) ?? null;
+  const activePhone = status.phones?.find(({ id }) => id === activeDevice?.hardwareId);
   // An older runner does not say it can, and a sandbox cannot.
   const connectPhone = status.phoneConnect ? () => setConnecting(true) : undefined;
 
@@ -799,6 +812,7 @@ export function DevicePane() {
         onlineDevices={onlineDevices}
         selectedSerial={selectedSerial}
         activeDevice={activeDevice}
+        activePhone={activePhone}
         live={live}
         showLogs={showLogs}
         onSelectSerial={setSelectedSerial}
@@ -809,6 +823,7 @@ export function DevicePane() {
         onStop={() => void handleStop()}
       />
       <PhoneProblems inset problems={status.phoneProblems ?? []} />
+      <PhoneHelperNotice phone={activePhone} onAnswered={() => void refresh()} />
       <KnownPhones
         phones={status.phones ?? []}
         onConnected={showPhone}

@@ -3878,7 +3878,7 @@
   "devicePanel": {
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
-    "zoomHelperHint": "La primera vez, funny pone una pequeña app auxiliar en el teléfono. La quita cuando dejas de usar el zoom.",
+    "zoomHelperHint": "La primera vez, funny pone una pequeña app auxiliar en el teléfono, y Google Play Protect puede preguntarte allí. funny la quita cuando dejas de usar el zoom.",
     "phone": {
       "connect": "Conectar teléfono",
       "connectTitle": "Conectar un teléfono",
@@ -3954,6 +3954,17 @@
       "forget": "Olvidar este teléfono",
       "forgetName": "Olvidar {{name}}",
       "forgotten": "Se ha olvidado {{name}}. Para quitarle el acceso a este ordenador, olvídalo también en el teléfono, en Depuración inalámbrica > Dispositivos vinculados.",
+      "helper": {
+        "title": "Lector de pantalla en este teléfono",
+        "unasked": "Los agentes pueden leer la pantalla de este teléfono más rápido, también mientras se mueve, con una pequeña app auxiliar de Callstack que se queda en el teléfono. Google Play Protect puede preguntar por ella en el teléfono, y Android puede marcarla como dañina. Sin ella, leer es más lento y no se instala nada para eso.",
+        "installing": "Instalando la app auxiliar. Mira el teléfono: Google Play Protect puede pedirte que la aceptes.",
+        "failed": "La app auxiliar no llegó a instalarse. Si el teléfono preguntó por ella, acéptala allí e inténtalo de nuevo.",
+        "declined": "Los agentes leen la pantalla de este teléfono sin app auxiliar. Con una de Callstack la leen más rápido, también mientras se mueve. Google Play Protect puede preguntar por ella, y Android puede marcarla como dañina.",
+        "kept": "La app auxiliar está en este teléfono, así que los agentes leen su pantalla más rápido. Se queda hasta que la quites aquí.",
+        "install": "Instalar",
+        "notNow": "Ahora no",
+        "remove": "Quitar del teléfono"
+      },
       "reconnectProblem": {
         "not-found": "No se encontró el teléfono. Activa en él la depuración inalámbrica: Android la apaga al reiniciar o al cambiar de red.",
         "not-connected": "Se encontró el teléfono, pero no se conectó. Si quitaste este ordenador de sus dispositivos vinculados, vuelve a conectarlo con un código."

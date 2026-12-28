@@ -48,7 +48,7 @@ import {
   controlEmulator,
   readEmulatorState,
 } from '../services/device-automation/emulator-controls.js';
-import { knownPhones, listIdentifiedDevices } from '../services/device-automation/known-phones.js';
+import { listIdentifiedDevices } from '../services/device-automation/known-phones.js';
 import { onePerPhone } from '../services/device-automation/phone-identity.js';
 import {
   canConnectPhone,
@@ -58,7 +58,7 @@ import { DEVICE_STREAM_PROFILES } from '../services/stream-profiles.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { parseQuery } from '../validation/request.js';
 import { devicePairingRoutes } from './device-pairing.js';
-import { devicePhoneRequestRoutes, devicePhoneRoutes } from './device-phones.js';
+import { devicePhoneRequestRoutes, devicePhoneRoutes, knownPhoneList } from './device-phones.js';
 
 export const deviceRoutes = new Hono<HonoEnv>();
 
@@ -87,7 +87,7 @@ deviceRoutes.get('/status', async (c) => {
     // This runner can connect a phone; a sandbox's Android is fixed.
     phoneConnect: canConnectPhone(),
     // The phones that were connected, also the ones that are away now.
-    phones: canConnectPhone() ? knownPhones().list(devices) : [],
+    phones: canConnectPhone() ? knownPhoneList(devices) : [],
     avds,
     // Their own configuration starts them cold: the panel offers no "save state" for them.
     coldBootAvds: await coldBootAvds(avds),

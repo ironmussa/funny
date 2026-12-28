@@ -368,6 +368,23 @@ describe('device tools', () => {
     expect(deps.screen).toHaveBeenCalledTimes(1);
   });
 
+  test('looking at a phone never puts the helper app on it', async () => {
+    const world = new DeviceLeaseWorld();
+    world.phone('R1', 'HW1');
+    const { deps } = dumpingPhone();
+    const leases = world.leases();
+    deps.leases = () => leases;
+    deps.screen = vi.fn(() => okAsync(engineShows('Next')));
+    expect(textOf(await deviceSnapshot(ctx, { serial: 'R1' }, deps))).toContain('First');
+    const tap = { action: 'tap', x: 1, y: 1, serial: 'R1' } as const;
+    expect(textOf(await deviceAct(ctx, tap, deps), 1)).toContain('call device_snapshot');
+    expect(deps.screen).not.toHaveBeenCalled();
+
+    world.helpers.add('R1');
+    expect(textOf(await deviceAct(ctx, tap, deps), 1)).toContain('"Next"');
+    expect(textOf(await deviceSnapshot(ctx, { serial: 'R1' }, deps))).toContain('"Next"');
+  });
+
   test('an action answers with the screen after it, whose refs the next one uses', async () => {
     const order: string[] = [];
     const deps = makeDeps({

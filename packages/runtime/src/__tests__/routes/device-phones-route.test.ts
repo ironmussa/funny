@@ -90,6 +90,26 @@ test('a phone goes away, comes back without a code to the thread that waits, and
   expect((await call('POST', 'phones/HW1/reconnect')).status).toBe(404);
 });
 
+test('the user keeps the helper app on a phone and takes it off', async () => {
+  devices = [phone('HW1', '1')];
+  world.phone('HW1', 'HW1');
+  const put = (id: string, body: unknown) =>
+    app.request(`/device/phones/${id}/helper`, { method: 'PUT', body: JSON.stringify(body) });
+  expect(await status()).toMatchObject({ phones: [{ id: 'HW1', helper: 'unasked' }] });
+  expect((await put('HW1', {})).status).toBe(400);
+  expect((await put('other', { keep: true })).status).toBe(404);
+  expect(await (await put('HW1', { keep: true })).json()).toEqual({ helper: 'installing' });
+  expect((await put('HW1', { keep: false })).status).toBe(200);
+  await world.settle();
+  expect(world.helpers.size).toBe(0);
+  expect(await status()).toMatchObject({ phones: [{ helper: 'declined' }] });
+
+  await put('HW1', { keep: true });
+  await world.settle();
+  expect((await call('DELETE', 'phones/HW1')).status).toBe(200);
+  expect(world.helpers.size).toBe(0);
+});
+
 test('only its owner reads and declines a request; for anyone else it does not exist', async () => {
   const asked = await leases.askForPhone({ userId: 'u-1', threadId: 'A' }, 'Try touch');
   const answer = asked._unsafeUnwrap();

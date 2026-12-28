@@ -53,7 +53,7 @@ export interface EngineScreen {
   keyboardShown: boolean;
 }
 
-/** A read that hangs (a phone that asks about the helper app) must not hold a tap for long. */
+/** A read that hangs must not hold a tap for long. */
 const READ_TIMEOUT_MS = 15_000;
 
 type Engine = typeof import('agent-device');
@@ -237,7 +237,10 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
       ),
 
     /** Read the screen of a device the caller may use, moving or not. */
-    screen: (serial: string): ResultAsync<EngineScreen, DeviceToolError> =>
+    screen: (
+      serial: string,
+      timeoutMs = READ_TIMEOUT_MS,
+    ): ResultAsync<EngineScreen, DeviceToolError> =>
       new ResultAsync(
         perform(serial, 'screen', async (client, device) => {
           // Raw: the only view that says what can be clicked and scrolled.
@@ -245,7 +248,7 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
             ...device,
             raw: true,
             noRecord: true,
-            timeoutMs: READ_TIMEOUT_MS,
+            timeoutMs,
           });
           return engineScreen(nodes);
         }),

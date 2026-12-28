@@ -16,11 +16,11 @@
  */
 
 import type { DeviceReservations } from '@funny/shared/device-reservations';
-import type { PhoneRequestView } from '@funny/shared/phone-connect';
+import type { PhoneHelperState, PhoneRequestView } from '@funny/shared/phone-connect';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
-import { createGestureHelpers } from './device-gesture-helper.js';
+import { createGestureHelpers, type HelperRefusal } from './device-gesture-helper.js';
 import {
   createLeaseBook,
   isEmulator,
@@ -198,6 +198,16 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
 
     /** Call before a gesture; answers whether it puts funny's helper app on the device. */
     beforeGesture: (serial: string): Promise<boolean> => helpers.beforeGesture(serial),
+
+    /** Whether the engine may read a device: on a phone, only when its app is there already. */
+    mayReadWithEngine: (serial: string): Promise<boolean> => helpers.mayReadWithEngine(serial),
+
+    /** What the user said about keeping the helper app on a phone, by the phone's own serial. */
+    helperState: (phoneId: string): PhoneHelperState => helpers.state(phoneId),
+
+    /** The user's answer: keep the helper app on the phone, or take it off. */
+    keepHelper: (phoneId: string): Promise<HelperRefusal | null> => helpers.keep(phoneId),
+    dropHelper: (phoneId: string): Promise<HelperRefusal | null> => helpers.drop(phoneId),
 
     /** The same for the user's own gesture in the panel, which needs no reservation. */
     beforePanelGesture: (serial: string): Promise<boolean> =>

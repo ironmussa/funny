@@ -95,6 +95,17 @@ describe('remembering phones', () => {
     ]);
   });
 
+  test('the answer about the helper app outlives a new connection and a restart', async () => {
+    connected = [device(USB)];
+    const phones = make();
+    await phones.devices();
+    expect(phones.helperAnswer('R58M1')).toBeNull();
+    phones.setHelperAnswer('R58M1', 'kept');
+    connected = [device(USB, '7')];
+    await phones.devices();
+    expect(make().helperAnswer('R58M1')).toBe('kept');
+  });
+
   test('by USB and by Wi-Fi it is one phone, shown by USB', async () => {
     connected = [device(WIFI, '2'), device(USB)];
     const phones = make();

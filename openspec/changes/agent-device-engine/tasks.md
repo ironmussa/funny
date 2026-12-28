@@ -37,4 +37,9 @@
 - [x] 7.2 Compare the engine with `uiautomator`, and `--settle` with a read after the action, on an emulator and a phone; result in design.md (D9, D10)
 - [x] 7.3 Read with the engine and fall back to `uiautomator`; verify with tests and with the real tools on an emulator
 - [x] 7.4 Answer `device_act` with the screen after the action; verify the same way
-- [ ] 7.5 The same on a real phone
+- [x] 7.5 The same on a real phone; result in design.md (D11)
+
+## 8. The helper app on a phone
+
+- [x] 8.1 Never install it to read a phone; ask once per phone in the Device panel, keep it with a yes and take it off on request; verify with tests of the reservations, the tools, the route and the panel
+- [x] 8.2 Install, read and remove it from the panel on a real phone: on a locked Pixel 10 it was installed in 7 s, read by the engine, and gone after Remove; a later read did not bring it back

@@ -9,6 +9,7 @@ import type {
 import type { DomainError } from '@funny/shared/errors';
 import type {
   KnownPhone,
+  PhoneHelperState,
   PhonePairingOverview,
   PhonePairingStart,
   PhonePairingStarted,
@@ -43,6 +44,8 @@ export interface ConnectedDeviceDTO {
   product?: string;
   device?: string;
   transportId?: string;
+  /** A phone's own serial, the `id` of a known phone. */
+  hardwareId?: string;
   isEmulator: boolean;
 }
 
@@ -136,6 +139,12 @@ export const deviceApi = {
   /** Disconnect a phone and take it off the list. */
   forgetPhone: (id: string) =>
     request<{ ok: boolean }>(`/device/phones/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Keep funny's helper app on a phone, or take it off. Installing goes on after the answer. */
+  setPhoneHelper: (id: string, keep: boolean) =>
+    request<{ helper: PhoneHelperState }>(`/device/phones/${encodeURIComponent(id)}/helper`, {
+      method: 'PUT',
+      body: JSON.stringify({ keep }),
+    }),
   /** An agent's request for a phone, on the runner of its thread. */
   phoneRequest: (threadId: string, id: string) =>
     requestForThread<PhoneRequestView>(

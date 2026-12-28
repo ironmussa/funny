@@ -8,7 +8,8 @@
  * How the screen of a device is read (openspec `agent-device-engine`, D9): by the
  * device engine, which is faster and reads a screen that moves, and by Android's
  * own `uiautomator dump` where the engine cannot. Both use UI Automation: call it
- * in `inUiTurn`.
+ * in `inUiTurn`. The engine works through an app on the device, and a read never
+ * puts one on a phone (D11): there it is asked only when the app is already on it.
  */
 
 import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
@@ -68,11 +69,12 @@ export function readWithEngine(
     });
 }
 
-/** Read with the engine, or with `uiautomator` when it cannot. */
+/** Read with the engine where it may be used (`mayUseEngine`), or with `uiautomator` when it cannot. */
 export function readScreen(
   serial: string,
   options: DeviceTreeOptions,
   deps: ScreenReadDeps,
+  mayUseEngine: boolean,
 ): ResultAsync<ScreenRead, DeviceToolError> {
   const dumped = () =>
     dumpScreen(serial, deps).map((xml) => ({
@@ -80,7 +82,9 @@ export function readScreen(
       keyboardShown: false,
       byEngine: false,
     }));
-  return engineReads(serial) ? readWithEngine(serial, options, deps).orElse(dumped) : dumped();
+  return mayUseEngine && engineReads(serial)
+    ? readWithEngine(serial, options, deps).orElse(dumped)
+    : dumped();
 }
 
 /**

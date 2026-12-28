@@ -78,7 +78,14 @@ export interface DeviceAdbDeps {
   runAdbBinary: typeof runAdbBinary;
   leases: () => Pick<
     DeviceLeases,
-    'use' | 'start' | 'stop' | 'overview' | 'askForPhone' | 'beforeGesture' | 'beforePanelGesture'
+    | 'use'
+    | 'start'
+    | 'stop'
+    | 'overview'
+    | 'askForPhone'
+    | 'beforeGesture'
+    | 'beforePanelGesture'
+    | 'mayReadWithEngine'
   >;
   gesture: (serial: string, gesture: TwoFingerGesture) => ResultAsync<void, DeviceToolError>;
   screen: ScreenReadDeps['screen'];
@@ -391,7 +398,16 @@ export const snapshotArgs = {
 };
 
 const HELPER_NOTE =
-  'A small helper app was installed on the device to read its screen and play gestures. funny removes it when you give the device back.';
+  'A small helper app was installed on the device to read its screen and play gestures. funny removes it when you give the device back, unless the user keeps it.';
+
+/** Whether the engine may read this screen: never when that puts an app on the user's phone. */
+function mayReadWithEngine(
+  serial: string,
+  deps: DeviceAdbDeps,
+): ResultAsync<boolean, DeviceToolError> {
+  if (isAndroidSandbox()) return okAsync(true);
+  return ResultAsync.fromSafePromise(deps.leases().mayReadWithEngine(serial));
+}
 
 /** Call before the engine works on a device: answers whether that puts its helper app there. */
 function noteHelper(
@@ -424,11 +440,12 @@ export function deviceSnapshot(
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
     inUiTurn(serial, () =>
-      noteHelper(ctx, serial, deps).andThen((installs) =>
-        readScreen(serial, { interactiveOnly: args.interactiveOnly }, deps).map((read) => ({
-          read,
-          installed: installs && read.byEngine,
-        })),
+      mayReadWithEngine(serial, deps).andThen((engine) =>
+        (engine ? noteHelper(ctx, serial, deps) : okAsync(false)).andThen((installs) =>
+          readScreen(serial, { interactiveOnly: args.interactiveOnly }, deps, engine).map(
+            (read) => ({ read, installed: installs && read.byEngine }),
+          ),
+        ),
       ),
     )
       .map(({ read, installed }) => [
@@ -681,18 +698,29 @@ function screenAfter(
   deps: DeviceAdbDeps,
 ): ResultAsync<string, never> {
   if (!engineReads(serial)) return okAsync(READ_IT_YOURSELF);
-  return ResultAsync.fromSafePromise(deps.sleep(settleMs))
-    .andThen(() =>
-      inUiTurn(serial, () =>
-        noteHelper(ctx, serial, deps).andThen((installs) =>
-          readWithEngine(serial, { maxChars: MAX_ACT_SCREEN_CHARS }, deps).map((read) => {
-            const screen = showScreen(ctx, serial, read);
-            return installs ? `${screen}\n${HELPER_NOTE}` : screen;
-          }),
-        ),
-      ),
+  return mayReadWithEngine(serial, deps)
+    .andThen((engine) =>
+      engine ? readAfter(ctx, serial, settleMs, deps) : okAsync(READ_IT_YOURSELF),
     )
     .orElse(() => okAsync(READ_IT_YOURSELF));
+}
+
+function readAfter(
+  ctx: DeviceToolContext,
+  serial: string,
+  settleMs: number,
+  deps: DeviceAdbDeps,
+): ResultAsync<string, DeviceToolError> {
+  return ResultAsync.fromSafePromise(deps.sleep(settleMs)).andThen(() =>
+    inUiTurn(serial, () =>
+      noteHelper(ctx, serial, deps).andThen((installs) =>
+        readWithEngine(serial, { maxChars: MAX_ACT_SCREEN_CHARS }, deps).map((read) => {
+          const screen = showScreen(ctx, serial, read);
+          return installs ? `${screen}\n${HELPER_NOTE}` : screen;
+        }),
+      ),
+    ),
+  );
 }
 
 export function deviceAct(

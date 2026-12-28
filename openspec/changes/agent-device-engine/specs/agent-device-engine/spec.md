@@ -70,7 +70,7 @@ The system MUST perform every gesture and measurement on the device reserved for
 
 ### Requirement: Nothing is left on the user's phone
 
-The system SHALL remove from a phone the helper app that funny's use installed when the reservation ends, whatever ended it. It MUST NOT close the app the user or the agent has open. It MUST NOT change the phone's keyboard.
+The system SHALL remove from a phone the helper app that funny's use installed when the reservation ends, whatever ended it, unless the user keeps it there. It MUST NOT close the app the user or the agent has open. It MUST NOT change the phone's keyboard.
 
 #### Scenario: Reservation ends
 
@@ -91,6 +91,25 @@ The system SHALL remove from a phone the helper app that funny's use installed w
 
 - **WHEN** a call installs the helper on a phone
 - **THEN** its result says that a helper app was installed and will be removed
+
+### Requirement: The user decides whether the helper app stays
+
+The system MUST NOT install the helper app on a phone to read its screen unless the user agreed for that phone. It SHALL ask once per phone, saying that Google may ask about the app or mark it as harmful. An app the user agreed to SHALL stay until they remove it.
+
+#### Scenario: No answer, or a no
+
+- **WHEN** an agent reads the screen of a phone whose user has not agreed
+- **THEN** the screen is read without the helper app, and nothing is installed
+
+#### Scenario: The user agrees
+
+- **WHEN** the user agrees in the Device panel and accepts the app on the phone
+- **THEN** the app is installed once, agents read with it, and it stays after their reservations end
+
+#### Scenario: The user takes it off
+
+- **WHEN** the user removes it in the panel, or forgets the phone
+- **THEN** it is uninstalled at once, or when the phone is next connected
 
 ### Requirement: Screen reading keeps working
 

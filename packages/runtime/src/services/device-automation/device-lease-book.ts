@@ -17,6 +17,7 @@ import type { ResultAsync } from 'neverthrow';
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
 import { nextLeaseState, type LeaseEvent } from './device-lease-state.js';
 import type { DeviceLease, DeviceWaiter, LeaseBook, LeaseStore } from './device-lease-store.js';
+import type { PhoneHelperAnswer } from './known-phones.js';
 import { isSameDevice } from './phone-identity.js';
 import type { PhoneRequestOutcome } from './phone-request-state.js';
 
@@ -70,6 +71,11 @@ export interface DeviceLeaseDeps {
     installed(serial: string): Promise<boolean | null>;
     /** Whether the device is now without it. */
     remove(serial: string): Promise<boolean>;
+    /** Put it on a phone; waits for the user, whom Google Play Protect may ask there. */
+    install(serial: string): Promise<void>;
+    /** What the user said about keeping it on a phone, by its own serial. */
+    answer(phoneId: string): PhoneHelperAnswer | null;
+    setAnswer(phoneId: string, answer: PhoneHelperAnswer): void;
   };
   onWaited(ms: number): void;
   onLine(length: number): void;

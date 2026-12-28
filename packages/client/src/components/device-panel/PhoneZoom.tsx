@@ -15,7 +15,14 @@ type Direction = keyof typeof ZOOM;
  * Zoom on a phone: a whole pinch at the center of its screen. The mouse has one
  * finger there; on an emulator Ctrl+drag already pinches live.
  */
-export function PhoneZoom({ serial }: { serial: string }) {
+export function PhoneZoom({
+  serial,
+  helperStays = false,
+}: {
+  serial: string;
+  /** The user keeps the helper app on the phone: a zoom installs nothing. */
+  helperStays?: boolean;
+}) {
   const { t } = useTranslation();
   /** The gesture being played; it takes a few seconds, one at a time. */
   const [playing, setPlaying] = useState<Direction | null>(null);
@@ -29,7 +36,7 @@ export function PhoneZoom({ serial }: { serial: string }) {
 
   const hint = t(
     'devicePanel.zoomHelperHint',
-    'The first time, funny puts a small helper app on the phone. It removes it when you stop using the zoom.',
+    'The first time, funny puts a small helper app on the phone, and Google Play Protect may ask you there. funny removes it when you stop using the zoom.',
   );
   const buttons = [
     { direction: 'out', Icon: ZoomOut, label: t('devicePanel.zoomOut', 'Zoom out') },
@@ -37,7 +44,7 @@ export function PhoneZoom({ serial }: { serial: string }) {
   ] as const;
 
   return buttons.map(({ direction, Icon, label }) => (
-    <WithTooltip key={direction} label={`${label}. ${hint}`}>
+    <WithTooltip key={direction} label={helperStays ? label : `${label}. ${hint}`}>
       <Button
         variant="ghost"
         size="icon-xs"

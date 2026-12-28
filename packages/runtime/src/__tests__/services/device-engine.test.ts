@@ -268,6 +268,90 @@ describe('the helper app after a zoom in the Device panel', () => {
   });
 });
 
+describe('the helper app the user keeps on a phone', () => {
+  const owner = { userId: 'u', threadId: 't' };
+  async function connectedPhone() {
+    const world = new DeviceLeaseWorld();
+    world.phone('R1', 'HW1');
+    return { world, leases: world.leases() };
+  }
+
+  test('is asked about, installed once, and stays after the reservation', async () => {
+    const { world, leases } = await connectedPhone();
+    expect(leases.helperState('HW1')).toBe('unasked');
+    let accept = () => {};
+    world.installing = new Promise((done) => (accept = done));
+    expect(await leases.keepHelper('HW1')).toBeNull();
+    // Play Protect asks on the phone: nobody holds it, and it must not be tidied away.
+    await leases.overview('u', world.connected());
+    expect(leases.helperState('HW1')).toBe('installing');
+    expect(await leases.keepHelper('HW1')).toBe('busy');
+    expect(await leases.dropHelper('HW1')).toBe('busy');
+    accept();
+    await world.settle();
+    expect(leases.helperState('HW1')).toBe('kept');
+
+    await leases.use(owner, 'R1');
+    expect(await leases.beforeGesture('R1')).toBe(false);
+    await leases.stop('t');
+    await leases.overview('u', world.connected());
+    await world.settle();
+    expect(world.helpers.has('R1')).toBe(true);
+  });
+
+  test('a yes the phone refuses is said, and leaves nothing behind', async () => {
+    const { world, leases } = await connectedPhone();
+    world.acceptsHelper = false;
+    await leases.keepHelper('HW1');
+    await world.settle();
+    expect(leases.helperState('HW1')).toBe('failed');
+    // It got there after funny stopped waiting.
+    world.helpers.add('R1');
+    await leases.overview('u', world.connected());
+    await world.settle();
+    expect(world.helpers.size).toBe(0);
+  });
+
+  test('is taken off at once, or when the phone is back', async () => {
+    const { world, leases } = await connectedPhone();
+    const keep = async () => {
+      await leases.keepHelper('HW1');
+      await world.settle();
+    };
+    await keep();
+    await leases.use(owner, 'R1');
+    expect(await leases.dropHelper('HW1')).toBeNull();
+    expect(world.helpers.size).toBe(0);
+    expect(world.saved.helperDevices).toEqual([]);
+    expect(leases.helperState('HW1')).toBe('declined');
+    await leases.stop('t');
+
+    await keep();
+    world.machines.delete('R1');
+    expect(await leases.keepHelper('HW1')).toBe('away');
+    await leases.dropHelper('HW1');
+    expect(world.helpers.has('R1')).toBe(true);
+    world.phone('R1', 'HW1');
+    await leases.overview('u', world.connected());
+    await world.settle();
+    expect(world.helpers.size).toBe(0);
+  });
+
+  test('a phone is read by the engine only while it has it; removing it there is a no', async () => {
+    const { world, leases } = await connectedPhone();
+    world.userEmulator('emulator-5554', 'Pixel');
+    expect(await leases.mayReadWithEngine('emulator-5554')).toBe(true);
+    await leases.use(owner, 'R1');
+    expect(await leases.mayReadWithEngine('R1')).toBe(false);
+    await leases.keepHelper('HW1');
+    await world.settle();
+    expect(await leases.mayReadWithEngine('R1')).toBe(true);
+    world.helpers.clear();
+    expect(await leases.mayReadWithEngine('R1')).toBe(false);
+    expect(leases.helperState('HW1')).toBe('declined');
+  });
+});
+
 describe('performance figures', () => {
   // From a WebView game on an Android 15 emulator, shortened.
   const meminfo = `

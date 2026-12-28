@@ -493,6 +493,26 @@ test('how to join diverged branches is answered for the checkout that asked', as
   ]);
 });
 
+test.each([
+  ['revert', 'revert-commit'],
+  ['cherry-pick', 'cherry-pick'],
+] as const)('confirming %s acts once, on the checkout it was asked for', async (kind, route) => {
+  const { result, rerender } = renderHook(
+    (threadId: string) =>
+      useCommitActions({
+        effectiveThreadId: threadId,
+        projectModeId: null,
+        onAfterAction: () => {},
+      }),
+    { initialProps: 't1' },
+  );
+  act(() => result.current.request(kind, 'abc'));
+  rerender('t2');
+  const { confirm } = result.current;
+  await act(() => Promise.all([confirm(), confirm()]));
+  expect(sent).toEqual([{ method: 'POST', path: `/git/t1/${route}`, body: { hash: 'abc' } }]);
+});
+
 test('a refused action is not sent again', async () => {
   answers = [() => json({ error: 'locked' }, 500), () => Promise.reject(new Error('lost'))];
   const { result } = renderHook(() =>

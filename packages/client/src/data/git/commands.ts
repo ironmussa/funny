@@ -151,6 +151,11 @@ export const gitCommands = {
   ]),
   /** Throw away what is uncommitted in these files. */
   revertFiles: command(['status', 'files'], () => [gitApi.revertFiles, gitApi.projectRevertFiles]),
+  /** Undo a commit with a new one. */
+  revertCommit: command(['status', 'files', 'history'], () => [
+    gitApi.revertCommit,
+    gitApi.projectRevertCommit,
+  ]),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

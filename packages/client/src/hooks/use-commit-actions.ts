@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
@@ -33,6 +33,7 @@ const COMMANDS: ReadonlySet<ConfirmedCommitActionKind> = new Set([
   'cherry-pick',
   'merge-current-into',
   'rebase-current-onto',
+  'revert',
 ]);
 
 interface UseCommitActionsOptions {
@@ -63,6 +64,8 @@ export function useCommitActions({
 }: UseCommitActionsOptions) {
   const { t } = useTranslation();
   const [pending, setPending] = useState<PendingCommitAction | null>(null);
+  // A second click on the same confirmation, before the dialog is gone, does nothing.
+  const confirmedRef = useRef<PendingCommitAction | null>(null);
   const [inProgress, setInProgress] = useState(false);
   const hasGitContext = !!(effectiveThreadId || projectModeId);
   const view = useMemo(
@@ -88,7 +91,8 @@ export function useCommitActions({
 
   /** Run the currently-pending action (called by the confirm dialog). */
   const confirm = useCallback(async () => {
-    if (!pending || inProgress || !hasGitContext) return;
+    if (!pending || inProgress || confirmedRef.current === pending) return;
+    confirmedRef.current = pending;
     const { kind, hash, target } = pending;
     setInProgress(true);
     const run = () => {
@@ -104,9 +108,7 @@ export function useCommitActions({
             ? api.checkoutCommit(effectiveThreadId, hash)
             : api.projectCheckoutCommit(projectModeId!, hash);
         case 'revert':
-          return effectiveThreadId
-            ? api.revertCommit(effectiveThreadId, hash)
-            : api.projectRevertCommit(projectModeId!, hash);
+          return gitCommands.revertCommit(target, hash);
         case 'reset':
           return effectiveThreadId
             ? api.resetHard(effectiveThreadId, hash)
@@ -146,16 +148,7 @@ export function useCommitActions({
     setInProgress(false);
     setPending(null);
     if (!COMMANDS.has(kind)) refreshAfterAction();
-  }, [
-    pending,
-    inProgress,
-    hasGitContext,
-    effectiveThreadId,
-    projectModeId,
-    onSuccess,
-    refreshAfterAction,
-    t,
-  ]);
+  }, [pending, inProgress, effectiveThreadId, projectModeId, onSuccess, refreshAfterAction, t]);
 
   /**
    * Push a specific local branch to origin. Runs immediately (no confirm) —

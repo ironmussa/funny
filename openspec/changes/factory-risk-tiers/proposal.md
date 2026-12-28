@@ -45,7 +45,7 @@ Not included: deploying, changing what makes a change `high`, and agents approvi
 
 ## Impact
 
-- **Depends on** two active changes, to be archived first. `factory-flaky-base-recheck` keeps a flaky test from causing a revert, and this change edits its version of the incident requirement. `factory-acceptance-evidence` defines `shadow` records and the check that cited evidence exists.
+- **Depends on** `factory-flaky-base-recheck`, which keeps a flaky test from causing a revert; this change edits its version of the incident requirement, so that one is archived first. It does not wait for `factory-acceptance-evidence`: the two change no common requirement. They share two pieces, the check that cited evidence exists (its task 4.3) and writing `shadow` records (part of its 4.5). Whichever change gets there first builds them, and the other uses them.
 - **Server:** factory modules `test-guard` (tier), `roles` (risk reviewer, revert), `landing` (merge gate), `engine`, `settings`, `definition`, `durability`, and a new `backtest` module.
 - **Shared and database:** the risk class gains a tier. New stored risk reviews, tier states and backtests, in both dialects.
 - **Runner:** one new job that prepares a seeded case in a throwaway checkout. Backtests need a runner deploy; the rest needs only the server.

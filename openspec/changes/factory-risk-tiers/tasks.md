@@ -4,7 +4,7 @@ Each group ships on its own, in this order. Nothing removes a person before grou
 
 ## 1. Tiers, without effect
 
-- [ ] 1.1 Archive `factory-flaky-base-recheck` and `factory-acceptance-evidence`; verify that the MODIFIED blocks of this change still match the main specs with `openspec validate factory-risk-tiers --strict`
+- [ ] 1.1 Archive `factory-flaky-base-recheck` before this change is archived (tiers can be built before that); verify that the MODIFIED blocks of this change still match the main specs with `openspec validate factory-risk-tiers --strict`
 - [ ] 1.2 Add the optional `tier` to the risk class in the shared contract (D1); verify that a stored class without it parses and reads as `critical` when `high`
 - [ ] 1.3 Add a pure check for additive migrations in `test-guard` (D2); verify with a table test over this repository's own migrations in both dialects, plus an update, a drop, a removed line and a missing patch
 - [ ] 1.4 Decide the tier in `classifyRisk`; verify one test per row of D1's table and that one critical reason wins
@@ -16,6 +16,7 @@ Each group ships on its own, in this order. Nothing removes a person before grou
 
 - [ ] 2.1 Add the read-only stage `risk_review` to the stage agents, with the proposal of another provider and the notice (D6); verify that an unavailable or unsupported provider refuses the stage and tries no other
 - [ ] 2.2 Add the answer's schema and the pure decision over it (D5); verify a table test of every row, a risk left out and evidence that does not exist
+- [ ] 2.2b Build the evidence check of `factory-acceptance-evidence` D3 (files and checks of the commit, through the `CodeHost` port) and the writing of `shadow` gate records, unless that change did; verify an invented file, a check of another commit, and that person waits do not count shadow records. Tick its 4.3 when done
 - [ ] 2.3 Add the role on `role-runner`, with its prompt; verify that the prompt has the risks and no part of the first review, and that issue text arrives only as a role input
 - [ ] 2.4 Store risk reviews per commit in both dialects and carry them across a clean base merge; verify that new code needs a new one
 - [ ] 2.5 Add the member-only mode with `off` and `observe`, run the role after the review step (D4, D7) and record `risk_review` as `shadow`; verify that `off` starts no thread and that `observe` still holds for the member

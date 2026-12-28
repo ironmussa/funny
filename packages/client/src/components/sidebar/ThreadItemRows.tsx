@@ -6,6 +6,7 @@ import {
   Folder,
   FolderX,
   Globe,
+  MessageSquare,
   Monitor,
   NotebookPen,
   Smartphone,
@@ -92,6 +93,7 @@ export function ThreadItemTitleRow({
   search,
   titleBadge,
   compact = false,
+  threadIcon = false,
   indicators,
 }: {
   thread: Thread;
@@ -99,6 +101,8 @@ export function ThreadItemTitleRow({
   titleBadge?: ReactNode;
   /** The row is this line alone: its icons are shown here. */
   compact?: boolean;
+  /** Mark the title as a thread's, in a list that is not of threads. */
+  threadIcon?: boolean;
   /** A compact row's icons, after the title. */
   indicators?: ReactNode;
 }) {
@@ -124,6 +128,13 @@ export function ThreadItemTitleRow({
           'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
       )}
     >
+      {threadIcon && (
+        <MessageSquare
+          className="icon-xs text-muted-foreground shrink-0"
+          aria-hidden="true"
+          data-testid={`thread-item-icon-${thread.id}`}
+        />
+      )}
       {title}
       {titleBadge}
       {/* External creator icon */}
@@ -353,17 +364,20 @@ function ThreadActivityIcons({
   thread,
   gitStatus,
   surfaces,
+  underBranch = false,
 }: {
   thread: Thread;
   gitStatus?: GitStatusInfo;
   surfaces: LiveSurfaces;
+  /** The branch's Actions runs are on the lister's own line. */
+  underBranch?: boolean;
 }) {
   return (
     <>
       {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
       <ThreadWatcherIndicator threadId={thread.id} />
       {/* GitHub Actions runs working on the thread's branch */}
-      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
+      {!underBranch && <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />}
       {surfaces.browser && <LiveBrowserIcon threadId={thread.id} />}
       {surfaces.desktop && <DesktopInUseIcon threadId={thread.id} />}
       {surfaces.device && <DeviceInUseIcon threadId={thread.id} />}
@@ -437,8 +451,8 @@ interface ThreadItemMetaRowProps {
   /** Show the agent's last message when nothing else fills the snippet slot. */
   showLastMessage?: boolean;
   search?: string;
-  /** Show the project and branch chips (default); off where the lister names both. */
-  powerline?: boolean;
+  /** The lister's own line shows the branch and its state (`ThreadBranchState`). */
+  underBranch?: boolean;
 }
 
 /** Whether the row shows anything besides the snippet. */
@@ -446,10 +460,14 @@ function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
   liveSurface: boolean,
-  { thread, metadataBadge, gitStatus }: ThreadItemMetaRowProps,
+  { thread, metadataBadge, gitStatus, underBranch }: ThreadItemMetaRowProps,
 ): boolean {
   return (
-    showPowerline || scratch || liveSurface || !!metadataBadge || showsGitState(thread, gitStatus)
+    showPowerline ||
+    scratch ||
+    liveSurface ||
+    !!metadataBadge ||
+    (!underBranch && showsGitState(thread, gitStatus))
   );
 }
 
@@ -464,13 +482,13 @@ function resolveMetaRow(
     contentSnippet,
     search,
     showLastMessage = false,
-    powerline = true,
+    underBranch = false,
   } = props;
   const highlight = !!(contentSnippet && search);
   const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
   const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
-  const showPowerline = powerline && hasPowerlineContent(thread, subtitle);
+  const showPowerline = !underBranch && hasPowerlineContent(thread, subtitle);
   return {
     snippetText,
     snippetKind,
@@ -511,6 +529,27 @@ function ThreadGitState({
 }
 
 /**
+ * What there is to say about a thread's branch: its git state (pull request,
+ * uncommitted changes, commits to push) and the Actions runs working on it. For
+ * the line of a list that names the branch itself, over its threads' rows
+ * (`ThreadItemProps.underBranch`).
+ */
+export function ThreadBranchState({
+  thread,
+  gitStatus,
+}: {
+  thread: Thread;
+  gitStatus: GitStatusInfo | undefined;
+}) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 empty:hidden">
+      <ThreadGitState thread={thread} gitStatus={gitStatus} />
+      <ThreadActionRunsIndicator thread={thread} gitStatus={gitStatus} />
+    </span>
+  );
+}
+
+/**
  * Row 2: the project chip (its icon: folder, worktree or sandbox), the thread's
  * PR and pending git work (one chip), background jobs / watchers, then the snippet. Below the title, so the
  * title row keeps its width for the title.
@@ -527,6 +566,7 @@ export function ThreadItemMetaRow({
 
 function MetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
+  const { underBranch } = props;
   const surfaces = useLiveSurfaces(thread);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
   const liveSurface = surfaces.browser || surfaces.desktop || surfaces.device;
@@ -535,7 +575,7 @@ function MetaRow(props: ThreadItemMetaRowProps) {
 
   return (
     <div className="flex min-h-[22px] min-w-0 flex-col items-stretch gap-1.5 sm:flex-row sm:items-center">
-      {(row.showPowerline || gitStatus) && (
+      {!underBranch && (row.showPowerline || gitStatus) && (
         <div className="flex min-w-0 items-center gap-1.5">
           {row.showPowerline && (
             <ThreadPowerline
@@ -553,7 +593,12 @@ function MetaRow(props: ThreadItemMetaRowProps) {
           <ThreadGitState thread={thread} gitStatus={gitStatus} />
         </div>
       )}
-      <ThreadActivityIcons thread={thread} gitStatus={gitStatus} surfaces={surfaces} />
+      <ThreadActivityIcons
+        thread={thread}
+        gitStatus={gitStatus}
+        surfaces={surfaces}
+        underBranch={underBranch}
+      />
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
       <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />

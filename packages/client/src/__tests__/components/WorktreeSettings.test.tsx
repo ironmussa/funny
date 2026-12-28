@@ -33,6 +33,7 @@ mock.module('@/lib/api/git', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorktreeSettings } from '@/components/WorktreeSettings';
+import { seedGitStatus } from '@/data/git-status/testing';
 import { seedProjects } from '@/data/projects/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
@@ -136,6 +137,47 @@ describe('WorktreeSettings refresh', () => {
     // (days ago). The exact hour is not asserted: the shared minute tick may lag.
     expect(row.parentElement).toHaveTextContent(/time\.hours:/);
     expect(row.parentElement).not.toHaveTextContent(/time\.days:/);
+  });
+
+  test("the branch's state is beside the branch, and the thread's title has the thread icon", async () => {
+    const thread = (id: string) =>
+      buildThread({
+        id,
+        title: `Work of ${id}`,
+        mode: 'worktree',
+        branch: 'feature-x',
+        worktreePath: feature.path,
+      });
+    seedProjectThreads({ p1: [thread('wt-one'), thread('wt-two')] });
+    seedGitStatus({
+      threadToBranchKey: { 'wt-one': 'p1:feature-x', 'wt-two': 'p1:feature-x' },
+      statusByBranch: {
+        'p1:feature-x': {
+          threadId: 'wt-one',
+          branchKey: 'p1:feature-x',
+          state: 'unpushed',
+          dirtyFileCount: 0,
+          unpushedCommitCount: 5,
+          unpulledCommitCount: 0,
+          hasRemoteBranch: true,
+          isMergedIntoBase: false,
+          linesAdded: 0,
+          linesDeleted: 0,
+        },
+      },
+    });
+    mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
+    renderSettings();
+
+    const header = await screen.findByTestId('worktree-threads-header-feature-x');
+    expect(header).toContainElement(screen.getByTestId('worktree-branch-feature-x'));
+    // Said once, for the two threads that share the checkout.
+    expect(header).toHaveTextContent('5');
+    for (const id of ['wt-one', 'wt-two']) {
+      const row = screen.getByTestId(`thread-item-${id}`);
+      expect(row).not.toHaveTextContent('5');
+      expect(row).toContainElement(screen.getByTestId(`thread-item-icon-${id}`));
+    }
   });
 
   test('a failed load shows the error in place of the list, not as a banner', async () => {

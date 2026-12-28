@@ -80,10 +80,11 @@ export interface ThreadItemProps {
    */
   extraMenuItems?: ReactNode;
   /**
-   * Show the project and branch chips (default). Off where the lister names both
-   * itself (the worktrees list, of one project, headed by each branch).
+   * The row is listed under its branch, whose line already shows the branch and
+   * its state (the worktrees list, `ThreadBranchState`): the row repeats neither,
+   * and a thread icon before the title says what it is.
    */
-  powerline?: boolean;
+  underBranch?: boolean;
   /**
    * Always one line (the sidebar's list): the title and its icons, with the
    * branch and the changes in the card the row opens on hover.
@@ -124,7 +125,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'metadataBadge',
   'hideActions',
   'extraMenuItems',
-  'powerline',
+  'underBranch',
   'hoverCard',
   'compact',
   'projectPath',
@@ -610,7 +611,7 @@ export const ThreadItem = memo(function ThreadItem({
   showLastMessage = false,
   titleBadge,
   metadataBadge,
-  powerline,
+  underBranch,
   compact,
   hoverCard = false,
   onRename,
@@ -670,6 +671,7 @@ export const ThreadItem = memo(function ThreadItem({
             search={search}
             titleBadge={titleBadge}
             compact={!!compact}
+            threadIcon={underBranch}
             indicators={
               <ThreadRowIndicators
                 thread={thread}
@@ -694,7 +696,7 @@ export const ThreadItem = memo(function ThreadItem({
             contentSnippet={contentSnippet}
             showLastMessage={showLastMessage}
             search={search}
-            powerline={powerline}
+            underBranch={underBranch}
           />
         </div>
       </ThreadRowCard>

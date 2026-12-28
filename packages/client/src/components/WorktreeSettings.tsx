@@ -10,6 +10,7 @@ import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { TabSearchRow, tabCountLabel } from '@/components/review-pane/TabToolbar';
 import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
+import { ThreadBranchState } from '@/components/sidebar/ThreadItemRows';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
@@ -146,9 +147,9 @@ function worktreeMatchesSearch(
 
 /**
  * One thread working in a worktree, drawn as the left sidebar draws it
- * (`ThreadItem`: status, title, PR and git-state chips,
- * snippet, and the time that swaps with its ⋮ on hover), so the two lists read
- * the same. The thread's ⋮ also holds the worktree's actions (`menuItems`), and
+ * (`ThreadItem`: status, title, snippet, and the time that swaps with its ⋮ on
+ * hover), so the two lists read the same. Its branch's state is on the
+ * worktree's line (`WorktreeThreadsHeader`), not here. The thread's ⋮ also holds the worktree's actions (`menuItems`), and
  * the row drags into a grid column like a sidebar row.
  */
 function WorktreeThreadItem({
@@ -166,7 +167,6 @@ function WorktreeThreadItem({
   const { t } = useTranslation();
   const now = useMinuteTick();
   const navigate = useStableNavigate();
-  const gitStatus = useGitStatusForThread(thread);
   const isSelected = useFocusedThreadId() === thread.id;
   const { dragRef, isDragging } = useGridThreadDrag(thread.id, thread.projectId);
   const onSelect = useCallback(() => {
@@ -182,14 +182,38 @@ function WorktreeThreadItem({
         isSelected={isSelected}
         onSelect={onSelect}
         timeValue={threadListTime(thread, t, now)}
-        gitStatus={gitStatus}
         href={buildThreadPath(thread)}
         search={query.trim() || undefined}
         hideActions={!menuItems}
         extraMenuItems={menuItems}
-        // The list is one project's and the branch heads the row: neither is repeated.
-        powerline={false}
+        underBranch
       />
+    </div>
+  );
+}
+
+/**
+ * The line over the threads of a worktree: its branch, then what there is to say
+ * about it (pull request, changes, commits to push, Actions runs). The threads
+ * share the checkout, so it is said once, read through the first of them.
+ */
+function WorktreeThreadsHeader({
+  worktree,
+  thread,
+  query,
+}: {
+  worktree: WorktreeInfo;
+  thread: Thread;
+  query: string;
+}) {
+  const gitStatus = useGitStatusForThread(thread);
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5 px-2 pt-1"
+      data-testid={`worktree-threads-header-${worktreeLabel(worktree)}`}
+    >
+      <WorktreeBranchLabel worktree={worktree} query={query} />
+      <ThreadBranchState thread={thread} gitStatus={gitStatus} />
     </div>
   );
 }
@@ -215,12 +239,7 @@ function WorktreeRowName({
   return threads.length > 0 ? (
     // The worktree's branch heads its threads' sidebar rows, which do not repeat it.
     <div className="flex min-w-0 flex-1 flex-col" data-testid="worktree-threads">
-      <div
-        className="flex min-w-0 items-center gap-1.5 px-2 pt-1"
-        data-testid={`worktree-threads-header-${worktreeLabel(worktree)}`}
-      >
-        <WorktreeBranchLabel worktree={worktree} query={query} />
-      </div>
+      <WorktreeThreadsHeader worktree={worktree} thread={threads[0]} query={query} />
       {threads.map((thread) => (
         <WorktreeThreadItem
           key={thread.id}

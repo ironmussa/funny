@@ -20,6 +20,12 @@ import { workflowNodeExecutions } from '../../../db/schema.js';
 /** Run ids per query: well under SQLite's bound-parameter limit. */
 const RUN_IDS_PER_QUERY = 500;
 
+/**
+ * Cap per (step, visit) so a run that looped thousands of retries does not
+ * bloat every board refresh with multi-megabyte timing histories.
+ */
+const MAX_ATTEMPTS_PER_STEP_VISIT = 20;
+
 const STATUSES: ReadonlySet<string> = new Set<FactoryStepTimingStatus>([
   'running',
   'succeeded',
@@ -40,14 +46,23 @@ export interface ExecutionTimeRow {
   finishedAt: number | null;
 }
 
-/** The rows of each run, in start order, as timings; a status the contract does not know is dropped. */
+/**
+ * The rows of each run, in start order, as timings; a status the contract does
+ * not know is dropped, and only the newest attempts per step and visit are kept.
+ */
 export function groupStepTimings(
   rows: readonly ExecutionTimeRow[],
 ): Map<string, FactoryStepTiming[]> {
   const byRun = new Map<string, FactoryStepTiming[]>();
-  const ordered = [...rows].sort((a, b) => a.startedAt - b.startedAt);
-  for (const row of ordered) {
+  const seenPerStepVisit = new Map<string, number>();
+  const ordered = [...rows].sort((a, b) => a.startedAt - b.startedAt || a.attempt - b.attempt);
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const row = ordered[i];
     if (!isStatus(row.status)) continue;
+    const key = `${row.runId}\0${row.nodeId}\0${row.visit}`;
+    const seen = seenPerStepVisit.get(key) ?? 0;
+    if (seen >= MAX_ATTEMPTS_PER_STEP_VISIT) continue;
+    seenPerStepVisit.set(key, seen + 1);
     const timings = byRun.get(row.runId) ?? [];
     timings.push({
       step: row.nodeId,
@@ -58,6 +73,9 @@ export function groupStepTimings(
       finishedAt: row.finishedAt === null ? null : new Date(row.finishedAt).toISOString(),
     });
     byRun.set(row.runId, timings);
+  }
+  for (const timings of byRun.values()) {
+    timings.reverse();
   }
   return byRun;
 }

@@ -117,6 +117,10 @@ function makeArgs(overrides: Partial<Args> = {}): Args {
   };
 }
 
+/** What the user confirms an action for. */
+const THREAD = { threadId: 't1', projectModeId: null };
+const PROJECT = { threadId: undefined, projectModeId: 'p1' };
+
 function setup(overrides: Partial<Args> = {}) {
   const args = makeArgs(overrides);
   const hook = renderHook(() => useReviewActions(args));
@@ -142,32 +146,30 @@ beforeEach(() => {
 
 describe('useReviewActions', () => {
   describe('revert / discard', () => {
-    test('executeRevert in a thread reverts through the thread API, toasts and refreshes', async () => {
-      const { args, result } = setup();
-      await act(() => result.current.executeRevert('src/a.ts'));
+    test('executeRevert in a thread reverts through the thread API and toasts', async () => {
+      const { result } = setup();
+      await act(() => result.current.executeRevert(THREAD, 'src/a.ts'));
 
       expect(gitApi.revertFiles).toHaveBeenCalledWith('t1', ['src/a.ts']);
       expect(gitApi.projectRevertFiles).not.toHaveBeenCalled();
       expect(toast.success).toHaveBeenCalledWith('review.revertSuccess');
-      expect(args.refresh).toHaveBeenCalledTimes(1);
     });
 
     test('executeRevert in project mode uses the project API', async () => {
-      const { result } = setup({ effectiveThreadId: undefined, projectModeId: 'p1' });
-      await act(() => result.current.executeRevert('a.ts'));
+      const { result } = setup();
+      await act(() => result.current.executeRevert(PROJECT, 'a.ts'));
 
       expect(gitApi.projectRevertFiles).toHaveBeenCalledWith('p1', ['a.ts']);
       expect(gitApi.revertFiles).not.toHaveBeenCalled();
     });
 
-    test('a failed revert shows the error message and does not refresh', async () => {
+    test('a failed revert shows the error message', async () => {
       gitApi.revertFiles.mockResolvedValue(apiError('locked'));
-      const { args, result } = setup();
-      await act(() => result.current.executeDiscardAll(['a.ts', 'b.ts']));
+      const { result } = setup();
+      await act(() => result.current.executeDiscardAll(THREAD, ['a.ts', 'b.ts']));
 
       expect(toast.error).toHaveBeenCalledWith('review.revertFailed:locked');
       expect(toast.success).not.toHaveBeenCalled();
-      expect(args.refresh).not.toHaveBeenCalled();
     });
 
     test('handleDiscardAll asks to confirm the checked files, else every changed file, else nothing', () => {
@@ -208,10 +210,11 @@ describe('useReviewActions', () => {
 
   test('without a git context no action reaches the API', async () => {
     const { args, result } = setup({ hasGitContext: false, summaries: [file('a.ts')] });
+    const nowhere = { threadId: undefined, projectModeId: null };
     await act(async () => {
-      await result.current.executeRevert('a.ts');
-      await result.current.executeDiscardAll(['a.ts']);
-      await result.current.executeIgnoreFiles(['a.ts']);
+      await result.current.executeRevert(nowhere, 'a.ts');
+      await result.current.executeDiscardAll(nowhere, ['a.ts']);
+      await result.current.executeIgnoreFiles(nowhere, ['a.ts']);
       await result.current.handleIgnore('*.log');
       await result.current.executeResetSoft();
       await result.current.handleStageFile('a.ts');
@@ -388,7 +391,7 @@ describe('useReviewActions', () => {
   describe('ignore', () => {
     test('executeIgnoreFiles adds the paths to .gitignore; a failure shows its message', async () => {
       const { result } = setup();
-      await act(() => result.current.executeIgnoreFiles(['dist', 'tmp']));
+      await act(() => result.current.executeIgnoreFiles(THREAD, ['dist', 'tmp']));
       expect(gitApi.addPatternsToGitignore).toHaveBeenCalledWith('t1', ['dist', 'tmp']);
       expect(toast.success).toHaveBeenCalledWith('2 path(s) added to .gitignore');
 

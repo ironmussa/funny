@@ -31,10 +31,8 @@ const WORKTREES_HOME = `${CLIENT}data/projects/worktrees.ts`;
 /** Files that still call the Git API themselves. Remove one when it is moved; never add one. */
 const NOT_MOVED_YET = new Set(
   [
-    'components/ActivityPane.tsx',
     'components/GitHubProjectGate.tsx',
     'components/PublishRepoDialog.tsx',
-    'components/thread/ChangedFilesSummary.tsx',
     'data/activities/actions.ts',
     'data/projects/remote.ts',
     'hooks/use-commit-actions.ts',

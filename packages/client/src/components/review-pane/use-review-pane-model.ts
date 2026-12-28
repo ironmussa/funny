@@ -1,5 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useThreadWorkspaceFields } from '@/components/commit-graph/use-graph-git-context';
@@ -27,7 +27,7 @@ import { selectRightPaneOpen, useUIStore, type ReviewSubTab } from '@/stores/ui-
 import { useWorkbenchStore } from '@/stores/workbench-store';
 
 import { expandedFileIcon } from './review-pane-props';
-import type { ConfirmDialogState } from './ReviewDialogs';
+import { useConfirmDialog } from './use-confirm-dialog';
 
 /**
  * The review pane's state model, shared by `ReviewPane` (single panel) and
@@ -351,7 +351,10 @@ export function useReviewPaneModel() {
   const target = useReviewPaneTarget();
 
   // ── UI-local state (orchestrator-only) ──
-  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const { confirmDialog, setConfirmDialog } = useConfirmDialog({
+    threadId: target.effectiveThreadId,
+    projectModeId: target.projectModeId,
+  });
 
   const review = useReviewState({
     effectiveThreadId: target.effectiveThreadId,

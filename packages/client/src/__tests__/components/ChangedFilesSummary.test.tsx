@@ -28,21 +28,14 @@ mock.module('react-i18next', () => ({
 
 const revertFiles = vi.fn();
 const getFileDiff = vi.fn();
-mock.module('@/lib/api', async () => {
-  const { okAsync } = await import('neverthrow');
-  return {
-    api: {
-      revertFiles: (...args: unknown[]) => {
-        revertFiles(...args);
-        return okAsync({ ok: true });
-      },
-    },
-  };
-});
 mock.module('@/lib/api/git', async () => {
   const { okAsync } = await import('neverthrow');
   return {
     gitApi: {
+      revertFiles: (...args: unknown[]) => {
+        revertFiles(...args);
+        return okAsync({ ok: true });
+      },
       getFileDiff: (...args: unknown[]) => {
         getFileDiff(...args);
         return okAsync({ diff: '' });
@@ -132,17 +125,13 @@ describe('ChangedFilesSummary', () => {
     expect(screen.getByTestId('changed-files-row-docs/release-checklist.md')).toBeInTheDocument();
   });
 
-  test('Undo reverts this session’s files, then notifies the parent', async () => {
-    const onReverted = vi.fn();
+  test('Undo reverts this session’s files', async () => {
     const files = [file('a.ts', 1, 1), file('b.ts', 2, 0)];
-    renderWithProviders(
-      <ChangedFilesSummary threadId="t1" files={files} onReverted={onReverted} />,
-    );
+    renderWithProviders(<ChangedFilesSummary threadId="t1" files={files} />);
 
     fireEvent.click(screen.getByTestId('changed-files-undo'));
 
     await waitFor(() => expect(revertFiles).toHaveBeenCalledWith('t1', ['a.ts', 'b.ts']));
-    await waitFor(() => expect(onReverted).toHaveBeenCalled());
   });
 
   test('disables Undo while running to avoid racing live edits', () => {

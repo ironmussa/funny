@@ -416,14 +416,12 @@ export type VirtualRowContentProps = ToolRendererCommonProps &
     row: VirtualRow;
     threadId: string;
     changeSummaryRunning?: boolean;
-    onSessionReverted?: () => void;
   };
 
 export function VirtualRowContent({
   row,
   threadId,
   changeSummaryRunning,
-  onSessionReverted,
   snapshotMap,
   isWaiting,
   onSend,
@@ -444,7 +442,6 @@ export function VirtualRowContent({
           threadId={threadId}
           files={row.files}
           running={row.isLastSection && !!changeSummaryRunning}
-          onReverted={onSessionReverted}
           fallbackDiffs={row.fallbackDiffs}
         />
       </div>

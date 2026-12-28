@@ -1,27 +1,32 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PublishRepoDialog } from '@/components/PublishRepoDialog';
 import { PullStrategyDialog } from '@/components/pull-strategy-dialog';
+import type { GitView } from '@/data/git/ask';
 import type { PullStrategy } from '@/lib/api';
 
 import { CreatePRDialog, MergeBranchDialog } from './ReviewActionDialogs';
 
-export type ConfirmDialogState = {
+/** An action to confirm. */
+export type ConfirmDialogRequest = {
   type: 'revert' | 'reset' | 'discard-all' | 'drop-stash' | 'ignore';
   path?: string;
   paths?: string[];
   stashIndex?: string;
 };
 
+/** It acts on the checkout it was asked for, whatever the pane shows when the user confirms. */
+export type ConfirmDialogState = ConfirmDialogRequest & { target: GitView };
+
 interface ReviewDialogsProps {
   // Confirm (destructive actions)
   confirmDialog: ConfirmDialogState | null;
-  setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogState | null>>;
-  executeRevert: (path: string) => Promise<void>;
-  executeDiscardAll: (paths: string[]) => Promise<void>;
-  executeIgnoreFiles: (paths: string[]) => Promise<void>;
+  setConfirmDialog: (dialog: ConfirmDialogRequest | null) => void;
+  executeRevert: (target: GitView, path: string) => Promise<void>;
+  executeDiscardAll: (target: GitView, paths: string[]) => Promise<void>;
+  executeIgnoreFiles: (target: GitView, paths: string[]) => Promise<void>;
   executeResetSoft: () => Promise<void>;
   executeStashDrop: (stashIndex: string) => Promise<void>;
 
@@ -88,6 +93,8 @@ export function ReviewDialogs({
   handlePublishSuccess,
 }: ReviewDialogsProps) {
   const { t } = useTranslation();
+  // A second click on the same confirmation, before the dialog is gone, does nothing.
+  const confirmedRef = useRef<ConfirmDialogState | null>(null);
 
   return (
     <>
@@ -125,16 +132,19 @@ export function ReviewDialogs({
         onCancel={() => setConfirmDialog(null)}
         onConfirm={async () => {
           const dialog = confirmDialog;
+          if (!dialog || confirmedRef.current === dialog) return;
+          confirmedRef.current = dialog;
+          const { target } = dialog;
           setConfirmDialog(null);
-          if (dialog?.type === 'revert' && dialog.path) {
-            await executeRevert(dialog.path);
-          } else if (dialog?.type === 'discard-all' && dialog.paths) {
-            await executeDiscardAll(dialog.paths);
-          } else if (dialog?.type === 'reset') {
+          if (dialog.type === 'revert' && dialog.path) {
+            await executeRevert(target, dialog.path);
+          } else if (dialog.type === 'discard-all' && dialog.paths) {
+            await executeDiscardAll(target, dialog.paths);
+          } else if (dialog.type === 'reset') {
             await executeResetSoft();
-          } else if (dialog?.type === 'ignore' && dialog.paths) {
-            await executeIgnoreFiles(dialog.paths);
-          } else if (dialog?.type === 'drop-stash' && dialog.stashIndex != null) {
+          } else if (dialog.type === 'ignore' && dialog.paths) {
+            await executeIgnoreFiles(target, dialog.paths);
+          } else if (dialog.type === 'drop-stash' && dialog.stashIndex != null) {
             await executeStashDrop(dialog.stashIndex);
           }
         }}

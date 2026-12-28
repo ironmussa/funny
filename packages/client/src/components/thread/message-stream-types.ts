@@ -53,7 +53,6 @@ export interface MessageStreamProps {
   /** Live selection from the sibling PromptInput, preferred by Continue/Retry actions. */
   promptSelectionRef?: RefObject<PromptSelection | null>;
   sessionChanges?: Map<string, import('@/lib/session-changes-from-events').SessionChanges>;
-  onSessionReverted?: () => void;
   pagination?: {
     hasMore: boolean;
     hasMoreAfter?: boolean;

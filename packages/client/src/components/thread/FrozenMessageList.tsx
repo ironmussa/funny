@@ -725,7 +725,6 @@ export const FrozenMessageList = memo(function FrozenMessageList({
       estimate={usesEstimates ? estimateOf(row) : 0}
       threadId={props.threadId}
       changeSummaryRunning={props.changeSummaryRunning}
-      onSessionReverted={props.onSessionReverted}
       snapshotMap={props.snapshotMap}
       isWaiting={props.threadStatus === 'waiting'}
       onSend={props.onSend}

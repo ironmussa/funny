@@ -11,13 +11,13 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
+import { gitCommands } from '@/data/git/commands';
 import { askFileDiff } from '@/data/git/diffs';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useThreadChangedFiles } from '@/hooks/use-thread-changed-files';
 import { useTodoSnapshotsByAgent } from '@/hooks/use-todo-panel';
 import type { TodoSnapshot } from '@/hooks/use-todo-panel';
-import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 import { cn } from '@/lib/utils';
 import {
@@ -250,7 +250,7 @@ export function ActivityPane() {
   const totalAgentCount = (showMainAgent ? 1 : 0) + runningAgents.length;
 
   // Modified files
-  const { files, loading: filesLoading, refresh: refreshFiles } = useThreadChangedFiles();
+  const { files, loading: filesLoading } = useThreadChangedFiles();
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [expandedFile, setExpandedFile] = useState<string | null>(null);
   const [diffCache, setDiffCache] = useState<Map<string, string>>(new Map());
@@ -325,7 +325,7 @@ export function ActivityPane() {
   const handleRevertFile = useCallback(
     async (path: string) => {
       if (!threadId) return;
-      const result = await api.revertFiles(threadId, [path]);
+      const result = await gitCommands.revertFiles({ threadId, projectModeId: null }, [path]);
       if (result.isErr()) {
         toast.error(t('review.revertFailed', { message: result.error.message }));
       } else {
@@ -335,10 +335,9 @@ export function ActivityPane() {
           next.delete(path);
           return next;
         });
-        refreshFiles();
       }
     },
-    [threadId, t, refreshFiles],
+    [threadId, t],
   );
 
   const handleFileClick = useCallback((path: string) => {

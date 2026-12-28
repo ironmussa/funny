@@ -10,8 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { gitCommands } from '@/data/git/commands';
 import { askFileDiff } from '@/data/git/diffs';
-import { api } from '@/lib/api';
 import { countDiffStats, parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
@@ -33,7 +33,6 @@ export function ChangedFilesSummary({
   threadId,
   files,
   running = false,
-  onReverted,
   fallbackDiffs,
 }: {
   threadId: string;
@@ -41,8 +40,6 @@ export function ChangedFilesSummary({
   files: FileDiffSummary[];
   /** While the agent is running, revert actions are disabled to avoid racing live edits. */
   running?: boolean;
-  /** Called after a successful revert so the diff data can refetch. */
-  onReverted?: () => void;
   /** Per-session tool-call diffs used when the live working-tree diff is empty. */
   fallbackDiffs?: Map<string, string>;
 }) {
@@ -152,8 +149,8 @@ export function ChangedFilesSummary({
 
   const handleUndoAll = async () => {
     setReverting(true);
-    const result = await api.revertFiles(
-      threadId,
+    const result = await gitCommands.revertFiles(
+      { threadId, projectModeId: null },
       files.map((f) => f.path),
     );
     setReverting(false);
@@ -166,7 +163,6 @@ export function ChangedFilesSummary({
           defaultValue: '{{count}} files reverted',
         }),
       );
-      onReverted?.();
     }
   };
 

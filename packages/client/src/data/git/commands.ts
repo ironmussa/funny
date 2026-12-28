@@ -149,6 +149,8 @@ export const gitCommands = {
     gitApi.createBranch,
     gitApi.projectCreateBranch,
   ]),
+  /** Throw away what is uncommitted in these files. */
+  revertFiles: command(['status', 'files'], () => [gitApi.revertFiles, gitApi.projectRevertFiles]),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

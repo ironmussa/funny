@@ -117,7 +117,6 @@ export function useMessageStreamList(props: MessageStreamProps, scroll: StreamSc
     scrollRef: scrollViewportRef,
     sessionChanges: props.sessionChanges,
     changeSummaryRunning: status === 'running',
-    onSessionReverted: props.onSessionReverted,
   };
 
   return { listProps, handlePermissionApprove, handlePermissionAlwaysAllow, handlePermissionDeny };

@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, test, vi } fro
 import type { Activity, FileDiffSummary } from '@funny/shared';
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 
+import type { ConfirmDialogRequest } from '@/components/review-pane/ReviewDialogs';
 import type { GitView } from '@/data/git/ask';
 
 /**
@@ -52,6 +53,8 @@ const { installTestDataLayer, resetTestDataLayer } = await import('../helpers/da
 const { renderWithProviders } = await import('../helpers/render');
 const { useReviewActions } = await import('@/hooks/use-review-actions');
 const { useCommitActions } = await import('@/hooks/use-commit-actions');
+const { useConfirmDialog } = await import('@/components/review-pane/use-confirm-dialog');
+const { ReviewDialogs } = await import('@/components/review-pane/ReviewDialogs');
 const { useStashState } = await import('@/hooks/use-stash-state');
 const { useCommitWorkflow } = await import('@/hooks/use-commit-workflow');
 const { useGenerateCommitMsg } = await import('@/hooks/use-generate-commit-msg');
@@ -86,6 +89,27 @@ interface ReviewArgs {
   selectedFile?: string;
 }
 
+function reviewArgs(
+  view: GitView,
+  overrides: ReviewArgs = {},
+): Parameters<typeof useReviewActions>[0] {
+  return {
+    hasGitContext: true,
+    effectiveThreadId: view.threadId,
+    projectModeId: view.projectModeId,
+    summaries: [file('a.ts'), file('b.ts', true), file('dir/c.ts')],
+    checkedFiles: new Set(overrides.checked ?? []),
+    expandedFile: null,
+    selectedFile: overrides.selectedFile ?? null,
+    baseBranch: 'main',
+    basePath: '/repo',
+    refresh: async () => {},
+    setHasRebaseConflict: () => {},
+    setConfirmDialog: () => {},
+    refreshStashList: async () => {},
+  };
+}
+
 /** Where an action runs, and what its routes start with. */
 const TARGETS = [
   { name: 'a thread', threadId: 't1', projectModeId: null, base: '/git/t1' },
@@ -93,6 +117,7 @@ const TARGETS = [
 ];
 
 describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base }) => {
+  const target: GitView = { threadId, projectModeId };
   const post = (route: string, body?: unknown): Sent => ({
     method: 'POST',
     path: `${base}/${route}`,
@@ -100,21 +125,7 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
   });
 
   function review(overrides: ReviewArgs = {}) {
-    const args = {
-      hasGitContext: true,
-      effectiveThreadId: threadId,
-      projectModeId,
-      summaries: [file('a.ts'), file('b.ts', true), file('dir/c.ts')],
-      checkedFiles: new Set(overrides.checked ?? []),
-      expandedFile: null,
-      selectedFile: overrides.selectedFile ?? null,
-      baseBranch: 'main',
-      basePath: '/repo',
-      refresh: async () => {},
-      setHasRebaseConflict: () => {},
-      setConfirmDialog: () => {},
-      refreshStashList: async () => {},
-    };
+    const args = reviewArgs(target, overrides);
     return renderHook(() => useReviewActions(args)).result;
   }
 
@@ -157,17 +168,17 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
     ],
     [
       'ignore files',
-      (actions) => actions.executeIgnoreFiles(['a.ts', 'b.ts']),
+      (actions) => actions.executeIgnoreFiles(target, ['a.ts', 'b.ts']),
       post('gitignore', { patterns: ['a.ts', 'b.ts'] }),
     ],
     [
       'revert a file',
-      (actions) => actions.executeRevert('a.ts'),
+      (actions) => actions.executeRevert(target, 'a.ts'),
       post('revert', { paths: ['a.ts'] }),
     ],
     [
       'discard files',
-      (actions) => actions.executeDiscardAll(['a.ts', 'dir/c.ts']),
+      (actions) => actions.executeDiscardAll(target, ['a.ts', 'dir/c.ts']),
       post('revert', { paths: ['a.ts', 'dir/c.ts'] }),
     ],
     ['undo the last commit', (actions) => actions.executeResetSoft(), post('reset-soft')],
@@ -367,6 +378,64 @@ describe.each(TARGETS)('the requests of $name', ({ threadId, projectModeId, base
     await restoreActivitySnapshot(activity);
     expect(sent).toEqual([post('undo/act%2F1')]);
   });
+});
+
+/** The review of a checkout, with a button that asks to confirm `request`. */
+function Review({ view, request }: { view: GitView; request: ConfirmDialogRequest }) {
+  const dialog = useConfirmDialog(view);
+  const actions = useReviewActions(reviewArgs(view));
+  const noop = () => {};
+  return (
+    <>
+      <button type="button" data-testid="ask" onClick={() => dialog.setConfirmDialog(request)} />
+      <ReviewDialogs
+        {...dialog}
+        executeRevert={actions.executeRevert}
+        executeDiscardAll={actions.executeDiscardAll}
+        executeIgnoreFiles={actions.executeIgnoreFiles}
+        executeResetSoft={actions.executeResetSoft}
+        executeStashDrop={async () => {}}
+        pullStrategyDialog={{ open: false, errorMessage: '' }}
+        setPullStrategyDialog={noop}
+        handlePullStrategyChosen={async () => {}}
+        prDialog={null}
+        setPrDialog={noop}
+        threadBranch="main"
+        baseBranch="main"
+        prInProgress={false}
+        handleCreatePROnly={noop}
+        mergeDialog={null}
+        setMergeDialog={noop}
+        currentBranch="main"
+        mergeInProgress={false}
+        handleMergeWithTarget={noop}
+        publishProjectId="p1"
+        publishProjectPath="/repo"
+        publishDialogOpen={false}
+        setPublishDialogOpen={noop}
+        handlePublishSuccess={noop}
+      />
+    </>
+  );
+}
+
+test.each<[ConfirmDialogRequest, string, unknown]>([
+  [{ type: 'revert', path: 'a.ts' }, 'revert', { paths: ['a.ts'] }],
+  [{ type: 'discard-all', paths: ['a.ts', 'b.ts'] }, 'revert', { paths: ['a.ts', 'b.ts'] }],
+  [{ type: 'ignore', paths: ['a.ts'] }, 'gitignore', { patterns: ['a.ts'] }],
+])('confirming %j acts once, on the checkout it was asked for', async (request, route, body) => {
+  const { rerender } = renderWithProviders(
+    <Review view={{ threadId: 't1', projectModeId: null }} request={request} />,
+  );
+  fireEvent.click(screen.getByTestId('ask'));
+  const confirm = await screen.findByTestId('confirm-dialog-confirm');
+  rerender(<Review view={{ threadId: 't2', projectModeId: null }} request={request} />);
+  act(() => {
+    confirm.click();
+    confirm.click();
+  });
+  await act(async () => {});
+  expect(sent).toEqual([{ method: 'POST', path: `/git/t1/${route}`, body }]);
 });
 
 test('undo the files a turn changed, from the conversation', async () => {

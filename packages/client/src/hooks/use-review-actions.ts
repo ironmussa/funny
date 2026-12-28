@@ -36,7 +36,7 @@ interface UseReviewActionsArgs {
   basePath: string | undefined;
   refresh: () => Promise<void> | void;
   setHasRebaseConflict: Dispatch<SetStateAction<boolean>>;
-  setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogValue | null>>;
+  setConfirmDialog: (dialog: ConfirmDialogValue) => void;
   refreshStashList: () => Promise<void>;
 }
 
@@ -62,12 +62,12 @@ export interface UseReviewActionsResult {
 
   // Per-file open dialogs (these set confirm dialog; execute* run after confirmation)
   handleRevertFile: (path: string) => void;
-  executeRevert: (path: string) => Promise<void>;
+  executeRevert: (target: GitView, path: string) => Promise<void>;
   handleDiscardAll: () => void;
   handleDiscardFolder: (folderPath: string) => void;
-  executeDiscardAll: (paths: string[]) => Promise<void>;
+  executeDiscardAll: (target: GitView, paths: string[]) => Promise<void>;
   handleIgnoreFiles: () => void;
-  executeIgnoreFiles: (paths: string[]) => Promise<void>;
+  executeIgnoreFiles: (target: GitView, paths: string[]) => Promise<void>;
   handleIgnore: (pattern: string) => Promise<void>;
   executeResetSoft: () => Promise<void>;
 
@@ -124,19 +124,15 @@ function useDiscardActions({
   );
 
   const executeRevert = useCallback(
-    async (path: string) => {
-      if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.revertFiles(effectiveThreadId, [path])
-        : await gitApi.projectRevertFiles(projectModeId!, [path]);
+    async (target: GitView, path: string) => {
+      const result = await gitCommands.revertFiles(target, [path]);
       if (result.isErr()) {
         toast.error(t('review.revertFailed', { message: result.error.message }));
       } else {
         toast.success(t('review.revertSuccess', { path, defaultValue: '{{path}} reverted' }));
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [t],
   );
 
   const handleDiscardAll = useCallback(() => {
@@ -158,11 +154,8 @@ function useDiscardActions({
   );
 
   const executeDiscardAll = useCallback(
-    async (paths: string[]) => {
-      if (!hasGitContext) return;
-      const result = effectiveThreadId
-        ? await gitApi.revertFiles(effectiveThreadId, paths)
-        : await gitApi.projectRevertFiles(projectModeId!, paths);
+    async (target: GitView, paths: string[]) => {
+      const result = await gitCommands.revertFiles(target, paths);
       if (result.isErr()) {
         toast.error(t('review.revertFailed', { message: result.error.message }));
       } else {
@@ -172,10 +165,9 @@ function useDiscardActions({
             defaultValue: '{{count}} file(s) discarded',
           }),
         );
-        await refresh();
       }
     },
-    [hasGitContext, effectiveThreadId, projectModeId, refresh, t],
+    [t],
   );
 
   const handleIgnoreFiles = useCallback(() => {
@@ -184,18 +176,14 @@ function useDiscardActions({
     setConfirmDialog({ type: 'ignore', paths });
   }, [checkedFiles, summaries, setConfirmDialog]);
 
-  const executeIgnoreFiles = useCallback(
-    async (paths: string[]) => {
-      if (!hasGitContext) return;
-      const result = await gitCommands.ignore(view, paths);
-      if (result.isErr()) {
-        toast.error(`Failed to update .gitignore: ${result.error.message}`);
-      } else {
-        toast.success(`${paths.length} path(s) added to .gitignore`);
-      }
-    },
-    [hasGitContext, view],
-  );
+  const executeIgnoreFiles = useCallback(async (target: GitView, paths: string[]) => {
+    const result = await gitCommands.ignore(target, paths);
+    if (result.isErr()) {
+      toast.error(`Failed to update .gitignore: ${result.error.message}`);
+    } else {
+      toast.success(`${paths.length} path(s) added to .gitignore`);
+    }
+  }, []);
 
   const handleIgnore = useCallback(
     async (pattern: string) => {

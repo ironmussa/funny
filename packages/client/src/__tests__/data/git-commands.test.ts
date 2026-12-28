@@ -122,6 +122,7 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
     ['new', 'abc'],
     ['status', 'history', 'branches', 'worktrees'],
   ],
+  revertFiles: [[['a.ts']], ['status', 'files']],
   cherryPick: [['abc'], ['status', 'files', 'history']],
   mergeInto: [['main'], MERGED],
   rebaseOnto: [['main'], ['status', 'files', 'history']],

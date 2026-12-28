@@ -6,7 +6,7 @@ import type { usePRDetail } from '@/data/pull-requests/hooks';
 import type { useReviewState } from '@/hooks/use-review-state';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
-import type { ConfirmDialogState } from './ReviewDialogs';
+import type { ConfirmDialogRequest, ConfirmDialogState } from './ReviewDialogs';
 
 /**
  * Context that exposes all the state ReviewPane used to own. Kept in a leaf
@@ -41,7 +41,7 @@ export type ReviewPaneContextValue = ReturnType<typeof useReviewState> & {
   refreshAll: () => Promise<void>;
   // Local UI state
   confirmDialog: ConfirmDialogState | null;
-  setConfirmDialog: React.Dispatch<React.SetStateAction<ConfirmDialogState | null>>;
+  setConfirmDialog: (dialog: ConfirmDialogRequest | null) => void;
   /**
    * True when the current viewer is a NON-OWNER sharee (thread-sharing-steer):
    * the review pane is READ-ONLY for them. A `view` sharee can't even open the

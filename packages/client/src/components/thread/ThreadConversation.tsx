@@ -39,7 +39,6 @@ import {
 } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
-import { useReviewPaneStore } from '@/stores/review-pane-store';
 import {
   useCompactionEvents,
   useThreadCore,
@@ -93,7 +92,6 @@ export function ThreadConversation({
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
   const loadNewerMessages = useThreadStore((s) => s.loadNewerMessages);
   const jumpToLatestMessages = useThreadStore((s) => s.jumpToLatestMessages);
-  const refreshAfterRevert = useReviewPaneStore((s) => s.notifyDirty);
 
   // A sharee (viewing a thread they don't own) is read-only UNLESS their grant
   // level is `steer` — mirrors the server's requireThreadSteer gate.
@@ -155,12 +153,7 @@ export function ThreadConversation({
   const uiQueuedCount = useQueuedCount(activeThread?.id);
   const runningJobs = useRunningThreadJobs(activeThread?.id);
   const followUpMode = useFollowUpMode(activeThread);
-  // Every message row takes this as a prop: a new function per render would
-  // re-render them all on each streamed event.
   const activeThreadId = activeThread?.id;
-  const handleSessionReverted = useCallback(() => {
-    if (activeThreadId) refreshAfterRevert(activeThreadId);
-  }, [activeThreadId, refreshAfterRevert]);
   // Paging names this conversation's thread: a grid column's thread is not the
   // active one, and paging the active one left the column stuck on its last page.
   const loadOlder = useCallback(() => {
@@ -228,7 +221,6 @@ export function ThreadConversation({
           permissionMode={activeThread.permissionMode}
           promptSelectionRef={promptSelectionRef}
           sessionChanges={sessionChanges}
-          onSessionReverted={handleSessionReverted}
           onSend={handleSend}
           onPermissionApproval={handlePermissionApproval}
           onPermissionDecision={handlePermissionDecision}

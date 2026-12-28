@@ -44,6 +44,4 @@ export interface MessageListProps {
   sessionChanges?: Map<string, SessionChanges>;
   /** Whether the agent is running (disables the latest session's revert). */
   changeSummaryRunning?: boolean;
-  /** Called after a revert so the diff data refetches. */
-  onSessionReverted?: () => void;
 }

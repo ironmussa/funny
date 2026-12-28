@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import type { ConfirmDialogState } from '@/components/review-pane/ReviewDialogs';
+import type { ConfirmDialogRequest } from '@/components/review-pane/ReviewDialogs';
 import type { ProjectGitStatus } from '@/data/git/entries';
 import { useCommitDraft } from '@/hooks/use-commit-draft';
 import { useCommitWorkflow } from '@/hooks/use-commit-workflow';
@@ -49,7 +49,7 @@ interface UseReviewStateArgs {
 
   // Outbound callbacks (owned by ReviewPane)
   closeRightPanel: () => void;
-  setConfirmDialog: Dispatch<SetStateAction<ConfirmDialogState | null>>;
+  setConfirmDialog: (dialog: ConfirmDialogRequest | null) => void;
 }
 
 type DiffData = ReturnType<typeof useDiffData>;

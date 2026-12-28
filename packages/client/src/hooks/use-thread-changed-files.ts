@@ -1,7 +1,6 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { checkoutMayHaveChanged } from '@/data/git/ask';
 import { askDiffSummary } from '@/data/git/diffs';
 import { useFilesChanged } from '@/data/git/hooks';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
@@ -120,7 +119,7 @@ export function useThreadChangedFiles(enabled: boolean = true) {
   const touchedPaths = useThreadTouchedPaths(enabled);
   const [files, setFiles] = useState<FileDiffSummary[]>([]);
   const [loading, setLoading] = useState(false);
-  const [manualRefresh, setManualRefresh] = useState(0);
+  const [filesMoved, setFilesMoved] = useState(0);
 
   // Clear stale data immediately when switching threads, during render
   // (react.dev "adjusting state when a prop changes").
@@ -171,14 +170,9 @@ export function useThreadChangedFiles(enabled: boolean = true) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [threadId, dirtySignal, manualRefresh, touchedPaths]);
+  }, [threadId, dirtySignal, filesMoved, touchedPaths]);
 
-  useFilesChanged(threadId ?? undefined, null, () => setManualRefresh((n) => n + 1));
+  useFilesChanged(threadId ?? undefined, null, () => setFilesMoved((n) => n + 1));
 
-  const refresh = useCallback(() => {
-    if (threadId) checkoutMayHaveChanged({ threadId, projectModeId: null });
-    setManualRefresh((n) => n + 1);
-  }, [threadId]);
-
-  return { files, loading, refresh };
+  return { files, loading };
 }

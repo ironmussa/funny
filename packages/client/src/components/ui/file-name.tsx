@@ -1,4 +1,4 @@
-import { findTextSearchMatches } from '@funny/shared/lib/text-search';
+import { fileFilterRanges } from '@funny/shared/file-filter';
 
 import { cn } from '@/lib/utils';
 
@@ -25,6 +25,7 @@ export function extensionStart(name: string, preserveExtension: boolean): number
 /** Truncate the basename while reserving space for the file extension. */
 export function FileName({
   name,
+  path = name,
   query = '',
   className,
   preserveExtension = true,
@@ -32,6 +33,9 @@ export function FileName({
   textSize = 'default',
 }: {
   name: string;
+  /** The path that ends in `name`, which a `query` with folders (`src/*.ts`) matches. */
+  path?: string;
+  /** The file filter whose matches are highlighted (`@funny/shared/file-filter`). */
   query?: string;
   className?: string;
   preserveExtension?: boolean;
@@ -40,7 +44,7 @@ export function FileName({
   textSize?: 'default' | 'xs';
 }) {
   const split = extensionStart(name, preserveExtension);
-  const matches = query.trim() ? findTextSearchMatches(name, query) : [];
+  const matches = query.trim() ? fileFilterRanges(path, query, path.length - name.length) : [];
   const stemRanges = matches
     .filter(({ start }) => start < split)
     .map(({ start, end }) => ({ start, end: Math.min(end, split) }));

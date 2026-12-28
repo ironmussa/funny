@@ -134,6 +134,7 @@ export function FileRowLabel({
       )}
       <FileName
         name={fileName}
+        path={f.path}
         query={searchQuery}
         preserveExtension={!isSubmodule}
         font="explorer"

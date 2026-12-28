@@ -73,7 +73,7 @@ export const browseApi = {
       body: JSON.stringify({ parent, name }),
     }),
   /**
-   * `filter` is a plain substring the runner applies to the whole listing
+   * `filter` (`@funny/shared/file-filter`) is what the runner applies to the whole listing
    * before `limit` (the Files dock's filter box), unlike the scored `query`.
    * The runner answers from the list it keeps for the directory; `refresh`
    * makes it list the directory again first.

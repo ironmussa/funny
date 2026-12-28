@@ -1,4 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import { FileDiff, GitBranch, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,7 @@ import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 import { useUIStore } from '@/stores/ui-store';
 
-import { type ActiveDiffView, DiffDetailBody, filterFilesBySearch } from './DiffDetailBody';
+import { type ActiveDiffView, DiffDetailBody } from './DiffDetailBody';
 
 interface Props {
   stats: BranchUncommittedStatsDTO | null;
@@ -183,7 +184,7 @@ function useBranchUncommittedData({
   );
 
   const treeFiles = useMemo(
-    () => filterFilesBySearch(files, fileSearch, fileSearchCaseSensitive),
+    () => filterByPath(files, fileSearch, fileSearchCaseSensitive, (f) => f.path),
     [files, fileSearch, fileSearchCaseSensitive],
   );
 

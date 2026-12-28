@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { extensionStart } from '@/components/ui/file-name';
+import { FileName, extensionStart } from '@/components/ui/file-name';
+
+import { renderWithProviders } from '../../helpers/render';
 
 describe('extensionStart', () => {
   test('keeps a real extension whole', () => {
@@ -17,4 +19,12 @@ describe('extensionStart', () => {
     expect(extensionStart('.gitignore', true)).toBe('.gitignore'.length);
     expect(extensionStart('a.ts', false)).toBe('a.ts'.length);
   });
+});
+
+test('FileName highlights what a glob with folders matches in the name', () => {
+  const { container } = renderWithProviders(
+    <FileName name="app.test.ts" path="src/app.test.ts" query="src/app*.ts" />,
+  );
+  const marks = Array.from(container.querySelectorAll('mark'), (mark) => mark.textContent);
+  expect(marks).toEqual(['app', '.ts']);
 });

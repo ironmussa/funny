@@ -68,6 +68,14 @@ describe('searchFilesAndFolders', () => {
     expect(files).toHaveLength(3);
     expect(truncated).toBe(true);
   });
+
+  it('a query with a wildcard keeps only what the glob matches', () => {
+    const all = ['data/b.csv', 'src/csv/view.ts', 'a.csv'];
+    expect(searchFilesAndFolders(all, '*.csv').files).toEqual([
+      { path: 'a.csv', type: 'file' },
+      { path: 'data/b.csv', type: 'file' },
+    ]);
+  });
 });
 
 describe('filterFilePaths', () => {

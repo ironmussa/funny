@@ -57,4 +57,15 @@ describe('rankFilePaths', () => {
     expect(ranked(['readme.md', 'README.md'], 'READ')).toEqual(['README.md']);
     expect(ranked(['readme.md', 'README.md'], 'read')).toHaveLength(2);
   });
+
+  test('a query with a wildcard is a glob, not a fuzzy match', () => {
+    const paths = ['data/sales.csv', 'src/csv.ts', 'a.csv', 'src/csv/view.ts'];
+    expect(rankFilePaths(paths, '*.csv')).toEqual([
+      { path: 'a.csv', score: 0, indices: [] },
+      { path: 'data/sales.csv', score: 0, indices: [] },
+    ]);
+    expect(ranked(paths, 'src/**/*.ts')).toEqual(['src/csv.ts', 'src/csv/view.ts']);
+    expect(ranked(paths, '*.{csv,ts}, !view*')).toEqual(['a.csv', 'src/csv.ts', 'data/sales.csv']);
+    expect(ranked(paths, '*.CSV')).toEqual([]);
+  });
 });

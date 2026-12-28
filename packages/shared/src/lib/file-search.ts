@@ -1,3 +1,5 @@
+import { filterByPath, hasGlobWildcard } from '../file-filter.js';
+
 export interface FileSearchScore {
   score: number;
   indices: number[];
@@ -46,19 +48,35 @@ export interface RankedFilePath extends FileSearchScore {
 /**
  * The paths that match `query`, best first: the one ranking of every search by
  * file name (Ctrl+P and the `@` picker). Smart case: an uppercase letter in the
- * query makes it case-sensitive.
+ * query makes it case-sensitive. A query with a wildcard (`*.csv`) is not fuzzy:
+ * it keeps what the Files dock's filter keeps, shortest path first.
  */
 export function rankFilePaths(paths: Iterable<string>, query: string): RankedFilePath[] {
   const needle = query.trim();
   const caseSensitive = needle !== needle.toLowerCase();
+  return matchPaths(paths, needle, caseSensitive).sort(
+    (a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path),
+  );
+}
+
+function matchPaths(
+  paths: Iterable<string>,
+  needle: string,
+  caseSensitive: boolean,
+): RankedFilePath[] {
+  if (hasGlobWildcard(needle)) {
+    return filterByPath([...paths], needle, caseSensitive, (path) => path).map((path) => ({
+      path,
+      score: 0,
+      indices: [],
+    }));
+  }
   const matches: RankedFilePath[] = [];
   for (const path of paths) {
     const score = scoreFilePath(path, needle, caseSensitive);
     if (score) matches.push({ path, ...score });
   }
-  return matches.sort(
-    (a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path),
-  );
+  return matches;
 }
 
 /** Score one repository-relative path, or null when it does not match. */

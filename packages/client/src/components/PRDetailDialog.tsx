@@ -1,4 +1,5 @@
 import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import { BookOpenCheck, FileCode, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -425,14 +426,10 @@ export function PRDetailDialog({
   }, [selectedCommit, projectId, prNumber]);
 
   const displayedFiles = commitFiles ?? files;
-  const filteredFiles = useMemo(() => {
-    if (!fileSearch) return displayedFiles;
-    if (fileSearchCaseSensitive) {
-      return displayedFiles.filter((f) => f.filename.includes(fileSearch));
-    }
-    const q = fileSearch.toLowerCase();
-    return displayedFiles.filter((f) => f.filename.toLowerCase().includes(q));
-  }, [displayedFiles, fileSearch, fileSearchCaseSensitive]);
+  const filteredFiles = useMemo(
+    () => filterByPath(displayedFiles, fileSearch, fileSearchCaseSensitive, (f) => f.filename),
+    [displayedFiles, fileSearch, fileSearchCaseSensitive],
+  );
   const fileSummaries = useMemo(() => toFileDiffSummaries(filteredFiles), [filteredFiles]);
 
   // Revert a file to its base branch state

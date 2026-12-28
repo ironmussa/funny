@@ -30,17 +30,6 @@ export interface ActiveDiffView {
   diffCache: Map<string, string>;
 }
 
-export function filterFilesBySearch(
-  files: FileDiffSummary[],
-  search: string,
-  caseSensitive: boolean,
-): FileDiffSummary[] {
-  if (!search.trim()) return files;
-  if (caseSensitive) return files.filter((f) => f.path.includes(search));
-  const q = search.toLowerCase();
-  return files.filter((f) => f.path.toLowerCase().includes(q));
-}
-
 function useSidebarWidth() {
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));

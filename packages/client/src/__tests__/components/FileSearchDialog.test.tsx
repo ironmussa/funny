@@ -123,6 +123,28 @@ describe('FileSearchDialog', () => {
     ]);
   });
 
+  test('highlights the literal text of a glob in the name and the path', () => {
+    mocks.rankedSearch.mockReturnValue({
+      response: {
+        matches: [{ path: 'seeds/catalog.csv', indices: [] }],
+        total: 1,
+        truncated: false,
+        basePath: '/repo',
+      },
+      searching: false,
+      error: null,
+    });
+
+    renderWithProviders(<FileSearchDialog open onOpenChange={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('file-search-input'), { target: { value: '*.csv' } });
+
+    const item = screen.getByTestId('file-search-item-seeds/catalog.csv');
+    expect(Array.from(item.querySelectorAll('mark'), (mark) => mark.textContent)).toEqual([
+      '.csv',
+      '.csv',
+    ]);
+  });
+
   test('uses the server-resolved scratch base path when opening a result', () => {
     const scratchThread = {
       ...buildThreadWithMessages({ id: 'scratch-1', isScratch: true, projectId: '' }),

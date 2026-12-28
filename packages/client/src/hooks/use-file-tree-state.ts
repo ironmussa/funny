@@ -1,4 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import { useCallback, useMemo, useState } from 'react';
 
 import { gitApi } from '@/lib/api/git';
@@ -85,14 +86,10 @@ export function useFileTreeState({
     [submoduleExpansions],
   );
 
-  const filteredDiffs = useMemo(() => {
-    if (!fileSearch) return summaries;
-    if (fileSearchCaseSensitive) {
-      return summaries.filter((d) => d.path.includes(fileSearch));
-    }
-    const query = fileSearch.toLowerCase();
-    return summaries.filter((d) => d.path.toLowerCase().includes(query));
-  }, [summaries, fileSearch, fileSearchCaseSensitive]);
+  const filteredDiffs = useMemo(
+    () => filterByPath(summaries, fileSearch, fileSearchCaseSensitive, (d) => d.path),
+    [summaries, fileSearch, fileSearchCaseSensitive],
+  );
 
   const toggleSubmodule = useCallback(
     async (submodulePath: string) => {

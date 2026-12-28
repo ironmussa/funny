@@ -1,4 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
@@ -301,12 +302,7 @@ export function useStashState({
       additions: f.additions,
       deletions: f.deletions,
     }));
-    if (!stashFileSearch.trim()) return all;
-    if (stashFileSearchCaseSensitive) {
-      return all.filter((f) => f.path.includes(stashFileSearch));
-    }
-    const q = stashFileSearch.toLowerCase();
-    return all.filter((f) => f.path.toLowerCase().includes(q));
+    return filterByPath(all, stashFileSearch, stashFileSearchCaseSensitive, (f) => f.path);
   }, [stashFiles, stashFileSearch, stashFileSearchCaseSensitive]);
 
   const selectedStashEntry = useMemo(() => {

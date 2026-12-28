@@ -1,5 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { createFileFilter } from '@funny/shared/file-filter';
+import { filterByPath } from '@funny/shared/file-filter';
 import { FolderMinus, FolderOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -60,16 +60,6 @@ function saveCollapsed(basePath: string | undefined, set: Set<string>): void {
 /** True for a string value. */
 function isString(value: unknown): value is string {
   return typeof value === 'string';
-}
-
-/** The files whose path contains `query`, applied at once to what the pane already has. */
-function filterSummaries(
-  summaries: FileDiffSummary[],
-  query: string,
-  caseSensitive: boolean,
-): FileDiffSummary[] {
-  const matches = createFileFilter(query, caseSensitive);
-  return matches ? summaries.filter((s) => matches(s.path)) : summaries;
 }
 
 interface RemoteFilter {
@@ -287,7 +277,7 @@ export function ProjectFilesPane() {
   );
 
   const filteredSummaries = useMemo(
-    () => filterSummaries(allSummaries, query, queryCaseSensitive),
+    () => filterByPath(allSummaries, query, queryCaseSensitive, (s) => s.path),
     [allSummaries, query, queryCaseSensitive],
   );
 

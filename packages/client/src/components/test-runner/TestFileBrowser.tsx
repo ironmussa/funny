@@ -1,4 +1,5 @@
 import type { TestFile, TestFileStatus, TestSpec, TestSuite } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import {
   ChevronRight,
   FolderIcon,
@@ -606,14 +607,10 @@ export function TestFileBrowser({
   const [expandedSuites, setExpandedSuites] = useState<Set<string>>(new Set());
   const initializedRef = useRef(false);
 
-  const filteredFiles = useMemo(() => {
-    if (!search) return files;
-    if (searchCaseSensitive) {
-      return files.filter((f) => f.path.includes(search));
-    }
-    const lower = search.toLowerCase();
-    return files.filter((f) => f.path.toLowerCase().includes(lower));
-  }, [files, search, searchCaseSensitive]);
+  const filteredFiles = useMemo(
+    () => filterByPath(files, search, searchCaseSensitive, (f) => f.path),
+    [files, search, searchCaseSensitive],
+  );
 
   const tree = useMemo(() => buildTree(filteredFiles), [filteredFiles]);
 

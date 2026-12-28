@@ -36,3 +36,19 @@ test('a file in the @ picker has the icon of its type, like Ctrl+P', () => {
   expect(drawing(rows[0])).toBe(drawing(container));
   expect(drawing(rows[1])).not.toBe(drawing(rows[0]));
 });
+
+test('a glob in the @ picker highlights its literal text', () => {
+  render(
+    <SuggestionPopup
+      items={[{ id: 'a/b.csv', label: 'a/b.csv', path: 'a/b.csv', type: 'file', fileType: 'file' }]}
+      selectedIndex={0}
+      onSelect={() => {}}
+      onHover={() => {}}
+      rect={null}
+      type="file"
+      query="*.csv"
+    />,
+  );
+  const [row] = screen.getAllByRole('button', { hidden: true });
+  expect(Array.from(row.querySelectorAll('mark'), (mark) => mark.textContent)).toEqual(['.csv']);
+});

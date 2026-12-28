@@ -1,4 +1,5 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
+import { fileFilterRanges, hasGlobWildcard } from '@funny/shared/file-filter';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -89,6 +90,7 @@ function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) 
     [onOpenChange, basePath, searchTarget, query],
   );
 
+  const isGlob = hasGlobWildcard(query);
   // Compute filename + per-result highlight indices once per result set
   const items = useMemo(
     () =>
@@ -99,9 +101,16 @@ function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) 
         const filenameIndices = m.indices.every((index) => index >= filenameStart)
           ? m.indices.map((index) => index - filenameStart)
           : [];
-        return { match: m, filename, filenameIndices };
+        // A glob has no fuzzy indices: its literal text is what matched.
+        const ranges = isGlob
+          ? {
+              path: fileFilterRanges(m.path, query),
+              name: fileFilterRanges(m.path, query, slash + 1),
+            }
+          : undefined;
+        return { match: m, filename, filenameIndices, ranges };
       }),
-    [matches],
+    [matches, isGlob, query],
   );
 
   const virtualizer = useVirtualizer({
@@ -239,12 +248,14 @@ function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) 
                         text={item.filename}
                         query={query}
                         indices={item.filenameIndices}
+                        ranges={item.ranges?.name}
                         className="truncate text-xs"
                       />
                       <HighlightText
                         text={item.match.path}
                         query={query}
                         indices={item.match.indices}
+                        ranges={item.ranges?.path}
                         className="text-muted-foreground ml-auto truncate text-xs"
                       />
                     </div>

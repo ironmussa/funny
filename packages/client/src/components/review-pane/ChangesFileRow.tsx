@@ -255,6 +255,7 @@ function FileRowSummary({ file: f, fileSearch }: { file: FileDiffSummary; fileSe
       )}
       <FileName
         name={f.path.split('/').pop() || f.path}
+        path={f.path}
         query={fileSearch}
         preserveExtension={!isSubmodule}
         font="explorer"

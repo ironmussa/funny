@@ -1,3 +1,4 @@
+import { fileFilterRanges, hasGlobWildcard } from '@funny/shared/file-filter';
 import {
   FolderGit2,
   FolderOpen,
@@ -271,6 +272,11 @@ export function SuggestionPopup({
             <HighlightText
               text={suggestionItemLabel(type, item.label)}
               query={query}
+              ranges={
+                type === 'file' && hasGlobWildcard(query)
+                  ? fileFilterRanges(suggestionItemLabel(type, item.label), query)
+                  : undefined
+              }
               className="block truncate font-mono text-xs font-medium"
             />
             {type === 'symbol' && item.path && (

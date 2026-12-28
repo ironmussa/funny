@@ -1,7 +1,9 @@
 /**
- * The Files dock's filter box: one matcher for the runner (which filters the
- * whole listing before the limit) and the browser (which filters at once what
- * the pane already has), so both keep the same files.
+ * The one matcher of every box that filters files by path: the Files dock (on
+ * the runner, which filters the whole listing before the limit, and in the
+ * browser, which filters at once what the pane already has), the file lists of
+ * a diff (changes, stash, commit, pull request), the test runner's, and a search
+ * by file name whose query is a glob (`rankFilePaths`).
  *
  * A filter is a list of terms separated by commas. A file is kept when it
  * matches any term, and no term that starts with `!`:
@@ -16,6 +18,8 @@
  *
  * Paths are relative POSIX paths, as the runner lists them.
  */
+
+import { findTextSearchMatches, type TextSearchMatch } from './lib/text-search.js';
 
 const REGEXP_SPECIAL = /[.+^$()|[\]\\]/;
 const GLOB_WILDCARD = /[*?]|\{[^{}]*,[^{}]*\}/;
@@ -50,19 +54,28 @@ function starSource(glob: string, index: number): [string, number] {
   return ['.*', end];
 }
 
-/** The source for one character outside a `*` run, and the new brace depth. */
-function charSource(glob: string, index: number, braceDepth: number): [string, number] {
+/**
+ * The source for one character outside a `*` run, and the new brace depth. With
+ * `capture`, a literal character is its own group, so a match says where it is.
+ */
+function charSource(
+  glob: string,
+  index: number,
+  braceDepth: number,
+  capture: boolean,
+): [string, number] {
   const char = glob[index];
   if (char === '?') return ['[^/]', braceDepth];
   if (char === '{' && glob.includes('}', index)) return ['(?:', braceDepth + 1];
   if (char === '}' && braceDepth > 0) return [')', braceDepth - 1];
   if (char === ',' && braceDepth > 0) return ['|', braceDepth];
   const special = REGEXP_SPECIAL.test(char) || char === '{' || char === '}';
-  return [special ? `\\${char}` : char, braceDepth];
+  const literal = special ? `\\${char}` : char;
+  return [capture ? `(${literal})` : literal, braceDepth];
 }
 
 /** The regular expression source for the body of a glob. */
-function globBodySource(glob: string): string {
+function globBodySource(glob: string, capture: boolean): string {
   let source = '';
   let braceDepth = 0;
   let index = 0;
@@ -71,7 +84,7 @@ function globBodySource(glob: string): string {
     if (glob[index] === '*') {
       [part, index] = starSource(glob, index);
     } else {
-      [part, braceDepth] = charSource(glob, index, braceDepth);
+      [part, braceDepth] = charSource(glob, index, braceDepth, capture);
       index++;
     }
     source += part;
@@ -79,20 +92,30 @@ function globBodySource(glob: string): string {
   return source + ')'.repeat(braceDepth);
 }
 
-function globMatcher(glob: string, caseSensitive: boolean): (path: string) => boolean {
+function globPattern(glob: string, caseSensitive: boolean, capture = false): RegExp {
   const fromRoot = glob.startsWith('/');
   const underFolder = glob.endsWith('/');
-  const body = globBodySource(fromRoot ? glob.slice(1) : glob);
+  const body = globBodySource(fromRoot ? glob.slice(1) : glob, capture);
   const source = `${fromRoot ? '^' : '(?:^|/)'}${body}${underFolder ? '.*' : ''}$`;
-  const pattern = new RegExp(source, caseSensitive ? '' : 'i');
-  return (path) => pattern.test(path);
+  return new RegExp(source, `${caseSensitive ? '' : 'i'}${capture ? 'd' : ''}`);
 }
 
 function termMatcher(term: string, caseSensitive: boolean): (path: string) => boolean {
-  if (GLOB_WILDCARD.test(term)) return globMatcher(term, caseSensitive);
+  if (GLOB_WILDCARD.test(term)) {
+    const pattern = globPattern(term, caseSensitive);
+    return (path) => pattern.test(path);
+  }
   if (caseSensitive) return (path) => path.includes(term);
   const lower = term.toLowerCase();
   return (path) => path.toLowerCase().includes(lower);
+}
+
+/** The terms of a filter, each without its `!`. */
+function parseFilter(filter: string): Array<{ term: string; negated: boolean }> {
+  return splitTerms(filter.replaceAll('\\', '/')).map((raw) => {
+    const negated = raw.startsWith('!') && raw.length > 1;
+    return { term: negated ? raw.slice(1).trim() : raw, negated };
+  });
 }
 
 /**
@@ -105,13 +128,57 @@ export function createFileFilter(
 ): ((path: string) => boolean) | null {
   const include: Array<(path: string) => boolean> = [];
   const exclude: Array<(path: string) => boolean> = [];
-  for (const raw of splitTerms(filter.replaceAll('\\', '/'))) {
-    const negated = raw.startsWith('!') && raw.length > 1;
-    const matcher = termMatcher(negated ? raw.slice(1).trim() : raw, caseSensitive);
-    (negated ? exclude : include).push(matcher);
+  for (const { term, negated } of parseFilter(filter)) {
+    (negated ? exclude : include).push(termMatcher(term, caseSensitive));
   }
   if (include.length === 0 && exclude.length === 0) return null;
   return (path) =>
     (include.length === 0 || include.some((matches) => matches(path))) &&
     !exclude.some((matches) => matches(path));
+}
+
+/** The items whose path a filter keeps, in their order; all of them for a blank filter. */
+export function filterByPath<T>(
+  items: T[],
+  filter: string,
+  caseSensitive: boolean,
+  pathOf: (item: T) => string,
+): T[] {
+  const matches = createFileFilter(filter, caseSensitive);
+  return matches ? items.filter((item) => matches(pathOf(item))) : items;
+}
+
+/** Whether a filter has a wildcard (`*`, `?` or `{a,b}`), so it is not a name to match fuzzily. */
+export function hasGlobWildcard(filter: string): boolean {
+  return GLOB_WILDCARD.test(filter);
+}
+
+/** Where one term of a filter matches a path: for a glob, its literal characters. */
+function termRanges(path: string, term: string): TextSearchMatch[] {
+  if (!GLOB_WILDCARD.test(term)) return findTextSearchMatches(path, term);
+  const groups = globPattern(term, false, true).exec(path)?.indices?.slice(1) ?? [];
+  // A group of a `{a,b}` branch that was not taken has no position.
+  return groups.filter((group) => group !== undefined).map(([start, end]) => ({ start, end }));
+}
+
+/**
+ * The parts of a path to highlight for a filter: the text of its plain terms and
+ * the literal characters of its globs (`.csv` for `*.csv`), as sorted ranges that
+ * do not overlap. `from` gives those of the path's end from that offset, relative
+ * to it (a file name shown without its folders).
+ */
+export function fileFilterRanges(path: string, filter: string, from = 0): TextSearchMatch[] {
+  const found = parseFilter(filter)
+    .filter(({ negated }) => !negated)
+    .flatMap(({ term }) => termRanges(path, term))
+    .filter(({ end }) => end > from)
+    .map(({ start, end }) => ({ start: Math.max(start, from) - from, end: end - from }))
+    .sort((a, b) => a.start - b.start);
+  const merged: TextSearchMatch[] = [];
+  for (const range of found) {
+    const last = merged.at(-1);
+    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+    else merged.push(range);
+  }
+  return merged;
 }

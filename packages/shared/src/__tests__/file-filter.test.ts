@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createFileFilter } from '../file-filter.js';
+import { createFileFilter, fileFilterRanges, filterByPath } from '../file-filter.js';
 
 const FILES = [
   'README.md',
@@ -81,5 +81,51 @@ describe('createFileFilter', () => {
 
   test('backslashes are path separators', () => {
     expect(kept('docs\\*.pdf')).toEqual(['docs/notes.pdf']);
+  });
+});
+
+describe('filterByPath', () => {
+  const items = FILES.map((path) => ({ path }));
+
+  test('keeps the items whose path matches, in their order', () => {
+    expect(filterByPath(items, '*.pdf', false, (item) => item.path)).toEqual([
+      { path: 'docs/amazon/Report.pdf' },
+      { path: 'docs/notes.pdf' },
+    ]);
+  });
+
+  test('a blank filter keeps the same list', () => {
+    expect(filterByPath(items, ' ', false, (item) => item.path)).toBe(items);
+  });
+});
+
+describe('fileFilterRanges', () => {
+  const highlighted = (path: string, filter: string, from = 0) =>
+    fileFilterRanges(path, filter, from).map(({ start, end }) =>
+      path.slice(from).slice(start, end),
+    );
+
+  test('a glob highlights its literal text', () => {
+    expect(highlighted('metrics/seeds/catalog.csv', '*.csv')).toEqual(['.csv']);
+    expect(highlighted('src/lib/test_app.py', 'SRC/**/test_*.py')).toEqual([
+      'src/',
+      'test_',
+      '.py',
+    ]);
+    expect(highlighted('a/b.ts', '*.{js,ts}')).toEqual(['.ts']);
+  });
+
+  test('a plain term highlights every place it is in', () => {
+    expect(highlighted('docs/doc.md', 'doc')).toEqual(['doc', 'doc']);
+  });
+
+  test('joins the terms and leaves out the excluded ones', () => {
+    expect(highlighted('src/app.ts', 'app, *.ts, !app*')).toEqual(['app.ts']);
+    expect(highlighted('src/app.ts', '*.csv')).toEqual([]);
+  });
+
+  test('gives the ranges of the file name alone', () => {
+    expect(highlighted('src/app.ts', 'src/*.ts', 4)).toEqual(['.ts']);
+    expect(highlighted('src/app.ts', 'src/ap', 4)).toEqual(['ap']);
   });
 });

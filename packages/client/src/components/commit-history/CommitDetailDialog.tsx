@@ -1,4 +1,5 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
+import { filterByPath } from '@funny/shared/file-filter';
 import { GitBranch, GitCommit, History, RotateCcw, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +23,7 @@ import { copyCommitHashToClipboard } from '@/lib/commit-hash-copy';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { whilePending, withCleanup } from '@/lib/while-pending';
 
-import { type ActiveDiffView, DiffDetailBody, filterFilesBySearch } from './DiffDetailBody';
+import { type ActiveDiffView, DiffDetailBody } from './DiffDetailBody';
 import { prFilesToSummaries, useSquashPrCommits } from './use-squash-pr-commits';
 
 interface LogEntry {
@@ -203,10 +204,7 @@ function useCommitDetailData({
       additions: f.additions,
       deletions: f.deletions,
     }));
-    if (!fileSearch.trim()) return all;
-    if (fileSearchCaseSensitive) return all.filter((f) => f.path.includes(fileSearch));
-    const q = fileSearch.toLowerCase();
-    return all.filter((f) => f.path.toLowerCase().includes(q));
+    return filterByPath(all, fileSearch, fileSearchCaseSensitive, (f) => f.path);
   }, [commitFiles, fileSearch, fileSearchCaseSensitive]);
 
   const historyDiffCache = useMemo(() => {
@@ -443,10 +441,11 @@ function useActiveCommitView(
 ) {
   const prTreeFiles = useMemo(() => {
     if (!squash.isViewingPrCommit || !squash.prCommitFiles) return [];
-    return filterFilesBySearch(
+    return filterByPath(
       prFilesToSummaries(squash.prCommitFiles),
       data.fileSearch,
       data.fileSearchCaseSensitive,
+      (f) => f.path,
     );
   }, [
     squash.isViewingPrCommit,

@@ -10,7 +10,7 @@ import { homedir, platform } from 'os';
 import { join, parse as parsePath, resolve, normalize } from 'path';
 
 import { getRemoteUrl, extractRepoName, initRepo } from '@funny/core/git';
-import { createFileFilter } from '@funny/shared/file-filter';
+import { filterByPath } from '@funny/shared/file-filter';
 import { rankFilePaths } from '@funny/shared/lib/file-search';
 import { optionalField, requiredText } from '@funny/shared/validation/body-helpers';
 import { Hono, type Context } from 'hono';
@@ -433,8 +433,7 @@ export function filterFilePaths(
   filter: string,
   caseSensitive: boolean,
 ): string[] {
-  const matches = createFileFilter(filter, caseSensitive);
-  return matches ? allFiles.filter(matches) : allFiles;
+  return filterByPath(allFiles, filter, caseSensitive, (path) => path);
 }
 
 /**

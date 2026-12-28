@@ -35,6 +35,7 @@ const COMMANDS: ReadonlySet<ConfirmedCommitActionKind> = new Set([
   'rebase-current-onto',
   'revert',
   'reset',
+  'checkout',
 ]);
 
 interface UseCommitActionsOptions {
@@ -105,9 +106,7 @@ export function useCommitActions({
         case 'rebase-current-onto':
           return gitCommands.rebaseOnto(target, hash);
         case 'checkout':
-          return effectiveThreadId
-            ? api.checkoutCommit(effectiveThreadId, hash)
-            : api.projectCheckoutCommit(projectModeId!, hash);
+          return gitCommands.checkoutCommit(target, hash);
         case 'revert':
           return gitCommands.revertCommit(target, hash);
         case 'reset':

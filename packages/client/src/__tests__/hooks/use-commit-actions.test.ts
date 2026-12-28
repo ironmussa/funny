@@ -53,10 +53,14 @@ beforeEach(() => {
 
 describe('useCommitActions', () => {
   test('request → confirm runs the thread checkout API, toasts, refreshes, and fires onSuccess', async () => {
-    const onAfterAction = vi.fn();
     const onSuccess = vi.fn();
     const { result } = renderHook(() =>
-      useCommitActions({ effectiveThreadId: 't1', projectModeId: null, onAfterAction, onSuccess }),
+      useCommitActions({
+        effectiveThreadId: 't1',
+        projectModeId: null,
+        onAfterAction: vi.fn(),
+        onSuccess,
+      }),
     );
 
     act(() => result.current.request('checkout', 'deadbeef'));
@@ -74,8 +78,7 @@ describe('useCommitActions', () => {
     expect(api.projectCheckoutCommit).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(onSuccess).toHaveBeenCalledWith('checkout');
-    expect(fetchForThread).toHaveBeenCalledWith('t1', true);
-    expect(onAfterAction).toHaveBeenCalledTimes(1);
+    expect(refreshGitStatus).toHaveBeenCalledTimes(1);
     expect(result.current.pending).toBeNull();
   });
 

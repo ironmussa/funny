@@ -166,6 +166,11 @@ export const gitCommands = {
     gitApi.resetHard,
     gitApi.projectResetHard,
   ]),
+  /** Put the checkout on a commit, on no branch. */
+  checkoutCommit: command(['status', 'files', 'history', 'branches', 'worktrees'], () => [
+    gitApi.checkoutCommit,
+    gitApi.projectCheckoutCommit,
+  ]),
   cherryPick: command(['status', 'files', 'history'], () => [
     gitApi.cherryPick,
     gitApi.projectCherryPick,

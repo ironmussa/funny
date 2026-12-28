@@ -126,6 +126,7 @@ const COMMANDS: { [Name in keyof Commands]: [input: CommandCall[Name], facts: st
   revertCommit: [['abc'], ['status', 'files', 'history']],
   resetSoft: [[], ['status', 'files', 'history']],
   resetHard: [['abc'], ['status', 'files', 'history']],
+  checkoutCommit: [['abc'], ['status', 'files', 'history', 'branches', 'worktrees']],
   cherryPick: [['abc'], ['status', 'files', 'history']],
   mergeInto: [['main'], MERGED],
   rebaseOnto: [['main'], ['status', 'files', 'history']],

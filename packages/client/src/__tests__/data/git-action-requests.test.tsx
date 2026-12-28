@@ -497,6 +497,7 @@ test('how to join diverged branches is answered for the checkout that asked', as
 test.each([
   ['revert', 'revert-commit'],
   ['reset', 'reset-hard'],
+  ['checkout', 'checkout-commit'],
   ['cherry-pick', 'cherry-pick'],
 ] as const)('confirming %s acts once, on the checkout it was asked for', async (kind, route) => {
   const { result, rerender } = renderHook(

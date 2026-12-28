@@ -27,7 +27,8 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
-import { projectSandboxSettings } from '../../db/schema.js';
+import { projectSandboxSettings, threads } from '../../db/schema.js';
+import { log } from '../../lib/logger.js';
 import { requireProjectAccess as sharedRequireProjectAccess } from '../project-access.js';
 import type { InfraConnectionService } from './infra-connections.js';
 
@@ -42,6 +43,8 @@ export interface ProjectSandboxView {
   mode: ThreadRuntimeMode;
   /** The user's issue factory runs its threads in this sandbox (else in worktrees). */
   factorySandbox: boolean;
+  /** Sandboxes also copy their work to a public repository, where anyone can read it. */
+  publicBackup: boolean;
   updatedAt: string;
 }
 
@@ -69,6 +72,8 @@ export interface SaveProjectSandboxInput {
    * given one or the stored one); absent keeps the stored choice.
    */
   factorySandbox?: boolean;
+  /** Copy the work also to a public repository; absent keeps the stored choice. */
+  publicBackup?: boolean;
 }
 
 type Row = typeof projectSandboxSettings.$inferSelect;
@@ -86,6 +91,7 @@ const toView = (row: Row): ProjectSandboxView => ({
   // SAFETY: project_sandbox_settings.mode is written only in this module, from ThreadRuntimeMode values.
   mode: row.mode as ThreadRuntimeMode,
   factorySandbox: row.factorySandbox === 1,
+  publicBackup: row.publicBackup === 1,
   updatedAt: row.updatedAt,
 });
 
@@ -129,6 +135,7 @@ export async function detachSandboxConnection(
       variant: 'base',
       mode: sql`CASE WHEN ${projectSandboxSettings.mode} = 'sandbox' THEN 'local' ELSE ${projectSandboxSettings.mode} END`,
       factorySandbox: 0,
+      publicBackup: 0,
       updatedAt: new Date().toISOString(),
     })
     .where(where);
@@ -209,6 +216,7 @@ export function createProjectSandboxSettingsService(
         sizeId: string | undefined,
         variant: SandboxVariant,
         factorySandbox: boolean,
+        publicBackup: boolean,
       ): ResultAsync<ProjectSandboxView, ProjectSandboxError> => {
         const row: Row = {
           projectId,
@@ -218,6 +226,7 @@ export function createProjectSandboxSettingsService(
           variant,
           mode: input.mode,
           factorySandbox: factorySandbox ? 1 : 0,
+          publicBackup: publicBackup ? 1 : 0,
           updatedAt: new Date().toISOString(),
         };
         const { projectId: _p, userId: _u, ...changes } = row;
@@ -237,6 +246,7 @@ export function createProjectSandboxSettingsService(
         .andThen(() => find(userId, projectId))
         .andThen((existing) => {
           const factorySandbox = input.factorySandbox ?? existing?.factorySandbox ?? false;
+          const publicBackup = input.publicBackup ?? existing?.publicBackup ?? false;
           const connectionId = chosenConnection(input, existing);
           const { sizeId, variant, choosesMachine } = chosenMachine(
             input,
@@ -259,12 +269,12 @@ export function createProjectSandboxSettingsService(
               });
             }
             return resolveSize(userId, connectionId, sizeId, variant).andThen((size) =>
-              persist(connectionId, size, variant, factorySandbox),
+              persist(connectionId, size, variant, factorySandbox, publicBackup),
             );
           }
           // Nothing runs in the sandbox: no connection validation; keep the
           // last connection/size (or a sentinel) so the NOT NULL columns stay filled.
-          return persist(connectionId, sizeId, variant, false);
+          return persist(connectionId, sizeId, variant, false, publicBackup);
         });
     },
 
@@ -288,4 +298,32 @@ export function createProjectSandboxSettingsService(
       return find(userId, projectId);
     },
   };
+}
+
+/**
+ * Whether a thread's sandbox may copy its work to a public repository: its
+ * owner's own choice for the project. What cannot be read counts as no.
+ */
+export async function allowsPublicBackup(threadId: string): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({ publicBackup: projectSandboxSettings.publicBackup })
+      .from(threads)
+      .innerJoin(
+        projectSandboxSettings,
+        and(
+          eq(projectSandboxSettings.projectId, threads.projectId),
+          eq(projectSandboxSettings.userId, threads.userId),
+        ),
+      )
+      .where(eq(threads.id, threadId));
+    return row?.publicBackup === 1;
+  } catch (error) {
+    log.warn('Could not read whether a sandbox may copy to a public repository', {
+      namespace: 'thread-sandboxes',
+      threadId,
+      error: errorMessage(error),
+    });
+    return false;
+  }
 }

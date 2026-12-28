@@ -26,6 +26,7 @@ import type { RunnerPresencePort, RunnerRequestPort } from '../runner-ports.js';
 import { issueThreadProvisionToken } from '../runner-provision-tokens.js';
 import { sandboxRunnerIdForThread } from '../runner-scope.js';
 import type { InfraConnectionService } from './infra-connections.js';
+import { allowsPublicBackup } from './project-sandbox-settings.js';
 import { withProvisionTracking } from './provision-registry.js';
 import { resolvePublicServerUrl } from './public-server-url.js';
 import { chooseRunnerLink, type RunnerLink } from './runner-link.js';
@@ -168,6 +169,7 @@ async function serviceFor(
       issueToken: issueThreadProvisionToken,
       sandboxRunnerIdForThread,
       requestCheckout: calls.checkout,
+      allowsPublicBackup,
       presence: ports.presence,
       revokeRunners: revokeThreadSandboxRunners,
       store: sqlThreadSandboxStore,

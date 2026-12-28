@@ -58,6 +58,7 @@ const projectSandboxSchema = z
     sizeId: z.string().min(1).max(32).optional(),
     variant: z.enum(SANDBOX_VARIANTS).optional(),
     factorySandbox: z.boolean().optional(),
+    publicBackup: z.boolean().optional(),
   })
   .strict();
 
@@ -199,6 +200,7 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
         sizeId: result.value.sizeId,
         variant: result.value.variant,
         factorySandbox: result.value.factorySandbox,
+        publicBackup: result.value.publicBackup,
       },
     });
     return c.json({ settings: result.value });

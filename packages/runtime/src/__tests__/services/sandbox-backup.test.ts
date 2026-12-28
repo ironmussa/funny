@@ -15,6 +15,8 @@ function setup(overrides: Partial<SandboxBackupDeps> = {}) {
   const backups = createSandboxBackups({
     isSandbox: () => true,
     githubToken: async () => ({ token: 'ghs_app', repo: 'acme/app' }),
+    isPrivate: async () => true,
+    allowsPublic: () => false,
     push: (input) => {
       pushes.push(input);
       return okAsync<PushedBackup, DomainError>({ fingerprint: `f${pushes.length}`, pushed: true });
@@ -83,6 +85,36 @@ describe('sandbox backups', () => {
     const { backups, told, pushes } = setup({ githubToken: async () => null });
     expect((await backups.backup(target)).isErr()).toBe(true);
     expect(told).toHaveLength(1);
+    expect(pushes).toHaveLength(0);
+  });
+
+  test('a public repository gets no copy unless the owner chose it, and the owner is told', async () => {
+    const isPrivate = async () => false;
+    const refused = setup({ isPrivate });
+    expect((await refused.backups.backup(target)).isErr()).toBe(true);
+    expect(refused.pushes).toHaveLength(0);
+    expect(refused.told).toEqual([expect.stringContaining('public')]);
+
+    const chosen = setup({ isPrivate, allowsPublic: () => true });
+    expect((await chosen.backups.backup(target)).isOk()).toBe(true);
+    expect(chosen.pushes).toHaveLength(1);
+  });
+
+  test('a repository made public between copies gets no more of them', async () => {
+    const answers = [true, false];
+    const { backups, pushes } = setup({ isPrivate: async () => answers.shift() ?? false });
+    expect((await backups.backup(target)).isOk()).toBe(true);
+    expect((await backups.backup(target)).isErr()).toBe(true);
+    expect(pushes).toHaveLength(1);
+  });
+
+  test('a repository that cannot be checked gets no copy', async () => {
+    const { backups, pushes } = setup({
+      isPrivate: async () => {
+        throw new Error('GitHub answered 502');
+      },
+    });
+    expect((await backups.backup(target)).isErr()).toBe(true);
     expect(pushes).toHaveLength(0);
   });
 

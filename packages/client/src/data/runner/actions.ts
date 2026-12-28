@@ -79,6 +79,7 @@ export function saveProjectSandbox(
       (stored && stored.connectionId === input.connectionId ? stored.variant : 'base'),
     mode: input.mode,
     factorySandbox: input.factorySandbox ?? stored?.factorySandbox ?? false,
+    publicBackup: input.publicBackup ?? stored?.publicBackup ?? false,
     updatedAt: new Date().toISOString(),
   };
   return write(

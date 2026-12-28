@@ -48,6 +48,8 @@ export interface ProjectSandboxSettings {
   mode: ThreadRuntimeMode;
   /** The user's issue factory runs in this sandbox (else in worktrees), apart from `mode`. */
   factorySandbox: boolean;
+  /** The user's sandboxes also copy their work to a public repository. */
+  publicBackup: boolean;
   updatedAt: string;
 }
 
@@ -60,6 +62,8 @@ export interface SaveProjectSandboxInput {
   variant?: SandboxVariant;
   /** Run the factory in the sandbox; needs a connection. Absent keeps the stored choice. */
   factorySandbox?: boolean;
+  /** Copy the work also to a public repository. Absent keeps the stored choice. */
+  publicBackup?: boolean;
 }
 
 /** The shared sandbox machine's states (type-only: the machine itself stays server-side). */

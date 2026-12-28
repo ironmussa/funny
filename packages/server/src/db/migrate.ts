@@ -3917,6 +3917,13 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Whether a member's sandboxes copy their work to a public repository.
+    name: '202612282032_project_sandbox_public_backup',
+    async up() {
+      await ctx().addColumn('project_sandbox_settings', 'public_backup', 'INTEGER NOT NULL', '0');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

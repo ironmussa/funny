@@ -9,9 +9,12 @@ import type { ServerEnv } from '../../../lib/types.js';
 import { createInfraRoutes } from '../../../routes/infra.js';
 import { defaultResolveRuntime } from '../../../services/factory/engine/factory-watcher-state.js';
 import { createInfraConnectionService } from '../../../services/thread-sandboxes/infra-connections.js';
-import { createProjectSandboxSettingsService } from '../../../services/thread-sandboxes/project-sandbox-settings.js';
+import {
+  allowsPublicBackup,
+  createProjectSandboxSettingsService,
+} from '../../../services/thread-sandboxes/project-sandbox-settings.js';
 import { present } from '../../helpers/builders-services.js';
-import { createTestDb, seedProject, seedProjectMember } from '../../helpers/test-db.js';
+import { createTestDb, seedProject, seedProjectMember, seedThread } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
 const registry = expectOk(createSandboxProviderRegistry([fakeSandboxProviderEntry()]));
@@ -364,6 +367,29 @@ describe('factory in sandbox', () => {
     );
     expect(await defaultResolveRuntime('bob', 'p1')).toBe('sandbox');
     expect(await defaultResolveRuntime('alice', 'p1')).toBe('worktree');
+  });
+});
+
+describe('copies to a public repository', () => {
+  test('need the choice of the thread owner, for the project, until its connection goes', async () => {
+    const { connections, settings } = services();
+    seedProjectMember(testDb.db, { projectId: 'p1', userId: 'bob', role: 'member' });
+    seedThread(testDb.db, { id: 't-alice', projectId: 'p1', userId: 'alice' });
+    const connectionId = await connect(connections);
+    const bobConnection = await connect(connections, 'bob');
+    expect(await allowsPublicBackup('t-alice')).toBe(false);
+    const bobs = { mode: 'local', connectionId: bobConnection, publicBackup: true } as const;
+    expectOk(await settings.save('bob', 'p1', bobs));
+    expect(await allowsPublicBackup('t-alice')).toBe(false);
+
+    const own = { mode: 'local', connectionId, publicBackup: true } as const;
+    expectOk(await settings.save('alice', 'p1', own));
+    expectOk(await settings.save('alice', 'p1', { mode: 'worktree' }));
+    expect(await allowsPublicBackup('t-alice')).toBe(true);
+    expect(await allowsPublicBackup('missing')).toBe(false);
+
+    expectOk(await settings.clear('alice', 'p1'));
+    expect(await allowsPublicBackup('t-alice')).toBe(false);
   });
 });
 

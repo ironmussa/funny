@@ -2094,6 +2094,8 @@ export const projectSandboxSettings = pgTable(
     // 1 when this user's issue factory runs its threads in the sandbox
     // (connection_id/size_id), 0 for worktrees. Independent of `mode`.
     factorySandbox: integer('factory_sandbox').notNull().default(0),
+    // 1 when this user's sandboxes also copy their work to a repository anyone can read.
+    publicBackup: integer('public_backup').notNull().default(0),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],

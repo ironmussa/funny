@@ -5,12 +5,23 @@
  */
 
 import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
-import { SANDBOX_VARIANT_ENV, sandboxVariantRunsReadOnly } from '@funny/shared/sandbox-variant';
+import {
+  SANDBOX_PUBLIC_BACKUP_ENV,
+  SANDBOX_VARIANT_ENV,
+  sandboxVariantRunsReadOnly,
+} from '@funny/shared/sandbox-variant';
 
 export function isSandboxRunner(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
   return !!env.FUNNY_LLM_PROXY_TOKEN?.trim();
+}
+
+/** Whether the thread's owner lets this sandbox copy its work to a public repository. */
+export function allowsPublicBackup(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return env[SANDBOX_PUBLIC_BACKUP_ENV] === '1';
 }
 
 /**

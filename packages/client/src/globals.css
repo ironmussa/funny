@@ -65,8 +65,8 @@
   --color-thread-icon-failed: var(--thread-icon-failed, var(--color-red-400));
   --color-thread-icon-interrupted: var(--thread-icon-interrupted, var(--color-orange-400));
   /* Status dots (thread lists): small, so they take a stronger color than
-     the icon of the same status. They are colored in every theme: one whose
-     status colors are gray (Monochrome) sets its own `--thread-dot-*`. */
+     the icon of the same status. They are colored in every theme; one can
+     set its own `--thread-dot-*` (Monochrome). */
   --color-thread-dot-info: var(--thread-dot-info, hsl(var(--status-info)));
   --color-thread-dot-stopped: var(--thread-dot-failed, hsl(var(--status-error)));
   --color-thread-dot-running: var(--thread-dot-running, var(--color-gray-400));
@@ -1009,16 +1009,18 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent-foreground: 0 0% 0%;
     --sidebar-border: 0 0% 90%;
 
-    --status-success: 0 0% 30%;
-    --status-error: 0 0% 0%;
-    --status-warning: 0 0% 45%;
-    --status-info: 0 0% 50%;
-    --status-pending: 0 0% 55%;
-    --status-interrupted: 0 0% 35%;
-    --status-neutral: 0 0% 60%;
-    --status-violet: 0 0% 40%;
+    /* A state (issue, pull request, check, thread) keeps its color, dark enough
+       to read on white; the rest of the theme is gray. */
+    --status-success: 142 72% 32%;
+    --status-error: 0 72% 48%;
+    --status-warning: 32 95% 38%;
+    --status-info: 217 80% 48%;
+    --status-pending: 38 92% 38%;
+    --status-interrupted: 25 95% 42%;
+    --status-neutral: 0 0% 45%;
+    --status-violet: 263 60% 50%;
 
-    /* The status dots keep their color; the rest of the theme is gray. */
+    /* The status dots are small, so they are brighter. */
     --thread-dot-info: hsl(217 91% 60%);
     --thread-dot-completed: hsl(142 71% 40%);
     --thread-dot-failed: hsl(0 84% 60%);
@@ -1115,14 +1117,19 @@ mark.md-search-match[data-active='true'] {
     --sidebar-selected: 0 0% 14%;
     --sidebar-border: 0 0% 13%;
 
-    --status-success: 0 0% 70%;
-    --status-error: 0 0% 93%;
-    --status-warning: 0 0% 60%;
-    --status-info: 0 0% 55%;
-    --status-pending: 0 0% 50%;
-    --status-interrupted: 0 0% 65%;
-    --status-neutral: 0 0% 45%;
-    --status-violet: 0 0% 60%;
+    /* Status colors are the pastels of the chip palette (`PALETTE` in
+       components/ui/project-chip.tsx), so icons match the chips; success, error
+       and interrupted are the sidebar's thread dots instead, so a passed / failed check
+       reads in the same green, red and amber as a completed / failed /
+       interrupted thread. */
+    --status-success: 138 62% 56%;
+    --status-error: 0 88% 66%;
+    --status-warning: 42 90% 76%; /* #F9D98C */
+    --status-info: 206 70% 70%; /* #7CB9E8 */
+    --status-pending: 48 90% 76%;
+    --status-interrupted: 30 95% 58%; /* the sidebar's interrupted dot */
+    --status-neutral: 0 0% 50%;
+    --status-violet: 270 48% 76%; /* #C3A6E0 */
 
     --diff-added: 142 50% 55%;
     --diff-removed: 0 55% 60%;
@@ -1149,7 +1156,7 @@ mark.md-search-match[data-active='true'] {
     --terminal-selection: #2e3c64;
   }
 
-  /* The status dots have Minimal's colors; the rest of the theme is gray. */
+  /* The status dots have Minimal's colors too. */
   .theme-monochrome-dark {
     --thread-dot-info: hsl(206 70% 70%);
     --thread-dot-completed: hsl(138 62% 56%);
@@ -1177,21 +1184,7 @@ mark.md-search-match[data-active='true'] {
     --sidebar-accent: 0 0% 10.5%;
     --sidebar-selected: 0 0% 13%;
 
-    /* Status colors are the pastels of the chip palette (`PALETTE` in
-       components/ui/project-chip.tsx), so icons match the chips; success, error
-       and interrupted are the sidebar's thread dots instead, so a passed / failed check
-       reads in the same green, red and amber as a completed / failed /
-       interrupted thread. */
-    --status-success: 138 62% 56%;
-    --status-error: 0 88% 66%;
-    --status-warning: 42 90% 76%; /* #F9D98C */
-    --status-info: 206 70% 70%; /* #7CB9E8 */
     --link: 213 85% 74%; /* links and other interactive text in messages */
-    --status-pending: 48 90% 76%;
-    --status-interrupted: 30 95% 58%; /* the sidebar's interrupted dot */
-    --status-neutral: 0 0% 50%;
-    --status-violet: 270 48% 76%; /* #C3A6E0 */
-
     --tool-card-border-color: transparent;
     --thread-icon-running: hsl(var(--status-info));
     --thread-icon-completed: hsl(var(--status-success));

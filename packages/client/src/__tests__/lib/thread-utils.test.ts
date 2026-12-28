@@ -110,7 +110,23 @@ describe('statusConfig', () => {
     expect(css).toMatch(/^ {2}\.status-glyph-dots \.status-glyph-dot \{\s*display: block;/m);
   });
 
-  // Monochrome's status colors are gray, so its dots were black and gray.
+  // Monochrome's status colors were gray, so an open issue, a merged pull
+  // request and a failed check looked the same.
+  test('the gray themes give every state a color', async () => {
+    const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();
+    // Monochrome Dark shares its block with Minimal.
+    for (const selector of ['.theme-monochrome {', '.theme-monochrome-dark,\n  .theme-minimal {']) {
+      const start = css.indexOf(`\n  ${selector}`);
+      expect(start).toBeGreaterThan(-1);
+      const rule = css.slice(start, css.indexOf('\n  }', start));
+      for (const status of ['success', 'error', 'warning', 'info', 'pending', 'violet']) {
+        const saturation = rule.match(new RegExp(`--status-${status}: [\\d.]+ ([\\d.]+)%`))?.[1];
+        expect(Number(saturation)).toBeGreaterThan(40);
+      }
+    }
+  });
+
+  // The dots were black and gray in Monochrome.
   test('the gray themes give the dots a color', async () => {
     const css = await Bun.file(new URL('../../globals.css', import.meta.url).pathname).text();
     for (const theme of ['theme-monochrome', 'theme-monochrome-dark']) {

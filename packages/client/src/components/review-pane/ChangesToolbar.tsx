@@ -354,7 +354,7 @@ function FileActions({
         <SelectionActionButton
           testId="review-discard-all"
           onClick={handleDiscardAll}
-          disabled={busy}
+          disabled={busy || !hasChecked}
           icon={<Undo2 className="icon-base" />}
           tooltip={
             isAgentRunning ? t('review.agentRunningTooltip') : t('review.discard', 'Discard')

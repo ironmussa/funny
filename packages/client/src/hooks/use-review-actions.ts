@@ -130,10 +130,11 @@ function useDiscardActions({
   );
 
   const handleDiscardAll = useCallback(() => {
-    const paths = checkedFiles.size > 0 ? Array.from(checkedFiles) : summaries.map((s) => s.path);
+    // None checked is none, not all: this one cannot be taken back by hand.
+    const paths = Array.from(checkedFiles);
     if (paths.length === 0) return;
     setConfirmDialog({ type: 'discard-all', paths });
-  }, [checkedFiles, summaries, setConfirmDialog]);
+  }, [checkedFiles, setConfirmDialog]);
 
   const handleDiscardFolder = useCallback(
     (folderPath: string) => {

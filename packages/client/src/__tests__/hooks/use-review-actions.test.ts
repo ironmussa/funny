@@ -170,7 +170,7 @@ describe('useReviewActions', () => {
       expect(toast.success).not.toHaveBeenCalled();
     });
 
-    test('handleDiscardAll asks to confirm the checked files, else every changed file, else nothing', () => {
+    test('handleDiscardAll asks to confirm the checked files, and nothing when none is checked', () => {
       const withChecked = setup({
         summaries: [file('a.ts'), file('b.ts')],
         checkedFiles: new Set(['b.ts']),
@@ -181,16 +181,9 @@ describe('useReviewActions', () => {
         paths: ['b.ts'],
       });
 
-      const all = setup({ summaries: [file('a.ts'), file('b.ts')] });
-      act(() => all.result.current.handleDiscardAll());
-      expect(all.args.setConfirmDialog).toHaveBeenCalledWith({
-        type: 'discard-all',
-        paths: ['a.ts', 'b.ts'],
-      });
-
-      const empty = setup();
-      act(() => empty.result.current.handleDiscardAll());
-      expect(empty.args.setConfirmDialog).not.toHaveBeenCalled();
+      const noneChecked = setup({ summaries: [file('a.ts'), file('b.ts')] });
+      act(() => noneChecked.result.current.handleDiscardAll());
+      expect(noneChecked.args.setConfirmDialog).not.toHaveBeenCalled();
     });
 
     test('handleDiscardFolder only takes files inside the folder, not a sibling with the same prefix', () => {

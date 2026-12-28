@@ -10,7 +10,7 @@
 // `.github/workflows/e2e-nightly.yml` runs them on GitHub's machines, in parts, so
 // nothing starts here.
 // Fails without access to GitHub, when there is no recent run, and when the app did not
-// start in it: then every test fails and none of them is the problem.
+// start in it or stopped halfway: then tests fail and none of them is the problem.
 
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +26,8 @@ const ARTIFACTS = 'e2e-report-*';
 const RUNS = 3;
 const MAX_AGE_DAYS = 3;
 const MIN_FLAKY_RUNS = 2;
+/** What a test says when nothing answers at the app's address. */
+const APP_IS_GONE = /ECONNREFUSED|ERR_CONNECTION_REFUSED/;
 
 interface Spec {
   title: string;
@@ -97,11 +99,16 @@ export function e2eFindings(runs: readonly { day: string; trouble: readonly Outc
   ].sort();
 }
 
-/** The parts of a run as one, or null when a part is missing or nothing passed in one. */
+/**
+ * The parts of a run as one, or null when they say nothing of the tests: a part is
+ * missing, nothing passed in one, or the app stopped while they ran.
+ */
 export function wholeRun(parts: readonly Report[]): Pick<Report, 'suites'> | null {
   const total = parts[0]?.config.shard?.total ?? 1;
   const isWhole = parts.length === total && parts.every(({ stats }) => stats.expected > 0);
-  return isWhole ? { suites: parts.flatMap(({ suites }) => suites) } : null;
+  if (!isWhole) return null;
+  const run = { suites: parts.flatMap(({ suites }) => suites) };
+  return troubleIn(run).some(({ error }) => APP_IS_GONE.test(error)) ? null : run;
 }
 
 async function reportsOf(runId: number): Promise<Report[]> {
@@ -124,7 +131,8 @@ if (import.meta.main) {
     throw new Error(`${WORKFLOW} did not run in the last ${MAX_AGE_DAYS} days`);
   }
   const whole = (await readEach(runs, ({ id }) => reportsOf(id))).map(wholeRun);
-  if (!whole[0]) throw new Error('the last run is not whole, or the app did not start in it');
+  if (!whole[0])
+    throw new Error('the last run is not whole, or the app did not start or stopped in it');
   // An older night that is not whole says nothing of a test.
   const read = runs.flatMap(({ created_at }, at) => {
     const report = whole[at];

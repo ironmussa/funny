@@ -59,3 +59,13 @@ test('a run with a part missing, or where nothing passed in one, says nothing', 
   expect(wholeRun([part(3), part(0)])).toBeNull();
   expect(wholeRun([])).toBeNull();
 });
+
+test('a run where the app stopped halfway says nothing', () => {
+  const run = (message: string): Report => ({
+    ...{ config: { shard: null }, stats: { expected: 30 } },
+    suites: [{ title: 'app.spec.ts', specs: [spec('opens', 'unexpected', message)] }],
+  });
+  expect(wholeRun([run('Test timeout of 30000ms exceeded.')])).not.toBeNull();
+  expect(wholeRun([run('apiRequestContext.get: connect ECONNREFUSED ::1:5065')])).toBeNull();
+  expect(wholeRun([run('page.goto: net::ERR_CONNECTION_REFUSED at <url>')])).toBeNull();
+});

@@ -9,6 +9,7 @@ import {
   runnerInstallEnv,
   startRunnerCommand,
 } from '../runner-install-script.js';
+import { WINDOWS_RUNNER_INSTALL_SCRIPT } from '../windows-install-script.js';
 
 const build: RunnerBuild = {
   commit: 'a'.repeat(40),
@@ -52,6 +53,15 @@ describe('runnerInstallEnv', () => {
     expect(onTheFly).not.toHaveProperty('FUNNY_BUILD_NATIVE');
     expect(onTheFly).not.toHaveProperty('FUNNY_PREINSTALL_BROWSER');
   });
+});
+
+test('the dependencies are the ones of the lockfile, or the install fails', () => {
+  for (const script of [RUNNER_INSTALL_SCRIPT, WINDOWS_RUNNER_INSTALL_SCRIPT]) {
+    const installs = script.split('\n').filter((line) => /^\s*[^#]*\bbun install\b/.test(line));
+    expect(installs).toHaveLength(1);
+    expect(installs[0]!.match(/bun install/g)).toHaveLength(1);
+    expect(installs[0]).toMatch(/^bun install --frozen-lockfile .*exit 1; \}$/);
+  }
 });
 
 test('the text search engines are installed from the checkout and are never fatal', () => {

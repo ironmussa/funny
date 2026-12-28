@@ -341,8 +341,8 @@ describe('ThreadList', () => {
       }
       fireEvent.mouseEnter(screen.getByTestId('thread-item-wt'));
       fireEvent.mouseMove(screen.getByTestId('thread-item-wt'));
-      expect(await screen.findByTestId('thread-row-powerline-wt')).toHaveTextContent(
-        /^My Project\/feat\/x$/,
+      expect(await screen.findByTestId('thread-row-details-wt-branch')).toHaveTextContent(
+        /^feat\/x$/,
       );
     });
 

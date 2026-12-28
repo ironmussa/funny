@@ -12,7 +12,7 @@ import {
 /**
  * What a compact row (the sidebar's thread list) shows of a thread, always on
  * one line: its title, then small icons (pull request, running commands, live
- * browser…). Its project, branch and uncommitted changes are in the row's
+ * browser…). Its branch and uncommitted changes are in the row's
  * hover card (`ThreadRowCard`).
  */
 
@@ -104,23 +104,22 @@ function rowGitStatus(
 
 interface RowDetails {
   projectName?: string;
-  projectColor?: string;
   gitStatus?: GitStatusInfo;
 }
 
 /**
- * The project and git status a row's chips show, and the ones its
+ * The project and git status a row's chips show, and the git status its
  * hover card does. Only a compact row leaves something out.
  */
 export function resolveRowDetails(
   thread: Thread,
   { compact, ...all }: RowDetails & { compact?: CompactRow },
-): RowDetails & { card?: RowDetails } {
+): RowDetails & { card?: Pick<RowDetails, 'gitStatus'> } {
   if (!compact) return all;
   return {
     projectName: compact === 'with-project' ? all.projectName : undefined,
     gitStatus: rowGitStatus(thread, all.gitStatus),
-    card: all,
+    card: { gitStatus: all.gitStatus },
   };
 }
 

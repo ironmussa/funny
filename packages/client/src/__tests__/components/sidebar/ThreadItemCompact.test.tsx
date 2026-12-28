@@ -7,6 +7,7 @@ import { ThreadItem, type ThreadItemProps } from '@/components/sidebar/ThreadIte
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { seedPR } from '@/data/pull-requests/queries';
 import { buildThread } from '@/data/threads/testing';
+import { branchColor } from '@/lib/graph-colors';
 import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 
 import { buildJob, buildWatcher } from '../../helpers/builders-lib';
@@ -205,27 +206,22 @@ describe('compact ThreadItem', () => {
     expect(icon).toHaveClass('[&>svg]:fill-current');
   });
 
-  test('the row’s card has the project, the branch and the changes', async () => {
+  test('the row’s card has the branch and the changes, and leaves the project out', async () => {
     renderRow({ mode: 'local', branch: 'main' }, { gitStatus: status() });
     fireEvent.mouseEnter(screen.getByTestId('thread-item-t1'));
     fireEvent.mouseMove(screen.getByTestId('thread-item-t1'));
     const details = await screen.findByTestId('thread-row-details-t1');
-    expect(details).toHaveTextContent('funny');
-    // On the branch's line, so it stays beside a long branch that takes a line of its own.
-    expect(screen.getByTestId('thread-row-powerline-t1')).toContainElement(
-      screen.getByTestId('thread-row-details-t1-copy'),
-    );
-    // One font and weight in the whole card: the powerline's own are overridden there.
-    expect(details.parentElement).toHaveClass(
-      '[&_.font-mono:not(code)]:font-sans',
-      '[&_.font-mono:not(code)]:font-normal',
-    );
-    // Whole names, as the powerline: project / branch.
-    expect(screen.getByTestId('thread-row-powerline-t1')).toHaveTextContent(/^funny\/main$/);
-    // The diff chip, as everywhere else. The checkout is the project's, shared
-    // by its threads: the row says so.
+    // The History graph's chip, in the branch's color; the chip itself is the copy button.
+    const branch = screen.getByTestId('thread-row-details-t1-branch');
+    expect(branch).toHaveTextContent(/^main$/);
+    expect(branch.style.getPropertyValue('--branch-color')).toBe(branchColor('main'));
+    expect(branch.parentElement).toBe(screen.getByTestId('thread-row-details-t1-copy'));
+    expect(details.querySelector('.lucide-copy')).toBeNull();
+    // The list already says the project.
+    expect(details).not.toHaveTextContent('funny');
+    // The diff chip, as everywhere else.
     const changes = screen.getByTestId('thread-row-changes-t1');
-    expect(changes).toHaveTextContent(/^64·\+10-2threadCard\.inProjectFolder$/);
+    expect(changes).toHaveTextContent(/^64·\+10-2$/);
     expect(changes.querySelector('[data-slot=badge]')).toHaveTextContent('64·+10-2');
     // How the branch compares with origin is not a thread's fact: the graph says it.
     expect(details).not.toHaveTextContent('threadCard.branch');
@@ -247,7 +243,7 @@ describe('compact ThreadItem', () => {
     expect(icons.querySelector('.sr-only')).toHaveTextContent('thread.createdBy');
   });
 
-  test('without changes the icons keep a line of their own, and no icon draws no line', async () => {
+  test('without changes the icons show alone, and no icon draws nothing', async () => {
     const { unmount } = renderRow({ isScratch: true, projectId: '' });
     fireEvent.mouseEnter(row());
     fireEvent.mouseMove(row());
@@ -296,6 +292,18 @@ describe('compact ThreadItem', () => {
       'datetime',
       '2026-03-05T12:00:00.000Z',
     );
+  });
+
+  test('the row’s card says how long ago in the short form of the rows', async () => {
+    const at = new Date(Date.now() - 3 * 60 * 60_000 - 30_000).toISOString();
+    renderRow({ updatedAt: at, completedAt: at });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    const updated = await screen.findByTestId('thread-row-updated-t1');
+    expect(updated).toHaveTextContent(mockT('time.hours', { count: 3 }));
+    // The time alone: its label is only for screen readers.
+    expect(screen.getByText('threadCard.updated')).toHaveClass('sr-only');
+    expect(updated).not.toHaveTextContent(String(new Date(at).getFullYear()));
   });
 
   test('a row that is not compact shows its changes, with the same powerline', () => {

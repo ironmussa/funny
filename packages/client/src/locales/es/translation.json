@@ -824,7 +824,6 @@
     "branch": "Rama",
     "changes": "Cambios",
     "updated": "Actualizado",
-    "inProjectFolder": "en la carpeta del proyecto",
     "scratch": "Hilo suelto: sin proyecto ni git",
     "browser": "Navegador abierto",
     "desktop": "Usa tu escritorio",

@@ -107,6 +107,14 @@ describe('the status of a thread row', () => {
     expect(status.parentElement?.lastElementChild).toBe(status);
   });
 
+  test('the card of an unread row leaves out what its dot says', async () => {
+    renderRow({ status: 'completed', completedAt: DONE_AT }, { read: false });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    expect(await screen.findByTestId('thread-row-details-t1')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-row-status-t1')).toBeNull();
+  });
+
   test('regression: a row outside the sidebar opens no card', async () => {
     renderRow(
       { status: 'failed', completedAt: DONE_AT },

@@ -21,11 +21,11 @@ import {
   BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
 import {
-  BranchChangesRow,
-  BranchDetailCard,
+  BranchChanges,
   BranchHoverCardContent,
-  BranchStateRow,
-  UpdatedRow,
+  BranchLine,
+  BranchState,
+  UpdatedTime,
 } from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
@@ -356,8 +356,8 @@ function githubUrlForBranch(
 
 interface BranchRefDetailProps {
   gitRef: FoldedRef;
-  /** The graph's project, named in the card. */
-  projectId?: string | null;
+  /** The chip's color, which its card repeats. */
+  color: string;
   /** The branch is checked out in a linked worktree. */
   inWorktree: boolean;
   summary: GraphBranchSummary | undefined;
@@ -371,20 +371,14 @@ interface BranchRefDetailProps {
   onPullCurrentBranch: (branch: string) => void;
 }
 
-/** The icon of the ref in its card: whether it is on origin is said in words there. */
-function detailIconForRef(ref: FoldedRef, inWorktree: boolean) {
-  if (ref.kind === 'tag') return Tag;
-  return inWorktree ? FolderGit2 : GitBranch;
-}
-
 /**
  * The ref's card. It names the branch once: its copies here and on origin have
  * the same name, and the state says which of them exist and how they differ.
- * Its rows are the ones of a thread row's card (`ThreadRowCard`).
+ * Its line is the one of a thread row's card (`ThreadRowCard`), with the action under it.
  */
 function BranchRefDetail({
   gitRef,
-  projectId,
+  color,
   inWorktree,
   summary,
   uncommitted,
@@ -409,25 +403,28 @@ function BranchRefDetail({
     ) : null;
 
   return (
-    <BranchDetailCard
-      branch={summary?.branch ?? gitRef.name}
-      projectId={projectId}
-      icon={detailIconForRef(gitRef, inWorktree)}
-      testId={testId}
+    <BranchLine
+      chip={{
+        branch: summary?.branch ?? gitRef.name,
+        inWorktree,
+        isTag: gitRef.kind === 'tag',
+        color,
+      }}
       githubUrl={githubUrl}
-      actions={actionButton}
+      action={actionButton}
+      testId={testId}
     >
-      {summary && <BranchStateRow sync={summary} testId={`${testId}-state`} />}
       {uncommitted && (
-        <BranchChangesRow
+        <BranchChanges
           files={uncommitted.filesChanged}
           linesAdded={uncommitted.linesAdded}
           linesDeleted={uncommitted.linesDeleted}
           testId={`${testId}-changes`}
         />
       )}
-      <UpdatedRow at={Date.parse(committedAt ?? '') || 0} testId={`${testId}-updated`} />
-    </BranchDetailCard>
+      {summary && <BranchState sync={summary} testId={`${testId}-state`} />}
+      <UpdatedTime at={Date.parse(committedAt ?? '') || 0} testId={`${testId}-updated`} />
+    </BranchLine>
   );
 }
 
@@ -476,7 +473,6 @@ function RefChipName({
 }
 
 interface GraphRefChipProps extends BranchRefDetailProps {
-  color: string;
   hasSearchQuery: boolean;
   searchQuery: string;
   searchCaseSensitive?: boolean;
@@ -555,7 +551,13 @@ function GraphRefChip({
           align="start"
           onClick={(event) => event.stopPropagation()}
         >
-          <BranchRefDetail gitRef={gitRef} summary={summary} inWorktree={inWorktree} {...detail} />
+          <BranchRefDetail
+            gitRef={gitRef}
+            summary={summary}
+            color={color}
+            inWorktree={inWorktree}
+            {...detail}
+          />
         </BranchHoverCardContent>
       </HoverCard>
     </div>
@@ -569,7 +571,6 @@ export function GraphRefChips({
   committedAt,
   worktreeBranches,
   githubBrowseBaseUrl = null,
-  projectId,
   actionInProgress,
   color,
   searchQuery,
@@ -591,8 +592,6 @@ export function GraphRefChips({
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
   githubBrowseBaseUrl?: string | null;
-  /** The graph's project, named in a chip's card. */
-  projectId?: string | null;
   actionInProgress: string | null;
   color: string;
   searchQuery: string;
@@ -678,7 +677,6 @@ export function GraphRefChips({
               }
               committedAt={committedAt}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
-              projectId={projectId}
               actionInProgress={actionInProgress}
               color={chipColor}
               hasSearchQuery={hasSearchQuery}

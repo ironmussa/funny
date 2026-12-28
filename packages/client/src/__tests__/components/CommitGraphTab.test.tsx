@@ -11,7 +11,6 @@ import {
   titleYForRow,
 } from '@/components/CommitGraphTab';
 import { GitStatGroup } from '@/components/git/GitStatChip';
-import { buildProject, withProjects } from '@/data/projects/testing';
 import {
   graphGutterViewportWidth,
   graphRefLeaderLineXRange,
@@ -27,7 +26,6 @@ import {
   inferRebaseCopyLinks,
   rebaseEventScopeLabel,
 } from '@/lib/rebase-events';
-import { useProjectStore } from '@/stores/project-store';
 
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -283,11 +281,12 @@ describe('GraphRefChips', () => {
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
       'feat/video',
     );
-    // Like a thread row's card: the branch, named only once, then its rows.
+    // Like a thread row's card: the branch, named only once, then its facts, whose
+    // labels are only for screen readers.
     expect(screen.getByTestId('graph-branch-detail-feat/video').textContent).toBe(
       'feat/video' +
-        'threadCard.branchAhead 2' +
         'threadCard.changes25·+552-295' +
+        'threadCard.branchAhead 2' +
         `threadCard.updated${screen.getByTestId('graph-branch-detail-feat/video-updated').textContent}` +
         'Push',
     );
@@ -305,15 +304,12 @@ describe('GraphRefChips', () => {
     expect(onPullCurrentBranch).not.toHaveBeenCalled();
   });
 
-  test('a branch detail names its project before the branch, as the powerline of a thread does', async () => {
-    useProjectStore.setState(
-      withProjects({ projects: [buildProject({ id: 'p1', name: 'My Project' })] }),
-    );
+  test('a branch detail is the chip that copies its name, without an icon for it or a label', async () => {
     renderWithProviders(
       <GraphRefChips
-        refs={[{ kind: 'local', name: 'feat/video', isCurrent: true }]}
+        refs={[{ kind: 'tag', name: 'v1.0.0', isCurrent: false }]}
         branchSummaryByName={new Map()}
-        projectId="p1"
+        committedAt="2026-03-05T12:00:00.000Z"
         actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
@@ -322,11 +318,16 @@ describe('GraphRefChips', () => {
       />,
     );
 
-    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
+    hoverChip(screen.getByTestId('graph-branch-info-v1.0.0'));
 
-    expect(
-      (await screen.findByTestId('graph-branch-detail-feat/video-powerline')).textContent,
-    ).toBe('My Project/feat/video');
+    const detail = await screen.findByTestId('graph-branch-detail-v1.0.0');
+    const chip = screen.getByTestId('graph-branch-detail-v1.0.0-branch');
+    expect(chip.parentElement).toBe(screen.getByTestId('graph-branch-detail-v1.0.0-copy'));
+    expect(detail.querySelector('.lucide-copy')).toBeNull();
+    // The tag's icon and its commit's color, as on the graph's chip.
+    expect(chip.querySelector('.lucide-tag')).not.toBeNull();
+    expect(chip.style.getPropertyValue('--branch-color')).toBe('#7cb9e8');
+    for (const label of detail.querySelectorAll('dt')) expect(label).toHaveClass('sr-only');
   });
 
   test('links a remote branch detail to its GitHub page', async () => {
@@ -367,7 +368,7 @@ describe('GraphRefChips', () => {
       'target',
       '_blank',
     );
-    // The link and the copy button are icons beside the name; nothing says what to do next.
+    // The link is an icon beside the chip, which copies the name; nothing says what to do next.
     expect(screen.getByTestId('graph-branch-detail-feat/video-copy')).toBeInTheDocument();
     expect(screen.getByTestId('graph-branch-detail-feat/video')).not.toHaveTextContent(
       /Action|Up to date|GitHub/,

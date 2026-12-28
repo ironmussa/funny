@@ -51,10 +51,6 @@ export interface ThreadPowerlineProps {
    * it; the prompt's footer and the sidebar's rows ask for it.
    */
   sharedBranch?: boolean;
-  /** Whole names and no tooltips of its own: the powerline is inside a tooltip. */
-  inTooltip?: boolean;
-  /** Buttons beside the last segment (`PowerlineBarProps.trailing`). */
-  trailing?: ReactNode;
   'data-testid'?: string;
 }
 
@@ -125,13 +121,7 @@ export function ThreadPowerline({
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <PowerlineDim done={isDoneThread(thread)} missing={gitStatus?.worktreeMissing}>
-        <ThreadSegments
-          segments={segments}
-          query={query}
-          inTooltip={props.inTooltip}
-          trailing={props.trailing}
-          data-testid={props['data-testid']}
-        />
+        <ThreadSegments segments={segments} query={query} data-testid={props['data-testid']} />
       </PowerlineDim>
       {diffStatus && (
         <PowerlineDiffStats
@@ -407,20 +397,8 @@ function hasVisibleDiffStats(gitStatus: GitStatusInfo | undefined): gitStatus is
 /** The thread's segments (project, branch), at the size of the interface's text. */
 function ThreadSegments({
   segments,
-  inTooltip = false,
   ...rest
-}: Pick<PowerlineBarProps, 'segments' | 'query' | 'trailing'> &
-  Pick<ThreadPowerlineProps, 'inTooltip'> & {
-    'data-testid'?: string;
-  }) {
+}: Pick<PowerlineBarProps, 'segments' | 'query'> & { 'data-testid'?: string }) {
   if (segments.length === 0) return null;
-  return (
-    <PowerlineBar
-      segments={segments}
-      tooltips={!inTooltip}
-      fullLabels={inTooltip}
-      className="min-w-0 shrink"
-      {...rest}
-    />
-  );
+  return <PowerlineBar segments={segments} className="min-w-0 shrink" {...rest} />;
 }

@@ -13,22 +13,20 @@ import { useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  BranchCardFrame,
-  BranchChangesRow,
+  BranchChanges,
   BranchHoverCardContent,
-  UpdatedRow,
+  BranchLine,
+  UpdatedTime,
 } from '@/components/BranchDetailCard';
 import { type GitStat, GitStatGroup, GitStatIcon } from '@/components/git/GitStatChip';
 import { ThreadActionRunsList } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadPrSummary } from '@/components/thread/ThreadPrChip';
 import { ThreadBackgroundList } from '@/components/thread/ThreadWatcherIndicator';
-import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { TooltipsOff } from '@/components/ui/tooltip';
 import { visibleGitStats } from '@/lib/git-stats';
 import { useThreadById } from '@/lib/thread-selectors';
 import {
-  hasOwnCheckout,
   isFactoryThread,
   isScratch,
   isWorktreeMissing,
@@ -39,8 +37,6 @@ import { resolveThreadBranch } from '@/lib/utils';
 import { useLiveSurfaces } from './ThreadItemRows';
 
 interface RowDetails {
-  projectName?: string;
-  projectColor?: string;
   gitStatus?: GitStatusInfo;
 }
 
@@ -61,10 +57,9 @@ interface ThreadRowCardProps {
 }
 
 /**
- * Everything about a row's thread in one card, the one the History graph's
- * branches have: a compact row's project and branch (with a button to copy it),
- * its uncommitted changes beside the row's other icons, when it last changed, its pull request, what it has
- * running and, last, its status in words with its time. The row's icons are then only indicators: hovering or clicking one
+ * Everything about a row's thread in one card: on one line, a compact row's
+ * branch (a click copies it), its uncommitted changes, the row's other icons and
+ * when it last changed; then its pull request, what it has running and, last, its status in words with its time. The row's icons are then only indicators: hovering or clicking one
  * opens nothing of its own (`TooltipsOff`). Opening the pull request or a
  * command's output from the card closes it.
  */
@@ -117,9 +112,7 @@ export function ThreadRowCardContent({
   return (
     // A line between its parts, each of which may render nothing. Its color
     // comes from the text's: some themes' border colors are the same as the card's surface.
-    // One font and weight for the whole card (the powerline's medium looked darker than the pull
-    // request's line): only a command (`code`) keeps the monospace one.
-    <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&_.font-mono:not(code)]:font-sans [&_.font-mono:not(code)]:font-normal [&>*+*]:border-t [&>*+*]:pt-2">
+    <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:pt-2">
       <ThreadRowCardBody thread={thread} details={details} gitStatus={gitStatus} />
       {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
       <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
@@ -188,35 +181,22 @@ function useThreadIcons({
   );
 }
 
+/** The card's first line. */
 function ThreadRowCardBody({
   thread,
   details,
   gitStatus,
 }: Pick<ThreadRowCardProps, 'thread' | 'details' | 'gitStatus'>) {
-  const showsBranch = !!details && !isScratch(thread);
+  const branch =
+    details && !isScratch(thread) ? (resolveThreadBranch(thread) ?? thread.baseBranch) : undefined;
   return (
-    <BranchCardFrame
+    <BranchLine
+      chip={branch ? { branch, inWorktree: thread.mode === 'worktree' } : undefined}
       testId={`thread-row-details-${thread.id}`}
-      branch={showsBranch ? (resolveThreadBranch(thread) ?? thread.baseBranch) : undefined}
-      renderPowerline={
-        showsBranch
-          ? (buttons) => (
-              <ThreadPowerline
-                thread={thread}
-                projectName={details.projectName}
-                projectColor={details.projectColor}
-                sharedBranch
-                inTooltip
-                trailing={buttons}
-                data-testid={`thread-row-powerline-${thread.id}`}
-              />
-            )
-          : undefined
-      }
     >
       <ThreadRowChanges thread={thread} details={details} gitStatus={gitStatus} />
       <ThreadRowUpdated thread={thread} />
-    </BranchCardFrame>
+    </BranchLine>
   );
 }
 
@@ -228,13 +208,12 @@ function ThreadRowCardBody({
 function ThreadRowUpdated({ thread }: { thread: Thread }) {
   const row = useThreadById(thread.id) ?? thread;
   const updated = Math.max(Date.parse(row.updatedAt) || 0, Date.parse(row.completedAt ?? '') || 0);
-  return <UpdatedRow at={updated} testId={`thread-row-updated-${thread.id}`} />;
+  return <UpdatedTime at={updated} testId={`thread-row-updated-${thread.id}`} />;
 }
 
 /**
- * The uncommitted files, saying so when they are the project folder's and not
- * the thread's, with the thread's icons beside them; the icons alone on their
- * line when there are no changes.
+ * The uncommitted files with the thread's icons beside them; the icons alone
+ * when there are no changes.
  */
 function ThreadRowChanges({
   thread,
@@ -252,17 +231,16 @@ function ThreadRowChanges({
       iconsChip && (
         <>
           <dt className="sr-only">{t('threadCard.details')}</dt>
-          <dd className="col-span-2 flex">{iconsChip}</dd>
+          <dd className="flex">{iconsChip}</dd>
         </>
       )
     );
   }
   return (
-    <BranchChangesRow
+    <BranchChanges
       files={changes.dirtyFileCount}
       linesAdded={changes.linesAdded}
       linesDeleted={changes.linesDeleted}
-      place={hasOwnCheckout(thread) ? undefined : t('threadCard.inProjectFolder')}
       trailing={iconsChip}
       testId={`thread-row-changes-${thread.id}`}
     />

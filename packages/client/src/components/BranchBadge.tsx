@@ -1,4 +1,4 @@
-import { FolderGit2, GitBranch } from 'lucide-react';
+import { FolderGit2, GitBranch, Tag } from 'lucide-react';
 
 import { badgeVariants } from '@/components/ui/badge';
 import { HighlightText } from '@/components/ui/highlight-text';
@@ -27,6 +27,10 @@ interface BranchBadgeProps {
    * the branch icon, as the History graph's chip shows it.
    */
   inWorktree?: boolean;
+  /** The ref is a tag, not a branch: a tag icon. */
+  isTag?: boolean;
+  /** Another color than the name's: a tag has its commit's in the History graph. */
+  color?: string;
   /**
    * Show the full name in a tooltip (default). Off when the chip is the
    * trigger of a card that shows the name itself.
@@ -130,7 +134,16 @@ function branchVariantClasses(
 }
 
 /** A worktree icon for a branch checked out in a linked worktree, as the History graph's chip. */
-function BranchIcon({ inWorktree, sizeClass }: { inWorktree: boolean; sizeClass: string }) {
+function BranchIcon({
+  inWorktree,
+  isTag,
+  sizeClass,
+}: {
+  inWorktree: boolean;
+  isTag: boolean;
+  sizeClass: string;
+}) {
+  if (isTag) return <Tag className={cn(sizeClass, 'shrink-0')} aria-hidden="true" />;
   return inWorktree ? (
     <FolderGit2 className={cn(sizeClass, 'shrink-0')} aria-hidden="true" />
   ) : (
@@ -149,6 +162,8 @@ export function BranchBadge({
   highlighted = false,
   highlightLabel,
   inWorktree = false,
+  isTag = false,
+  color,
   tooltip = true,
   className,
   query,
@@ -172,11 +187,11 @@ export function BranchBadge({
         // (it used to be an inline style).
         isChip && branchChipColors(highlighted),
       )}
-      style={{ '--branch-chip-height': vars.height, '--branch-color': vars.color }}
+      style={{ '--branch-chip-height': vars.height, '--branch-color': color ?? vars.color }}
       data-testid={testId}
       data-highlighted={highlighted || undefined}
     >
-      <BranchIcon inWorktree={inWorktree} sizeClass={s.icon} />
+      <BranchIcon inWorktree={inWorktree} isTag={isTag} sizeClass={s.icon} />
       <HighlightText
         text={branch}
         query={query}

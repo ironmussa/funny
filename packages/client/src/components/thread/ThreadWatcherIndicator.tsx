@@ -124,7 +124,7 @@ export function ThreadBackgroundList({
 function WatchersList({ watchers, testId }: { watchers: Watcher[]; testId: string }) {
   const now = useSecondTick();
   return (
-    <div className="flex max-w-sm flex-col gap-1 text-xs" data-testid={testId}>
+    <div className="flex max-w-sm min-w-full flex-col gap-1 text-xs" data-testid={testId}>
       <span className="font-medium">Watchers</span>
       {watchers.map((watcher) => (
         <div key={watcher.id} data-testid={`thread-watcher-${watcher.id}`}>
@@ -195,7 +195,7 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
 function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => void }) {
   const now = useSecondTick();
   return (
-    <div className="flex max-w-sm flex-col gap-1 text-xs">
+    <div className="flex max-w-sm min-w-full flex-col gap-1 text-xs">
       <span className="font-medium">Background</span>
       {jobs.map((job) => (
         <button

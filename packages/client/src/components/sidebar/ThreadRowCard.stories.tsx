@@ -162,7 +162,6 @@ interface CardState {
   thread: Thread;
   gitStatus?: GitStatusInfo;
   status?: string;
-  projectName?: string;
 }
 
 const EVERYTHING: CardState = {
@@ -233,7 +232,6 @@ const SECTIONS: Array<{ title: string; states: CardState[] }> = [
       },
       {
         label: 'Long names',
-        projectName: 'a-project-with-a-rather-long-name',
         thread: makeThread('long', {
           branch: 'funny/refactor-the-entire-authentication-system-to-use-rotating-refresh-tokens',
         }),
@@ -359,13 +357,13 @@ function seedCards() {
 const noop = () => {};
 
 /** The card on its real surface, open and in the page's flow. */
-function OpenCard({ thread, gitStatus, status, projectName = 'aries' }: CardState) {
+function OpenCard({ thread, gitStatus, status }: CardState) {
   return (
     <div className={cn(HOVER_CARD_SURFACE, BRANCH_CARD_WIDTH)}>
       <ThreadRowCardContent
         thread={thread}
         gitStatus={gitStatus}
-        details={{ projectName, projectColor: '#86c98a', gitStatus }}
+        details={{ gitStatus }}
         status={status}
         onOpened={noop}
       />
@@ -374,7 +372,7 @@ function OpenCard({ thread, gitStatus, status, projectName = 'aries' }: CardStat
 }
 
 /**
- * The card a row of the thread list opens on hover: its project and branch,
+ * The card a row of the thread list opens on hover: its branch,
  * uncommitted changes, pull request, GitHub Actions runs, commands, watchers,
  * what the row's icons mean and, last, its status.
  */

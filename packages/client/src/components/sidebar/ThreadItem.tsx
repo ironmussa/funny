@@ -86,7 +86,7 @@ export interface ThreadItemProps {
   powerline?: boolean;
   /**
    * Always one line (the sidebar's list): the title and its icons, with the
-   * project, the branch and the changes in the card the row opens on hover.
+   * branch and the changes in the card the row opens on hover.
    * `with-project` adds the project's icon, for a list that mixes projects.
    */
   compact?: CompactRow;
@@ -554,7 +554,6 @@ function useThreadItemState({
   href,
   onRename,
   subtitle,
-  projectColor,
   compact,
 }: Pick<
   ThreadItemProps,
@@ -566,7 +565,6 @@ function useThreadItemState({
   | 'href'
   | 'onRename'
   | 'subtitle'
-  | 'projectColor'
   | 'compact'
 >) {
   const { t } = useTranslation();
@@ -589,7 +587,6 @@ function useThreadItemState({
     details: resolveRowDetails(thread, {
       compact,
       projectName: subtitle,
-      projectColor,
       gitStatus: effectiveGitStatus,
     }),
     fullGitStatus: effectiveGitStatus,
@@ -642,7 +639,6 @@ export const ThreadItem = memo(function ThreadItem({
     href,
     onRename,
     subtitle,
-    projectColor,
     compact,
   });
 
@@ -656,7 +652,8 @@ export const ThreadItem = memo(function ThreadItem({
         enabled={hoverCard}
         details={details.card}
         gitStatus={fullGitStatus}
-        status={rest.text}
+        // The row's dot says it is unread: the card does not repeat it.
+        status={rest.status?.rest === 'unread' ? undefined : rest.text}
         rowRef={rowRef}
       >
         <div

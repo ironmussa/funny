@@ -13,9 +13,12 @@ interface HoverCardDelayContextValue {
 
 const HoverCardDelayContext = React.createContext<HoverCardDelayContextValue>({});
 
-/** The tooltip's surface, padding and text size: both are what the app shows on hover. */
+/**
+ * The tooltip's surface and text size: both are what the app shows on hover. Its margin is wider,
+ * the same on every side: a card holds sections, not one label.
+ */
 export const HOVER_CARD_SURFACE =
-  'tooltip-surface z-50 w-64 rounded-md border border-tooltip-border bg-tooltip px-2 py-1 text-xs text-tooltip-foreground shadow-md outline-hidden';
+  'tooltip-surface z-50 w-64 rounded-md border border-tooltip-border bg-tooltip p-2.5 text-xs text-tooltip-foreground shadow-md outline-hidden';
 
 type HoverCardProps = React.ComponentPropsWithoutRef<typeof PreviewCardPrimitive.Root> & {
   openDelay?: number;

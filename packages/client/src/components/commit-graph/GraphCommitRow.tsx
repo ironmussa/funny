@@ -850,7 +850,6 @@ function GraphCommitRefsLine({
         committedAt={committedAt}
         worktreeBranches={worktreeBranches}
         githubBrowseBaseUrl={githubBrowseBaseUrl}
-        projectId={prProjectId}
         actionInProgress={branchActionInProgress}
         color={color}
         searchQuery={searchQuery}

@@ -113,6 +113,53 @@ describe('planCheck', () => {
     ).toEqual(['npx playwright test --grep login']);
   });
 
+  describe('node --test', () => {
+    const nodeProject = (test: string) => project({ 'package.json': { scripts: { test } } });
+    const script = 'NODE_ENV=test node --import tsx --test "tests/**/*.test.mjs"';
+
+    test('its script runs as it is, and tells the runner what it runs', () => {
+      expect(planned(nodeProject(script), { kind: 'test' }).steps).toEqual([
+        { name: 'test', command: 'npm run test', tool: 'script', nodeTest: script },
+      ]);
+    });
+
+    test('a scope replaces the files of the script, a filter keeps them; its options stay', () => {
+      const dir = nodeProject(script);
+      const command = 'NODE_ENV=test node --import tsx --test tests/a.test.mjs';
+      expect(planned(dir, { kind: 'test', scope: ['tests/a.test.mjs'] }).steps).toEqual([
+        { name: 'node-test', command, tool: 'node-test', nodeTest: command },
+      ]);
+      expect(commands(dir, { kind: 'test', filter: 'parses dates' })).toEqual([
+        `NODE_ENV=test node --import tsx --test --test-name-pattern 'parses dates' "tests/**/*.test.mjs"`,
+      ]);
+    });
+
+    test('an exact command: node itself, or a script that runs it, in its package', () => {
+      const dir = project({
+        'package.json': { scripts: { test: 'vitest run' } },
+        'web/package.json': { scripts: { test: 'node --test' } },
+      });
+      const nodeTest = (command: string) =>
+        planned(dir, { kind: 'test', command }).steps[0].nodeTest;
+      expect(nodeTest('node --test a.test.mjs')).toBe('node --test a.test.mjs');
+      expect(nodeTest('cd web && npm test')).toBe('node --test');
+      expect(nodeTest('npm test')).toBeUndefined();
+      expect(nodeTest('npm run test --prefix web')).toBeUndefined();
+      expect(nodeTest('node --test a.test.mjs > out')).toBeUndefined();
+    });
+
+    test('a package of a workspace, from its script', () => {
+      const dir = project({
+        'package.json': {},
+        'pkg/package.json': { scripts: { test: 'node --test' } },
+        'pkg/a.test.mjs': '',
+      });
+      expect(planned(dir, { kind: 'test', scope: ['pkg/a.test.mjs'] }).steps).toMatchObject([
+        { command: 'cd pkg && node --test a.test.mjs', nodeTest: 'node --test a.test.mjs' },
+      ]);
+    });
+  });
+
   describe('a workspace whose root has Playwright for E2E', () => {
     const workspace = () =>
       project({

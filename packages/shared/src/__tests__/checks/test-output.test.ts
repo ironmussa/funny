@@ -13,6 +13,55 @@ const feed = (output: string) => {
 const ESC = String.fromCharCode(27);
 
 describe('createOutputParser failures', () => {
+  test('node --test: totals, and each listed failure with its place and message', () => {
+    const counts = feed(
+      [
+        '✔ ok (0.7ms)',
+        '✖ bad (3.1ms)',
+        '⚠ later (0.2ms) # TODO',
+        'ℹ tests 5',
+        'ℹ suites 0',
+        'ℹ pass 1',
+        'ℹ fail 1',
+        'ℹ cancelled 1',
+        'ℹ skipped 1',
+        'ℹ todo 1',
+        '',
+        '✖ failing tests:',
+        '',
+        'test at tests/a.test.mjs:3:1',
+        '✖ bad (3.1ms)',
+        '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:',
+        '',
+        'test at tests/a.test.mjs:5:1',
+        '⚠ later (0.2ms) # TODO',
+        '  Error: not yet',
+      ].join('\n'),
+    );
+    expect(counts).toMatchObject({ passed: 1, failed: 2, skipped: 2, summarized: true });
+    expect(counts.failures).toEqual([
+      {
+        name: 'bad',
+        file: 'tests/a.test.mjs',
+        line: 3,
+        message: 'AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:',
+      },
+    ]);
+  });
+
+  test('after an events-only event, what the tests print is not counted', () => {
+    const counts = feed(
+      [
+        `${TEST_EVENT_PREFIX}{"e":"events-only"}`,
+        `${TEST_EVENT_PREFIX}{"e":"test","file":"a.test.mjs","name":"a","state":"passed","ms":1}`,
+        ' 12 pass',
+        '(fail) printed by a test',
+        '  3 passed (5.1s)',
+      ].join('\n'),
+    );
+    expect(counts).toMatchObject({ passed: 1, failed: 0, failures: [] });
+  });
+
   test('vitest: a FAIL heading, its assertion and its location', () => {
     const counts = feed(
       [

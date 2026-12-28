@@ -78,6 +78,11 @@ the summary).
 - vitest: add the existing progress reporter (`--reporter=default
   --reporter=<path>`), bundled with the runtime instead of resolved from the
   repo's `scripts/`.
+- node (`node --test`): add a bundled reporter that prints the same events,
+  through `NODE_OPTIONS`, because node reads no option after the files a script
+  names. The project's reporter (or `spec`) stays on stdout, and funny's removes
+  itself from `NODE_OPTIONS` before the test files start. Suites and tests with
+  subtests are groups, not counted.
 - Everything else: stream stdout/stderr through the shared parser and rewrite
   the progress file (atomic rename, throttled as in `scripts/progress-io.ts`).
 

@@ -67,12 +67,12 @@ if (!result.success) {
 // and references import.meta.dir at runtime (which resolves to dist/)
 await cp(join(ROOT, 'src', 'services', 'pty-helper.mjs'), join(DIST, 'pty-helper.mjs'));
 
-// Copy the vitest progress reporter to dist/ — the check runner passes its path to
-// a project's own vitest (`--reporter=`), so it cannot be bundled either.
-await cp(
-  join(ROOT, 'src', 'services', 'checks', 'vitest-progress-reporter.mjs'),
-  join(DIST, 'vitest-progress-reporter.mjs'),
-);
+// Copy the test progress reporters to dist/ — the check runner passes their paths to
+// a project's own vitest (`--reporter=`) and node (`--test-reporter=`), so they cannot
+// be bundled either.
+for (const reporter of ['vitest-progress-reporter.mjs', 'node-test-progress-reporter.mjs']) {
+  await cp(join(ROOT, 'src', 'services', 'checks', reporter), join(DIST, reporter));
+}
 
 // Copy pty-daemon.ts to dist/ — pty-daemon-launcher starts it as a separate Bun
 // process, so it cannot be bundled into the main runtime entry. The modules it

@@ -126,18 +126,18 @@ gives every agent, whatever its provider, a `funny_run_checks` tool:
 { "kind": "test", "scope": ["src/a.test.ts"], "filter": "parses dates" }
 ```
 
-| Field        | Meaning                                                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------- |
-| `kind`       | `test`, `typecheck`, `lint`, `format` (rewrites files), `build` or `verify` (lint + typecheck + test) |
-| `scope`      | files, directories, packages or test patterns                                                         |
-| `filter`     | a test name (`-t` for vitest / jest / bun, `-k` for pytest, `-run` for go)                            |
-| `command`    | an exact command to run instead of the detected one; still followed when it is a check                |
-| `background` | run as a durable job and wake the agent with the summary when it ends                                 |
+| Field        | Meaning                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `kind`       | `test`, `typecheck`, `lint`, `format` (rewrites files), `build` or `verify` (lint + typecheck + test)      |
+| `scope`      | files, directories, packages or test patterns                                                              |
+| `filter`     | a test name (`-t` for vitest / jest / bun, `--test-name-pattern` for node, `-k` for pytest, `-run` for go) |
+| `command`    | an exact command to run instead of the detected one; still followed when it is a check                     |
+| `background` | run as a durable job and wake the agent with the summary when it ends                                      |
 
 funny picks the command in the thread's working directory: the project's own
 script for the kind (unless `scope` / `filter` need the tool itself), else the
 installed tool run with the lockfile's package manager (vitest, jest, bun test,
-playwright, tsc, oxlint, eslint, biome, oxfmt, prettier), else the language
+`node --test` when the `test` script runs it, playwright, tsc, oxlint, eslint, biome, oxfmt, prettier), else the language
 default (`pytest`, `ruff`, `mypy` through `uv run` / `poetry run`; `cargo`;
 `go`). In this repository `test` runs `bun run test` and the other kinds
 `bun run steps <kind>`. Each run writes a test-progress or task-progress file

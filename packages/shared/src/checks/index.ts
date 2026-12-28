@@ -6,6 +6,8 @@
 export {
   classifyCheckCommand,
   scriptKind,
+  shellWords,
+  unquoted,
   type CheckCommand,
   type CheckKind,
   type CheckTool,

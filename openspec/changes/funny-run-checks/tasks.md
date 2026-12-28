@@ -15,6 +15,8 @@
 - [ ] 2.4 Add the summary builder (command, exit code, duration, totals, bounded `file:line` issues, tail only for issue-less failures, `progressPath`); verify with unit tests on progress fixtures
 - [ ] 2.5 Emit `agent:check_run` `{ threadId, runId, kind, path, inputKey }` through the ws broker when a run starts, with `inputKey` from a shared hash helper; verify with a runtime test that the event carries the hash the client helper computes for the same input
 
+- [x] 2.6 Support `node --test` (exact command or `test` script): classification and redirect, `scope` / `--test-name-pattern`, and a bundled reporter added through `NODE_OPTIONS`; verify with a real run of a fixture with passing, failing, skipped, todo, nested and crashing tests
+
 ## 3. `funny_run_checks` MCP tool
 
 - [ ] 3.1 Register `funny_run_checks` on the `funny` server (zod schema per spec, always loaded) wiring toolchain → runner → summary, and the `command` escape hatch for recognised and unrecognised commands; verify with handler tests for each kind, invalid kind and `command`

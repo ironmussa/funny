@@ -20,6 +20,9 @@ const PLAIN_CHECKS: Array<[string, CheckKind, CheckTool]> = [
   ['./node_modules/.bin/vitest run', 'test', 'vitest'],
   ['bun test packages/runtime', 'test', 'bun-test'],
   ['npx jest src', 'test', 'jest'],
+  ['node --test', 'test', 'node-test'],
+  ['node --test tests/*.test.mjs', 'test', 'node-test'],
+  ['node --import tsx --test --test-reporter=tap src/a.test.ts', 'test', 'node-test'],
   ['npx playwright test --project=chromium', 'test', 'playwright'],
   ['uv run pytest tests/test_a.py', 'test', 'pytest'],
   ['python -m pytest -k slow', 'test', 'pytest'],
@@ -76,6 +79,11 @@ describe('classifyCheckCommand', () => {
       scope: ['e2e/a.spec.ts'],
       filter: 'login',
     });
+    expect(
+      classifyCheckCommand(
+        'node --import ./setup.mjs --test --test-name-pattern="parses dates" --test-reporter tap tests/a.test.mjs',
+      ),
+    ).toMatchObject({ scope: ['tests/a.test.mjs'], filter: 'parses dates' });
     expect(classifyCheckCommand('go test ./internal/... -run TestJoin')).toMatchObject({
       scope: ['./internal/...'],
       filter: 'TestJoin',
@@ -145,6 +153,9 @@ describe('classifyCheckCommand', () => {
     'rg "vitest" packages',
     'cat vitest.config.ts',
     'npx vitest watch',
+    'node --test --watch',
+    'node server.js --test',
+    'node --version',
     'bunx tsc --watch',
     'bun run dev',
     'npm install',

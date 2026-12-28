@@ -19,7 +19,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { worktreePortEnv } from '@funny/core/ports';
 import { runAsync, sleep } from '@funny/shared/async';
@@ -53,12 +53,14 @@ import { claimRun, releaseRun } from './run-owner.js';
 import type { CheckPlan, CheckStep } from './toolchain.js';
 import { killWindowsTree } from './windows-tree.js';
 
+// `import.meta.dir` is Bun's; tests run under Node-compatible vitest.
+const here = import.meta.dir ?? dirname(fileURLToPath(import.meta.url));
+
 /** The reporter `--reporter=` hands to a project's vitest; copied next to the bundle. */
-export const VITEST_REPORTER = join(
-  // `import.meta.dir` is Bun's; tests run under Node-compatible vitest.
-  import.meta.dir ?? dirname(fileURLToPath(import.meta.url)),
-  'vitest-progress-reporter.mjs',
-);
+export const VITEST_REPORTER = join(here, 'vitest-progress-reporter.mjs');
+
+/** The reporter `--test-reporter=` hands to a project's `node --test`; copied there too. */
+const NODE_TEST_REPORTER = join(here, 'node-test-progress-reporter.mjs');
 
 const KILL_GRACE_MS = 3_000;
 /**
@@ -99,6 +101,39 @@ export function withVitestReporter(command: string): string {
   return /\s--\s/.test(command) || /^(npm|pnpm|yarn|bun) run /.test(command)
     ? `${command}${/\s--(\s|$)/.test(command) ? '' : ' --'} ${flags}`
     : `${command} ${flags}`;
+}
+
+interface NodeTestEnv {
+  NODE_OPTIONS: string;
+  /** The part of NODE_OPTIONS funny added, for the reporter to take out. */
+  FUNNY_NODE_TEST_OPTIONS: string;
+}
+
+/**
+ * The env that adds funny's reporter to a `node --test` (`command` is what
+ * runs, a script's body included). Through NODE_OPTIONS, since node reads no
+ * option after the files a script already names; the reporter takes the added
+ * options out again (FUNNY_NODE_TEST_OPTIONS names them), so no process a test
+ * starts gets them. Node wants a destination per reporter once there are two:
+ * the project's own reporter, or the readable default, stays on stdout.
+ */
+export function nodeTestEnv(command: string, nodeOptions = ''): NodeTestEnv {
+  const given = `${nodeOptions} ${command}`;
+  const count = (flag: string) =>
+    given.match(new RegExp(`(?:^|\\s)["']?${flag}(?=[=\\s])`, 'g'))?.length ?? 0;
+  const own = count('--test-reporter');
+  const toStdout = '--test-reporter-destination=stdout';
+  const added = [
+    // A URL has no spaces to quote, and is what node imports on Windows.
+    `--test-reporter=${pathToFileURL(NODE_TEST_REPORTER).href}`,
+    toStdout,
+    ...(own === 0 ? ['--test-reporter=spec', toStdout] : []),
+    ...(own > count('--test-reporter-destination') ? [toStdout] : []),
+  ].join(' ');
+  return {
+    NODE_OPTIONS: nodeOptions ? `${nodeOptions} ${added}` : added,
+    FUNNY_NODE_TEST_OPTIONS: added,
+  };
 }
 
 interface StepOutcome {
@@ -363,6 +398,15 @@ function stepCommand(plan: CheckPlan, step: CheckStep): string {
     : step.command;
 }
 
+/** What a step's env adds: where a self-reporting command writes, or node's reporter. */
+function stepEnv(plan: CheckPlan, step: CheckStep, progressPath: string): NodeJS.ProcessEnv {
+  if (plan.progressEnv) return { [plan.progressEnv]: progressPath };
+  // A task run (`verify`) shows no tests, so it has no use for their events.
+  return step.nodeTest && plan.progress === 'test'
+    ? { ...nodeTestEnv(step.nodeTest, process.env.NODE_OPTIONS) }
+    : {};
+}
+
 /** Runs the plan's steps in order (stopping at none: every step reports). */
 /** How the plan's steps ended: the last exit code and the output tail. */
 interface StepsOutcome {
@@ -377,7 +421,6 @@ async function runSteps(
   signal: AbortSignal,
 ): Promise<StepsOutcome> {
   const now = options.now ?? Date.now;
-  const env = plan.progressEnv ? { [plan.progressEnv]: options.progressPath } : {};
   let exitCode = 0;
   let tail: string[] = [];
   for (const [index, step] of plan.steps.entries()) {
@@ -386,7 +429,7 @@ async function runSteps(
     const outcome = await runStep(
       stepCommand(plan, step),
       plan.cwd,
-      env,
+      stepEnv(plan, step, options.progressPath),
       signal,
       run.follow(index, now),
     );

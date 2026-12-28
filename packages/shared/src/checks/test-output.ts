@@ -1,9 +1,9 @@
 // Reads a test runner's output line by line and pulls out what the
 // test-progress widget shows: passed / failed / skipped counts, the file or
 // test reported last, the failures (name, file, line, message), and, from
-// funny's vitest reporter events, the files running and the slow ones.
+// funny's reporter events (vitest, node --test), the files running and the slow ones.
 //
-// Understands vitest, bun test, jest, playwright, pytest, cargo test and go
+// Understands vitest, bun test, node --test, jest, playwright, pytest, cargo test and go
 // test output, so the runner does not need to know which tool printed it.
 // `summarized` turns true when a runner printed its final summary: without
 // it, the counts of a finished run are a partial view (e.g. a truncated log).
@@ -24,11 +24,13 @@ import { cleanLine } from './text.js';
 
 type TestState = 'passed' | 'failed' | 'skipped';
 
-/** Starts an event line from funny's vitest progress reporter; JSON follows. */
+/** Starts an event line from funny's vitest and node progress reporters; JSON follows. */
 export const TEST_EVENT_PREFIX = '##funny-test ';
 
 /** A progress event a reporter prints after `TEST_EVENT_PREFIX`. */
 const testEventSchema = z.discriminatedUnion('e', [
+  /** The events are the run's whole account: its other output is not read for results. */
+  z.object({ e: z.literal('events-only') }),
   z.object({ e: z.literal('run'), files: z.number() }),
   z.object({ e: z.literal('file'), file: z.string() }),
   z.object({
@@ -120,6 +122,10 @@ class Counter {
   /** bun prints a failure's error before its `(fail)` line. */
   private lastError: LastError = {};
   fromEvents = false;
+  /** Set by the `events-only` event. */
+  eventsOnly = false;
+  /** Where the next failure `node --test` lists is (`test at file:line:col`). */
+  nodeAt: Pick<TestFailure, 'file' | 'line'> | null = null;
   /**
    * Counts of the runs that already printed their summary: one command may
    * chain several (`bun test && vitest run`), and each summary is its own run's.
@@ -410,6 +416,42 @@ const bunLine = readWith([
 ]);
 
 /**
+ * node --test (its spec reporter; TAP for the totals) prints `ℹ pass 5` /
+ * `# pass 5` lines at the end, then per failure `test at a.test.mjs:3:1`,
+ * `✖ name (1.2ms)` and the error. A test cancelled (its parent or a hook
+ * failed, it never settled) did not pass: it counts as failed, as in funny's
+ * reporter.
+ */
+const nodeLine = readWith([
+  [
+    /^[ℹ#] (pass|fail|cancelled|skipped|todo) (\d+)$/,
+    (c, m) => {
+      const n = Number(m[2]);
+      if (m[1] === 'pass') c.summary({ passed: n });
+      else if (m[1] === 'fail') c.summary({ failed: n });
+      else if (m[1] === 'skipped') c.summary({ skipped: n });
+      // `cancelled` and `todo` come after the totals they add to.
+      else if (m[1] === 'cancelled') c.counts.failed += n;
+      else c.counts.skipped += n;
+    },
+  ],
+  [
+    /^test at (\S.*?):(\d+):\d+$/,
+    (c, m) => {
+      c.nodeAt = { file: m[1], line: Number(m[2]) };
+    },
+  ],
+  [
+    /^([✖⚠]) (.+?) \([\d.]+ms\)(?: # .+)?$/,
+    (c, m) => {
+      // Without a location it is the live line, which the list repeats.
+      if (c.nodeAt && m[1] === '✖') c.fail({ name: m[2], ...c.nodeAt }, true);
+      c.nodeAt = null;
+    },
+  ],
+]);
+
+/**
  * jest prints `PASS src/a.test.ts` / `FAIL …` per file, a `● suite › name`
  * heading per failure, and `Tests:  1 failed, 2 skipped, 10 passed, 13 total`.
  */
@@ -562,6 +604,9 @@ const goLine = readWith([
 function applyEvent(c: Counter, event: TestEvent, now: number): void {
   const counts = c.counts;
   switch (event.e) {
+    case 'events-only':
+      c.eventsOnly = true;
+      return;
     case 'run':
       counts.filesTotal = event.files;
       counts.filesDone = 0;
@@ -609,7 +654,16 @@ function parseEvent(line: string): TestEvent | null {
 export const isEventLine = (line: string) => line.includes(TEST_EVENT_PREFIX);
 
 /** First match wins: a line belongs to one runner's format. */
-const LINE_READERS = [vitestLine, bunLine, jestLine, playwrightLine, pytestLine, cargoLine, goLine];
+const LINE_READERS = [
+  vitestLine,
+  bunLine,
+  nodeLine,
+  jestLine,
+  playwrightLine,
+  pytestLine,
+  cargoLine,
+  goLine,
+];
 
 /**
  * A parser that understands reporter events and the output of every runner
@@ -622,7 +676,7 @@ export function createOutputParser(now: () => number = Date.now): OutputParser {
     if (event) {
       c.fromEvents = true;
       applyEvent(c, event, now());
-    } else {
+    } else if (!c.eventsOnly) {
       const line = cleanLine(raw);
       if (!LINE_READERS.some((read) => read(c, line))) c.detail(line);
     }

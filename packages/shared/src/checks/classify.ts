@@ -16,6 +16,8 @@ export type CheckKind = 'test' | 'typecheck' | 'lint' | 'format' | 'build' | 've
 export type CheckTool =
   | 'vitest'
   | 'bun-test'
+  /** Node's built-in runner, `node --test`. */
+  | 'node-test'
   | 'jest'
   | 'playwright'
   | 'pytest'
@@ -86,13 +88,15 @@ export function scriptKind(name: string): CheckKind | null {
   return null;
 }
 
-/** Splits on unquoted whitespace; quotes are dropped. */
-function words(text: string): string[] {
-  const out: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m[1] ?? m[2] ?? m[3]);
-  return out;
+/** Splits on unquoted whitespace; each word keeps its quotes (`--grep="a b"` is one). */
+export function shellWords(text: string): string[] {
+  return text.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? [];
 }
+
+/** A word without its quotes. */
+export const unquoted = (word: string) => word.replace(/"([^"]*)"|'([^']*)'/g, '$1$2');
+
+const words = (text: string): string[] => shellWords(text).map(unquoted);
 
 /** Shell syntax that makes a command more than one check. */
 const COMPOUND = /\||;|&&|\$\(|`|>(?!&1)|<|\n/;
@@ -239,6 +243,40 @@ const prettier: ToolRule = (args) =>
     ? check('format', 'prettier', args)
     : null;
 
+/** Node's options whose value may be the next word, so it is not a file. */
+const NODE_VALUED = [
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  '--experimental-loader',
+  '-C',
+  '--conditions',
+  '--env-file',
+  '--test-concurrency',
+  '--test-global-setup',
+  '--test-isolation',
+  '--test-name-pattern',
+  '--test-reporter',
+  '--test-reporter-destination',
+  '--test-shard',
+  '--test-skip-pattern',
+  '--test-timeout',
+];
+
+/** `node --test [files]`: `--test` among node's own options, before any file. */
+const nodeTest: ToolRule = (args) => {
+  const at = args.indexOf('--test');
+  if (at === -1 || positionals(args.slice(0, at), NODE_VALUED).length) return null;
+  if (args.some((arg) => /^--watch(=|-path|$)/.test(arg))) return null;
+  return {
+    kind: 'test',
+    tool: 'node-test',
+    scope: positionals(args, NODE_VALUED),
+    filter: flagValue(args, ['--test-name-pattern']) || undefined,
+  };
+};
+
 const TOOL_RULES = new Map<string, ToolRule>(
   Object.entries({
     vitest: (args) =>
@@ -247,6 +285,7 @@ const TOOL_RULES = new Map<string, ToolRule>(
         : check('test', 'vitest', args, ['run', 'related']),
     jest: always('test', 'jest'),
     playwright: ([sub, ...rest]) => (sub === 'test' ? check('test', 'playwright', rest) : null),
+    node: nodeTest,
     pytest: always('test', 'pytest'),
     'py.test': always('test', 'pytest'),
     tsc: unless(['--watch', '-w'], always('typecheck', 'tsc')),
@@ -363,8 +402,8 @@ function dropReaders(command: string): string {
   if (readers.length === 0) return command;
   if (!readers.every((part) => OUTPUT_READER.test(part.trim()))) return command;
   // Unquoted shell syntax in a reader (`tail > f`, `grep x; rm y`) may do more than read.
-  const unquoted = (part: string) => part.replace(/'[^']*'|"[^"]*"/g, '');
-  if (readers.some((part) => /;|&&|\|\||\$\(|`|>|<|\n/.test(unquoted(part)))) return command;
+  const outsideQuotes = (part: string) => part.replace(/'[^']*'|"[^"]*"/g, '');
+  if (readers.some((part) => /;|&&|\|\||\$\(|`|>|<|\n/.test(outsideQuotes(part)))) return command;
   return check.trim();
 }
 

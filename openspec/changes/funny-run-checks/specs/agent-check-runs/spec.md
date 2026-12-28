@@ -53,6 +53,11 @@ was looked for and suggests passing `command`.
 - **WHEN** `kind` is `test` in a directory with `pyproject.toml` declaring pytest
 - **THEN** the tool runs pytest
 
+#### Scenario: Node's built-in test runner
+
+- **WHEN** `kind` is `test` and the `test` script is `node --test tests/*.test.mjs`
+- **THEN** the run shows live counts, files and failures without any change in the project, a test file that crashes on load is a failure, and suites and tests that only hold subtests are not counted
+
 #### Scenario: Nothing detected
 
 - **WHEN** `kind` is `lint` and no lint tool or script is found

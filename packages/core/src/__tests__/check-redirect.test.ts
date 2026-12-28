@@ -30,6 +30,15 @@ describe('checkRedirectReason', () => {
     );
   });
 
+  test('a plain node --test is redirected; one that writes to a file is not', () => {
+    const reason = checkRedirectReason('node --test tests/*.test.mjs 2>&1 | tail -30')!;
+    expect(reason).toContain('{"kind":"test","scope":["tests/*.test.mjs"]}');
+    expect(reason).toContain('"command":"node --test tests/*.test.mjs 2>&1"');
+    expect(
+      checkRedirectReason('node --test --test-reporter=tap tests/*.test.mjs > out.tap'),
+    ).toBeNull();
+  });
+
   test.each([
     'bun test $(find src -name "*.test.ts") 2>&1 | grep pass',
     'npx vitest run | tee out.log',

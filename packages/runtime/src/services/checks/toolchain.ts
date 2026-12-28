@@ -17,11 +17,12 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import {
   classifyCheckCommand,
   scriptKind,
+  type CheckCommand,
   type CheckKind,
   type CheckTool,
 } from '@funny/shared/checks';
@@ -33,6 +34,7 @@ import {
   bunTestCommand,
   declaredTestTool,
   importsBunTest,
+  nodeTestScript,
   owningPackages,
   scopeFrom,
 } from './test-scope.js';
@@ -53,6 +55,11 @@ export interface CheckStep {
   /** Shell command, run with `bash -c` in the plan's cwd. */
   command: string;
   tool: CheckTool | 'unknown';
+  /**
+   * The `node --test …` this step runs (its command, or its script's body), so
+   * the runner can add its reporter next to the ones it names.
+   */
+  nodeTest?: string;
 }
 
 export interface CheckPlan {
@@ -319,6 +326,19 @@ const CANDIDATES: Partial<Record<CheckKind, Candidate[]>> = {
         spaced(bunTestCommand(r.testScript), paths(r.scope), args(named('-t', r.filter))),
     },
     {
+      tool: 'node-test',
+      // Nothing to install, so only a `test` script tells a project uses it.
+      has: (project) => declaredTestTool(project.pkg?.scripts?.test) === 'node-test',
+      command: (r) => {
+        const { command, files } = nodeTestScript(r.testScript);
+        return spaced(
+          command,
+          args(named('--test-name-pattern', r.filter)),
+          r.scope.length ? paths(r.scope) : files.join(' '),
+        );
+      },
+    },
+    {
       tool: 'pytest',
       has: (project) => project.python !== null,
       command: (r) => `${r.py}pytest ${spaced(paths(r.scope), args(named('-k', r.filter)))}`,
@@ -381,6 +401,12 @@ function candidateFor(project: Project, kind: CheckKind, scope: string[]): Candi
   return candidates?.find((c) => c.has(project));
 }
 
+/** The step field for a command that is only a `node --test`. */
+function nodeTestOf(command: string): Pick<CheckStep, 'nodeTest'> {
+  const check = classifyCheckCommand(command);
+  return check?.tool === 'node-test' && check.plain ? { nodeTest: command } : {};
+}
+
 /** The project's tool for `kind`, as a step; null when none fits. */
 function toolStep(
   project: Project,
@@ -398,7 +424,8 @@ function toolStep(
     filter,
     testScript: project.pkg?.scripts?.test,
   };
-  return { name: candidate.tool, command: candidate.command(run).trim(), tool: candidate.tool };
+  const command = candidate.command(run).trim();
+  return { name: candidate.tool, command, tool: candidate.tool, ...nodeTestOf(command) };
 }
 
 /** What the runner adds to a tool it runs directly: vitest's reporter, tsc's diagnostics. */
@@ -457,7 +484,14 @@ function scriptPlan(
   return plan(
     project,
     kind,
-    [{ name: script, command: runScript(project.pm, script, scope), tool: 'script' }],
+    [
+      {
+        name: script,
+        command: runScript(project.pm, script, scope),
+        tool: 'script',
+        ...nodeTestOf(body),
+      },
+    ],
     extra,
   );
 }
@@ -557,6 +591,18 @@ function verifyPlan(project: Project, request: CheckRequest): CheckPlan | null {
 const UNRECOGNISED =
   'The command is not a recognised check; only its exit code and output tail are reported.';
 
+/** Package-manager flags that run a script in another package than the directory's. */
+const OTHER_PACKAGE = /\s(--cwd|--filter|-F|-C|--dir|--prefix|-w|--workspace)\b/;
+
+/** What an exact command runs: a package.json script's body (`cd web && npm test`), else itself. */
+function commandBody(project: Project, command: string, check: CheckCommand): string {
+  if (!check.script || OTHER_PACKAGE.test(command)) return command;
+  const pkg = check.cwd
+    ? readPackageJson(join(resolve(project.cwd, check.cwd), 'package.json'))
+    : project.pkg;
+  return pkg?.scripts?.[check.script] ?? command;
+}
+
 /** A plan for an exact command: instrumented when it is a recognised check. */
 function commandPlan(project: Project, request: CheckRequest, command: string): CheckPlan {
   const check = classifyCheckCommand(command);
@@ -565,7 +611,12 @@ function commandPlan(project: Project, request: CheckRequest, command: string): 
       notes: [UNRECOGNISED],
     });
   }
-  const step: CheckStep = { name: check.script ?? check.tool, command, tool: check.tool };
+  const step: CheckStep = {
+    name: check.script ?? check.tool,
+    command,
+    tool: check.tool,
+    ...(check.plain && nodeTestOf(commandBody(project, command, check))),
+  };
   return plan(project, check.kind, [step], check.plain ? toolExtra(check.tool) : {});
 }
 

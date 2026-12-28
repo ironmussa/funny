@@ -13,10 +13,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { classifyCheckCommand, type CheckTool } from '@funny/shared/checks';
+import { classifyCheckCommand, shellWords, unquoted, type CheckTool } from '@funny/shared/checks';
 
 /** The tools a package's `test` script can name that take paths as their scope. */
-const SCOPED_TOOLS: CheckTool[] = ['vitest', 'jest', 'playwright', 'bun-test'];
+const SCOPED_TOOLS: CheckTool[] = ['vitest', 'jest', 'playwright', 'bun-test', 'node-test'];
 
 /** The tool a `test` script runs directly, or null for a script of the project's own. */
 export function declaredTestTool(script: string | undefined): CheckTool | null {
@@ -32,6 +32,31 @@ export function declaredTestTool(script: string | undefined): CheckTool | null {
 export function bunTestCommand(script: string | undefined): string {
   const body = script?.trim() ?? '';
   return /^bun test(\s+--[\w-]+(=[\w./-]+|\s+\d+)?)*$/.test(body) ? body : 'bun test';
+}
+
+/** What a scoped run of the project's `node --test` script keeps from it. */
+export interface NodeTestScript {
+  /** The command without its files: `NODE_ENV=test node --import tsx --test`. */
+  command: string;
+  /** The files it names, quoted as in the script. */
+  files: string[];
+}
+
+/**
+ * The parts of a `node --test` script, so a scoped run keeps its options (a
+ * loader, a setup file) and a filtered one its files too. A script that changes
+ * directory is not reused: the scope is not relative to that one.
+ */
+export function nodeTestScript(script: string | undefined): NodeTestScript {
+  const check = script ? classifyCheckCommand(script) : null;
+  if (!script || check?.tool !== 'node-test' || !check.plain || check.cwd)
+    return { command: 'node --test', files: [] };
+  const isFile = (word: string) => check.scope.includes(unquoted(word));
+  const words = shellWords(script).filter((word) => word !== '2>&1');
+  return {
+    command: words.filter((word) => !isFile(word)).join(' '),
+    files: words.filter(isFile),
+  };
 }
 
 /** The part of a scope before its first glob, as a path that may exist. */

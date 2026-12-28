@@ -60,7 +60,7 @@ const description =
   'compact summary: totals and failures as file:line with their message ' +
   '(the output tail only when a failure reported none). funny picks the ' +
   'command from the project (its package.json scripts, else the installed ' +
-  'tool: vitest, jest, bun test, playwright, pytest, tsc, mypy, oxlint, ' +
+  'tool: vitest, jest, bun test, node --test, playwright, pytest, tsc, mypy, oxlint, ' +
   'eslint, ruff, prettier, oxfmt, cargo, go) and shows its progress live in ' +
   'the thread. Pass `command` for a custom invocation instead of running it ' +
   'in Bash, and globs in `scope` (not `$(ls …)`). Do not trim the output ' +
@@ -76,7 +76,10 @@ const schema = {
     .array(z.string())
     .optional()
     .describe('Files, directories, packages or test patterns to limit the run to.'),
-  filter: z.string().optional().describe('Test name filter (vitest/jest -t, pytest -k, go -run).'),
+  filter: z
+    .string()
+    .optional()
+    .describe('Test name filter (vitest/jest -t, node --test-name-pattern, pytest -k, go -run).'),
   command: z
     .string()
     .optional()

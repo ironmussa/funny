@@ -45,6 +45,7 @@
   ],
   "entry": [
     "packages/runtime/src/services/checks/vitest-progress-reporter.mjs",
+    "packages/runtime/src/services/checks/node-test-progress-reporter.mjs",
     "packages/runtime/src/services/checks/run-cli.ts",
     "packages/client/src/__tests__/dom-environment.ts",
     "scripts/coverage-gate.ts",

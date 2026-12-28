@@ -101,6 +101,7 @@
     "./stream-quality": "./src/stream-quality.ts",
     "./job-kinds": "./src/job-kinds.ts",
     "./worktree-state": "./src/worktree-state.ts",
+    "./git-checkout": "./src/git-checkout.ts",
     "./device-reservations": "./src/device-reservations.ts",
     "./device-touch": "./src/device-touch.ts",
     "./phone-connect": "./src/phone-connect.ts",

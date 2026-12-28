@@ -2,7 +2,7 @@
 
 ## 1. Checkout and branch status
 
-- [ ] 1.1 Add the checkout key function to `@funny/shared` (design D3) and verify with a table test over local, worktree, worktree being prepared, sandbox, shared, scratch and project-root cases
+- [x] 1.1 Add the checkout key function to `@funny/shared` (design D3) and verify with a table test over local, worktree, worktree being prepared, sandbox, shared, scratch and project-root cases
 - [ ] 1.2 Create `data/git/` with checkout and comparison entries and the pure join into `GitStatusInfo` (D2); verify with tests for a branch not checked out, two base branches, a detached `HEAD`, a missing worktree, and a late answer that must not win
 - [ ] 1.3 Add the request planner (D4) and verify with tests that count requests: list, graph and Changes together ask once; the open thread is not asked for apart; nothing on screen asks for nothing
 - [ ] 1.4 Move the readers of `data/git-status/` to `data/git/` and delete the old folder, including the separate project-root and `checkoutStats` rows; verify that `graph-chips-share-git-status.test.ts` and the present git-status tests pass, with a new test for project root and local thread sharing one entry

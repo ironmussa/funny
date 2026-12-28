@@ -25,6 +25,7 @@ import { metric } from '@/lib/telemetry';
 import { visibleThreadIds } from '@/lib/thread-focus';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
+import { fetchThreadForOpen, retainThreadSnapshot } from '@/lib/thread-snapshot-reuse';
 import { isUnconfirmedThread } from '@/lib/thread-variant';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
@@ -164,25 +165,30 @@ export function createRefreshActions(
   };
 
   return {
-    refreshThread: async (threadId) => {
+    refreshThread: async (threadId, options) => {
       if (!canRefresh(threadId)) return;
       const existing = inFlightRefreshes.get(threadId);
       if (existing) return existing;
 
       const promise = (async () => {
-        // The resync refetches in full: it exists to recover missed messages.
-        metric('thread.load.fetch', 1, {
-          unit: '1',
-          attributes: { source: 'refresh', mode: 'full' },
-        });
         const requestSeq = beginThreadRequest();
+        const threadPromise = options?.reuseSnapshot
+          ? fetchThreadForOpen(threadId, 'focus')
+          : (() => {
+              // The resync refetches in full: it exists to recover missed messages.
+              metric('thread.load.fetch', 1, {
+                unit: '1',
+                attributes: { source: 'refresh', mode: 'full' },
+              });
+              return api.getThread(
+                threadId,
+                THREAD_MESSAGE_PAGE_SIZE,
+                undefined,
+                loadThreadScrollFetchOptions(threadId),
+              );
+            })();
         const [result, eventsResult] = await Promise.all([
-          api.getThread(
-            threadId,
-            THREAD_MESSAGE_PAGE_SIZE,
-            undefined,
-            loadThreadScrollFetchOptions(threadId),
-          ),
+          threadPromise,
           api.getThreadEvents(threadId),
         ]);
         if (result.isErr()) {
@@ -192,6 +198,7 @@ export function createRefreshActions(
         }
         clearThreadStale(threadId);
         const thread = result.value;
+        if (!options?.reuseSnapshot) retainThreadSnapshot(threadId, thread);
         settlePreSendStateFromFetch(threadId, thread.status);
         const eventsFallback = get().threadDataById[threadId]?.threadEvents;
         const threadEvents = eventsResult.isOk() ? eventsResult.value.events : eventsFallback;

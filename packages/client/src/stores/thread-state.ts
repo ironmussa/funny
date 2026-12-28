@@ -138,7 +138,7 @@ export interface ThreadState {
    */
   loadMessagesUntil: (threadId: string, messageId: string) => Promise<boolean>;
   /** Refetch a loaded thread and merge what it missed. */
-  refreshThread: (threadId: string) => Promise<void>;
+  refreshThread: (threadId: string, options?: { reuseSnapshot?: boolean }) => Promise<void>;
   /** Refetch a loaded thread that missed events while it was off screen. */
   refreshIfStale: (threadId: string) => Promise<void>;
   /** A loaded thread may have missed events: refetch it when visible, else when it reappears. */

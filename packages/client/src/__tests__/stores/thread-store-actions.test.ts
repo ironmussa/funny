@@ -146,7 +146,7 @@ const { getThreadsData } = await import('@/data/threads/store');
 const { buildThread, buildThreadWithMessages, withThreadIndex } =
   await import('@/data/threads/testing');
 const { prefetchThreadData } = await import('@/stores/thread-machine-bridge');
-const { resetThreadSnapshots } = await import('@/lib/thread-snapshot-reuse');
+const { resetThreadSnapshots, retainThreadSnapshot } = await import('@/lib/thread-snapshot-reuse');
 const { useThreadStore } = await import('@/stores/thread-store');
 const { MAX_LOADED_MESSAGES } = await import('@/stores/thread-store-messages');
 const { noteSkippedLiveMessage } = await import('@/stores/thread-live-skips');
@@ -2171,6 +2171,149 @@ describe('thread store actions', () => {
       expect(payload.messages).toHaveLength(2);
       expect(payload.compactionEvents).toHaveLength(1);
       expect(payload.compactionEvents![0].preTokens).toBe(1000);
+    });
+
+    test('focus refresh reuses retained snapshot when settled thread is unchanged', async () => {
+      resetThreadSnapshots();
+      const messages = Array.from({ length: 20 }, (_, i) => ({
+        id: `m${i + 1}`,
+        threadId: 't1',
+        role: (i % 2 === 0 ? 'user' : 'assistant') as MessageRole,
+        content: `msg ${i + 1}`,
+        timestamp: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),
+        toolCalls: [],
+      }));
+      const settled = {
+        ...baseThread,
+        status: 'completed' as const,
+        messages,
+        total: 20,
+        windowStart: 0,
+        hasMore: false,
+        hasMoreAfter: false,
+      };
+      retainThreadSnapshot('t1', settled);
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: settled,
+        threadDataById: { t1: settled },
+      });
+      mockGetThread.mockClear();
+      mockGetThread.mockReturnValueOnce(
+        okAsync({ ...settled, cost: 0.42, messages: [messages[19]] }),
+      );
+      mockGetThreadEvents.mockReturnValueOnce(okAsync({ events: [] }));
+
+      await useThreadStore.getState().refreshThread('t1', { reuseSnapshot: true });
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockGetThread.mock.calls[0][1]).toBe(1);
+      expect(useThreadStore.getState().threadDataById.t1.messages).toHaveLength(20);
+      expect(useThreadStore.getState().threadDataById.t1.cost).toBe(0.42);
+    });
+
+    test('focus refresh fetches only new messages when settled thread grew', async () => {
+      resetThreadSnapshots();
+      const messages = Array.from({ length: 20 }, (_, i) => ({
+        id: `m${i + 1}`,
+        threadId: 't1',
+        role: (i % 2 === 0 ? 'user' : 'assistant') as MessageRole,
+        content: `msg ${i + 1}`,
+        timestamp: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),
+        toolCalls: [],
+      }));
+      const m21 = {
+        id: 'm21',
+        threadId: 't1',
+        role: 'assistant' as const,
+        content: 'new reply',
+        timestamp: new Date(Date.UTC(2026, 0, 1) + 20 * 60_000).toISOString(),
+        toolCalls: [],
+      };
+      const settled = {
+        ...baseThread,
+        status: 'completed' as const,
+        messages,
+        total: 20,
+        windowStart: 0,
+        hasMore: false,
+        hasMoreAfter: false,
+      };
+      retainThreadSnapshot('t1', settled);
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: settled,
+        threadDataById: { t1: settled },
+      });
+      mockGetThread.mockClear();
+      mockGetThreadMessages.mockClear();
+      mockGetThread.mockReturnValueOnce(okAsync({ ...settled, total: 21, messages: [m21] }));
+      mockGetThreadMessages.mockReturnValueOnce(
+        okAsync({
+          messages: [...messages.slice(10), m21],
+          hasMore: true,
+          hasMoreAfter: false,
+          total: 21,
+          windowStart: 10,
+        }),
+      );
+      mockGetThreadEvents.mockReturnValueOnce(okAsync({ events: [] }));
+
+      await useThreadStore.getState().refreshThread('t1', { reuseSnapshot: true });
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(mockGetThread.mock.calls[0][1]).toBe(1);
+      expect(mockGetThreadMessages).toHaveBeenCalledTimes(1);
+      expect(useThreadStore.getState().threadDataById.t1.messages.map((m) => m.id)).toContain(
+        'm21',
+      );
+    });
+
+    test('focus refresh falls back to a full load when the retained thread was running', async () => {
+      resetThreadSnapshots();
+      const m1 = {
+        id: 'm1',
+        threadId: 't1',
+        role: 'user' as const,
+        content: 'run',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        toolCalls: [],
+      };
+      const m2 = {
+        id: 'm2',
+        threadId: 't1',
+        role: 'assistant' as const,
+        content: 'streaming',
+        timestamp: '2026-01-01T00:01:00.000Z',
+        toolCalls: [],
+      };
+      const running = {
+        ...baseThread,
+        status: 'running' as const,
+        messages: [m1],
+        total: 1,
+        windowStart: 0,
+        hasMore: false,
+        hasMoreAfter: false,
+      };
+      retainThreadSnapshot('t1', running);
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: running,
+        threadDataById: { t1: running },
+      });
+      mockGetThread.mockClear();
+      mockGetThread
+        .mockReturnValueOnce(okAsync({ ...running, total: 2, messages: [m2] }))
+        .mockReturnValueOnce(okAsync({ ...running, total: 2, messages: [m1, m2] }));
+      mockGetThreadEvents.mockReturnValueOnce(okAsync({ events: [] }));
+
+      await useThreadStore.getState().refreshThread('t1', { reuseSnapshot: true });
+
+      expect(mockGetThread).toHaveBeenCalledTimes(2);
+      expect(mockGetThread.mock.calls[0][1]).toBe(1);
+      expect(mockGetThread.mock.calls[1][1]).toBe(THREAD_MESSAGE_PAGE_SIZE);
+      expect(useThreadStore.getState().threadDataById.t1.messages).toHaveLength(2);
     });
   });
 

@@ -34,8 +34,8 @@ import { loadSeenMark } from '@/stores/thread-seen-store';
 type ThreadDetail =
   Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
 
-/** Who loads the thread: the data actor (open, hover prefetch) or a grid column. */
-export type ThreadLoadSource = 'data-actor' | 'live';
+/** Who loads the thread: the data actor (open, hover prefetch), a grid column, or a tab-focus refresh. */
+export type ThreadLoadSource = 'data-actor' | 'live' | 'focus';
 
 type ThreadMessage = ThreadWithMessages['messages'][number];
 type MessagesPage =
@@ -59,7 +59,8 @@ const SETTLED_STATUSES: ReadonlySet<ThreadStatus> = new Set([
 /** Insertion order is recency order: `retain` re-inserts. */
 const retained = new Map<string, ThreadDetail>();
 
-function retain(threadId: string, thread: ThreadDetail): void {
+/** Remember a full thread snapshot so a later reopen or focus check can probe before redownloading. */
+export function retainThreadSnapshot(threadId: string, thread: ThreadDetail): void {
   retained.delete(threadId);
   retained.set(threadId, thread);
   while (retained.size > RETAINED_SNAPSHOTS) {
@@ -261,7 +262,7 @@ export async function fetchThreadForOpen(
     }
     if (canReuseMessages(kept, probe.value, scrollOptions.messageAnchorId)) {
       const merged = mergeKeptWindow(kept, probe.value);
-      retain(threadId, merged);
+      retainThreadSnapshot(threadId, merged);
       recordLoad(source, 'reused');
       return probe.map(() => merged);
     }
@@ -273,7 +274,7 @@ export async function fetchThreadForOpen(
       signal,
     );
     if (updated && holdsSeenEnd(updated, seenEnd)) {
-      retain(threadId, updated);
+      retainThreadSnapshot(threadId, updated);
       recordLoad(source, 'updated');
       return probe.map(() => updated);
     }
@@ -287,7 +288,7 @@ export async function fetchThreadForOpen(
     signal,
     seenEnd ? { messageProgress: NEAR_END, messageAnchorId: seenEnd } : scrollOptions,
   );
-  if (full.isOk()) retain(threadId, full.value);
+  if (full.isOk()) retainThreadSnapshot(threadId, full.value);
   else retained.delete(threadId);
   return full;
 }

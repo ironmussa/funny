@@ -380,6 +380,84 @@ describe('AgentStateTracker', () => {
     });
   });
 
+  // ── Approvals and stops ─────────────────────────────────────────
+
+  describe('wholeCall', () => {
+    test('an approval of a call shown cut short is for the input the agent sent', () => {
+      tracker.pendingPermissionRequest.set('t1', {
+        toolName: 'Bash',
+        toolInput: 'echo a && rm b',
+        toolUseId: 'tu1',
+      });
+      expect(tracker.wholeCall('t1', { toolName: 'Bash', toolInput: 'echo a…' })).toEqual({
+        toolName: 'Bash',
+        toolInput: 'echo a && rm b',
+      });
+    });
+
+    test('an approval of another tool, or with nothing pending, stays as given', () => {
+      const approved = { toolName: 'Edit', toolInput: 'a.ts' };
+      expect(tracker.wholeCall('t1', approved)).toEqual(approved);
+      tracker.pendingPermissionRequest.set('t1', {
+        toolName: 'Bash',
+        toolInput: 'rm b',
+        toolUseId: 'tu1',
+      });
+      expect(tracker.wholeCall('t1', approved)).toEqual(approved);
+    });
+  });
+
+  describe('stop of a run', () => {
+    test('a stop keeps naming the run it began with when a new run starts', () => {
+      tracker.clearRunState('t1');
+      const run = tracker.noteStopping('t1');
+      tracker.clearRunState('t1');
+      expect(tracker.stoppingRun('t1')).toBe(run);
+      expect(tracker.runGeneration('t1')).toBe(run + 1);
+      tracker.endStopping('t1', run);
+      expect(tracker.stoppingRun('t1')).toBeUndefined();
+    });
+
+    test("the end of an old stop keeps a later stop's note", () => {
+      const first = tracker.noteStopping('t1');
+      tracker.clearRunState('t1');
+      const second = tracker.noteStopping('t1');
+      tracker.endStopping('t1', first);
+      expect(tracker.stoppingRun('t1')).toBe(second);
+    });
+  });
+
+  describe('what a new run and a removed thread forget', () => {
+    test("a new run starts without the last run's error, token count and file summary", () => {
+      tracker.providerErrorPending.set('t1', 'overloaded');
+      tracker.cumulativeInputTokens.set('t1', 1200);
+      tracker.changedFilesSummaryPersisted.add('t1');
+      tracker.clearRunState('t1');
+      expect(tracker.providerErrorPending.has('t1')).toBe(false);
+      expect(tracker.cumulativeInputTokens.has('t1')).toBe(false);
+      expect(tracker.changedFilesSummaryPersisted.has('t1')).toBe(false);
+    });
+
+    test('a removed thread leaves no owner, redactor or message marks; a new run keeps them', () => {
+      const redact = (text: string) => text;
+      tracker.threadUserIds.set('t1', 'alice');
+      tracker.secretRedactors.set('t1', redact);
+      tracker.markOwnMessage('t1', 'm1');
+      tracker.rememberToolCall('t1', 'tc1', 'Bash');
+
+      tracker.clearRunState('t1');
+      expect(tracker.threadUserIds.get('t1')).toBe('alice');
+      expect(tracker.secretRedactors.get('t1')).toBe(redact);
+      expect(tracker.isOwnMessage('t1', 'm1')).toBe(true);
+
+      tracker.cleanupThread('t1');
+      expect(tracker.threadUserIds.has('t1')).toBe(false);
+      expect(tracker.secretRedactors.has('t1')).toBe(false);
+      expect(tracker.isOwnMessage('t1', 'm1')).toBe(false);
+      expect(tracker.toolCallName('t1', 'tc1')).toBeUndefined();
+    });
+  });
+
   // ── Per-thread id bounds ────────────────────────────────────────
 
   describe('per-thread id maps stay bounded', () => {

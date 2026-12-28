@@ -7,7 +7,11 @@ import { handleDataMessageWithAck } from '../../services/data-handler.js';
  * every project belongs to the same user.
  */
 import { resetDataOwnershipCache } from '../../services/data-ownership.js';
-import { resetDataScopeCache, canRunnerActOnThread } from '../../services/data-scope.js';
+import {
+  assertRunnerDataScope,
+  canRunnerActOnThread,
+  resetDataScopeCache,
+} from '../../services/data-scope.js';
 import {
   resetRunnerScopeCache,
   grantProjectRunner,
@@ -117,6 +121,17 @@ describe('dedicated runner data scope', () => {
     expect(
       await send('rx', { type: 'data:create_project', name: 'n', path: '/n', userId: 'alice' }),
     ).toEqual(FORBIDDEN);
+  });
+
+  test('an activity is projectless only when it names neither a thread nor a project', async () => {
+    const start = (payload: Record<string, unknown>) =>
+      assertRunnerDataScope('rx', { type: 'data:activity_start', payload }).then((d) => d.ok);
+    expect(await start({ kind: 'clone' })).toBe(false);
+    expect(await start({ kind: 'worktree-setup', threadId: 'tx' })).toBe(true);
+    expect(await start({ kind: 'worktree-setup', projectId: 'px' })).toBe(true);
+    // Naming another project's thread or project is refused, not taken for projectless work.
+    expect(await start({ kind: 'worktree-setup', threadId: 'ty' })).toBe(false);
+    expect(await start({ kind: 'worktree-setup', projectId: 'py' })).toBe(false);
   });
 
   test('the general runner loses access to a pinned project but keeps the rest', async () => {

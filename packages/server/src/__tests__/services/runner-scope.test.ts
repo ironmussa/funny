@@ -130,6 +130,27 @@ describe('runner scope persistence', () => {
     expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
   });
 
+  test('a pin to a runner that does not exist changes nothing', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('laptop', 'alice');
+    expect(await setProjectDedicatedRunner('px', 'alice', 'missing')).toEqual({
+      ok: false,
+      revokedRunnerIds: [],
+    });
+    expect(await pinnedRunnerIdsForProject('px', 'alice')).toBeNull();
+    expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
+  });
+
+  test('a pin revokes no granted runner, nor one that had no access', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    for (const id of ['rx', 'granted', 'idle']) runner(id, 'alice', 'dedicated');
+    await grantProjectRunner('px', 'alice', 'granted');
+    expect(await setProjectDedicatedRunner('px', 'alice', 'rx')).toEqual({
+      ok: true,
+      revokedRunnerIds: [],
+    });
+  });
+
   test("cannot pin or grant another user's runner, or someone else's project", async () => {
     seedProject(testDb.db, { id: 'px', userId: 'alice' });
     runner('bob-r', 'bob', 'dedicated');

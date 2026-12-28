@@ -89,7 +89,7 @@ describe('sandbox role rule', () => {
   test('an explicit project grant does not widen a sandbox runner', async () => {
     runner('r-box');
     await bindSandboxRunner('r-box', 't-box');
-    await grantProjectRunner('px', 'r-box', 'alice');
+    expect(await grantProjectRunner('px', 'alice', 'r-box')).toBe(true);
     expect(await canRunnerAccessProject('r-box', 'px')).toBe(false);
     expect(await canRunnerServeProjectless('r-box')).toBe(false);
   });

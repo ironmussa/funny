@@ -5,9 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
-import { bashDescription, bashOptions } from './call-details';
+import { bashDescription, bashFields } from './call-details';
 import { showsCallSummary } from './call-summary';
-import { CallOptions } from './CallOptions';
 import { CommandOutput } from './CommandOutput';
 import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
@@ -42,19 +41,6 @@ function commandToText(parsed: { command?: unknown }): string | null {
   } catch {
     return String(command);
   }
-}
-
-/** Over the open card's command: what the agent says it does, and the options it set. */
-function BashCallDetails({ parsed }: { parsed: JsonObject }) {
-  const description = bashDescription(parsed);
-  const options = bashOptions(parsed);
-  if (!description && !Object.values(options).some(Boolean)) return null;
-  return (
-    <div className="space-y-1.5 px-3 pt-2" data-testid="bash-card-details">
-      {description && <p className="text-foreground text-sm wrap-anywhere">{description}</p>}
-      <CallOptions {...options} />
-    </div>
-  );
 }
 
 /**
@@ -116,8 +102,12 @@ export function BashCard({
       </button>
       {expanded && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-          <BashCallDetails parsed={parsed} />
-          <CommandOutput command={command} output={output} running={running} />
+          <CommandOutput
+            command={command}
+            fields={bashFields(parsed)}
+            output={output}
+            running={running}
+          />
         </ToolContentArea>
       )}
     </div>

@@ -2,6 +2,7 @@ import type { JsonObject, JsonValue } from '@funny/shared/json';
 import { isNumber, isString } from '@funny/shared/lib/value-guards';
 
 import { unwrapShellCommand } from './format-utils';
+import { formatDurationMs } from './mcp-tool';
 
 /** The words of a field, or null when it is missing, blank or not text. */
 function words(value: JsonValue | undefined): string | null {
@@ -42,22 +43,37 @@ function runsInBackground(parsed: JsonObject): boolean {
   return BACKGROUND_KEYS.some((key) => parsed[key] === true);
 }
 
-/** The options a Bash call was made with; empty when the agent did not set them. */
-export function bashOptions(parsed: JsonObject) {
-  return {
-    timeoutMs: positive(parsed.timeout),
-    background: runsInBackground(parsed),
-    unsandboxed: parsed.dangerouslyDisableSandbox === true,
-  };
+/** An input an open card shows: its name and its value as text. */
+export interface CallField {
+  name: string;
+  value: string;
+}
+
+/** The fields that have a value, in the order given. */
+function presentFields(fields: Record<string, string | null>): CallField[] {
+  return Object.entries(fields).flatMap(([name, value]) =>
+    value === null ? [] : [{ name, value }],
+  );
+}
+
+/** What a Bash call carries besides its command; only what the agent set. */
+export function bashFields(parsed: JsonObject): CallField[] {
+  const timeoutMs = positive(parsed.timeout);
+  return presentFields({
+    description: bashDescription(parsed),
+    timeout: timeoutMs === null ? null : formatDurationMs(timeoutMs).replace(/ 0s$/, ''),
+    run_in_background: runsInBackground(parsed) ? 'true' : null,
+    dangerouslyDisableSandbox: parsed.dangerouslyDisableSandbox === true ? 'true' : null,
+  });
 }
 
 /** The kind of subagent a call starts, its model and whether the agent waits for it. */
-export function subagentOptions(parsed: JsonObject) {
-  return {
-    type: words(parsed.subagent_type) ?? words(parsed.TypeName),
+export function subagentFields(parsed: JsonObject): CallField[] {
+  return presentFields({
+    subagent_type: words(parsed.subagent_type) ?? words(parsed.TypeName),
     model: words(parsed.model),
-    background: runsInBackground(parsed),
-  };
+    run_in_background: runsInBackground(parsed) ? 'true' : null,
+  });
 }
 
 /**

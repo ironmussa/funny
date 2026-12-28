@@ -11,8 +11,8 @@ import {
 import { groupConsecutiveToolCalls, type ToolItem } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
-import { subagentOptions } from './call-details';
-import { CallOptions } from './CallOptions';
+import { subagentFields } from './call-details';
+import { CallFields } from './CallFields';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
@@ -140,7 +140,6 @@ export const TaskCard = memo(function TaskCard({
   const [expanded, setExpanded] = useState(isRunning);
   // SAFETY: Task and Agent declare description as a string in their input schema.
   const description = (parsed.description as string) ?? '';
-  const options = subagentOptions(parsed);
   const hasChildren = childToolCalls && childToolCalls.length > 0;
   // A subagent that has done nothing yet has no body: the header's spinner says it runs.
   const hasBody = hasChildren || !!rawOutput;
@@ -168,11 +167,7 @@ export const TaskCard = memo(function TaskCard({
 
       {expanded && hasBody && (
         <ToolContentArea viewportProps={{ className: 'max-h-[60vh]' }}>
-          {Object.values(options).some(Boolean) && (
-            <div className="px-3 pt-2">
-              <CallOptions {...options} />
-            </div>
-          )}
+          <CallFields fields={subagentFields(parsed)} className="pt-2" />
 
           {/* Child tool calls from the subagent (grouped like main thread) */}
           {hasChildren && renderChild && (

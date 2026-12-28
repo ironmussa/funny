@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
+import type { CallField } from './call-details';
+import { CallFields } from './CallFields';
 import { parseCommandChain } from './command-parts';
 import { HighlightedCode } from './HighlightedCode';
 import type { OutputSegment } from './output-segments';
@@ -150,10 +152,13 @@ function OutputBody({ output, view }: { output: string; view: OutputView }) {
  */
 export function CommandOutput({
   command,
+  fields,
   output,
   running = false,
 }: {
   command: string;
+  /** What the call carries besides its command, shown between it and the output. */
+  fields?: CallField[];
   output?: string;
   /** The command is still in progress: no output yet is not "no output". */
   running?: boolean;
@@ -169,6 +174,8 @@ export function CommandOutput({
           <HighlightedCode code={command} language="bash" className="text-foreground" />
         </div>
       </div>
+
+      {fields && <CallFields fields={fields} />}
 
       {/* Running without output yet: the card's header spins, nothing to show here. */}
       {(output || !running) && (

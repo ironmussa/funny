@@ -46,10 +46,9 @@ test('an open subagent card shows its kind, model and that nobody waits for it',
     />,
   );
   fireEvent.click(screen.getByTestId('task-card-toggle'));
-  const options = screen.getByTestId('call-options');
-  expect(options).toHaveTextContent('Explore');
-  expect(options).toHaveTextContent('haiku');
-  expect(options.children).toHaveLength(3);
+  expect(screen.getByTestId('call-field-subagent_type')).toHaveTextContent('Explore');
+  expect(screen.getByTestId('call-field-model')).toHaveTextContent('haiku');
+  expect(screen.getByTestId('call-field-run_in_background')).toHaveTextContent('true');
   await flushAsyncUpdates();
 });
 

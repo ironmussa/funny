@@ -132,7 +132,7 @@ describe('BashCard description and options', () => {
     expect(screen.getByRole('button')).toHaveTextContent(/^tools\.runCommand$/);
   });
 
-  test('an open card shows the description, the options set and the command', async () => {
+  test('an open card shows each field by name with its value, and the command', async () => {
     render(
       <BashCard
         parsed={{
@@ -145,18 +145,18 @@ describe('BashCard description and options', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button'));
-    const details = screen.getByTestId('bash-card-details');
-    expect(details).toHaveTextContent('Build every package');
-    expect(details).toHaveTextContent('tools.commandTimeout');
-    expect(details).toHaveTextContent('tools.commandBackground');
-    expect(details).toHaveTextContent('tools.commandUnsandboxed');
+    const field = (name: string) => screen.getByTestId(`call-field-${name}`);
+    expect(field('description')).toHaveTextContent('descriptionBuild every package');
+    expect(field('timeout')).toHaveTextContent('timeout5m');
+    expect(field('run_in_background')).toHaveTextContent('true');
+    expect(field('dangerouslyDisableSandbox')).toHaveTextContent('true');
     expect(screen.getByText('bun run build')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 
-  test('an open card with only a command has no details', async () => {
+  test('an open card with only a command has no other fields', async () => {
     render(<BashCard parsed={{ command: 'bun test' }} output="ok" author="shell" />);
-    expect(screen.queryByTestId('bash-card-details')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-fields')).not.toBeInTheDocument();
     await flushAsyncUpdates();
   });
 

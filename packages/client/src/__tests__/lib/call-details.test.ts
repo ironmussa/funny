@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   bashDescription,
-  bashOptions,
+  bashFields,
   isAgentWorded,
   readRange,
-  subagentOptions,
+  subagentFields,
 } from '@/components/tool-cards/call-details';
 
 describe('bashDescription', () => {
@@ -31,18 +31,21 @@ describe('bashDescription', () => {
 test.each(['run_in_background', 'is_background', 'IsDaemon'])(
   '%s marks a command as in the background',
   (key) => {
-    expect(bashOptions({ command: 'x', [key]: true }).background).toBe(true);
-    expect(bashOptions({ command: 'x', [key]: false }).background).toBe(false);
+    expect(bashFields({ command: 'x', [key]: true })).toEqual([
+      { name: 'run_in_background', value: 'true' },
+    ]);
+    expect(bashFields({ command: 'x', [key]: false })).toEqual([]);
   },
 );
 
-test('subagentOptions reads the kind each provider names', () => {
-  expect(subagentOptions({ subagent_type: 'Explore', model: 'haiku' })).toEqual({
-    type: 'Explore',
-    model: 'haiku',
-    background: false,
-  });
-  expect(subagentOptions({ TypeName: 'research' }).type).toBe('research');
+test('subagentFields reads the kind each provider names', () => {
+  expect(subagentFields({ subagent_type: 'Explore', model: 'haiku' })).toEqual([
+    { name: 'subagent_type', value: 'Explore' },
+    { name: 'model', value: 'haiku' },
+  ]);
+  expect(subagentFields({ TypeName: 'research' })).toEqual([
+    { name: 'subagent_type', value: 'research' },
+  ]);
 });
 
 describe('readRange', () => {

@@ -122,6 +122,18 @@ A thread whose conversation is on the user's screen, focused or not. The grid ca
 several; a column scrolled out of view is not visible.
 _Avoid_: Open thread, live thread
 
+## Git state
+
+**Checkout**:
+A folder with a working tree: the project's own, a worktree, or a sandbox's clone. What is
+uncommitted belongs to it, whichever threads work there.
+_Avoid_: Working directory, repo folder
+
+**Branch comparison**:
+A branch against its base branch and its remote: commits to push and pull, lines changed
+since the base, and the pull request. It does not depend on what is checked out.
+_Avoid_: Branch status, git status (that joins a comparison with its checkout's changes)
+
 ## Agents
 
 **Tool policy**:

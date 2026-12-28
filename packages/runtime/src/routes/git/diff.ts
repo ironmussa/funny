@@ -9,7 +9,6 @@ import { existsSync, lstatSync } from 'fs';
 import { join } from 'path';
 
 import {
-  getDiff,
   getDiffSummary,
   getSingleFileDiff,
   getFullContextFileDiff,
@@ -30,7 +29,7 @@ import type { HonoEnv } from '../../types/hono-env.js';
 import { changedCheckouts, changedProjectFolder } from '../../utils/git-status-helpers.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { parseQuery, queryBoolean } from '../../validation/request.js';
-import { onBothCheckouts, traced } from './checkout-route.js';
+import { onBothCheckouts } from './checkout-route.js';
 import {
   requireGitWorkingTree,
   requireProjectCwdFromContext,
@@ -312,20 +311,6 @@ diffRoutes.get('/:threadId/diff/submodule/file', submoduleFileHandler(threadScop
 
 // GET /api/git/:threadId/diff/file
 diffRoutes.get('/:threadId/diff/file', fileDiffHandler(threadScope));
-
-// GET /api/git/:threadId/diff
-diffRoutes.get('/:threadId/diff', async (c) => {
-  const cwdResult = await requireSteerableThreadCwdFromContext(c);
-  if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
-  const cwd = cwdResult.value;
-  const notWorkTree = await rejectNonWorkTree(c, cwd);
-  if (notWorkTree) return notWorkTree;
-  const diffResult = await traced(c, 'git.diff', { threadId: c.req.param('threadId') }, () =>
-    getDiff(cwd),
-  );
-  if (diffResult.isErr()) return resultToResponse(c, diffResult);
-  return c.json(diffResult.value);
-});
 
 async function requireBranchWorktree(
   c: Context<HonoEnv>,

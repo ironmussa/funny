@@ -94,7 +94,6 @@ export {
   stageFiles,
   unstageFiles,
   stagePatch,
-  unstagePatch,
   revertFiles,
   addToGitignore,
   resolveFileConflict,

@@ -24,15 +24,10 @@ The runtime SHALL answer concurrent questions about the same working tree (statu
 
 ### Requirement: Runtime names the checkout that changed
 
-A notice that a working tree or its refs changed SHALL name each checkout concerned and what changed in it. It SHALL be sent only to users who may see that checkout, and SHALL keep the fields that earlier clients read.
+A notice that a working tree or its refs changed SHALL name each checkout concerned and what changed in it. It SHALL be sent only to users who may see that checkout.
 
 #### Scenario: Edit in a worktree
 
 - **WHEN** a file changes in the worktree of an open thread
 - **THEN** one notice names that checkout and its uncommitted changes
 - **AND** no other checkout of the project is reported as changed
-
-#### Scenario: Earlier client
-
-- **WHEN** a client that does not know the checkout field receives the notice
-- **THEN** it refreshes as it did before this change

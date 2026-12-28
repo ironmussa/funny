@@ -107,28 +107,9 @@ describe('foldGraphRefs', () => {
     ]);
   });
 
-  it('folds the legacy bare-string wire shape (older runner) by name heuristic', () => {
-    // A lagging runner may still send `refs: string[]` with no `kind`. Folding
-    // must still work: `origin/master` pairs with `master` (its branch portion
-    // is a sibling ref), and `v1.0` is recognized as a tag.
-    const folded = foldGraphRefs(['master', 'origin/master', 'v1.0'], 'master');
-    expect(folded).toEqual([
-      { kind: 'local', name: 'master', isCurrent: true, syncedRemote: 'origin/master' },
-      { kind: 'tag', name: 'v1.0', isCurrent: false },
-    ]);
-  });
-
   it('drops empty/whitespace ref names so they never render a blank chip', () => {
-    expect(foldGraphRefs(['', '  ', local(''), local('main')], 'main')).toEqual([
+    expect(foldGraphRefs([local('  '), local(''), local('main')], 'main')).toEqual([
       { kind: 'local', name: 'main', isCurrent: true, syncedRemote: undefined },
-    ]);
-  });
-
-  it('keeps a slashed local branch (no sibling) as local on the legacy path', () => {
-    // `feat/x` has a `/` but no sibling `x` ref, so it must NOT be mistaken for a
-    // remote — it stays a plain local chip.
-    expect(foldGraphRefs(['feat/x'], 'feat/x')).toEqual([
-      { kind: 'local', name: 'feat/x', isCurrent: true, syncedRemote: undefined },
     ]);
   });
 });

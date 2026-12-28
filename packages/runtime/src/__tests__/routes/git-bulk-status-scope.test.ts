@@ -205,7 +205,7 @@ describe('GET /status of two local threads on the checked-out branch', () => {
       unpushedCommitCount: 2,
       uncommitted,
       againstBase: { linesAdded: 12, linesDeleted: 0 },
-      // The fields earlier clients read.
+      // What a view that shows one figure reads.
       dirtyFileCount: 1,
       ...uncommitted,
     });

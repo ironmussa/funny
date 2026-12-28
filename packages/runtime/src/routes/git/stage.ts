@@ -9,7 +9,6 @@ import {
   stageFiles,
   unstageFiles,
   stagePatch,
-  unstagePatch,
   revertFiles,
   resolveFileConflict,
   resetSoft,
@@ -56,11 +55,6 @@ const stagePatchMutation = {
   run: ({ cwd }: GitTarget, { patch }: { patch: string }) => stagePatch(cwd, patch),
   respond: okOnly,
 };
-const unstagePatchMutation = {
-  body: stagePatchSchema,
-  run: ({ cwd }: GitTarget, { patch }: { patch: string }) => unstagePatch(cwd, patch),
-  respond: okOnly,
-};
 const resolveConflictMutation = {
   body: resolveConflictSchema,
   paths: conflictPath,
@@ -96,11 +90,6 @@ stageRoutes.post('/project/:projectId/unstage', (c) =>
 // POST /api/git/project/:projectId/stage-patch — partial (line-level) staging
 stageRoutes.post('/project/:projectId/stage-patch', (c) =>
   projectGitMutation(c, stagePatchMutation),
-);
-
-// POST /api/git/project/:projectId/unstage-patch — partial (line-level) unstaging
-stageRoutes.post('/project/:projectId/unstage-patch', (c) =>
-  projectGitMutation(c, unstagePatchMutation),
 );
 
 // POST /api/git/project/:projectId/revert
@@ -198,9 +187,6 @@ stageRoutes.post('/:threadId/unstage', (c) =>
 
 // POST /api/git/:threadId/stage-patch — partial (line-level) staging
 stageRoutes.post('/:threadId/stage-patch', (c) => threadGitMutation(c, stagePatchMutation));
-
-// POST /api/git/:threadId/unstage-patch — partial (line-level) unstaging
-stageRoutes.post('/:threadId/unstage-patch', (c) => threadGitMutation(c, unstagePatchMutation));
 
 // POST /api/git/:threadId/revert
 stageRoutes.post('/:threadId/revert', (c) =>

@@ -38,7 +38,7 @@ interface GraphReachabilityEntry {
 interface GraphNodeParentRefEntry {
   hash: string;
   shortHash?: string;
-  refs: readonly RawGraphRef[];
+  refs: readonly GraphRefDTO[];
   headBranch: string | null;
   parentHashes?: readonly string[];
 }
@@ -80,56 +80,18 @@ export interface GraphBranchSummary {
 }
 
 /**
- * A ref as it may arrive over the wire. Current runners send a classified
- * {@link GraphRefDTO}; an older runner (server and runner deploy on independent
- * cycles) may still send a bare string. We tolerate both so a lagging runner
- * degrades to plain named chips instead of blank ones.
- */
-export type RawGraphRef = string | GraphRefDTO;
-
-/** A legacy bare-string ref (older runners), not a classified {@link GraphRefDTO}. */
-function isLegacyRef(ref: RawGraphRef): ref is string {
-  return typeof ref === 'string';
-}
-
-function refName(ref: RawGraphRef): string {
-  return isLegacyRef(ref) ? ref : ref.name;
-}
-
-/**
- * Coerce a wire ref to a classified {@link GraphRefDTO}. Objects (current
- * runners) pass through with the authoritative server-side `kind`. A legacy
- * bare string (older runner) is classified best-effort: a version-ish name with
- * no `/` is a tag; a slashed name whose branch portion is *also* a ref on this
- * commit is its remote-tracking branch (`origin/master` alongside `master`);
- * everything else is local. `allNames` is the full set of ref names on the
- * commit, needed for that remote heuristic.
- */
-function normalizeRef(r: RawGraphRef, allNames: Set<string>): GraphRefDTO {
-  if (!isLegacyRef(r)) return r;
-  if (!r.includes('/')) return { name: r, kind: /^v?\d/.test(r) ? 'tag' : 'local' };
-  // Slashed name: remote-tracking iff its branch portion is a sibling ref here.
-  // A genuinely slashed *local* branch (`feat/x`, no sibling `x`) stays local.
-  const isRemote = allNames.has(remoteBranchOf(r));
-  return { name: r, kind: isRemote ? 'remote' : 'local' };
-}
-
-/**
  * Fold a commit's refs into display entries, collapsing each local+remote
  * in-sync pair into a single local entry. Ordered by kind and name, never as
  * git sent them: git names the checked-out branch first, so its order depends
- * on the checkout the log was read from. Folding works whether refs arrive classified (current
- * runners) or as legacy bare strings (older runners) — the pairing is by name.
+ * on the checkout the log was read from. The pairing is by name.
  * Pure — safe to memoize on `(refs, headBranch)`.
  */
 export function foldGraphRefs(
-  rawRefs: readonly RawGraphRef[],
+  rawRefs: readonly GraphRefDTO[],
   headBranch: string | null,
 ): FoldedRef[] {
   // Drop empty/whitespace ref names defensively — they'd render as a blank chip.
-  const named = rawRefs.filter((r) => refName(r).trim() !== '');
-  const allNames = new Set(named.map((r) => refName(r)));
-  const refs = named.map((r) => normalizeRef(r, allNames));
+  const refs = rawRefs.filter((r) => r.name.trim() !== '');
   const localNames = new Set(refs.flatMap((ref) => (ref.kind === 'local' ? [ref.name] : [])));
   // local branch name → its remote-tracking ref sitting on this same commit.
   const syncedRemoteFor = new Map<string, GraphRefDTO>();

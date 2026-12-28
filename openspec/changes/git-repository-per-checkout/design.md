@@ -109,7 +109,7 @@ _Alternative._ Keeping three caches with a shared invalidation: they would still
 
 ### D7. One notice, added to the present ones
 
-`git:status` and `git:refs-updated` gain an optional `checkouts: [{ key, changed[] }]`. The present fields remain. A client that gets no `checkouts` maps the project or thread to the shown keys, which is today's behavior. The runner leaves the field out when it cannot name the folders (moved refs may concern any of them; a remote's change names branches), and the server takes it out of what it mirrors to the people a thread is shared with, since a key can hold the owner's path. Both key functions, client and runner, come from one module in `@funny/shared`, so they cannot drift as `branchKey` and `computeBranchKey` did.
+`git:status` and `git:refs-updated` gain an optional `checkouts: [{ key, changed[] }]`. A client that gets no `checkouts` maps the project or thread to the shown keys. The runner leaves the field out when it cannot name the folders (moved refs may concern any of them; a remote's change names branches), and the server takes it out of what it mirrors to the people a thread is shared with, since a key can hold the owner's path. Both key functions, client and runner, come from one module in `@funny/shared`, so they cannot drift as `branchKey` and `computeBranchKey` did.
 
 ### D8. The lint rule starts in step 1
 
@@ -137,12 +137,11 @@ Every scenario of the two specs, checked on 2026-12-28 in a `dev:instance` with 
 | The view is closed first                         | Passed, with a pull                                                                                                                                             |
 | Another thread is opened during the confirmation | Passed: only the confirmed thread's file was discarded                                                                                                          |
 | Discard fails                                    | Passed: one request, an error shown, the state read again                                                                                                       |
-| Older runner                                     | Test                                                                                                                                                            |
+| A background fetch moves the refs                | Test                                                                                                                                                            |
 | Status and uncommitted lines together            | Test, and the scan count of task 4.7                                                                                                                            |
 | Write during a scan                              | Test (`checkout-state.test.ts`)                                                                                                                                 |
 | Different folders                                | Test (`checkout-state.test.ts`)                                                                                                                                 |
 | Edit in a worktree                               | Passed: only that worktree was read again                                                                                                                       |
-| Earlier client                                   | Test                                                                                                                                                            |
 
 ## Risks / Trade-offs
 

@@ -82,7 +82,7 @@ Threads that work in one folder share what is uncommitted there, so it is read o
 - **One scan.** `getCheckoutScan(cwd)` (`packages/core/src/git/checkout-state.ts`) gives the changed files and their lines; the status, the uncommitted line counts and the list in Changes are read from it. Requests at the same time share a scan, and an answer is kept until a Git write in that folder (each one raises its write generation) or for a second, then shown once more while a new scan runs. `fitness:client-git` fails on a scan that goes around it.
 - **After a change that is not a Git write** (a hook that rewrites files, an edited `.gitignore`, the file watcher) call `invalidateCheckout(cwd)`.
 - **Compared with its base.** Commits and base lines belong to a branch and its base, so two threads in one folder with different bases get different ones; `reuseCommittedSummaries` keeps them by the two commits.
-- **Notices.** `git:status` and `git:refs-updated` carry `checkouts: [{ key, changed }]`, keys from `@funny/shared/git-checkout`, and the client reads again only what it shows of those folders. The field is absent when any folder may be concerned (moved refs) and from an older runner: then everything shown of the project is read again. The server takes it out of the copy a sharee gets, since a key can hold the owner's path.
+- **Notices.** `git:status` and `git:refs-updated` carry `checkouts: [{ key, changed }]`, keys from `@funny/shared/git-checkout`, and the client reads again only what it shows of those folders. The field is absent when any folder may be concerned (moved refs): then everything shown of the project is read again. The server takes it out of the copy a sharee gets, since a key can hold the owner's path.
 
 ## Thread fork flow
 

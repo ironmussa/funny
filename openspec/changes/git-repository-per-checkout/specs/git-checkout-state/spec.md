@@ -110,11 +110,11 @@ An action that can discard uncommitted work SHALL act on the checkout and files 
 - **WHEN** the runner fails or its answer is lost while files are discarded
 - **THEN** the action is not sent again, the error is shown, and the state is read again
 
-### Requirement: Runners of another version keep working
+### Requirement: A notice that names no checkout concerns them all
 
-The client SHALL work with a runner that does not name checkouts in its answers or notices, and a client from before this change SHALL work with a newer runner.
+When a notice cannot name the checkouts it is about (the refs of a repository moved, or the viewer is somebody the thread is shared with), the client SHALL read again every checkout on screen it can concern.
 
-#### Scenario: Older runner
+#### Scenario: A background fetch moves the refs
 
 - **WHEN** a notice arrives that names only a project or a thread
 - **THEN** the shown checkouts it can concern are read again

@@ -162,7 +162,7 @@ describe('emitGitStatusForThread', () => {
     );
   });
 
-  test('names the folder beside the fields earlier clients read', async () => {
+  test('names the folder beside its status', async () => {
     const ctx = makeCtx();
     await emitGitStatusForThread({ threadId: 't-1', userId: 'u-1', cwd: '/repo' }, ctx);
     expect(mocked(ctx.emitToUser).mock.calls).toEqual([

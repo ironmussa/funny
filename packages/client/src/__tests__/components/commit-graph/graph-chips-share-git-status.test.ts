@@ -53,6 +53,7 @@ function status(threadId: string, lines: number): GitStatusInfo {
     isMergedIntoBase: false,
     linesAdded: lines,
     linesDeleted: 0,
+    uncommitted: { linesAdded: lines, linesDeleted: 0 },
   };
 }
 

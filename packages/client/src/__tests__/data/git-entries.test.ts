@@ -10,6 +10,7 @@ import {
   writePullRequest,
   writeStatuses,
 } from '@/data/git/store';
+import { withNamedLines } from '@/data/git/testing';
 import { seedProjectCurrentBranches } from '@/data/projects/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 
@@ -18,7 +19,7 @@ import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-
 /** The entries of `data/git`: one per checkout, one per branch comparison. */
 
 function status(threadId: string, over: Partial<GitStatusInfo> = {}): GitStatusInfo {
-  return {
+  return withNamedLines({
     threadId,
     branchKey: `any:${threadId}`,
     state: 'clean',
@@ -30,7 +31,7 @@ function status(threadId: string, over: Partial<GitStatusInfo> = {}): GitStatusI
     linesAdded: 0,
     linesDeleted: 0,
     ...over,
-  };
+  });
 }
 const dirty = (threadId: string, linesAdded: number, over: Partial<GitStatusInfo> = {}) =>
   status(threadId, { state: 'dirty', dirtyFileCount: 1, linesAdded, ...over });
@@ -77,15 +78,6 @@ describe('a thread on a branch that is not checked out', () => {
   });
 });
 
-test('the branch listing tells which clean branch is checked out', () => {
-  show(thread('a'), thread('b'));
-  project(dirty('b', 7));
-  // The listing was read after: `b` was committed, then `a` checked out.
-  seedProjectCurrentBranches({ p1: 'a' });
-  project(status('a'), status('b'));
-  expect(getGitData().checkouts.read('p1:root')).toMatchObject({ branch: 'a', filesChanged: 0 });
-});
-
 test('two threads with different bases keep their own comparison and share the changes', () => {
   show(
     thread('one', { branch: 'main', baseBranch: 'v1' }),
@@ -103,7 +95,7 @@ test('two threads with different bases keep their own comparison and share the c
   });
 });
 
-describe('a runner that tells uncommitted and committed lines apart', () => {
+describe('uncommitted and committed lines', () => {
   const lines = (linesAdded: number) => ({ linesAdded, linesDeleted: 0 });
 
   test('a clean folder has no lines to show, and proves which branch is checked out', () => {

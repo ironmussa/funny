@@ -54,28 +54,22 @@ function cleanState(status: ProjectGitStatus): GitSyncState {
   return status.hasRemoteBranch ? 'pushed' : 'clean';
 }
 
+const NO_LINES = { linesAdded: 0, linesDeleted: 0 };
+
 export function changesOf(status: ProjectGitStatus, branch: string | undefined): CheckoutState {
-  if (status.dirtyFileCount === 0) {
-    return { branch, filesChanged: 0, linesAdded: 0, linesDeleted: 0 };
-  }
-  const { dirtyFileCount: filesChanged } = status;
-  const { linesAdded, linesDeleted } = status.uncommitted ?? status;
-  return { branch, filesChanged, linesAdded, linesDeleted };
+  const { linesAdded, linesDeleted } = status.uncommitted ?? NO_LINES;
+  return { branch, filesChanged: status.dirtyFileCount, linesAdded, linesDeleted };
 }
 
 export function comparisonOf(status: ProjectGitStatus): BranchComparison {
-  // An older runner does not name the committed lines: they are the ones of a
-  // clean answer, and are not told in one with changes.
-  const unnamed = !status.uncommitted && status.dirtyFileCount === 0 ? status : undefined;
-  const committed = status.againstBase ?? unnamed;
   return {
     state: cleanState(status),
     unpushedCommitCount: status.unpushedCommitCount,
     unpulledCommitCount: status.unpulledCommitCount,
     hasRemoteBranch: status.hasRemoteBranch,
     isMergedIntoBase: status.isMergedIntoBase,
-    linesAdded: committed?.linesAdded,
-    linesDeleted: committed?.linesDeleted,
+    linesAdded: status.againstBase?.linesAdded,
+    linesDeleted: status.againstBase?.linesDeleted,
     prNumber: status.prNumber,
     prUrl: status.prUrl,
     prState: status.prState,
@@ -218,19 +212,9 @@ export function placeStatus(
     return { checkout: changes(head ?? branch), comparison };
   }
   if (!branch) return { comparison: { ...comparison, onlyIfUnknown: true } };
-  const { proven, checkedOut } = checkedOutIn(status, branch, head);
-  if (!checkedOut) return { comparison };
-  return { checkout: changes(branch), comparison, ...(proven && { provenHead: branch }) };
-}
-
-/**
- * Whether a `project` answer's branch is the one checked out in the project's
- * folder. Only that one has uncommitted lines to tell; an older runner says so
- * just by having some, and otherwise only the known head tells.
- */
-function checkedOutIn(status: GitStatusInfo, branch: string, head: string | undefined) {
-  const proven = !!status.uncommitted || status.dirtyFileCount > 0;
-  return { proven, checkedOut: proven || (!status.againstBase && head === branch) };
+  // Only the branch checked out in the folder has uncommitted lines to tell.
+  if (!status.uncommitted) return { comparison };
+  return { checkout: changes(branch), comparison, provenHead: branch };
 }
 
 type WorktreeRow = NonNullable<Parameters<typeof isWorktreeRemoved>[0]>;

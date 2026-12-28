@@ -5,14 +5,7 @@
  * @domain layer: infrastructure
  */
 
-import {
-  getDiff,
-  addToGitignore,
-  commit,
-  runHookCommand,
-  gitRead,
-  invalidateCheckout,
-} from '@funny/core/git';
+import { getDiff, addToGitignore, invalidateCheckout } from '@funny/core/git';
 import type { FileDiff } from '@funny/shared';
 import { badRequest, internal, type DomainError } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
@@ -20,60 +13,17 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { requestSpan } from '../../middleware/tracing.js';
-import { planCommitHooks } from '../../services/commit-hooks.js';
 import { generateCommitMessage } from '../../services/commit-message-generator.js';
-import { commitChanges as gitServiceCommit, resolveIdentity } from '../../services/git-service.js';
 import { getPipelineForProject } from '../../services/pipeline-manager.js';
 import { buildCommitMessagePrompt } from '../../services/pipeline-prompts.js';
 import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { requireThread } from '../../utils/route-helpers.js';
 import { readBody } from '../../validation/request.js';
-import {
-  commitSchema,
-  generateCommitMessageSchema,
-  gitignoreSchema,
-  runHookCommandSchema,
-} from '../../validation/schemas.js';
-import {
-  onBothCheckouts,
-  threadGitMutation,
-  traced,
-  withProjectCheckout,
-  withThreadCheckout,
-} from './checkout-route.js';
-import { hooksDirOf } from './helpers.js';
+import { generateCommitMessageSchema, gitignoreSchema } from '../../validation/schemas.js';
+import { onBothCheckouts, withProjectCheckout, withThreadCheckout } from './checkout-route.js';
 
 export const commitRoutes = new Hono<HonoEnv>();
-
-// POST /api/git/project/:projectId/commit
-commitRoutes.post('/project/:projectId/commit', (c) =>
-  withProjectCheckout(c, async ({ projectId, userId, cwd }) => {
-    const parsed = await readBody(c, commitSchema);
-    if (parsed.isErr()) return resultToResponse(c, parsed);
-    const identity = await resolveIdentity(userId, projectId);
-    const result = await commit(
-      cwd,
-      parsed.value.message,
-      identity,
-      parsed.value.amend,
-      parsed.value.noVerify,
-    );
-    if (result.isErr()) return resultToResponse(c, result);
-    invalidateCheckout(cwd);
-    // Best-effort SHA capture for scheduler / automation consumers.
-    const sha = await gitRead(['rev-parse', 'HEAD'], { cwd, reject: false })
-      .then((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined))
-      .catch(() => undefined);
-    return c.json({ ok: true, output: result.value, sha });
-  }),
-);
-
-// POST /api/git/project/:projectId/run-hook-command
-// Runs a single pre-commit hook command by index for per-hook progress tracking
-commitRoutes.post('/project/:projectId/run-hook-command', (c) =>
-  withProjectCheckout(c, ({ cwd }) => runPreCommitHook(c, cwd, cwd)),
-);
 
 // POST /api/git/project/:projectId/generate-commit-message
 commitRoutes.post('/project/:projectId/generate-commit-message', (c) =>
@@ -92,27 +42,6 @@ onBothCheckouts(commitRoutes, 'POST', '/gitignore', async (c, { cwd }) => {
   return c.json({ ok: true });
 });
 
-// POST /api/git/:threadId/commit
-commitRoutes.post('/:threadId/commit', (c) =>
-  threadGitMutation(c, {
-    body: commitSchema,
-    run: ({ threadId, userId, cwd }, { message, amend, noVerify }) =>
-      traced(c, 'git.commit', { threadId }, () =>
-        gitServiceCommit(threadId, userId, cwd, message, amend, noVerify),
-      ),
-    respond: ({ output, sha }) => ({ output, sha }),
-  }),
-);
-
-// POST /api/git/:threadId/run-hook-command
-// Runs a single pre-commit hook command by index for per-hook progress tracking
-commitRoutes.post('/:threadId/run-hook-command', (c) =>
-  withThreadCheckout(c, async ({ threadId, userId, cwd }) =>
-    // Run the hook command in the thread's working directory (not the project root)
-    runPreCommitHook(c, await hooksDirOf(threadId, userId, c.get('organizationId'), cwd), cwd),
-  ),
-);
-
 // POST /api/git/:threadId/generate-commit-message
 commitRoutes.post('/:threadId/generate-commit-message', (c) =>
   withThreadCheckout(c, async ({ threadId, userId, cwd }) => {
@@ -123,26 +52,6 @@ commitRoutes.post('/:threadId/generate-commit-message', (c) =>
 );
 
 // ── Pre-commit hooks (shared by the project and thread routes) ────────────
-
-/** Runs the body's `hookIndex`-th enabled pre-commit hook of `hooksDir`, in `cwd`. */
-async function runPreCommitHook(
-  c: Context<HonoEnv>,
-  hooksDir: string,
-  cwd: string,
-): Promise<Response> {
-  const parsed = await readBody(c, runHookCommandSchema);
-  if (parsed.isErr()) return resultToResponse(c, parsed);
-  const { hookIndex } = parsed.value;
-  const { commands: hooks } = await planCommitHooks(hooksDir, cwd);
-  if (hookIndex >= hooks.length) {
-    return resultToResponse(c, err(badRequest(`Invalid hookIndex: ${hookIndex}`)));
-  }
-  const hookResult = await runHookCommand(cwd, hooks[hookIndex].command);
-  // A hook may format or generate files, also when it fails.
-  invalidateCheckout(cwd);
-  if (hookResult.isErr()) return resultToResponse(c, hookResult);
-  return c.json(hookResult.value);
-}
 
 // ── Commit message generation (shared by the project and thread routes) ────
 

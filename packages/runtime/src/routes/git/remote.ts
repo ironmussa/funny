@@ -6,7 +6,6 @@
  */
 
 import {
-  push,
   pull,
   getRemoteUrl,
   invalidateCheckout,
@@ -20,7 +19,6 @@ import { log } from '../../lib/logger.js';
 import { isString } from '../../lib/value-guards.js';
 import { gitRuntimeService } from '../../services/git-runtime-service.js';
 import {
-  pushChanges as gitServicePush,
   pushBranchToOrigin as gitServicePushBranch,
   pullChanges as gitServicePull,
   resolveIdentity,
@@ -53,13 +51,6 @@ async function githubTokenOf(userId: string, projectId: string): Promise<string 
 }
 
 // ── Project checkout (/project/:projectId) ──────────────────────────────────
-
-// POST /api/git/project/:projectId/push
-remoteRoutes.post('/project/:projectId/push', (c) =>
-  projectGitMutation(c, {
-    run: async ({ projectId, userId, cwd }) => push(cwd, await resolveIdentity(userId, projectId)),
-  }),
-);
 
 // POST /api/git/project/:projectId/push-branch — push a specific local branch.
 remoteRoutes.post('/project/:projectId/push-branch', (c) =>
@@ -177,14 +168,6 @@ remoteRoutes.post('/project/:projectId/fetch', (c) =>
 );
 
 // ── Thread checkout (/:threadId) ────────────────────────────────────────────
-
-// POST /api/git/:threadId/push
-remoteRoutes.post('/:threadId/push', (c) =>
-  threadGitMutation(c, {
-    run: ({ threadId, userId, cwd }) =>
-      traced(c, 'git.push', { threadId }, () => gitServicePush(threadId, userId, cwd)),
-  }),
-);
 
 // POST /api/git/:threadId/push-branch — push a specific local branch.
 remoteRoutes.post('/:threadId/push-branch', (c) =>

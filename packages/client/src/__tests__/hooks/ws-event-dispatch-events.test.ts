@@ -395,6 +395,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       isMergedIntoBase: false,
       linesAdded: 3,
       linesDeleted: 1,
+      uncommitted: { linesAdded: 3, linesDeleted: 1 },
     };
 
     captureHandlers()['git:status']({
@@ -555,7 +556,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(root).toHaveBeenCalledWith('p1', true);
     });
 
-    test('an older runner names none: everything shown of the project', async () => {
+    test('a notice that names none: everything shown of the project', async () => {
       await told();
       expect(asked).toEqual([['local', 'one', 'other', 'two']]);
     });
@@ -749,6 +750,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
         isMergedIntoBase: false,
         linesAdded,
         linesDeleted: 0,
+        againstBase: { linesAdded, linesDeleted: 0 },
       });
       const shownLines = () =>
         ['on-a', 'on-b'].map((threadId) => readThreadGitStatus(threadId)?.linesAdded);

@@ -28,24 +28,18 @@ const mocks = (() => ({
   getSingleFileDiff: vi.fn(),
   resolveBranchWorktreePath: vi.fn(),
   getStatusSummary: vi.fn(),
-  commit: vi.fn(),
   gitRead: vi.fn(),
-  push: vi.fn(),
   pull: vi.fn(),
   fetchRemote: vi.fn(),
   getRemoteUrl: vi.fn(),
-  gitServicePush: vi.fn(),
   gitServicePull: vi.fn(),
   setOrigin: vi.fn(),
   publishRepo: vi.fn(),
   listGitHubOrgs: vi.fn(),
-  gitServiceMerge: vi.fn(),
   gitServiceMergeCurrentBranchInto: vi.fn(),
   gitServiceRebaseCurrentBranchOnto: vi.fn(),
-  gitServiceCreatePR: vi.fn(),
   executeWorkflow: vi.fn(),
   isWorkflowActive: vi.fn(),
-  getLog: vi.fn(),
   getGraphLog: vi.fn(),
   getGraphAuthors: vi.fn(),
   getBranchUncommittedStats: vi.fn(),
@@ -109,9 +103,7 @@ mock.module('@funny/core/git', () => {
     getSingleFileDiff: mocks.getSingleFileDiff,
     resolveBranchWorktreePath: mocks.resolveBranchWorktreePath,
     getStatusSummary: mocks.getStatusSummary,
-    commit: mocks.commit,
     gitRead: mocks.gitRead,
-    push: mocks.push,
     pull: mocks.pull,
     fetchRemote: mocks.fetchRemote,
     getRemoteUrl: mocks.getRemoteUrl,
@@ -119,7 +111,6 @@ mock.module('@funny/core/git', () => {
     publishRepo: mocks.publishRepo,
     listGitHubOrgs: mocks.listGitHubOrgs,
     deriveGitSyncState: vi.fn(() => 'synced'),
-    getLog: mocks.getLog,
     getGraphLog: mocks.getGraphLog,
     getGraphAuthors: mocks.getGraphAuthors,
     getBranchUncommittedStats: mocks.getBranchUncommittedStats,
@@ -210,12 +201,9 @@ mock.module('../../services/git-service.js', () => {
   return {
     ...actual,
     stage: mocks.gitServiceStage,
-    pushChanges: mocks.gitServicePush,
     pullChanges: mocks.gitServicePull,
-    merge: mocks.gitServiceMerge,
     mergeCurrentBranchInto: mocks.gitServiceMergeCurrentBranchInto,
     rebaseCurrentBranchOnto: mocks.gitServiceRebaseCurrentBranchOnto,
-    createPullRequest: mocks.gitServiceCreatePR,
     stashChanges: mocks.gitServiceStash,
     popStash: mocks.gitServicePopStash,
     dropStash: mocks.gitServiceDropStash,
@@ -273,7 +261,6 @@ describe('gitRoutes (mounted)', () => {
         untracked: 0,
       }),
     );
-    mocks.commit.mockReturnValue(okAsync('committed'));
     mocks.gitRead.mockImplementation((args: string[]) =>
       Promise.resolve(
         args[0] === 'rev-parse' && args[1] === '--is-inside-work-tree'
@@ -281,27 +268,17 @@ describe('gitRoutes (mounted)', () => {
           : { exitCode: 0, stdout: 'abc123def\n', stderr: '' },
       ),
     );
-    mocks.push.mockReturnValue(okAsync('pushed to origin'));
     mocks.pull.mockReturnValue(okAsync('already up to date'));
     mocks.fetchRemote.mockReturnValue(okAsync(undefined));
     mocks.getRemoteUrl.mockReturnValue(okAsync('https://github.com/org/repo.git'));
-    mocks.gitServicePush.mockReturnValue(okAsync('thread push ok'));
     mocks.gitServicePull.mockReturnValue(okAsync('thread pull ok'));
     mocks.setOrigin.mockReturnValue(okAsync(undefined));
     mocks.publishRepo.mockReturnValue(okAsync('https://github.com/acme/new-repo.git'));
     mocks.listGitHubOrgs.mockReturnValue(okAsync([{ login: 'acme' }]));
-    mocks.gitServiceMerge.mockReturnValue(okAsync('merged into main'));
     mocks.gitServiceMergeCurrentBranchInto.mockReturnValue(okAsync('merged into master'));
     mocks.gitServiceRebaseCurrentBranchOnto.mockReturnValue(okAsync('rebased onto master'));
-    mocks.gitServiceCreatePR.mockReturnValue(okAsync('https://github.com/acme/repo/pull/42'));
     mocks.executeWorkflow.mockReturnValue({ workflowId: 'wf-test-1' });
     mocks.isWorkflowActive.mockReturnValue(false);
-    mocks.getLog.mockReturnValue(
-      okAsync([
-        { hash: 'abc111', message: 'init', author: 'a', date: '2026-01-01' },
-        { hash: 'def222', message: 'feat', author: 'b', date: '2026-01-02' },
-      ]),
-    );
     mocks.getGraphLog.mockReturnValue(
       okAsync([
         {
@@ -381,7 +358,7 @@ describe('gitRoutes (mounted)', () => {
     });
   });
 
-  test.each(['remote-url', 'reflog-events', 'log'])(
+  test.each(['remote-url', 'reflog-events', 'graph-log'])(
     'GET project/%s explains a missing folder without running Git',
     async (endpoint) => {
       mocked(stat).mockImplementation(async () => {
@@ -396,7 +373,7 @@ describe('gitRoutes (mounted)', () => {
       expect(mocks.gitRead).not.toHaveBeenCalled();
       expect(mocks.getRemoteUrl).not.toHaveBeenCalled();
       expect(mocks.getRebaseReflogEvents).not.toHaveBeenCalled();
-      expect(mocks.getLog).not.toHaveBeenCalled();
+      expect(mocks.getGraphLog).not.toHaveBeenCalled();
     },
   );
 
@@ -408,7 +385,7 @@ describe('gitRoutes (mounted)', () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe('git-not-allowed-for-scratch');
-    expect(mocks.getLog).not.toHaveBeenCalled();
+    expect(mocks.getGraphLog).not.toHaveBeenCalled();
   });
 
   describe('worktree checkout missing', () => {
@@ -426,7 +403,7 @@ describe('gitRoutes (mounted)', () => {
       mocked(existsSync).mockImplementation((path) => String(path) !== join('/wt/gone', '.git'));
     });
 
-    test.each(['log', 'graph-log', 'diff/summary', 'status'])(
+    test.each(['graph-log', 'diff/summary', 'status'])(
       'GET /api/git/:threadId/%s answers 409 worktree-missing',
       async (route) => {
         const res = await makeApp().request(`/api/git/t-gone/${route}`);
@@ -438,12 +415,12 @@ describe('gitRoutes (mounted)', () => {
         // It says what is missing, never who removed it or that its branch is there.
         expect(body.error).not.toMatch(/outside funny|branch/i);
         expect(mocks.gitRead).not.toHaveBeenCalled();
-        expect(mocks.getLog).not.toHaveBeenCalled();
+        expect(mocks.getGraphLog).not.toHaveBeenCalled();
       },
     );
 
     test('a project route with ?threadId= answers 409 worktree-missing', async () => {
-      const res = await makeApp().request('/api/git/project/p1/log?threadId=t-gone');
+      const res = await makeApp().request('/api/git/project/p1/graph-log?threadId=t-gone');
 
       expect(res.status).toBe(409);
       expect((await res.json()).code).toBe('worktree-missing');
@@ -453,7 +430,7 @@ describe('gitRoutes (mounted)', () => {
       mocked(existsSync).mockReturnValue(true);
       mocks.getThread.mockResolvedValue({ ...removedWorktree, worktreePath: '/wt/thread' });
 
-      const res = await makeApp().request('/api/git/t-gone/diff');
+      const res = await makeApp().request('/api/git/t-gone/diff/summary');
 
       expect(res.status).toBe(200);
     });
@@ -529,25 +506,6 @@ describe('gitRoutes (mounted)', () => {
 
     expect(res.status).toBe(200);
     expect(mocks.gitServiceStage).toHaveBeenCalledWith('t1', 'user-1', '/wt/thread', ['b.ts']);
-  });
-
-  test('GET /api/git/:threadId/diff returns diff payload', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/diff');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      files: [],
-      summary: { additions: 0, deletions: 0 },
-    });
-    expect(mocks.getDiff).toHaveBeenCalledWith('/wt/thread');
   });
 
   test('GET /api/git/project/:projectId/diff/summary returns summary', async () => {
@@ -640,17 +598,6 @@ describe('gitRoutes (mounted)', () => {
     });
 
     test.each([
-      ['', 'develop'],
-      ['all=true', undefined],
-      ['all=false', 'develop'],
-      ['all=maybe', 'develop'],
-    ])('the thread log with "%s" is limited by %p', async (query, baseBranch) => {
-      const res = await makeApp().request(`/api/git/t1/log?${query}`);
-      expect(res.status).toBe(200);
-      expect(mocks.getLog).toHaveBeenCalledWith('/wt/thread', 51, baseBranch, 0);
-    });
-
-    test.each([
       ['', false],
       ['&staged=true', true],
       ['&staged=false', false],
@@ -731,51 +678,6 @@ describe('gitRoutes (mounted)', () => {
     expect((await res.json()).error).toMatch(/projectId required/);
   });
 
-  test('POST /api/git/project/:projectId/commit commits with message', async () => {
-    const app = makeApp();
-
-    const res = await app.request('/api/git/project/p1/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'feat: tests',
-        amend: false,
-        noVerify: true,
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.ok).toBe(true);
-    expect(body.output).toBe('committed');
-    expect(body.sha).toBe('abc123def');
-    expect(mocks.commit).toHaveBeenCalledWith('/tmp/repo', 'feat: tests', undefined, false, true);
-  });
-
-  test('POST /api/git/project/:projectId/commit rejects missing message', async () => {
-    const app = makeApp();
-
-    const res = await app.request('/api/git/project/p1/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-
-    expect(res.status).toBe(400);
-    expect(mocks.commit).not.toHaveBeenCalled();
-  });
-
-  test('POST /api/git/project/:projectId/push pushes to remote', async () => {
-    const app = makeApp();
-
-    const res = await app.request('/api/git/project/p1/push', {
-      method: 'POST',
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, output: 'pushed to origin' });
-    expect(mocks.push).toHaveBeenCalledWith('/tmp/repo', undefined);
-  });
-
   test('POST /api/git/project/:projectId/pull pulls with strategy', async () => {
     const app = makeApp();
 
@@ -820,22 +722,6 @@ describe('gitRoutes (mounted)', () => {
     const res = await app.request('/api/git/project/p1/gh-orgs');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ orgs: [] });
-  });
-
-  test('POST /api/git/:threadId/push uses git-service pushChanges', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/push', { method: 'POST' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, output: 'thread push ok' });
-    expect(mocks.gitServicePush).toHaveBeenCalledWith('t1', 'user-1', '/wt/thread');
   });
 
   test('POST /api/git/:threadId/pull uses git-service pullChanges', async () => {
@@ -954,56 +840,6 @@ describe('gitRoutes (mounted)', () => {
     });
   });
 
-  test('POST /api/git/:threadId/merge returns error when merge fails', async () => {
-    mocks.gitServiceMerge.mockReturnValueOnce(errAsync(badRequest('merge conflict')));
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      branch: 'feat/merge',
-      baseBranch: 'main',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/merge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetBranch: 'main',
-        push: false,
-        cleanup: false,
-      }),
-    });
-
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('merge conflict');
-  });
-
-  test('POST /api/git/:threadId/pr returns error when PR creation fails', async () => {
-    mocks.gitServiceCreatePR.mockReturnValueOnce(errAsync(badRequest('no github token')));
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      branch: 'feat/pr',
-      baseBranch: 'main',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/pr', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'PR', body: '' }),
-    });
-
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('no github token');
-  });
-
   test('POST /api/git/:threadId/workflow rejects invalid file paths', async () => {
     mocks.getThread.mockResolvedValue({
       id: 't1',
@@ -1050,74 +886,6 @@ describe('gitRoutes (mounted)', () => {
 
     expect(res.status).toBe(500);
     expect((await res.json()).error).toBe('workflow engine down');
-  });
-
-  test('POST /api/git/:threadId/pr creates pull request', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      branch: 'feat/pr',
-      baseBranch: 'main',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/pr', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Add tests',
-        body: 'Coverage for git workflow',
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      ok: true,
-      url: 'https://github.com/acme/repo/pull/42',
-    });
-    expect(mocks.gitServiceCreatePR).toHaveBeenCalledWith({
-      threadId: 't1',
-      userId: 'user-1',
-      cwd: '/wt/thread',
-      title: 'Add tests',
-      body: 'Coverage for git workflow',
-    });
-  });
-
-  test('POST /api/git/:threadId/merge merges feature branch', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      branch: 'feat/merge',
-      baseBranch: 'main',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/merge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetBranch: 'main',
-        push: true,
-        cleanup: false,
-      }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, output: 'merged into main' });
-    expect(mocks.gitServiceMerge).toHaveBeenCalledWith({
-      threadId: 't1',
-      userId: 'user-1',
-      targetBranch: 'main',
-      push: true,
-      cleanup: false,
-    });
   });
 
   test('POST /api/git/:threadId/merge-current-into merges the current branch into a target branch', async () => {
@@ -1306,78 +1074,7 @@ describe('gitRoutes (mounted)', () => {
     expect((await res.json()).error).toMatch(/requires a thread/);
   });
 
-  test('GET /api/git/:threadId/log scopes to baseBranch by default', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      baseBranch: 'develop',
-    });
-    mocks.getUnpushedHashes.mockReturnValueOnce(okAsync(new Set(['def222'])));
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/log?limit=1');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      entries: [{ hash: 'abc111', message: 'init', author: 'a', date: '2026-01-01' }],
-      hasMore: true,
-      unpushedHashes: [],
-      unpulledHashes: [],
-    });
-    expect(mocks.getLog).toHaveBeenCalledWith('/wt/thread', 2, 'develop', 0);
-  });
-
-  test('GET /api/git/:threadId/log with all=true omits baseBranch filter', async () => {
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      baseBranch: 'develop',
-    });
-    const app = makeApp();
-
-    await app.request('/api/git/t1/log?all=true');
-    expect(mocks.getLog).toHaveBeenCalledWith('/wt/thread', 51, undefined, 0);
-  });
-
-  test('GET /api/git/:threadId/log returns error when git log fails', async () => {
-    mocks.getLog.mockReturnValueOnce(errAsync(badRequest('not a git repo')));
-    mocks.getThread.mockResolvedValue({
-      id: 't1',
-      isScratch: false,
-      userId: 'user-1',
-      projectId: 'p1',
-      worktreePath: '/wt/thread',
-      baseBranch: 'main',
-    });
-    const app = makeApp();
-
-    const res = await app.request('/api/git/t1/log');
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('not a git repo');
-  });
-
-  test('GET /api/git/project/:projectId/log returns paginated entries', async () => {
-    const app = makeApp();
-
-    const res = await app.request('/api/git/project/p1/log?limit=1');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      entries: [{ hash: 'abc111', message: 'init', author: 'a', date: '2026-01-01' }],
-      hasMore: true,
-      unpushedHashes: [],
-      unpulledHashes: [],
-    });
-    expect(mocks.getLog).toHaveBeenCalledWith('/tmp/repo', 2, undefined, 0);
-    expect(mocks.getUnpushedHashes).toHaveBeenCalledWith('/tmp/repo');
-    expect(mocks.getUnpulledHashes).toHaveBeenCalledWith('/tmp/repo');
-  });
-
-  test('GET /api/git/project/:projectId/log returns work-tree errors', async () => {
+  test('GET /api/git/project/:projectId/graph-log returns work-tree errors', async () => {
     mocks.gitRead.mockResolvedValueOnce({
       exitCode: 128,
       stdout: '',
@@ -1385,50 +1082,44 @@ describe('gitRoutes (mounted)', () => {
     });
     const app = makeApp();
 
-    const res = await app.request('/api/git/project/p1/log');
+    const res = await app.request('/api/git/project/p1/graph-log');
     expect(res.status).toBe(400);
     expect((await res.json()).error).toContain('fatal: this operation must be run in a work tree');
-    expect(mocks.getLog).not.toHaveBeenCalled();
+    expect(mocks.getGraphLog).not.toHaveBeenCalled();
     expect(mocks.getUnpushedHashes).not.toHaveBeenCalled();
     expect(mocks.getUnpulledHashes).not.toHaveBeenCalled();
   });
 
-  test('GET /api/git/project/:projectId/log projects unpushed hashes within the window', async () => {
+  test('GET /api/git/project/:projectId/graph-log projects unpushed hashes within the window', async () => {
     const app = makeApp();
 
     // No limit → default 50, so both entries fit and hasMore is false. def222 is
     // in the unpushed set, so it should surface in unpushedHashes.
-    const res = await app.request('/api/git/project/p1/log');
+    const res = await app.request('/api/git/project/p1/graph-log');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      entries: [
-        { hash: 'abc111', message: 'init', author: 'a', date: '2026-01-01' },
-        { hash: 'def222', message: 'feat', author: 'b', date: '2026-01-02' },
-      ],
-      hasMore: false,
-      unpushedHashes: ['def222'],
-      unpulledHashes: [],
-    });
-    expect(mocks.getLog).toHaveBeenCalledWith('/tmp/repo', 51, undefined, 0);
+    const body = await res.json();
+    expect(body.entries.map((entry: { hash: string }) => entry.hash)).toEqual(['abc111', 'def222']);
+    expect(body).toMatchObject({ hasMore: false, unpushedHashes: ['def222'], unpulledHashes: [] });
+    expect(mocks.getGraphLog.mock.calls[0]?.[1]).toMatchObject({ limit: 51, skip: 0 });
   });
 
-  test('GET /api/git/project/:projectId/log projects unpulled hashes within the window', async () => {
+  test('GET /api/git/project/:projectId/graph-log projects unpulled hashes within the window', async () => {
     mocks.getUnpulledHashes.mockReturnValueOnce(okAsync(new Set(['abc111'])));
     const app = makeApp();
 
-    const res = await app.request('/api/git/project/p1/log');
+    const res = await app.request('/api/git/project/p1/graph-log');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.unpulledHashes).toEqual(['abc111']);
   });
 
-  test('GET /api/git/project/:projectId/log degrades to empty unpushedHashes when lookup fails', async () => {
+  test('GET /api/git/project/:projectId/graph-log degrades to empty unpushedHashes when lookup fails', async () => {
     mocks.getUnpushedHashes.mockReturnValueOnce(errAsync(badRequest('no remotes')));
     const app = makeApp();
 
     // The unpushed lookup failing must not fail the whole request — the log
     // still returns 200 with an empty unpushedHashes list.
-    const res = await app.request('/api/git/project/p1/log');
+    const res = await app.request('/api/git/project/p1/graph-log');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.entries.length).toBe(2);

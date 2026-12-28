@@ -10,10 +10,7 @@ import type { JsonValue } from '@funny/shared/json';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
 
-import { requestSpan } from '../../middleware/tracing.js';
 import {
-  merge as gitServiceMerge,
-  createPullRequest as gitServiceCreatePR,
   mergeCurrentBranchInto,
   rebaseCurrentBranchOnto,
   validateFilePaths,
@@ -23,13 +20,12 @@ import type { HonoEnv } from '../../types/hono-env.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { requireThread, requireThreadCwd } from '../../utils/route-helpers.js';
 import { readBody } from '../../validation/request.js';
-import { validate, mergeSchema, createPRSchema, workflowSchema } from '../../validation/schemas.js';
+import { validate, mergeSchema, workflowSchema } from '../../validation/schemas.js';
 import {
   projectGitMutation,
   threadGitMutation,
   traced,
   withProjectCheckout,
-  withThreadCheckout,
 } from './checkout-route.js';
 import { hooksDirOf } from './helpers.js';
 
@@ -116,46 +112,6 @@ function projectBranchMove(c: Context<HonoEnv>, spanName: string, op: BranchMove
       ),
   });
 }
-
-// POST /api/git/:threadId/pr
-workflowRoutes.post('/:threadId/pr', (c) =>
-  withThreadCheckout(c, async ({ threadId, userId, cwd }) => {
-    const parsed = await readBody(c, createPRSchema);
-    if (parsed.isErr()) return resultToResponse(c, parsed);
-
-    const span = requestSpan(c, 'git.create_pr', { threadId });
-    const result = await gitServiceCreatePR({
-      threadId,
-      userId,
-      cwd: cwd,
-      title: parsed.value.title,
-      body: parsed.value.body,
-    });
-    if (result.isErr()) {
-      span.end('error', result.error.message);
-      return resultToResponse(c, result);
-    }
-    span.end('ok');
-    return c.json({ ok: true, url: result.value });
-  }),
-);
-
-// POST /api/git/:threadId/merge
-workflowRoutes.post('/:threadId/merge', async (c) => {
-  const routeThread = await threadOfRoute(c);
-  if (routeThread.isErr()) return resultToResponse(c, routeThread);
-  const { threadId, userId } = routeThread.value;
-
-  const parsed = await readBody(c, mergeSchema);
-  if (parsed.isErr()) return resultToResponse(c, parsed);
-  const { targetBranch, push, cleanup } = parsed.value;
-
-  const result = await traced(c, 'git.merge', { threadId, targetBranch }, () =>
-    gitServiceMerge({ threadId, userId, targetBranch, push, cleanup }),
-  );
-  if (result.isErr()) return resultToResponse(c, result);
-  return c.json({ ok: true, output: result.value });
-});
 
 // POST /api/git/:threadId/merge-current-into
 workflowRoutes.post('/:threadId/merge-current-into', (c) =>

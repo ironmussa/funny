@@ -11,8 +11,6 @@ import {
   threadModeSchema,
   permissionModeSchema,
   stageFilesSchema,
-  commitSchema,
-  createPRSchema,
   mergeSchema,
   workflowSchema,
   threadStageSchema,
@@ -22,10 +20,10 @@ import {
   checkoutHashSchema,
   publishRepoSchema,
   stashSchema,
-  runHookCommandSchema,
   gitignoreSchema,
   generateCommitMessageSchema,
   hookTypeSchema,
+  stagePatchSchema,
 } from '../../validation/schemas.js';
 
 // ── Enum schemas ─────────────────────────────────────────────
@@ -516,49 +514,6 @@ describe('stageFilesSchema', () => {
   });
 });
 
-// ── commitSchema ─────────────────────────────────────────────
-
-describe('commitSchema', () => {
-  test('accepts valid message', () => {
-    const result = commitSchema.safeParse({ message: 'fix: resolve crash' });
-    expect(result.success).toBe(true);
-  });
-
-  test('rejects empty message', () => {
-    const result = commitSchema.safeParse({ message: '' });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects missing message', () => {
-    const result = commitSchema.safeParse({});
-    expect(result.success).toBe(false);
-  });
-});
-
-// ── createPRSchema ───────────────────────────────────────────
-
-describe('createPRSchema', () => {
-  test('accepts valid PR', () => {
-    const result = createPRSchema.safeParse({ title: 'Add feature', body: 'Description here' });
-    expect(result.success).toBe(true);
-  });
-
-  test('rejects empty title', () => {
-    const result = createPRSchema.safeParse({ title: '', body: 'desc' });
-    expect(result.success).toBe(false);
-  });
-
-  test('accepts empty body', () => {
-    const result = createPRSchema.safeParse({ title: 'Title', body: '' });
-    expect(result.success).toBe(true);
-  });
-
-  test('rejects missing body', () => {
-    const result = createPRSchema.safeParse({ title: 'Title' });
-    expect(result.success).toBe(false);
-  });
-});
-
 // ── mergeSchema ──────────────────────────────────────────────
 
 describe('mergeSchema', () => {
@@ -646,10 +601,10 @@ describe('validate', () => {
   });
 
   test('err contains first issue message', () => {
-    const result = validate(commitSchema, { message: '' });
+    const result = validate(stagePatchSchema, { patch: '' });
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {
-      expect(result.error.message).toBe('message is required');
+      expect(result.error.message).toBe('patch must not be empty');
     }
   });
 
@@ -791,21 +746,6 @@ describe('stashSchema', () => {
   test('refuses non-string and empty paths instead of passing them to git', () => {
     expect(validate(stashSchema, { files: ['a.ts', 42] }).isErr()).toBe(true);
     expect(errorOf(stashSchema, { files: [''] })).toBe('files must not contain empty paths');
-  });
-});
-
-describe('runHookCommandSchema', () => {
-  test('accepts a non-negative integer index', () => {
-    expect(parsedValue(runHookCommandSchema, { hookIndex: 0 })).toEqual({
-      hookIndex: 0,
-    });
-  });
-
-  test('refuses a missing, fractional or negative index with a 400 message', () => {
-    expect(errorOf(runHookCommandSchema, {})).toBe('hookIndex is required');
-    // Before, 1.5 passed `typeof === 'number'` and `hooks[1.5]` crashed with a 500.
-    expect(errorOf(runHookCommandSchema, { hookIndex: 1.5 })).toBe('hookIndex must be an integer');
-    expect(errorOf(runHookCommandSchema, { hookIndex: -1 })).toBe('hookIndex must not be negative');
   });
 });
 

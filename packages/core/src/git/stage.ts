@@ -92,30 +92,6 @@ export function stagePatch(cwd: string, patch: string): ResultAsync<void, Domain
 }
 
 /**
- * Unstage a partial diff (selected lines/hunks) via `git apply --cached --reverse`.
- */
-export function unstagePatch(cwd: string, patch: string): ResultAsync<void, DomainError> {
-  if (!patch.trim()) return new ResultAsync(Promise.resolve(ok(undefined)));
-
-  return ResultAsync.fromPromise(
-    (async () => {
-      const result = await gitWrite(
-        ['apply', '--cached', '--recount', '--allow-empty', '--reverse', '-'],
-        {
-          cwd,
-          stdin: patch,
-          reject: false,
-        },
-      );
-      if (result.exitCode !== 0) {
-        throw new Error(`git apply --reverse failed: ${result.stderr || result.stdout}`);
-      }
-    })(),
-    toDomainError,
-  );
-}
-
-/**
  * Unstage files — batched into a single git command.
  */
 export function unstageFiles(cwd: string, paths: string[]): ResultAsync<void, DomainError> {

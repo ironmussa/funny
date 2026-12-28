@@ -371,9 +371,7 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   // (stage, commit, stash, push, PR, convert) stays owner-only below — a sharee
   // never uses the owner's GitHub token. The runtime re-checks the same grant.
   app.get('/api/git/:id/status', requireThreadSteer, proxyToRunner);
-  app.get('/api/git/:id/diff', requireThreadSteer, proxyToRunner);
   app.get('/api/git/:id/diff/*', requireThreadSteer, proxyToRunner);
-  app.get('/api/git/:id/log', requireThreadSteer, proxyToRunner);
   app.get('/api/git/:id/graph-log', requireThreadSteer, proxyToRunner);
   app.get('/api/git/:id/reflog-events', requireThreadSteer, proxyToRunner);
   app.get('/api/git/:id/commit/*', requireThreadSteer, proxyToRunner);

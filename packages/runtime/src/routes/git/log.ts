@@ -6,7 +6,6 @@
  */
 
 import {
-  getLog,
   getDefaultBranch,
   getGraphLog,
   getGraphAuthors,
@@ -35,7 +34,6 @@ import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
 import type { TelemetryAttributes } from '../../lib/telemetry.js';
-import { isString } from '../../lib/value-guards.js';
 import { requestSpan } from '../../middleware/tracing.js';
 import { resolveIdentity, resolveThreadIdentity } from '../../services/git-service.js';
 import { watchHistory } from '../../services/git-watcher-service.js';
@@ -196,8 +194,7 @@ function respondWithLog<E extends { hash: string }>(
 
 type GraphRefPullRequest = NonNullable<GraphRef['pullRequest']>;
 
-function branchNameForGraphPRLookup(ref: GraphRef | string): string | null {
-  if (isString(ref)) return null;
+function branchNameForGraphPRLookup(ref: GraphRef): string | null {
   if (ref.kind === 'tag' || ref.name === 'HEAD') return null;
   if (ref.kind === 'local') return ref.name;
   const slashIndex = ref.name.indexOf('/');
@@ -387,14 +384,14 @@ async function enrichGraphRefsWithPullRequests(
 
 /**
  * `all` alone, so an invalid value of another parameter does not change it. A
- * missing or unknown value is not an error: each route has its own default.
+ * missing or unknown value is not an error: the graph shows all.
  */
 const allQuerySchema = z.object({ all: queryBoolean });
 
-const readAll = (c: Context<HonoEnv>, fallback: boolean): boolean =>
+const readAll = (c: Context<HonoEnv>): boolean =>
   parseQuery(c, allQuerySchema)
     .map((query) => query.all)
-    .unwrapOr(fallback);
+    .unwrapOr(true);
 
 const graphLogFilterSchema = z.object({ hideMerged: queryBoolean.default(false) });
 
@@ -570,22 +567,6 @@ type LogIds = { projectId: string } | { threadId: string };
 const githubEnvOf = (identity: { githubToken?: string } | undefined) =>
   identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined;
 
-/** The paged log of `cwd` (from `baseBranch` when given) with its unpushed/unpulled marks. */
-async function answerLog(
-  c: Context<HonoEnv>,
-  cwd: string,
-  ids: LogIds,
-  baseBranch: string | null | undefined,
-): Promise<Response> {
-  const { limit, skip } = parseLogPaging(c);
-  const [result, unpushedSet, unpulledSet] = await Promise.all([
-    traced(c, 'git.log', ids, () => getLog(cwd, limit + 1, baseBranch, skip)),
-    fetchUnpushedSpanned(c, cwd, ids),
-    fetchUnpulledSpanned(c, cwd, ids),
-  ]);
-  return respondWithLog(c, result, unpushedSet, unpulledSet, limit);
-}
-
 /**
  * Where the graph of `cwd` asks for its pull requests: in the project's own
  * checkout, never in a thread's worktree. The answers are kept per path, so
@@ -612,7 +593,7 @@ async function graphWalkOf(
   // A focus that hides a base ends its line on the commit it starts from.
   if (focus) return { revisions: focus.revisions, ...(focus.baseRef ? { boundary: true } : null) };
   // Graph view defaults to all refs so divergent branches show; opt out with all=false.
-  const all = readAll(c, true);
+  const all = readAll(c);
   const refsQuery = parseQuery(c, graphRefsQuerySchema);
   const refs = refsQuery.isOk() ? graphRefSelectionOf(refsQuery.value) : undefined;
   return { all, refs, excludeRefs: await mergedBranchRefs(c, cwd, prs, audience) };
@@ -715,15 +696,6 @@ function withReadableThread(
 
 // ─── Project-scoped routes ──────────────────────────────
 
-// GET /api/git/project/:projectId/log
-logRoutes.get('/project/:projectId/log', (c) =>
-  withProjectCheckout(c, async ({ projectId, cwd }) => {
-    const workTreeResult = await requireGitWorkingTree(cwd);
-    if (workTreeResult.isErr()) return resultToResponse(c, workTreeResult);
-    return answerLog(c, cwd, { projectId }, undefined);
-  }),
-);
-
 // GET /api/git/project/:projectId/graph-log — topology-aware log (parents + refs)
 logRoutes.get('/project/:projectId/graph-log', (c) =>
   withProjectCheckout(c, async ({ projectId, userId, cwd }) => {
@@ -757,14 +729,6 @@ logRoutes.get('/project/:projectId/graph-authors', (c) =>
 );
 
 // ─── Thread-scoped routes (on the steer allow-list) ─────
-
-// GET /api/git/:threadId/log
-logRoutes.get('/:threadId/log', (c) =>
-  withReadableThread(c, ({ threadId, cwd }, thread) => {
-    const all = readAll(c, false);
-    return answerLog(c, cwd, { threadId }, all ? undefined : thread.baseBranch);
-  }),
-);
 
 // GET /api/git/:threadId/graph-log — topology-aware log (parents + refs)
 logRoutes.get('/:threadId/graph-log', (c) =>

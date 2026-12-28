@@ -35,14 +35,14 @@ import {
 import { readProjectGitStatus, readThreadGitStatus } from '@/data/git/read';
 import { clearGitStatusScope, resetGitStatusScopes, setGitStatusScope } from '@/data/git/scopes';
 import { getGitData } from '@/data/git/store';
-import { seedGitStatus } from '@/data/git/testing';
+import { seedGitStatus, withNamedLines } from '@/data/git/testing';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { gitApi } from '@/lib/api/git';
 
 const mockApi = mocked(gitApi);
 
 function makeStatus(threadId: string, overrides: Partial<GitStatusInfo> = {}): GitStatusInfo {
-  return {
+  return withNamedLines({
     threadId,
     branchKey: '',
     state: 'dirty',
@@ -54,7 +54,7 @@ function makeStatus(threadId: string, overrides: Partial<GitStatusInfo> = {}): G
     linesAdded: 10,
     linesDeleted: 2,
     ...overrides,
-  };
+  });
 }
 const clean = { state: 'pushed', dirtyFileCount: 0, unpushedCommitCount: 0 } as const;
 
@@ -96,8 +96,8 @@ describe('git status data', () => {
       expect(readThreadGitStatus('t1')).toBeUndefined();
       await fetchForProject('p1');
 
-      const { branchKey: _1, ...shown1 } = s1;
-      const { branchKey: _2, ...shown2 } = s2;
+      const { branchKey: _1, uncommitted: _u, ...shown1 } = s1;
+      const { branchKey: _2, againstBase: _a, ...shown2 } = s2;
       expect(readThreadGitStatus('t1')).toMatchObject(shown1);
       expect(readThreadGitStatus('t2')).toMatchObject(shown2);
     });
@@ -385,7 +385,7 @@ describe('git status data', () => {
       applyGitStatusEvent([makeStatus('t1', { dirtyFileCount: 1, linesAdded: 77 })]);
       expect(readProjectGitStatus('p1')).toMatchObject({ dirtyFileCount: 1, linesAdded: 77 });
 
-      const edited = { ...answer, dirtyFileCount: 4, linesAdded: 88 };
+      const edited = makeStatus('', { dirtyFileCount: 4, linesAdded: 88 });
       mockApi.projectGitStatus.mockReturnValueOnce(okAsync(edited));
       await fetchProjectStatus('p1', true);
       expect(readThreadGitStatus('t1')).toMatchObject({ dirtyFileCount: 4, linesAdded: 88 });

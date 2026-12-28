@@ -73,7 +73,7 @@ export interface GitStatusInfo {
   linesDeleted: number;
   /**
    * What is not committed in the thread's folder. Absent when the thread's
-   * branch is not checked out in it, and from an older runner.
+   * branch is not checked out in it.
    */
   uncommitted?: GitLineCounts;
   /** The branch's committed lines against its base. Absent without a base. */
@@ -104,8 +104,8 @@ export interface WSGitStatusData {
   statuses: GitStatusInfo[];
   /**
    * The folders that were read. Every view of them is out of date, also those of
-   * other threads there. Absent from an older runner, and for a sharee, whose
-   * client does not know the owner's folders.
+   * other threads there. Absent for a sharee, whose client does not know
+   * the owner's folders.
    */
   checkouts?: GitCheckoutChange[];
   /**
@@ -133,12 +133,12 @@ export interface WSGitRefsUpdatedData {
   /**
    * With `status` or `diff`: the folders concerned, the only ones to read again.
    * Absent when any of the repository's may be (its refs moved), when `branches`
-   * names them, from an older runner, and for a sharee.
+   * names them, and for a sharee.
    */
   checkouts?: GitCheckoutChange[];
   /**
    * With `uncommitted-stats`: the branches whose stats changed, the only ones
-   * to ask for again. Absent from an older runner: any of them may have.
+   * to ask for again.
    */
   branches?: string[];
   /**
@@ -147,8 +147,8 @@ export interface WSGitRefsUpdatedData {
    * read again (none when empty: a new tag). Absent when any thread may be
    * affected: a remote-tracking ref moved (it changes the unpushed count of
    * every pushed branch), the stash moved (with the files of some checkout), a
-   * tag was moved or deleted, the project checkout changed branch, the runner
-   * had no earlier ref list to compare with, or it is an older runner.
+   * tag was moved or deleted, the project checkout changed branch, or the
+   * runner had no earlier ref list to compare with.
    */
   movedBranches?: string[];
   /**

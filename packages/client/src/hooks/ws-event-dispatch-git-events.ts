@@ -100,7 +100,7 @@ function mergeMoved(a: Moved | null, b: Moved): Moved {
 /**
  * Read again the status of the project's threads on screen that the move can
  * concern, idle ones included: no agent reports a commit made on their branch
- * or their base. An event of an older runner names nothing: every thread then.
+ * or their base. An event that cannot name what moved is about every thread.
  * At once, then at most once per interval, the last change always included.
  */
 function refreshListedStatuses(projectId: string, moved: Moved): void {

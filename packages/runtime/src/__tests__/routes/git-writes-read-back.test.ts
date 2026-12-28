@@ -114,10 +114,6 @@ const WRITES: Record<string, Write> = {
     before: () => (edit(), `${git('diff')}\n`),
     body: (patch) => ({ patch }),
   },
-  'unstage-patch': {
-    before: () => (editStaged(), `${git('diff', '--cached')}\n`),
-    body: (patch) => ({ patch }),
-  },
   revert: { before: edit, body: () => ({ paths: ['a.txt'] }) },
   'checkout-commit': { before: () => git('rev-parse', 'HEAD^'), body: (hash) => ({ hash }) },
   'revert-commit': { before: () => git('rev-parse', 'HEAD'), body: (hash) => ({ hash }) },
@@ -139,10 +135,7 @@ const WRITES: Record<string, Write> = {
     path: () => 'stash/drop/0',
     sameAnswer: true,
   },
-  commit: { before: editStaged, body: () => ({ message: 'edit' }) },
   gitignore: { before: () => write('new.log', 'x\n'), body: () => ({ pattern: '*.log' }) },
-  'run-hook-command': { body: () => ({ hookIndex: 0 }) },
-  push: { before: () => (commit('c.txt'), undefined) },
   'push-branch': { before: () => (commit('c.txt'), undefined), body: () => ({ branch: 'main' }) },
   pull: {
     before: () => {
@@ -186,9 +179,7 @@ const LEFT_OUT: Record<string, string> = {
   'generate-commit-message': 'only reads',
   remote: 'names a remote: no commit or file moves',
   publish: 'needs GitHub',
-  pr: 'needs GitHub',
   workflow: 'runs in the background and tells its end with an event',
-  merge: 'the merge of a worktree thread: git-service-merge-cleanup.test.ts',
 };
 
 /** What the views read of the folder. */

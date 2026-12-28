@@ -50,3 +50,4 @@
 - [x] 5.1 Delete the exception list and the duplicate `gitApi` methods without a caller; verify with `bun run lint`, `bun run typecheck` and the fallow audit
 - [x] 5.2 Run the full client, core and runtime test suites and walk through every scenario of `git-checkout-state` in a `dev:instance`; record the result of each
   - Client 6344, core 1551, runtime 4566 and server 5475 tests pass. Results per scenario are in design.md, Walkthrough: two failed and were fixed (a sandbox thread's figures, the hidden thread list).
+- [x] 5.3 Remove what was kept for another version of the runner or the client: the client's fallbacks for unnamed lines and for plain-text graph refs, and the 13 runner routes that no client calls (`commit`, `push`, `run-hook-command`, `unstage-patch` and `log` of a thread and of a project; `diff`, `merge` and `pr` of a thread); verify with the full suites

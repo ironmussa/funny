@@ -287,9 +287,9 @@ describe('renewing a connection', () => {
     }
   });
 
-  // Open bug (formal/connections/refused-old-token.tla.ts): GitHub ends the old token when it
+  // formal/connections/refused-old-token.tla.ts: GitHub ends the old token when it
   // grants the new one, so a 401 for the old one says nothing while a renewal is under way.
-  test.failing('a 401 for the old token during a renewal does not end the connection', async () => {
+  test('a 401 for the old token during a renewal does not end the connection', async () => {
     await connect();
     clock += 8 * HOUR - 60_000;
     const service = serverProcess(() =>

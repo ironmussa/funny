@@ -545,7 +545,19 @@ const MODELS: readonly ModelSpec[] = [
     path: 'formal/connections/refused-old-token.tla.ts',
     expect: 'fail',
     invariant: 'connectionSurvives',
-    status: 'open-issue',
+    status: 'fixed',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['tokenRefused', 'renewed'],
+      },
+    ],
+  },
+  {
+    path: 'formal/connections/refused-old-token-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'connectionSurvives',
+    status: 'verified',
     codeRefs: [
       {
         file: 'packages/server/src/services/github-app/connections.ts',

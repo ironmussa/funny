@@ -90,6 +90,9 @@ export function createConnectionStore(now: () => number = Date.now) {
   const t = githubConnections;
   const stamp = (offsetMs = 0) => new Date(now() + offsetMs).toISOString();
 
+  /** No process is renewing the tokens: a lease nobody gave back ends by itself. */
+  const leaseFree = () => or(isNull(t.leaseUntil), lt(t.leaseUntil, stamp()));
+
   /** Apply `transition` to the rows of `where` in one of its legal states; the users moved. */
   async function move(
     transition: Transition,
@@ -143,7 +146,7 @@ export function createConnectionStore(now: () => number = Date.now) {
             eq(t.userId, userId),
             eq(t.accessTokenHash, hash),
             inArray(t.state, [...CONNECTION_TRANSITIONS.renew.from]),
-            or(isNull(t.leaseUntil), lt(t.leaseUntil, stamp())),
+            leaseFree(),
           ),
         )
         .returning({ userId: t.userId });
@@ -168,9 +171,14 @@ export function createConnectionStore(now: () => number = Date.now) {
       return (await move('renewalRefused', mine, NO_TOKENS)).length > 0;
     },
 
-    /** GitHub refused this access token; a connection renewed since is left alone. */
+    /**
+     * GitHub refused this access token. A connection renewed since is left alone, and so
+     * is one that is being renewed: GitHub ends the old token as it grants the new one, so
+     * this refusal may only mean that. The renewal says whether the connection is over.
+     */
     tokenRefused(accessToken: string): Promise<string[]> {
-      return move('tokenRefused', eq(t.accessTokenHash, tokenHash(accessToken)), NO_TOKENS);
+      const unrenewed = and(eq(t.accessTokenHash, tokenHash(accessToken)), leaseFree());
+      return move('tokenRefused', unrenewed, NO_TOKENS);
     },
 
     /** GitHub said this account revoked its authorization of the App. */

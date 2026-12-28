@@ -1,11 +1,11 @@
 // One process renews a user's GitHub connection while another one still uses the old access
 // token, which it read earlier. GitHub ends the old token when it grants the new one, so the
 // second process may get a 401 before the first has stored the new tokens. tokenRefused then
-// finds the old token's hash in the row and ends the connection; the renewal, whose lease
-// went with it, cannot store what GitHub granted. The user has to connect again.
+// found the old token's hash in the row and ended the connection; the renewal, whose lease
+// went with it, could not store what GitHub granted. The user had to connect again.
 //
 // The user revokes nothing here, so nothing may end the connection.
-// Expected: FAILS connectionSurvives.
+// Before the fix (see refused-old-token-fixed.tla.ts). Expected: FAILS connectionSurvives.
 
 let row: 'active' | 'revoked' = 'active';
 let rowToken: 'old' | 'new' | 'none' = 'old';

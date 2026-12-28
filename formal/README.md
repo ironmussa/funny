@@ -28,6 +28,6 @@ When you write one:
 
 ## Open bugs
 
-- `connections/refused-old-token`: a user's GitHub connection ends when a process still using the old access token gets a 401 while another one is renewing it.
+None at the moment.
 
 A bug a model finds in the current code gets a model with `status: 'open-issue'` and a `test.failing` that reproduces it on the real code, so the suites stay green. When you fix it, the `test.failing` turns red: make it a plain `test`, add the `*-fixed.tla.ts` companion, and set the bug's model to its `fixed…` status.

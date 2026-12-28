@@ -3,11 +3,10 @@ import { describe, expect, mock, spyOn, test } from 'bun:test';
 import { fireEvent, screen } from '@testing-library/react';
 
 import { PromptFooterBar } from '@/components/prompt-input/PromptFooterBar';
-import { applyGitStatusEvent } from '@/data/git-status/actions';
-import { branchKey } from '@/data/git-status/keys';
+import { seedGitStatus } from '@/data/git/testing';
 import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 import { seedProjects } from '@/data/projects/testing';
-import { buildThread } from '@/data/threads/testing';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { MOBILE_QUERY } from '@/hooks/use-mobile';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -64,19 +63,21 @@ describe('PromptFooterBar', () => {
       // SAFETY: the footer reads only the project's id, name, color and path.
       seedProjects([{ id: 'p1', name: 'Alpha', path: '/tmp/alpha', color: '#ff0000' } as never]);
       const thread = buildThread({ id: 't3', projectId: 'p1', mode: 'local', branch: 'master' });
-      applyGitStatusEvent([
-        {
-          threadId: 't3',
-          branchKey: branchKey(thread),
-          state: 'dirty',
-          dirtyFileCount: 3,
-          unpushedCommitCount: 0,
-          unpulledCommitCount: 0,
-          hasRemoteBranch: false,
-          isMergedIntoBase: false,
-          linesAdded: 5,
-          linesDeleted: 24,
-        },
+      seedThreadIndex({ threadsById: { t3: thread } });
+      seedGitStatus([
+        [
+          thread,
+          {
+            state: 'dirty',
+            dirtyFileCount: 3,
+            unpushedCommitCount: 0,
+            unpulledCommitCount: 0,
+            hasRemoteBranch: false,
+            isMergedIntoBase: false,
+            linesAdded: 5,
+            linesDeleted: 24,
+          },
+        ],
       ]);
       renderWithProviders(
         <PromptFooterBar

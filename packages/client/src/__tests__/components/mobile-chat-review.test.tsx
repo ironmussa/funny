@@ -5,7 +5,7 @@ import { StrictMode, useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import { openTool } from '@/components/workbench/workbench-controller';
-import { buildThread } from '@/data/threads/testing';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';
 import { gitApi } from '@/lib/api/git';
 import { ThreadProvider } from '@/stores/thread-context';
@@ -57,6 +57,7 @@ async function renderChat() {
     ...buildThread({ id: 't1', projectId: 'p1', status: 'completed' }),
     messages: [],
   };
+  seedThreadIndex({ threadsById: { t1: thread } });
   // SAFETY: the view reads only the thread's own fields and its messages.
   useThreadStore.setState({ activeThread: thread, threadDataById: { t1: thread } } as never);
   render(

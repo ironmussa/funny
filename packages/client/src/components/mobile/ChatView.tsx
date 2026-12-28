@@ -10,7 +10,7 @@ import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
-import { fetchForThread } from '@/data/git-status/actions';
+import { fetchForThread } from '@/data/git/actions';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';

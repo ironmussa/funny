@@ -27,7 +27,7 @@
 
 ## 3. Actions as commands
 
-- [ ] 3.1 Record today's requests (method, route, body) of every action, for thread and project, in tests; verify that they pass on the unchanged code
+- [x] 3.1 Record today's requests (method, route, body) of every action, for thread and project, in tests; verify that they pass on the unchanged code
 - [ ] 3.2 Add the command layer with the typed table of what each command makes stale (D5); verify that a command with no entry fails the type check
 - [ ] 3.3 Move stage, unstage, ignore, commit, push, fetch, pull and branch creation; verify with 3.1 and a test that each refreshes every view its table names, also after the starting view is unmounted
 - [ ] 3.4 Move merge, rebase, cherry-pick, conflict resolution and the commit workflow; verify with 3.1 and tests of the conflict paths

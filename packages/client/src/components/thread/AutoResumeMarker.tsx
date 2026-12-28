@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
+import { CONVERSATION_DIVIDER_LABEL, ConversationDivider } from './ConversationDivider';
+
 function formatClock(timestamp?: string): string | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
@@ -30,15 +32,10 @@ export function AutoResumeMarker({
   const clock = formatClock(timestamp);
   const continued = author === AUTO_CONTINUE_MESSAGE_AUTHOR;
   return (
-    <div
-      role="separator"
-      data-testid={testId}
-      className="text-muted-foreground/70 flex items-center gap-3 py-1 text-xs"
-    >
-      <span className="bg-border h-px flex-1" />
+    <ConversationDivider data-testid={testId}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="flex shrink-0 cursor-default items-center gap-1.5">
+          <span className={CONVERSATION_DIVIDER_LABEL}>
             <RotateCw className="size-3" aria-hidden />
             <span>{t(continued ? 'thread.autoContinued' : 'thread.autoResumed')}</span>
             {clock && <span className="tabular-nums">· {clock}</span>}
@@ -48,7 +45,6 @@ export function AutoResumeMarker({
           {t(continued ? 'thread.autoContinuedTooltip' : 'thread.autoResumedTooltip')}
         </TooltipContent>
       </Tooltip>
-      <span className="bg-border h-px flex-1" />
-    </div>
+    </ConversationDivider>
   );
 }

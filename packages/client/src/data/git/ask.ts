@@ -88,7 +88,12 @@ export function viewRepositoryKey(
 
 /** The files of the checkout a view shows may have changed: ask again from now on. */
 export function checkoutMayHaveChanged(view: GitView, layer: DataLayer = getDataLayer()): void {
-  markPlaceChanged(getGitData(layer), viewCheckoutKey(view, layer));
+  checkoutChanged(viewCheckoutKey(view, layer), layer);
+}
+
+/** The same, for a folder the runner named. */
+export function checkoutChanged(key: string, layer: DataLayer = getDataLayer()): void {
+  markPlaceChanged(getGitData(layer), key);
 }
 
 /** The kept answer, when it is at most `withinMs` old and the place did not change since. */

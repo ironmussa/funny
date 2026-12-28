@@ -20,7 +20,7 @@ import type { ChangedFilesSummaryEventData, FileDiffSummary } from '@funny/share
 import { latestSessionChanges } from '@funny/shared';
 
 import { log } from '../../lib/logger.js';
-import { computeBranchKey } from '../../utils/git-status-helpers.js';
+import { changedCheckouts, computeBranchKey } from '../../utils/git-status-helpers.js';
 import type { RuntimeThreadWithMessages, ThreadEventData } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { canDoGitOps } from '../thread-context.js';
@@ -207,6 +207,7 @@ export async function emitGitStatus(ctx: MessageHandlerContext, threadId: string
   const branchKey = computeBranchKey(thread);
 
   await ctx.emitWS(threadId, 'git:status', {
+    checkouts: changedCheckouts(thread, 'files', 'commits'),
     statuses: [
       {
         threadId,

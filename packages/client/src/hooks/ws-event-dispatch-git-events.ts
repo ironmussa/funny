@@ -1,4 +1,9 @@
-import type { GitRefsUpdatedChange, WSGitRefsUpdatedData } from '@funny/shared';
+import type {
+  GitCheckoutChange,
+  GitRefsUpdatedChange,
+  WSGitRefsUpdatedData,
+  WSGitStatusData,
+} from '@funny/shared';
 
 import {
   fetchForThread,
@@ -7,9 +12,11 @@ import {
   applyGitStatusEvent,
   markGitStatusStale,
   refetchThreadStatuses,
+  shownThreadsIn,
   shownThreadsOn,
   type MovedRefs,
 } from '@/data/git/actions';
+import { viewCheckoutKey } from '@/data/git/ask';
 import { gitWorkflowEnded } from '@/data/git/commands';
 import { readThreadGitStatus } from '@/data/git/read';
 import { isProjectRootShown } from '@/data/git/scopes';
@@ -26,13 +33,16 @@ import { notifyReviewDirty } from './ws-event-dispatch-shared';
 
 // Git status, refs and workflow-progress realtime handlers.
 
-export function handleGitStatus(threadId: string, data: any): void {
+export function handleGitStatus(threadId: string, data: WSGitStatusData): void {
   // Fresh server state; also makes the matching request caches stale.
   applyGitStatusEvent(data.statuses, { prOnly: !!data.prOnly });
   // PR-lookup updates don't touch the working tree — refetching the diff
   // summary for them only repeats an expensive request.
-  if (!data.prOnly) notifyReviewDirty(threadId);
+  if (!data.prOnly) notifyReviewDirty(threadId, keysOf(data.checkouts));
 }
+
+const keysOf = (checkouts: readonly GitCheckoutChange[] | undefined) =>
+  checkouts?.map(({ key }) => key);
 
 export function handleGitRefsUpdated(threadId: string, data: WSGitRefsUpdatedData): void {
   // A background recompute on the runtime found that a value it served stale
@@ -42,16 +52,18 @@ export function handleGitRefsUpdated(threadId: string, data: WSGitRefsUpdatedDat
     refetchChangedGitViews(threadId, data, changed);
     return;
   }
-  refetchGitStatusAfterRefsMoved(data.projectId);
+  const checkouts = changed && keysOf(data.checkouts);
+  if (checkouts) refetchCheckouts(data.projectId, new Set(checkouts));
+  else refetchGitStatusAfterRefsMoved(data.projectId);
 }
 
 function refetchChangedGitViews(
   threadId: string,
-  { projectId, branches, movedBranches, movedWorktrees }: WSGitRefsUpdatedData,
+  { projectId, branches, checkouts, movedBranches, movedWorktrees }: WSGitRefsUpdatedData,
   changed: readonly GitRefsUpdatedChange[],
 ): void {
   // Thread-mode panes key on the thread id, project-mode panes on the project id.
-  if (changed.includes('diff')) notifyReviewDirty(threadId || projectId);
+  if (changed.includes('diff')) notifyReviewDirty(threadId || projectId, keysOf(checkouts));
   if (changed.includes('branches')) void fetchProjectBranches(projectId, { force: true });
   if (changed.includes('history')) {
     notifyGitHistoryChanged(threadId || projectId);
@@ -111,6 +123,22 @@ function refreshListedStatuses(projectId: string, moved: Moved): void {
     recentlyListed.delete(projectId);
     if (movedAgain) refreshListedStatuses(projectId, movedAgain);
   }, LISTED_STATUS_INTERVAL_MS);
+}
+
+/** Read again the folders the runner names, for the views that show them. */
+function refetchCheckouts(projectId: string, checkouts: ReadonlySet<string>): void {
+  markGitStatusStale([projectId]);
+  const focusedId = focusedThreadId();
+  const focused = focusedId && readThreadRow(focusedId);
+  // One of its own request too (a sandbox, a thread that names no branch).
+  if (focused && checkouts.has(viewCheckoutKey({ threadId: focusedId, projectModeId: null }))) {
+    void fetchForThread(focusedId, true);
+  }
+  const root = viewCheckoutKey({ threadId: undefined, projectModeId: projectId });
+  if (checkouts.has(root) && isProjectRootShown(projectId))
+    void fetchProjectStatus(projectId, true);
+  const threadIds = shownThreadsIn(projectId, checkouts);
+  if (threadIds.length > 0) void refetchThreadStatuses(projectId, threadIds);
 }
 
 function refetchGitStatusAfterRefsMoved(projectId: string): void {

@@ -16,6 +16,7 @@ import {
   resolveBranchWorktreePath,
   resolveRepoRelativePath,
 } from '@funny/core/git';
+import type { GitCheckoutChange } from '@funny/shared';
 import { badRequest, notFound, type DomainError } from '@funny/shared/errors';
 import { Hono, type Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
@@ -26,6 +27,7 @@ import { requestSpan } from '../../middleware/tracing.js';
 import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
+import { changedCheckouts, changedProjectFolder } from '../../utils/git-status-helpers.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import { parseQuery, queryBoolean } from '../../validation/request.js';
 import { onBothCheckouts, traced } from './checkout-route.js';
@@ -50,11 +52,16 @@ const diffSummaryQuerySchema = z.object({
 });
 
 /** Hint the client that a diff summary it was served stale has changed. */
-function emitDiffChanged(userId: string, projectId: string, threadId: string): void {
+function emitDiffChanged(
+  userId: string,
+  projectId: string,
+  threadId: string,
+  checkouts: GitCheckoutChange[],
+): void {
   wsBroker.emitToUser(userId, {
     type: 'git:refs-updated',
     threadId,
-    data: { projectId, changed: ['diff'] },
+    data: { projectId, changed: ['diff'], checkouts },
   });
 }
 
@@ -262,7 +269,7 @@ diffRoutes.get('/project/:projectId/diff/summary', async (c) => {
   if (cwdResult.isErr()) return resultToResponse(c, cwdResult);
   const projectId = c.req.param('projectId');
   return respondDiffSummary(c, cwdResult.value, { projectId }, () =>
-    emitDiffChanged(userId, projectId, ''),
+    emitDiffChanged(userId, projectId, '', changedProjectFolder(projectId, 'files')),
   );
 });
 
@@ -288,7 +295,8 @@ diffRoutes.get('/:threadId/diff/summary', async (c) => {
     // Resolved only when a change is reported, not on every request.
     void (async () => {
       const thread = await tm.getThread(threadId);
-      if (thread) emitDiffChanged(userId, thread.projectId, threadId);
+      if (!thread) return;
+      emitDiffChanged(userId, thread.projectId, threadId, changedCheckouts(thread, 'files'));
     })();
   });
 });

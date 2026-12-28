@@ -3,10 +3,12 @@
  */
 
 import { invalidateCheckout, getCurrentBranch } from '@funny/core/git';
+import type { GitCheckoutChange, GitCheckoutFact } from '@funny/shared';
+import { checkoutKey, rootCheckoutKey } from '@funny/shared/git-checkout';
 
 import type { HandlerServiceContext } from '../services/handlers/types.js';
 import { getPRInfoCached } from '../services/pr-info-cache.js';
-import { runsInSandbox } from '../services/thread-context.js';
+import { isScratchThread, runsInSandbox } from '../services/thread-context.js';
 
 /** Compute a stable cache key that groups threads sharing the same git working state. */
 export function computeBranchKey(thread: {
@@ -35,6 +37,32 @@ export function computeBranchKey(thread: {
   if (thread.branch) return `${thread.projectId}:${thread.branch}`;
   // Local threads without a branch: group by project
   return thread.projectId;
+}
+
+/** The folder a thread works in, as a notice names it: none for a thread without one. */
+export function changedCheckouts(
+  thread: Parameters<typeof computeBranchKey>[0] & Parameters<typeof isScratchThread>[0],
+  ...changed: GitCheckoutFact[]
+): GitCheckoutChange[] {
+  const key = checkoutKey({
+    id: thread.id,
+    projectId: thread.projectId,
+    mode: thread.mode,
+    worktreePath: thread.worktreePath,
+    sandbox: runsInSandbox(thread),
+    scratch: isScratchThread(thread),
+    // The key is for the owner, on whose machine the folder is.
+    shared: false,
+  });
+  return key ? [{ key, changed }] : [];
+}
+
+/** The project's own folder, as a notice names it. */
+export function changedProjectFolder(
+  projectId: string,
+  ...changed: GitCheckoutFact[]
+): GitCheckoutChange[] {
+  return [{ key: rootCheckoutKey(projectId), changed }];
 }
 
 /** The branch checked out in `cwd`; null when unknown or HEAD is detached. */
@@ -130,6 +158,7 @@ export async function emitGitStatusForThread(
     type: 'git:status',
     threadId: opts.threadId,
     data: {
+      checkouts: changedCheckouts(thread, 'files', 'commits'),
       statuses: [
         {
           threadId: opts.threadId,

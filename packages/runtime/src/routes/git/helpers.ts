@@ -6,7 +6,7 @@
  */
 
 import { git, gitRead, type BranchPRInfo, type GitIdentityOptions } from '@funny/core/git';
-import type { GitStatusInfo } from '@funny/shared';
+import type { GitCheckoutChange, GitStatusInfo } from '@funny/shared';
 import { badRequest, type DomainError } from '@funny/shared/errors';
 import type { Context } from 'hono';
 import { err, ok, type Result } from 'neverthrow';
@@ -62,35 +62,41 @@ export function emitPRUpdateForThread(opts: {
 
 /** Coalesces change notices from one project's summaries (a bulk status can refresh many). */
 const STATUS_CHANGE_DEBOUNCE_MS = 250;
-const pendingStatusChanges = new Map<string, { threadId: string; timer: Timer }>();
+const pendingStatusChanges = new Map<
+  string,
+  { threadId: string; checkouts: Map<string, GitCheckoutChange> }
+>();
 
 /**
  * `onChanged` for `getStatusSummary`: a read may return a stale summary while a
  * newer one is computed in the background. When the newer one differs, hint
- * the client to refetch — the same `git:refs-updated` path a background fetch
+ * the client to refetch the folders named — the same `git:refs-updated` path a background fetch
  * uses.
  */
-export function notifyStatusChanged(userId: string, projectId: string, threadId = '') {
+export function notifyStatusChanged(
+  userId: string,
+  projectId: string,
+  checkouts: readonly GitCheckoutChange[],
+  threadId = '',
+) {
   return () => {
     // Counts stale summaries that turned out wrong: how often SWR served old data.
     metric('git.status.stale_changed', 1, { unit: '1' });
     const key = `${userId}|${projectId}`;
-    const pending = pendingStatusChanges.get(key);
-    if (pending) {
-      // Several threads changed: the hint stays project-wide.
-      if (pending.threadId !== threadId) pending.threadId = '';
-      return;
-    }
-    const timer = setTimeout(() => {
-      const fired = pendingStatusChanges.get(key);
+    const pending = pendingStatusChanges.get(key) ?? { threadId, checkouts: new Map() };
+    // Several threads changed: the hint stays project-wide.
+    if (pending.threadId !== threadId) pending.threadId = '';
+    for (const checkout of checkouts) pending.checkouts.set(checkout.key, checkout);
+    if (pendingStatusChanges.has(key)) return;
+    pendingStatusChanges.set(key, pending);
+    setTimeout(() => {
       pendingStatusChanges.delete(key);
       wsBroker.emitToUser(userId, {
         type: 'git:refs-updated',
-        threadId: fired?.threadId ?? threadId,
-        data: { projectId, changed: ['status'] },
+        threadId: pending.threadId,
+        data: { projectId, changed: ['status'], checkouts: [...pending.checkouts.values()] },
       });
     }, STATUS_CHANGE_DEBOUNCE_MS);
-    pendingStatusChanges.set(key, { threadId, timer });
   };
 }
 

@@ -1,6 +1,17 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
+import { viewCheckoutKey } from '@/data/git/ask';
+import { readThreadRow } from '@/data/threads/read';
 import { useReviewPaneStore } from '@/stores/review-pane-store';
+
+/** Whether the view of `id` (a thread, or a project with none open) is of one of the folders. */
+function showsOneOf(id: string, checkouts: readonly string[]): boolean {
+  if (checkouts.length === 0) return false;
+  const view = readThreadRow(id)
+    ? { threadId: id, projectModeId: null }
+    : { threadId: undefined, projectModeId: id };
+  return checkouts.includes(viewCheckoutKey(view));
+}
 
 /**
  * Triggers `onRefresh` (debounced) whenever a file-modifying tool call
@@ -62,10 +73,12 @@ export function useAutoRefreshDiff(
 
   const dirtySignal = useReviewPaneStore((s) => s.dirtySignal);
   const dirtyThreadId = useReviewPaneStore((s) => s.dirtyThreadId);
+  const dirtyCheckouts = useReviewPaneStore((s) => s.dirtyCheckouts);
 
   useEffect(() => {
-    // Only react if the dirty signal is for our thread
-    if (!threadId || dirtyThreadId !== threadId || dirtySignal === 0) return;
+    // Only react if the dirty signal is for our thread, or for the folder it is in
+    if (!threadId || dirtySignal === 0) return;
+    if (dirtyThreadId !== threadId && !showsOneOf(threadId, dirtyCheckouts)) return;
 
     // If the pane is hidden, just mark as pending for when it becomes visible
     if (!isVisible) {
@@ -95,7 +108,7 @@ export function useAutoRefreshDiff(
         timerRef.current = null;
       }
     };
-  }, [dirtySignal, dirtyThreadId, threadId, debounceMs, isVisible]);
+  }, [dirtySignal, dirtyThreadId, dirtyCheckouts, threadId, debounceMs, isVisible]);
 
   // When the pane becomes visible with a pending refresh, fire immediately
   useEffect(() => {

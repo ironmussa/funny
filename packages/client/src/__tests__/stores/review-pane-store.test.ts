@@ -7,6 +7,7 @@ describe('useReviewPaneStore', () => {
     useReviewPaneStore.setState({
       dirtySignal: 0,
       dirtyThreadId: null,
+      dirtyCheckouts: [],
       generatingCommitMsg: {},
     });
   });

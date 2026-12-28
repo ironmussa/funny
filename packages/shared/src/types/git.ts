@@ -91,8 +91,23 @@ export interface GitStatusInfo {
   worktreeMissing?: boolean;
 }
 
+/** What may have changed in a checkout: its uncommitted files, or its branch and commits. */
+export type GitCheckoutFact = 'files' | 'commits';
+
+/** A folder a notice is about, by its key (`@funny/shared/git-checkout`). */
+export interface GitCheckoutChange {
+  key: string;
+  changed: GitCheckoutFact[];
+}
+
 export interface WSGitStatusData {
   statuses: GitStatusInfo[];
+  /**
+   * The folders that were read. Every view of them is out of date, also those of
+   * other threads there. Absent from an older runner, and for a sharee, whose
+   * client does not know the owner's folders.
+   */
+  checkouts?: GitCheckoutChange[];
   /**
    * True when only PR metadata changed (background PR lookup). The working
    * tree is untouched, so clients must not refetch the diff.
@@ -115,6 +130,12 @@ export interface WSGitRefsUpdatedData {
    * the remote-tracking refs moved, so every git status view refetches.
    */
   changed?: GitRefsUpdatedChange[];
+  /**
+   * With `status` or `diff`: the folders concerned, the only ones to read again.
+   * Absent when any of the repository's may be (its refs moved), when `branches`
+   * names them, from an older runner, and for a sharee.
+   */
+  checkouts?: GitCheckoutChange[];
   /**
    * With `uncommitted-stats`: the branches whose stats changed, the only ones
    * to ask for again. Absent from an older runner: any of them may have.

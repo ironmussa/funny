@@ -13,7 +13,11 @@ import type { GitSyncState } from '@funny/shared';
 import { ok, okAsync } from 'neverthrow';
 
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
-import { computeBranchKey, emitGitStatusForThread } from '../../utils/git-status-helpers.js';
+import {
+  changedCheckouts,
+  computeBranchKey,
+  emitGitStatusForThread,
+} from '../../utils/git-status-helpers.js';
 
 function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerServiceContext {
   return {
@@ -111,6 +115,21 @@ describe('computeBranchKey', () => {
   });
 });
 
+describe('changedCheckouts', () => {
+  const thread = { id: 't1', projectId: 'p1', branch: 'main' };
+  test.each([
+    ['a local thread', { mode: 'local' }, ['p1:root']],
+    ['a worktree thread', { mode: 'worktree', worktreePath: '/wt/x/' }, ['p1:/wt/x']],
+    ['a sandbox thread', { mode: 'local', runtime: 'sandbox' }, ['sandbox:t1']],
+    ['a worktree not made yet', { mode: 'worktree' }, []],
+    ['a scratch thread', { mode: 'local', isScratch: true }, []],
+  ])('%s', (_name, place, keys) => {
+    expect(changedCheckouts({ ...thread, ...place }, 'files')).toEqual(
+      keys.map((key) => ({ key, changed: ['files'] })),
+    );
+  });
+});
+
 describe('emitGitStatusForThread', () => {
   beforeEach(() => {
     mocked(getCurrentBranch).mockResolvedValue(ok('main'));
@@ -141,6 +160,32 @@ describe('emitGitStatusForThread', () => {
         threadId: 't-1',
       }),
     );
+  });
+
+  test('names the folder beside the fields earlier clients read', async () => {
+    const ctx = makeCtx();
+    await emitGitStatusForThread({ threadId: 't-1', userId: 'u-1', cwd: '/repo' }, ctx);
+    expect(mocked(ctx.emitToUser).mock.calls).toEqual([
+      [
+        'u-1',
+        {
+          type: 'git:status',
+          threadId: 't-1',
+          data: {
+            checkouts: [{ key: 'p-1:root', changed: ['files', 'commits'] }],
+            statuses: [
+              expect.objectContaining({
+                threadId: 't-1',
+                branchKey: 'p-1:main',
+                state: 'clean',
+                dirtyFileCount: 0,
+                linesAdded: 0,
+              }),
+            ],
+          },
+        },
+      ],
+    ]);
   });
 
   test('updates branch when drift detection finds a checkout change', async () => {

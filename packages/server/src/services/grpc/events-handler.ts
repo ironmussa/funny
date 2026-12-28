@@ -106,6 +106,16 @@ function defaultAuthorizeThread(context: RunnerGrpcCallContext, threadId: string
   return canRunnerActOnThread(context.principal.runnerId, context.principal.userId, threadId);
 }
 
+/**
+ * A thread's event as the people it is shared with get it: without the owner's
+ * folders, whose paths are not theirs to see and which their client does not know.
+ */
+function forSharees<Event extends { data: JsonObject }>(event: Event): Event {
+  if (!('checkouts' in event.data)) return event;
+  const { checkouts: _, ...data } = event.data;
+  return { ...event, data };
+}
+
 function defaultPublishEvent(context: RunnerGrpcCallContext, event: AcceptedAgentEvent): void {
   const browserEvent = {
     type: event.eventType,
@@ -113,7 +123,7 @@ function defaultPublishEvent(context: RunnerGrpcCallContext, event: AcceptedAgen
     data: event.data,
   };
   if (context.principal.userId) relayToUser(context.principal.userId, browserEvent);
-  relayToThreadStream(event.scope.threadId, browserEvent);
+  relayToThreadStream(event.scope.threadId, forSharees(browserEvent));
 }
 
 /**

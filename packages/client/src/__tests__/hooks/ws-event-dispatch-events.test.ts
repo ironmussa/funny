@@ -403,7 +403,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     });
 
     await waitFor(() => {
-      expect(mockNotifyDirty).toHaveBeenCalledWith('t1');
+      expect(mockNotifyDirty).toHaveBeenCalledWith('t1', undefined);
     });
 
     expect(readThreadGitStatus('t1')).toMatchObject({ dirtyFileCount: 2, linesAdded: 3 });
@@ -497,6 +497,88 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     }
   });
 
+  describe('a notice that names the folders', () => {
+    const asked: Array<string[] | undefined> = [];
+    let spies: Array<{ mockRestore(): void }> = [];
+    const root = vi.fn();
+    beforeEach(() => {
+      asked.length = 0;
+      root.mockClear();
+      seedProjectThreads({
+        p1: [
+          buildThread({ id: 'local', branch: 'main' }),
+          buildThread({ id: 'one', branch: 'a', mode: 'worktree', worktreePath: '/tree' }),
+          buildThread({ id: 'two', branch: 'b', mode: 'worktree', worktreePath: '/tree/' }),
+          buildThread({ id: 'other', branch: 'c', mode: 'worktree', worktreePath: '/other' }),
+        ],
+      });
+      setGitStatusScope('list', { p1: ['local', 'one', 'other', 'two'] });
+      setThreadRoute({ threadId: 'one', grid: false });
+      mocked(getProjectIdForThread).mockReturnValue('p1');
+      Object.assign(gitActionOverrides, { fetchProjectStatus: root });
+      spies = [
+        spyOn(gitApi, 'getGitStatuses').mockImplementation((_projectId, _signal, ids) => {
+          asked.push(ids);
+          return okAsync({ statuses: [] });
+        }),
+      ];
+    });
+    afterEach(() => {
+      for (const spy of spies) spy.mockRestore();
+      resetGitStatusScopes();
+    });
+    const told = async (checkouts?: string[]) => {
+      captureHandlers()['git:refs-updated']({
+        threadId: '',
+        data: {
+          projectId: 'p1',
+          changed: ['status'],
+          ...(checkouts && { checkouts: checkouts.map((key) => ({ key, changed: ['files'] })) }),
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+
+    test('reads again only the threads that work there, in one request', async () => {
+      await told(['p1:/tree']);
+      expect(asked).toEqual([['one', 'two']]);
+      await told(['p1:/nobody-shows-it']);
+      expect(asked).toHaveLength(1);
+      expect(root).not.toHaveBeenCalled();
+    });
+
+    test("the project's folder is read again where it is shown", async () => {
+      const hide = declareProjectRoot('p1', getDataLayer());
+      await told(['p1:root']);
+      hide();
+      expect(asked).toEqual([['local']]);
+      expect(root).toHaveBeenCalledWith('p1', true);
+    });
+
+    test('an older runner names none: everything shown of the project', async () => {
+      await told();
+      expect(asked).toEqual([['local', 'one', 'other', 'two']]);
+    });
+
+    test('a status tells the other views of its folder', async () => {
+      const status: GitStatusInfo = {
+        threadId: 'two',
+        branchKey: 'wt:p1:b:two',
+        state: 'dirty',
+        dirtyFileCount: 1,
+        unpushedCommitCount: 0,
+        unpulledCommitCount: 0,
+        hasRemoteBranch: false,
+        isMergedIntoBase: false,
+        linesAdded: 1,
+        linesDeleted: 0,
+      };
+      const checkouts = [{ key: 'p1:/tree', changed: ['files', 'commits'] }];
+      captureHandlers()['git:status']({ threadId: 'two', data: { statuses: [status], checkouts } });
+      await waitFor(() => expect(mockNotifyDirty).toHaveBeenCalledWith('two', ['p1:/tree']));
+    });
+  });
+
   test('git:refs-updated with changed diff refreshes only the review pane', async () => {
     const fetchForThread = vi.fn();
     const fetchProjectStatus = vi.fn();
@@ -507,10 +589,10 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     // One at a time: concurrent dynamic imports of a mocked module can resolve
     // the second to the real module under vitest.
     handler({ threadId: 't1', data: { projectId: 'p1', changed: ['diff'] } });
-    await waitFor(() => expect(mockNotifyDirty).toHaveBeenCalledWith('t1'));
+    await waitFor(() => expect(mockNotifyDirty).toHaveBeenCalledWith('t1', undefined));
     // Project-mode summaries carry no thread: the pane keys on the project id.
     handler({ threadId: '', data: { projectId: 'p2', changed: ['diff'] } });
-    await waitFor(() => expect(mockNotifyDirty).toHaveBeenCalledWith('p2'));
+    await waitFor(() => expect(mockNotifyDirty).toHaveBeenCalledWith('p2', undefined));
     expect(fetchForThread).not.toHaveBeenCalled();
     expect(fetchProjectStatus).not.toHaveBeenCalled();
     expect(fetchForProject).not.toHaveBeenCalled();

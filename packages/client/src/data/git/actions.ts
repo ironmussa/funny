@@ -240,19 +240,40 @@ export function shownThreadsOn(
   { branches, worktrees }: MovedRefs,
   layer: DataLayer = getDataLayer(),
 ): string[] {
+  const moved = (ref: string | null | undefined) =>
+    !!ref && branches.has(ref.replace(/^refs\/heads\//, ''));
+  return shownThreads(projectId, layer, (thread) => {
+    if (thread.worktreePath && worktrees.has(folderName(thread.worktreePath))) return true;
+    return moved(thread.branch) || moved(thread.baseBranch);
+  });
+}
+
+/** The threads on screen that work in one of these folders. */
+export function shownThreadsIn(
+  projectId: string,
+  checkouts: ReadonlySet<string>,
+  layer: DataLayer = getDataLayer(),
+): string[] {
+  return shownThreads(projectId, layer, (thread) =>
+    checkouts.has(threadCheckoutKey(thread, layer.userId) ?? ''),
+  );
+}
+
+function shownThreads(
+  projectId: string,
+  layer: DataLayer,
+  concerns: (thread: GitThread) => boolean,
+): string[] {
   const ids = new Set(registeredThreadIds(projectId));
   if (resolveThreadScope(projectId) === 'all') {
     for (const id of heldProjectThreadIds(projectId, layer)) ids.add(id);
   }
-  const moved = (ref: string | null | undefined) =>
-    !!ref && branches.has(ref.replace(/^refs\/heads\//, ''));
   return [...ids].sort().filter((id) => {
     const thread = readThreadRow(id, layer);
     if (!thread) return true;
     // The project's request never covers a sandbox thread.
     if (runsInSandbox(thread)) return false;
-    if (thread.worktreePath && worktrees.has(folderName(thread.worktreePath))) return true;
-    return moved(thread.branch) || moved(thread.baseBranch);
+    return concerns(thread);
   });
 }
 

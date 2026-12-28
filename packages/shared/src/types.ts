@@ -252,6 +252,8 @@ export type {
   GitStatusInfo,
   WSGitStatusData,
   WSGitRefsUpdatedData,
+  GitCheckoutChange,
+  GitCheckoutFact,
   GitRefsUpdatedChange,
   MergeProgress,
   GitWorkflowAction,

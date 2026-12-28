@@ -99,7 +99,7 @@ _Alternative._ Keeping three caches with a shared invalidation: they would still
 
 ### D7. One notice, added to the present ones
 
-`git:status` and `git:refs-updated` gain an optional `checkouts: [{ key, changed[] }]`. The present fields remain. A client that gets no `checkouts` maps the project or thread to the shown keys, which is today's behavior. Both key functions, client and runner, come from one module in `@funny/shared`, so they cannot drift as `branchKey` and `computeBranchKey` did.
+`git:status` and `git:refs-updated` gain an optional `checkouts: [{ key, changed[] }]`. The present fields remain. A client that gets no `checkouts` maps the project or thread to the shown keys, which is today's behavior. The runner leaves the field out when it cannot name the folders (moved refs may concern any of them; a remote's change names branches), and the server takes it out of what it mirrors to the people a thread is shared with, since a key can hold the owner's path. Both key functions, client and runner, come from one module in `@funny/shared`, so they cannot drift as `branchKey` and `computeBranchKey` did.
 
 ### D8. The lint rule starts in step 1
 

@@ -29,7 +29,11 @@ import { runsInSandbox } from '../../services/thread-context.js';
 import * as tm from '../../services/thread-manager.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import type { HonoEnv } from '../../types/hono-env.js';
-import { computeBranchKey } from '../../utils/git-status-helpers.js';
+import {
+  changedCheckouts,
+  changedProjectFolder,
+  computeBranchKey,
+} from '../../utils/git-status-helpers.js';
 import { resultToResponse } from '../../utils/result-response.js';
 import {
   isSteerGrantFor,
@@ -132,7 +136,14 @@ async function worktreeThreadStatus(
     thread.worktreePath!,
     thread.baseBranch ?? undefined,
     projectPath,
-    { onChanged: notifyStatusChanged(userId, thread.projectId, thread.id) },
+    {
+      onChanged: notifyStatusChanged(
+        userId,
+        thread.projectId,
+        changedCheckouts(thread, 'files'),
+        thread.id,
+      ),
+    },
   );
   span.end(
     summaryResult.isOk() ? 'ok' : 'error',
@@ -259,7 +270,7 @@ async function activeThreadStatuses(
         attributes: { projectId, mode: 'local-active', threadCount: threads.length },
       });
       const summaryResult = await getStatusSummary(projectPath, baseBranch, projectPath, {
-        onChanged: notifyStatusChanged(userId, projectId),
+        onChanged: notifyStatusChanged(userId, projectId, changedProjectFolder(projectId, 'files')),
       });
       span.end(
         summaryResult.isOk() ? 'ok' : 'error',
@@ -551,7 +562,7 @@ statusRoutes.get('/project/:projectId/status', (c) =>
 
     const summaryResult = await traced(c, 'git.status_summary', { projectId }, () =>
       getStatusSummary(cwd, undefined, undefined, {
-        onChanged: notifyStatusChanged(userId, projectId),
+        onChanged: notifyStatusChanged(userId, projectId, changedProjectFolder(projectId, 'files')),
       }),
     );
     if (summaryResult.isErr()) return resultToResponse(c, summaryResult);
@@ -647,7 +658,12 @@ statusRoutes.get('/:threadId/status', async (c) => {
   const cwd = thread.worktreePath || project.path;
   const summaryResult = await traced(c, 'git.status_summary', { threadId }, () =>
     getStatusSummary(cwd, thread.baseBranch ?? undefined, project.path, {
-      onChanged: notifyStatusChanged(userId, thread.projectId, threadId),
+      onChanged: notifyStatusChanged(
+        userId,
+        thread.projectId,
+        changedCheckouts(thread, 'files'),
+        threadId,
+      ),
     }),
   );
   if (summaryResult.isErr()) return resultToResponse(c, summaryResult);

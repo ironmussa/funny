@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { checkoutMayHaveChanged } from '@/data/git/ask';
+import { checkoutChanged, checkoutMayHaveChanged } from '@/data/git/ask';
 import { readThreadRow } from '@/data/threads/read';
 
 interface ReviewJumpTarget {
@@ -16,6 +16,8 @@ interface ReviewPaneState {
   dirtySignal: number;
   /** The threadId that triggered the latest dirty signal. */
   dirtyThreadId: string | null;
+  /** The folders the last signal named. */
+  dirtyCheckouts: readonly string[];
 
   /**
    * Per-thread/project flag indicating an AI commit-message generation is
@@ -26,8 +28,11 @@ interface ReviewPaneState {
   /** Target file and 1-indexed line requested by a codeTour or diagram jump. */
   jumpTarget: ReviewJumpTarget | null;
 
-  /** Call when a file-modifying tool call is detected for a thread. */
-  notifyDirty: (threadId: string) => void;
+  /**
+   * Call when a file-modifying tool call is detected for a thread. `checkouts`:
+   * the folders that changed, when known: their other views are dirty too.
+   */
+  notifyDirty: (threadId: string, checkouts?: readonly string[]) => void;
 
   /** Set or clear the generating flag for a specific draft. */
   setGeneratingCommitMsg: (id: string, value: boolean) => void;
@@ -38,14 +43,20 @@ interface ReviewPaneState {
 export const useReviewPaneStore = create<ReviewPaneState>((set) => ({
   dirtySignal: 0,
   dirtyThreadId: null,
+  dirtyCheckouts: [],
   generatingCommitMsg: {},
   jumpTarget: null,
 
-  notifyDirty: (id) => {
+  notifyDirty: (id, checkouts = []) => {
     // A pane with no thread open signals with its project's id.
     checkoutMayHaveChanged({ threadId: id, projectModeId: null });
     if (!readThreadRow(id)) checkoutMayHaveChanged({ threadId: undefined, projectModeId: id });
-    set((s) => ({ dirtySignal: s.dirtySignal + 1, dirtyThreadId: id }));
+    for (const key of checkouts) checkoutChanged(key);
+    set((s) => ({
+      dirtySignal: s.dirtySignal + 1,
+      dirtyThreadId: id,
+      dirtyCheckouts: checkouts,
+    }));
   },
 
   setGeneratingCommitMsg: (id, value) =>

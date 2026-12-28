@@ -5,11 +5,13 @@ import { act, renderHook } from '@testing-library/react';
 interface ReviewPaneMockState {
   dirtySignal: number;
   dirtyThreadId: string | undefined;
+  dirtyCheckouts: string[];
 }
 
 const reviewPaneState = ((): ReviewPaneMockState => ({
   dirtySignal: 0,
   dirtyThreadId: undefined,
+  dirtyCheckouts: [],
 }))();
 
 mock.module('@/stores/review-pane-store', () => ({
@@ -17,6 +19,7 @@ mock.module('@/stores/review-pane-store', () => ({
     selector(reviewPaneState),
 }));
 
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useAutoRefreshDiff } from '@/hooks/use-auto-refresh-diff';
 
 describe('useAutoRefreshDiff', () => {
@@ -24,6 +27,7 @@ describe('useAutoRefreshDiff', () => {
     vi.useFakeTimers();
     reviewPaneState.dirtySignal = 0;
     reviewPaneState.dirtyThreadId = undefined;
+    reviewPaneState.dirtyCheckouts = [];
   });
 
   afterEach(() => {
@@ -45,6 +49,30 @@ describe('useAutoRefreshDiff', () => {
 
     expect(initialRefresh).not.toHaveBeenCalled();
     expect(nextRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('a change another thread made in the same folder refreshes, one elsewhere does not', () => {
+    seedProjectThreads({
+      p1: [
+        buildThread({ id: 'one', worktreePath: '/tree', mode: 'worktree' }),
+        buildThread({ id: 'elsewhere', worktreePath: '/other', mode: 'worktree' }),
+      ],
+    });
+    const refreshed: string[] = [];
+    const views = ['one', 'elsewhere', 'p1'].map((id) =>
+      renderHook(() => useAutoRefreshDiff(id, () => refreshed.push(id), 100)),
+    );
+    const change = (checkout: string) => {
+      reviewPaneState.dirtySignal += 1;
+      reviewPaneState.dirtyThreadId = 'two';
+      reviewPaneState.dirtyCheckouts = [checkout];
+      for (const { rerender } of views) rerender();
+      act(() => vi.advanceTimersByTime(100));
+    };
+    change('p1:/tree');
+    expect(refreshed).toEqual(['one']);
+    change('p1:root');
+    expect(refreshed).toEqual(['one', 'p1']);
   });
 
   // Regression: an agent editing a file every few seconds outlasted the

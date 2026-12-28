@@ -135,6 +135,42 @@ export const WithIncident: Story = {
   },
 };
 
+/** The failed checks of the base branch run again (openspec factory-flaky-base-recheck). */
+const recheckStory = (holds: boolean): Story => ({
+  args: { runs: RUNS, now: NOW },
+  render: (args) => {
+    seedFactorySettings('p1', {
+      ...SETTINGS,
+      incident: {
+        id: 'i1',
+        repo: 'acme/app',
+        baseBranch: 'main',
+        state: 'confirming',
+        redSha: 'abc1234',
+        openedAt: ago(1),
+        closedAt: null,
+        candidates: [],
+        result: null,
+        recheck: { checks: ['test (client)'], holds },
+      },
+    });
+    return <FactoryIncidentBanners runs={args.runs} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('factory-view-incident-p1-recheck')).toBeInTheDocument();
+    await expect(canvas.queryAllByTestId('factory-view-incident-p1-close')).toHaveLength(
+      holds ? 1 : 0,
+    );
+  },
+});
+
+/** New issues wait for the re-run. */
+export const RecheckPauses: Story = recheckStory(true);
+
+/** The checks had passed on the same commit: the factory keeps working. */
+export const RecheckGoesOn: Story = recheckStory(false);
+
 export const Blocked: Story = {
   args: { runs: RUNS, now: NOW },
   render: (args) => {

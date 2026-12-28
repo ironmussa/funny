@@ -2765,6 +2765,11 @@
       "title": "Nenhuma execução nova começa: {{usage}}",
       "body": "A conta usou {{used}}% da sua janela de 5 horas, e este factory não começa nada novo a partir de {{threshold}}%. As execuções em andamento continuam, e as que estão na fila começam sozinhas quando o uso baixar."
     },
+    "incident": {
+      "recheckTitle": "O branch base {{branch}} de {{repo}} falhou depois de um merge do factory. Os checks que falharam rodam de novo, caso a falha seja intermitente: {{checks}}.",
+      "recheckHolds": "Nenhuma issue nova começa até a nova execução terminar.",
+      "recheckGoesOn": "Eles já tinham passado no mesmo commit, então o factory continua trabalhando."
+    },
     "accountLimit": {
       "title": "Factory pausado: {{limit}}",
       "body": "As execuções que o limite interrompeu esperam onde pararam, com seu trabalho, e continuam quando ele reiniciar. Nada novo começa até lá.",

@@ -27,7 +27,7 @@ import { buildPath } from '@/lib/url';
 import { ProjectFactoryBaseBranch } from './ProjectFactoryBaseBranch';
 import { ProjectFactoryDefinitionCard } from './ProjectFactoryDefinitionCard';
 import { ProjectFactoryFlowSetupCard } from './ProjectFactoryFlowSetupCard';
-import { ProjectFactoryIncident } from './ProjectFactoryIncident';
+import { incidentPauses, ProjectFactoryIncident } from './ProjectFactoryIncident';
 import { ProjectFactoryLanes } from './ProjectFactoryLanes';
 import { ProjectFactoryMergeRows } from './ProjectFactoryMergeRows';
 import { ProjectFactorySpecRows } from './ProjectFactorySpecRows';
@@ -488,7 +488,7 @@ function FactoryOverviewRows({
       )}
       {/* An incident and the usage hold say why themselves; any other reason is shown as the watcher wrote it. */}
       {settings.blockedReason &&
-        !settings.incident &&
+        !incidentPauses(settings.incident) &&
         !isUsageHoldReason(settings.blockedReason) && (
           <FactoryAlert testId="settings-factory-blocked">{settings.blockedReason}</FactoryAlert>
         )}

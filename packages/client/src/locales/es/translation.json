@@ -2796,6 +2796,11 @@
       "title": "No empiezan ejecuciones nuevas: {{usage}}",
       "body": "La cuenta ha usado el {{used}}% de su ventana de 5 horas, y este factory no empieza nada nuevo a partir del {{threshold}}%. Las ejecuciones en curso siguen, y las que están en cola empiezan solas cuando baje el uso."
     },
+    "incident": {
+      "recheckTitle": "La rama base {{branch}} de {{repo}} falló después de un merge del factory. Sus checks fallidos se ejecutan otra vez, por si el fallo es intermitente: {{checks}}.",
+      "recheckHolds": "No empieza ningún issue nuevo hasta que termine la nueva ejecución.",
+      "recheckGoesOn": "Ya habían pasado en el mismo commit, así que el factory sigue trabajando."
+    },
     "accountLimit": {
       "title": "Factory en pausa: {{limit}}",
       "body": "Las ejecuciones que el límite cortó esperan donde se detuvieron, con su trabajo, y continúan cuando se reinicia. No empieza nada nuevo hasta entonces.",

@@ -2802,6 +2802,11 @@
       "title": "No new runs start: {{usage}}",
       "body": "The account has used {{used}}% of its 5-hour window, and this factory starts nothing new from {{threshold}}%. Runs in progress go on, and queued ones start by themselves when the usage goes down."
     },
+    "incident": {
+      "recheckTitle": "The base branch {{branch}} of {{repo}} failed after a factory merge. Its failed checks run again, in case the failure is flaky: {{checks}}.",
+      "recheckHolds": "No new issue starts until the re-run ends.",
+      "recheckGoesOn": "They had already passed on the same commit, so the factory keeps working."
+    },
     "accountLimit": {
       "title": "Factory paused: {{limit}}",
       "body": "Runs the limit cut wait where they stopped, with their work, and continue when it resets. Nothing new starts until then.",

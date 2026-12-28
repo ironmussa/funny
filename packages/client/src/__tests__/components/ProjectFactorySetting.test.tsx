@@ -706,6 +706,38 @@ describe('an incident', () => {
     );
   });
 
+  // openspec factory-flaky-base-recheck.
+  test('a re-check new issues wait for names its checks, and can be closed', () => {
+    mocks.settings = configured({
+      blockedReason: 'The base branch main of o/r is being checked again (test)',
+      incident: incident({
+        state: 'confirming',
+        recheck: { checks: ['test', 'build'], holds: true },
+      }),
+    });
+    render(<ProjectFactorySetting projectId="p1" />);
+    const banner = screen.getByTestId('settings-factory-incident');
+    expect(banner).toHaveTextContent('test, build');
+    expect(banner).toHaveTextContent('No new issue starts until the re-run ends');
+    expect(screen.getByTestId('settings-factory-incident-close')).toBeTruthy();
+    expect(screen.queryByTestId('settings-factory-blocked')).toBeNull();
+  });
+
+  test('a re-check the factory works through has nothing to close and hides no other reason', () => {
+    mocks.settings = configured({
+      blockedReason: 'The runner is offline',
+      incident: incident({ state: 'confirming', recheck: { checks: ['test'], holds: false } }),
+    });
+    render(<ProjectFactorySetting projectId="p1" />);
+    expect(screen.getByTestId('settings-factory-incident-recheck')).toHaveTextContent(
+      'the factory keeps working',
+    );
+    expect(screen.queryByTestId('settings-factory-incident-close')).toBeNull();
+    expect(screen.getByTestId('settings-factory-blocked')).toHaveTextContent(
+      'The runner is offline',
+    );
+  });
+
   test('a member closes it, and a refusal is shown', async () => {
     mocks.settings = configured({ incident: incident() });
     render(<ProjectFactorySetting projectId="p1" />);

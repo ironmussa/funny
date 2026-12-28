@@ -1013,22 +1013,16 @@ export class AgentLifecycleManager {
   // ── Helpers ────────────────────────────────────────────────────
 
   private pickStartEvent(currentStatus: ThreadStatus): ThreadEvent {
-    switch (currentStatus) {
-      case 'pending':
-        return { type: 'START' };
-      case 'waiting':
-        return { type: 'RESPOND' };
-      case 'completed':
-        return { type: 'FOLLOW_UP' };
-      case 'stopped':
-      case 'failed':
-      case 'interrupted':
-        return { type: 'RESTART' };
-      case 'running':
-        return { type: 'START' };
-      default:
-        return { type: 'START' };
+    if (currentStatus === 'waiting') return { type: 'RESPOND' };
+    if (currentStatus === 'completed') return { type: 'FOLLOW_UP' };
+    if (
+      currentStatus === 'stopped' ||
+      currentStatus === 'failed' ||
+      currentStatus === 'interrupted'
+    ) {
+      return { type: 'RESTART' };
     }
+    return { type: 'START' };
   }
 
   /** Adopt surviving agent processes from a previous --watch restart */

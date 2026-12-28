@@ -6,20 +6,28 @@
  *
  * Connecting a phone over Wi-Fi, for the "Connect phone" dialog. Mounted by
  * `device.ts`, whose middleware asks for a user; each one sees their own only.
- * - GET    /api/device/pairing     — the caller's pairing, discovery, the runner's host
+ * - GET    /api/device/pairing     — the caller's pairing, discovery, the runner's host, an unreadable USB device
  * - POST   /api/device/pairing     — start one; the only answer that holds the QR code's text
  * - DELETE /api/device/pairing/:id — cancel it
  */
 
-import { phonePairingStartSchema } from '@funny/shared/phone-connect';
+import { type PhonePairingOverview, phonePairingStartSchema } from '@funny/shared/phone-connect';
 import { Hono } from 'hono';
 
 import { phonePairing } from '../services/device-automation/phone-pairing.js';
+import { canConnectPhone } from '../services/device-automation/sandbox-android.js';
+import { usbFault } from '../services/device-automation/usb-fault.js';
 import type { HonoEnv } from '../types/hono-env.js';
 
 export const devicePairingRoutes = new Hono<HonoEnv>();
 
-devicePairingRoutes.get('/', async (c) => c.json(await phonePairing.overview(c.get('userId')!)));
+devicePairingRoutes.get('/', async (c) => {
+  const [overview, usbUnreadable] = await Promise.all([
+    phonePairing.overview(c.get('userId')!),
+    canConnectPhone() ? usbFault() : false,
+  ]);
+  return c.json({ ...overview, usbUnreadable } satisfies PhonePairingOverview);
+});
 
 devicePairingRoutes.post('/', async (c) => {
   const parsed = phonePairingStartSchema.safeParse(await c.req.json().catch(() => null));

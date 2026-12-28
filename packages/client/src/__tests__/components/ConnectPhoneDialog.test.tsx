@@ -298,6 +298,23 @@ describe('pairing code', () => {
 });
 
 describe('USB', () => {
+  test('a phone that does not show up gets the likely causes, and is still looked for', async () => {
+    show(40);
+    await openTab('usb');
+    expect(screen.queryByTestId('connect-phone-usb-slow')).toBeNull();
+    expect(await screen.findByTestId('connect-phone-usb-slow')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-phone-usb-waiting')).toBeInTheDocument();
+  });
+
+  test('a device the computer cannot read says so at once, until another cable works', async () => {
+    runner.overview.usbUnreadable = true;
+    show();
+    await openTab('usb');
+    expect(await screen.findByTestId('connect-phone-usb-unreadable')).toBeInTheDocument();
+    runner.overview = { ...runner.overview, usbUnreadable: false };
+    await waitFor(() => expect(screen.queryByTestId('connect-phone-usb-unreadable')).toBeNull());
+  });
+
   const phone = (serial: string, model: string) => ({
     serial,
     model,

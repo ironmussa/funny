@@ -29,6 +29,8 @@ mock.module('../../services/device-automation/device-adb.js', () => ({
     okAsync(adb.parseAdbDevicesOutput('R58M99999ZZ  unauthorized usb:1-3 transport_id:3')),
   runAdb: run,
 }));
+const usbFault = vi.fn(async () => false);
+mock.module('../../services/device-automation/usb-fault.js', () => ({ usbFault }));
 mock.module('../../services/device-automation/device-lease-runtime.js', () => ({
   deviceLeases: () => ({ overview: async () => null }),
 }));
@@ -80,6 +82,12 @@ test('only the start answers the QR code; reading it never does', async () => {
   const password = /P:([^;]+)/.exec(qr!)![1];
   expect(JSON.stringify(overview)).not.toContain(password);
   expect(JSON.stringify(overview)).not.toContain('WIFI:');
+});
+
+test('says when a USB device cannot be read', async () => {
+  expect((await read()).usbUnreadable).toBe(false);
+  usbFault.mockResolvedValueOnce(true);
+  expect((await read()).usbUnreadable).toBe(true);
 });
 
 test('another user gets none, and cannot cancel it', async () => {

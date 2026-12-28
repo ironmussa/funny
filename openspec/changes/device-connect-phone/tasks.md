@@ -35,6 +35,7 @@
 
 ## 6. Integration
 
+- [x] 6.0 Say in the USB tab why no phone shows up: likely causes after 15 s, and a device the kernel could not read (`usb-fault.ts`); verify with the recorded kernel log and dialog tests
 - [x] 6.1 Run `bun run lint`, `bun run typecheck` and the affected suites; verify that all pass
 - [ ] 6.2 With a real phone on an isolated instance (`bun run dev:instance`): QR, code, USB with the prompt not accepted and then accepted, reconnect after turning Wireless debugging off and on; verify each with a screenshot
 - [ ] 6.3 With a real phone and a real thread: the agent asks for a phone, the user connects it from the card, the agent is woken, installs an APK and takes a screenshot; verify in the thread

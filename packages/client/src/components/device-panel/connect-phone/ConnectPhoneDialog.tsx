@@ -134,6 +134,8 @@ function ConnectWays({
             host={overview?.host ?? null}
             problems={status?.phoneProblems ?? []}
             connectedNames={status ? usbPhones(status).map(nameOf) : []}
+            unreadable={overview?.usbUnreadable}
+            slowAfterMs={slowAfterMs}
           />
         )}
       </TabsContent>

@@ -104,6 +104,15 @@ export const Usb: Story = {
   render: () => <UsbConnect host="studio-pc" problems={[]} connectedNames={[]} />,
 };
 
+export const UsbNotFoundYet: Story = {
+  render: () => <UsbConnect host="studio-pc" problems={[]} connectedNames={[]} slowAfterMs={0} />,
+};
+
+export const UsbUnreadableDark: Story = {
+  render: () => <UsbConnect host="studio-pc" problems={[]} connectedNames={[]} unreadable />,
+  parameters: DARK,
+};
+
 export const UsbPromptNotAcceptedDark: Story = {
   render: () => (
     <UsbConnect

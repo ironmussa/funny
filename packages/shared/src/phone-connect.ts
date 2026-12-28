@@ -133,6 +133,8 @@ export interface PhonePairingOverview {
   /** The runner's computer, which the phone must reach. */
   host: string;
   phones: DiscoveredPhone[];
+  /** Something is plugged in by USB that the computer cannot read. A runner from before it says nothing. */
+  usbUnreadable?: boolean;
 }
 
 /** A phone that was connected to this runner. */

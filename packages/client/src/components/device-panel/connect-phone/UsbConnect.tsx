@@ -4,16 +4,23 @@ import { useTranslation } from 'react-i18next';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
 import { LoadingState } from '@/components/ui/loading-state';
 
+import { UsbSlowCausesLater, UsbUnreadable } from './PairingStatus';
+
 /** The steps by cable; a phone that is plugged in shows up, with its problem when it has one. */
 export function UsbConnect({
   host,
   problems,
   connectedNames,
+  unreadable = false,
+  slowAfterMs,
 }: {
   host: string | null;
   problems: readonly PhoneProblem[];
   /** The phones that were already connected by cable. */
   connectedNames: readonly string[];
+  /** Something is plugged in that the computer cannot read. */
+  unreadable?: boolean;
+  slowAfterMs?: number;
 }) {
   const { t } = useTranslation();
   const usbProblems = problems.filter(({ transport }) => transport === 'usb');
@@ -38,12 +45,15 @@ export function UsbConnect({
       {usbProblems.length > 0 ? (
         <PhoneProblems problems={usbProblems} />
       ) : (
-        <LoadingState
-          fill={false}
-          layout="inline"
-          label={t('devicePanel.phone.usbWaiting')}
-          testId="connect-phone-usb-waiting"
-        />
+        <>
+          <LoadingState
+            fill={false}
+            layout="inline"
+            label={t('devicePanel.phone.usbWaiting')}
+            testId="connect-phone-usb-waiting"
+          />
+          {unreadable ? <UsbUnreadable /> : <UsbSlowCausesLater afterMs={slowAfterMs} />}
+        </>
       )}
     </div>
   );

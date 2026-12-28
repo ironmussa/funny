@@ -1,5 +1,5 @@
 import type { PhonePairing } from '@funny/shared/phone-connect';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -41,24 +41,55 @@ export function PairingStatus({ pairing }: { pairing: PhonePairing | null }) {
   return null;
 }
 
+/** Likely causes, with what else can be tried below them. */
+function CauseList({
+  title,
+  testId,
+  other,
+  children,
+}: {
+  title: string;
+  testId: string;
+  other?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="bg-muted/50 text-muted-foreground flex flex-col gap-1 rounded-md p-3 text-xs"
+      data-testid={testId}
+    >
+      <span className="text-foreground font-medium">{title}</span>
+      <ul className="list-disc space-y-0.5 pl-4">{children}</ul>
+      {other && <span>{other}</span>}
+    </div>
+  );
+}
+
 /** The likely causes when no phone is found. */
 function SlowCauses({ host }: { host: string }) {
   const { t } = useTranslation();
   return (
-    <div
-      className="bg-muted/50 text-muted-foreground flex flex-col gap-1 rounded-md p-3 text-xs"
-      data-testid="connect-phone-slow"
+    <CauseList
+      title={t('devicePanel.phone.slowTitle')}
+      testId="connect-phone-slow"
+      other={t('devicePanel.phone.slowOther')}
     >
-      <span className="text-foreground font-medium">{t('devicePanel.phone.slowTitle')}</span>
-      <ul className="list-disc space-y-0.5 pl-4">
-        <li>{t('devicePanel.phone.slowNetwork', { host })}</li>
-        <li>{t('devicePanel.phone.slowGuest')}</li>
-        <li>{t('devicePanel.phone.slowVpn')}</li>
-        <li>{t('devicePanel.phone.slowRemote', { host })}</li>
-      </ul>
-      <span>{t('devicePanel.phone.slowOther')}</span>
-    </div>
+      <li>{t('devicePanel.phone.slowNetwork', { host })}</li>
+      <li>{t('devicePanel.phone.slowGuest')}</li>
+      <li>{t('devicePanel.phone.slowVpn')}</li>
+      <li>{t('devicePanel.phone.slowRemote', { host })}</li>
+    </CauseList>
   );
+}
+
+/** Whether `afterMs` have passed since the component mounted. */
+function useSlow(afterMs: number): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), afterMs);
+    return () => window.clearTimeout(id);
+  }, [afterMs]);
+  return slow;
 }
 
 /** Shows the causes after a while; give it a `key` per search, so each one waits again. */
@@ -69,12 +100,35 @@ export function SlowCausesLater({
   host: string;
   afterMs?: number;
 }) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setSlow(true), afterMs);
-    return () => window.clearTimeout(id);
-  }, [afterMs]);
-  return slow ? <SlowCauses host={host} /> : null;
+  return useSlow(afterMs) ? <SlowCauses host={host} /> : null;
+}
+
+/** By cable nothing has to be scanned first, so the causes show sooner. */
+const USB_SLOW_AFTER_MS = 15_000;
+
+/** Why no phone shows by USB, after a while. */
+export function UsbSlowCausesLater({ afterMs = USB_SLOW_AFTER_MS }: { afterMs?: number }) {
+  const { t } = useTranslation();
+  if (!useSlow(afterMs)) return null;
+  return (
+    <CauseList
+      title={t('devicePanel.phone.usbSlowTitle')}
+      testId="connect-phone-usb-slow"
+      other={t('devicePanel.phone.usbSlowOther')}
+    >
+      <li>{t('devicePanel.phone.usbSlowCable')}</li>
+      <li>{t('devicePanel.phone.usbSlowPort')}</li>
+      <li>{t('devicePanel.phone.usbSlowDebugging')}</li>
+    </CauseList>
+  );
+}
+
+/** Something is plugged in and the computer cannot read it. */
+export function UsbUnreadable() {
+  const { t } = useTranslation();
+  return (
+    <Notice text={t('devicePanel.phone.usbUnreadable')} testId="connect-phone-usb-unreadable" />
+  );
 }
 
 /** A step of the instructions, with how to find Developer options below it. */

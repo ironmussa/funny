@@ -78,6 +78,16 @@ A phone that is detected and cannot be used SHALL be listed with its problem and
 - **WHEN** the phone is not found within 20 seconds
 - **THEN** the dialog lists the likely causes and names the runner's computer
 
+#### Scenario: No phone by USB
+
+- **WHEN** no phone shows up by USB within 15 seconds
+- **THEN** the dialog lists the likely causes (cable, port, USB debugging) and keeps looking
+
+#### Scenario: A cable without data
+
+- **WHEN** the kernel of a Linux runner noticed a USB device and could not read it
+- **THEN** the dialog says so and suggests another cable, another port or Wi-Fi
+
 ### Requirement: Known phones come back
 
 The system SHALL remember the phones that were connected. It SHALL reconnect a paired phone that is reachable without pairing again. A phone connected in two ways SHALL count as one device, for the user, for agents and for reservations. The user SHALL be able to forget a phone.

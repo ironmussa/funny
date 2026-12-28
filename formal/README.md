@@ -14,7 +14,7 @@ This runs [`scripts/check-models.ts`](../scripts/check-models.ts), which:
 2. Runs `tla` in an isolated temp directory per model (so generated `Program_TTrace_*.tla` files never pollute the working tree).
 3. Asserts the expected outcome for each model:
    - **`expect: 'pass'`** — all invariants hold across the full state graph (e.g. `scheduler/occurrence-claims.tla.ts`).
-   - **`expect: 'fail'`** — the checker must find a counterexample violating the expected invariant. These models either document a pre-fix race from #666 or #681, or track an open concurrency bug (`status: 'open-issue'`).
+   - **`expect: 'fail'`** — the checker must find a counterexample violating the expected invariant. These models either document a race before its fix (#666, #681, or `status: 'fixed'` for one a model found), or track an open concurrency bug (`status: 'open-issue'`).
 
 ## A race and its fix
 
@@ -28,9 +28,4 @@ When you write one:
 
 ## Open bugs
 
-| Model                                           | What goes wrong                                                                                                                                               | Reproduced by                                                                               |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `runners/deleted-sandbox-runner-other-instance` | A sandbox runner deleted on another server instance, between the two reads of its row, is taken for a general runner and may ask for the owner's GitHub token | `test.failing` in `packages/server/src/__tests__/services/thread-sandbox-isolation.test.ts` |
-| `runtime/orch-overlapping-starts`               | Two agent starts that overlap during one kill leave a process no Stop reaches                                                                                 | `test.failing` in `packages/core/src/__tests__/orchestrator.test.ts`                        |
-
-When you fix one, its `test.failing` turns red: make it a plain `test`, add the `*-fixed.tla.ts` companion, and set the bug's model to its `fixed-in-…` status.
+None now. A bug a model finds in the current code gets a model with `status: 'open-issue'` and a `test.failing` that reproduces it on the real code, so the suites stay green. When you fix it, the `test.failing` turns red: make it a plain `test`, add the `*-fixed.tla.ts` companion, and set the bug's model to its `fixed…` status.

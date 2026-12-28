@@ -5,8 +5,8 @@
 //
 // Its callers normally keep this from happening (messaging.ts queues a follow-up while
 // isAgentStarting), so it needs two starts decided before either is tracked.
-// OPEN: reproduced on the real code by the `test.failing` in
-// packages/core/src/__tests__/orchestrator.test.ts.
+// The protocol before the fix, which looks at the map again after the kill: see
+// orch-overlapping-starts-fixed.tla.ts.
 // Expected: FAILS noOrphan.
 
 let active: 'none' | 'p0' | 'p1' | 'p2' = 'p0';

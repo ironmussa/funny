@@ -23,7 +23,7 @@ interface ModelSpec {
   path: string;
   expect: 'pass' | 'fail';
   invariant: string;
-  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'open-issue';
+  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'fixed' | 'open-issue';
   issue?: number;
   codeRefs: readonly CodeRef[];
 }
@@ -161,7 +161,7 @@ const MODELS: readonly ModelSpec[] = [
     codeRefs: [
       {
         file: 'packages/server/src/services/data-scope.ts',
-        symbols: ['runnerIsRegistered', 'sandboxThreadOfRunner', 'touchesGithubSecret'],
+        symbols: ['registeredRunner', 'touchesGithubSecret'],
       },
       {
         file: 'packages/server/src/services/runner-scope.ts',
@@ -181,15 +181,38 @@ const MODELS: readonly ModelSpec[] = [
     path: 'formal/runners/deleted-sandbox-runner-other-instance.tla.ts',
     expect: 'fail',
     invariant: 'sandboxNeverGetsPat',
-    status: 'open-issue',
+    status: 'fixed',
     codeRefs: [
       {
         file: 'packages/server/src/services/data-scope.ts',
-        symbols: ['runnerIsRegistered', 'sandboxThreadOfRunner'],
+        symbols: ['assertRunnerDataScope', 'registeredRunner'],
       },
       {
         file: 'packages/server/src/services/runner-scope.ts',
         symbols: ['versionSyncWindowMs', 'syncRunnerPolicyVersion'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/deleted-sandbox-runner-other-instance-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'sandboxNeverGetsHostSecret',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/data-scope.ts',
+        symbols: [
+          'const runner = await registeredRunner(runnerId)',
+          'const { boundThread } = runner',
+        ],
+      },
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['knownSandboxes', 'noteSandbox', 'sandboxThreadOfRunner'],
+      },
+      {
+        file: 'packages/server/src/services/project-secrets.ts',
+        symbols: ['deps.sandboxThreadOfRunner(runnerId)'],
       },
     ],
   },
@@ -270,7 +293,7 @@ const MODELS: readonly ModelSpec[] = [
     path: 'formal/runtime/orch-overlapping-starts.tla.ts',
     expect: 'fail',
     invariant: 'noOrphan',
-    status: 'open-issue',
+    status: 'fixed',
     codeRefs: [
       {
         file: 'packages/core/src/agents/orchestrator.ts',
@@ -279,6 +302,18 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/runtime/src/services/thread-service/messaging.ts',
         symbols: ['isAgentStarting'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/orch-overlapping-starts-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noOrphan',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/core/src/agents/orchestrator.ts',
+        symbols: ['await this.killForRestart(threadId, live)', 'live && !live.exited'],
       },
     ],
   },

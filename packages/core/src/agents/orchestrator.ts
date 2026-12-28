@@ -478,8 +478,16 @@ export class AgentOrchestrator extends EventEmitter {
       }
     }
 
-    // Kill existing process if still running
-    if (existing && !existing.exited) await this.killForRestart(threadId, existing);
+    // Kill the thread's process if still running. Asked again after each kill:
+    // another start that waited for the same one may have spawned its own
+    // meanwhile, and replacing that one alive would leave it out of any Stop's reach.
+    for (
+      let live = this.activeAgents.get(threadId);
+      live && !live.exited;
+      live = this.activeAgents.get(threadId)
+    ) {
+      await this.killForRestart(threadId, live);
+    }
 
     // Clear stale state
     this.resultReceived.delete(threadId);

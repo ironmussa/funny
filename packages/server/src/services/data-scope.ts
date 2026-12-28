@@ -37,7 +37,7 @@ import { isString } from '../lib/value-guards.js';
 import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
-  runnerIsRegistered,
+  registeredRunner,
   sandboxRunnerIdForThread,
   sandboxThreadOfRunner,
 } from './runner-scope.js';
@@ -143,8 +143,9 @@ export async function canRunnerActOnThread(
   if (!runnerUserId) return false;
   const info = await threadInfo(threadId);
   if (!info || info.userId !== runnerUserId) return false;
-  const boundThread = await sandboxThreadOfRunner(runnerId);
-  if (boundThread) return boundThread === threadId;
+  const runner = await registeredRunner(runnerId);
+  if (!runner) return false;
+  if (runner.boundThread) return runner.boundThread === threadId;
   return info.projectId === null
     ? canRunnerServeProjectless(runnerId)
     : canRunnerAccessProject(runnerId, info.projectId);
@@ -359,13 +360,14 @@ export async function assertRunnerDataScope(
   // A deleted runner keeps a stream it opened before the deletion (on another
   // instance, or until its session ends): without its row it would pass for a
   // general runner, sandbox ones included, and reach the owner's secrets.
-  if (!(await runnerIsRegistered(runnerId))) {
+  const runner = await registeredRunner(runnerId);
+  if (!runner) {
     return { ok: false, reason: 'runner is not registered' };
   }
 
   // Projectless work (a scratch thread, a clone) is served only by general runners.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
-  const boundThread = await sandboxThreadOfRunner(runnerId);
+  const { boundThread } = runner;
   if (boundThread) {
     // Asked of the store, not of a cache: nothing of the owner's outlives the thread.
     if (!(await threadExists(boundThread))) {

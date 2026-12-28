@@ -5,9 +5,8 @@
 // them, the first read still sees the row and the second finds none, so the sandbox passes
 // for a general runner; the session on instance 1 is still active, so the answer is sent.
 //
-// OPEN: reproduced on the real code by the `test.failing` in
-// packages/server/src/__tests__/services/thread-sandbox-isolation.test.ts. One read of the
-// row for both questions closes it. Then change this model to expect 'pass'.
+// The protocol before the fix, which reads the row once: see
+// deleted-sandbox-runner-other-instance-fixed.tla.ts.
 // Expected: FAILS sandboxNeverGetsPat.
 
 let rowExists = true;

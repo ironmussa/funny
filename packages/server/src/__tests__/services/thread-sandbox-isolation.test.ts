@@ -367,32 +367,61 @@ describe('runner → server data channel', () => {
     expect(await ask({ type: 'data:get_provider_key', provider: 'anthropic' })).toBe(false);
   });
 
-  // KNOWN BUG (open): the check reads the runner twice. When another server
-  // instance deletes it and the policy version is read again in between, the
-  // first read sees the runner and the second finds no row, so the sandbox
-  // passes for a general runner. Reading the row once closes it: `test.failing`
-  // then turns red, and becomes a plain `test`. Model:
-  // formal/runners/deleted-sandbox-runner-other-instance.tla.ts.
-  test.failing(
-    'a runner another instance deletes during the check gets no GitHub token',
-    async () => {
-      const allowedAt: number[] = [];
-      // Delete it after each number of microtasks the check may be suspended at.
-      for (let ticks = 0; ticks < 40; ticks++) {
+  // Another server instance may delete the runner while this one handles its
+  // request: each read of the row may find it gone. A sandbox never passes for
+  // a general runner then. Model: formal/runners/deleted-sandbox-runner-other-instance-fixed.tla.ts.
+  describe('a runner another instance deletes during its own request', () => {
+    /** What `ask` answers when the runner is deleted at each point it may be suspended at. */
+    async function deletedAtEachPoint<T>(ask: (runnerId: string, threadId: string) => Promise<T>) {
+      const answers: T[] = [];
+      for (let ticks = 0; ticks < 80; ticks++) {
         const id = `r-gone-${ticks}`;
-        seedThread(testDb.db, { id: `t-gone-${ticks}`, projectId: 'px', userId: 'alice' });
+        const threadId = `t-gone-${ticks}`;
+        seedThread(testDb.db, { id: threadId, projectId: 'px', userId: 'alice' });
         runner(id);
-        await bindSandboxRunner(id, `t-gone-${ticks}`);
+        await bindSandboxRunner(id, threadId);
         setRunnerPolicyVersionSyncWindowMs(0); // every read finds the version memo expired
-        const decision = assertRunnerDataScope(id, { type: 'data:get_github_token' });
+        const answer = ask(id, threadId);
         for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
         testDb.db.delete(testDb.schema.runners).where(eq(testDb.schema.runners.id, id)).run();
         testDb.sqlite.exec('UPDATE runner_policy_version SET version = version + 1');
-        if ((await decision).ok) allowedAt.push(ticks);
+        answers.push(await answer);
       }
-      expect(allowedAt).toEqual([]);
-    },
-  );
+      return answers;
+    }
+
+    test('gets no GitHub token', async () => {
+      const decisions = await deletedAtEachPoint((id) =>
+        assertRunnerDataScope(id, { type: 'data:get_github_token' }),
+      );
+      expect(decisions.filter((decision) => decision.ok)).toEqual([]);
+    });
+
+    test('gets no project secret kept out of sandboxes', async () => {
+      const { projectSecretsService } = await import('../../services/project-secrets.js');
+      for (const [name, allowInSandbox] of [
+        ['HOST_ONLY', false],
+        ['FOR_SANDBOX', true],
+      ] as const) {
+        const secret = { projectId: 'px', scope: 'project' as const, name, value: `value-${name}` };
+        (await projectSecretsService().set('alice', { ...secret, allowInSandbox }))._unsafeUnwrap();
+      }
+      const answers = await deletedAtEachPoint((id, threadId) =>
+        handleDataMessageWithAck(id, 'alice', { type: 'data:get_project_secrets', threadId }),
+      );
+      // Some of the requests were answered, so the check below looked at real deliveries.
+      expect(JSON.stringify(answers)).toContain('FOR_SANDBOX');
+      expect(JSON.stringify(answers)).not.toContain('HOST_ONLY');
+    });
+  });
+
+  test('a deleted sandbox runner acts on no thread, its own included', async () => {
+    expect(await canRunnerActOnThread('r-box', 'alice', 't-box')).toBe(true);
+    testDb.db.delete(testDb.schema.runners).where(eq(testDb.schema.runners.id, 'r-box')).run();
+    setRunnerPolicyVersionSyncWindowMs(0);
+    testDb.sqlite.exec('UPDATE runner_policy_version SET version = version + 1');
+    expect(await canRunnerActOnThread('r-box', 'alice', 't-box')).toBe(false);
+  });
 
   test('deleting a runner ends the gRPC session it holds on this instance', async () => {
     const { onRunnersDeleted } = await import('../../services/runner-scope.js');

@@ -4,8 +4,8 @@
 // reports nothing; a process that exited during the kill already removed its own entry, and
 // that stop is still reported.
 //
-// ONE start and one stop. Two starts that overlap during the same kill are a separate, open
-// case: see orch-overlapping-starts.tla.ts.
+// ONE start and one stop. Two starts that overlap during the same kill are a separate
+// case: see orch-overlapping-starts-fixed.tla.ts.
 // Companion of orch-unconditional-delete.tla.ts, the protocol before the fix.
 // Expected: PASSES noOrphan and stopIsReported. An unconditional delete violates noOrphan.
 

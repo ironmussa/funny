@@ -118,6 +118,10 @@ const policyCache = new Map<string, CacheEntry<ProjectRunnerPolicy | null>>();
 const sandboxByThreadCache = new Map<string, CacheEntry<string | null>>();
 /** Threads `sandboxByThreadCache` keeps at most; full, it starts over (like data-scope's). */
 const SANDBOX_BY_THREAD_CACHE_MAX = 5_000;
+/** Sandbox runner → its thread, kept after the row is gone (`sandboxThreadOfRunner`). */
+const knownSandboxes = new Map<string, string>();
+/** Sandboxes `knownSandboxes` keeps at most; full, the one read longest ago goes. */
+const KNOWN_SANDBOXES_MAX = 5_000;
 
 /** Highest policy version this instance has seen; -1 = not read yet. */
 let knownVersion = -1;
@@ -297,7 +301,7 @@ const deletedListeners = new Set<RunnersDeletedListener>();
 /**
  * Subscribe to runner deletions on this instance (the gRPC server ends the
  * deleted runners' sessions). Returns unsubscribe. Another instance learns of
- * the deletion through the data channel's check instead (`runnerIsRegistered`).
+ * the deletion through the data channel's check instead (`registeredRunner`).
  */
 export function onRunnersDeleted(listener: RunnersDeletedListener): () => void {
   deletedListeners.add(listener);
@@ -347,6 +351,7 @@ export async function runnersSuspended(runnerIds: string[]): Promise<void> {
 /** Test helper. */
 export function resetRunnerScopeCache() {
   runnerCache.clear();
+  knownSandboxes.clear();
   policyCache.clear();
   sandboxByThreadCache.clear();
   knownVersion = -1;
@@ -406,6 +411,7 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
         ownerBan: { banned: row.banned, banExpires: row.banExpires },
       }
     : null;
+  if (value) noteSandbox(value.record);
   runnerCache.set(runnerId, { value, at: Date.now(), version });
   return value;
 }
@@ -449,15 +455,37 @@ export async function canRunnerAccessProject(runnerId: string, projectId: string
   return evaluateRunnerAccess(runner, policy);
 }
 
-/** Whether `runnerId` still has a row (it is not deleted) and its owner is not banned. */
-export async function runnerIsRegistered(runnerId: string): Promise<boolean> {
-  return (await getRunnerScopeRecord(runnerId)) !== null;
+/**
+ * The runner, with the thread it is bound to when it is a sandbox; null when its
+ * row is gone or its owner is banned. One read answers both questions: a check
+ * that asks them apart may find the row, then not, and take a sandbox deleted
+ * in between for a general runner.
+ */
+export async function registeredRunner(
+  runnerId: string,
+): Promise<{ boundThread: string | null } | null> {
+  const runner = await getRunnerScopeRecord(runnerId);
+  return runner && { boundThread: runner.threadId ?? null };
 }
 
-/** The thread a `sandbox` runner is bound to, or null for any other runner. */
+/**
+ * The thread a `sandbox` runner is bound to, or null for any other runner. A
+ * runner this process knew as a sandbox stays one once its row is gone: the
+ * request it was deleted during is still handled as a sandbox's.
+ */
 export async function sandboxThreadOfRunner(runnerId: string): Promise<string | null> {
-  const runner = await getRunnerScopeRecord(runnerId);
-  return runner?.role === 'sandbox' ? (runner.threadId ?? null) : null;
+  const runner = await registeredRunner(runnerId);
+  return runner ? runner.boundThread : (knownSandboxes.get(runnerId) ?? null);
+}
+
+/** Note what a stored row says the runner is, for `sandboxThreadOfRunner`. */
+function noteSandbox({ id, threadId }: RunnerScopeRecord): void {
+  knownSandboxes.delete(id);
+  if (!threadId) return;
+  knownSandboxes.set(id, threadId);
+  if (knownSandboxes.size <= KNOWN_SANDBOXES_MAX) return;
+  const [oldest] = knownSandboxes.keys();
+  knownSandboxes.delete(oldest);
 }
 
 /**

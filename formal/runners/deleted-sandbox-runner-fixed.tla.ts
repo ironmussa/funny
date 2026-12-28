@@ -1,7 +1,6 @@
 // The server instance that deletes a sandbox runner, after the fix of #666:
-//   - assertRunnerDataScope refuses a runner with no row (runnerIsRegistered) before it asks
-//     which thread it is bound to (sandboxThreadOfRunner). Both read the row through
-//     runnerCache, as two separate awaited reads.
+//   - assertRunnerDataScope refuses a runner with no row (registeredRunner). It now learns the
+//     bound thread from the same read; the model keeps a second read, the weaker protocol.
 //   - runnersDeleted clears runnerCache and ends the runner's session in one synchronous
 //     step (onRunnersDeleted -> RunnerGrpcSessionRegistry.revoke), and operations-handler.ts
 //     asks isActive again before it writes an answer.

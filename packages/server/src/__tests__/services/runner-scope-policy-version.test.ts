@@ -297,13 +297,13 @@ describe('a scope change whose version bump fails (issue #679)', () => {
     failVersionBumps();
     await readAcross(
       'runners',
-      () => instanceA.runnerIsRegistered('r-general'),
+      () => instanceA.registeredRunner('r-general'),
       async () => {
         testDb.db.run(sql`DELETE FROM runners WHERE id = 'r-general'`);
         await instanceA.runnersDeleted(['r-general']);
       },
     );
-    expect(await instanceA.runnerIsRegistered('r-general')).toBe(false);
+    expect(await instanceA.registeredRunner('r-general')).toBeNull();
   });
 
   test('a runner read in flight does not bring a suspended runner back', async () => {
@@ -314,13 +314,13 @@ describe('a scope change whose version bump fails (issue #679)', () => {
     failVersionBumps();
     await readAcross(
       'runners',
-      () => instanceA.runnerIsRegistered('r-general'),
+      () => instanceA.registeredRunner('r-general'),
       async () => {
         testDb.db.run(sql`UPDATE "user" SET banned = 1 WHERE id = 'alice'`);
         await instanceA.runnersSuspended(['r-general']);
       },
     );
-    expect(await instanceA.runnerIsRegistered('r-general')).toBe(false);
+    expect(await instanceA.registeredRunner('r-general')).toBeNull();
   });
 
   test('a sandbox lookup in flight does not hide the runner bound meanwhile', async () => {

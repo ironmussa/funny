@@ -1896,6 +1896,11 @@
       "dismissed_other": "{{count}} ejecuciones descartadas",
       "pending_one": "Ejecución devuelta a pendiente",
       "pending_other": "{{count}} ejecuciones devueltas a pendiente"
+    },
+    "automationState": {
+      "on": "\"{{name}}\" activada",
+      "off": "\"{{name}}\" desactivada",
+      "approved": "Cambio de \"{{name}}\" aprobado"
     }
   },
   "confirm": {
@@ -3253,9 +3258,7 @@
     "checkedAt": "Revisado {{time}}",
     "never": "Aún sin revisar",
     "empty": "El repositorio no define automatizaciones.",
-    "onYou": "Activada por ti",
     "onOther": "Activada por {{name}}",
-    "off": "Desactivada",
     "removed": "Archivo eliminado",
     "invalid": "No válido",
     "awaitsApproval": "Espera aprobación",
@@ -4002,5 +4005,17 @@
     "ownerOnly": "El agente pidió un teléfono Android físico. Solo el dueño del hilo puede conectar uno.",
     "unreadable": "No se pudo leer esta petición. Puede ser antigua o el runner puede estar desconectado.",
     "loading": "Cargando la petición…"
+  },
+  "automationRow": {
+    "runNow": "Ejecutar ahora",
+    "starting": "Iniciando…",
+    "history": "Historial de ejecuciones",
+    "more": "Más acciones",
+    "edit": "Editar",
+    "lastRun": "Última ejecución: {{time}}",
+    "noRuns": "Aún no hay ejecuciones.",
+    "view": "Ver",
+    "close": "Cerrar",
+    "defaultModel": "modelo por defecto"
   }
 }

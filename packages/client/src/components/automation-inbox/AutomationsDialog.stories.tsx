@@ -34,7 +34,15 @@ const defined = (id: string, name: string, fields: Partial<RepoAutomation>): Rep
   id,
   path: `.funny/automations/${id}.yaml`,
   removed: false,
-  definition: { id, name, prompt: 'Check each finding', schedule: '0 5 * * 2' },
+  definition: {
+    id,
+    name,
+    prompt: 'Check each finding, and\n  read its file.\n- one\n- two',
+    schedule: '0 5 * * 2',
+    model: 'opus-5.6',
+    check: { command: `bun scripts/${id}.ts`, findings_exit_codes: [0], timeout_minutes: 3 },
+  },
+  url: 'https://github.com/acme/app',
   checkVersion: 'v1',
   enabled: false,
   awaitsApproval: false,
@@ -60,7 +68,15 @@ export const AllProjects: Story = {
       automations: [
         own({}),
         own({ id: 'a2', name: 'Weekly report', enabled: false }),
-        own({ id: 'a3', name: 'Dead code', source: 'repo' }),
+        own({
+          id: 'a3',
+          name: 'Dead code',
+          source: 'repo',
+          model: 'opus-5.6',
+          check: { command: 'bunx knip', findings_exit_codes: [0], timeout_minutes: 3 },
+          lastRunAt: '2026-12-26T09:00:00.000Z',
+        }),
+        own({ id: 'a4', name: 'Flaky tests', source: 'repo' }),
       ],
     });
     keepRepoAutomations(getDataLayer(), 'proj-1', {
@@ -72,7 +88,18 @@ export const AllProjects: Story = {
           owner: { name: 'Ana', isYou: true },
         }),
         defined('old-duplicates', 'Old duplicates', {}),
-        defined('disabled-tests', 'Disabled tests', {}),
+        defined('disabled-tests', 'Disabled tests', {
+          enabled: true,
+          owner: { name: 'Leo', isYou: false },
+        }),
+        defined('flaky-tests', 'Flaky tests', {
+          enabled: true,
+          awaitsApproval: true,
+          automationId: 'a4',
+          canTurnOff: true,
+          owner: { name: 'Ana', isYou: true },
+        }),
+        defined('old-issues', 'Old issues', { error: 'schedule: not a cron' }),
       ],
     });
     return (

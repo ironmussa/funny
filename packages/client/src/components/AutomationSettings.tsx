@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { EmptyState } from '@/components/ui/empty-state';
-import { deleteAutomation, updateAutomation } from '@/data/automations/actions';
+import { deleteAutomation, setAutomationEnabled } from '@/data/automations/actions';
 import { useWithRepoAutomations } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectStore } from '@/stores/project-store';
@@ -32,7 +32,7 @@ import {
 } from './automation-settings/use-automation-settings';
 
 const handleToggleEnabled = async (a: Automation) => {
-  await updateAutomation(a.id, { enabled: !a.enabled });
+  await setAutomationEnabled(a, !a.enabled);
 };
 
 const handleDelete = async (a: Automation) => {

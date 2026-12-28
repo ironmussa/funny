@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { turnOnRepoAutomation } from '@/data/automations/actions';
 
+import { unwrappedPrompt } from './prompt-text';
 import { scheduleLabel } from './schedule-label';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -151,20 +152,22 @@ export function RepoAutomationDialog({ automation, onClose }: RepoAutomationDial
             {!awaitsApproval && <> · {t('repoAutomations.dialog.runsAs')}</>}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('repoAutomations.dialog.schedule')}>
+              <p className="text-sm">{scheduleLabel(t, i18n.language, definition.schedule)}</p>
+            </Field>
+            <PlaceReview automation={automation} />
+          </div>
           <CheckReview automation={automation} />
-          <PlaceReview automation={automation} />
-          <Field label={t('repoAutomations.dialog.schedule')}>
-            <p className="text-sm">{scheduleLabel(t, i18n.language, definition.schedule)}</p>
-          </Field>
           {definition.skill && (
             <Field label={t('repoAutomations.dialog.skill')}>
               <p className="font-mono text-xs">{definition.skill}</p>
             </Field>
           )}
           <Field label={t('repoAutomations.dialog.prompt')}>
-            <p className="bg-muted max-h-60 overflow-auto rounded-md p-2 text-sm whitespace-pre-wrap">
-              {definition.prompt}
+            <p className="bg-muted max-h-60 overflow-auto rounded-md p-2 text-xs leading-relaxed break-words whitespace-pre-wrap">
+              {unwrappedPrompt(definition.prompt)}
             </p>
           </Field>
         </div>

@@ -41,6 +41,15 @@ function toastError(messageKey: string, error: DomainError): DomainError {
   return error;
 }
 
+/** Confirm that one was turned on or off, or its change approved, once the server did it. */
+function toastState(state: 'on' | 'off' | 'approved', name: string): void {
+  clientComposition.platform.effects.emit({
+    type: 'toast',
+    level: 'success',
+    message: i18n.t(`toast.automationState.${state}`, { name }),
+  });
+}
+
 export function createAutomation(
   request: CreateAutomationRequest,
   layer: DataLayer = getDataLayer(),
@@ -77,6 +86,18 @@ export function updateAutomation(
       if (automation.source === 'repo') refreshRepoAutomations(layer);
     },
     failureMessageKey: FAILURE_KEY,
+  });
+}
+
+/** Turn on or off one made in funny. A toast confirms it once the server accepted it. */
+export function setAutomationEnabled(
+  { id, name }: Pick<Automation, 'id' | 'name'>,
+  enabled: boolean,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<Automation, DomainError> {
+  return updateAutomation(id, { enabled }, layer).map((automation) => {
+    toastState(enabled ? 'on' : 'off', name);
+    return automation;
   });
 }
 
@@ -203,7 +224,11 @@ export function checkRepository(
 
 /** Turn one on as the caller, or approve the check it is shown with. */
 export function turnOnRepoAutomation(
-  { id, checkVersion }: Pick<RepoAutomation, 'id' | 'checkVersion'>,
+  {
+    id,
+    checkVersion,
+    awaitsApproval,
+  }: Pick<RepoAutomation, 'id' | 'checkVersion'> & Partial<Pick<RepoAutomation, 'awaitsApproval'>>,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<Automation, DomainError> {
   return automationsApi
@@ -211,6 +236,7 @@ export function turnOnRepoAutomation(
     .map((automation) => {
       getAutomationsData(layer).upsert([automation]);
       refreshRepoAutomations(layer);
+      toastState(awaitsApproval ? 'approved' : 'on', automation.name);
       return automation;
     })
     .mapErr((error) => {
@@ -221,7 +247,7 @@ export function turnOnRepoAutomation(
 }
 
 export function turnOffRepoAutomation(
-  { id, automationId }: Pick<RepoAutomation, 'id' | 'automationId'>,
+  { id, automationId, definition }: Pick<RepoAutomation, 'id' | 'automationId' | 'definition'>,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<unknown, DomainError> {
   return automationsApi
@@ -235,6 +261,7 @@ export function turnOffRepoAutomation(
         }));
       }
       refreshRepoAutomations(layer);
+      toastState('off', definition?.name ?? id);
       return done;
     })
     .mapErr((error) => toastError('errors.automationUpdateFailed', error));

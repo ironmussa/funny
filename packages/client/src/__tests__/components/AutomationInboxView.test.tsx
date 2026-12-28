@@ -201,7 +201,8 @@ describe('AutomationInboxView — Manage Automations', () => {
     );
     fireEvent.click(screen.getByTestId('inbox-manage-automations'));
     await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('automation-edit-auto-2'));
+    fireEvent.click(screen.getByTestId('automation-menu-auto-2'));
+    fireEvent.click(await screen.findByTestId('automation-edit-auto-2'));
     await flushAsyncUpdates();
 
     expect(screen.getByTestId('automation-form-project')).toHaveTextContent('aries');

@@ -8,19 +8,34 @@ import {
   spyOn,
   test,
 } from 'bun:test';
-import { createHash } from 'crypto';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { cleanUpRepository, executeSync } from '@funny/core/git';
 import { processError } from '@funny/shared/errors';
+import { waitFor } from '@funny/test-kit';
+import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { registerAgentRunnerControl } from '../../services/agent-runner-control.js';
-import { GitMaintenance } from '../../services/git-maintenance.js';
+import { runThreadCheck } from '../../services/automation-checks.js';
+import { startCommand, stopCommand } from '../../services/command-runner.js';
+import { cancelFactoryStep, startFactoryStep } from '../../services/factory-steps.js';
+import { GitMaintenance, startGitMaintenance } from '../../services/git-maintenance.js';
+import { startProofJob } from '../../services/regression-proof.js';
+import { noteSessionActive, noteSessionEnded } from '../../services/server-session.js';
 import { resetServices, setServices } from '../../services/service-registry.js';
+import { executeShellEscape } from '../../services/thread-service/shell-escape.js';
 import { buildProject, createServiceProviderFake } from '../helpers/builders.js';
 
 const recordHistogram = mock();
@@ -47,17 +62,12 @@ const git = (cwd: string, args: string[]) => executeSync('git', args, { cwd }).s
 const isPacked = (repo: string) =>
   readdirSync(join(repo, '.git/objects/pack')).some((name) => name.endsWith('.pack'));
 
-/** A repository with more loose objects than `gc.auto` (git counts those whose hash starts with 17). */
+/** A repository with more loose objects than `gc.auto`. */
 function repository(name: string, gcAuto = '1'): string {
   const repo = join(root, name);
   mkdirSync(repo);
   git(repo, ['init', '-q', '-b', 'master']);
-  let files = 0;
-  for (let i = 0; files < 5; i++) {
-    const content = `loose ${i}`;
-    const hash = createHash('sha1').update(`blob ${content.length}\0${content}`).digest('hex');
-    if (hash.startsWith('17')) writeFileSync(join(repo, `${files++}.txt`), content);
-  }
+  writeFilesOverGcThreshold(repo);
   git(repo, ['add', '-A']);
   git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@e.com', 'commit', '-q', '-m', 'files']);
   git(repo, ['config', 'gc.auto', gcAuto]);
@@ -163,6 +173,135 @@ describe('GitMaintenance', () => {
     expect(isPacked(repo)).toBe(true);
   });
 
+  /** Work that runs in `cwd` until its `end` is called, which answers once it is over. */
+  type Work = (cwd: string) => Promise<{ end: () => Promise<unknown> }>;
+  /** A command that says it started, then runs until `go` is there. */
+  const untilGo = (cwd: string) =>
+    `touch '${cwd}/started'; until [ -e '${cwd}/go' ]; do sleep 0.05; done`;
+  const started = (cwd: string) =>
+    waitFor(() => expect(existsSync(join(cwd, 'started'))).toBe(true), { timeout: 10_000 });
+  const letGo = (cwd: string) => writeFileSync(join(cwd, 'go'), '');
+
+  const works: Array<[string, Work]> = [
+    [
+      'a startup command',
+      async (cwd) => {
+        (await startCommand('dev', untilGo(cwd), cwd, 'p1', 'Dev'))._unsafeUnwrap();
+        await started(cwd);
+        return { end: () => stopCommand('dev') };
+      },
+    ],
+    [
+      'a factory step',
+      async (cwd) => {
+        const step = startFactoryStep('t1', cwd, {
+          kind: 'command',
+          command: untilGo(cwd),
+          timeoutMs: 20_000,
+        });
+        await started(cwd);
+        return {
+          end: async () => {
+            letGo(cwd);
+            await waitFor(() => expect(step.state).toBe('done'), { timeout: 10_000 });
+            cancelFactoryStep('t1', step.id);
+          },
+        };
+      },
+    ],
+    [
+      'a shell escape',
+      async (cwd) => {
+        const escape = executeShellEscape(untilGo(cwd), cwd);
+        await started(cwd);
+        return {
+          end: () => {
+            letGo(cwd);
+            return escape;
+          },
+        };
+      },
+    ],
+    [
+      "an automation's check",
+      async (cwd) => {
+        const check = runThreadCheck(
+          {
+            projectPath: cwd,
+            check: { command: untilGo(cwd), timeout_minutes: 1, findings_exit_codes: [0] },
+            workspace: { path: cwd, branch: 'other' },
+          },
+          new AbortController().signal,
+        );
+        await started(cwd);
+        return {
+          end: () => {
+            letGo(cwd);
+            return check;
+          },
+        };
+      },
+    ],
+  ];
+
+  test.skipIf(process.platform === 'win32').each(works)(
+    'waits while %s runs in a worktree, and cleans on a later pass',
+    async (_name, start) => {
+      const repo = repository('work');
+      projects = [repo];
+      const work = await start(worktreeOf(repo));
+      const maintenance = new GitMaintenance();
+
+      await maintenance.runPass();
+      expect(isPacked(repo)).toBe(false);
+
+      await work.end();
+      await maintenance.runPass();
+      expect(isPacked(repo)).toBe(true);
+    },
+  );
+
+  test('waits while a regression proof works on the project', async () => {
+    const repo = repository('proof');
+    projects = [repo];
+    // Its commits are nowhere: it fails, once it looked for them.
+    const proof = startProofJob('t1', repo, {
+      headSha: 'a'.repeat(40),
+      defaultBranch: 'master',
+      rules: [],
+      supportGlobs: [],
+      timeoutMs: 20_000,
+    });
+    const tried: string[] = [];
+    const maintenance = new GitMaintenance({
+      cleanUp: (cwd) => {
+        tried.push(proof.state);
+        return cleanUpRepository(cwd);
+      },
+    });
+    await maintenance.runPass();
+    await waitFor(() => expect(proof.state).toBe('done'), { timeout: 10_000 });
+    await maintenance.runPass();
+    expect(tried).toEqual(['done']);
+    expect(isPacked(repo)).toBe(true);
+  });
+
+  test("leaves the owner's path of a shared project alone until a folder is chosen", async () => {
+    const ownersPath = repository('owners');
+    const chosen = repository('chosen');
+    const shared = { ...buildProject({ id: 'shared', path: ownersPath }), memberRole: 'member' };
+    const listProjects = mock(async () => [{ ...shared, localPath: undefined }]);
+    resetServices();
+    setServices(createServiceProviderFake({ projects: { listProjects } }));
+    await new GitMaintenance().runPass();
+    expect(isPacked(ownersPath)).toBe(false);
+
+    listProjects.mockResolvedValue([{ ...shared, localPath: chosen }] as never);
+    await new GitMaintenance().runPass();
+    expect(isPacked(ownersPath)).toBe(false);
+    expect(isPacked(chosen)).toBe(true);
+  });
+
   test('checks each repository right before its cleanup', async () => {
     const first = repository('first');
     const second = repository('second');
@@ -239,11 +378,11 @@ describe('GitMaintenance', () => {
     expect(tried).toEqual([broken, healthy, healthy, broken, healthy]);
   });
 
-  test('cleans nothing when it cannot tell which commands run', async () => {
+  test('cleans nothing when it cannot tell which jobs run', async () => {
     const repo = repository('unknown');
     projects = [repo];
     const pass = await new GitMaintenance({
-      commandCwds: async () => {
+      jobCwds: async () => {
         throw new Error('server away');
       },
     }).runPass();
@@ -263,5 +402,36 @@ describe('GitMaintenance', () => {
       },
     }).runPass(shutdown.signal);
     expect(cleaned).toEqual([projects[0]]);
+  });
+});
+
+describe('startGitMaintenance', () => {
+  afterEach(() => noteSessionEnded());
+
+  test('runs passes only with a server session, and its stop ends the one at work', async () => {
+    const signals: AbortSignal[] = [];
+    let ended = false;
+    const runPass = (signal?: AbortSignal) => {
+      signals.push(signal!);
+      const cut = new Promise<void>((resolve) => {
+        signal!.addEventListener('abort', () => setTimeout(resolve, 50));
+      });
+      return ResultAsync.fromSafePromise(cut.then(() => void (ended = true)));
+    };
+    const stop = startGitMaintenance({ runPass }, 10);
+    try {
+      await Bun.sleep(100);
+      expect(signals).toEqual([]);
+
+      noteSessionActive();
+      await waitFor(() => expect(signals).toHaveLength(1));
+      expect(signals[0]!.aborted).toBe(false);
+    } finally {
+      await stop();
+    }
+    expect(signals[0]!.aborted).toBe(true);
+    expect(ended).toBe(true);
+    await Bun.sleep(50);
+    expect(signals).toHaveLength(1);
   });
 });

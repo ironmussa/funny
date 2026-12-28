@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 
 import { killProcessTree } from '@funny/core/agents';
+import { workIn } from '@funny/core/git/working-folders';
 import { worktreePortEnv } from '@funny/core/ports';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 
@@ -51,7 +52,7 @@ export function executeShellEscape(
   const shell =
     process.env.SHELL || (process.platform === 'win32' ? process.env.ComSpec : undefined);
 
-  return new Promise((resolve) => {
+  const run = new Promise<ShellEscapeResult>((resolve) => {
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let bytes = 0;
@@ -112,6 +113,7 @@ export function executeShellEscape(
       );
     });
   });
+  return workIn(cwd, () => run);
 }
 
 export function formatShellEscapeOutput(result: ShellEscapeResult): string {

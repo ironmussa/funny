@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { createHash } from 'crypto';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,6 +12,9 @@ import {
 } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
+import { waitFor } from '@funny/test-kit';
+import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 
 import { cleanUpRepository, gitCommonDir } from '../git/maintenance.js';
 import { executeSync } from '../git/process.js';
@@ -26,14 +29,8 @@ const git = (args: string[], cwd = repo) => executeSync('git', args, { cwd }).st
 const packs = () =>
   readdirSync(join(repo, '.git/objects/pack')).filter((name) => name.endsWith('.pack'));
 
-/** Five committed files whose hashes start with 17: git estimates the loose objects from those. */
 function commitLooseObjects(): void {
-  let files = 0;
-  for (let i = 0; files < 5; i++) {
-    const content = `loose ${i}`;
-    const hash = createHash('sha1').update(`blob ${content.length}\0${content}`).digest('hex');
-    if (hash.startsWith('17')) writeFileSync(join(repo, `${files++}.txt`), content);
-  }
+  writeFilesOverGcThreshold(repo);
   git(['add', '-A']);
   git(['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'files']);
 }
@@ -100,15 +97,38 @@ describe('cleanUpRepository', () => {
     expect(error.message).not.toBe('');
   });
 
-  test.skipIf(process.platform === 'win32')('ends when its signal aborts', async () => {
-    const ionice = join(root, 'ionice');
-    writeFileSync(ionice, '#!/bin/sh\nexec sleep 20\n');
-    chmodSync(ionice, 0o755);
-    const startedAt = Date.now();
-    const result = await cleanUpRepository(repo, { ionice, signal: AbortSignal.timeout(200) });
-    expect(result.isErr()).toBe(true);
-    expect(Date.now() - startedAt).toBeLessThan(15_000);
+  test('leaves a repository whose user turned automatic maintenance off alone', async () => {
+    git(['config', 'gc.auto', '1']);
+    git(['config', 'maintenance.auto', 'false']);
+    const result = await cleanUpRepository(repo);
+    expect(result._unsafeUnwrap()).toEqual({ cleaned: false, stillOverThreshold: false });
+    expect(packs()).toEqual([]);
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'its signal ends what git started too, with time to clean up',
+    async () => {
+      const ionice = join(root, 'ionice');
+      const childPid = join(root, 'child');
+      // The child, like `git pack-refs`, removes its lock file when it is told to end.
+      writeFileSync(
+        ionice,
+        `#!/bin/sh
+sh -c 'touch "${root}/lock"; trap "rm \\"${root}/lock\\"; exit" TERM; echo $$ > "${childPid}"; while :; do sleep 0.05; done' &
+wait
+`,
+      );
+      chmodSync(ionice, 0o755);
+      const stop = new AbortController();
+      const cleanup = cleanUpRepository(repo, { ionice, signal: stop.signal });
+      await waitFor(() => expect(readFileSync(childPid, 'utf8')).toMatch(/^\d+\n$/));
+      stop.abort();
+      expect((await cleanup).isErr()).toBe(true);
+      const pid = Number(readFileSync(childPid, 'utf8'));
+      await waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
+      expect(existsSync(join(root, 'lock'))).toBe(false);
+    },
+  );
 });
 
 describe('gitCommonDir', () => {

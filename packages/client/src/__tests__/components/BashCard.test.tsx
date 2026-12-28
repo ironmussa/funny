@@ -117,3 +117,62 @@ test('the header names the command only while it runs', () => {
   rerender(<BashCard parsed={parsed} output="ok" hideLabel />);
   expect(screen.getByText('bun test')).toBeInTheDocument();
 });
+
+describe('BashCard description and options', () => {
+  const DESCRIBED = { command: 'bun run build', description: 'Build every package' };
+
+  test('a finished, collapsed card shows the description, not the command', () => {
+    render(<BashCard parsed={DESCRIBED} output="ok" />);
+    expect(screen.getByRole('button')).toHaveTextContent('Build every package');
+    expect(screen.queryByText('bun run build')).not.toBeInTheDocument();
+  });
+
+  test('a finished, collapsed card without a description shows only its name', () => {
+    render(<BashCard parsed={{ command: 'bun test' }} output="ok" />);
+    expect(screen.getByRole('button')).toHaveTextContent(/^tools\.runCommand$/);
+  });
+
+  test('an open card shows the description, the options set and the command', async () => {
+    render(
+      <BashCard
+        parsed={{
+          ...DESCRIBED,
+          timeout: 300_000,
+          run_in_background: true,
+          dangerouslyDisableSandbox: true,
+        }}
+        output="ok"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button'));
+    const details = screen.getByTestId('bash-card-details');
+    expect(details).toHaveTextContent('Build every package');
+    expect(details).toHaveTextContent('tools.commandTimeout');
+    expect(details).toHaveTextContent('tools.commandBackground');
+    expect(details).toHaveTextContent('tools.commandUnsandboxed');
+    expect(screen.getByText('bun run build')).toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+
+  test('an open card with only a command has no details', async () => {
+    render(<BashCard parsed={{ command: 'bun test' }} output="ok" author="shell" />);
+    expect(screen.queryByTestId('bash-card-details')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+
+  test.each([
+    ['whole', 'gh pr merge 811 && gh pr merge 807'],
+    ['cut short', 'gh pr merge 811 && gh…'],
+  ])('a description that repeats the command (%s) gives way to toolSummary', (_, description) => {
+    render(
+      <BashCard
+        parsed={{
+          command: 'gh pr merge 811 && gh pr merge 807',
+          description,
+          toolSummary: 'Merge both pull requests',
+        }}
+      />,
+    );
+    expect(screen.getByRole('button')).toHaveTextContent('Merge both pull requests');
+  });
+});

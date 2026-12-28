@@ -11,6 +11,7 @@ import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
 
+import { isAgentWorded } from './call-details';
 import { showsCallSummary } from './call-summary';
 import { codeFieldLanguage } from './code-input';
 import { parseMcpResult } from './mcp-tool';
@@ -50,6 +51,11 @@ interface Props {
   todos: any[] | null;
 }
 
+/** A sentence the agent wrote, or a provider's error, which is not what a call does: they stay. */
+function alwaysShowsSummary(name: string, worded: boolean): boolean {
+  return worded || name === 'ProviderError';
+}
+
 /**
  * The fallback "generic" tool card used when no specialized renderer matches.
  * Owns the expand/collapse state, the ANSI-rendered output panel, and the
@@ -75,9 +81,9 @@ export function GenericToolCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(!!onRespond || isTodo);
   const toggle = () => setExpanded(!expanded);
-  // A provider error's summary is the error itself, not what a call does: it stays.
+  const worded = isAgentWorded(name, parsed);
   const showSummary =
-    name === 'ProviderError' || showsCallSummary({ running, expanded, hideLabel });
+    alwaysShowsSummary(name, worded) || showsCallSummary({ running, expanded, hideLabel });
   const summary = showSummary ? callSummary : null;
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
 
@@ -129,7 +135,7 @@ export function GenericToolCard({
             />
           )}
           {summary && !filePath && name !== 'WebFetch' && (
-            <ToolCardSummary text={summary} onClick={toggle} />
+            <ToolCardSummary text={summary} mono={!worded} onClick={toggle} />
           )}
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}

@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
+import { bashDescription, bashOptions } from './call-details';
 import { showsCallSummary } from './call-summary';
+import { CallOptions } from './CallOptions';
 import { CommandOutput } from './CommandOutput';
 import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
@@ -42,6 +44,24 @@ function commandToText(parsed: { command?: unknown }): string | null {
   }
 }
 
+/** Over the open card's command: what the agent says it does, and the options it set. */
+function BashCallDetails({ parsed }: { parsed: JsonObject }) {
+  const description = bashDescription(parsed);
+  const options = bashOptions(parsed);
+  if (!description && !Object.values(options).some(Boolean)) return null;
+  return (
+    <div className="space-y-1.5 px-3 pt-2" data-testid="bash-card-details">
+      {description && <p className="text-foreground text-sm wrap-anywhere">{description}</p>}
+      <CallOptions {...options} />
+    </div>
+  );
+}
+
+/**
+ * A shell command. Collapsed, its header says what the command does in the
+ * agent's words, also once it finished; without a description it shows the
+ * command, only where `showsCallSummary` says so.
+ */
 export function BashCard({
   parsed,
   output,
@@ -61,7 +81,9 @@ export function BashCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(author === 'shell');
   const command = useMemo(() => commandToText(parsed), [parsed]);
-  const showSummary = showsCallSummary({ running, expanded, hideLabel });
+  const description = useMemo(() => bashDescription(parsed), [parsed]);
+  const summary =
+    description ?? (showsCallSummary({ running, expanded, hideLabel }) ? command : null);
 
   return (
     <div
@@ -79,10 +101,11 @@ export function BashCard({
       >
         {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}
         <ToolCardChevron expanded={expanded} />
-        {showSummary && !expanded && command && (
+        {summary && !expanded && (
           <ToolCardSummary
-            text={command}
-            tooltipCode={{ code: command, language: 'bash' }}
+            text={summary}
+            mono={!description}
+            tooltipCode={!description && command ? { code: command, language: 'bash' } : null}
             className="flex-1"
           />
         )}
@@ -93,6 +116,7 @@ export function BashCard({
       </button>
       {expanded && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
+          <BashCallDetails parsed={parsed} />
           <CommandOutput command={command} output={output} running={running} />
         </ToolContentArea>
       )}

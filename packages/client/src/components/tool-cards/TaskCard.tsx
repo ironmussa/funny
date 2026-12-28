@@ -11,7 +11,8 @@ import {
 import { groupConsecutiveToolCalls, type ToolItem } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
-import { showsCallSummary } from './call-summary';
+import { subagentOptions } from './call-details';
+import { CallOptions } from './CallOptions';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
@@ -139,6 +140,7 @@ export const TaskCard = memo(function TaskCard({
   const [expanded, setExpanded] = useState(isRunning);
   // SAFETY: Task and Agent declare description as a string in their input schema.
   const description = (parsed.description as string) ?? '';
+  const options = subagentOptions(parsed);
   const hasChildren = childToolCalls && childToolCalls.length > 0;
   // A subagent that has done nothing yet has no body: the header's spinner says it runs.
   const hasBody = hasChildren || !!rawOutput;
@@ -158,9 +160,7 @@ export const TaskCard = memo(function TaskCard({
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
         hideLabel={hideLabel}
-        description={
-          showsCallSummary({ running: isRunning, expanded, hideLabel }) ? description : null
-        }
+        description={description}
         childCount={childToolCalls?.length ?? 0}
         displayTime={displayTime}
         spinning={isRunning}
@@ -168,6 +168,12 @@ export const TaskCard = memo(function TaskCard({
 
       {expanded && hasBody && (
         <ToolContentArea viewportProps={{ className: 'max-h-[60vh]' }}>
+          {Object.values(options).some(Boolean) && (
+            <div className="px-3 pt-2">
+              <CallOptions {...options} />
+            </div>
+          )}
+
           {/* Child tool calls from the subagent (grouped like main thread) */}
           {hasChildren && renderChild && (
             <div className="space-y-1 px-3 py-2">
@@ -195,8 +201,8 @@ function TaskCardHeader({
   expanded: boolean;
   onToggle: () => void;
   hideLabel?: boolean;
-  /** What the subagent does; null when the header leaves it out. */
-  description: string | null;
+  /** What the subagent does, in the agent's words; empty when it did not say. */
+  description: string;
   childCount: number;
   displayTime?: string | null;
   spinning: boolean;

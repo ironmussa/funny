@@ -196,6 +196,21 @@ export const TeamModeWaiting: Story = {
   play: expand,
 };
 
+/** What the agent sends besides the command: its description and the options it set. */
+export const DescribedCommand: Story = {
+  args: {
+    parsed: {
+      command: 'bun run build',
+      description: 'Build every package',
+      timeout: 300_000,
+      run_in_background: true,
+      dangerouslyDisableSandbox: true,
+    },
+    output: 'done',
+  },
+  play: expand,
+};
+
 /** Same command after it finishes — OUTPUT renders the captured stdout/stderr. */
 export const TeamModeWithOutput: Story = {
   name: 'Team-mode Command (with output, expanded)',

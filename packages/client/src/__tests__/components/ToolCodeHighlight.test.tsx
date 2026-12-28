@@ -67,13 +67,11 @@ describe('CommandCard', () => {
     exitCode: 1,
   };
 
-  test('the header of a finished command says how it ended, and its label when open', () => {
+  test('the header of a finished command says its label and how it ended', () => {
     render(<CommandCard parsed={parsed} output="Tests: 1 failed" />);
 
-    expect(screen.queryByText('check test')).not.toBeInTheDocument();
-    expect(screen.getByTestId('command-card-status')).toHaveTextContent(/^tools.jobStatus.failed$/);
-    fireEvent.click(screen.getByTestId('command-card-toggle'));
     expect(screen.getByText('check test')).toBeInTheDocument();
+    expect(screen.getByTestId('command-card-status')).toHaveTextContent(/^tools.jobStatus.failed$/);
   });
 
   test('a command that exited with an error failed, one that was stopped did not', () => {

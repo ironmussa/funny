@@ -9,6 +9,7 @@ import type { TooltipCodeProps } from '@/components/ui/tooltip-code';
 import { isAgentToolName } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
+import { bashDescription } from './tool-cards/call-details';
 import { getCallHeaderCode } from './tool-cards/header-code';
 import { ToolCardChevron } from './tool-cards/ToolCardChevron';
 import {
@@ -115,15 +116,20 @@ export const ToolCallGroup = memo(function ToolCallGroup({
     [lastCall],
   );
   const lastCode = useMemo(() => getCallHeaderCode(lastCall), [lastCall]);
+  // A command goes by the agent's description of it, as in its own card.
+  const lastDescription = useMemo(
+    () => (lastCall?.name === 'Bash' ? bashDescription(formatInput(lastCall.input)) : null),
+    [lastCall],
+  );
 
   return (
     <ToolGroupFrame
       label={label}
       count={calls.length}
-      summary={lastSummary}
-      summaryCode={lastCode}
-      // A subagent's summary is its description: prose, not a command or a path.
-      summaryMono={!isAgentToolName(name)}
+      summary={lastDescription ?? lastSummary}
+      summaryCode={lastDescription ? null : lastCode}
+      // A description (a subagent's, a command's) is prose, not a command or a path.
+      summaryMono={!lastDescription && !isAgentToolName(name)}
       summaryFullText={lastPath}
       displayTime={displayTime}
       timeTooltip={expanded ? t('tools.groupTotalTime') : undefined}

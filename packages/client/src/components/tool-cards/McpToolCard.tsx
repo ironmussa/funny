@@ -125,6 +125,7 @@ export function McpToolCard({
       <McpToolCardHeader
         label={label}
         summaryText={
+          summary?.worded ||
           showsCallSummary({ running, expanded, hideLabel: hideLabel || inGroup })
             ? (summary?.text ?? null)
             : null

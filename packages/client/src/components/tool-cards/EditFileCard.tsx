@@ -21,6 +21,7 @@ import { ExpandedDiffDialog } from './ExpandedDiffDialog';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
+  TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
@@ -214,6 +215,17 @@ function useMediaPreviewOpener(
   return mediaPath ? open : undefined;
 }
 
+/** Beside the path: the edit replaced every occurrence, not one. */
+function ReplaceAllLabel({ parsed, shown }: { parsed: JsonObject; shown: boolean }) {
+  const { t } = useTranslation();
+  if (!shown || parsed.replace_all !== true) return null;
+  return (
+    <span className={cn(TOOL_CARD_TONE, 'shrink-0 text-xs')} data-testid="edit-file-replace-all">
+      {t('tools.editReplaceAll')}
+    </span>
+  );
+}
+
 export function EditFileCard({
   parsed,
   running = false,
@@ -368,6 +380,7 @@ export function EditFileCard({
                 />
               )
             )}
+            <ReplaceAllLabel parsed={parsed} shown={showSummary} />
             <span className="ml-auto flex shrink-0 items-center gap-2">
               {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
             </span>

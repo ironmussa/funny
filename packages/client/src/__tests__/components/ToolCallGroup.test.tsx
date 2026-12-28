@@ -24,6 +24,7 @@ describe('ToolCallGroup', () => {
   test.each([
     ['Agent', { description: 'Read the docs' }, false],
     ['Bash', { command: 'bun test' }, true],
+    ['Bash', { command: 'bun test', description: 'Run the tests' }, false],
   ] as const)('a collapsed %s group sets only code in monospace', (name, input, mono) => {
     renderWithProviders(
       <PendingToolCallsContext.Provider value={LIVE_PENDING}>

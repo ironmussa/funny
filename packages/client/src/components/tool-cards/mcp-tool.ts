@@ -331,6 +331,7 @@ const SUMMARY_KEYS = [
   'label',
   'intent',
   'description',
+  'toolSummary',
   'query',
   'task',
   'url',
@@ -343,6 +344,16 @@ const SUMMARY_KEYS = [
   'prompt',
 ];
 
+/** The summary inputs that are the agent's own words about the call, not a value it acts on. */
+const WORDED_KEYS = new Set(['title', 'subject', 'label', 'intent', 'description', 'toolSummary']);
+
+interface McpSummary {
+  key: string;
+  text: string;
+  /** The text is what the agent says the call does: shown also once it finished. */
+  worded?: boolean;
+}
+
 /**
  * A one-line description of the call for the card header, with the input it came from.
  * `resultText`, when known, names what the input only gives an id for (a run's issue).
@@ -351,7 +362,7 @@ export function getMcpSummary(
   parsed: JsonObject,
   mcp?: McpToolName,
   resultText = '',
-): { key: string; text: string } | null {
+): McpSummary | null {
   if (mcp && isBrowserTool(mcp)) {
     const text = BROWSER_SUMMARIES.get(mcp.tool)?.(parsed) ?? null;
     // `key: ''` — the summary is composed from several inputs; keep them all listed.
@@ -365,7 +376,7 @@ export function getMcpSummary(
   for (const key of SUMMARY_KEYS) {
     const value = parsed[key];
     const text = isString(value) ? firstLine(value, 120) : null;
-    if (text) return { key, text };
+    if (text) return { key, text, worded: WORDED_KEYS.has(key) };
   }
   return null;
 }

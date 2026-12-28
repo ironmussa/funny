@@ -12,6 +12,7 @@ import { markdownFileBasePath } from '@/lib/markdown-file-links';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { readRange } from './call-details';
 import { showsCallSummary } from './call-summary';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
@@ -136,6 +137,21 @@ function PathUnavailableLabel({ className, testId }: { className?: string; testI
   );
 }
 
+/** Beside the path: which lines or pages were read, when not the whole file. */
+function ReadRangeLabel({ parsed, shown }: { parsed: JsonObject; shown: boolean }) {
+  const { t } = useTranslation();
+  const part = shown ? readRange(parsed) : null;
+  if (!part) return null;
+  return (
+    <span
+      className={cn(TOOL_CARD_TONE, 'shrink-0 text-xs tabular-nums')}
+      data-testid="read-file-range"
+    >
+      {t(part.unit === 'pages' ? 'tools.readPages' : 'tools.readLines', { range: part.range })}
+    </span>
+  );
+}
+
 function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -254,6 +270,7 @@ export function ReadFileCard({
               <TooltipContent>{editorTitle}</TooltipContent>
             </Tooltip>
           )}
+          <ReadRangeLabel parsed={parsed} shown={showPath} />
           {displayTime && (
             <ToolCardTime running={running} className="ml-auto">
               {displayTime}

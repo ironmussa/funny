@@ -99,7 +99,11 @@ describe('mcp-tool helpers', () => {
 
   test('summary prefers the title; code input takes its language from the tool', () => {
     const parsed = { code: 'nodeRepl.write(1)', title: 'Resolve the Cloudflare panel' };
-    expect(getMcpSummary(parsed)).toEqual({ key: 'title', text: 'Resolve the Cloudflare panel' });
+    expect(getMcpSummary(parsed)).toEqual({
+      key: 'title',
+      text: 'Resolve the Cloudflare panel',
+      worded: true,
+    });
     expect(getCodeInput(parsed, 'js')).toEqual({
       key: 'code',
       code: 'nodeRepl.write(1)',
@@ -164,15 +168,12 @@ describe('McpToolCard', () => {
     displayTime: '1m',
   };
 
-  test('a finished card shows server, tool and duration; its title and result when open', async () => {
+  test('a finished card shows server, tool, title and duration', async () => {
     renderWithProviders(<McpToolCard {...props} />);
     expect(screen.getByText('REPL · tools.mcp.runJavaScript')).toBeInTheDocument();
-    expect(screen.queryByText('Resolve the Cloudflare panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
     expect(screen.getByText('1ms')).toBeInTheDocument();
     expect(screen.queryByTestId('tool-output-preview')).not.toBeInTheDocument();
-    // Open, the header says what the call did.
-    fireEvent.click(screen.getByTestId('mcp-tool-card-toggle'));
-    expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 

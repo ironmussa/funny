@@ -128,7 +128,12 @@ export function CommandCard({
           expanded={expanded}
           onToggle={toggle}
           hideLabel={hideLabel}
-          summary={showsCallSummary({ running: inProgress, expanded, hideLabel }) ? summary : null}
+          // A label is the agent's words and always shows; the command itself does not.
+          summary={
+            summary !== command || showsCallSummary({ running: inProgress, expanded, hideLabel })
+              ? summary
+              : null
+          }
           command={command}
           status={status}
           exitCode={exitCode}

@@ -211,11 +211,11 @@ const SUMMARIES = new Map<string, SummaryFn>(
         ? (parsed.explanation.split('\n').find((l) => l.trim()) ?? null)
         : null,
     // SAFETY: a generic Tool input gets description from the ACP tool title, a
-    // string (core/agents/acp-tool-input.ts).
+    // string (core/agents/acp-tool-input.ts); Antigravity's own words are in toolSummary.
     Tool: (parsed) =>
       parsed.server && parsed.tool
         ? `${String(parsed.server)} · ${String(parsed.tool)}`
-        : ((parsed.description as string) ?? null),
+        : ((parsed.toolSummary as string) ?? (parsed.description as string) ?? null),
     Command: commandSummary,
     Background: commandSummary,
   } satisfies Record<string, SummaryFn>),

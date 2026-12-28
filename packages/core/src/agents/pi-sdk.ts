@@ -461,7 +461,7 @@ function normalizePiToolCall(
   const name = normalizePiToolName(toolName);
   switch (name) {
     case 'Bash':
-      return { name, input: normalizeCommandInput(input) };
+      return { name, input: normalizeCommandInput(input, toolName) };
     case 'Read':
     case 'Write':
     case 'Edit':
@@ -529,7 +529,10 @@ function normalizePiToolName(toolName: string | undefined): string {
   }
 }
 
-function normalizeCommandInput(input: PiToolArgs | null | undefined): PiToolArgs {
+function normalizeCommandInput(
+  input: PiToolArgs | null | undefined,
+  toolName: string | undefined,
+): PiToolArgs {
   if (isString(input)) return { command: input };
   const record = cloneRecord(input);
   if (!record) return input ?? {};
@@ -538,6 +541,8 @@ function normalizeCommandInput(input: PiToolArgs | null | undefined): PiToolArgs
   if (command) record.command = command;
   const workdir = firstString(record.workdir, record.cwd);
   if (workdir) record.workdir = workdir;
+  // Pi's own shell counts its timeout in seconds; funny's cards read milliseconds.
+  if (toolName === 'bash' && isNumber(record.timeout)) record.timeout *= 1000;
   return record;
 }
 

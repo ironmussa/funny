@@ -156,6 +156,25 @@ describe('PiSDKProcess event translation', () => {
       },
     });
   });
+
+  test("gives a card the timeout of pi's shell in milliseconds", () => {
+    const { proc, messages } = makeProcess();
+    const args = { command: 'bun test', timeout: 30 };
+
+    proc['handleSessionEvent']({
+      type: 'tool_execution_start',
+      toolCallId: 'bash-1',
+      toolName: 'bash',
+      args,
+    });
+
+    expect(firstContentBlock(messages, 0)).toMatchObject({
+      name: 'Bash',
+      input: { command: 'bun test', timeout: 30_000 },
+    });
+    // The tool itself still runs with pi's own value.
+    expect(args.timeout).toBe(30);
+  });
 });
 
 describe('discoverPiModels', () => {

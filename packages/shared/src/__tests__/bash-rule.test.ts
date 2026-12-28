@@ -10,6 +10,10 @@ describe('an allow rule for a program', () => {
     "git commit -m 'a && b'",
     'git status 2>&1',
     'git fetch 2>/dev/null',
+    'git fetch >/dev/null 2>&1',
+    'git fetch >> /dev/null',
+    'git fetch &>/dev/null',
+    'git status >&2',
     'git show HEAD\\;x',
     // One argument: an escaped quote, a variable, a parenthesis, quoted literally.
     'git log "a \\" b; c"',
@@ -68,6 +72,39 @@ describe('the pattern an approval saves', () => {
       expect(bashRuleAllows(command, `${command} extra`)).toBe(false);
     },
   );
+
+  // Each runs the command in its arguments, so its name alone would allow any command.
+  test.each([
+    'sh',
+    'bash',
+    'zsh',
+    'dash',
+    'fish',
+    'ksh',
+    'eval',
+    'exec',
+    'source',
+    '.',
+    'command',
+    'builtin',
+    'env',
+    'sudo',
+    'doas',
+    'su',
+    'xargs',
+    'nohup',
+    'setsid',
+    'time',
+    'timeout',
+    'nice',
+    'ionice',
+    'stdbuf',
+    'watch',
+    'ssh',
+  ])('%s is never saved as a program', (launcher) => {
+    expect(bashRulePattern(`${launcher} ls`)).toBe(`${launcher} ls`);
+    expect(bashRuleAllows(launcher, `${launcher} rm x`)).toBe(false);
+  });
 
   test('a rule saved before with only a launcher covers nothing else', () => {
     expect(bashRuleAllows('bash', 'bash -c "rm x"')).toBe(false);

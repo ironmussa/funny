@@ -46,11 +46,15 @@
 - [x] 5.2 `flaky-tests` (`scripts/flaky-tests.ts`, over what `scripts/test-telemetry.ts` records). Verify against stored telemetry, as in 5.1.
 - [x] 5.3 `production-errors` (`scripts/production-errors.ts`: errors in Abbacchio not seen before; separate issues, public, so the text is stripped of ids, paths and addresses). Verify that a repeated error is one finding.
 - [x] 5.4 `unarchived-specs` (`scripts/unarchived-specs.ts`: changes with every task done and not archived). Verify that it lists the ones known today.
-- [x] 5.5 `outdated-packages` (`scripts/outdated-packages.ts`: one finding a month, one issue, since they are updated together). Vulnerabilities stay with Dependabot and `security.yml`.
+- [x] 5.5 `outdated-packages` (`scripts/outdated-packages.ts`: one finding a month, one issue, since they are updated together). Vulnerabilities are the work of 5.11.
 - [x] 5.6 `old-duplicates`, `complex-files`, `uncovered-code`, `old-suppressions` and `disabled-tests`, one a week each (`scripts/<id>.ts`, over fallow, `bun lint` and `git blame`). Verify each check twice in a clean clone with equal findings.
 - [x] 5.7 `slow-operations`, `repeated-work`, `memory-growth` and `telemetry-gaps`, one a week each, over the member's own Abbacchio. Verify as in 5.6.
 - [x] 5.8 `bundle-size` (a build of the client in memory) and `slow-ci` (the merge queue's runs, with gh), one a week each. Verify as in 5.6.
 - [x] 5.9 `undeployed-work` (every day; the deployed commit read from the public client), `factory-failures` (the member's own database, read-only), `abandoned-branches` and `old-issues` (with gh), one a week each. They only propose issues. Verify as in 5.6.
+- [x] 5.10 `claude-releases` (npm, the SDK's types and Claude Code's changelog, without a key), `stale-docs`, `untranslated-texts`, `accessibility` (rules of its own, `tools/oxlint/accessibility.json`) and `architecture-drift`, one a week each. Verify as in 5.6.
+- [x] 5.11 `vulnerable-packages` (every day; its issues say only what the advisory says), and two that open no issue because the repository is public, `leaked-secrets` (every day; the branches CI does not read) and `security-review` (once a week). Verify as in 5.6, and `leaked-secrets` also with a made-up secret in a local remote.
+- [x] 5.12 `failing-e2e` (every day), over the new `.github/workflows/e2e-nightly.yml`, which runs every browser test in four parts.
+- [ ] 5.13 After the first night of `e2e-nightly.yml` on `master`, run `scripts/failing-e2e.ts` against it.
 
 ## 6. Integration
 

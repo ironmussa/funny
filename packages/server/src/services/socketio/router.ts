@@ -7,6 +7,7 @@ import {
 import type { Socket } from 'socket.io';
 import type { z, ZodTypeAny } from 'zod';
 
+import { log } from '../../lib/logger.js';
 import { isPlainObject, isString } from '../../lib/value-guards.js';
 
 /** Whether the client passed an acknowledgement callback (Socket.IO passes data arguments too). */
@@ -55,12 +56,23 @@ export function registerSocketHandlersWithSchema<TSchema extends ZodTypeAny>(
   for (const eventName of spec.events) {
     socket.on(eventName, async (data: SocketIoArgument) => {
       const ctx: SocketHandlerContext = { socket, eventName };
-      for (const mw of middleware) {
-        if (!(await mw(ctx))) return;
+      // Socket.IO ignores the listener's promise, so a rejection that leaves it
+      // is an unhandled one that no longer says which event it came from.
+      try {
+        for (const mw of middleware) {
+          if (!(await mw(ctx))) return;
+        }
+        const payload = parseSocketPayload(spec.payloadSchema, data);
+        if (payload === null) return;
+        await spec.handler(ctx, payload);
+      } catch (error) {
+        log.error('Socket event handler failed', {
+          namespace: 'socketio',
+          event: eventName,
+          error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : undefined,
+        });
       }
-      const payload = parseSocketPayload(spec.payloadSchema, data);
-      if (payload === null) return;
-      await spec.handler(ctx, payload);
     });
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- third-party type from @bufbuild/protobuf
 import { create, type MessageInitShape as MessageInit } from '@bufbuild/protobuf';
@@ -11,7 +11,11 @@ import {
 import { DeliveryClass, Representation, StatusCode } from '@funny/shared/browser-v1/common';
 import { InteractiveEnvelopeSchema } from '@funny/shared/browser-v1/interactive';
 import { CarrierEnvelopeSchema } from '@funny/shared/browser-v1/transport';
+import { FailureCode } from '@funny/shared/runner-v2/common';
 
+import { log } from '../../lib/logger.js';
+import { TunnelDispatchError } from '../../services/grpc/tunnel-handler.js';
+import { RunnerRequestTimeoutError } from '../../services/runner-ports.js';
 import {
   BrowserV1AtMostOnceInputStore,
   setupBrowserV1Interactive,
@@ -330,5 +334,106 @@ describe('browser.v1 terminal interactive carrier', () => {
       if (previousSecret === undefined) delete process.env.RUNNER_AUTH_SECRET;
       else process.env.RUNNER_AUTH_SECRET = previousSecret;
     }
+  });
+});
+
+describe('browser.v1 browser-session command that fails on its way to the runner', () => {
+  const previousSecret = process.env.RUNNER_AUTH_SECRET;
+  let warn: ReturnType<typeof spyOn<typeof log, 'warn'>>;
+  let error: ReturnType<typeof spyOn<typeof log, 'error'>>;
+
+  beforeEach(() => {
+    process.env.RUNNER_AUTH_SECRET = 'browser-v1-test-secret';
+    warn = spyOn(log, 'warn').mockImplementation(() => log);
+    error = spyOn(log, 'error').mockImplementation(() => log);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    error.mockRestore();
+    if (previousSecret === undefined) delete process.env.RUNNER_AUTH_SECRET;
+    else process.env.RUNNER_AUTH_SECRET = previousSecret;
+  });
+
+  const navigate = () =>
+    wire(DeliveryClass.COALESCIBLE, {
+      case: 'browserSession',
+      value: {
+        browserSessionId: 'browser-1',
+        payload: { case: 'navigate', value: { targetUrl: 'https://private.test/?token=abc' } },
+      },
+    });
+
+  function expectOneUnavailableStatus(socket: ReturnType<typeof createMockSocket>) {
+    expect(socket.emitted.map(({ event }) => event)).toEqual([
+      BROWSER_V1_CARRIER_EVENTS.interactive,
+    ]);
+    // SAFETY: the handler emits the carrier's encoded bytes on this event.
+    expect(decodeBrowserCarrier(socket.emitted[0]?.data as Uint8Array)).toMatchObject({
+      ok: true,
+      envelope: {
+        payload: {
+          case: 'interactive',
+          value: {
+            payload: {
+              case: 'browserSession',
+              value: {
+                browserSessionId: 'browser-1',
+                payload: {
+                  case: 'status',
+                  value: {
+                    code: StatusCode.UNAVAILABLE,
+                    message: 'Browser session runner is unavailable',
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  test.each([
+    ['RunnerRequestTimeoutError', new RunnerRequestTimeoutError('runner-1', 30_000)],
+    [
+      'TunnelDispatchError',
+      new TunnelDispatchError('runner tunnel stream is unavailable', FailureCode.UNAVAILABLE, true),
+    ],
+  ])('answers UNAVAILABLE once and does not retry on a %s', async (_name, failure) => {
+    const { socket, requests } = fixture();
+    let attempts = 0;
+    requests.request = async () => {
+      attempts++;
+      throw failure;
+    };
+
+    await expect(
+      socket.trigger(BROWSER_V1_CARRIER_EVENTS.interactive, navigate()),
+    ).resolves.toBeUndefined();
+
+    expect(attempts).toBe(1);
+    expectOneUnavailableStatus(socket);
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    // The exact fields: the command's payload (here its URL) is not among them.
+    const logged: unknown[] = warn.mock.calls[0] ?? [];
+    expect(logged[1]).toEqual({
+      namespace: 'socketio',
+      event: 'browser-session:navigate',
+      userId: 'user-1',
+      runnerId: 'runner-1',
+      error: failure.message,
+    });
+  });
+
+  test('answers the same status when no runner is available', async () => {
+    const { socket, requests } = fixture();
+    requests.available.clear();
+
+    await socket.trigger(BROWSER_V1_CARRIER_EVENTS.interactive, navigate());
+
+    expect(requests.requests).toHaveLength(0);
+    expectOneUnavailableStatus(socket);
   });
 });

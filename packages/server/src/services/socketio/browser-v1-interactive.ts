@@ -15,6 +15,7 @@ import {
 import { CarrierEnvelopeSchema } from '@funny/shared/browser-v1/transport';
 import type { Socket } from 'socket.io';
 
+import { log } from '../../lib/logger.js';
 import {
   authorizedRunnerRequests,
   authorizedRunnerTerminal,
@@ -291,14 +292,27 @@ export function setupBrowserV1Interactive(
           targetFor(projectId),
           dependencies.presence,
           async (a, runner, proof) => {
-            if (!(await sink.isAvailable(runner))) return false;
-            await sink.send(a, runner, proof, {
-              method: 'POST',
-              path: '/api/browser-session/command',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(event),
-            });
-            return true;
+            try {
+              if (!(await sink.isAvailable(runner))) return false;
+              await sink.send(a, runner, proof, {
+                method: 'POST',
+                path: '/api/browser-session/command',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(event),
+              });
+              return true;
+            } catch (error) {
+              // A slow runner or one that went away is expected. The command is
+              // not sent again: the runner may have run it before the failure.
+              log.warn('Browser-session gRPC dispatch failed', {
+                namespace: 'socketio',
+                event: event.type,
+                userId: principalUserId,
+                runnerId: runner.value,
+                error: error instanceof Error ? error.message : String(error),
+              });
+              return false;
+            }
           },
         );
         if (sent.isErr() || !sent.value) {

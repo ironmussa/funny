@@ -3,7 +3,6 @@ import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 import { mocked } from '@funny/test-kit';
 
 mock.module('@funny/core/git', () => ({
-  invalidateCheckout: vi.fn(),
   getPRForBranch: vi.fn(async () => null),
   getCurrentBranch: vi.fn(),
 }));
@@ -152,7 +151,9 @@ describe('emitGitStatusForThread', () => {
       ctx,
     );
 
-    expect(ctx.getGitStatusSummary).toHaveBeenCalledWith('/repo', 'main', '/repo');
+    expect(ctx.getGitStatusSummary).toHaveBeenCalledWith('/repo', 'main', '/repo', {
+      fresh: true,
+    });
     expect(ctx.emitToUser).toHaveBeenCalledWith(
       'u-1',
       expect.objectContaining({
@@ -261,7 +262,9 @@ describe('emitGitStatusForThread', () => {
       ctx,
     );
     expect(ctx.updateThread).not.toHaveBeenCalled();
-    expect(ctx.getGitStatusSummary).toHaveBeenCalledWith('/wt/t-1', 'main', '/repo');
+    expect(ctx.getGitStatusSummary).toHaveBeenCalledWith('/wt/t-1', 'main', '/repo', {
+      fresh: true,
+    });
   });
 
   test('a detached HEAD in a worktree keeps the stored branch', async () => {

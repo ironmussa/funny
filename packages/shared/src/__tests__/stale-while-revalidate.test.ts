@@ -175,6 +175,129 @@ describe('createStaleWhileRevalidate', () => {
     expect((await swr.get('p1|a', { lookup: async () => ok(3) }))._unsafeUnwrap()).toBe(3);
   });
 
+  test('a read that waits is answered when its key is invalidated', async () => {
+    const { swr } = setup();
+    const slow = deferred<Result<number, string>>();
+    const waiting = swr.get('k', { lookup: () => slow.promise, version: 1 });
+    await flush();
+    swr.invalidateWhere(() => true);
+    slow.resolve(ok(1));
+    // `Result` as a value: a read that throws fails here.
+    await expect(waiting).resolves.toEqual(ok(1));
+    expect(swr.has('k')).toBe(false);
+  });
+
+  describe('refresh', () => {
+    /** A lookup the test ends, one gate per call. */
+    function heldLookup() {
+      const gates: ReturnType<typeof deferred<Result<number, string>>>[] = [];
+      const lookup = () => {
+        const gate = deferred<Result<number, string>>();
+        gates.push(gate);
+        return gate.promise;
+      };
+      return { gates, lookup };
+    }
+
+    test('waits for a new value while reads get the last one, with one lookup', async () => {
+      const { swr, advance } = setup();
+      await swr.get('k', { lookup: async () => ok(1) });
+      const { gates, lookup } = heldLookup();
+      const refreshed = swr.refresh('k', { lookup });
+      advance(500); // past fresh: the refresh under way is the one that counts
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(1);
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(1);
+      expect(gates).toHaveLength(1);
+      gates[0].resolve(ok(2));
+      expect((await refreshed)._unsafeUnwrap()).toBe(2);
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(2);
+      expect(gates).toHaveLength(1);
+    });
+
+    test('does not join a lookup started before it', async () => {
+      const { swr } = setup();
+      await swr.get('k', { lookup: async () => ok(1) });
+      const { gates, lookup } = heldLookup();
+      const first = swr.refresh('k', { lookup });
+      const second = swr.refresh('k', { lookup });
+      expect(gates).toHaveLength(2);
+      gates[0].resolve(ok(2));
+      expect((await first)._unsafeUnwrap()).toBe(2);
+      // The last value known, although a newer lookup still runs.
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(2);
+      gates[1].resolve(ok(3));
+      expect((await second)._unsafeUnwrap()).toBe(3);
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(3);
+      expect(gates).toHaveLength(2);
+    });
+
+    test('an older lookup that ends last does not replace a newer value', async () => {
+      const { swr } = setup();
+      await swr.get('k', { lookup: async () => ok(1) });
+      const { gates, lookup } = heldLookup();
+      const refreshes = [1, 2, 3].map(() => swr.refresh('k', { lookup }));
+      gates[1].resolve(ok(3));
+      await refreshes[1];
+      gates[0].resolve(ok(2));
+      await refreshes[0];
+      expect((await swr.get('k', { lookup }))._unsafeUnwrap()).toBe(3);
+      gates[2].resolve(ok(4));
+      await refreshes[2];
+    });
+
+    test('a failure is its answer, keeps the last value, and the next read tries again', async () => {
+      const { swr } = setup();
+      await swr.get('k', { lookup: async () => ok(1) });
+      const failed = await swr.refresh('k', { lookup: async () => err('boom') });
+      expect(failed._unsafeUnwrapErr()).toBe('boom');
+      expect((await swr.get('k', { lookup: async () => ok(2) }))._unsafeUnwrap()).toBe(1);
+      await flush();
+      expect((await swr.get('k', { lookup: async () => ok(9) }))._unsafeUnwrap()).toBe(2);
+    });
+
+    test.each([
+      ['a first value', async () => {}],
+      [
+        'a value past maxStaleMs',
+        async ({ swr, advance }: ReturnType<typeof setup>) => {
+          await swr.get('k', { lookup: async () => ok(1) });
+          advance(2_000);
+        },
+      ],
+      [
+        'a value of another version',
+        async ({ swr }: ReturnType<typeof setup>) => {
+          await swr.get('k', { lookup: async () => ok(1), version: 1 });
+        },
+      ],
+    ])('a read of %s waits for the lookup of the refresh', async (_name, prepare) => {
+      const cache = setup();
+      await prepare(cache);
+      const { gates, lookup } = heldLookup();
+      const refreshed = cache.swr.refresh('k', { lookup });
+      const read = cache.swr.get('k', { lookup });
+      await flush();
+      gates[0].resolve(ok(2));
+      expect((await read)._unsafeUnwrap()).toBe(2);
+      await refreshed;
+      expect(gates).toHaveLength(1);
+    });
+
+    test('an invalidation while it runs drops the last value too', async () => {
+      const { swr } = setup();
+      await swr.get('k', { lookup: async () => ok(1) });
+      const { gates, lookup } = heldLookup();
+      const refreshed = swr.refresh('k', { lookup });
+      swr.invalidateWhere(() => true);
+      const read = swr.get('k', { lookup });
+      await flush();
+      gates[0].resolve(ok(2));
+      expect((await refreshed)._unsafeUnwrap()).toBe(2);
+      gates[1].resolve(ok(3));
+      expect((await read)._unsafeUnwrap()).toBe(3);
+    });
+  });
+
   test('bounds background refreshes across keys', async () => {
     const { swr, advance } = setup({ refreshConcurrency: 1 });
     await swr.get('a', { lookup: async () => ok(1) });

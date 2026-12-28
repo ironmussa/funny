@@ -33,7 +33,12 @@ import type {
 } from '../host/index.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
 import { createDurabilityReads } from './factory-durability-reads.js';
-import { authorRoleOf, createFactoryIssueWrites, labelNames } from './factory-issue-writes.js';
+import {
+  authorRoles,
+  createFactoryIssueWrites,
+  labelNames,
+  type RawAuthor,
+} from './factory-issue-writes.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
 import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 import { createRepoFiles } from './repo-files.js';
@@ -161,34 +166,29 @@ export function createFactoryRepoReads(
     issueText(issueNumber: number): ResultAsync<FactoryIssueText, GithubCallError> {
       const base = `/repos/${repo}/issues/${issueNumber}`;
       return github
-        .json<{
-          title: string;
-          body?: string | null;
-          user?: { login?: string } | null;
-          author_association?: string | null;
-        }>(repo, 'GET', base)
+        .json<{ title: string; body?: string | null } & RawAuthor>(repo, 'GET', base)
         .andThen((issue) =>
           github
-            .json<
-              Array<{
-                body?: string | null;
-                user?: { login?: string } | null;
-                author_association?: string | null;
-              }>
-            >(repo, 'GET', `${base}/comments?per_page=100`)
-            .map((comments) => ({
-              title: issue.title,
-              body: issue.body ?? '',
-              author: {
-                login: issue.user?.login ?? 'unknown',
-                role: authorRoleOf(issue.author_association),
-              },
-              comments: comments.map((comment) => ({
-                author: comment.user?.login ?? 'unknown',
-                body: comment.body ?? '',
-                role: authorRoleOf(comment.author_association),
+            .json<Array<{ body?: string | null } & RawAuthor>>(
+              repo,
+              'GET',
+              `${base}/comments?per_page=100`,
+            )
+            .andThen((comments) =>
+              authorRoles(github, repo, [issue, ...comments]).map((roleOf) => ({
+                title: issue.title,
+                body: issue.body ?? '',
+                author: {
+                  login: issue.user?.login ?? 'unknown',
+                  role: roleOf(issue),
+                },
+                comments: comments.map((comment) => ({
+                  author: comment.user?.login ?? 'unknown',
+                  body: comment.body ?? '',
+                  role: roleOf(comment),
+                })),
               })),
-            })),
+            ),
         );
     },
 

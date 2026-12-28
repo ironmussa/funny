@@ -905,7 +905,9 @@ left of the 5-hour window goes to the work already begun:
   the gRPC events handler gives it to `recordAccountUsage` (`runs/factory-account-usage.ts`), which
   keeps the `five_hour` window alone in `factory_account_usage`: utilization, reset and the time it
   was read, one row per user (the runner's, from its credential), provider and execution profile.
-  An older reading never replaces a newer one, and a payload that does not read as a usage is
+  A sandbox's event is not taken, since others may work in it: the LLM proxy reads the usage of a
+  sandbox's agents from the headers of Anthropic's answers (`llm-proxy/anthropic-usage.ts`), at most
+  every 30 seconds per thread. An older reading never replaces a newer one, and a payload that does not read as a usage is
   ignored: the provider's call is experimental. Weekly, per-model and extra usage never hold.
 - **The threshold.** `usageHoldPercent` (`factory_settings.usage_hold_percent`, null: 90), a whole
   percentage from 1 to 100 in the factory settings. Member-only: `.funny/factory.yaml` cannot set
@@ -1150,6 +1152,9 @@ MCP server (openspec `factory-agent-tools`, `runtime/services/agent-factory-tool
 | `funny_factory_control`          | Retries or stops one run, through the board's control. The activity row names the thread.                                             |
 | `funny_factory_request_approval` | Asks the member to approve a held high-risk merge. It never approves.                                                                 |
 | `funny_factory_send_issues`      | Sends existing issues of the project's repository to the factory (flow: the one named, else the board's default), as the Issues tab.  |
+
+A thread an automation started, or one that came from it, only reads: `factoryToolAccess` refuses it every
+control, approval request and send, since an automation works on text nobody checked with nobody watching.
 
 **An agent asks, a member approves.** The tools travel as data-channel types
 (`data:factory_list_runs`, `data:factory_get_run`, `data:factory_control_run`,

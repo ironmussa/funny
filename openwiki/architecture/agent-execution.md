@@ -129,7 +129,8 @@ Every decision is the server's (`server/services/agent-issues/`, `data:issue_lis
 
 - **Access**: `ownerToolAccess`, the factory tools' rule (`engine/factory-agent-tools.ts`): the owner's own thread in a project, not sandbox, read-only, scratch or started by the factory; writes are refused from a thread shared for steering and need the owner's `steer` on the project.
 - **Repository and credential**: the thread's project's repository only (the input has no repository field), through the factory host's `IssueTracker` (`processFactoryEngine.github()`), with the deployment's GitHub App token capped by the owner's access. No App on the repository, or no access, is refused with what to do; never the owner's PAT.
-- **What only the factory changes**: the factory's ready label, `on-hold` and lane labels (`lane:` prefix) are refused with the factory tool that does it; so is closing an issue whose run has not ended.
+- **Who writes**: the repository's owner, and a member or collaborator whose permission GitHub answers as write or more (`authorRoles`); one that cannot be read counts as no writer.
+- **What only the factory changes**: the ready label, `on-hold` and lane labels of every factory of the project, whoever's, are refused with the factory tool that does it; so is closing an issue whose run has not ended.
 - **Attribution and bounds**: what an agent writes ends with `<!-- funny:agent-issue -->` and a line naming funny and the owner (no `@`). One `agent.issue_create` / `_comment` / `_update` activity per write, with the thread; 20 issues opened and 60 writes per thread and hour, counted from those rows.
 
 ## Messages between threads (`funny_send_to_thread`)

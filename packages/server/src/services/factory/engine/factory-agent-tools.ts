@@ -165,7 +165,13 @@ export function factoryToolAccess(
   action: FactoryToolAction,
   facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
 ): string | null {
-  return ownerToolAccess(thread, action !== 'list' && action !== 'get', facts, FACTORY_TOOL_WORDS);
+  const writes = action !== 'list' && action !== 'get';
+  const refusal = ownerToolAccess(thread, writes, facts, FACTORY_TOOL_WORDS);
+  if (refusal || !thread) return refusal;
+  // An automation reads issues, logs and pages nobody checked, with nobody watching.
+  return writes && [thread.source, ...thread.lineage.sources].includes('automation')
+    ? 'A thread an automation started can only read the factory. Use the factory board, or a thread you start yourself.'
+    : null;
 }
 
 /** A run as an agent sees it: state and reasons, no text written outside funny. */

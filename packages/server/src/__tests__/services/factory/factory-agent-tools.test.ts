@@ -63,6 +63,21 @@ describe('factoryToolAccess', () => {
     );
   });
 
+  test('a thread an automation started, or one that came from it, reads the factory and nothing else', () => {
+    const lineage = { ancestorIds: ['a'], sources: ['automation'], complete: true };
+    for (const from of [
+      thread({ source: 'automation' }),
+      thread({ source: 'fork', lineage }),
+      thread({ source: 'agent-spawn', lineage }),
+    ]) {
+      expect(factoryToolAccess(from, 'list', facts)).toBeNull();
+      expect(factoryToolAccess(from, 'get', facts)).toBeNull();
+      for (const action of ['retry', 'stop', 'request-approval', 'send'] as const) {
+        expect(factoryToolAccess(from, action, facts)).toContain('automation');
+      }
+    }
+  });
+
   test("another user's thread reads as not found", () => {
     expect(factoryToolAccess(thread({ userId: 'bob' }), 'list', facts)).toBe('Thread not found.');
   });

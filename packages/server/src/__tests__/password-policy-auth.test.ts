@@ -55,6 +55,17 @@ describe('validateAuthRequestPassword', () => {
  * Issue #201: password change and admin-created users accepted 8-character
  * passwords. Runs the installed Better Auth so the hook is exercised end to end.
  */
+test.each([
+  ['no uppercase letter', 'correct-horse-1', false],
+  ['no lowercase letter', 'CORRECT-HORSE-1', false],
+  ['no digit', 'Correct-Horse-One', false],
+  ['nine characters', 'Correct-1', false],
+  ['ten characters with one of each', 'Correct-12', true],
+])('a password with %s', (_what, password, accepted) => {
+  const body = { newPassword: password };
+  expect(validateAuthRequestPassword('/change-password', body).ok).toBe(accepted);
+});
+
 test('real Better Auth refuses passwords below policy on change and admin paths', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'funny-password-policy-'));
   try {

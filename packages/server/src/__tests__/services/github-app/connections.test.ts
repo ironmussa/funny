@@ -3,11 +3,12 @@
  * tasks 3.1 and 3.3): every row of its transition table, on the migrated
  * database, and the renewal shared by several processes.
  */
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { sql } from 'drizzle-orm';
 import { errAsync, okAsync } from 'neverthrow';
 
+import * as auditModule from '../../../lib/audit.js';
 import type { ConnectionStore, UserTokens } from '../../../services/github-app/connections.js';
 import { useTemporaryKeyring, useTestDb } from './helpers.js';
 
@@ -211,6 +212,79 @@ describe('renewing a connection', () => {
     expect(await service.accessToken('alice')).toBe('ghu_2');
     // The dead process comes back: its lease is gone, and so is its result.
     expect(await store.renewed('alice', 'dead', tokens(3))).toBe(false);
+  });
+
+  test('nothing is asked for more than five minutes before the token expires', async () => {
+    await connect();
+    let asked = 0;
+    const service = serverProcess(() => {
+      asked++;
+      return okAsync(tokens(2));
+    });
+    clock += 8 * HOUR - 5 * 60_000 - 1;
+    expect(await service.accessToken('alice')).toBe('ghu_1');
+    expect(asked).toBe(0);
+    clock += 1;
+    expect(await service.accessToken('alice')).toBe('ghu_2');
+    expect(asked).toBe(1);
+  });
+
+  test('an expired token that nothing can renew ends the connection', async () => {
+    await connect('alice', 1, { refreshToken: null, refreshExpiresAt: null });
+    clock += 8 * HOUR;
+    const service = serverProcess(() => okAsync(tokens(2)));
+    expect(await service.accessToken('alice')).toBeNull();
+    expect(await stateOf()).toBe('expired');
+  });
+
+  test('who waited for a renewal that failed does not ask GitHub again', async () => {
+    await connect();
+    clock += 8 * HOUR;
+    let asked = 0;
+    const refresh = () => {
+      asked++;
+      return okAsync(undefined)
+        .andThen(() => okAsync(Bun.sleep(20)))
+        .andThen(() => errAsync({ kind: 'unavailable' as const, message: '502' }));
+    };
+    const [a, b] = [serverProcess(refresh), serverProcess(refresh)];
+    expect(await Promise.all([a.accessToken('alice'), b.accessToken('alice')])).toEqual([
+      null,
+      null,
+    ]);
+    expect(asked).toBe(1);
+    expect(await stateOf()).toBe('active');
+  });
+
+  test('without an App there is no token', async () => {
+    await connect();
+    const service = createUserConnections({
+      store,
+      authorization: { refresh: () => okAsync(tokens(2)) },
+      app: async () => null,
+    });
+    expect(await service.accessToken('alice')).toBeNull();
+  });
+
+  test('every way a connection ends leaves an audit record that names its user', async () => {
+    const audits = spyOn(auditModule, 'audit').mockImplementation(() => {});
+    try {
+      const service = serverProcess(() => errAsync({ kind: 'refused', message: 'bad token' }));
+      await connect('alice', 1);
+      await connect('bob', 2);
+      await connect('carol', 3);
+      await service.tokenRefused('ghu_1');
+      await service.revokedOnGithub('42', 'gh-bob');
+      clock += 8 * HOUR;
+      await service.accessToken('carol');
+      expect(audits.mock.calls.map(([entry]) => [entry.action, entry.meta?.userId])).toEqual([
+        ['github.connection_ended', 'alice'],
+        ['github.connection_ended', 'bob'],
+        ['github.connection_ended', 'carol'],
+      ]);
+    } finally {
+      audits.mockRestore();
+    }
   });
 
   // Open bug (formal/connections/refused-old-token.tla.ts): GitHub ends the old token when it

@@ -1,10 +1,16 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import { processError, type DomainError } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { PushedBackup } from '../../services/sandbox-backup-git.js';
-import { createSandboxBackups, type SandboxBackupDeps } from '../../services/sandbox-backup.js';
+import {
+  announceRestoredWork,
+  createSandboxBackups,
+  type SandboxBackupDeps,
+} from '../../services/sandbox-backup.js';
+import { resetServices, setServices } from '../../services/service-registry.js';
+import { createServiceProviderFake } from '../helpers/builders.js';
 
 const target = { threadId: 't1', userId: 'u1', cwd: '/work/app' };
 type PushInput = Parameters<SandboxBackupDeps['push']>[0];
@@ -128,5 +134,63 @@ describe('sandbox backups', () => {
     const copied = pushes.length;
     await Bun.sleep(30);
     expect(pushes).toHaveLength(copied);
+  });
+
+  test('a restarted agent has one timer: the end of its run stops the copies', async () => {
+    const { backups, pushes } = setup({ intervalMs: 5 });
+    backups.watch(target);
+    backups.watch(target);
+    backups.unwatch(target.threadId);
+    await Bun.sleep(30);
+    expect(pushes).toHaveLength(0);
+  });
+
+  test('a token that cannot be fetched is a failure the owner reads', async () => {
+    const { backups, told, pushes } = setup({
+      githubToken: async () => {
+        throw new Error('the server is away');
+      },
+    });
+    expect((await backups.backup(target)).isErr()).toBe(true);
+    expect(told).toEqual([expect.stringContaining('the server is away')]);
+    expect(pushes).toHaveLength(0);
+  });
+
+  test('one failed copy does not stop the next ones', async () => {
+    let failures = 1;
+    const { backups } = setup({
+      push: () =>
+        failures-- > 0
+          ? errAsync<PushedBackup, DomainError>(processError('push declined', 1))
+          : okAsync<PushedBackup, DomainError>({ fingerprint: 'f', pushed: true }),
+    });
+    const [first, waiting] = await Promise.all([backups.backup(target), backups.backup(target)]);
+    expect([first.isOk(), waiting.isOk()]).toEqual([false, true]);
+  });
+});
+
+describe('what the owner is told of a new sandbox', () => {
+  afterEach(resetServices);
+
+  const cardsWith = (saveThreadEvent: (...card: unknown[]) => Promise<void>) =>
+    setServices(createServiceProviderFake({ threadEvents: { saveThreadEvent } }));
+
+  test('whether the work came back, and of when it is', async () => {
+    const cards: unknown[][] = [];
+    cardsWith(async (...card) => void cards.push(card));
+    const savedAt = '2026-12-28T10:00:00.000Z';
+    await announceRestoredWork('u1', 't1', { found: true, savedAt });
+    await announceRestoredWork('u1', 't1', { found: false });
+    expect(cards).toEqual([
+      ['t1', 'sandbox:recovered', { found: true, savedAt }],
+      ['t1', 'sandbox:recovered', { found: false }],
+    ]);
+  });
+
+  test('a card that cannot be stored does not fail the restore', async () => {
+    cardsWith(async () => {
+      throw new Error('the server is away');
+    });
+    expect(await announceRestoredWork('u1', 't1', { found: false })).toBeUndefined();
   });
 });

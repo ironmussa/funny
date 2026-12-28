@@ -47,5 +47,5 @@
 
 ## 5. Close the rule
 
-- [ ] 5.1 Delete the exception list and the duplicate `gitApi` methods without a caller; verify with `bun run lint`, `bun run typecheck` and the fallow audit
+- [x] 5.1 Delete the exception list and the duplicate `gitApi` methods without a caller; verify with `bun run lint`, `bun run typecheck` and the fallow audit
 - [ ] 5.2 Run the full client, core and runtime test suites and walk through every scenario of `git-checkout-state` in a `dev:instance`; record the result of each

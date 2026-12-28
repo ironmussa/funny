@@ -1,4 +1,4 @@
-import type { DiffSummaryResponse, FileDiff, GitStatusInfo } from '@funny/shared';
+import type { DiffSummaryResponse, GitStatusInfo } from '@funny/shared';
 
 import { request, type PullStrategy } from './_core';
 
@@ -193,7 +193,6 @@ export const gitApi = {
       method: 'POST',
       body: JSON.stringify({ viewerId, open }),
     }),
-  getDiff: (threadId: string) => request<FileDiff[]>(`/git/${threadId}/diff`),
   getDiffSummary: (
     threadId: string,
     excludePatterns?: string[],
@@ -252,11 +251,6 @@ export const gitApi = {
       method: 'POST',
       body: JSON.stringify({ patch }),
     }),
-  unstagePatch: (threadId: string, patch: string) =>
-    request<{ ok: boolean }>(`/git/${threadId}/unstage-patch`, {
-      method: 'POST',
-      body: JSON.stringify({ patch }),
-    }),
   revertFiles: (threadId: string, paths: string[]) =>
     request<{ ok: boolean }>(`/git/${threadId}/revert`, {
       method: 'POST',
@@ -271,30 +265,6 @@ export const gitApi = {
     request<{ ok: boolean; remainingConflicts: number }>(`/git/${threadId}/conflict/resolve`, {
       method: 'POST',
       body: JSON.stringify({ filePath, blockIndex, resolution }),
-    }),
-  commit: (threadId: string, message: string, amend?: boolean, noVerify?: boolean) =>
-    request<{ ok: boolean; output?: string }>(`/git/${threadId}/commit`, {
-      method: 'POST',
-      body: JSON.stringify({ message, amend, noVerify }),
-    }),
-  runHookCommand: (threadId: string, hookIndex: number) =>
-    request<{ success: boolean; output: string }>(`/git/${threadId}/run-hook-command`, {
-      method: 'POST',
-      body: JSON.stringify({ hookIndex }),
-    }),
-  push: (threadId: string) =>
-    request<{ ok: boolean; output?: string }>(`/git/${threadId}/push`, {
-      method: 'POST',
-    }),
-  createPR: (threadId: string, title: string, body: string) =>
-    request<{ ok: boolean; url?: string }>(`/git/${threadId}/pr`, {
-      method: 'POST',
-      body: JSON.stringify({ title, body }),
-    }),
-  merge: (threadId: string, opts?: { targetBranch?: string; push?: boolean; cleanup?: boolean }) =>
-    request<{ ok: boolean; output?: string }>(`/git/${threadId}/merge`, {
-      method: 'POST',
-      body: JSON.stringify(opts ?? {}),
     }),
   generateCommitMessage: (threadId: string, includeUnstaged?: boolean, signal?: AbortSignal) =>
     request<{ title: string; body: string }>(`/git/${threadId}/generate-commit-message`, {
@@ -321,11 +291,6 @@ export const gitApi = {
     ),
   getGitStatus: (threadId: string, signal?: AbortSignal) =>
     request<GitStatusInfo>(`/git/${threadId}/status`, { signal }),
-  getGitLog: (threadId: string, limit = 50, all = false, skip = 0, signal?: AbortSignal) =>
-    request<LogResponse<GitLogEntryDTO>>(
-      `/git/${threadId}/log?limit=${limit}${all ? '&all=true' : ''}${skip > 0 ? `&skip=${skip}` : ''}`,
-      { signal },
-    ),
   getGitGraphLog: (
     threadId: string,
     limit = 50,
@@ -547,11 +512,6 @@ export const gitApi = {
       method: 'POST',
       body: JSON.stringify({ patch }),
     }),
-  projectUnstagePatch: (projectId: string, patch: string) =>
-    request<{ ok: boolean }>(`/git/project/${projectId}/unstage-patch`, {
-      method: 'POST',
-      body: JSON.stringify({ patch }),
-    }),
   projectRevertFiles: (projectId: string, paths: string[]) =>
     request<{ ok: boolean }>(`/git/project/${projectId}/revert`, {
       method: 'POST',
@@ -570,16 +530,6 @@ export const gitApi = {
         body: JSON.stringify({ filePath, blockIndex, resolution }),
       },
     ),
-  projectCommit: (projectId: string, message: string, amend?: boolean, noVerify?: boolean) =>
-    request<{ ok: boolean; output?: string }>(`/git/project/${projectId}/commit`, {
-      method: 'POST',
-      body: JSON.stringify({ message, amend, noVerify }),
-    }),
-  projectRunHookCommand: (projectId: string, hookIndex: number) =>
-    request<{ success: boolean; output: string }>(`/git/project/${projectId}/run-hook-command`, {
-      method: 'POST',
-      body: JSON.stringify({ hookIndex }),
-    }),
   projectGetRemoteUrl: (projectId: string, signal?: AbortSignal) =>
     request<{ remoteUrl: string | null }>(`/git/project/${projectId}/remote-url`, { signal }),
   projectSetRemoteUrl: (projectId: string, url: string) =>
@@ -604,8 +554,6 @@ export const gitApi = {
       method: 'POST',
       body: JSON.stringify(params),
     }),
-  projectPush: (projectId: string) =>
-    request<{ ok: boolean; output?: string }>(`/git/project/${projectId}/push`, { method: 'POST' }),
   projectPull: (projectId: string, strategy: PullStrategy = 'ff-only') =>
     request<{ ok: boolean; output?: string }>(`/git/project/${projectId}/pull`, {
       method: 'POST',
@@ -685,11 +633,6 @@ export const gitApi = {
       method: 'POST',
       body: JSON.stringify({ targetBranch }),
     }),
-  projectGitLog: (projectId: string, limit = 50, skip = 0, signal?: AbortSignal) =>
-    request<LogResponse<GitLogEntryDTO>>(
-      `/git/project/${projectId}/log?limit=${limit}${skip > 0 ? `&skip=${skip}` : ''}`,
-      { signal },
-    ),
   projectGitGraphLog: (
     projectId: string,
     limit = 50,

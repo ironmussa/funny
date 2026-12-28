@@ -275,54 +275,12 @@ describe('API Client', () => {
   });
 
   describe('Git', () => {
-    test('getDiff calls GET /api/git/:threadId/diff', async () => {
-      mockFetch.mockResolvedValueOnce(mockJsonResponse([]));
-
-      await gitApi.getDiff('t1');
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/git/t1/diff'),
-        expect.anything(),
-      );
-    });
-
     test('stageFiles calls POST /api/git/:threadId/stage', async () => {
       mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
 
       await gitApi.stageFiles('t1', ['file.ts']);
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining('/git/t1/stage'),
-        expect.objectContaining({ method: 'POST' }),
-      );
-    });
-
-    test('commit calls POST /api/git/:threadId/commit', async () => {
-      mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
-
-      await gitApi.commit('t1', 'fix bug');
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/git/t1/commit'),
-        expect.objectContaining({ method: 'POST' }),
-      );
-    });
-
-    test('push calls POST /api/git/:threadId/push', async () => {
-      mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true }));
-
-      await gitApi.push('t1');
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/git/t1/push'),
-        expect.objectContaining({ method: 'POST' }),
-      );
-    });
-
-    test('createPR calls POST /api/git/:threadId/pr', async () => {
-      mockFetch.mockResolvedValueOnce(
-        mockJsonResponse({ ok: true, url: 'https://github.com/...' }),
-      );
-
-      await gitApi.createPR('t1', 'PR title', 'PR body');
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/git/t1/pr'),
         expect.objectContaining({ method: 'POST' }),
       );
     });
@@ -433,17 +391,6 @@ describe('API Client', () => {
       const call = mockFetch.mock.calls[0];
       const body = JSON.parse(String(call[1].body));
       expect(body.paths).toEqual(['file.ts']);
-    });
-
-    test('createPR sends title and body', async () => {
-      mockFetch.mockResolvedValueOnce(mockJsonResponse({ ok: true, url: 'https://...' }));
-
-      await gitApi.createPR('t1', 'Fix auth bug', 'Detailed description of changes');
-
-      const call = mockFetch.mock.calls[0];
-      const body = JSON.parse(String(call[1].body));
-      expect(body.title).toBe('Fix auth bug');
-      expect(body.body).toBe('Detailed description of changes');
     });
   });
 

@@ -11,15 +11,16 @@
  * idle. It knows nothing of reservations: a caller names a device
  * the thread holds.
  *
- * Each call has its own session, opened without an app: closing a session that
- * opened an app kills that app.
+ * Each call on an Android device has its own session, opened without an app:
+ * closing a session that opened an app kills that app. An iPhone keeps one
+ * (`ios-engine.ts`, over the same daemon).
  */
 
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 
 import { errorMessage } from '@funny/shared/errors';
-import type { AgentDeviceClient } from 'agent-device';
+import type { AgentDeviceClient, SnapshotNode } from 'agent-device';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -56,6 +57,10 @@ export interface EngineScreen {
 /** A read that hangs must not hold a tap for long. */
 const READ_TIMEOUT_MS = 15_000;
 
+/** A connection to the daemon, bound to one session. */
+export type EngineClient = AgentDeviceClient;
+export type EngineNode = SnapshotNode;
+
 type Engine = typeof import('agent-device');
 type Connection = Awaited<ReturnType<Engine['ensureDaemon']>>;
 
@@ -71,6 +76,16 @@ const PASSED_ENV = [
   'ANDROID_SDK_ROOT',
   'ANDROID_ADB_SERVER_PORT',
   'ADB_SERVER_SOCKET',
+  // Which Xcode, and how its test runner is signed for a physical iPhone. The
+  // key file's path is passed, never the key.
+  'DEVELOPER_DIR',
+  'AGENT_DEVICE_IOS_TEAM_ID',
+  'AGENT_DEVICE_IOS_BUNDLE_ID',
+  'AGENT_DEVICE_IOS_SIGNING_IDENTITY',
+  'AGENT_DEVICE_IOS_PROVISIONING_PROFILE',
+  'AGENT_DEVICE_IOS_AUTH_KEY_PATH',
+  'AGENT_DEVICE_IOS_AUTH_KEY_ID',
+  'AGENT_DEVICE_IOS_AUTH_KEY_ISSUER_ID',
 ];
 
 export function engineEnv(
@@ -93,11 +108,30 @@ export function engineEnv(
 /** What the engine throws: an `AppError` with a machine-readable reason in its details. */
 const failureSchema = z
   .object({
+    code: z.string().optional().catch(undefined),
     message: z.string(),
     details: z.object({ reason: z.string().optional() }).optional().catch(undefined),
   })
   .catch({ message: 'The device engine failed without a reason.' });
-type EngineFailure = z.infer<typeof failureSchema>;
+export type EngineFailure = z.infer<typeof failureSchema>;
+export const engineFailure = (cause: unknown): EngineFailure => failureSchema.parse(cause);
+
+/** One line of telemetry per operation, whatever the device. */
+export function countEngineCall(
+  platform: 'android' | 'ios',
+  operation: string,
+  result: Result<unknown, DeviceToolError>,
+): void {
+  metric('device.engine.calls', 1, {
+    unit: '1',
+    type: 'sum',
+    attributes: {
+      platform,
+      operation,
+      outcome: result.isOk() ? 'ok' : result.error.code,
+    },
+  });
+}
 
 /** What an agent, or the user in the Device panel, is told when the engine fails. */
 export function engineError({ message, details }: EngineFailure): DeviceToolError {
@@ -127,9 +161,9 @@ export function engineError({ message, details }: EngineFailure): DeviceToolErro
 const unavailable = (detail: string): DeviceToolError => ({
   code: 'engine-unavailable',
   message:
-    `Two-finger gestures are not available on this runner: ${detail} They need the optional ` +
-    'package "agent-device" (bun add agent-device@0.22.18 beside the runner). The other device ' +
-    'actions work without it.',
+    `Two-finger gestures, and iPhones, are not available on this runner: ${detail} They need the ` +
+    'optional package "agent-device" (bun add agent-device@0.22.18 beside the runner). The other ' +
+    'actions on Android work without it.',
 });
 
 export interface DeviceEngineDeps {
@@ -173,7 +207,7 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
       own = { engine, connection: await engine.ensureDaemon({ stateDir: state, host: at }) };
     } catch (error) {
       // One already runs with the environment it was started with: attach to it.
-      const { message, details } = failureSchema.parse(error);
+      const { message, details } = engineFailure(error);
       if (details?.reason !== 'daemon-launch-host-unapplied') {
         log.error('The device engine did not start', { namespace: NS, error: message });
         return err(unavailable(`it did not start (${message}).`));
@@ -193,11 +227,7 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
     task: (client: AgentDeviceClient, device: Device) => Promise<T>,
   ): Promise<Result<T, DeviceToolError>> {
     const result = await inSession(serial, operation, task);
-    metric('device.engine.calls', 1, {
-      unit: '1',
-      type: 'sum',
-      attributes: { operation, outcome: result.isOk() ? 'ok' : result.error.code },
-    });
+    countEngineCall('android', operation, result);
     return result;
   }
 
@@ -223,13 +253,16 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
         operation,
         error: errorMessage(error),
       });
-      return err(engineError(failureSchema.parse(error)));
+      return err(engineError(engineFailure(error)));
     } finally {
       await close();
     }
   }
 
   return {
+    /** A client of the daemon for one session (`ios-engine.ts`). */
+    connect,
+
     /** Play a gesture on a device the caller may use. */
     gesture: (serial: string, gesture: TwoFingerGesture): ResultAsync<void, DeviceToolError> =>
       new ResultAsync(
@@ -268,7 +301,9 @@ export function createDeviceEngine(deps: DeviceEngineDeps) {
   };
 }
 
-type EngineNode = Awaited<ReturnType<AgentDeviceClient['capture']['snapshot']>>['nodes'][number];
+/** The engine's rectangles as the device tree takes them. */
+export const cornersOf = (rect: EngineNode['rect']): DeviceUiNode['rect'] =>
+  rect ? { x1: rect.x, y1: rect.y, x2: rect.x + rect.width, y2: rect.y + rect.height } : null;
 
 export function engineScreen(nodes: readonly EngineNode[]): EngineScreen {
   const shown = nodes.filter((node) => !node.systemBar && node.visibleToUser !== false);
@@ -290,14 +325,7 @@ export function engineScreen(nodes: readonly EngineNode[]): EngineScreen {
                 node.longClickable === true ||
                 node.focusable === true ||
                 node.checked !== undefined,
-              rect: node.rect
-                ? {
-                    x1: node.rect.x,
-                    y1: node.rect.y,
-                    x2: node.rect.x + node.rect.width,
-                    y2: node.rect.y + node.rect.height,
-                  }
-                : null,
+              rect: cornersOf(node.rect),
             },
           ],
     ),

@@ -13,7 +13,7 @@ An agent that debugs a game through funny can only tap, swipe with one finger, t
 - On a real phone, the helper app the engine installs is announced to the agent and removed when the reservation ends.
 - Where the engine is missing, the tools that exist today work as before and only the new ones say they are unavailable.
 
-Out of scope, each a possible later change: video recording to a file, typing accents and emoji (it swaps the phone's keyboard), CPU and system traces, iPhone (it needs a Mac with Xcode), and reading a game's own frame counter through the WebView's debugging port.
+Out of scope, each a possible later change: video recording to a file, typing accents and emoji (it swaps the phone's keyboard), CPU and system traces, iPhone (it needs a Mac with Xcode; now the change `ios-devices`), and reading a game's own frame counter through the WebView's debugging port.
 
 ## Capabilities
 

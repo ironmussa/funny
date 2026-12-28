@@ -1,0 +1,116 @@
+#!/usr/bin/env bun
+// What `xcrun` answers on a Mac with one simulator on, one off and one iPhone
+// connected (`ios-real-engine.test.ts`). Each call is a line in $HOME/calls.log.
+const fs = require('fs');
+const args = process.argv.slice(2);
+const home = process.env.HOME;
+fs.appendFileSync(`${home}/calls.log`, `${args.join(' ')}\n`);
+
+const ON = 'AAAAAAAA-0000-4000-8000-000000000001';
+const OFF = 'AAAAAAAA-0000-4000-8000-000000000002';
+const IPHONE = '00008130-001A2B3C4D5E6F70';
+const RUNTIME = 'com.apple.CoreSimulator.SimRuntime.iOS-26-1';
+const TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro';
+
+const answer = (value) => {
+  if (value !== undefined) console.log(typeof value === 'string' ? value : JSON.stringify(value));
+  process.exit(0);
+};
+const simulator = (udid, name, state) => ({
+  udid,
+  name,
+  state,
+  isAvailable: true,
+  deviceTypeIdentifier: TYPE,
+  dataPath: '/x',
+  logPath: '/y',
+});
+
+if (args[0] === 'simctl') {
+  if (args[1] === '--set') args.splice(1, 2);
+  switch (args[1]) {
+    case 'list':
+      answer({
+        devicetypes: [
+          {
+            identifier: TYPE,
+            name: 'iPhone 17 Pro',
+            productFamily: 'iPhone',
+            modelIdentifier: 'iPhone18,1',
+          },
+        ],
+        runtimes: [
+          {
+            identifier: RUNTIME,
+            name: 'iOS 26.1',
+            version: '26.1',
+            platform: 'iOS',
+            isAvailable: true,
+            buildversion: '23B80',
+          },
+        ],
+        devices: {
+          [RUNTIME]: [
+            simulator(ON, 'iPhone 17 Pro', 'Booted'),
+            simulator(OFF, 'iPhone 17', 'Shutdown'),
+          ],
+        },
+        pairs: {},
+      });
+      break;
+    case 'launch':
+      answer(`${args.at(-1)}: 4242`);
+      break;
+    case 'terminate':
+    case 'install':
+      answer();
+      break;
+    case 'getenv':
+      answer('3');
+      break;
+    case 'get_app_container':
+      answer(`${home}/Fake.app`);
+      break;
+    case 'listapps':
+      answer(
+        '{ "com.example.fake" = { ApplicationType = User; CFBundleIdentifier = "com.example.fake"; CFBundleDisplayName = Fake; CFBundleName = Fake; CFBundleExecutable = Fake; }; }',
+      );
+      break;
+    case 'spawn':
+      if (args[3] === 'defaults') answer();
+      if (args[3] === 'launchctl') {
+        answer('PID\tStatus\tLabel\n4242\t0\tUIKitApplication:com.example.fake[abcd][rb-legacy]');
+      }
+      break;
+    case 'io':
+      fs.copyFileSync(`${home}/screen.png`, args.at(-1));
+      answer();
+      break;
+  }
+}
+if (args[0] === 'devicectl' && args[1] === 'list') {
+  const device = {
+    identifier: 'CORE-1',
+    hardwareProperties: {
+      udid: IPHONE,
+      platform: 'iOS',
+      productType: 'iPhone18,1',
+      marketingName: 'iPhone 17 Pro',
+      deviceType: 'iPhone',
+      reality: 'physical',
+    },
+    deviceProperties: { name: 'Test iPhone', osVersionNumber: '26.1', bootState: 'booted' },
+    connectionProperties: {
+      tunnelState: 'connected',
+      pairingState: 'paired',
+      transportType: 'wired',
+    },
+  };
+  fs.writeFileSync(
+    args[args.indexOf('--json-output') + 1],
+    JSON.stringify({ info: { outcome: 'success' }, result: { devices: [device] } }),
+  );
+  answer();
+}
+console.error(`fake xcrun: ${args.join(' ')}`);
+process.exit(1);

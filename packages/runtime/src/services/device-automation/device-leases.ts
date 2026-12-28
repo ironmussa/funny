@@ -16,6 +16,7 @@
  */
 
 import type { DeviceReservations } from '@funny/shared/device-reservations';
+import { isIosSimulator } from '@funny/shared/ios-device';
 import type { PhoneHelperState, PhoneRequestView } from '@funny/shared/phone-connect';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
@@ -230,6 +231,10 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
     askForPhone: (who: LeaseOwner, reason?: string): ResultAsync<PhoneAnswer, DeviceToolError> =>
       new ResultAsync(phones.ask(who, reason)),
 
+    /** A connected iPhone for the thread; an error says how the user connects one. */
+    takeIphone: (who: LeaseOwner): ResultAsync<string, DeviceToolError> =>
+      new ResultAsync(phones.takeIphone(who)),
+
     /** A phone may have come online: give it to the thread that waits, if any. */
     phoneArrived: (): Promise<void> => phones.settle(),
 
@@ -246,6 +251,7 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
       const lease = book.leases.find((held) => held.origin === 'agent' && held.avd === avd);
       if (!lease) return null;
       const title = await book.titleOf(lease.threadId);
+      if (isIosSimulator(lease.serial)) return `The thread "${title}" is using ${avd}.`;
       return `The thread "${title}" is using a clean copy of ${avd} (${lease.serial}). Release it first to start your own.`;
     },
 
@@ -324,5 +330,5 @@ export function createDeviceLeases(deps: DeviceLeaseDeps) {
 export type DeviceLeases = ReturnType<typeof createDeviceLeases>;
 
 const REMOVED_TEXT =
-  'The user took this thread out of the line for an Android emulator. Do not ask for one again ' +
+  'The user took this thread out of the line for an emulator. Do not ask for one again ' +
   'unless they tell you to; go on without it, or say what is left to test.';

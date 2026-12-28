@@ -41,11 +41,21 @@ export const actArgs = {
       'stop_app',
       'install_apk',
     ])
-    .describe('Action to perform on the Android device.'),
+    .describe('Action to perform on the device.'),
   serial: z.string().min(1).optional().describe('Target device serial (optional).'),
   ref: z.string().optional().describe('Ref (@eN) from the latest device_snapshot.'),
-  x: z.number().int().min(0).optional().describe('X pixel coordinate (alternative to ref).'),
-  y: z.number().int().min(0).optional().describe('Y pixel coordinate (alternative to ref).'),
+  x: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('X coordinate on the screenshot (alternative to ref).'),
+  y: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('Y coordinate on the screenshot (alternative to ref).'),
   toX: z.number().int().min(0).optional().describe('Target X for swipe and two_finger_pan.'),
   toY: z.number().int().min(0).optional().describe('Target Y for swipe and two_finger_pan.'),
   scale: z
@@ -72,12 +82,18 @@ export const actArgs = {
     .string()
     .optional()
     .describe('Key name (home, back, recents, enter, delete, power, or KEYCODE_*).'),
-  packageName: z.string().optional().describe('Android package name (for launch_app / stop_app).'),
+  packageName: z
+    .string()
+    .optional()
+    .describe('Android package name, or bundle id on iOS (for launch_app / stop_app).'),
   activity: z
     .string()
     .optional()
     .describe('Optional activity component for launch_app (e.g. .MainActivity).'),
-  apkPath: z.string().optional().describe('Path to APK file on the runner (for install_apk).'),
+  apkPath: z
+    .string()
+    .optional()
+    .describe('Path on the runner of the APK, or of the .app / .ipa on iOS (for install_apk).'),
   screen: z
     .boolean()
     .optional()

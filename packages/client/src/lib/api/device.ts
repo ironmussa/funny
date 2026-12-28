@@ -7,6 +7,7 @@ import type {
   EmulatorState,
 } from '@funny/shared/emulator-controls';
 import type { DomainError } from '@funny/shared/errors';
+import type { IosSimulator } from '@funny/shared/ios-device';
 import type {
   KnownPhone,
   PhoneHelperState,
@@ -38,6 +39,7 @@ async function fetchScreenFrame(url: string, signal?: AbortSignal): Promise<Devi
 }
 
 export interface ConnectedDeviceDTO {
+  /** An adb serial, or the UDID of an iOS device (`isIosDevice`). */
   serial: string;
   state: string;
   model?: string;
@@ -55,6 +57,8 @@ export interface DeviceStatusDTO {
   emulatorPath: string | null;
   devices: ConnectedDeviceDTO[];
   avds: string[];
+  /** The iOS simulators of a Mac with Xcode, running or not; absent from an older runner. */
+  simulators?: IosSimulator[];
   /** AVDs whose own configuration always starts them cold: they cannot save their state. */
   coldBootAvds?: string[];
   /** Which threads hold and wait for devices; null in a sandbox, absent from an older runner. */

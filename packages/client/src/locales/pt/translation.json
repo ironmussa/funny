@@ -993,8 +993,8 @@
     "desktopCursorDesc": "Enquanto um agente age na sua área de trabalho, sua tela mostra o cursor dele, destaca o elemento em que ele age e diz o que está fazendo. Só neste computador: nada é capturado e seu mouse e teclado não são usados. Indisponível no Wayland.",
     "desktopHeaded": "Deixar os agentes usarem meu mouse e teclado",
     "desktopHeadedDesc": "Quando uma ação não pode ser feita em segundo plano (algumas listas suspensas e menus), o agente pode repeti-la com seu mouse e teclado reais, trazendo a janela para a frente. Ele avisa antes, e o painel marca essas ações. Evite usar o computador enquanto isso.",
-    "deviceEmulators": "Emuladores Android ao mesmo tempo",
-    "deviceEmulatorsDesc": "Quantos emuladores podem ficar abertos ao mesmo tempo no seu computador. Se todos estiverem em uso, o agente espera na fila e continua quando o emulador dele estiver pronto. Cada um usa vários GB de memória. Você sempre pode abrir outro pelo painel Dispositivo.",
+    "deviceEmulators": "Emuladores ao mesmo tempo",
+    "deviceEmulatorsDesc": "Quantos emuladores Android e simuladores iOS podem ficar abertos ao mesmo tempo no seu computador. Se todos estiverem em uso, o agente espera na fila e continua quando o emulador dele estiver pronto. Cada um usa vários GB de memória. Você sempre pode abrir outro pelo painel Dispositivo.",
     "appearance": "Aparência",
     "theme": "Tema",
     "themeDesc": "Escolha um tema de cores para a interface",
@@ -3853,6 +3853,10 @@
     "monthly": "Dia {{day}} de cada mês, {{time}}"
   },
   "devicePanel": {
+    "appSwitcher": "Seletor de apps",
+    "log": "Registro",
+    "iosGestureHelp": "Arraste para deslizar ou rolar; segure para um toque longo; Ctrl+arrastar (⌘+arrastar) ou pinçar no trackpad dá zoom. Em um dispositivo iOS cada gesto é executado quando você solta.",
+    "pickAvdOrSimulator": "Inicie um dispositivo virtual Android ou um simulador de iOS, ou conecte um celular físico",
     "zoomIn": "Aproximar",
     "zoomOut": "Afastar",
     "zoomHelperHint": "Na primeira vez, o funny coloca um pequeno app auxiliar no telefone, e o Google Play Protect pode perguntar a você nele. O funny o remove quando você para de usar o zoom.",

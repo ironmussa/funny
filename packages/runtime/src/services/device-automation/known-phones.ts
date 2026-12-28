@@ -33,6 +33,7 @@ import {
   listConnectedDevices,
   runAdb,
 } from './device-adb.js';
+import { iosDevices } from './ios-devices.js';
 import { phoneAnnouncements } from './phone-discovery.js';
 import { canConnectPhone } from './sandbox-android.js';
 
@@ -248,6 +249,6 @@ export function knownPhones(): ReturnType<typeof createKnownPhones> {
   return known;
 }
 
-/** `listConnectedDevices`, with each phone's hardware serial. */
+/** `listConnectedDevices`, with each phone's hardware serial, and the iOS devices of a Mac. */
 export const listIdentifiedDevices = (): ResultAsync<ConnectedDevice[], DeviceToolError> =>
-  knownPhones().devices();
+  iosDevices().withIosDevices(knownPhones().devices());

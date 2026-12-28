@@ -3,6 +3,7 @@ import type {
   DeviceReservation,
   DeviceReservations,
 } from '@funny/shared/device-reservations';
+import { isIosDevice } from '@funny/shared/ios-device';
 import { Unplug, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -65,6 +66,14 @@ function ReservationRow({
   );
 }
 
+/** An iOS device by its name: its UDID is long and says nothing. */
+function DeviceName({ serial, name }: { serial: string; name: string | null }) {
+  if (!isIosDevice(serial)) {
+    return <span className="text-muted-foreground shrink-0 font-mono">{serial}</span>;
+  }
+  return <span className="text-muted-foreground max-w-1/2 truncate">{name ?? 'iPhone'}</span>;
+}
+
 function HeldDevice({ lease, onChanged }: { lease: DeviceReservation; onChanged: () => void }) {
   const { t } = useTranslation();
   const details: Partial<Record<DeviceReservation['state'], string>> = {
@@ -75,7 +84,7 @@ function HeldDevice({ lease, onChanged }: { lease: DeviceReservation; onChanged:
     <ReservationRow
       threadId={lease.threadId}
       title={lease.title}
-      lead={<span className="text-muted-foreground shrink-0 font-mono">{lease.serial}</span>}
+      lead={<DeviceName serial={lease.serial} name={lease.avd} />}
       detail={details[lease.state]}
       action={{
         label: lease.startedForAgent

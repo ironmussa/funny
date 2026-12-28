@@ -61,6 +61,22 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
     return null;
   }
 
+  /**
+   * The serial a new emulator for `request` gets, or null when it must wait. An
+   * AVD runs in several clean copies; a simulator is one, so a thread that wants
+   * it waits for whoever has it.
+   */
+  async function newSerial(
+    request: StartRequest,
+    simulator: string | null,
+    listed: ConnectedDevice[],
+  ): Promise<string | null> {
+    if (runningEmulators(listed) >= (await deps.maxEmulators(request.userId))) return null;
+    if (simulator) return book.leaseOn(simulator) ? null : simulator;
+    const port = await freePort(listed);
+    return port === null ? null : `emulator-${port}`;
+  }
+
   /** Give `request` an emulator now, or null when it must wait. Runs inside `exclusive`. */
   async function place(
     request: StartRequest,
@@ -70,6 +86,7 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
     const listed = await book.devices();
     // What runs is not known: starting one more could pass the limit.
     if (listed.isErr()) return null;
+    const simulator = await deps.simulatorOf(request.avd);
     const users = await userEmulator(listed.value, request.avd);
     if (users) {
       // It holds its AVD for itself: a clean instance beside it exits as it starts.
@@ -84,11 +101,10 @@ export function createLeaseLine(deps: DeviceLeaseDeps, book: Book, emulators: Le
       return { lease, reused: true };
     }
     if (!mayStart) return null;
-    if (runningEmulators(listed.value) >= (await deps.maxEmulators(request.userId))) return null;
-    const port = await freePort(listed.value);
-    if (port === null) return null;
+    const serial = await newSerial(request, simulator, listed.value);
+    if (serial === null) return null;
     const lease = book.reserve(request, {
-      serial: `emulator-${port}`,
+      serial,
       avd: request.avd,
       origin: 'agent',
       state: 'starting',

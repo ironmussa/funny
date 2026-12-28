@@ -786,3 +786,45 @@ describe('zoom on a phone', () => {
     expect(screen.queryByTestId('device-zoom-in')).toBeNull();
   });
 });
+
+describe('iOS devices of a Mac runner', () => {
+  const SIMULATOR = 'AAAAAAAA-0000-4000-8000-000000000001';
+  const LABEL = 'iPhone 17 Pro (iOS 26.1)';
+
+  test('a simulator that is off starts from the launcher, without an emulator menu', async () => {
+    stayWithoutDevice({
+      adbPath: null,
+      avds: [],
+      simulators: [{ udid: SIMULATOR, label: LABEL, state: 'shutdown' }],
+    });
+    renderWithProviders(<DevicePane />);
+    const start = await screen.findByTestId(`device-start-avd-${LABEL}`);
+    expect(screen.queryByTestId(`device-avd-menu-${LABEL}`)).toBeNull();
+    fireEvent.click(start);
+    await waitFor(() => expect(mockStart).toHaveBeenCalledWith(LABEL, expect.anything()));
+  });
+
+  const showing = (serial: string, isEmulator: boolean) =>
+    stayWithoutDevice({ devices: [{ serial, state: 'device', model: LABEL, isEmulator }] });
+
+  test('a simulator has the buttons of iOS and none of the Android controls', async () => {
+    showing(SIMULATOR, true);
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-key-home')).toBeTruthy();
+    expect(screen.getByTestId('device-key-recents')).toBeTruthy();
+    for (const id of ['device-key-back', 'device-key-power', 'device-emulator-rotate']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.getByTestId('device-stop-btn')).toBeTruthy();
+    expect(screen.getByTestId('device-logcat-toggle')).toBeTruthy();
+  });
+
+  test('an iPhone cannot be stopped, and offers no log', async () => {
+    showing('00008130-001A2B3C4D5E6F70', false);
+    renderWithProviders(<DevicePane />);
+    expect(await screen.findByTestId('device-key-home')).toBeTruthy();
+    expect(screen.queryByTestId('device-stop-btn')).toBeNull();
+    expect(screen.queryByTestId('device-logcat-toggle')).toBeNull();
+    expect(screen.queryByTestId('device-zoom-in')).toBeNull();
+  });
+});

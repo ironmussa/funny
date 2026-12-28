@@ -11,6 +11,7 @@
  * follows from how they end.
  */
 
+import { isIosSimulator } from '@funny/shared/ios-device';
 import { err, ok, type Result } from 'neverthrow';
 
 import type { DeviceToolError } from './device-adb.js';
@@ -63,8 +64,7 @@ export function createLeaseEmulators(deps: DeviceLeaseDeps, book: Book, placeFre
     launch: { headless?: boolean } | null,
   ): Promise<Result<string, DeviceToolError>> {
     if (launch) {
-      const port = Number(lease.serial.slice('emulator-'.length));
-      const started = await deps.start(lease.avd ?? '', { ...launch, port });
+      const started = await deps.start(lease.avd ?? '', { ...launch, serial: lease.serial });
       if (started.isErr()) return err(started.error);
       lease.pid = started.value.pid ?? null;
       // Given back while its process started: whoever ended it had no pid to stop.
@@ -106,6 +106,7 @@ export function createLeaseEmulators(deps: DeviceLeaseDeps, book: Book, placeFre
   /** Remove a reservation whose device is gone, and give its place away. */
   function finish(lease: DeviceLease, reason: LeaseEndReason): void {
     if (!book.apply(lease, 'gone')) return;
+    deps.released(lease.serial);
     deps.onEnded(reason);
     placeFreed();
   }
@@ -164,6 +165,13 @@ export type LeaseEmulators = ReturnType<typeof createLeaseEmulators>;
 
 /** What an agent must know of the emulator it was given. */
 export function readyText({ serial, avd }: Pick<DeviceLease, 'serial' | 'avd'>): string {
+  if (isIosSimulator(serial)) {
+    return (
+      `Your iOS simulator is ready: ${serial}${avd ? ` (${avd})` : ''}. It is reserved for this ` +
+      `thread. In a shell always name it: xcrun simctl … ${serial} …. Call device_stop when you are ` +
+      'done: other threads may be waiting.'
+    );
+  }
   return (
     `Your Android emulator is ready: ${serial}${avd ? ` (${avd})` : ''}. It is reserved for this ` +
     `thread. In a shell always name it: adb -s ${serial} …. Call device_stop when you are done: ` +
@@ -172,5 +180,5 @@ export function readyText({ serial, avd }: Pick<DeviceLease, 'serial' | 'avd'>):
 }
 
 const bootFailedText = (error: DeviceToolError) =>
-  `Your Android emulator did not start: ${error.message}\nYour place in line was given to the next ` +
+  `Your emulator did not start: ${error.message}\nYour place in line was given to the next ` +
   'thread. Call device_start to try again.';

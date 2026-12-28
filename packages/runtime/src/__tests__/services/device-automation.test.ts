@@ -26,6 +26,7 @@ import {
   type DeviceAdbDeps,
 } from '../../services/device-automation/device-tools.js';
 import { parseUiAutomatorXml } from '../../services/device-automation/device-tree.js';
+import { iosToolDeps } from '../../services/device-automation/ios-tools.js';
 import { waitForSandboxAndroid } from '../../services/device-automation/sandbox-android.js';
 import { canUseDevice } from '../../services/thread-context.js';
 import { BOOT_MS, DeviceLeaseWorld } from '../helpers/device-lease-world.js';
@@ -65,6 +66,8 @@ function makeDeps(over: Partial<DeviceAdbDeps> = {}, world = userMachine()): Dev
     // A runner without the engine: the screen is read with uiautomator.
     screen: vi.fn(() => errAsync({ code: 'engine-unavailable' as const, message: 'missing' })),
     sleep: async () => {},
+    simulators: async () => [],
+    ios: iosToolDeps,
     ...over,
   };
 }

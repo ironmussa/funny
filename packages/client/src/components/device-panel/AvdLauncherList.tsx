@@ -1,4 +1,5 @@
 import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
+import type { IosSimulator } from '@funny/shared/ios-device';
 import { Play, Smartphone, TabletSmartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,17 +9,31 @@ import { EmptyState } from '@/components/ui/empty-state';
 
 /** No AVD: the stable default of an absent list. */
 const NO_AVDS: readonly string[] = [];
+const NO_SIMULATORS: readonly IosSimulator[] = [];
 
-/** The AVDs to start when no device is shown, and the way to connect a phone. */
+/** The simulators this runner can start: one that is on is a device already. */
+function startableOf(avds: readonly string[], simulators: readonly IosSimulator[]) {
+  return [
+    ...avds.map((name) => ({ name, simulator: false })),
+    ...simulators.flatMap(({ label, state }) =>
+      state === 'shutdown' ? [{ name: label, simulator: true }] : [],
+    ),
+  ];
+}
+
+/** The AVDs and iOS simulators to start when no device is shown, and the way to connect a phone. */
 export function AvdLauncherList({
   avds,
   coldBootAvds = NO_AVDS,
+  simulators = NO_SIMULATORS,
   startingAvd,
   onStart,
   onConnectPhone,
 }: {
   avds: readonly string[];
   coldBootAvds?: readonly string[];
+  /** Those of a Mac with Xcode. */
+  simulators?: readonly IosSimulator[];
   startingAvd: string | null;
   /** Absent when this runner cannot connect a phone. */
   onConnectPhone?: () => void;
@@ -36,12 +51,13 @@ export function AvdLauncherList({
       {t('devicePanel.phone.connect')}
     </Button>
   );
-  if (avds.length === 0) {
+  const startable = startableOf(avds, simulators);
+  if (startable.length === 0) {
     return (
       <EmptyState
         icon={Smartphone}
         fill
-        title={t('devicePanel.noDevicesTitle', 'No Android devices connected')}
+        title={t('devicePanel.noDevicesTitle', 'No devices connected')}
         description={t(
           'devicePanel.noDevicesDesc',
           'Connect a phone with USB Debugging or create an AVD in Android Studio Device Manager.',
@@ -53,15 +69,17 @@ export function AvdLauncherList({
   }
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-3 p-4"
+      className="flex min-h-0 flex-1 flex-col items-center [justify-content:safe_center] gap-3 overflow-y-auto p-4"
       data-testid="device-avd-list"
     >
       <Smartphone className="text-muted-foreground size-8 opacity-40" />
       <p className="text-muted-foreground text-xs">
-        {t('devicePanel.pickAvd', 'Start an Android Virtual Device or connect a physical phone')}
+        {simulators.length > 0
+          ? t('devicePanel.pickAvdOrSimulator')
+          : t('devicePanel.pickAvd', 'Start an Android Virtual Device or connect a physical phone')}
       </p>
       <div className="flex w-full max-w-xs flex-col gap-1.5">
-        {avds.map((avd) => (
+        {startable.map(({ name: avd, simulator }) => (
           <div
             key={avd}
             className="border-border flex items-center justify-between rounded-md border px-2.5 py-1.5"
@@ -80,12 +98,14 @@ export function AvdLauncherList({
                   ? t('devicePanel.starting', 'Starting…')
                   : t('devicePanel.start', 'Start')}
               </Button>
-              <AvdStartMenu
-                avd={avd}
-                alwaysCold={coldBootAvds.includes(avd)}
-                disabled={startingAvd !== null}
-                onStart={onStart}
-              />
+              {!simulator && (
+                <AvdStartMenu
+                  avd={avd}
+                  alwaysCold={coldBootAvds.includes(avd)}
+                  disabled={startingAvd !== null}
+                  onStart={onStart}
+                />
+              )}
             </div>
           </div>
         ))}

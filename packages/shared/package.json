@@ -105,6 +105,7 @@
     "./device-reservations": "./src/device-reservations.ts",
     "./device-touch": "./src/device-touch.ts",
     "./phone-connect": "./src/phone-connect.ts",
+    "./ios-device": "./src/ios-device.ts",
     "./emulator-controls": "./src/emulator-controls.ts",
     "./lib/value-guards": "./src/lib/value-guards.ts",
     "./lib/telemetry-helpers": "./src/lib/telemetry-helpers.ts",

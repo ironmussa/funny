@@ -1,20 +1,15 @@
 import type { EmulatorStartOptions } from '@funny/shared/emulator-controls';
+import { isIosDevice, isIosSimulator } from '@funny/shared/ios-device';
 import { type KnownPhone, phoneTransport } from '@funny/shared/phone-connect';
 import {
-  ArrowLeft,
-  Circle,
-  Hand,
   Pause,
   Play,
-  Power,
   RefreshCw,
   ScrollText,
   Smartphone,
   Square,
   Trash2,
   TabletSmartphone,
-  Volume1,
-  Volume2,
 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +19,7 @@ import { useEmulatorStartOptions } from '@/components/device-panel/AvdStartMenu'
 import { ConnectPhoneDialog } from '@/components/device-panel/connect-phone/ConnectPhoneDialog';
 import { DeviceReservationsSection } from '@/components/device-panel/DeviceReservationsSection';
 import { EmulatorControls } from '@/components/device-panel/EmulatorControls';
+import { HardwareBar } from '@/components/device-panel/HardwareBar';
 import { KnownPhones } from '@/components/device-panel/KnownPhones';
 import { PhoneHelperMenu, PhoneHelperNotice } from '@/components/device-panel/PhoneHelper';
 import { PhoneProblems } from '@/components/device-panel/PhoneProblems';
@@ -43,7 +39,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useDeviceStream } from '@/hooks/use-device-stream';
 import { useDeviceTouch } from '@/hooks/use-device-touch';
 import { type ConnectedDeviceDTO, deviceApi, type DeviceStatusDTO } from '@/lib/api/device';
@@ -64,6 +60,8 @@ const BOOT_WAIT_MS = 90_000;
 
 function deviceLabel(device: ConnectedDeviceDTO): string {
   const name = device.model || device.device || device.serial;
+  // The name of an iOS device already says its system; its UDID says nothing to a person.
+  if (isIosDevice(device.serial)) return name;
   if (device.isEmulator) return `${name} (${device.serial})`;
   return `${name} · ${phoneTransport(device.serial) === 'wifi' ? 'Wi-Fi' : 'USB'}`;
 }
@@ -335,14 +333,7 @@ function DeviceScreen({
     }
   };
 
-  const hardwareButtons: Array<{ key: string; label: string; icon: typeof ArrowLeft }> = [
-    { key: 'back', label: t('devicePanel.back', 'Back'), icon: ArrowLeft },
-    { key: 'home', label: t('devicePanel.home', 'Home'), icon: Circle },
-    { key: 'recents', label: t('devicePanel.recents', 'Recents'), icon: Square },
-    { key: 'volume_down', label: t('devicePanel.volDown', 'Volume down'), icon: Volume1 },
-    { key: 'volume_up', label: t('devicePanel.volUp', 'Volume up'), icon: Volume2 },
-    { key: 'power', label: t('devicePanel.power', 'Power'), icon: Power },
-  ];
+  const screenName = isIosDevice(serial) ? `iOS device ${serial}` : `Android device ${serial}`;
 
   return (
     <div
@@ -368,7 +359,7 @@ function DeviceScreen({
         ) : (
           <img
             src={frame.src}
-            alt={`Android device ${serial}`}
+            alt={screenName}
             draggable={false}
             {...touch.surfaceProps}
             className={SCREEN_SURFACE_CLASS}
@@ -384,45 +375,10 @@ function DeviceScreen({
           />
         ))}
       </div>
-      <div
-        className="border-border flex shrink-0 items-center justify-center gap-1 border-t px-2 py-1.5"
-        data-testid="device-hardware-bar"
-      >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('devicePanel.gestures', 'Gestures')}
-              data-testid="device-gesture-help"
-            >
-              <Hand className="icon-xs" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-64">
-            {t(
-              'devicePanel.gestureHelp',
-              'Drag to swipe or scroll; hold to long-press. Ctrl+drag (⌘+drag) or a trackpad pinch zooms, on an emulator. The wheel scrolls.',
-            )}
-          </TooltipContent>
-        </Tooltip>
-        {hardwareButtons.map(({ key, label, icon: Icon }) => (
-          <Tooltip key={key}>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void sendInput({ serial, action: 'key', key })}
-                aria-label={label}
-                data-testid={`device-key-${key}`}
-              >
-                <Icon className="icon-xs" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top">{label}</TooltipContent>
-          </Tooltip>
-        ))}
-      </div>
+      <HardwareBar
+        serial={serial}
+        onKey={(key) => void sendInput({ serial, action: 'key', key })}
+      />
     </div>
   );
 }
@@ -468,7 +424,9 @@ function DeviceLogcatPanel({ serial }: { serial: string }) {
       data-testid="device-logcat-panel"
     >
       <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1">
-        <span className="text-muted-foreground text-xs font-medium">Logcat</span>
+        <span className="text-muted-foreground text-xs font-medium">
+          {isIosDevice(serial) ? t('devicePanel.log') : 'Logcat'}
+        </span>
         <Select value={level} onValueChange={setLevel}>
           <SelectTrigger size="xs" className="w-20" data-testid="device-logcat-level">
             <SelectValue />
@@ -527,6 +485,52 @@ function ConnectPhoneButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** The log of a physical iPhone cannot be read. */
+const hasLog = (serial: string) => !isIosDevice(serial) || isIosSimulator(serial);
+
+/** What only this kind of device has: a phone's zoom, an emulator's controls and its end. */
+function OwnControls({
+  device,
+  phone,
+  onRefresh,
+  onStop,
+}: {
+  device: ConnectedDeviceDTO;
+  phone: KnownPhone | undefined;
+  onRefresh: () => void;
+  onStop: () => void;
+}) {
+  const { t } = useTranslation();
+  const stopLabel = t('devicePanel.stopEmulator', 'Stop emulator');
+  const ios = isIosDevice(device.serial);
+  return (
+    <>
+      {!device.isEmulator && !ios && (
+        <>
+          <PhoneZoom serial={device.serial} helperStays={phone?.helper === 'kept'} />
+          <PhoneHelperMenu phone={phone} onAnswered={onRefresh} />
+        </>
+      )}
+      {device.isEmulator && (
+        <>
+          {!ios && <EmulatorControls serial={device.serial} />}
+          <WithTooltip label={stopLabel}>
+            <Button
+              variant="ghost-destructive"
+              size="icon-xs"
+              onClick={onStop}
+              aria-label={stopLabel}
+              data-testid="device-stop-btn"
+            >
+              <Square className="icon-xs" />
+            </Button>
+          </WithTooltip>
+        </>
+      )}
+    </>
+  );
+}
+
 function DeviceToolbar({
   onlineDevices,
   selectedSerial,
@@ -562,9 +566,8 @@ function DeviceToolbar({
     ? t('devicePanel.pauseStream', 'Pause the live screen')
     : t('devicePanel.resumeStream', 'Resume the live screen');
   const logsLabel = showLogs
-    ? t('devicePanel.hideLogs', 'Hide logcat')
-    : t('devicePanel.showLogs', 'Show logcat');
-  const stopLabel = t('devicePanel.stopEmulator', 'Stop emulator');
+    ? t('devicePanel.hideLogs', 'Hide the log')
+    : t('devicePanel.showLogs', 'Show the log');
   return (
     <div className="border-border flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5">
       {onlineDevices.length > 0 ? (
@@ -582,7 +585,7 @@ function DeviceToolbar({
         </Select>
       ) : (
         <span className="text-muted-foreground flex-1 truncate text-xs">
-          {t('devicePanel.title', 'Android Device')}
+          {t('devicePanel.title', 'Device')}
         </span>
       )}
       {onConnectPhone && <ConnectPhoneButton onClick={onConnectPhone} />}
@@ -611,42 +614,25 @@ function DeviceToolbar({
               {live ? <Pause className="icon-xs" /> : <Play className="icon-xs" />}
             </Button>
           </WithTooltip>
-          <WithTooltip label={logsLabel}>
-            <Button
-              variant={showLogs ? 'secondary' : 'ghost'}
-              size="icon-xs"
-              onClick={onToggleLogs}
-              aria-label={logsLabel}
-              data-testid="device-logcat-toggle"
-            >
-              <ScrollText className="icon-xs" />
-            </Button>
-          </WithTooltip>
-          {!activeDevice.isEmulator && (
-            <>
-              <PhoneZoom
-                serial={activeDevice.serial}
-                helperStays={activePhone?.helper === 'kept'}
-              />
-              <PhoneHelperMenu phone={activePhone} onAnswered={onRefresh} />
-            </>
+          {hasLog(activeDevice.serial) && (
+            <WithTooltip label={logsLabel}>
+              <Button
+                variant={showLogs ? 'secondary' : 'ghost'}
+                size="icon-xs"
+                onClick={onToggleLogs}
+                aria-label={logsLabel}
+                data-testid="device-logcat-toggle"
+              >
+                <ScrollText className="icon-xs" />
+              </Button>
+            </WithTooltip>
           )}
-          {activeDevice.isEmulator && (
-            <>
-              <EmulatorControls serial={activeDevice.serial} />
-              <WithTooltip label={stopLabel}>
-                <Button
-                  variant="ghost-destructive"
-                  size="icon-xs"
-                  onClick={onStop}
-                  aria-label={stopLabel}
-                  data-testid="device-stop-btn"
-                >
-                  <Square className="icon-xs" />
-                </Button>
-              </WithTooltip>
-            </>
-          )}
+          <OwnControls
+            device={activeDevice}
+            phone={activePhone}
+            onRefresh={onRefresh}
+            onStop={onStop}
+          />
         </>
       )}
     </div>
@@ -730,14 +716,14 @@ function ActiveDevice({
   return (
     <>
       <DeviceScreen serial={serial} live={live} frameNonce={frameNonce} onBumpFrame={bumpFrame} />
-      {showLogs && <DeviceLogcatPanel serial={serial} />}
+      {showLogs && hasLog(serial) && <DeviceLogcatPanel serial={serial} />}
     </>
   );
 }
 
 /**
- * The Device workbench panel: live interactive Android emulator / physical
- * device screen (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
+ * The Device workbench panel: live interactive screen of an Android emulator, an
+ * iOS simulator (on a Mac runner) or a physical device (tap, swipe, keyboard, hardware buttons), AVD start/stop, and
  * collapsible `adb logcat` viewer.
  */
 export function DevicePane() {
@@ -760,7 +746,7 @@ export function DevicePane() {
   const { stoppingSerial, handleStop } = useStopDevice(status, selectedSerial, refresh);
 
   if (loading) {
-    return <LoadingState label={t('devicePanel.loading', 'Checking Android devices…')} />;
+    return <LoadingState label={t('devicePanel.loading', 'Checking devices…')} />;
   }
 
   if (loadError && !status) {
@@ -768,7 +754,7 @@ export function DevicePane() {
       <EmptyState
         icon={Smartphone}
         fill
-        title={t('devicePanel.checkFailedTitle', 'Could not check Android devices')}
+        title={t('devicePanel.checkFailedTitle', 'Could not check the devices')}
         description={loadError}
         action={
           <Button
@@ -793,7 +779,7 @@ export function DevicePane() {
         title={t('devicePanel.adbMissingTitle', 'Android SDK tools not found')}
         description={t(
           'devicePanel.adbMissingDesc',
-          'Install Android SDK Platform-Tools (adb) and set ANDROID_HOME on the runner.',
+          'Install Android SDK Platform-Tools (adb) and set ANDROID_HOME on the runner. For iOS simulators and iPhones the runner must be a Mac with Xcode.',
         )}
         testId="device-pane-unavailable"
       />
@@ -840,6 +826,7 @@ export function DevicePane() {
       ) : (
         <AvdLauncherList
           avds={status.avds}
+          simulators={status.simulators}
           coldBootAvds={status.coldBootAvds}
           startingAvd={startingAvd}
           onStart={handleStartAvd}

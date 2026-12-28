@@ -10,6 +10,7 @@
  * thread is refused with that thread's name.
  */
 
+import { isIosPhone } from '@funny/shared/ios-device';
 import { err, ok, type Result } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
@@ -54,20 +55,21 @@ export function createLeaseUse(deps: DeviceLeaseDeps, book: Book, emulators: Lea
       return ok(recent.serial);
     }
     if (own.length > 0) return err(await goneOrStarting(own[0]));
-    const free = onePerPhone(online).filter((device) => !book.leaseOn(device.serial));
+    // An iPhone is only used by a thread that asked for one.
+    const free = onePerPhone(online).filter(
+      (device) => !book.leaseOn(device.serial) && !isIosPhone(device.serial),
+    );
     if (free.length === 1) return ok(free[0].serial);
     if (free.length > 1) {
       const list = free.map((device) => `- ${device.serial}`).join('\n');
-      return err(
-        leaseError('ambiguous-device', `Several Android devices are free; pass serial:\n${list}`),
-      );
+      return err(leaseError('ambiguous-device', `Several devices are free; pass serial:\n${list}`));
     }
     const taken = book.leases.find((lease) => online.some((d) => isSameDevice(d, lease)));
     if (taken) return err(await inUse(taken));
     return err(
       leaseError(
         'no-device',
-        'No online Android device found. Start an AVD with device_start (check device_list for available AVDs), or ask the user for a phone with device_connect_phone.',
+        'No online device found. Start an AVD with device_start (check device_list for available AVDs), or ask the user for a phone with device_connect_phone.',
       ),
     );
   }

@@ -8,8 +8,8 @@
  * - GET  /api/device/status         — adb/emulator availability, connected devices, phones with a problem, AVDs, reservations
  * - /api/device/pairing             — connect a phone over Wi-Fi (device-pairing.ts)
  * - /api/device/phones, /phone-requests — known phones, agents' requests for one (device-phones.ts)
- * - POST /api/device/start          — launch an AVD detached
- * - POST /api/device/stop           — stop a running emulator-*
+ * - POST /api/device/start          — launch an AVD detached, or an iOS simulator (ios-devices.ts)
+ * - POST /api/device/stop           — stop a running emulator-* or simulator
  * - POST /api/device/release        — take a device back from the thread that reserved it
  * - POST /api/device/leave-line     — take a thread out of the line for an emulator
  * - GET  /api/device/screen?serial= — one frame (scaled JPEG, see device-screen.ts)
@@ -22,6 +22,7 @@
 
 import { deviceTouchBodySchema } from '@funny/shared/device-touch';
 import { emulatorControlBodySchema } from '@funny/shared/emulator-controls';
+import { isIosDevice } from '@funny/shared/ios-device';
 import { DEFAULT_STREAM_QUALITY, STREAM_QUALITIES } from '@funny/shared/stream-quality';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -48,6 +49,10 @@ import {
   controlEmulator,
   readEmulatorState,
 } from '../services/device-automation/emulator-controls.js';
+import { iosDevices } from '../services/device-automation/ios-devices.js';
+import { captureIosFrame } from '../services/device-automation/ios-screen.js';
+import { iosTouch } from '../services/device-automation/ios-touch.js';
+import { hasXcode } from '../services/device-automation/ios-xcode.js';
 import { listIdentifiedDevices } from '../services/device-automation/known-phones.js';
 import { onePerPhone } from '../services/device-automation/phone-identity.js';
 import {
@@ -70,10 +75,15 @@ deviceRoutes.use('*', async (c, next) => {
 deviceRoutes.get('/status', async (c) => {
   const adbPath = resolveAdbBinary();
   const emulatorPath = resolveEmulatorBinary();
-  if (!adbPath) {
+  const ios = iosDevices();
+  if (!adbPath && !hasXcode()) {
     return c.json({ available: false, adbPath: null, emulatorPath, devices: [], avds: [] });
   }
-  const [devicesRes, avdsRes] = await Promise.all([listIdentifiedDevices(), listAvds()]);
+  const [devicesRes, avdsRes, simulators] = await Promise.all([
+    listIdentifiedDevices(),
+    listAvds(),
+    ios.simulators(),
+  ]);
   const avds = avdsRes.unwrapOr([]);
   // A phone connected by USB and by Wi-Fi is one device.
   const devices = onePerPhone(devicesRes.unwrapOr([]));
@@ -85,10 +95,12 @@ deviceRoutes.get('/status', async (c) => {
     // What to fix on a phone that is plugged in and left out of the panel.
     phoneProblems: phoneProblems(devices),
     // This runner can connect a phone; a sandbox's Android is fixed.
-    phoneConnect: canConnectPhone(),
+    phoneConnect: adbPath !== null && canConnectPhone(),
     // The phones that were connected, also the ones that are away now.
     phones: canConnectPhone() ? knownPhoneList(devices) : [],
     avds,
+    // Those of a Mac with Xcode, running or not.
+    simulators,
     // Their own configuration starts them cold: the panel offers no "save state" for them.
     coldBootAvds: await coldBootAvds(avds),
     // A sandbox's Android is its thread's alone: nothing to reserve or wait for.
@@ -116,7 +128,12 @@ deviceRoutes.post('/start', async (c) => {
   const { avd, ...options } = parsed.data;
   const problem = await deviceLeases().startProblem(avd);
   if (problem) return c.json({ error: problem, code: 'device-in-use' }, 400);
-  const res = await spawnEmulatorAvd(avd, options);
+  const simulator = (await iosDevices().simulators()).find(({ label }) => label === avd);
+  const res = simulator
+    ? await iosDevices()
+        .boot(simulator.udid, options.headless)
+        .map(() => ({ pid: undefined }))
+    : await spawnEmulatorAvd(avd, options);
   return res.match(
     ({ pid }) => c.json({ ok: true, pid: pid ?? null }),
     (error) => c.json({ error: error.message, code: error.code }, 400),
@@ -134,7 +151,11 @@ deviceRoutes.post('/stop', async (c) => {
   // The thread that holds it is told the user did this, not that the emulator crashed.
   const stopping = (await deviceLeases().release(serial)).unwrapOr(false);
   if (stopping) return c.json({ ok: true });
-  const res = await stopEmulatorDevice(serial);
+  const res = isIosDevice(serial)
+    ? await iosDevices()
+        .stop(serial)
+        .map(() => 'OK')
+    : await stopEmulatorDevice(serial);
   return res.match(
     () => c.json({ ok: true }),
     (error) => c.json({ error: error.message, code: error.code }, 400),
@@ -186,7 +207,8 @@ deviceRoutes.get('/screen', async (c) => {
   if (query.isErr()) return c.json({ error: query.error.message }, 400);
   const { serial, quality } = query.value;
   deviceLeases().viewed(serial);
-  const frame = await captureDeviceFrame(serial, DEVICE_STREAM_PROFILES[quality].jpeg);
+  const { jpeg } = DEVICE_STREAM_PROFILES[quality];
+  const frame = await (isIosDevice(serial) ? captureIosFrame : captureDeviceFrame)(serial, jpeg);
   return frame.match(frameResponse, (error) =>
     c.json({ error: error.message, code: error.code }, 502),
   );
@@ -211,6 +233,15 @@ deviceRoutes.post('/stream', async (c) => {
   const parsed = streamBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
   const { action, serial, quality, fresh } = parsed.data;
+  if (isIosDevice(serial)) {
+    // Its screen comes as pictures (`GET /screen`), which the panel shows without a video.
+    if (action === 'start') deviceLeases().viewed(serial);
+    return c.json(
+      action === 'stop'
+        ? { state: 'stopped' }
+        : { state: 'unavailable', reason: 'An iOS device sends no video here.' },
+    );
+  }
   if (action === 'stop') {
     deviceStream.stop(userId, serial);
     return c.json({ state: 'stopped' });
@@ -251,7 +282,8 @@ deviceRoutes.post('/input', async (c) => {
 deviceRoutes.post('/touch', async (c) => {
   const parsed = deviceTouchBodySchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Invalid body' }, 400);
-  const res = await deviceTouch.apply(parsed.data.serial, parsed.data.ops);
+  const { serial, ops } = parsed.data;
+  const res = await (isIosDevice(serial) ? iosTouch : deviceTouch).apply(serial, ops);
   return res.match(
     () => c.json({ ok: true }),
     (error) => c.json({ error: error.message, code: error.code }, 400),
@@ -301,6 +333,13 @@ deviceRoutes.get('/logs', async (c) => {
   const query = parseQuery(c, logsQuerySchema);
   if (query.isErr()) return c.json({ error: query.error.message }, 400);
   const { serial, lines = 120, level, clear } = query.value;
+  if (isIosDevice(serial)) {
+    const res = await deviceLogs(panelContext(userId), { serial, lines, level, clear });
+    return res.match(
+      ([shown]) => c.json({ logs: !clear && shown?.type === 'text' ? shown.text : '' }),
+      (error) => c.json({ error: error.message, code: error.code }, 400),
+    );
+  }
   if (clear) {
     const cleared = await runAdb(['logcat', '-c'], { serial });
     return cleared.match(

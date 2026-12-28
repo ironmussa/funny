@@ -248,7 +248,7 @@ Metrics: `device.phone.pairing` (by `method` and `result`), `device.phone.reques
 
 - **Reading the screen.** `device_snapshot` reads with `agent-device`, and with `uiautomator dump` when it is missing or fails; it is then not asked about that device for a minute (`device-screen-read.ts`). Both sources give the same list (`buildDeviceTree`), without the system bars and the keyboard's keys. A read that fails is an error and drops the thread's refs, never an earlier screen.
 - **An action answers with the screen after it** (`screenAfter` in `device-tools.ts`), whose refs replace the earlier ones, unless the agent passes `screen: false` (games, quick series). Only `agent-device` is asked there; when it cannot read, the action still succeeds and says to call `device_snapshot`. The Device panel never asks.
-- **Gestures.** `device_act` has `pinch` (`scale`), `rotate` (`degrees`) and `two_finger_pan`, played by Callstack's `agent-device` (openspec `agent-device-engine`), an optional dependency of `packages/runtime` pinned to an exact version. `device-engine.ts` is the only file that knows it. It is an engine under funny's tools, never an MCP server of its own: it knows nothing of reservations, so it gets the serial of the thread's device. Without it these three actions answer `engine-unavailable`, and everything else works.
+- **Gestures.** `device_act` has `pinch` (`scale`), `rotate` (`degrees`) and `two_finger_pan`, played by Callstack's `agent-device` (openspec `agent-device-engine`), an optional dependency of `packages/runtime` pinned to an exact version. `device-engine.ts` is the only file that starts it (`ios-engine.ts` uses its connection). It is an engine under funny's tools, never an MCP server of its own: it knows nothing of reservations, so it gets the serial of the thread's device. Without it these three actions answer `engine-unavailable`, and everything else works.
 - **Its daemon** starts at the first read or gesture, under the runner's own Bun, with a built environment that holds no secret of the runner (`engineEnv`), in private folders of the temporary directory (it refuses a folder below a group-writable one). It leaves after five idle minutes or with the runner.
 - **A session per call, without an app**: closing a session that opened an app kills that app.
 - **The helper app** (`com.callstack.agentdevice.snapshothelper`) it installs is noted in the reservation book and taken off once nobody holds the device, also when an unplugged phone returns (`device-gesture-helper.ts`). The Device panel's zoom buttons for a phone play a pinch too, with no reservation: the helper then stays for five minutes after the last one (`beforePanelGesture`). One that was there before stays. An agent's own emulator keeps nothing anyway.
@@ -256,7 +256,18 @@ Metrics: `device.phone.pairing` (by `method` and `result`), `device.phone.reques
 - **UI Automation has one user at a time.** Run anything that uses it (`uiautomator`, a gesture) in `inUiTurn` (`device-ui-turn.ts`), or one of the two crashes.
 - **`device_performance`** needs only adb (`dumpsys meminfo`, `dumpsys gfxinfo`; parsed in `device-performance.ts`): memory, and the frames an app's window drew during a sample. They are not a WebView game's own frame rate, and a native game that draws on its own surface counts none; the answer says which applies.
 
-Metric: `device.engine.calls` (by `operation` and `outcome`).
+Metric: `device.engine.calls` (by `platform`, `operation` and `outcome`).
+
+### iOS simulators and iPhones
+
+On a Mac runner with Xcode the same tools and the same Device panel work with iOS simulators and physical iPhones (openspec `ios-devices`). Anywhere else nothing changes, and nothing about iOS is offered. It was written without a Mac: what was checked against the real engine and what was not is in the change's `tasks.md`.
+
+- **Which devices.** `hasXcode()` (`ios-xcode.ts`) looks for `simctl` on disk; it never runs `xcrun`, which would open Apple's install dialog. `withIosDevices` (`ios-devices.ts`) adds the running simulators and the connected iPhones to what adb lists. Looking for iPhones is slow, so it goes on beside the listing, at most every 20 s. A device's `serial` is its UDID, and `@funny/shared/ios-device` tells the kinds apart.
+- **Simulators** (`ios-simctl.ts`) are started, stopped and logged through `xcrun simctl`. They count in the user's emulator limit and use the same reservations and line. A simulator is the user's own, not a clean copy: it is never erased, so two threads never hold the same one.
+- **Everything else** is `agent-device` (`ios-engine.ts`), whose XCTest runner Xcode builds once per device; the first time takes minutes, so it starts right after a simulator boots. Each device keeps ONE session, because closing a session ends the app it opened. The first call that misses the session opens it again.
+- **Points.** The screen, a screenshot for an agent and a touch all use points.
+- **The panel's touch** (`ios-touch.ts`) is collected from `down` to `up` and played as one gesture: XCTest has no finger that can be held from outside. There is no video; the panel shows JPEG captures.
+- **An iPhone** is given to an agent only when it asks (`device_connect_phone` with `platform: "ios"`) and one is connected and free. There is no card and no pairing: the user pairs it with Xcode. Its test runner must be signed (`AGENT_DEVICE_IOS_TEAM_ID` and `AGENT_DEVICE_IOS_BUNDLE_ID` in the runner's environment). Only an app opened by the agent can be read, and its log cannot.
 
 ## Form artifacts and the `funny-artifact` command
 

@@ -8,14 +8,15 @@
  * Operations behind the `funny_device` MCP server: list/start/stop Android
  * emulators & connected physical devices, capture screenshots, inspect the
  * UI Automator accessibility tree, perform touch/key/app actions, and read
- * `adb logcat` logs. An agent acts only on a device reserved for its thread
+ * `adb logcat` logs. On an iOS device the action itself is in `ios-tools.ts`. An agent acts only on a device reserved for its thread
  * (`device-leases.ts`); the user's own actions in the Device panel, and the one
  * Android of a sandbox, need no reservation.
  */
 
-import { existsSync, writeFileSync } from 'fs';
-import { join, resolve } from 'path';
+import { existsSync } from 'fs';
+import { resolve } from 'path';
 
+import { isIosDevice, type IosSimulator } from '@funny/shared/ios-device';
 import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -42,12 +43,34 @@ import {
   readScreen,
   readWithEngine,
   resetScreenReads,
-  type ScreenRead,
   type ScreenReadDeps,
 } from './device-screen-read.js';
 import { componentArg, keycodeArg, packageArg, typeCommands } from './device-shell-args.js';
-import type { DeviceUiRef } from './device-tree.js';
+import {
+  type DeviceToolContext,
+  fail,
+  forgetRefs,
+  resetThreadStates,
+  resolvePoint,
+  showScreen,
+  showScreenshot,
+  stateOf,
+  text,
+  type ToolResult,
+} from './device-tool-state.js';
 import { inUiTurn } from './device-ui-turn.js';
+import { iosDevices } from './ios-devices.js';
+import { findSimulator } from './ios-simctl.js';
+import {
+  iosAct,
+  iosLogs,
+  iosPerformance,
+  iosScreenAfter,
+  iosScreenshot,
+  iosSnapshot,
+  type IosToolDeps,
+  iosToolDeps,
+} from './ios-tools.js';
 import { listIdentifiedDevices } from './known-phones.js';
 import { onePerPhone } from './phone-identity.js';
 import { phoneReadyText } from './phone-requests.js';
@@ -57,17 +80,6 @@ const NS = 'device-tools';
 const DEFAULT_BOOT_TIMEOUT_MS = 90_000;
 const MAX_LOG_LINES = 500;
 const DEFAULT_LOG_LINES = 100;
-
-export type DeviceToolContent =
-  | { type: 'text'; text: string }
-  | { type: 'image'; data: string; mimeType: string };
-
-export interface DeviceToolContext {
-  userId: string;
-  threadId: string;
-  assetsDir?: string;
-  cwd?: string;
-}
 
 export interface DeviceAdbDeps {
   resolveAdbBinary: typeof resolveAdbBinary;
@@ -83,6 +95,7 @@ export interface DeviceAdbDeps {
     | 'stop'
     | 'overview'
     | 'askForPhone'
+    | 'takeIphone'
     | 'beforeGesture'
     | 'beforePanelGesture'
     | 'mayReadWithEngine'
@@ -90,6 +103,9 @@ export interface DeviceAdbDeps {
   gesture: (serial: string, gesture: TwoFingerGesture) => ResultAsync<void, DeviceToolError>;
   screen: ScreenReadDeps['screen'];
   sleep: (ms: number) => Promise<void>;
+  /** The iOS devices of a Mac runner: their simulators, and what the tools do on one. */
+  simulators: () => Promise<IosSimulator[]>;
+  ios: IosToolDeps;
 }
 
 const defaultDeps: DeviceAdbDeps = {
@@ -104,42 +120,22 @@ const defaultDeps: DeviceAdbDeps = {
   gesture: (serial, gesture) => deviceEngine().gesture(serial, gesture),
   screen: (serial) => deviceEngine().screen(serial),
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+  simulators: () => iosDevices().simulators(),
+  ios: iosToolDeps,
 };
 
-type ToolResult = ResultAsync<DeviceToolContent[], DeviceToolError>;
-
-interface ThreadDeviceState {
-  serial: string | null;
-  refs: Map<string, DeviceUiRef>;
-  screenshotSeq: number;
-}
-
-const threadStates = new Map<string, ThreadDeviceState>();
-
-function stateOf(threadId: string): ThreadDeviceState {
-  let state = threadStates.get(threadId);
-  if (!state) {
-    state = { serial: null, refs: new Map(), screenshotSeq: 0 };
-    threadStates.set(threadId, state);
-  }
-  return state;
-}
-
 export function resetDeviceTools(): void {
-  threadStates.clear();
+  resetThreadStates();
   resetScreenReads();
 }
 
-function text(value: string): DeviceToolContent {
-  return { type: 'text', text: value };
-}
-
-function fail(code: DeviceToolError['code'], message: string): ResultAsync<never, DeviceToolError> {
-  return errAsync({ code, message });
+function kindOf({ serial, isEmulator }: ConnectedDevice): string {
+  if (isIosDevice(serial)) return isEmulator ? 'iOS simulator' : 'physical iPhone or iPad';
+  return isEmulator ? 'emulator' : 'physical';
 }
 
 function formatDeviceLine(d: ConnectedDevice): string {
-  const kind = d.isEmulator ? 'emulator' : 'physical';
+  const kind = kindOf(d);
   const meta = [d.model && `model=${d.model}`, d.device && `device=${d.device}`]
     .filter(Boolean)
     .join(' ');
@@ -205,22 +201,26 @@ export function deviceStatus(
 ): ToolResult {
   const adbPath = deps.resolveAdbBinary();
   const emulatorPath = deps.resolveEmulatorBinary();
-  return ResultAsync.combine([deps.listConnectedDevices(), deps.listAvds()]).andThen(
-    ([devices, avds]) => {
-      const lines = [
-        `adb: ${adbPath ?? 'not found'}`,
-        `emulator: ${emulatorPath ?? 'not found'}`,
-        `connected devices (${devices.length}):`,
-        ...(devices.length ? devices.map(formatDeviceLine) : ['  (none)']),
-        `available AVDs (${avds.length}):`,
-        ...(avds.length ? avds.map((name) => `- ${name}`) : ['  (none)']),
-      ];
-      if (isAndroidSandbox()) return okAsync([text(lines.join('\n'))]);
-      return ResultAsync.fromSafePromise(deps.leases().overview(ctx.userId, devices)).map(
-        (overview) => [text([...lines, ...reservationLines(ctx.threadId, overview)].join('\n'))],
-      );
-    },
-  );
+  return ResultAsync.combine([
+    deps.listConnectedDevices(),
+    deps.listAvds(),
+    ResultAsync.fromSafePromise(deps.simulators()),
+  ]).andThen(([devices, avds, simulators]) => {
+    const lines = [
+      `adb: ${adbPath ?? 'not found'}`,
+      `emulator: ${emulatorPath ?? 'not found'}`,
+      `connected devices (${devices.length}):`,
+      ...(devices.length ? devices.map(formatDeviceLine) : ['  (none)']),
+      `available AVDs (${avds.length}):`,
+      ...(avds.length ? avds.map((name) => `- ${name}`) : ['  (none)']),
+      ...(simulators.length ? [`available iOS simulators (${simulators.length}):`] : []),
+      ...simulators.map(({ label, state }) => `- ${label}${state === 'booted' ? ' (on)' : ''}`),
+    ];
+    if (isAndroidSandbox()) return okAsync([text(lines.join('\n'))]);
+    return ResultAsync.fromSafePromise(deps.leases().overview(ctx.userId, devices)).map(
+      (overview) => [text([...lines, ...reservationLines(ctx.threadId, overview)].join('\n'))],
+    );
+  });
 }
 
 export function deviceList(ctx: DeviceToolContext, deps: DeviceAdbDeps = defaultDeps): ToolResult {
@@ -230,7 +230,12 @@ export function deviceList(ctx: DeviceToolContext, deps: DeviceAdbDeps = default
 // ── device_start & device_stop ──────────────────────────────
 
 export const startArgs = {
-  avd: z.string().min(1).describe('AVD name from device_list (e.g. Pixel_8_API_35).'),
+  avd: z
+    .string()
+    .min(1)
+    .describe(
+      'AVD name from device_list (e.g. Pixel_8_API_35), or on a Mac an iOS simulator (e.g. "iPhone 17 Pro (iOS 26.1)").',
+    ),
   headless: z
     .boolean()
     .optional()
@@ -257,7 +262,9 @@ function startText(avd: string, answer: StartAnswer): string {
           : '';
       const lent = answer.reused
         ? ' It was already running, so it may hold apps and data.'
-        : ' It starts from the AVD as the user left it: apps you installed on an earlier emulator are not there.';
+        : isIosDevice(answer.serial)
+          ? ' It keeps the apps and data it had: an earlier build of your app may be on it.'
+          : ' It starts from the AVD as the user left it: apps you installed on an earlier emulator are not there.';
       return `${readyText(answer)}${lent}${other}`;
     }
     case 'booting':
@@ -278,27 +285,34 @@ export function deviceStart(
   args: { avd: string; headless?: boolean; waitForBoot?: boolean; timeoutMs?: number },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
-  return deps.listAvds().andThen((avds) => {
-    if (avds.length > 0 && !avds.includes(args.avd)) {
+  return ResultAsync.combine([
+    deps.listAvds(),
+    ResultAsync.fromSafePromise(deps.simulators()),
+  ]).andThen(([avds, simulators]) => {
+    const known = avds.includes(args.avd);
+    const avd = known ? args.avd : (findSimulator(simulators, args.avd)?.label ?? args.avd);
+    const names = [...avds, ...simulators.map(({ label }) => label)];
+    if (names.length > 0 && !names.includes(avd)) {
+      const mac = simulators.length > 0 ? ' and iOS simulators' : '';
       return fail(
         'invalid-arguments',
-        `Unknown AVD "${args.avd}". Available AVDs: ${avds.join(', ')}`,
+        `Unknown AVD "${args.avd}". Available AVDs${mac}: ${names.join(', ')}`,
       );
     }
     const { userId, threadId } = ctx;
     const waitMs = args.waitForBoot === false ? 0 : (args.timeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS);
     return deps
       .leases()
-      .start({ userId, threadId, avd: args.avd, headless: args.headless }, waitMs)
+      .start({ userId, threadId, avd, headless: args.headless }, waitMs)
       .map((answer) => {
-        log.info('Android emulator asked for', {
+        log.info('Emulator asked for', {
           namespace: NS,
           threadId,
-          avd: args.avd,
+          avd,
           outcome: answer.kind,
         });
         const before = answer.notice ? `${answer.notice}\n` : '';
-        return [text(`${before}${startText(args.avd, answer)}`)];
+        return [text(`${before}${startText(avd, answer)}`)];
       });
   });
 }
@@ -308,7 +322,7 @@ export const stopArgs = {
     .string()
     .min(1)
     .optional()
-    .describe('Device serial (emulator-5554). Defaults to the device of this thread.'),
+    .describe('Device serial (emulator-5554, or a UDID). Defaults to the device of this thread.'),
 };
 
 export function deviceStop(
@@ -325,6 +339,12 @@ export function deviceStop(
 // ── device_connect_phone ────────────────────────────────────
 
 export const connectPhoneArgs = {
+  platform: z
+    .enum(['android', 'ios'])
+    .optional()
+    .describe(
+      'Which phone the task needs (default android). An iPhone only works on a Mac runner.',
+    ),
   reason: z
     .string()
     .max(300)
@@ -341,10 +361,16 @@ const phonePendingText = (id: string, asked: boolean) =>
 
 export function deviceConnectPhone(
   ctx: DeviceToolContext,
-  args: { reason?: string },
+  args: { platform?: 'android' | 'ios'; reason?: string },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   const { userId, threadId } = ctx;
+  if (args.platform === 'ios') {
+    return deps
+      .leases()
+      .takeIphone({ userId, threadId })
+      .map((serial) => [text(phoneReadyText(serial))]);
+  }
   return deps
     .leases()
     .askForPhone({ userId, threadId }, args.reason)
@@ -370,20 +396,11 @@ export function deviceScreenshot(
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    deps.runAdbBinary(['exec-out', 'screencap', '-p'], { serial, timeoutMs: 20_000 }).map((png) => {
-      const state = stateOf(ctx.threadId);
-      state.screenshotSeq += 1;
-      const content: DeviceToolContent[] = [];
-      let savedNote = `Captured screenshot from ${serial} (${png.length} bytes).`;
-      if (ctx.assetsDir) {
-        const filePath = join(ctx.assetsDir, `device-${ctx.threadId}-${state.screenshotSeq}.png`);
-        writeFileSync(filePath, png);
-        savedNote = `Captured screenshot from ${serial}.\nSaved to: ${filePath}\nMarkdown preview: ![device screenshot](${filePath})`;
-      }
-      content.push(text(savedNote));
-      content.push({ type: 'image', data: png.toString('base64'), mimeType: 'image/png' });
-      return content;
-    }),
+    isIosDevice(serial)
+      ? iosScreenshot(ctx, serial, deps.ios)
+      : deps
+          .runAdbBinary(['exec-out', 'screencap', '-p'], { serial, timeoutMs: 20_000 })
+          .map((png) => showScreenshot(ctx, serial, png)),
   );
 }
 
@@ -423,66 +440,44 @@ function noteHelper(
   );
 }
 
-/** The screen as text for the agent, whose refs become the thread's. */
-function showScreen(ctx: DeviceToolContext, serial: string, read: ScreenRead): string {
-  stateOf(ctx.threadId).refs = read.refs;
-  const notes = [
-    read.truncated && ' (truncated)',
-    read.keyboardShown && ' · the keyboard is open; its keys are left out',
-  ].filter(Boolean);
-  return `Device ${serial} · ${read.refs.size} refs${notes.join('')}\n${read.text}`;
-}
-
 export function deviceSnapshot(
   ctx: DeviceToolContext,
   args: { serial?: string; interactiveOnly?: boolean },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
-    inUiTurn(serial, () =>
-      mayReadWithEngine(serial, deps).andThen((engine) =>
-        (engine ? noteHelper(ctx, serial, deps) : okAsync(false)).andThen((installs) =>
-          readScreen(serial, { interactiveOnly: args.interactiveOnly }, deps, engine).map(
-            (read) => ({ read, installed: installs && read.byEngine }),
-          ),
-        ),
-      ),
-    )
-      .map(({ read, installed }) => [
-        text([showScreen(ctx, serial, read), ...(installed ? [HELPER_NOTE] : [])].join('\n')),
-      ])
-      .mapErr((error) => {
-        // They name places of a screen that may be gone: a tap must not use them.
-        stateOf(ctx.threadId).refs = new Map();
-        return error;
-      }),
+    isIosDevice(serial)
+      ? iosSnapshot(ctx, serial, { interactiveOnly: args.interactiveOnly }, deps.ios)
+      : androidSnapshot(ctx, serial, args, deps),
   );
 }
 
-// ── device_act ──────────────────────────────────────────────
-
-function resolvePoint(
+function androidSnapshot(
   ctx: DeviceToolContext,
-  args: Pick<DeviceActArgs, 'ref' | 'x' | 'y'>,
-): { point: { x: number; y: number }; label: string } | DeviceToolError {
-  if (args.ref) {
-    const found = stateOf(ctx.threadId).refs.get(args.ref);
-    if (!found) {
-      return {
-        code: 'stale-ref',
-        message: `${args.ref} is not in this thread's latest device_snapshot. Run device_snapshot again.`,
-      };
-    }
-    return { point: { x: found.x, y: found.y }, label: `${args.ref} (${found.label})` };
-  }
-  if (args.x !== undefined && args.y !== undefined) {
-    return { point: { x: args.x, y: args.y }, label: `(${args.x}, ${args.y})` };
-  }
-  return {
-    code: 'invalid-arguments',
-    message: 'Provide ref (from device_snapshot) or both x and y coordinates.',
-  };
+  serial: string,
+  args: { interactiveOnly?: boolean },
+  deps: DeviceAdbDeps,
+): ToolResult {
+  return inUiTurn(serial, () =>
+    mayReadWithEngine(serial, deps).andThen((engine) =>
+      (engine ? noteHelper(ctx, serial, deps) : okAsync(false)).andThen((installs) =>
+        readScreen(serial, { interactiveOnly: args.interactiveOnly }, deps, engine).map((read) => ({
+          read,
+          installed: installs && read.byEngine,
+        })),
+      ),
+    ),
+  )
+    .map(({ read, installed }) => [
+      text([showScreen(ctx, serial, read), ...(installed ? [HELPER_NOTE] : [])].join('\n')),
+    ])
+    .mapErr((error) => {
+      forgetRefs(ctx);
+      return error;
+    });
 }
+
+// ── device_act ──────────────────────────────────────────────
 
 function runPointerAction(
   ctx: DeviceToolContext,
@@ -729,12 +724,20 @@ export function deviceAct(
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) => {
-    const acted = ACTIONS[args.action](ctx, serial, args, deps);
+    const ios = isIosDevice(serial);
+    const acted = ios
+      ? iosAct(ctx, serial, args, deps.ios)
+      : ACTIONS[args.action](ctx, serial, args, deps);
     // The panel shows the screen itself, and installing changes nothing on it.
     if (args.screen === false || args.action === 'install_apk' || isPanel(ctx)) return acted;
     const settleMs = args.action === 'launch_app' ? LAUNCH_SETTLE_MS : SETTLE_MS;
     return acted.andThen((content) =>
-      screenAfter(ctx, serial, settleMs, deps).map((screen) => [...content, text(screen)]),
+      (ios
+        ? ResultAsync.fromSafePromise(deps.sleep(settleMs)).andThen(() =>
+            iosScreenAfter(ctx, serial, MAX_ACT_SCREEN_CHARS, deps.ios),
+          )
+        : screenAfter(ctx, serial, settleMs, deps)
+      ).map((screen) => [...content, text(screen)]),
     );
   });
 }
@@ -781,10 +784,19 @@ export function devicePerformance(
   args: { serial?: string; packageName: string; sampleMs?: number },
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
-  const named = packageArg(args.packageName);
-  if (named.isErr()) return errAsync(named.error);
-  const packageName = named.value;
-  return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) => {
+  return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) =>
+    isIosDevice(serial)
+      ? iosPerformance(serial, args.packageName, deps.ios)
+      : androidPerformance(serial, args, deps),
+  );
+}
+
+function androidPerformance(
+  serial: string,
+  args: { packageName: string; sampleMs?: number },
+  deps: DeviceAdbDeps,
+): ToolResult {
+  return packageArg(args.packageName).asyncAndThen((packageName) => {
     const dumpsys = (...rest: string[]) =>
       deps.runAdb(['shell', 'dumpsys', ...rest], { serial, timeoutMs: 20_000 });
     return dumpsys('meminfo', packageName).andThen((output): ToolResult => {
@@ -836,6 +848,10 @@ export function deviceLogs(
   deps: DeviceAdbDeps = defaultDeps,
 ): ToolResult {
   return resolveTargetSerial(ctx, args.serial, deps).andThen((serial) => {
+    if (isIosDevice(serial)) {
+      const { packageName: app, tag, level, clear, lines = DEFAULT_LOG_LINES } = args;
+      return iosLogs(serial, { app, tag, level, clear, lines }, deps.ios);
+    }
     if (args.clear) {
       return deps
         .runAdb(['logcat', '-c'], { serial })

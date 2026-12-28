@@ -23,6 +23,8 @@ import {
 } from '@funny/shared/phone-connect';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { hasXcode } from './ios-xcode.js';
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -96,10 +98,10 @@ export function resolveEmulatorBinary(env: NodeJS.ProcessEnv = process.env): str
   return null;
 }
 
-/** Cheap check: `adb` is installed and the kill switch is not set. */
+/** Cheap check: `adb` or, on a Mac, Xcode is installed, and the kill switch is not set. */
 export function canOfferDeviceTools(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.FUNNY_DEVICE_TOOLS === '0') return false;
-  return resolveAdbBinary(env) !== null;
+  return resolveAdbBinary(env) !== null || hasXcode(env);
 }
 
 export interface RunAdbOptions {

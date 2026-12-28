@@ -1,3 +1,4 @@
+import { isIosDevice } from '@funny/shared/ios-device';
 import { type PhonePairing, phoneTransport } from '@funny/shared/phone-connect';
 import { CircleCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -33,7 +34,8 @@ interface NewPhone {
 const usbPhones = (status: DeviceStatusDTO): ConnectedDeviceDTO[] =>
   status.devices.filter(
     ({ serial, state, isEmulator }) =>
-      state === 'device' && !isEmulator && phoneTransport(serial) === 'usb',
+      // The dialog is about Android phones: Xcode pairs an iPhone.
+      state === 'device' && !isEmulator && !isIosDevice(serial) && phoneTransport(serial) === 'usb',
   );
 
 const nameOf = ({ model, serial }: { model?: string; serial: string }) =>

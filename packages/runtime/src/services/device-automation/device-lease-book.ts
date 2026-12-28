@@ -12,6 +12,7 @@
  * calls cannot take the same place.
  */
 
+import { isIosSimulator } from '@funny/shared/ios-device';
 import type { ResultAsync } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
@@ -44,13 +45,15 @@ export interface DeviceLeaseDeps {
   now(): number;
   sleep(ms: number): Promise<void>;
   devices(): ResultAsync<ConnectedDevice[], DeviceToolError>;
-  /** The AVD an online emulator runs, null when it does not say. */
+  /** The AVD an online emulator runs, or a simulator's label; null when it does not say. */
   avdOf(serial: string): Promise<string | null>;
+  /** The UDID of the iOS simulator with this label; null when `avd` is an AVD. */
+  simulatorOf(avd: string): Promise<string | null>;
   booted(serial: string): Promise<boolean>;
   portFree(port: number): Promise<boolean>;
   start(
     avd: string,
-    options: { headless?: boolean; port: number },
+    options: { headless?: boolean; serial: string },
   ): ResultAsync<{ pid: number | undefined }, DeviceToolError>;
   stop(serial: string): ResultAsync<unknown, DeviceToolError>;
   /** Whether `pid` still is the emulator of `avd` (a reused pid is not). */
@@ -77,6 +80,8 @@ export interface DeviceLeaseDeps {
     answer(phoneId: string): PhoneHelperAnswer | null;
     setAnswer(phoneId: string, answer: PhoneHelperAnswer): void;
   };
+  /** A reservation ended: let go of what the device tools kept on the device. */
+  released(serial: string): void;
   onWaited(ms: number): void;
   onLine(length: number): void;
   onEnded(reason: LeaseEndReason): void;
@@ -92,7 +97,9 @@ export interface StartRequest {
 
 export type LeaseOwner = Pick<StartRequest, 'threadId' | 'userId'>;
 
-export const isEmulator = (serial: string) => serial.startsWith('emulator-');
+/** An Android emulator or an iOS simulator: one the runner starts and stops. */
+export const isEmulator = (serial: string) =>
+  serial.startsWith('emulator-') || isIosSimulator(serial);
 
 export const leaseError = (code: DeviceToolError['code'], message: string): DeviceToolError => ({
   code,

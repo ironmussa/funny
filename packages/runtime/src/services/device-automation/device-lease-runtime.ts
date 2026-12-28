@@ -15,6 +15,7 @@ import { join } from 'path';
 
 import { DEFAULT_DEVICE_MAX_EMULATORS } from '@funny/shared/contracts/profile';
 import { errorMessage } from '@funny/shared/errors';
+import { isIosDevice, isIosSimulator } from '@funny/shared/ios-device';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
@@ -29,6 +30,9 @@ import type { DeviceLeaseDeps, LeaseThread } from './device-lease-book.js';
 import { fileLeaseStore } from './device-lease-store.js';
 import { createDeviceLeases, type DeviceLeases } from './device-leases.js';
 import { inUiTurn } from './device-ui-turn.js';
+import { iosDevices } from './ios-devices.js';
+import { iosEngine } from './ios-engine.js';
+import { simctl } from './ios-simctl.js';
 import { knownPhones, listIdentifiedDevices } from './known-phones.js';
 import { isAndroidSandbox } from './sandbox-android.js';
 
@@ -156,11 +160,23 @@ function deps(): DeviceLeaseDeps {
     now: Date.now,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     devices: listIdentifiedDevices,
+    simulatorOf: async (avd) =>
+      (await iosDevices().simulators()).find(({ label }) => label === avd)?.udid ?? null,
     avdOf: async (serial) => {
+      if (isIosSimulator(serial)) {
+        const simulators = await iosDevices().simulators();
+        return simulators.find(({ udid }) => udid === serial)?.label ?? null;
+      }
       const name = await runAdb(['emu', 'avd', 'name'], { serial, timeoutMs: 5_000 });
       return name.isOk() ? name.value.split(/\r?\n/)[0].trim() || null : null;
     },
     booted: async (serial) => {
+      if (isIosSimulator(serial)) {
+        const up = await simctl().booted(serial);
+        // Its test runner takes a while: have it ready for the agent's first touch.
+        if (up) iosEngine().warmUp(serial);
+        return up;
+      }
       const booted = await runAdb(['shell', 'getprop', 'sys.boot_completed'], {
         serial,
         timeoutMs: 5_000,
@@ -168,9 +184,21 @@ function deps(): DeviceLeaseDeps {
       return booted.isOk() && booted.value.trim() === '1';
     },
     portFree,
-    start: (avd, { headless, port }) =>
-      spawnEmulatorAvd(avd, { headless }, { port, logFile: logFileOf(`emulator-${port}`) }),
-    stop: stopEmulatorDevice,
+    start: (avd, { headless, serial }) => {
+      // It runs in Xcode's own service, so there is no process to watch.
+      if (isIosSimulator(serial)) {
+        return iosDevices()
+          .boot(serial, headless)
+          .map(() => ({ pid: undefined }));
+      }
+      const port = Number(serial.slice('emulator-'.length));
+      return spawnEmulatorAvd(avd, { headless }, { port, logFile: logFileOf(serial) });
+    },
+    stop: (serial) =>
+      isIosSimulator(serial) ? iosDevices().stop(serial) : stopEmulatorDevice(serial),
+    released: (serial) => {
+      if (isIosDevice(serial)) void iosEngine().close(serial);
+    },
     alive: isEmulatorProcess,
     kill: (pid, force) => {
       try {

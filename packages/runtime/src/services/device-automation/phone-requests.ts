@@ -14,12 +14,14 @@
 
 import { randomUUID } from 'crypto';
 
+import { isIosPhone } from '@funny/shared/ios-device';
 import type { PhoneRequestView } from '@funny/shared/phone-connect';
-import type { Result } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 
 import type { ConnectedDevice, DeviceToolError } from './device-adb.js';
 import {
   isEmulator,
+  leaseError,
   type Book,
   type DeviceLeaseDeps,
   type LeaseOwner,
@@ -64,16 +66,22 @@ export function createPhoneRequests(deps: DeviceLeaseDeps, book: Book, emulators
     return true;
   }
 
+  /** Android phones: a request is for one, and an iPhone is asked for by name (`takeIphone`). */
+  const isAndroidPhone = (serial: string) => !isEmulator(serial) && !isIosPhone(serial);
   const freePhones = (online: ConnectedDevice[]) =>
-    onePerPhone(online).filter(({ serial }) => !isEmulator(serial) && !book.leaseOn(serial));
+    onePerPhone(online).filter(({ serial }) => isAndroidPhone(serial) && !book.leaseOn(serial));
 
   function give(who: LeaseOwner, { serial }: ConnectedDevice): DeviceLease {
     return book.reserve(who, { serial, avd: null, origin: 'user', state: 'ready', wake: false });
   }
 
   /** The phone the thread already has; one that is gone is given up. */
-  function heldPhone(threadId: string, online: ConnectedDevice[]): ConnectedDevice | undefined {
-    for (const lease of book.holds(threadId).filter(({ serial }) => !isEmulator(serial))) {
+  function heldPhone(
+    threadId: string,
+    online: ConnectedDevice[],
+    ofKind: (serial: string) => boolean = isAndroidPhone,
+  ): ConnectedDevice | undefined {
+    for (const lease of book.holds(threadId).filter(({ serial }) => ofKind(serial))) {
       const device = online.find((d) => isSameDevice(d, lease));
       if (device) {
         lease.activeAt = deps.now();
@@ -126,6 +134,27 @@ export function createPhoneRequests(deps: DeviceLeaseDeps, book: Book, emulators
       const notice = book.takeNotice(who.threadId);
       const answer = await askNow(who, reason);
       return answer.map((outcome) => (notice ? { ...outcome, notice } : outcome));
+    });
+  }
+
+  /**
+   * A connected iPhone for the thread, now or never: Xcode pairs one, not funny,
+   * so there is no card for its owner to answer.
+   */
+  function takeIphone(who: LeaseOwner): Promise<Result<string, DeviceToolError>> {
+    return book.exclusive(async () => {
+      const listed = await book.devices();
+      return listed.andThen((devices) => {
+        const online = devices.filter(({ state }) => state === 'device');
+        const held = heldPhone(who.threadId, online, isIosPhone);
+        if (held) return ok(held.serial);
+        const iphones = online.filter(({ serial }) => isIosPhone(serial));
+        const free = iphones.find(({ serial }) => !book.leaseOn(serial));
+        if (free) return ok(give(who, free).serial);
+        return iphones.length > 0
+          ? err(leaseError('device-in-use', 'Another thread is using the connected iPhone.'))
+          : err(leaseError('no-device', NO_IPHONE_TEXT));
+      });
     });
   }
 
@@ -190,6 +219,7 @@ export function createPhoneRequests(deps: DeviceLeaseDeps, book: Book, emulators
 
   return {
     ask,
+    takeIphone,
     settle,
     waiting: () => pending().length > 0,
 
@@ -204,7 +234,7 @@ export function createPhoneRequests(deps: DeviceLeaseDeps, book: Book, emulators
     /** The thread took a phone by using it: it waits for none, and needs no word of it. */
     took(threadId: string, serial: string): void {
       const waiting = pendingOf(threadId);
-      if (waiting && !isEmulator(serial)) apply(waiting, 'connect', { serial });
+      if (waiting && isAndroidPhone(serial)) apply(waiting, 'connect', { serial });
     },
 
     /** The thread no longer asks. False when it did not. */
@@ -230,11 +260,19 @@ export function createPhoneRequests(deps: DeviceLeaseDeps, book: Book, emulators
   };
 }
 
+const NO_IPHONE_TEXT =
+  'No iPhone is connected, or the runner is not a Mac with Xcode. Ask the user to connect one with a ' +
+  'cable to the computer of the runner, accept "Trust this computer" on it, and turn on Settings > ' +
+  'Privacy & Security > Developer Mode; then try again. An iOS simulator (device_start) needs none of this.';
+
 /** What an agent must know of the phone it was given. */
 export function phoneReadyText(serial: string): string {
+  const shell = isIosPhone(serial)
+    ? `xcrun devicectl … --device ${serial}`
+    : `adb -s '${serial}' …`;
   return (
     `The phone ${serial} is reserved for this thread. It is the user's own phone: only touch what ` +
-    `your task needs. In a shell always name it: adb -s '${serial}' …. Call device_stop when you ` +
+    `your task needs. In a shell always name it: ${shell}. Call device_stop when you ` +
     'are done with it.'
   );
 }

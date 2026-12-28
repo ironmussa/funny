@@ -5,10 +5,11 @@
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { ConnectedDevice } from '../../services/device-automation/device-adb.js';
-import type {
-  DeviceLeaseDeps,
-  LeaseEndReason,
-  LeaseThread,
+import {
+  type DeviceLeaseDeps,
+  isEmulator,
+  type LeaseEndReason,
+  type LeaseThread,
 } from '../../services/device-automation/device-lease-book.js';
 import { emptyBook, type LeaseBook } from '../../services/device-automation/device-lease-store.js';
 import { createDeviceLeases } from '../../services/device-automation/device-leases.js';
@@ -41,6 +42,9 @@ export class DeviceLeaseWorld {
   onStart?: () => void;
   wakeFails = false;
   adbDown = false;
+  /** The iOS simulators of a Mac: UDID by label. */
+  simulators = new Map<string, string>();
+  released: string[] = [];
   /** Devices with the helper app of two-finger gestures. */
   helpers = new Set<string>();
   /** What the user said about keeping it, by a phone's own serial. */
@@ -70,11 +74,13 @@ export class DeviceLeaseWorld {
       avdOf: async (serial) => this.machines.get(serial)?.avd ?? null,
       booted: async (serial) => (this.machines.get(serial)?.bootsAt ?? Infinity) <= this.now,
       portFree: async () => true,
-      start: (avd, { port }) => {
+      simulatorOf: async (avd) => this.simulators.get(avd) ?? null,
+      released: (serial) => this.released.push(serial),
+      start: (avd, { serial }) => {
         const pid = ++this.pid;
         this.onStart?.();
         if (!this.broken.has(avd)) {
-          this.machines.set(`emulator-${port}`, { avd, pid, bootsAt: this.now + BOOT_MS });
+          this.machines.set(serial, { avd, pid, bootsAt: this.now + BOOT_MS });
         }
         return okAsync({ pid });
       },
@@ -136,7 +142,7 @@ export class DeviceLeaseWorld {
     return [...this.machines].map(([serial, { hardwareId }]) => ({
       serial,
       state: 'device',
-      isEmulator: serial.startsWith('emulator-'),
+      isEmulator: isEmulator(serial),
       ...(hardwareId && { hardwareId }),
     }));
   }

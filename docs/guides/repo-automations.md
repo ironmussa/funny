@@ -114,5 +114,5 @@ The agent gets the text of `SKILL.md` and of the `.md` files beside it: at most 
 
 ## Needs
 
-- The deployment's [GitHub App](../../INSTALL.md) installed on the repository, and a member with access to it.
+- The deployment's [GitHub App](../../INSTALL.md) installed on the repository, and the project's owner with access to it: the files are read with their access, whoever asks.
 - The project's owner has connected their runner once: which repository is read comes from their checkout, never from another member's.

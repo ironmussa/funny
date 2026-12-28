@@ -33,6 +33,7 @@ import * as automationRepo from './automation-repository.js';
 import { clearRunWorkspace } from './automation-workspace.js';
 import { relayToUser } from './browser-events.js';
 import { saveThreadEvent } from './thread-event-repository.js';
+import { lineHasSteerShare } from './thread-lineage.js';
 
 const SUMMARY_MAX_CHARS = 500;
 
@@ -273,6 +274,13 @@ async function runIssues(
   }
   // Turned off after the agent answered.
   if (!issues.value) return { status: 'completed', summary: 'Its issues were turned off' };
+  // Issues are opened as the owner, so the answer must come from their thread alone.
+  if (await lineHasSteerShare(run.threadId)) {
+    return {
+      status: 'failed',
+      summary: 'No issue was opened: its thread is shared with someone who can write in it',
+    };
+  }
   return openRunIssues(deps, automation, issues.value, run, reply?.content ?? null);
 }
 

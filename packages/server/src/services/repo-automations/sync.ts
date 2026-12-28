@@ -52,7 +52,7 @@ function readFailure(error: HostCallError): string {
   switch (error.kind) {
     case 'no-access':
     case 'forbidden':
-      return "The repository cannot be read: connect the deployment's GitHub App to it, with an account that has access";
+      return "The repository cannot be read: the deployment's GitHub App must be connected to it, and the project's owner must have access";
     case 'not-found':
       return 'The repository was not found on GitHub';
     case 'rate-limited':
@@ -75,43 +75,31 @@ export async function repositoryOf(
   return resolved ?? (await store.getSync(projectId))?.repository ?? null;
 }
 
-/** Whose access it may be read with, the asker first. */
-async function readersOf(projectId: string, askedBy: string | undefined): Promise<string[]> {
-  const [owner, following] = await Promise.all([
-    store.projectOwner(projectId),
-    store.followers(projectId),
-  ]);
-  const users = [askedBy, owner, ...following.map(({ userId }) => userId)];
-  return [...new Set(users.flatMap((user) => user ?? []))];
-}
-
-const MEMBER_ERRORS = new Set<HostCallError['kind']>(['no-access', 'forbidden', 'not-found']);
-
-/** The repository as one member reads it, at the head of its default branch. */
+/** The repository as the project's owner reads it, at the head of its default branch. */
 interface OpenRepository {
   reader: FactoryRepoReader;
   branch: string;
   sha: string;
 }
 
-/** The first member who can read the repository, and the head of its default branch. */
+/**
+ * The repository through its project owner's own access, and the head of its
+ * default branch. Never through another member's: every member of the project
+ * sees what is read, and the owner is who shares it with them.
+ */
 async function openRepository(
   deps: SyncDeps,
   host: SyncHost,
   projectId: string,
   repo: string,
-  askedBy: string | undefined,
 ): Promise<Result<OpenRepository, string>> {
-  let refusal = 'No member who can start threads in this project can read its repository';
-  for (const ownerId of await readersOf(projectId, askedBy)) {
-    if (!(await deps.mayWork(ownerId, projectId))) continue;
-    const reader = { repo, ownerId, projectId };
-    const head = await host.defaultBranchHead(reader);
-    if (head.isOk()) return ok({ reader, ...head.value });
-    refusal = readFailure(head.error);
-    if (!MEMBER_ERRORS.has(head.error.kind)) break;
+  const ownerId = await store.projectOwner(projectId);
+  if (!ownerId || !(await deps.mayWork(ownerId, projectId))) {
+    return err("The project's owner can no longer start work in it, so its repository is not read");
   }
-  return err(refusal);
+  const reader = { repo, ownerId, projectId };
+  const head = await host.defaultBranchHead(reader);
+  return head.isOk() ? ok({ reader, ...head.value }) : err(readFailure(head.error));
 }
 
 function known(rows: readonly store.RepoAutomationRow[]) {
@@ -177,7 +165,7 @@ async function read(
       "The project's GitHub repository is not known yet: its owner's runner has to connect",
     );
   }
-  const opened = await openRepository(deps, host, projectId, repo, askedBy);
+  const opened = await openRepository(deps, host, projectId, repo);
   if (opened.isErr()) return err(opened.error);
   const { branch, sha } = opened.value;
   // Someone who asks gets the folder looked at even at the same commit.

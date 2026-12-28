@@ -413,11 +413,15 @@ describe('the automations of a repository', () => {
       expect(await read('bob')).toHaveLength(2);
     });
 
-    test('it is read with the access of another member when one has none', async () => {
+    test("it is read with its owner's access, whoever asks, and with nobody else's", async () => {
       repo.commit({ [`${DIR}/a.yaml`]: definition() });
       repo.cannotRead.add('bob');
       expect(await read('bob')).toHaveLength(1);
-      expect(repo.readers).toEqual(['bob', 'alice']);
+      repo.cannotRead = new Set(['alice']);
+      repo.commit({ [`${DIR}/b.yaml`]: definition('', 'b') });
+      expect(await read('bob')).toHaveLength(1);
+      expect(reading().error).toContain("project's owner must have access");
+      expect(new Set(repo.readers)).toEqual(new Set(['alice']));
     });
 
     test('a failure keeps what was known, says so, and goes away', async () => {

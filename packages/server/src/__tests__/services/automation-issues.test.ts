@@ -299,6 +299,29 @@ describe('the issues of an automation', () => {
 
   afterEach(() => stopAutomationScheduler());
 
+  test('no issue is opened from a thread someone else may write in', async () => {
+    await check('a');
+    const { threadId } = runner.starts.at(-1)!;
+    seedUser(t.db, 'bob');
+    t.db
+      .insert(schema.threadShares)
+      .values({
+        threadId,
+        sharedWithUserId: 'bob',
+        sharedByUserId: 'alice',
+        level: 'steer',
+        createdAt: clock.toISOString(),
+      })
+      .run();
+    await answer(reply({ issues: [issue('Remove it', 'a')] }));
+    expect(tracker.issues.size).toBe(0);
+    expect(asked).toEqual([]);
+    expect(await lastRun()).toMatchObject({
+      status: 'failed',
+      summary: expect.stringContaining('shared'),
+    });
+  });
+
   test('several findings with one fix are one issue, under the permanent one', async () => {
     await check('a', 'b', 'c', 'd');
     const { content: prompt, roleInputs } = runner.starts[0]!;

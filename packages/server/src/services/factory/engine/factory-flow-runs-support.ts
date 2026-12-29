@@ -27,6 +27,7 @@ import type {
   StartThreadInput,
 } from '../../runner-thread-launcher.js';
 import { sandboxInLine } from '../../thread-sandboxes/sandbox-queue.js';
+import type { WaitThread } from '../../thread-waits/thread-waits.js';
 import type { JournalCodec } from '../../workflow-engine/journal-repository.js';
 import { createLeaseGate } from '../../workflow-engine/lease-gate.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from '../flow/index.js';
@@ -49,7 +50,6 @@ import type {
 } from './factory-action-provider.js';
 import { approvalMoveTitle, type ApprovalMove } from './factory-approval-carry.js';
 import type { KeptWorktree } from './factory-thread-requests.js';
-import type { WaitThread } from './factory-thread-waits.js';
 
 export interface FactoryRunJob {
   factory: WatchedFactory;

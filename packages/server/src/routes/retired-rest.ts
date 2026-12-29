@@ -52,6 +52,9 @@ export function refuseRetiredRestRoutes(app: Hono<ServerEnv>): void {
   }
   // The bare job list only; the job log and cancel stay proxied (routes/jobs.ts).
   app.get('/api/jobs', notFound);
+  // Workflow runs (tRPC `workflowRuns`); their definitions stay the runner's (`/api/workflows`).
+  app.all('/api/workflows/:name/run', notFound);
+  app.all('/api/workflows/runs/:id/*', notFound);
   // The design rows of a project; the folder routes below it stay proxied.
   app.on(['GET', 'POST'], '/api/projects/:id/designs', notFound);
 }

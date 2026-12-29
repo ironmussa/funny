@@ -1,5 +1,5 @@
 import type { WorkflowDefinitionResponse } from '@funny/shared/types/workflows';
-import { GitBranch, Play, RefreshCw, Save, Square } from 'lucide-react';
+import { GitBranch, Play, RefreshCw, Save } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
@@ -8,11 +8,9 @@ interface WorkflowsHeaderProps {
   selectedName: string | null;
   hasErrors: boolean;
   selectedThreadId: string | null;
-  activeRunId: string | null;
   refreshFromSource: () => Promise<void>;
   saveWorkflow: () => Promise<void>;
   runWorkflow: () => Promise<void>;
-  cancelRun: () => Promise<void>;
 }
 
 export function WorkflowsHeader({
@@ -20,11 +18,9 @@ export function WorkflowsHeader({
   selectedName,
   hasErrors,
   selectedThreadId,
-  activeRunId,
   refreshFromSource,
   saveWorkflow,
   runWorkflow,
-  cancelRun,
 }: WorkflowsHeaderProps) {
   return (
     <header className="border-border bg-background flex h-12 shrink-0 items-center gap-3 border-b px-4">
@@ -52,9 +48,6 @@ export function WorkflowsHeader({
       >
         <Play className="size-4" />
         Run
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => void cancelRun()} disabled={!activeRunId}>
-        <Square className="size-4" />
       </Button>
     </header>
   );

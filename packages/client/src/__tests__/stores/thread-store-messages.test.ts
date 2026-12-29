@@ -2,12 +2,16 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   appendLiveMessages,
+  appendNewerMessages,
+  dropLastUserMessage,
   findPersistedEchoId,
   MAX_LOADED_MESSAGES,
+  prependOlderMessages,
   trimWindowHead,
   trimWindowTail,
   type LocalMessage,
 } from '@/stores/thread-store-messages';
+import type { ThreadWithMessages } from '@/stores/thread-types';
 
 function msg(id: string, role: 'user' | 'assistant', content: string): LocalMessage {
   return { id, threadId: 't1', role, content, timestamp: '2026-12-02T10:00:00.000Z' };
@@ -103,5 +107,48 @@ describe('message window cap', () => {
     expect(next.messages.some((m) => m.toolCalls?.some((tc: any) => tc.id === 'tc0'))).toBe(false);
     expect(next.hasMore).toBe(true);
     expect(next.windowStart).toBe(1);
+  });
+});
+
+describe('the prompts kept beside the loaded messages', () => {
+  const loaded = (
+    messages: LocalMessage[],
+    more: Partial<ThreadWithMessages> = {},
+  ): ThreadWithMessages =>
+    // SAFETY: the functions under test read only the message window's fields.
+    ({ id: 't1', messages, ...more }) as ThreadWithMessages;
+
+  test("an older page keeps its turn's prompt apart only while it is not loaded", () => {
+    const reply = msg('a2', 'assistant', 'done');
+    const prompt = msg('u1', 'user', 'go');
+    const page = [msg('a1', 'assistant', 'on it')];
+    expect(prependOlderMessages(loaded([reply]), page, prompt).leadingUserMessage).toBe(prompt);
+    expect(
+      prependOlderMessages(loaded([reply]), [prompt, ...page], prompt).leadingUserMessage,
+    ).toBeUndefined();
+    expect(
+      prependOlderMessages(loaded([reply]), page, undefined).leadingUserMessage,
+    ).toBeUndefined();
+  });
+
+  test('the last prompt takes the stored id with its bubble, and only its own', () => {
+    const first = msg('optimistic-a', 'user', 'one');
+    const last = msg('optimistic-b', 'user', 'two');
+    const thread = loaded([first, last], { lastUserMessage: last });
+    expect(appendNewerMessages(thread, [msg('s1', 'user', 'one')]).lastUserMessage).toBe(last);
+    expect(appendNewerMessages(thread, [msg('s2', 'user', 'two')]).lastUserMessage?.id).toBe('s2');
+  });
+
+  test('a message that was not sent leaves, and the prompt before it is the last again', () => {
+    const before = msg('u1', 'user', 'one');
+    const reply = msg('a1', 'assistant', 'done');
+    const unsent = msg('optimistic-b', 'user', 'two');
+    const undone = dropLastUserMessage(
+      loaded([before, reply, unsent], { lastUserMessage: unsent }),
+    );
+    expect(undone.messages).toEqual([before, reply]);
+    expect(undone.lastUserMessage).toBe(before);
+    const noPrompt = loaded([reply]);
+    expect(dropLastUserMessage(noPrompt)).toBe(noPrompt);
   });
 });

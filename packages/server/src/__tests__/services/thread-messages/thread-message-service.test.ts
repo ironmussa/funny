@@ -119,6 +119,18 @@ describe('thread message service', () => {
     expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
   });
 
+  test('two children of the same parent are not a spawn pair: held', async () => {
+    const { db, service } = setup();
+    seedThread(db, { id: 'parent', projectId: 'p1', userId: 'owner' });
+    for (const id of ['a', 'b']) {
+      db.update(threads)
+        .set({ source: 'agent-spawn', parentThreadId: 'parent' })
+        .where(eq(threads.id, id))
+        .run();
+    }
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
+  });
+
   test('a sandbox sender is held even to its spawn parent', async () => {
     const { db, service } = setup({ sandboxBound: 'a' });
     db.update(threads)
@@ -156,6 +168,9 @@ describe('thread message service', () => {
     seedThread(db, { id: 'arch', projectId: 'p1', userId: 'owner', archived: 1 });
     seedThread(db, { id: 'ro', projectId: 'p1', userId: 'owner', readOnly: 1 });
     seedThread(db, { id: 'ext', projectId: 'p1', userId: 'owner', createdBy: 'external' });
+    // An ingested session names its provider, whoever created its row.
+    seedThread(db, { id: 'ext2', projectId: 'p1', userId: 'owner', provider: 'external' });
+    expect((await refusal(service, { target: 'ext2' })).message).toContain('external');
     expect((await refusal(service, { target: 'a' })).message).toContain('itself');
     expect((await refusal(service, { target: 'arch' })).message).toContain('archived');
     expect((await refusal(service, { target: 'ro' })).message).toContain('read-only');

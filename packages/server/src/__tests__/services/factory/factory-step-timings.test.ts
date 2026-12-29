@@ -178,4 +178,46 @@ describe('groupStepTimings', () => {
     expect(grouped.get('r1')?.map((t) => t.step)).toEqual(['implement', 'review']);
     expect(grouped.get('r2')?.map((t) => t.step)).toEqual(['implement']);
   });
+
+  test('keeps only the newest 20 attempts per step and visit in start order', () => {
+    const rows = [
+      {
+        runId: 'r1',
+        nodeId: 'implement',
+        visit: '1',
+        attempt: 1,
+        status: 'succeeded',
+        startedAt: T0,
+        finishedAt: T0 + 1000,
+      },
+      ...Array.from({ length: 5000 }, (_, i) => ({
+        runId: 'r1',
+        nodeId: 'merge',
+        visit: '1',
+        attempt: i + 1,
+        status: i === 4999 ? 'succeeded' : 'cancelled',
+        startedAt: T0 + 2000 + i * 100,
+        finishedAt: T0 + 2050 + i * 100,
+      })),
+      {
+        runId: 'r1',
+        nodeId: 'merge',
+        visit: '2',
+        attempt: 1,
+        status: 'running',
+        startedAt: T0 + 2000 + 5000 * 100,
+        finishedAt: null,
+      },
+    ];
+    const grouped = groupStepTimings(rows);
+    const timings = grouped.get('r1') ?? [];
+    // 1 implement + 20 newest merge visit 1 + 1 merge visit 2
+    expect(timings).toHaveLength(22);
+    expect(timings[0]?.step).toBe('implement');
+    const visit1Merges = timings.filter((t) => t.step === 'merge' && t.visit === '1');
+    expect(visit1Merges.map((t) => t.attempt)).toEqual(
+      Array.from({ length: 20 }, (_, i) => 4981 + i),
+    );
+    expect(timings.at(-1)?.visit).toBe('2');
+  });
 });

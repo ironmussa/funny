@@ -50,7 +50,7 @@ interface GridNewThreadOptions {
   /** Compose a new thread on the project in this (empty) cell. */
   presetProjectInCell: (cellIndex: number, projectId: string) => void;
   /** Add a column composing on the project; its cell index, or null when the grid is full. */
-  addColumn: (projectId: string, prompt?: string) => number | null;
+  addColumn: (projectId: string, prompt?: string, worktree?: boolean) => number | null;
 }
 
 /**
@@ -62,25 +62,27 @@ interface GridNewThreadOptions {
  * thread being read stays.
  */
 export function useGridNewThreadRegistration(options: GridNewThreadOptions): void {
-  const newThread = useStableCallback((projectId: string, prompt?: string): number | null => {
-    const { gridCells, setGridCells, presetProjectInCell, addColumn } = options;
-    if (prompt !== undefined) return addColumn(projectId, prompt);
-    const selected = useUIStore.getState().gridSelectedThreadId;
-    const cellKey = selected
-      ? Object.keys(gridCells).find((key) => gridCells[key] === selected)
-      : undefined;
-    if (cellKey === undefined) return addColumn(projectId);
-    const cellIndex = Number(cellKey);
-    setGridCells((prev) => {
-      const updated = { ...prev };
-      delete updated[cellKey];
-      return updated;
-    });
-    useUIStore.getState().setGridSelectedThreadId(null);
-    presetProjectInCell(cellIndex, projectId);
-    log.info({ cellIndex, projectId, replaced: selected }, 'grid.new_thread_in_selected_cell');
-    return cellIndex;
-  });
+  const newThread = useStableCallback(
+    (projectId: string, prompt?: string, worktree?: boolean): number | null => {
+      const { gridCells, setGridCells, presetProjectInCell, addColumn } = options;
+      if (prompt !== undefined) return addColumn(projectId, prompt, worktree);
+      const selected = useUIStore.getState().gridSelectedThreadId;
+      const cellKey = selected
+        ? Object.keys(gridCells).find((key) => gridCells[key] === selected)
+        : undefined;
+      if (cellKey === undefined) return addColumn(projectId);
+      const cellIndex = Number(cellKey);
+      setGridCells((prev) => {
+        const updated = { ...prev };
+        delete updated[cellKey];
+        return updated;
+      });
+      useUIStore.getState().setGridSelectedThreadId(null);
+      presetProjectInCell(cellIndex, projectId);
+      log.info({ cellIndex, projectId, replaced: selected }, 'grid.new_thread_in_selected_cell');
+      return cellIndex;
+    },
+  );
   useEffect(() => {
     useGridThreadOpener.getState().setNewThread(newThread);
     return () => {

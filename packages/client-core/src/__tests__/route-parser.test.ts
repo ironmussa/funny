@@ -20,9 +20,18 @@ describe('renderer-neutral route parser', () => {
   test('preserves workflow, settings, and full-screen route precedence', () => {
     expect(parseClientRoute('/projects/p1/settings/workflows')).toMatchObject({
       projectId: 'p1',
+      workflows: true,
       workflowsProjectId: 'p1',
       settingsPage: null,
     });
+    // The view of no project yet: it asks for one.
+    expect(parseClientRoute('/acme/workflows')).toMatchObject({
+      orgSlug: 'acme',
+      workflows: true,
+      workflowsProjectId: null,
+      projectId: null,
+    });
+    expect(parseClientRoute('/workflows')).toMatchObject({ orgSlug: null, workflows: true });
     expect(parseClientRoute('/projects/p1/settings/git')).toMatchObject({
       projectId: 'p1',
       settingsPage: 'git',

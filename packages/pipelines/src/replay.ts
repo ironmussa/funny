@@ -7,6 +7,7 @@
 import type { PipelineStateKind } from './engine.js';
 import type { GraphNode } from './graph.js';
 import type { ExecutionStatus, Journal, JournalEntry, ResumeInfo } from './journal.js';
+import type { ExecutionInfo } from './node-runner.js';
 import { runNodeTask, untilAfter, type TaskParams, type TaskResult } from './node-task.js';
 
 /** A recorded execution the run takes as it is, without running the node. */
@@ -78,6 +79,7 @@ export async function journaledNodeTask<T>(
   params: TaskParams<T>,
 ): Promise<TaskResult<T>> {
   const { journal, runId, node, visit, previous } = execution;
+  const resume = resumeOf(previous);
   const entry: JournalEntry<T> = {
     runId,
     nodeId: node.def.name,
@@ -86,6 +88,9 @@ export async function journaledNodeTask<T>(
     status: 'running',
     startedAt: Date.now(),
   };
+  // A second interruption, before this start checkpoints, must not lose the
+  // work the first one had recorded.
+  if (resume?.recorded.data !== undefined) entry.data = resume.recorded.data;
   const write = async (patch: Partial<JournalEntry<T>>) => {
     Object.assign(entry, patch);
     await journal?.record({ ...entry });
@@ -98,11 +103,19 @@ export async function journaledNodeTask<T>(
 
   const notStarted = await write({}).then(() => undefined, failed);
   if (notStarted) return notStarted;
-  const resume = resumeOf(previous);
-  const result = await runNodeTask(node, input, {
-    ...params,
-    info: { visit, resume, checkpoint: (data) => write({ data }) },
-  });
+  const info: ExecutionInfo = {
+    runId,
+    visit,
+    attempt: entry.attempt,
+    resume,
+    data: entry.data,
+    previousData: previous?.data,
+    checkpoint: async (data) => {
+      info.data = data;
+      await write({ data });
+    },
+  };
+  const result = await runNodeTask(node, input, { ...params, info });
   return write(finishedEntry(result)).then(() => result, failed);
 }
 

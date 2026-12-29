@@ -134,8 +134,10 @@ export function createPutAwayCleanup(deps: PutAwayDeps) {
     userId: string;
     workspace: ThreadWorkspace;
     event: ThreadPutAway;
+    /** Delete the branch only when it is merged or has no commits (an agent moved the thread). */
+    keepUnmergedBranch?: boolean;
   }): Promise<PutAwayWorktreeOutcome> {
-    const { userId, workspace, event } = input;
+    const { userId, workspace, event, keepUnmergedBranch = false } = input;
     if (!stillPutAway(await deps.readThread(workspace.id), event, workspace)) return 'moved-back';
     const policy = await deps.getPolicy(userId);
     if (!policy[SETTING[event]]) return 'setting-off';
@@ -156,9 +158,9 @@ export function createPutAwayCleanup(deps: PutAwayDeps) {
           worktreePath: workspace.worktreePath,
           branch: workspace.branch,
           triggers: [event === 'archived' ? 'thread-archived' : 'thread-done'],
-          conditional: [],
+          conditional: keepUnmergedBranch ? ['no-commits', 'merged-pr'] : [],
           keepLocalChanges: rules.keepLocalChanges,
-          deleteBranch: !!workspace.branch,
+          deleteBranch: !!workspace.branch && !keepUnmergedBranch,
         },
       ],
     });

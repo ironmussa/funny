@@ -8,19 +8,21 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import { ThemeProvider } from 'next-themes';
 import * as React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 const apiMocks = (() => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   validateWorkflow: vi.fn(),
   saveWorkflow: vi.fn(),
-  runWorkflow: vi.fn(),
-  cancelWorkflowRun: vi.fn(),
 }))();
 
 mock.module('@/lib/api', () => ({
   api: apiMocks,
 }));
+
+const runMocks = { list: vi.fn(), get: vi.fn(), start: vi.fn() };
+mock.module('@/lib/api/workflow-runs', () => ({ workflowRunsApi: runMocks }));
 
 const actualWorkflowsBrowser = { ...(await import('@funny/workflows/browser')) };
 mock.module('@funny/workflows/browser', () => ({
@@ -57,13 +59,15 @@ mock.module('@xyflow/react', () => {
       children,
       forceColorMode,
     }: {
-      nodes: Array<{ id: string; data: { label: string } }>;
+      nodes: Array<{ id: string; data: { label: string; runStatus?: string } }>;
       forceColorMode?: string;
       children: React.ReactNode;
     }) => (
       <div data-testid="workflow-graph" data-color-mode={forceColorMode}>
         {nodes.map((node) => (
-          <button key={node.id}>{node.data.label}</button>
+          <button key={node.id} data-status={node.data.runStatus}>
+            {node.data.label}
+          </button>
         ))}
         {children}
       </div>
@@ -86,6 +90,11 @@ mock.module('@xyflow/react', () => {
 });
 
 const { WorkflowsSettings } = await import('@/components/WorkflowsSettings');
+const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { createDataLayer } = await import('@/data/data-layer');
+const { replaceDataLayer } = await import('@/data/runtime');
+const { applyWorkflowRunEvent } = await import('@/data/workflow-runs/queries');
+const { buildWorkflowRun, buildWorkflowStep } = await import('@/data/workflow-runs/testing');
 const { useProjectStore } = await import('@/stores/project-store');
 const { useThreadStore } = await import('@/stores/thread-store');
 
@@ -98,7 +107,7 @@ function definition(
   diagnostics: WorkflowDefinitionResponse['diagnostics'] = [],
 ): WorkflowDefinitionResponse {
   return {
-    summary: { name: 'fusion', source: 'built-in', hasOverride: false },
+    summary: { name: 'fusion', source: 'built-in', hasOverride: false, digest: 'd1' },
     yaml: 'name: fusion\nnodes:\n  - id: ask\n    notify: { message: hi }\n',
     parsed: {
       name: 'fusion',
@@ -136,6 +145,15 @@ function definition(
   };
 }
 
+const renderView = (path = '/projects/project-1/workflows') =>
+  render(
+    <TooltipProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <WorkflowsSettings />
+      </MemoryRouter>
+    </TooltipProvider>,
+  );
+
 describe('WorkflowsSettings', () => {
   beforeEach(() => {
     useProjectStore.setState({ selectedProjectId: 'project-1' });
@@ -144,8 +162,9 @@ describe('WorkflowsSettings', () => {
     apiMocks.getWorkflow.mockReset();
     apiMocks.validateWorkflow.mockReset();
     apiMocks.saveWorkflow.mockReset();
-    apiMocks.runWorkflow.mockReset();
-    apiMocks.cancelWorkflowRun.mockReset();
+    for (const fn of Object.values(runMocks)) fn.mockReset();
+    runMocks.list.mockReturnValue(okAsync([]));
+    replaceDataLayer(createDataLayer({ userId: 'u1' }));
     apiMocks.listWorkflows.mockReturnValue(okAsync(listResponse));
     apiMocks.getWorkflow.mockReturnValue(okAsync(definition()));
     apiMocks.validateWorkflow.mockReturnValue(
@@ -157,12 +176,10 @@ describe('WorkflowsSettings', () => {
       }),
     );
     apiMocks.saveWorkflow.mockReturnValue(okAsync({ ok: true, workflow: definition() }));
-    apiMocks.runWorkflow.mockReturnValue(okAsync({ runId: 'run-1', pipelineRunId: 'run-1' }));
-    apiMocks.cancelWorkflowRun.mockReturnValue(okAsync({ ok: true, found: true }));
   });
 
   test('loads workflows and saves the selected YAML', async () => {
-    render(<WorkflowsSettings />);
+    renderView();
 
     await waitFor(() => {
       expect(screen.getByText('fusion')).toBeInTheDocument();
@@ -187,7 +204,9 @@ describe('WorkflowsSettings', () => {
   ])('draws the graph in the color mode of the %s theme', async (theme, mode) => {
     render(
       <ThemeProvider attribute="class" storageKey={`test-${theme}`} defaultTheme={theme}>
-        <WorkflowsSettings />
+        <MemoryRouter>
+          <WorkflowsSettings />
+        </MemoryRouter>
       </ThemeProvider>,
     );
     expect(await screen.findByTestId('workflow-graph')).toHaveAttribute('data-color-mode', mode);
@@ -198,7 +217,7 @@ describe('WorkflowsSettings', () => {
       okAsync(definition([{ path: 'nodes.0', message: 'invalid' }])),
     );
 
-    render(<WorkflowsSettings />);
+    renderView();
 
     await waitFor(() => {
       expect(screen.getByText(/nodes.0/)).toBeInTheDocument();
@@ -221,7 +240,7 @@ describe('WorkflowsSettings', () => {
       ),
     );
 
-    render(<WorkflowsSettings />);
+    renderView();
 
     const warning = await screen.findByText(/nodes\.1\.trigger_rule/);
     expect(warning.closest('[data-severity]')).toHaveAttribute('data-severity', 'warning');
@@ -243,10 +262,58 @@ describe('WorkflowsSettings', () => {
       ),
     );
 
-    render(<WorkflowsSettings />);
+    renderView();
 
     await screen.findByText(/nodes\.0:/);
     expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /run/i })).toBeDisabled();
+  });
+
+  test('a page loaded during a run shows the state of every node, and follows it', async () => {
+    const step = buildWorkflowStep({ id: 'ask', name: 'ask', status: 'running' });
+    runMocks.get.mockReturnValue(
+      okAsync(buildWorkflowRun({ id: 'r1', workflowName: 'fusion', steps: [step] })),
+    );
+    renderView('/projects/project-1/workflows?run=r1');
+
+    const node = await screen.findByRole('button', { name: 'ask' });
+    await waitFor(() => expect(node).toHaveAttribute('data-status', 'running'));
+
+    runMocks.get.mockReturnValue(
+      okAsync(
+        buildWorkflowRun({
+          id: 'r1',
+          workflowName: 'fusion',
+          status: 'completed',
+          steps: [{ ...step, status: 'completed' }],
+        }),
+      ),
+    );
+    applyWorkflowRunEvent();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'ask' })).toHaveAttribute(
+        'data-status',
+        'completed',
+      ),
+    );
+    // Following the run reads the run again, never the definition being edited.
+    expect(apiMocks.getWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  test('a started run opens beside its workflow', async () => {
+    runMocks.start.mockReturnValue(okAsync({ state: 'started', runId: 'r2' }));
+    runMocks.get.mockReturnValue(okAsync(buildWorkflowRun({ id: 'r2', workflowName: 'fusion' })));
+    renderView();
+    await screen.findByRole('button', { name: 'ask' });
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }));
+    expect(await screen.findByTestId('workflow-run-cancel')).toBeInTheDocument();
+    expect(runMocks.start).toHaveBeenCalledWith({
+      id: 'thread-1',
+      name: 'fusion',
+      digest: 'd1',
+      inputs: {},
+    });
+    fireEvent.click(screen.getByTestId('workflow-run-close'));
+    await waitFor(() => expect(screen.queryByTestId('workflow-run-panel')).toBeNull());
   });
 });

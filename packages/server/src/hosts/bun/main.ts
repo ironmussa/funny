@@ -452,16 +452,24 @@ async function configureAgentRequests(
 }
 
 /**
- * The server's own background jobs that need runners: the issue factory and the
- * storage cleanup (startup, hourly and on policy change; storage-cleanup).
+ * The server's own background jobs that need runners: the issue factory, the
+ * workflow runs and the storage cleanup (startup, hourly and on policy change; storage-cleanup).
  */
 let stopRepoAutomationSync: (() => void) | null = null;
 
 async function startServerJobs(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
-  browserEvents: { toUser(userId: string, event: BrowserEvent): void },
+  browserEvents: BrowserEventSink,
 ): Promise<void> {
   await startIssueFactory(ports, browserEvents);
+  const { createRunnerGateway, startWorkflowRuns } =
+    await import('../../services/workflow-runs/index.js');
+  const { createThreadsPort } = await import('../../trpc/ports/threads.js');
+  startWorkflowRuns({
+    runner: createRunnerGateway(ports),
+    toBrowser: (userId, event) => browserEvents.toUser(userId, event),
+    lifecycle: createThreadsPort(browserEvents, { runnerPorts: ports }),
+  });
   const { startStorageCleanup } = await import('../../services/storage-cleanup/index.js');
   startStorageCleanup(ports, browserEvents);
   const { startRepoAutomationSync } = await import('../../services/repo-automations/index.js');
@@ -474,6 +482,7 @@ async function stopServerJobs(): Promise<void> {
   (await import('../../services/storage-cleanup/index.js')).stopStorageCleanup();
   const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
   stopFactoryWatcher();
+  await (await import('../../services/workflow-runs/index.js')).stopWorkflowRuns();
 }
 
 /**

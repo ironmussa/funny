@@ -58,7 +58,8 @@
     "archive": "Archivar",
     "moveToDone": "Mover a Listo",
     "recentlyDone": "Terminados recientemente",
-    "pinned": "Fijados",
+    "inbox": "Bandeja de entrada",
+    "pinned": "Fijado",
     "pin": "Fijar",
     "unpin": "Desfijar",
     "threadPinned": "Hilo fijado",
@@ -74,7 +75,7 @@
     "activeThreads": "Activos",
     "recentThreads": "Recientes",
     "searchThreads": "Buscar hilos",
-    "threadsTitle": "Actividad",
+    "projectsTitle": "Proyectos",
     "externalClaudeTitle": "Claude Code",
     "externalClaudeBadge": "Externa",
     "externalClaudeEmpty": "No hay sesiones externas",
@@ -303,6 +304,7 @@
       "requesting": "Esperando la primera respuesta del modelo…"
     },
     "reconnectingRunner": "Reconectando con el runner...",
+    "unseenDivider": "Nuevo",
     "autoResumed": "Reanudado tras reiniciar el runner",
     "autoResumedTooltip": "El runner se reinició a mitad del turno, así que funny reanudó la sesión automáticamente.",
     "autoContinued": "Continuó tras llegar al límite de turnos",
@@ -429,6 +431,8 @@
     "prCreated": "PR creado",
     "selectFile": "Selecciona un archivo para ver el diff",
     "commitFirst": "Haz commit de tus cambios primero",
+    "stageLines": "Preparar líneas ({{selected}}/{{total}})",
+    "stageLinesSuccess": "Líneas seleccionadas preparadas",
     "stageFirst": "Prepara archivos antes de hacer commit",
     "commitTooltip": "Guardar los cambios preparados como un nuevo commit",
     "pushTooltip": "Subir {{branch}} al repositorio remoto (origin)",
@@ -2558,7 +2562,7 @@
     "cancelQueued": "Quitar de la cola",
     "pausedSend": "El factory está en pausa. Reanúdalo en la configuración del proyecto.",
     "settingsUnavailable": "No se pudo cargar tu issue factory, así que todavía no puedes seleccionar issues para enviarlos.",
-    "send": "Enviar al factory",
+    "send": "Enviar a factory",
     "blockerWarning": "Bloqueado por {{blockers}}, que no está en el factory: envíalo también, o esas issues no van a empezar.",
     "sent_one": "Se envió {{count}} issue al factory",
     "sent_other": "Se enviaron {{count}} issues al factory",
@@ -2795,6 +2799,11 @@
       "title": "No empiezan ejecuciones nuevas: {{usage}}",
       "body": "La cuenta ha usado el {{used}}% de su ventana de 5 horas, y este factory no empieza nada nuevo a partir del {{threshold}}%. Las ejecuciones en curso siguen, y las que están en cola empiezan solas cuando baje el uso."
     },
+    "incident": {
+      "recheckTitle": "La rama base {{branch}} de {{repo}} falló después de un merge del factory. Sus checks fallidos se ejecutan otra vez, por si el fallo es intermitente: {{checks}}.",
+      "recheckHolds": "No empieza ningún issue nuevo hasta que termine la nueva ejecución.",
+      "recheckGoesOn": "Ya habían pasado en el mismo commit, así que el factory sigue trabajando."
+    },
     "accountLimit": {
       "title": "Factory en pausa: {{limit}}",
       "body": "Las ejecuciones que el límite cortó esperan donde se detuvieron, con su trabajo, y continúan cuando se reinicia. No empieza nada nuevo hasta entonces.",
@@ -2802,7 +2811,9 @@
       "resume": "Reanudar ahora",
       "resumed": "Factory reanudado"
     },
-    "testsOnly": "Solo cambian pruebas"
+    "testsOnly": "Solo cambian pruebas",
+    "notConfigured": "Primero configura el issue factory en los ajustes del proyecto.",
+    "nothingToSend": "Solo los issues abiertos pueden ir a la factory."
   },
   "projectSecrets": {
     "title": "Secretos",
@@ -3855,6 +3866,10 @@
     "panel": {
       "title": "Este hilo no tiene worktree",
       "description": "Su checkout ya no existe. El aviso bajo la conversación dice qué puedes hacer."
+    },
+    "readOnly": {
+      "body": "Su agente es de solo lectura y no puede cambiar archivos aquí. Continúa en un hilo nuevo para hacer un cambio, o reabre este para hacerle más preguntas.",
+      "reopen": "Reabrir para consultar"
     }
   },
   "browserZoom": {
@@ -3873,10 +3888,60 @@
     "saverHint": "Menos datos"
   },
   "workflows": {
+    "pickProject": "¿Los workflows de qué proyecto?",
+    "pickedProjects": "En el filtro de proyectos",
+    "otherProjects": "Otros proyectos",
+    "projects": "Proyectos",
     "started": "Workflow iniciado",
     "differs": "El checkout de este hilo tiene su propia versión de {{name}}. Léela antes de ejecutarla.",
     "differsBuiltIn": "El checkout usa la versión integrada de funny, no la de tu proyecto.",
-    "runThreadVersion": "Ejecutar esa versión"
+    "runThreadVersion": "Ejecutar esa versión",
+    "preparing": "{{name}} empezará cuando el worktree de este hilo esté listo",
+    "preparingTimedOut": "El worktree aún se está creando. Inicia el workflow de nuevo cuando esté listo.",
+    "runnerOutdated": "Tu runner usa una versión antigua de funny. Actualízalo para ejecutar workflows.",
+    "cancelled": "Ejecución cancelada",
+    "cancelRun": "Cancelar ejecución",
+    "cancelRunHelp": "Sus agentes y comandos se detienen, y una ejecución cancelada no se puede reanudar. Lo que ya cambiaron se queda.",
+    "keepRun": "Dejarla en marcha",
+    "resumeRun": "Reanudar",
+    "closeRun": "Cerrar ejecución",
+    "viewRun": "Ver ejecución",
+    "runs": "Ejecuciones",
+    "noRuns": "Aún no hay ejecuciones",
+    "runNotFound": "Esta ejecución ya no existe o es de otro usuario.",
+    "steps": "Pasos",
+    "output": "Salida",
+    "stepThread": "Hilo del agente",
+    "stepThreadN": "Hilo del agente {{n}}",
+    "visits": "{{count}} veces",
+    "asks": "{{workflow}} pregunta",
+    "answerBefore": "Responde antes del {{date}}",
+    "state": {
+      "running": "En marcha",
+      "completed": "Completada",
+      "failed": "Falló",
+      "cancelled": "Cancelada",
+      "asks": "Te espera",
+      "runner": "Espera a tu runner"
+    },
+    "nodeState": {
+      "pending": "Sin empezar",
+      "running": "En marcha",
+      "completed": "Completado",
+      "skipped": "Omitido",
+      "failed": "Falló",
+      "cancelled": "Cancelado",
+      "waiting_approval": "Te espera",
+      "waiting_slot": "Espera un turno"
+    },
+    "approval": {
+      "comment": "Comentario (opcional)",
+      "commentPlaceholder": "Añade un comentario para los pasos siguientes…",
+      "reason": "Por qué lo rechazas",
+      "reasonPlaceholder": "Solo hace falta para rechazar",
+      "approve": "Aprobar",
+      "reject": "Rechazar"
+    }
   },
   "automationSchedule": {
     "everyMinutes_one": "Cada minuto",
@@ -4019,5 +4084,11 @@
     "view": "Ver",
     "close": "Cerrar",
     "defaultModel": "modelo por defecto"
+  },
+  "readOnlyThread": {
+    "label": "Solo lectura",
+    "description": "Este agente lee y responde, pero no puede cambiar archivos.",
+    "continue": "Continuar en un hilo nuevo",
+    "continuing": "Continuando el hilo: {{title}}"
   }
 }

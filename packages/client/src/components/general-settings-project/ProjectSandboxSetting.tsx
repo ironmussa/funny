@@ -280,6 +280,29 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
           />
         </ProjectSettingRow>
       )}
+      {settings?.connectionId && (
+        <ProjectSettingRow
+          settingId="project-general.sandbox-public-backup"
+          title={t('settings.projectSandboxPublicBackup', 'Copy work to a public repository')}
+          description={t(
+            'settings.projectSandboxPublicBackupDesc',
+            'A sandbox keeps a copy of its work in the project’s repository, so losing the machine does not lose it. On a public repository anyone can read that copy, uncommitted files included, so it is off unless you turn it on. Applies to new sandboxes.',
+          )}
+        >
+          <Switch
+            checked={settings.publicBackup}
+            onCheckedChange={(publicBackup) =>
+              void saveProjectSandbox(projectId, {
+                mode: settings.mode,
+                connectionId: settings.connectionId,
+                sizeId: settings.sizeId || undefined,
+                publicBackup,
+              })
+            }
+            data-testid="settings-project-sandbox-public-backup"
+          />
+        </ProjectSettingRow>
+      )}
     </>
   );
 }

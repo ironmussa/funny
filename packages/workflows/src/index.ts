@@ -41,6 +41,27 @@ export {
 } from './catalog.js';
 
 export {
+  WORKFLOW_BUNDLE_LIMITS,
+  buildWorkflowBundle,
+  bundledAgentSchema,
+  calledWorkflows,
+  openWorkflowBundle,
+  workflowBundleSchema,
+  workflowDigest,
+  type BundledAgent,
+  type OpenedBundle,
+  type WorkflowBundle,
+} from './bundle.js';
+
+export {
+  checkOutput,
+  outputCorrection,
+  outputInstructions,
+  type OutputCheck,
+  type OutputFormat,
+} from './output-format.js';
+
+export {
   workflowToGraph,
   graphToWorkflow,
   getWorkflowNodeAction,

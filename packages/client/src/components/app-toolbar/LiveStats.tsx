@@ -1,5 +1,4 @@
 import type { ActionRun, MergeQueueEntry, Thread } from '@funny/shared';
-import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Clock, ListOrdered, MessagesSquare, PlayCircle, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ToolbarTip } from '@/components/app-toolbar/ToolbarTip';
 import { CheckIcon } from '@/components/PRSummaryCard';
 import { ActivityLine } from '@/components/thread/ActivityLine';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -175,19 +175,28 @@ function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => 
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   return threads.map((thread) => {
     const project = projectsById.get(thread.projectId);
+    const open = () => {
+      navigate(besideLeftView(buildPath(getThreadRoute(thread))));
+      onOpened();
+    };
     return (
-      <button
+      // Not a `<button>`: the title may hold a PR chip, itself a button and a link.
+      <div
         key={thread.id}
-        type="button"
+        role="button"
+        tabIndex={0}
         className={ROW_CLASS}
         data-testid={`live-stats-thread-${thread.id}`}
-        onClick={() => {
-          navigate(besideLeftView(buildPath(getThreadRoute(thread))));
-          onOpened();
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          open();
         }}
       >
-        <span className="flex min-w-0 flex-col items-start gap-0.5">
-          <span className="w-full truncate text-sm">{threadDisplayTitle(thread.title)}</span>
+        <div className="flex min-w-0 flex-col items-start gap-0.5">
+          <ThreadTitle thread={thread} />
           {project ? (
             <ThreadPowerline
               thread={thread}
@@ -198,8 +207,8 @@ function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => 
           ) : (
             <span className="text-muted-foreground">{t('liveStats.noProject')}</span>
           )}
-        </span>
-      </button>
+        </div>
+      </div>
     );
   });
 }

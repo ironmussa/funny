@@ -71,6 +71,7 @@ interface EmptyCellProps {
   onCreateFailed: (threadId: string, prompt: string, projectId: string | null) => void;
   initialProjectId?: string;
   initialPrompt?: string;
+  initialWorktree?: boolean;
 }
 const emptyCells = new Map<number, EmptyCellProps>();
 
@@ -82,6 +83,7 @@ mock.module('@/components/live-columns/EmptyGridCell', () => ({
         data-testid={`mock-empty-cell-${props.cellIndex}`}
         data-project={props.initialProjectId ?? ''}
         data-prompt={props.initialPrompt ?? ''}
+        data-worktree={String(props.initialWorktree ?? false)}
       />
     );
   },
@@ -283,12 +285,13 @@ describe('LiveColumnsView', () => {
     localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1' }));
     renderWithProviders(<LiveColumnsView />);
     act(() => {
-      newThreadInGrid('p1', 'Fix GitHub issue #1');
+      newThreadInGrid('p1', 'Fix GitHub issue #1', true);
     });
     expect(screen.getByTestId('mock-thread-column-t1')).toBeDefined();
     const cell = screen.getByTestId('mock-empty-cell-1');
     expect(cell.getAttribute('data-project')).toBe('p1');
     expect(cell.getAttribute('data-prompt')).toBe('Fix GitHub issue #1');
+    expect(cell.getAttribute('data-worktree')).toBe('true');
   });
 
   describe('a thread sent from a cell (optimistic-thread-create)', () => {

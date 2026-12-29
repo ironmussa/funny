@@ -156,6 +156,11 @@ async function currentThread(id: string) {
 export interface ThreadsPortOptions {
   /** The request's runner ports; without them an archive removes nothing. */
   runnerPorts?: RunnerPorts;
+  /**
+   * The mover is not a person (an agent): a worktree the settings remove loses
+   * its branch only when the branch is merged or has no commits.
+   */
+  keepUnmergedBranch?: boolean;
   /** Runs work that follows an answer (tests decide when, and await it). */
   background?: (task: () => Promise<void>) => void;
 }
@@ -164,6 +169,16 @@ function runInBackground(task: () => Promise<void>): void {
   task().catch((error) =>
     log.warn('Background thread work failed', { namespace: 'threads', error: String(error) }),
   );
+}
+
+async function cancelSecretRequests(threadId: string): Promise<void> {
+  const { secretRequests } = await import('../../services/secret-requests/index.js');
+  await secretRequests().cancelForThread(threadId);
+}
+
+async function cancelWorkflowRun(threadId: string): Promise<void> {
+  const { cancelRunOfThread } = await import('../../services/workflow-runs/index.js');
+  await cancelRunOfThread(threadId);
 }
 
 /** Whether a PATCH archives the thread or moves it to Done (an unarchive is neither). */
@@ -196,6 +211,7 @@ function removeWorktreeWhenPutAway(
       userId: thread.userId,
       workspace,
       event,
+      keepUnmergedBranch: options.keepUnmergedBranch,
     });
   });
 }
@@ -453,12 +469,11 @@ export function createThreadsPort(
       const putAway = putAwayByPatch(thread, data);
       if (putAway) removeWorktreeWhenPutAway(options, browserEvents, thread, putAway);
       // An archived thread's secret requests take no answer, and an answered
-      // value the runner did not take yet is wiped (agent-secret-requests).
+      // value the runner did not take yet is wiped (agent-secret-requests). Its
+      // workflow run ends too (durable-workflow-runs).
       if (data.archived === true && !thread.archived) {
-        background(async () => {
-          const { secretRequests } = await import('../../services/secret-requests/index.js');
-          await secretRequests().cancelForThread(id);
-        });
+        background(() => cancelSecretRequests(id));
+        background(() => cancelWorkflowRun(id));
       }
 
       // Kanban drag moves and archive/unarchive both flow through here.

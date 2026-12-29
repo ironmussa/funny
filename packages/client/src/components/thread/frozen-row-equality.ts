@@ -24,6 +24,7 @@ export function sameVirtualRow(a: VirtualRow, b: VirtualRow): boolean {
       sameMap(a.fallbackDiffs, b.fallbackDiffs)
     );
   }
+  if (a.type === 'unseen-divider') return b.type === 'unseen-divider';
   return (
     b.type === 'turn-end' &&
     a.userItem.msg === b.userItem.msg &&

@@ -38,6 +38,9 @@ export function sandboxVariantRunsReadOnly(value: string | null | undefined): bo
 /** Set by the server in a sandbox runner's env file; absent on any other runner. */
 export const SANDBOX_VARIANT_ENV = 'FUNNY_SANDBOX_VARIANT';
 
+/** Set to `1` when the thread's owner lets its sandbox copy work to a public repository. */
+export const SANDBOX_PUBLIC_BACKUP_ENV = 'FUNNY_SANDBOX_PUBLIC_BACKUP';
+
 /** A stored or received variant; an absent or unknown one is `base`. */
 export function sandboxVariantOf(value: string | null | undefined): SandboxVariant {
   return SANDBOX_VARIANTS.find((variant) => variant === value) ?? 'base';

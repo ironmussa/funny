@@ -191,7 +191,12 @@ const SECTIONS: Array<{ title: string; states: CardState[] }> = [
       EVERYTHING,
       {
         label: 'Local thread, pull request open',
-        thread: makeThread('local', { mode: 'local', worktreePath: undefined }),
+        thread: makeThread('local', {
+          mode: 'local',
+          worktreePath: undefined,
+          title:
+            '/fix-linear https://linear.app/acme/issue/GOL-728/catalog and show the whole title of the thread here, over as many lines as it needs',
+        }),
         gitStatus: makeGit(withPr(25)),
       },
       { label: 'No git status yet', thread: makeThread('no-git') },
@@ -372,7 +377,7 @@ function OpenCard({ thread, gitStatus, status }: CardState) {
 }
 
 /**
- * The card a row of the thread list opens on hover: its branch,
+ * The card a row of the thread list opens on hover: its title, branch,
  * uncommitted changes, pull request, GitHub Actions runs, commands, watchers,
  * what the row's icons mean and, last, its status.
  */

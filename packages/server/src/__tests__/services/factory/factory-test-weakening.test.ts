@@ -38,10 +38,23 @@ describe('isTestFile', () => {
       'tests/test_api.py',
       'pkg/api_test.py',
       'pkg/server_test.go',
+      'test_api.py',
+      'src/a.test.mjs',
+      'src/a.spec.cjs',
+      'src/a.test.jsx',
     ]) {
       expect(isTestFile(path)).toBe(true);
     }
-    for (const path of ['src/a.ts', 'src/contest.ts', 'docs/testing.md', 'src/latest/a.py']) {
+    for (const path of [
+      'src/a.ts',
+      'src/contest.ts',
+      'docs/testing.md',
+      'src/latest/a.py',
+      'src/a.test.ts.md',
+      'pkg/api_test.pyc',
+      'pkg/server_test.gob',
+      'src/_test.py',
+    ]) {
       expect(isTestFile(path)).toBe(false);
     }
   });
@@ -108,6 +121,17 @@ describe('checkTestWeakening', () => {
     expect(findings).toEqual([]);
     const change = { files: [], truncated: false };
     expect(classifyRisk({ headSha: SHA, change, findings }).level).toBe('low');
+  });
+
+  test('a test renamed in place beside a new one is not a removed test', () => {
+    const findings = check(
+      file('src/a.test.ts', [
+        "-test('adds', () => {",
+        "+test('sums', () => {",
+        "+test('subtracts', () => {",
+      ]),
+    );
+    expect(findings).toEqual([]);
   });
 
   test('more tests gone than renamed: every title that went is named', () => {
@@ -311,6 +335,145 @@ describe('checkTestWeakening', () => {
     expect(check(file('src/a.test.ts.snap', [], { patch: undefined, additions: 9 }))).toEqual([]);
   });
 
+  test('a test file moved to another path a runner picks up is not removed', () => {
+    const moved = file('src/total.test.ts', [], {
+      status: 'renamed',
+      previousPath: 'src/sum.test.ts',
+      patch: undefined,
+    });
+    expect(check(moved)).toEqual([]);
+  });
+
+  test('a test file with as many lines added as removed and no diff was not checked', () => {
+    const cut = file('src/a.test.ts', [], { patch: undefined, additions: 5, deletions: 5 });
+    expect(check(cut).map((finding) => finding.kind)).toEqual(['test-change-unreadable']);
+  });
+
+  test('a source or a coverage config without a diff is not an unread test change', () => {
+    const over = { patch: undefined, additions: 9 };
+    expect(check(file('src/a.ts', [], over), file('vitest.config.ts', [], over))).toEqual([]);
+  });
+
+  test('a workflow moved out of the CI folder is an edited workflow', () => {
+    const moved = file('ci/old.yml', [], {
+      status: 'renamed',
+      previousPath: '.github/workflows/ci.yml',
+    });
+    expect(check(moved)).toEqual([
+      { kind: 'ci-workflow', path: 'ci/old.yml', detail: 'renamed CI workflow' },
+    ]);
+    expect(check(file('docs/.github/workflows/ci.yml', ['+x']))).toEqual([]);
+  });
+
+  test('a removed test function in Python and Go, indented or async', () => {
+    const titles = (path: string, line: string) => check(file(path, [line])).map((f) => f.detail);
+    expect(titles('tests/test_api.py', '-    async def test_login(self):')).toEqual(['test_login']);
+    expect(titles('tests/test_api.py', '-def test_logout ():')).toEqual(['test_logout']);
+    expect(titles('pkg/api_test.go', '-func TestLogin(t *testing.T) {')).toEqual(['TestLogin']);
+    expect(titles('pkg/api_test.go', '-func helper(t *testing.T) {')).toEqual([]);
+  });
+
+  test('every form of a skip and of a focus marker', () => {
+    const kinds = (path: string, line: string) =>
+      check(file(path, [`+${line}`])).map((f) => f.kind);
+    // The words are joined here: this file's own audit reads a literal marker as a weakened test.
+    const js = (name: string, member: string) => `${name}.${member}('adds', () => {});`;
+    for (const line of [
+      js('it', 'skip'),
+      js('describe', 'skip'),
+      js('test', 'todo'),
+      `x${"it ('adds', () => {});"}`,
+      `x${"describe('sum', () => {});"}`,
+    ]) {
+      expect({ line, kinds: kinds('src/a.test.ts', line) }).toEqual({
+        line,
+        kinds: ['skip-marker'],
+      });
+    }
+    for (const line of [
+      js('it', 'only'),
+      js('describe', 'only'),
+      `f${"it ('adds', () => {});"}`,
+      `f${"describe('sum', () => {});"}`,
+    ]) {
+      expect({ line, kinds: kinds('src/a.test.ts', line) }).toEqual({
+        line,
+        kinds: ['focus-marker'],
+      });
+    }
+    for (const line of [
+      'self.skipTest ("later")',
+      'pytest.skip ("later")',
+      '@unittest.skip("x")',
+    ]) {
+      expect(kinds('tests/test_api.py', line)).toEqual(['skip-marker']);
+    }
+    for (const line of ['t.Skip("later")', 't.Skipf ("%s", why)', 't.SkipNow()']) {
+      expect(kinds('pkg/api_test.go', line)).toEqual(['skip-marker']);
+    }
+  });
+
+  test('a condition put on a test beside a removed suite that already skipped is not a finding', () => {
+    const suite = ['-describe', ".skip('old', () => {"].join('');
+    const added = ['+test', ".skipIf(CI)('adds', () => {"].join('');
+    expect(
+      check(file('src/a.test.ts', [suite, added])).filter((f) => f.kind === 'skip-marker'),
+    ).toEqual([]);
+  });
+
+  test('coverage numbers of every config file, decimals and quoted keys included', () => {
+    for (const path of [
+      'jest.config.js',
+      'vite.config.mts',
+      'packages/a/vitest.config.cjs',
+      '.nycrc',
+      '.nycrc.json',
+      '.nycrc.yml',
+      '.c8rc.json',
+      'package.json',
+      'bunfig.toml',
+      '.coveragerc',
+      'setup.cfg',
+      'tox.ini',
+      'codecov.yaml',
+      '.codecov.yml',
+    ]) {
+      expect({
+        path,
+        found: check(file(path, ['-"lines" : "80.5",', '+"lines" : "80.4",'])),
+      }).toEqual({
+        path,
+        found: [{ kind: 'coverage-threshold', path, detail: 'lines 80.5 → 80.4' }],
+      });
+    }
+    // Neither a longer name nor the same number is a lowered threshold.
+    expect(check(file('src/myvitest.config.ts', ['-lines: 80', '+lines: 60']))).toEqual([]);
+    expect(check(file('vitest.config.ts.bak', ['-lines: 80', '+lines: 60']))).toEqual([]);
+    expect(check(file('vitest.config.ts', ['-lines: 80,', '+  lines: 80,']))).toEqual([]);
+  });
+
+  test('a long line is cut in the finding', () => {
+    const exact = ['test', `.only('${'x'.repeat(144)}', f)`].join('');
+    const detail = (line: string) => check(file('src/a.test.ts', [`+${line}`]))[0]!.detail;
+    expect(exact).toHaveLength(160);
+    expect(detail(exact)).toBe(exact);
+    expect(detail(`${exact};`)).toBe(`${exact}…`);
+  });
+
+  test('the report has one line per finding, naming the file when it has one', () => {
+    expect(
+      testWeakeningReport([
+        { kind: 'file-list-truncated', path: '', detail: 'more files' },
+        { kind: 'ci-workflow', path: '.github/workflows/ci.yml', detail: 'modified CI workflow' },
+      ]),
+    ).toBe(
+      [
+        '- file-list-truncated: more files',
+        '- ci-workflow in .github/workflows/ci.yml: modified CI workflow',
+      ].join('\n'),
+    );
+  });
+
   test('a file list that is not whole', () => {
     expect(checkTestWeakening({ files: [], truncated: true })).toEqual([
       {
@@ -376,7 +539,7 @@ describe('classifyRisk', () => {
     const result = risk([
       file('src/__tests__/a.test.ts', [], big),
       file('docs/guide.md', [], big),
-      file('CLAUDE.md', [], big),
+      file('CHANGELOG.md', [], big),
       file('packages/client/src/locales/es/translation.json', [], big),
       file('src/Button.stories.tsx', [], big),
       file('src/__snapshots__/a.snap', [], big),
@@ -481,12 +644,20 @@ describe('classifyRisk', () => {
     '.envrc',
     '.vscode/tasks.json',
     '.cursor/mcp.json',
+    '.cursor/hooks/check.sh',
     '.gemini/settings.json',
     '.claude/settings.json',
     '.claude/hooks/check.sh',
     '.codex/config.toml',
     '.mcp.json',
-  ])('%s, whose commands run on the next machine, is high', (path) => {
+    '.claude/skills/release/SKILL.md',
+    '.claude/agents/reviewer.md',
+    '.cursor/rules/style.mdc',
+    'CLAUDE.md',
+    'packages/app/AGENTS.md',
+    'bunfig.toml',
+    'packages/app/.npmrc',
+  ])('%s, which the next machine or its agents run or follow, is high', (path) => {
     expect(risk([file(path, ['+x'])]).level).toBe('high');
   });
 
@@ -497,6 +668,27 @@ describe('classifyRisk', () => {
       reasons: ['changes a script that installing runs: packages/app/package.json'],
     });
     expect(risk([file('package.json', ['+    "build": "vite build",'])]).level).toBe('low');
+  });
+
+  test.each([
+    ['on one line', ['+  "scripts": { "postinstall": "node x.js" },']],
+    ['with its value on another line', ['     "postinstall":', '-      "true"', '+      "x"']],
+    ['with its colon on another line', ['+    "postinstall"', '+    : "node x.js"']],
+    ['with an escaped name', ['+    "post\\u0069nstall": "node x.js",']],
+  ])('a script that installing runs, %s, is high', (_name, lines) => {
+    expect(risk([file('package.json', lines)]).keys).toEqual(['install-script:package.json']);
+  });
+
+  test('a package.json whose scripts were not read is high', () => {
+    const unread = file('package.json', [], { patch: undefined, additions: 9 });
+    expect(risk([unread]).level).toBe('high');
+    const renamed = file('package.json', ['+  "a": "b"'], {
+      status: 'renamed',
+      previousPath: 'template.json',
+    });
+    expect(risk([renamed]).level).toBe('high');
+    const removed = file('package.json', ['-    "postinstall": "node x.js",']);
+    expect(risk([removed]).level).toBe('low');
   });
 
   test('a file moved out of a sensitive path still counts', () => {
@@ -623,6 +815,59 @@ describe('classifyRisk', () => {
       expect(unread.keys).toEqual(['size', 'lint-cleanup:unread']);
     });
 
+    test('every file that configures the linter or the type checker is not a cleanup', () => {
+      const keys = (path: string) => risk([file(path, ['+x'])], { lintCleanup: true }).keys;
+      for (const path of [
+        '.oxlintrc.json',
+        'oxlintrc',
+        'packages/a/oxlint.config.mjs',
+        '.eslintrc',
+        '.eslintrc.cjs',
+        'eslint.config.mts',
+        'biome.json',
+        'biome.jsonc',
+        '.fallowrc.json',
+        'fallow.toml',
+        'packages/a/tsconfig.build.json',
+      ]) {
+        expect({ path, keys: keys(path) }).toEqual({ path, keys: ['lint-cleanup:config'] });
+      }
+      for (const path of ['src/biome.json.ts', 'src/my-fallow.toml', 'src/tsconfig.ts']) {
+        expect({ path, keys: keys(path) }).toEqual({ path, keys: [] });
+      }
+    });
+
+    test('a file list that was not read whole is not a cleanup', () => {
+      const cut = classifyRisk({
+        headSha: SHA,
+        change: { files: [file('src/a.ts', ['+x'])], truncated: true },
+        findings: [],
+        lintCleanup: true,
+      });
+      expect(cut).toMatchObject({
+        level: 'high',
+        reasons: ['marked as a lint cleanup, but the file list was not read whole'],
+        keys: ['lint-cleanup:truncated'],
+      });
+    });
+
+    test('a suppression counts in code only, and one in a file that only loses lines does not', () => {
+      const marked = (...files: PullRequestFile[]) => risk(files, { lintCleanup: true }).level;
+      expect(marked(file('src/a.ts', ['-old();'], { patch: undefined }))).toBe('low');
+      expect(marked(file('docs/lint.md', ['+// eslint-disable-next-line']))).toBe('low');
+      expect(marked(file('src/a.test.ts', ['+// eslint-disable-next-line']))).toBe('low');
+    });
+
+    test('at most three files are named', () => {
+      const text = (count: number) =>
+        risk(
+          Array.from({ length: count }, (_, i) => file(`src/f${i}.ts`, ['+// @ts-nocheck'])),
+          { lintCleanup: true },
+        ).reasons.at(-1);
+      expect(text(3)).toEndWith('(src/f0.ts, src/f1.ts, src/f2.ts)');
+      expect(text(5)).toEndWith('(src/f0.ts, src/f1.ts, src/f2.ts and 2 more)');
+    });
+
     test('a small marked change with nothing to waive reads as any low-risk change', () => {
       const small = risk([file('src/a.ts', ['+const a = 1;'])], { lintCleanup: true });
       expect(small).toEqual({ headSha: SHA, level: 'low', reasons: [], keys: [] });
@@ -680,6 +925,52 @@ describe('classifyRisk', () => {
       const many = Array.from({ length: 30 }, (_, index) => file(`src/auth/f${index}.ts`, ['+x']));
       expect(risk(many).keys).toHaveLength(30);
     });
+  });
+
+  test('removed lines count toward the size, and every lockfile is left out', () => {
+    expect(risk([file('src/a.ts', [], { additions: 1, deletions: 400 })]).keys).toEqual(['size']);
+    for (const path of [
+      'bun.lockb',
+      'web/package-lock.json',
+      'yarn.lock',
+      'pnpm-lock.yaml',
+      'Cargo.lock',
+      'poetry.lock',
+      'uv.lock',
+      'Gemfile.lock',
+      'go.sum',
+      'composer.lock',
+    ]) {
+      expect({ path, keys: risk([file(path, [], { additions: 9000 })]).keys }).toEqual({
+        path,
+        keys: [],
+      });
+    }
+    for (const path of ['src/my-yarn.lock', 'src/yarn.lock.ts', 'src/a.md.ts']) {
+      expect({ path, keys: risk([file(path, [], { additions: 9000 })]).keys }).toEqual({
+        path,
+        keys: ['size'],
+      });
+    }
+  });
+
+  test('only a package.json is read for install scripts', () => {
+    const line = ['+  "prepare" : "node x.js",'];
+    expect(risk([file('package.json', line)]).keys).toEqual(['install-script:package.json']);
+    expect(risk([file('src/my-package.json', line)]).level).toBe('low');
+    expect(risk([file('package.json.md', line)]).level).toBe('low');
+    expect(risk([file('package.json', ['-  "prepare": "node x.js",'])]).level).toBe('low');
+  });
+
+  test('a glob of the factory that cannot match leaves the default paths in force', () => {
+    const change = [file('src/a.ts', ['+x'])];
+    expect(risk(change, { sensitivePaths: ['[', ''] }).level).toBe('low');
+    expect(risk([file('.funny.json', ['+x'])], { sensitivePaths: ['['] }).level).toBe('high');
+  });
+
+  test('twelve reasons are all shown', () => {
+    const many = Array.from({ length: 12 }, (_, index) => file(`src/auth/f${index}.ts`, ['+x']));
+    expect(risk(many).reasons.at(-1)).toContain('src/auth/f11.ts');
   });
 
   test('many reasons are capped with a count', () => {

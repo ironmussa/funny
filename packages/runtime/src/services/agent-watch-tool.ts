@@ -226,6 +226,7 @@ export async function spawnThreadForAgent(
     model: args.model,
     source: 'agent-spawn',
     parentThreadId,
+    parentPermissionMode: parent.permissionMode,
     isScratch,
   });
 

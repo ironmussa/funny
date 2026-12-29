@@ -97,10 +97,13 @@ function computeContextUsage(
 export function usePromptProjectContext({
   isNewThread,
   propProjectId,
+  defaultThreadMode,
   threadOverride,
 }: {
   isNewThread: boolean;
   propProjectId?: string;
+  /** Mode a new thread starts in, when it is not the project's default. */
+  defaultThreadMode?: 'local' | 'worktree';
   threadOverride?: ThreadOverride;
 }) {
   const projects = useProjects();
@@ -124,7 +127,7 @@ export function usePromptProjectContext({
   );
   // The local/worktree default now comes from the caller's own runtime row
   // (change project-runtime-settings), not the project-wide default_mode.
-  const defaultThreadMode = useProjectThreadMode(resolvedProjectId);
+  const projectThreadMode = useProjectThreadMode(resolvedProjectId);
 
   return {
     projects,
@@ -134,7 +137,7 @@ export function usePromptProjectContext({
     projectPath,
     ...resolveModelDefaults(effectiveProject),
     ...resolveModeDefaults(effectiveProject),
-    defaultThreadMode,
+    defaultThreadMode: defaultThreadMode ?? projectThreadMode,
   };
 }
 

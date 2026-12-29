@@ -24,6 +24,7 @@ import { APPEARANCE_ENTRIES } from './settings-index-appearance';
 import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
 import { FACTORY_MERGE_ENTRIES } from './settings-index-factory-merge';
 import { MCP_SERVER_ENTRIES } from './settings-index-mcp-server';
+import { PROJECT_SANDBOX_ENTRIES } from './settings-index-project-sandbox';
 import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
@@ -487,59 +488,7 @@ const ENTRIES = [
     descriptionDefault: 'Reduces false merge conflicts using semantic analysis',
     keywords: ['conflicts', 'conflictos'],
   },
-  {
-    id: 'project-general.sandbox',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'settings.projectSandbox',
-    titleDefault: 'Sandbox',
-  },
-  {
-    id: 'project-general.sandbox-variant',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'settings.projectSandboxVariant',
-    titleDefault: 'Sandbox type',
-    description: 'settings.projectSandboxVariantDesc',
-    descriptionDefault:
-      'Desktop adds a virtual screen where the agent can open programs and use them. Android adds an Android device the agent can install apps on and take screenshots of (x86_64 apps, no Google Play)',
-    keywords: [
-      'desktop',
-      'electron',
-      'screen',
-      'gui',
-      'escritorio',
-      'android',
-      'apk',
-      'adb',
-      'emulator',
-      'emulador',
-    ],
-  },
-  {
-    id: 'project-general.sandbox-size',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'settings.projectSandboxSize',
-    titleDefault: 'Sandbox size',
-    description: 'settings.projectSandboxSizeDesc',
-    descriptionDefault: 'Machine size for new sandboxes',
-  },
-  {
-    id: 'project-general.factory-sandbox',
-    scope: 'project',
-    page: 'general',
-    kind: 'row',
-    title: 'settings.projectFactorySandbox',
-    titleDefault: 'Factory in sandbox',
-    description: 'settings.projectFactorySandboxDesc',
-    descriptionDefault:
-      'Your issue factory runs its threads in this sandbox. Off, it runs them in worktrees. Your own new threads follow the default thread mode.',
-    keywords: ['issue factory', 'instabox', 'railway', 'isolation', 'fábrica'],
-  },
+  ...PROJECT_SANDBOX_ENTRIES,
   {
     id: 'project-general.permissions',
     scope: 'project',

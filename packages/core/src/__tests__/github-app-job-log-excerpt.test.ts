@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import { excerptOfJobLog } from '../github-app/pull-requests.js';
+import { excerptOfJobLog, failedTestsOf } from '../github-app/pull-requests.js';
 
 const stamp = (line: string) => `2026-11-23T02:02:23.4521673Z ${line}`;
 
@@ -52,5 +52,50 @@ describe('excerptOfJobLog', () => {
 
   test('a single short failure line is kept as it is', () => {
     expect(excerptOfJobLog('FAIL src/x.test.ts')).toBe('FAIL src/x.test.ts');
+  });
+});
+
+describe('failedTestsOf', () => {
+  test('bun: each failed test once, without its time', () => {
+    const log = [
+      '(pass) suite > good [1.00ms]',
+      '(fail) suite > bad [12.34ms]',
+      '\u001b[31m(fail)\u001b[39m other test',
+      '(fail) suite > bad [12.34ms]',
+    ].map(stamp);
+    expect(failedTestsOf(log.join('\n'))).toEqual(['suite > bad', 'other test']);
+  });
+
+  test('vitest and jest', () => {
+    const log = [
+      ' ✓ src/a.test.ts (3 tests)',
+      ' FAIL  src/b.test.tsx > Panel > opens',
+      ' FAIL  src/c.test.ts [ src/c.test.ts ]',
+      'FAIL src/d.test.js',
+      '  ● Console',
+      '  ● math › adds',
+    ];
+    expect(failedTestsOf(log.join('\n'))).toEqual([
+      'src/b.test.tsx > Panel > opens',
+      'math › adds',
+    ]);
+  });
+
+  test('pytest and go, a failed subtest instead of its parent', () => {
+    const log = [
+      'FAILED tests/test_a.py::test_one - AssertionError: 1 != 2',
+      '--- FAIL: TestSum (0.00s)',
+      '    --- FAIL: TestSum/negative (0.00s)',
+      'FAIL\texample.com/sum\t0.002s',
+    ];
+    expect(failedTestsOf(log.join('\n'))).toEqual([
+      'tests/test_a.py::test_one',
+      'TestSum/negative',
+    ]);
+  });
+
+  test('a log without markers names none, and a name has a limit', () => {
+    expect(failedTestsOf('npm ERR! network\n##[error]Process completed')).toEqual([]);
+    expect(failedTestsOf(`(fail) ${'x'.repeat(5000)}`)[0]).toHaveLength(300);
   });
 });

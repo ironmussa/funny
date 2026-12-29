@@ -34,10 +34,10 @@
 
 import type { AgentModel } from '@funny/shared';
 import {
-  DEFAULT_PERMISSION_MODE,
   DEFAULT_PROVIDER,
   getDefaultModel,
   isModelForProvider,
+  spawnedPermissionMode,
 } from '@funny/shared/models';
 import { and, count, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -74,6 +74,8 @@ export interface SpawnParentThread {
   readOnly: boolean;
   runtime: string;
   source: string;
+  /** Its permission mode: a thread it starts never gets a looser one. */
+  permissionMode: string | null;
   /** The threads its text came from: the strictest refusal of any of them applies. */
   lineage: ThreadLineage;
 }
@@ -267,6 +269,7 @@ function sandboxPromptProblem(prompt: string): string | null {
 function sandboxAgentSettings(
   requestedModel: string,
   defaults: SpawnProjectDefaults,
+  parentMode: string | null,
 ): Result<{ provider: string; model: string; permissionMode: string }, SpawnThreadError> {
   const requested = requestedModel.trim();
   // SAFETY: isModelForProvider only looks the string up in the model registry.
@@ -277,7 +280,7 @@ function sandboxAgentSettings(
   return ok({
     provider: 'claude',
     model: requested || projectModel || getDefaultModel('claude'),
-    permissionMode: defaults.permissionMode || DEFAULT_PERMISSION_MODE,
+    permissionMode: spawnedPermissionMode(defaults.permissionMode, parentMode),
   });
 }
 
@@ -358,7 +361,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     if (refused) return err({ kind: 'refused', message: refused });
     const defaults = await deps.projectDefaults(project.id);
     if (!defaults) return err({ kind: 'not-found', message: 'Project not found.' });
-    const settings = sandboxAgentSettings(request.model, defaults);
+    const settings = sandboxAgentSettings(request.model, defaults, parent.permissionMode);
     if (settings.isErr()) return err(settings.error);
 
     const started = await deps.launchSandbox({
@@ -412,6 +415,9 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     const refused = await targetRefusal(ownerId, request.runnerId, project);
     if (refused) return err({ kind: 'refused', message: refused });
 
+    const defaults = await deps.projectDefaults(project.id);
+    if (!defaults) return err({ kind: 'not-found', message: 'Project not found.' });
+
     const started = await deps.launch({
       userId: ownerId,
       body: {
@@ -420,6 +426,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
         prompt: request.prompt,
         mode,
         model: request.model.trim() || undefined,
+        permissionMode: spawnedPermissionMode(defaults.permissionMode, parent.permissionMode),
         source: 'agent-spawn',
         parentThreadId: parent.id,
       },
@@ -512,6 +519,7 @@ async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
       readOnly: threads.readOnly,
       runtime: threads.runtime,
       source: threads.source,
+      permissionMode: threads.permissionMode,
     })
     .from(threads)
     .where(eq(threads.id, threadId));
@@ -523,6 +531,7 @@ async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
     readOnly: row.readOnly === 1,
     runtime: row.runtime,
     source: row.source,
+    permissionMode: row.permissionMode ?? null,
     lineage: await threadLineage(row.id),
   };
 }

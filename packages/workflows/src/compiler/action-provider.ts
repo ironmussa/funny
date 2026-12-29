@@ -19,6 +19,8 @@ export type ActionExecution = NodeRunInfo;
 import type { AgentDefinition, EffortLevel, PermissionMode } from '@funny/shared';
 import type { JsonObject } from '@funny/shared/json';
 
+import type { OutputFormat } from '../output-format.js';
+
 // ── Action results ──────────────────────────────────────────
 
 /** The result of any pipeline action. */
@@ -26,6 +28,11 @@ export interface ActionResult {
   ok: boolean;
   /** Stdout or agent output on success. */
   output?: string;
+  /**
+   * The answer of an agent step with `outputFormat`, from a host that checked
+   * it. Without it the compiler reads what JSON it finds in `output`.
+   */
+  json?: JsonObject;
   /** Error message on failure. */
   error?: string;
   /** Arbitrary metadata from the action. */
@@ -41,7 +48,7 @@ export interface SpawnAgentOpts {
   cwd: string;
   /**
    * The step this spawn is: the node id, `<node>.before_retry` for a retry's
-   * fixer agent. The same for every attempt, so a host can key per-step
+   * fixer agent, `<node>.on_reject` for a rejected gate's. The same for every attempt, so a host can key per-step
    * settings on it.
    */
   stepId?: string;
@@ -82,8 +89,16 @@ export interface SpawnAgentOpts {
    * Tools deny-list for this spawn. Falls back to `agent.disallowedTools`.
    */
   disallowedTools?: string[];
+  /** The step's `output_format`. A host that enforces it returns `json`; the others ignore it. */
+  outputFormat?: OutputFormat;
   /** The execution this spawn belongs to: adopt `resume.recorded` work, `checkpoint` new work. */
   execution?: ActionExecution;
+  /**
+   * For a retry's fixer agent or a gate's `on_reject` one, which have no
+   * execution of their own: the one of the step they work for (its `tryNumber`
+   * is the try that failed).
+   */
+  repairs?: ActionExecution;
   /**
    * What a member asked for when they rejected a gate this step handles (a
    * gate it depends on or whose answer its `when` reads), one entry per gate:
@@ -117,6 +132,8 @@ export interface RunCommandOpts {
   cwd: string;
   /** Timeout in milliseconds. */
   timeout?: number;
+  /** The execution this command belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface GitCommitOpts {
@@ -128,6 +145,8 @@ export interface GitCommitOpts {
   amend?: boolean;
   /** Skip pre-commit hooks (--no-verify). */
   noVerify?: boolean;
+  /** The execution this commit belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface GitPushOpts {
@@ -136,6 +155,8 @@ export interface GitPushOpts {
   force?: boolean;
   /** Set upstream tracking. */
   setUpstream?: boolean;
+  /** The execution this push belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface CreatePrOpts {
@@ -144,6 +165,8 @@ export interface CreatePrOpts {
   body?: string;
   base?: string;
   draft?: boolean;
+  /** The execution this pull request belongs to. */
+  execution?: ActionExecution;
 }
 
 export interface NotifyOpts {
@@ -316,6 +339,8 @@ export interface RequestApprovalOpts {
    * an `ApprovalTimeoutError`. Default: no timeout (waits indefinitely).
    */
   timeoutMs?: number;
+  /** The gate's own execution. */
+  execution?: ActionExecution;
   /** Which visit of the gate this is (1 first; a loop back to it asks again). */
   visit?: number;
   /**

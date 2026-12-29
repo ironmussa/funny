@@ -38,11 +38,12 @@ const DIALECT_SPECIFIC_TYPES = new Set(['user.banned', 'user.email_verified']);
 const PENDING_DROP = new Set<string>();
 
 /**
- * Columns of a migrated SQLite database that only its own SQL uses:
- * `message_search_text.id` is the stable row number `message_search_index`
- * (FTS5) refers to. PostgreSQL has neither.
+ * Columns of a migrated database that only its own SQL uses, for text search:
+ * on SQLite `message_search_text.id`, the stable row number
+ * `message_search_index` (FTS5) refers to; on PostgreSQL
+ * `messages.search_vector`.
  */
-const SQLITE_INTERNAL = new Set(['message_search_text.id']);
+const SQL_ONLY = new Set(['message_search_text.id', 'messages.search_vector']);
 
 interface ColumnInfo {
   /** Drizzle's JS value type: 'string' | 'number' | 'boolean' | 'json' | … */
@@ -116,7 +117,7 @@ function liveDrift(definition: ColumnLayout, live: Record<string, Set<string>>):
     }
     for (const column of liveColumns) {
       const key = `${table}.${column}`;
-      if (!columns[column] && !PENDING_DROP.has(key) && !SQLITE_INTERNAL.has(key)) {
+      if (!columns[column] && !PENDING_DROP.has(key) && !SQL_ONLY.has(key)) {
         problems.push(`${key} exists in migrated DB but not in the definition`);
       }
     }
@@ -124,12 +125,15 @@ function liveDrift(definition: ColumnLayout, live: Record<string, Set<string>>):
   return problems.sort();
 }
 
-/** The Postgres Drizzle handle: the one with `execute()` (the SQLite one has `all()`). */
-function isPgDatabase(
-  db: AppDatabase,
-): db is AppDatabase & { execute(query: SQL): Promise<unknown[]> } {
-  return 'execute' in db;
+interface LiveColumn {
+  table_name: string;
+  column_name: string;
 }
+
+/** The Postgres Drizzle handle has `execute()`; the SQLite one, whose type the server uses, has `all()`. */
+type MaybePgDatabase = AppDatabase & {
+  execute?(query: SQL): Promise<{ rows: LiveColumn[] }>;
+};
 
 const { dbDialect } = await import('../../db/index.js');
 const sqliteLayout = layoutOf(sqliteSchema, 'sqlite');
@@ -166,18 +170,14 @@ describe('schema drift', () => {
       await initDatabase();
       const { autoMigrate } = await import('../../db/migrate.js');
       await autoMigrate();
-      const { db, dbAll } = await import('../../db/index.js');
-
-      // `AppDatabase` is typed after SQLite; with DATABASE_URL set it is the Postgres handle.
-      if (!isPgDatabase(db)) throw new Error('expected the Postgres database');
-      const rows = await dbAll<{ table_name: string; column_name: string }>(
-        db.execute(sql`
-          SELECT table_name, column_name FROM information_schema.columns
-          WHERE table_schema = current_schema()
-        `),
-      );
+      const db: MaybePgDatabase = (await import('../../db/index.js')).db;
+      const answer = await db.execute?.(sql`
+        SELECT table_name, column_name FROM information_schema.columns
+        WHERE table_schema = current_schema()
+      `);
+      if (!answer) throw new Error('expected the Postgres database');
       const live: Record<string, Set<string>> = {};
-      for (const r of rows) (live[r.table_name] ??= new Set()).add(r.column_name);
+      for (const r of answer.rows) (live[r.table_name] ??= new Set()).add(r.column_name);
       expect(liveDrift(pgLayout, live)).toEqual([]);
     },
   );

@@ -11,7 +11,6 @@ import { createRepoGithub } from '@funny/core/github-app';
 import { okAsync } from 'neverthrow';
 
 import { toHostCallError } from '../../../services/factory/github/factory-host-errors.js';
-import { authorRoleOf } from '../../../services/factory/github/factory-issue-writes.js';
 import { createFactoryRepoReads } from '../../../services/factory/github/factory-repo-reads.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 
@@ -111,24 +110,52 @@ describe('issue text', () => {
         { body: 'me too', user: { login: 'bob' }, author_association: 'CONTRIBUTOR' },
         { body: 'old', user: { login: 'eve' } },
       ],
+      'GET /repos/o/r/collaborators/ana/permission': { permission: 'write' },
     });
     const text = (await reads.issueText(7))._unsafeUnwrap();
     expect(text.author).toEqual({ login: 'stranger', role: 'other' });
     expect(text.comments.map((c) => c.role)).toEqual(['writer', 'other', 'unknown']);
   });
 
-  test('owner, member and collaborator write; every other association does not', () => {
-    expect(['OWNER', 'MEMBER', 'COLLABORATOR'].map(authorRoleOf)).toEqual([
-      'writer',
-      'writer',
-      'writer',
+  test('a member or a collaborator writes only with the permission to, asked once each', async () => {
+    const by = (login: string, association: string) => ({
+      body: login,
+      user: { login },
+      author_association: association,
+    });
+    const permission = (login: string) => `/repos/o/r/collaborators/${login}/permission`;
+    const { reads, calls } = githubOver({
+      'GET /repos/o/r/issues/7': { title: 'Broken', ...by('owner', 'OWNER') },
+      'GET /repos/o/r/issues/7/comments?per_page=100': [
+        by('ana', 'COLLABORATOR'),
+        by('ana', 'COLLABORATOR'),
+        by('max', 'MEMBER'),
+        by('reader', 'MEMBER'),
+        by('triager', 'COLLABORATOR'),
+        by('gone', 'MEMBER'),
+        by('hidden', 'MEMBER'),
+        by('first', 'FIRST_TIME_CONTRIBUTOR'),
+      ],
+      [`GET ${permission('ana')}`]: { permission: 'write' },
+      [`GET ${permission('max')}`]: { permission: 'admin' },
+      [`GET ${permission('reader')}`]: { permission: 'read' },
+      [`GET ${permission('triager')}`]: { permission: 'read', role_name: 'triage' },
+      [`GET ${permission('hidden')}`]: { status: 403 },
+    });
+    const text = (await reads.issueText(7))._unsafeUnwrap();
+    expect(text.author?.role).toBe('writer');
+    expect(text.comments.map((c) => `${c.author} ${c.role}`)).toEqual([
+      'ana writer',
+      'ana writer',
+      'max writer',
+      'reader other',
+      'triager other',
+      'gone other',
+      'hidden unknown',
+      'first other',
     ]);
-    expect(['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'NONE'].map(authorRoleOf)).toEqual([
-      'other',
-      'other',
-      'other',
-    ]);
-    expect(authorRoleOf(undefined)).toBe('unknown');
+    expect(calls.filter(({ path }) => path === permission('ana'))).toHaveLength(1);
+    expect(calls.some(({ path }) => path === permission('first'))).toBe(false);
   });
 });
 

@@ -70,6 +70,7 @@ describe('split shared entry points keep their exports', () => {
       'factoryBatches',
       'factoryBenchmarkRuns',
       'factoryBenchmarkTrials',
+      'factoryFlakyTests',
       'factoryFlowSetups',
       'factoryGateAnswers',
       'factoryGateOutcomes',
@@ -146,6 +147,9 @@ describe('split shared entry points keep their exports', () => {
       'workflowConcurrencyLeases',
       'workflowConcurrencyWaiters',
       'workflowNodeExecutions',
+      'workflowRunApprovals',
+      'workflowRunExecutions',
+      'workflowRuns',
       'worktreeCleanupSettings',
     ]);
   });

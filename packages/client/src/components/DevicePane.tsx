@@ -49,8 +49,10 @@ import { useDeviceReservationsStore } from '@/stores/device-reservations-store';
 import { useDeviceUsageStore } from '@/stores/device-usage-store';
 import { useStreamQuality } from '@/stores/stream-quality-store';
 
-/** How long to wait before looking again while the tab is hidden or a frame failed. */
+/** How long to wait before looking again while the tab is hidden or on the first failed frame. */
 const FRAME_RETRY_MS = 750;
+/** Cap on the exponential backoff when screen captures keep failing. */
+const FRAME_RETRY_MAX_MS = 10_000;
 /** How often the panel looks for devices while there is one, or one is booting. */
 const STATUS_POLL_MS = 3_000;
 /** How often it looks while there is none: only so a phone plugged in shows up. */
@@ -207,6 +209,7 @@ function useDeviceFrames(
     const controller = new AbortController();
     const { signal } = controller;
     const run = async () => {
+      let retryMs = FRAME_RETRY_MS;
       do {
         if (document.hidden) {
           await pause(FRAME_RETRY_MS, signal);
@@ -215,10 +218,12 @@ function useDeviceFrames(
         const res = await deviceApi.screenFrame(serial, quality, signal);
         if (signal.aborted) return;
         if (res.isOk()) {
+          retryMs = FRAME_RETRY_MS;
           const { blob, deviceWidth, deviceHeight } = res.value;
           setFrame({ src: URL.createObjectURL(blob), width: deviceWidth, height: deviceHeight });
         } else {
-          await pause(FRAME_RETRY_MS, signal);
+          await pause(retryMs, signal);
+          retryMs = Math.min(retryMs * 2, FRAME_RETRY_MAX_MS);
         }
       } while (live && !signal.aborted);
     };

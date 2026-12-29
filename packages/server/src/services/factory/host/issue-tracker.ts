@@ -44,7 +44,7 @@ export type FactoryIssueDetail = FactoryIssue & {
 
 /**
  * How an author relates to the repository, as the tracker says: `writer`
- * (owner, member or collaborator), `other`, or `unknown` when the tracker did
+ * (may write to the repository), `other`, or `unknown` when the tracker did
  * not say. Only a writer's text reaches an agent that acts on it.
  */
 export type IssueAuthorRole = 'writer' | 'other' | 'unknown';

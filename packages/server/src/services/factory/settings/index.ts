@@ -24,6 +24,7 @@ export {
   type LaneRunCounts,
   listWatchedFactories,
   openRunsOfLane,
+  projectFactoryLabels,
   requestLaneSync,
   setFactoryBlocked,
 } from './factory-settings.js';

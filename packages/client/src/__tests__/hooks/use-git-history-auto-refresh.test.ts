@@ -88,6 +88,20 @@ describe('useGitHistoryAutoRefresh', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  // Regression: an agent's first edit reloaded the whole graph.
+  test('ignores the first edit of a clean tree, and still sees the commit after it', async () => {
+    setStatus(clean);
+    const { refresh } = renderAutoRefresh();
+    setStatus({ ...clean, state: 'dirty', dirtyFileCount: 1, linesAdded: 1 });
+    await flushDebounce();
+    expect(refresh).not.toHaveBeenCalled();
+
+    // An amend: the counts stay, the tree is clean again.
+    setStatus(clean);
+    await flushDebounce();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   test('defers the reload of a hidden tab until it is revealed', async () => {
     setStatus(clean);
     const { refresh, rerender } = renderAutoRefresh(false);

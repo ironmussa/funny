@@ -828,3 +828,72 @@ describe('iOS devices of a Mac runner', () => {
     expect(screen.queryByTestId('device-zoom-in')).toBeNull();
   });
 });
+
+describe('screen capture retry backoff', () => {
+  test('backs off failing captures up to 10 s and resets after a successful frame', async () => {
+    vi.useFakeTimers();
+    try {
+      let succeedOnce = false;
+      mockScreenFrame.mockImplementation(() => {
+        if (succeedOnce) {
+          succeedOnce = false;
+          return okAsync({
+            blob: new Blob(['frame'], { type: 'image/jpeg' }),
+            deviceWidth: 1080,
+            deviceHeight: 2400,
+          });
+        }
+        return errAsync(internal('adb screencap failed'));
+      });
+
+      renderWithProviders(<DevicePane />);
+      // Flush initial status + first screenFrame failure.
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mockScreenFrame).toHaveBeenCalledTimes(1);
+
+      const advance = async (ms: number) => {
+        await act(async () => {
+          vi.advanceTimersByTime(ms);
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      };
+
+      // 1st retry at 750 ms
+      await advance(749);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(1);
+      await advance(1);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(2);
+
+      // 2nd retry at 1500 ms
+      await advance(1499);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(2);
+      await advance(1);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(3);
+
+      // 3rd retry at 3000 ms, 4th at 6000 ms, 5th capped at 10000 ms
+      await advance(3000);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(4);
+      await advance(6000);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(5);
+      await advance(9999);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(5);
+      // Let the 6th call succeed, which immediately triggers the 7th (which fails)
+      // and resets backoff back to 750 ms.
+      succeedOnce = true;
+      await advance(1);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(7);
+
+      // Backoff reset to 750 ms after the successful frame
+      await advance(749);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(7);
+      await advance(1);
+      expect(mockScreenFrame).toHaveBeenCalledTimes(8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -2,7 +2,7 @@ import { describe, expect, test, mock } from 'bun:test';
 
 import { screen } from '@testing-library/react';
 
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -17,7 +17,7 @@ mock.module('react-i18next', () => ({
 describe('ThreadTitle', () => {
   test('does not capitalize URL titles', () => {
     renderWithProviders(
-      <ThreadTitle title="https://example.com/goliiive-v3/issue/GOL-773/example" />,
+      <ThreadTitle thread={{ title: 'https://example.com/goliiive-v3/issue/GOL-773/example' }} />,
     );
 
     expect(
@@ -26,15 +26,13 @@ describe('ThreadTitle', () => {
   });
 
   test('keeps capitalizing normal prose titles', () => {
-    renderWithProviders(<ThreadTitle title="fix the linear issue" />);
+    renderWithProviders(<ThreadTitle thread={{ title: 'fix the linear issue' }} />);
 
     expect(screen.getByText('fix the linear issue')).toHaveClass('first-letter:uppercase');
   });
 
   test('allows multiline card titles to use their line clamp', () => {
-    renderWithProviders(
-      <ThreadTitle title="A title that can wrap" multiline className="line-clamp-3" />,
-    );
+    renderWithProviders(<ThreadTitle thread={{ title: 'A title that can wrap' }} variant="card" />);
 
     const title = screen.getByText('A title that can wrap');
     expect(title).toHaveClass('line-clamp-3');
@@ -43,7 +41,12 @@ describe('ThreadTitle', () => {
 
   test('replaces a Linear issue URL with a compact issue badge', () => {
     renderWithProviders(
-      <ThreadTitle title="/fix-linear https://linear.app/goliiive-v3/issue/GOL-728/core-catalogo-publico-con" />,
+      <ThreadTitle
+        thread={{
+          title:
+            '/fix-linear https://linear.app/goliiive-v3/issue/GOL-728/core-catalogo-publico-con',
+        }}
+      />,
     );
 
     expect(screen.getByTestId('thread-title-slash-command')).toHaveTextContent('fix-linear');
@@ -54,7 +57,12 @@ describe('ThreadTitle', () => {
 
   test('replaces a GitHub PR URL with a compact PR badge', () => {
     renderWithProviders(
-      <ThreadTitle title="Puedes revisar este PR https://github.com/goliiive/goliiive-v2/pull/84 pero eta contra QA" />,
+      <ThreadTitle
+        thread={{
+          title:
+            'Puedes revisar este PR https://github.com/goliiive/goliiive-v2/pull/84 pero eta contra QA',
+        }}
+      />,
     );
 
     expect(screen.queryByText(/https:\/\/github\.com/)).not.toBeInTheDocument();
@@ -78,8 +86,8 @@ describe('ThreadTitle', () => {
   test('uses compact token sizing when requested for sidebar rows', () => {
     renderWithProviders(
       <ThreadTitle
-        title="/fix-linear https://linear.app/goliiive-v3/issue/GOL-733/example"
-        density="compact"
+        thread={{ title: '/fix-linear https://linear.app/goliiive-v3/issue/GOL-733/example' }}
+        variant="row"
       />,
     );
 
@@ -90,12 +98,31 @@ describe('ThreadTitle', () => {
   test('uses title token sizing for the main thread title', () => {
     renderWithProviders(
       <ThreadTitle
-        title="/fix-linear https://linear.app/goliiive-v3/issue/GOL-733/example"
-        density="title"
+        thread={{ title: '/fix-linear https://linear.app/goliiive-v3/issue/GOL-733/example' }}
+        variant="header"
       />,
     );
 
     expect(screen.getByTestId('thread-title-slash-command')).toHaveClass('h-5');
     expect(screen.getByTestId('thread-title-linear-issue')).toHaveClass('h-5');
+  });
+
+  test('has no link inside a button or a menu item, and falls back without a title', () => {
+    const { container, unmount } = renderWithProviders(
+      <ThreadTitle
+        thread={{
+          title: 'review https://github.com/o/r/pull/84 for https://linear.app/x/issue/GOL-7/y',
+          projectId: 'p1',
+        }}
+        variant="inline"
+      />,
+    );
+    expect(screen.getByTestId('thread-title-github-pr')).toHaveTextContent('#84');
+    expect(screen.getByTestId('thread-title-linear-issue')).toHaveTextContent('GOL-7');
+    expect(container.querySelector('a, button')).toBeNull();
+    unmount();
+
+    renderWithProviders(<ThreadTitle thread={{ title: null }} variant="inline" fallback="Gone" />);
+    expect(screen.getByText('Gone')).toBeInTheDocument();
   });
 });

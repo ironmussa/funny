@@ -1,5 +1,5 @@
 import type { FileDiffSummary, PRReviewThread } from '@funny/shared';
-import { FileCode, X } from 'lucide-react';
+import { Check, FileCode, X } from 'lucide-react';
 import { type ComponentType, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { LoadingState } from '@/components/ui/loading-state';
+import { Spinner } from '@/components/ui/spinner';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { computeUnifiedDiff } from '@/lib/snippet-unified-diff';
@@ -28,12 +29,13 @@ import {
 import { getFileName } from './format-utils';
 import {
   deriveDiffDisplay,
-  lineSelectionProps,
+  offeredLineSelection,
   resolveEffectiveDiff,
   useDiffKeyboardShortcuts,
   useDiffLineSelection,
   useExpandedDiffControls,
   type DiffDisplay,
+  type DiffLineSelection,
   type DiffValues,
   type ExpandedDiffControls,
   type RequestFullDiff,
@@ -84,8 +86,6 @@ export interface ExpandedDiffViewProps {
   selectable?: boolean;
   /** Called with a constructed patch string when user clicks "Stage Selected Lines" */
   onStagePatch?: (patch: string) => void;
-  /** Called with a constructed patch when user clicks "Unstage Selected Lines" */
-  onUnstagePatch?: (patch: string) => void;
   /** Whether staging is in progress */
   stagingInProgress?: boolean;
   /** Reports selection state changes: 'all' | 'partial' | 'none' for the current file */
@@ -223,7 +223,7 @@ function DiffScrollPane({
   loading: boolean;
   baseLine?: number;
   onResolveConflict?: (blockId: number, resolution: ConflictResolution) => void;
-  selectionProps?: ReturnType<typeof lineSelectionProps>;
+  selectionProps?: ReturnType<typeof offeredLineSelection>['selectionProps'];
   targetLine?: number | null;
 }) {
   const { search, showFullFile } = controls;
@@ -498,12 +498,18 @@ function useExpandedDiffViewModel({
   const { search, fullDiff, showFullFile } = controls;
 
   const currentFileStatus = files?.find((f) => f.path === filePath)?.status;
-  const baseRawDiff = rawDiff ?? diffCache?.get(filePath);
+  // Determine which raw diff / old/new values to pass
+  const effective = resolveEffectiveDiff(fullDiff, showFullFile, {
+    rawDiff: rawDiff ?? diffCache?.get(filePath),
+    oldValue,
+    newValue,
+  });
 
+  // A selected line is named by its place in the diff on screen, the full file's included.
   const selection = useDiffLineSelection({
     filePath,
     selectable,
-    diffText: baseRawDiff,
+    diffText: effective.rawDiff,
     selectAllSignal,
     deselectAllSignal,
     onSelectionStateChange,
@@ -517,13 +523,6 @@ function useExpandedDiffViewModel({
   });
 
   const fileThreads = useFileReviewThreads(prReviewThreads, filePath);
-
-  // Determine which raw diff / old/new values to pass
-  const effective = resolveEffectiveDiff(fullDiff, showFullFile, {
-    rawDiff: baseRawDiff,
-    oldValue,
-    newValue,
-  });
 
   const display = deriveDiffDisplay({
     filePath,
@@ -542,9 +541,36 @@ function useExpandedDiffViewModel({
     effective,
     fileThreads,
     markdownContent: fullDiff?.newValue ?? '',
-    // Line selection (partial staging) is only available in unified mode
-    selectionProps: lineSelectionProps(selectable && display.viewMode === 'unified', selection),
+    ...offeredLineSelection(selectable, display, selection),
   };
+}
+
+/** Stages the selected lines, and leaves the rest of the file as it is. */
+function StageLinesButton({
+  selection,
+  onStagePatch,
+  stagingInProgress = false,
+}: {
+  selection: DiffLineSelection | null;
+} & Pick<ExpandedDiffViewProps, 'onStagePatch' | 'stagingInProgress'>) {
+  const { t } = useTranslation();
+  if (!selection || !onStagePatch) return null;
+  const selected = selection.selectedLines.size;
+  return (
+    <Button
+      size="xs"
+      disabled={selected === 0 || stagingInProgress}
+      onClick={() => {
+        const patch = selection.buildPatch();
+        if (patch) onStagePatch(patch);
+      }}
+      className="shrink-0"
+      data-testid="diff-view-stage-lines"
+    >
+      {stagingInProgress ? <Spinner size="base" /> : <Check className="icon-base" />}
+      {t('review.stageLines', { selected, total: selection.totalLines })}
+    </Button>
+  );
 }
 
 function CloseDiffButton({ onClose }: { onClose?: () => void }) {
@@ -571,7 +597,7 @@ export function ExpandedDiffView(props: ExpandedDiffViewProps) {
     onResolveConflict,
     targetLine,
   } = props;
-  const { controls, display, effective, fileThreads, markdownContent, selectionProps } =
+  const { controls, display, effective, fileThreads, markdownContent, ...lines } =
     useExpandedDiffViewModel(props);
 
   return (
@@ -583,6 +609,11 @@ export function ExpandedDiffView(props: ExpandedDiffViewProps) {
           {filePath}
         </span>
         <DiffHeaderControls testIdPrefix="diff-view" controls={controls} display={display} />
+        <StageLinesButton
+          selection={lines.selection}
+          onStagePatch={props.onStagePatch}
+          stagingInProgress={props.stagingInProgress}
+        />
         <CloseDiffButton onClose={onClose} />
       </div>
 
@@ -598,7 +629,7 @@ export function ExpandedDiffView(props: ExpandedDiffViewProps) {
           effective={effective}
           loading={loading || controls.loadingFullDiff}
           onResolveConflict={onResolveConflict}
-          selectionProps={selectionProps}
+          selectionProps={lines.selectionProps}
           targetLine={targetLine}
         />
         <DiffReviewThreads threads={fileThreads} testId="diff-view-review-threads" />

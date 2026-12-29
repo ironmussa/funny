@@ -13,6 +13,7 @@ import {
   ISSUE_TOOL_WORDS,
   MAX_OPENED_PER_HOUR,
   type AgentIssuesDeps,
+  type FactoryLabels,
   type FindingIssues,
   type IssueHost,
   type IssueWriteRecord,
@@ -75,6 +76,8 @@ interface Setup {
   blockers?: Record<number, Array<{ number: number; open: boolean }>>;
   noDependencies?: boolean;
   factory?: OwnerFactory | null;
+  /** The labels of other members' factories of the project. */
+  otherFactories?: FactoryLabels[];
   createFails?: HostCallError;
   recent?: Array<{ kind: IssueWriteRecord['kind']; at: string }>;
   /** Findings by id: their state and issue number. */
@@ -143,6 +146,10 @@ function setup(s: Setup = {}) {
     canSteer: async () => s.canSteer ?? true,
     host: () => host,
     ownerFactory: async () => (s.factory === undefined ? null : s.factory),
+    projectFactoryLabels: async () => [
+      ...(s.factory ? [s.factory] : []),
+      ...(s.otherFactories ?? []),
+    ],
     ownerName: async () => 'Ana Pérez',
     recentWrites: async () => s.recent ?? [],
     findings: fakeFindings(s.findings ?? {}),
@@ -380,6 +387,22 @@ describe("the factory's labels and running work", () => {
       expect(calls.labels).toEqual([]);
     });
   }
+
+  test("the labels of another member's factory are refused too, on a new issue as well", async () => {
+    const otherFactories = [{ readyLabel: 'go', laneLabelPrefix: 'track:' }];
+    for (const own of [null, factory()]) {
+      const { tools, calls } = setup({ factory: own, otherFactories });
+      for (const label of ['Go', 'track:web']) {
+        for (const change of [{ addLabels: [label] }, { removeLabels: [label] }]) {
+          const result = await tools.update(request, 4, change);
+          expect(result._unsafeUnwrapErr().message).toContain('Label change refused');
+        }
+        const opened = await tools.create(request, { title: 'T', body: 'B', labels: [label] });
+        expect(opened._unsafeUnwrapErr().message).toContain('Label change refused');
+      }
+      expect([calls.labels, calls.created]).toEqual([[], []]);
+    }
+  });
 
   test('without a factory in the project, any label may change', async () => {
     const { tools, calls } = setup({ factory: null });

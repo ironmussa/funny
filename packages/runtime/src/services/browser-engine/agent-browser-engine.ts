@@ -9,7 +9,7 @@
  * D3, D7):
  *
  * - A persistent session is a daemon of its own attached over CDP to the
- *   user's Chrome, in a tab pinned to it (`--cdp <url> --pin-tab tab new`).
+ *   user's Chrome, in a tab pinned to it (`AGENT_BROWSER_CDP=<url> --pin-tab tab new`).
  *   The Chrome belongs to the user's HOST daemon (`--profile`), started with
  *   the first persistent session and closed with the last one: Chrome locks a
  *   profile to one process, so this is how a user's sessions share logins.
@@ -94,6 +94,8 @@ export interface AgentBrowserSession extends BrowserEngineSession {
   user: AgentBrowserUser;
   /** Flags passed with every command, so a restarted daemon comes back the same. */
   flags: string[];
+  /** The browser's URL passed with every command, or null for a session with its own Chrome. */
+  attachTo: string | null;
   readOnly: boolean;
   targetId: string | null;
   /** Tabs the session left for a popup it followed, most recent last (closed with it). */
@@ -126,6 +128,7 @@ type AttachBrowser =
 
 interface OpenedTab {
   flags: string[];
+  attachTo: string | null;
   cdpUrl: string;
   targetId: string | null;
   url: string;
@@ -210,12 +213,20 @@ export function pageDevtoolsUrl(cdpUrl: string, targetId: string): string | null
   return `${match[1]}/devtools/page/${targetId}`;
 }
 
+const optionsOf = (
+  session: Pick<AgentBrowserSession, 'user' | 'daemon' | 'flags' | 'attachTo'>,
+): RunAgentBrowserOptions => ({
+  user: session.user,
+  session: session.daemon,
+  flags: session.flags,
+  attachTo: session.attachTo,
+});
+
 /** How to run a command on a browser session's own daemon (the tools' page driver). */
 export function agentBrowserOptions(s: {
   backend: { session: AgentBrowserSession };
 }): RunAgentBrowserOptions {
-  const { session } = s.backend;
-  return { user: session.user, session: session.daemon, flags: session.flags };
+  return optionsOf(s.backend.session);
 }
 
 /** Where a session's `browser_diff` baselines are kept (removed with the session). */
@@ -328,11 +339,12 @@ export class AgentBrowserEngine implements BrowserEngine {
             user: this.user(userId),
             session: daemon,
             flags: opened.flags,
+            attachTo: opened.attachTo,
           })
           .map(() => opened)
           .orElse(() => okAsync(opened)),
       )
-      .map(({ flags, targetId, url, cdpUrl, mode, desktopInstanceId }) => {
+      .map(({ flags, attachTo, targetId, url, cdpUrl, mode, desktopInstanceId }) => {
         const now = this.deps.now();
         const session: AgentBrowserSession = {
           sessionId,
@@ -343,6 +355,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           daemon,
           user: this.user(userId),
           flags,
+          attachTo,
           readOnly,
           targetId,
           backgroundTargets: [],
@@ -436,6 +449,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           })
           .map(({ cdpUrl }): OpenedTab => ({
             flags,
+            attachTo: null,
             cdpUrl,
             targetId: opened.targetId ?? null,
             url: opened.url,
@@ -477,8 +491,8 @@ export class AgentBrowserEngine implements BrowserEngine {
   ): ResultAsync<OpenedTab, BrowserToolError> {
     return this.browserFor(userId, install).andThen((browser) => {
       const cdpUrl = browser.mode === 'embedded' ? browser.cdpUrl : browser.host.cdpUrl;
-      const flags = [...sessionFlags, '--cdp', cdpUrl, '--pin-tab'];
-      const options = { user: this.user(userId), session: daemon, flags };
+      const flags = [...sessionFlags, '--pin-tab'];
+      const options = { user: this.user(userId), session: daemon, flags, attachTo: cdpUrl };
       return this.deps
         .run(['tab', 'new', url || 'about:blank'], tabNewDataSchema, options)
         .andThen((tab) => {
@@ -487,6 +501,7 @@ export class AgentBrowserEngine implements BrowserEngine {
           const hostTab = browser.mode === 'headless' ? browser.host.targetId : null;
           return this.closeStrayTabs(userId, lister, hostTab, tab.targetId).map((): OpenedTab => ({
             flags,
+            attachTo: cdpUrl,
             cdpUrl,
             targetId: tab.targetId,
             url: tab.url,
@@ -622,7 +637,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     if (!session) return;
     this.sessions.delete(sessionId);
     this.touchedAt.delete(sessionId);
-    const options = { user: this.user(userId), session: session.daemon, flags: session.flags };
+    const options = optionsOf(session);
     if (session.mode === 'embedded') {
       // agent-browser refuses a browser's last tab, which an app profile's tab may be: close through CDP.
       for (const target of [...session.backgroundTargets, session.targetId]) {
@@ -722,15 +737,9 @@ export class AgentBrowserEngine implements BrowserEngine {
     if (!session) {
       return errAsync({ code: 'no-browser-session', message: 'No such browser session.' });
     }
-    return this.deps
-      .run(['tab', targetId], ignoredDataSchema, {
-        user: this.user(userId),
-        session: session.daemon,
-        flags: session.flags,
-      })
-      .map(() => {
-        session.targetId = targetId;
-      });
+    return this.deps.run(['tab', targetId], ignoredDataSchema, optionsOf(session)).map(() => {
+      session.targetId = targetId;
+    });
   }
 
   /** Cancel a download of one of the user's browsers (the guid is unique to one of them). */
@@ -759,11 +768,7 @@ export class AgentBrowserEngine implements BrowserEngine {
     const now = this.deps.now();
     if (now - (this.touchedAt.get(sessionId) ?? 0) < TOUCH_INTERVAL_MS) return;
     this.touchedAt.set(sessionId, now);
-    void this.deps.run(['get', 'url'], ignoredDataSchema, {
-      user: this.user(userId),
-      session: session.daemon,
-      flags: session.flags,
-    });
+    void this.deps.run(['get', 'url'], ignoredDataSchema, optionsOf(session));
   }
 
   /** Stop the user's Chrome and remove its persistent profile (no session of the user may be open). */

@@ -247,6 +247,9 @@ export function itemSummary(raw: RawIssueOrPR): GitHubItemSummary {
 
 // ── GET /item — whether a number is an issue or a pull request, and its state ──
 
+/** `#123` reference chips only need kind, title and state; keep answers for 5 minutes. */
+const ITEM_SUMMARY_TTL_MS = 5 * 60_000;
+
 issueRoutes.get('/item', async (c) => {
   const projectId = c.req.query('projectId');
   const number = positiveIntParam(c, 'number');
@@ -258,7 +261,10 @@ issueRoutes.get('/item', async (c) => {
   if (repo instanceof Response) return repo;
 
   try {
-    const res = await fetchIssue(repo, number);
+    const res = await fetchIssue(repo, number, {
+      freshMs: ITEM_SUMMARY_TTL_MS,
+      negativeMs: ITEM_SUMMARY_TTL_MS,
+    });
     // 410: a deleted issue.
     if (res.status === 404 || res.status === 410) return c.json({ error: 'Not found' }, 404);
     if (!res.ok) return c.json({ error: `GitHub API error: ${res.status}` }, 502);

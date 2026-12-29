@@ -75,9 +75,17 @@ export const BROWSER_INSTRUCTIONS =
   "the user watches in Funny's browser panel. Use them for any web task " +
   '(dashboards, logins, checking a deployed page) instead of opening a system ' +
   'browser or launching another browser. Flow: browser_open → browser_snapshot ' +
-  '→ browser_act with a [ref=eN] from the LATEST snapshot → browser_snapshot ' +
-  'again to see the result. Refs expire when the page navigates or a newer ' +
-  'snapshot is taken; on a stale-ref error, take a new snapshot. When you only ' +
+  '→ browser_act with a [ref=eN] from it. browser_act answers with what changed ' +
+  'on the page (lines removed and added, with the new refs), the requests that ' +
+  'failed or are still loading, and the errors the page threw: act on that, and ' +
+  'do not call browser_snapshot after it. It covers the same part of the page ' +
+  'as your last snapshot, so after an interactive: true snapshot changes of ' +
+  'plain text are not in it. Pass observe: false for steps whose effect you do ' +
+  'not need (filling several fields in a row). If the change comes later (a ' +
+  'timer, a request still loading), use browser_wait_for and then ' +
+  'browser_snapshot. Refs of elements that are gone expire, and all of them ' +
+  'when the page navigates or a newer snapshot is taken; on a stale-ref error, ' +
+  'take a new snapshot. When you only ' +
   'need something to click or fill, ask for interactive: true, and on a large ' +
   'page for a selector: both are much shorter. When elements have no name ' +
   '(icons), ask for annotate: true and read the refs off the screenshot. Logins persist ' +
@@ -160,7 +168,7 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
     {
       name: 'browser_act',
       description:
-        'Perform one action on the page: click, double_click, right_click, hover, type, fill, select, press, scroll or drag — targeting a ref from the latest snapshot or viewport coordinates.',
+        'Perform one action on the page: click, double_click, right_click, hover, type, fill, select, press, scroll or drag — targeting a ref from the latest snapshot or viewport coordinates. Answers with what changed on the page, so no browser_snapshot is needed after it (observe: false turns that off).',
       schema: actArgs,
       run: (args, extra) => respond(browserAct(ctx, args), extra),
     },

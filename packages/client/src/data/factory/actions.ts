@@ -68,10 +68,9 @@ export function answerFactoryGate(
   input: AnswerFactoryGateInput,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<FactoryGateAnswer, DomainError> {
-  return factoryApi.answerGate(input).map((gate) => {
-    refreshFactoryGates(input.projectId, runId, layer);
-    return gate;
-  });
+  // A refused answer too: the gate may have been answered, or its commit replaced.
+  const refresh = () => refreshFactoryGates(input.projectId, runId, layer);
+  return factoryApi.answerGate(input).andTee(refresh).orTee(refresh);
 }
 
 /** Dismiss an open finding of a factory run, with the member's reason. It changes no run. */

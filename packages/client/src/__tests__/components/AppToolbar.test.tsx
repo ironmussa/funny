@@ -22,6 +22,7 @@ import { useNewThreadAction } from '@/components/app-toolbar/new-thread-action';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { buildWorkflowApproval, seedWorkflowApprovals } from '@/data/workflow-runs/testing';
 import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
@@ -206,6 +207,13 @@ describe('AppToolbar', () => {
     expect(view('inbox')).toHaveAccessibleName('Automation Inbox · automationInbox.pendingCount:1');
   });
 
+  test('the workflows button has a dot while a run waits for the user, in any project', () => {
+    seedWorkflowApprovals([buildWorkflowApproval({ projectId: 'not-picked' })]);
+    renderToolbar('/');
+    expect(screen.getByTestId('app-sidebar-workflows-dot')).toBeInTheDocument();
+    expect(view('workflows')).toHaveAccessibleName(/pendingCount:1/);
+  });
+
   test('the activity panel opens from the bar', async () => {
     renderToolbar('/');
     fireEvent.click(screen.getByTestId('sidebar-activity'));
@@ -302,15 +310,22 @@ describe('AppToolbar', () => {
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });
 
-    test('workflows need exactly one picked project', () => {
-      useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
-      renderToolbar('/');
-      expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
-    });
+    // Regression: the button was hidden unless exactly one project was picked.
+    for (const picked of [[], ['p1', 'p2']]) {
+      test(`workflows with ${picked.length} picked projects opens the view that asks for one`, () => {
+        useSidebarProjectStore.getState().setProjectIds(picked);
+        renderToolbar('/kanban');
+        fireEvent.click(view('workflows'));
+        expect(screen.getByTestId('location')).toHaveTextContent(/^\/workflows$/);
+        expect(isActive('workflows')).toBe(true);
+      });
+    }
 
-    test('workflows are offered only with a project picked', () => {
-      renderToolbar('/');
-      expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
+    test("workflows with one picked project opens that project's", () => {
+      useSidebarProjectStore.getState().setProjectIds(['p2']);
+      renderToolbar('/projects/p2/threads/t1');
+      fireEvent.click(view('workflows'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/workflows');
     });
   });
 });

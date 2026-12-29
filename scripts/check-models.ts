@@ -23,7 +23,7 @@ interface ModelSpec {
   path: string;
   expect: 'pass' | 'fail';
   invariant: string;
-  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'open-issue';
+  status: 'verified' | 'fixed-in-666' | 'fixed-in-681' | 'fixed' | 'open-issue';
   issue?: number;
   codeRefs: readonly CodeRef[];
 }
@@ -98,6 +98,22 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/factory/batch-stopped-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'stoppedNeverMerges',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/factory/landing/factory-merge-queue.ts',
+        symbols: ['stillAsTested', 'async function land', 'deps.left'],
+      },
+      {
+        file: 'packages/server/src/services/factory/engine/factory-queue-port.ts',
+        symbols: ['stillInFlight', 'IN_FLIGHT_STATES'],
+      },
+    ],
+  },
+  {
     path: 'formal/factory/stop-revived.tla.ts',
     expect: 'fail',
     invariant: 'stopIsFinal',
@@ -110,6 +126,22 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/factory/stop-revived-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'stopIsFinal',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/factory/runs/factory-runs-model.ts',
+        symbols: ['REOPEN_STATES', 'RETRYABLE_STATES', 'reopenQueued', 'retryQueued'],
+      },
+      {
+        file: 'packages/server/src/services/factory/runs/factory-runs-parked.ts',
+        symbols: ['retry ? RETRYABLE_STATES : REOPEN_STATES'],
+      },
+    ],
+  },
+  {
     path: 'formal/runners/deleted-sandbox-runner.tla.ts',
     expect: 'fail',
     invariant: 'sandboxNeverGetsPat',
@@ -118,6 +150,69 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/server/src/services/runner-manager.ts',
         symbols: ['removeRunner', 'removeRunnerForUser'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/deleted-sandbox-runner-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'sandboxNeverGetsPat',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/data-scope.ts',
+        symbols: ['registeredRunner', 'touchesGithubSecret'],
+      },
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['runnersDeleted', 'onRunnersDeleted', 'runnerCache'],
+      },
+      {
+        file: 'packages/server/src/services/grpc/session-registry.ts',
+        symbols: ['revoke'],
+      },
+      {
+        file: 'packages/server/src/services/grpc/operations-handler.ts',
+        symbols: ['isActive'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/deleted-sandbox-runner-other-instance.tla.ts',
+    expect: 'fail',
+    invariant: 'sandboxNeverGetsPat',
+    status: 'fixed',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/data-scope.ts',
+        symbols: ['assertRunnerDataScope', 'registeredRunner'],
+      },
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['versionSyncWindowMs', 'syncRunnerPolicyVersion'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runners/deleted-sandbox-runner-other-instance-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'sandboxNeverGetsHostSecret',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/data-scope.ts',
+        symbols: [
+          'const runner = await registeredRunner(runnerId)',
+          'const { boundThread } = runner',
+        ],
+      },
+      {
+        file: 'packages/server/src/services/runner-scope.ts',
+        symbols: ['knownSandboxes', 'noteSandbox', 'sandboxThreadOfRunner'],
+      },
+      {
+        file: 'packages/server/src/services/project-secrets.ts',
+        symbols: ['deps.sandboxThreadOfRunner(runnerId)'],
       },
     ],
   },
@@ -179,6 +274,50 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/runtime/orch-unconditional-delete-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noOrphan, stopIsReported',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/core/src/agents/orchestrator.ts',
+        symbols: [
+          'stopAgent',
+          'killForRestart',
+          '(this.activeAgents.get(threadId) ?? proc) !== proc',
+        ],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/orch-overlapping-starts.tla.ts',
+    expect: 'fail',
+    invariant: 'noOrphan',
+    status: 'fixed',
+    codeRefs: [
+      {
+        file: 'packages/core/src/agents/orchestrator.ts',
+        symbols: ['startAgent', 'killForRestart'],
+      },
+      {
+        file: 'packages/runtime/src/services/thread-service/messaging.ts',
+        symbols: ['isAgentStarting'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/orch-overlapping-starts-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noOrphan',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/core/src/agents/orchestrator.ts',
+        symbols: ['await this.killForRestart(threadId, live)', 'live && !live.exited'],
+      },
+    ],
+  },
+  {
     path: 'formal/runtime/port-allocation.tla.ts',
     expect: 'fail',
     invariant: 'distinctPorts',
@@ -187,6 +326,18 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/core/src/ports/index.ts',
         symbols: ['allocatePorts'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/port-allocation-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'distinctPorts',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/core/src/ports/index.ts',
+        symbols: ['onePortStepAtATime', 'allocateAndWritePorts', 'collectSiblingPorts'],
       },
     ],
   },
@@ -203,6 +354,22 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/runtime/stale-stop-handler-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'runOutcomeIsOwn, statusMatches',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/agent-event-router.ts',
+        symbols: ['supersededRun', 'stoppingRun', 'emitAgentCompleted', 'completedEmitted'],
+      },
+      {
+        file: 'packages/runtime/src/services/agent-state.ts',
+        symbols: ['runGeneration', 'clearRunState', 'noteStopping'],
+      },
+    ],
+  },
+  {
     path: 'formal/runtime/stop-during-start.tla.ts',
     expect: 'fail',
     invariant: 'stopHonoured',
@@ -211,6 +378,18 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/runtime/src/services/agent-lifecycle.ts',
         symbols: ['startAgentImpl', 'stopAgentImpl'],
+      },
+    ],
+  },
+  {
+    path: 'formal/runtime/stop-during-start-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'stopHonoured',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/agent-lifecycle.ts',
+        symbols: ['startsInFlight', 'stopAgentImpl', 'checkpoint()', 'start.settled'],
       },
     ],
   },
@@ -227,6 +406,18 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/threads/held-cap-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'capHolds',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-messages/thread-message-service.ts',
+        symbols: ['oneSendAtATime', 'limitRefusal'],
+      },
+    ],
+  },
+  {
     path: 'formal/threads/idle-sweep.tla.ts',
     expect: 'fail',
     invariant: 'noStopUnderRunningAgent',
@@ -239,6 +430,22 @@ const MODELS: readonly ModelSpec[] = [
     ],
   },
   {
+    path: 'formal/threads/idle-sweep-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'noStopUnderRunningAgent, noStopRightAfterUse',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/thread-sandboxes/idle-sweeper.ts',
+        symbols: ['idleSince'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/thread-sandbox-store.ts',
+        symbols: ['stillIdle', 'ACTIVE_THREAD_STATUSES'],
+      },
+    ],
+  },
+  {
     path: 'formal/threads/queue-cancel.tla.ts',
     expect: 'fail',
     invariant: 'cancelledNeverDelivered',
@@ -247,6 +454,18 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/server/src/services/message-queue-repository.ts',
         symbols: ['dequeue', 'cancel'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/queue-cancel-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'cancelledNeverDelivered, deliveredOnce',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/message-queue-repository.ts',
+        symbols: ['dequeue', 'cancel', 'returning'],
       },
     ],
   },
@@ -291,6 +510,74 @@ const MODELS: readonly ModelSpec[] = [
       {
         file: 'packages/server/src/services/secret-requests/service.ts',
         symbols: ['create'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/secret-siblings-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'someCardOpen',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/secret-requests/service.ts',
+        symbols: ['oneCreateAtATime', 'reaskPending', 'cancelSiblings'],
+      },
+    ],
+  },
+  {
+    path: 'formal/connections/renewal-lease.tla.ts',
+    expect: 'pass',
+    invariant: 'endsOnlyWhenTokensWereLost',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['takeLease', 'renewed', 'renewalRefused', 'releaseLease'],
+      },
+      {
+        file: 'packages/server/src/services/mcp-connections/store.ts',
+        symbols: ['takeLease', 'renewed', 'renewalRefused', 'unreachable'],
+      },
+    ],
+  },
+  {
+    path: 'formal/connections/refused-old-token.tla.ts',
+    expect: 'fail',
+    invariant: 'connectionSurvives',
+    status: 'fixed',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['tokenRefused', 'renewed'],
+      },
+    ],
+  },
+  {
+    path: 'formal/connections/refused-old-token-fixed.tla.ts',
+    expect: 'pass',
+    invariant: 'connectionSurvives',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/server/src/services/github-app/connections.ts',
+        symbols: ['tokenRefused', 'renewed'],
+      },
+    ],
+  },
+  {
+    path: 'formal/threads/sandbox-backup-restore.tla.ts',
+    expect: 'pass',
+    invariant: 'copyKeepsTheWork',
+    status: 'verified',
+    codeRefs: [
+      {
+        file: 'packages/runtime/src/services/sandbox-backup-git.ts',
+        symbols: ['pushSandboxBackup', 'restoreSandboxBackup'],
+      },
+      {
+        file: 'packages/server/src/services/thread-sandboxes/sandbox-thread.ts',
+        symbols: ['prepareRecovery', 'recoveryTarget', 'checkRetryable'],
       },
     ],
   },

@@ -16,10 +16,12 @@ import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { MissingWorktreeGate } from '@/components/thread/MissingWorktreeNotice';
+import { ReadOnlyThreadNotice } from '@/components/thread/ReadOnlyThreadNotice';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
+import { ThreadWorkflowApprovals } from '@/components/workflows/WorkflowApprovalCard';
 import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCreatedCard';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
@@ -246,6 +248,7 @@ export function ThreadConversation({
           footer={
             <>
               {aboveInput}
+              <ThreadWorkflowApprovals threadId={activeThread.id} />
               {/* Messages from the owner's other threads: the owner alone decides them. */}
               {activeThread.userId === selfUserId && (
                 <HeldThreadMessages threadId={activeThread.id} />
@@ -276,6 +279,7 @@ export function ThreadConversation({
                   ownerId={activeThread.userId}
                   selfUserId={selfUserId}
                 >
+                  <ReadOnlyThreadNotice thread={activeThread} />
                   <RenderProfiler surface="prompt">
                     <PromptInput
                       onSubmit={handleSend}

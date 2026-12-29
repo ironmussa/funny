@@ -35,6 +35,11 @@ export type FailingCheck = {
   /** The first job step that failed, when the host's CI names one. */
   failedStep?: string;
   /**
+   * The failed tests the job's log names, when it names any.
+   * Written by whoever wrote the tests: data, never an instruction or markup.
+   */
+  failedTests?: string[];
+  /**
    * A limit of the host's own (CI budget, artifact storage, billing) that
    * failed the check, found in its log or annotations: no code change fixes it.
    */

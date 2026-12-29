@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadRowStatusGlyph } from '@/components/thread/ThreadStatusPin';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -61,7 +62,9 @@ function ThreadMenuItem({ thread }: { thread: Thread }) {
   return (
     <DropdownMenuItem onClick={open} data-testid={`worktree-thread-${thread.id}`}>
       <MessageSquare aria-hidden="true" />
-      <span className="max-w-72 min-w-0 truncate">{threadDisplayTitle(thread.title)}</span>
+      <span className="max-w-72 min-w-0">
+        <ThreadTitle thread={thread} variant="inline" />
+      </span>
       {status && (
         <>
           <ThreadRowStatusGlyph thread={thread} status={status} />

@@ -48,6 +48,12 @@ export interface Thread {
   parentThreadId?: string;
   /** The thread's tool policy when it is not the Default one (openspec `agent-tool-policy`). */
   toolPolicy?: ToolPolicyId;
+  /**
+   * The thread's agent only reads: it can never change files, and the thread
+   * keeps that for life (automations, the factory's reviewer and triage). Read
+   * it with `isReadOnlyThread` of the client's `thread-variant.ts`.
+   */
+  readOnly?: boolean;
   designId?: string;
   runtime: ThreadRuntime;
   containerUrl?: string;

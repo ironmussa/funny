@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { Hono } from 'hono';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 
 import type { ServerEnv } from '../../lib/types.js';
 import { createSandboxRecovery } from '../../middleware/sandbox-recovery.js';
@@ -15,7 +15,11 @@ function setup(opts: {
   runnerStatus?: 200 | 409 | 502;
   /** The proxy found the sandbox asleep with no machine free. */
   waits?: boolean;
+  /** The launcher cannot do what the message asks. */
+  refuses?: boolean;
+  body?: string;
 }) {
+  const refusal = { message: 'The spending limit is reached', code: 'limit', status: 409 as const };
   const left: unknown[] = [];
   const recovered: unknown[] = [];
   let forwarded = 0;
@@ -33,11 +37,13 @@ function setup(opts: {
       launcherFor: () => ({
         leaveMessage: async (userId, threadId, payload) => {
           left.push([userId, threadId, payload]);
-          return ok(undefined);
+          return opts.refuses ? err(refusal) : ok(undefined);
         },
         recover: async (userId, threadId, payload) => {
           recovered.push([userId, threadId, payload]);
-          return ok({ thread: undefined, started: Promise.resolve() });
+          return opts.refuses
+            ? err(refusal)
+            : ok({ thread: undefined, started: Promise.resolve() });
         },
       }),
     }),
@@ -52,7 +58,7 @@ function setup(opts: {
     app.request('/api/threads/t1/message', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ content: 'go on' }),
+      body: opts.body ?? JSON.stringify({ content: 'go on' }),
     });
   return { send, recovered, left, forwarded: () => forwarded };
 }
@@ -110,6 +116,25 @@ describe('recoverLostSandbox', () => {
     expect((await send()).status).toBe(409);
     expect(recovered).toHaveLength(0);
     expect(forwarded()).toBe(0);
+  });
+
+  test.each([
+    ['a new sandbox', { lost: [true] }],
+    ['a message kept for later', { lost: [false], runnerStatus: 502 as const, waits: true }],
+  ])('%s that is refused tells the owner why', async (_what, situation) => {
+    const res = await setup({ ...situation, refuses: true }).send();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'The spending limit is reached',
+      code: 'limit',
+      friendlyMessage: 'The spending limit is reached',
+    });
+  });
+
+  test('a body that cannot be read reaches the launcher as an empty message', async () => {
+    const { send, recovered } = setup({ lost: [true], body: '{"content":' });
+    expect((await send()).status).toBe(202);
+    expect(recovered).toEqual([['owner', 't1', { content: '' }]]);
   });
 
   test('a thread outside a sandbox is not looked at', async () => {

@@ -11,19 +11,11 @@
 import type { WorkflowGraphDto, WorkflowNodeRunState } from '@funny/shared/types/workflows';
 import type { WorkflowGraph, WorkflowGraphNodeData } from '@funny/workflows/browser';
 import { Handle, Position, type Edge, type Node, type NodeProps } from '@xyflow/react';
-import {
-  Circle,
-  Check,
-  CircleDashed,
-  X,
-  Hourglass,
-  Merge,
-  Repeat,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { Circle, Merge, Repeat, Users, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+
+import { NODE_STATUS_LOOK } from './node-status';
 
 interface WorkflowNodeDecoration {
   runStatus?: WorkflowNodeRunState['status'];
@@ -42,30 +34,14 @@ export type WorkflowNodeData = {
 };
 export type WorkflowNode = Node<WorkflowNodeData, 'workflowNode'>;
 
-const STATUS_ICON: Partial<Record<WorkflowNodeRunState['status'], LucideIcon>> = {
-  completed: Check,
-  failed: X,
-  running: CircleDashed,
-  waiting_approval: CircleDashed,
-  waiting_slot: Hourglass,
-};
-
 const JOIN_LABEL = {
   all_done: 'all done',
   one_success: 'one success',
 } as const;
 
-const STATUS_BORDER: Partial<Record<WorkflowNodeRunState['status'], string>> = {
-  running: 'border-status-info',
-  waiting_approval: 'border-status-warning',
-  waiting_slot: 'border-status-warning border-dashed',
-  completed: 'border-status-success',
-  failed: 'border-status-error',
-};
-
 export function WorkflowNodeView({ id, data }: NodeProps<WorkflowNode>) {
   const status = data.runStatus;
-  const StatusIcon = (status && STATUS_ICON[status]) || Circle;
+  const StatusIcon = status ? NODE_STATUS_LOOK[status].icon : Circle;
 
   return (
     <div
@@ -75,7 +51,7 @@ export function WorkflowNodeView({ id, data }: NodeProps<WorkflowNode>) {
         'border-border bg-background min-w-52 rounded-md border p-3 shadow-sm',
         data.dimmed && 'opacity-35',
         (data.loops?.length ?? 0) > 0 && 'ring-status-info/30 ring-2 ring-offset-1',
-        status && STATUS_BORDER[status],
+        status && NODE_STATUS_LOOK[status].border,
       )}
     >
       <Handle type="target" position={Position.Left} />
@@ -150,6 +126,9 @@ function Badge({
 
 type GraphEdge = Edge & { kind?: string; region?: string[] };
 
+/** The state of a run's nodes, by node id. */
+export type NodeRunStates = Record<string, Pick<WorkflowNodeRunState, 'status'>>;
+
 /** The React Flow nodes and edges `decorateGraph` draws. */
 interface DecoratedGraph {
   nodes: WorkflowNode[];
@@ -162,7 +141,7 @@ interface DecoratedGraph {
  */
 export function decorateGraph(
   graph: WorkflowGraph | WorkflowGraphDto,
-  runStates: Record<string, WorkflowNodeRunState> | undefined,
+  runStates: NodeRunStates | undefined,
   filter: string,
 ): DecoratedGraph {
   // SAFETY: both graph sources are built by workflowToGraph, whose edges carry `kind`.

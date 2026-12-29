@@ -29,7 +29,7 @@ export function accountEvent(
 export async function sendAccountEvent(
   userId: string,
   data: JsonObject,
-  opts: { eventType?: string; authorized?: boolean; occurredAt?: Date } = {},
+  opts: { eventType?: string; authorized?: boolean; occurredAt?: Date; sandbox?: boolean } = {},
 ): Promise<void> {
   const handler = createEventsHandler({ isActive: () => true } as any, {
     authorizeThread: async () => opts.authorized ?? true,
@@ -40,6 +40,7 @@ export async function sendAccountEvent(
       }),
     } as any,
     publishEvent: () => undefined,
+    sandboxOf: async () => (opts.sandbox ? { threadId: 't1', desktop: false } : null),
   });
   // The handler answers once it is done with the event.
   await new Promise<void>((resolve) => {

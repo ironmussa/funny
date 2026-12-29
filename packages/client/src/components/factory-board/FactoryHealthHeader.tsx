@@ -11,7 +11,10 @@ import { Activity, Check, GitMerge, PauseCircle, Timer, UserRound } from 'lucide
 import { useTranslation } from 'react-i18next';
 
 import { MetricCard } from '@/components/analytics/MetricCard';
-import { ProjectFactoryIncident } from '@/components/general-settings-project/ProjectFactoryIncident';
+import {
+  incidentPauses,
+  ProjectFactoryIncident,
+} from '@/components/general-settings-project/ProjectFactoryIncident';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useFactorySettings } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -83,7 +86,7 @@ function ProjectIncidentBanner({ projectId }: { projectId: string }) {
   if (!settings) return null;
   const { accountLimit, blockedReason, incident, usageHold } = settings;
   // The pauses and the usage hold say why themselves: any other reason is a factory that cannot run.
-  const cannotRun = !incident && !accountLimit && !isUsageHoldReason(blockedReason);
+  const cannotRun = !incidentPauses(incident) && !accountLimit && !isUsageHoldReason(blockedReason);
   return (
     <>
       {accountLimit && (

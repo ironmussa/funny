@@ -7,6 +7,7 @@ import { afterEach, describe, expect, jest, test } from 'bun:test';
 
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { toast, Toaster } from '@/components/ui/toast';
 
 afterEach(() => {
@@ -31,6 +32,16 @@ describe('Toaster', () => {
       expect(element.className).toContain('line-clamp-4');
       expect(element.className).toContain('break-words');
     }
+  });
+
+  test("a thread's toast shows its title as the thread lists do", async () => {
+    const { findByTestId } = render(<Toaster />);
+    act(() => {
+      toast.success(<ThreadTitle thread={{ title: '/improve-from-telemetry' }} variant="toast" />);
+    });
+    const chip = await findByTestId('thread-title-slash-command');
+    expect(chip).toHaveTextContent(/^improve-from-telemetry$/);
+    expect(chip.closest('[data-slot="toast-title"]')).not.toBeNull();
   });
 
   test('renders an inline close button that dismisses the toast', async () => {

@@ -40,10 +40,22 @@ export interface DiffViewerModalProps {
   ) => Promise<{ oldValue: string; newValue: string; rawDiff?: string } | null>;
   handleResolveConflict: (blockId: number, resolution: 'ours' | 'theirs' | 'both') => Promise<void>;
   handleStagePatch: (patch: string) => Promise<void>;
+  /** A viewer who only reads the thread (steer sharee) stages nothing. */
+  readOnly: boolean;
   patchStagingInProgress: boolean;
   handleSelectionStateChange: (filePath: string, state: 'all' | 'partial' | 'none') => void;
   selectAllSignal: number;
   deselectAllSignal: number;
+}
+
+/**
+ * Whether lines of the open file can be staged from its diff. A staged file shows
+ * what is staged already, and a submodule's change belongs to another repository.
+ * A character that was not text in UTF-8 would be staged as a replacement mark.
+ */
+function canStageLines(summary: FileDiffSummary | undefined, diff: string | undefined): boolean {
+  if (!summary || summary.staged || summary.kind === 'submodule') return false;
+  return !diff?.includes('\uFFFD');
 }
 
 /**
@@ -77,6 +89,7 @@ export function DiffViewerModal({
   requestFullDiff,
   handleResolveConflict,
   handleStagePatch,
+  readOnly,
   patchStagingInProgress,
   handleSelectionStateChange,
   selectAllSignal,
@@ -160,7 +173,7 @@ export function DiffViewerModal({
                 prReviewThreads={prThreads}
                 onRequestFullDiff={requestFullDiff}
                 onResolveConflict={handleResolveConflict}
-                selectable
+                selectable={!readOnly && canStageLines(expandedSummary, expandedDiffContent)}
                 onStagePatch={handleStagePatch}
                 stagingInProgress={patchStagingInProgress}
                 onSelectionStateChange={handleSelectionStateChange}

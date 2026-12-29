@@ -448,7 +448,7 @@ function refreshThreadsOnFocus(reason: 'visibility' | 'focus') {
   // The focused thread (its messages), then the last changed threads of every
   // project in one request, instead of the thread list of each project.
   const focused = focusedThreadId();
-  if (focused) void store.refreshThread(focused);
+  if (focused) void store.refreshThread(focused, { reuseSnapshot: true });
   if (readThreadIndex().sharedThreadIds.length > 0) void store.loadSharedThreads();
   void store.refreshRecentThreads();
 }

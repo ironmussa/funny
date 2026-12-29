@@ -284,6 +284,13 @@ function approvalGateProblems(parsed: ParsedWorkflow): FactoryFlowProblem[] {
 
   for (const node of parsed.nodes) {
     if (node.approval === undefined) continue;
+    if (node.approval.on_reject !== undefined) {
+      problems.push({
+        step: node.id,
+        field: 'approval.on_reject',
+        message: `approval gate "${node.id}" cannot use on_reject in a factory flow: add a step whose \`when\` reads the gate's answer`,
+      });
+    }
     const ancestors = ancestorsOf(node.id, depsOf);
     for (const mergeId of mergeIds) {
       if (ancestors.has(mergeId)) {

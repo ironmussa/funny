@@ -14,6 +14,20 @@ This runs [`scripts/check-models.ts`](../scripts/check-models.ts), which:
 2. Runs `tla` in an isolated temp directory per model (so generated `Program_TTrace_*.tla` files never pollute the working tree).
 3. Asserts the expected outcome for each model:
    - **`expect: 'pass'`** — all invariants hold across the full state graph (e.g. `scheduler/occurrence-claims.tla.ts`).
-   - **`expect: 'fail'`** — the checker must find a counterexample violating the expected invariant. These models either document a pre-fix race from #666 or #681 (whose fix is covered by regression tests) or track an open concurrency issue (`status: 'open-issue'`; none at the moment).
+   - **`expect: 'fail'`** — the checker must find a counterexample violating the expected invariant. These models either document a race before its fix (#666, #681, or `status: 'fixed'` for one a model found), or track an open concurrency bug (`status: 'open-issue'`).
 
-When an open issue is fixed, add a companion `*-fixed.tla.ts` (or update the model to `expect: 'pass'`) alongside the regression test.
+## A race and its fix
+
+Each pre-fix model has a companion `*-fixed.tla.ts` (for `scheduler/occurrence-bug`, `occurrence-claims`) that models the fix as the code has it and must pass. Its header says which part of the fix the invariant rests on.
+
+When you write one:
+
+- Read the fix in the code first, and model each `await` between a check and its write as a separate action.
+- Take that part out and run the model: it must violate the invariant. A model that still passes proves nothing.
+- Write down what the model assumes or leaves out (one server process, a call to GitHub that cannot be taken back).
+
+## Open bugs
+
+None at the moment.
+
+A bug a model finds in the current code gets a model with `status: 'open-issue'` and a `test.failing` that reproduces it on the real code, so the suites stay green. When you fix it, the `test.failing` turns red: make it a plain `test`, add the `*-fixed.tla.ts` companion, and set the bug's model to its `fixed…` status.

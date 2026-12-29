@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import type { Thread } from '@funny/shared';
 
 import {
+  fencedFields,
   fenceFields,
   mergeIncomingThread,
-  takeFencedFields,
   type FieldFences,
 } from '@/data/threads/merge';
 import { compareThreadsForList, threadActivityTime } from '@/data/threads/order';
@@ -104,14 +104,12 @@ describe('mergeIncomingThread', () => {
 });
 
 describe('field fences', () => {
-  test('a response started before the fence is fenced; one started after clears it', () => {
+  test('a response started before the fence is fenced, also after a newer one passed it', () => {
     const fences: FieldFences = new Map();
     fenceFields(fences, 't', ['archived'], 5);
 
-    expect([...takeFencedFields(fences, 't', 4)]).toEqual(['archived']);
-    expect(fences.has('t')).toBe(true);
-
-    expect([...takeFencedFields(fences, 't', 6)]).toEqual([]);
-    expect(fences.has('t')).toBe(false);
+    expect([...fencedFields(fences, 't', 4)]).toEqual(['archived']);
+    expect([...fencedFields(fences, 't', 6)]).toEqual([]);
+    expect([...fencedFields(fences, 't', 4)]).toEqual(['archived']);
   });
 });

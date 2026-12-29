@@ -1,14 +1,16 @@
-import { isJsonObject, type JsonValue } from '@funny/shared/json';
+import {
+  definedJsonFields,
+  isJsonObject,
+  type JsonObject,
+  type JsonValue,
+} from '@funny/shared/json';
 
 import type { FileRef, SymbolRef } from '@/lib/thread-payload';
-
-/** A workflow run's inputs: the JSON the user typed, plus the prompt's file and symbol references. */
-export type WorkflowRunInputs = { [key: string]: JsonValue | FileRef[] | SymbolRef[] };
 
 export interface WorkflowInvocation {
   workflowName: string;
   prompt?: string;
-  inputs?: WorkflowRunInputs;
+  inputs?: JsonObject;
 }
 
 export type WorkflowInvocationParseResult =
@@ -43,16 +45,18 @@ export function parseWorkflowInvocation(prompt: string): WorkflowInvocationParse
 /** The request body that runs a workflow. */
 interface WorkflowRunBody {
   prompt?: string;
-  inputs?: WorkflowRunInputs;
+  inputs?: JsonObject;
 }
 
 export function buildWorkflowRunBody(
   invocation: WorkflowInvocation,
   refs: { fileReferences?: FileRef[]; symbolReferences?: SymbolRef[] } = {},
 ): WorkflowRunBody {
-  const inputs = { ...(invocation.inputs ?? {}) };
-  if (refs.fileReferences?.length) inputs.fileReferences = refs.fileReferences;
-  if (refs.symbolReferences?.length) inputs.symbolReferences = refs.symbolReferences;
+  const inputs: JsonObject = { ...invocation.inputs };
+  if (refs.fileReferences?.length)
+    inputs.fileReferences = refs.fileReferences.map((ref) => definedJsonFields({ ...ref }));
+  if (refs.symbolReferences?.length)
+    inputs.symbolReferences = refs.symbolReferences.map((ref) => definedJsonFields({ ...ref }));
 
   return {
     prompt: invocation.prompt,

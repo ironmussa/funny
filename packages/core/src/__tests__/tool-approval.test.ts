@@ -10,7 +10,7 @@ import { STANDARD_TOOLS } from '@funny/shared/tool-policy';
 import { LLMApiProcess } from '../agents/llm/llm-api-process.js';
 import { PiSDKProcess } from '../agents/pi-sdk.js';
 import { SDKClaudeProcess } from '../agents/sdk-claude.js';
-import { toolsSetToAsk } from '../agents/tool-approval.js';
+import { needsApproval, toolsSetToAsk } from '../agents/tool-approval.js';
 import type { CLIMessage, CLIPermissionRequestMessage } from '../agents/types.js';
 
 type ProcOptions = ConstructorParameters<typeof SDKClaudeProcess>[0];
@@ -243,7 +243,65 @@ describe.each(Object.entries(LOOPS))('%s holds its calls to the mode', (_name, l
     expect(await run('mcp__funny__funny_run_command', { command: 'rm x' })).toBe(false);
   });
 
-  test('autoEdit runs everything', async () => {
-    expect(await start('autoEdit').run('bash', { command: 'rm x' })).toBe(true);
+  test.each(['autoEdit', 'bypassPermissions'])('%s runs everything', async (mode) => {
+    expect(await start(mode).run('bash', { command: 'rm x' })).toBe(true);
+  });
+
+  test('a mode it does not know, or rules it cannot read, ask the user', async () => {
+    const failing = async () => {
+      throw new Error('the server is away');
+    };
+    for (const { proc, run } of [
+      start('a-mode-of-tomorrow'),
+      start('confirmEdit', { permissionRuleLookup: failing }),
+    ]) {
+      const cards = cardsOf(proc);
+      const held = run('bash', { command: 'touch x' });
+      await settle();
+      expect(cards).toHaveLength(1);
+      await proc.respondToPermission(cards[0]!.requestId, 'deny');
+      expect(await held).toBe(false);
+    }
+  });
+});
+
+describe('which calls an asking mode stops', () => {
+  const asks = (tool: string, allowedTools: string[] | undefined, mode = 'ask') =>
+    needsApproval(tool, { mode, allowedTools });
+
+  test("another server's tool is asked about until its own server is allowed", () => {
+    const allowed = ['Read', 'mcp__linear__*'];
+    expect(asks('mcp__linear__create_issue', allowed)).toBe(false);
+    expect(asks('mcp__github__create_issue', allowed)).toBe(true);
+    // A server whose name only starts the same is another server.
+    expect(asks('mcp__linear_admin__delete_team', allowed)).toBe(true);
+    expect(asks('mcp__github__create_issue', ['mcp__github__create_issue'])).toBe(false);
+  });
+
+  test('the user pages, desktop and devices are asked about although their server is allowed', () => {
+    for (const server of ['funny_browser', 'funny_desktop', 'funny_device']) {
+      expect(asks(`mcp__${server}__act`, [`mcp__${server}__*`])).toBe(true);
+      expect(asks(`mcp__${server}__act`, [`mcp__${server}__*`], 'confirmEdit')).toBe(true);
+      expect(asks(`mcp__${server}__act`, [`mcp__${server}__*`], 'autoEdit')).toBe(false);
+    }
+  });
+
+  test('a tool nobody listed is asked about; one that only organizes work is not', () => {
+    expect(asks('ToolOfTomorrow', ['Read'])).toBe(true);
+    expect(asks('TodoWrite', ['Read'])).toBe(false);
+    // Without lists there is nothing to compare with.
+    expect(asks('ToolOfTomorrow', undefined)).toBe(false);
+  });
+
+  test('a sub-agent follows the permission the owner gave under its older name', () => {
+    expect(asks('Agent', ['Task'])).toBe(false);
+    expect(asks('Agent', ['Read'])).toBe(true);
+  });
+
+  test('the tools set to Ask are the standard ones in neither list', () => {
+    const [first, second, ...rest] = STANDARD_TOOLS;
+    expect(toolsSetToAsk([first!], [second!])).toEqual(rest);
+    expect(toolsSetToAsk([first!], undefined)).toEqual([second!, ...rest]);
+    expect(toolsSetToAsk(undefined, [second!])).toEqual([]);
   });
 });

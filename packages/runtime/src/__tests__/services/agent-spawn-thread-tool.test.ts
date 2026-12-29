@@ -47,6 +47,19 @@ describe('spawnThreadForAgent — runner-isolation invariant', () => {
     );
   });
 
+  test("names its parent's permission mode, so the child never gets a looser one", async () => {
+    getThread.mockResolvedValue({
+      id: 'thread-1',
+      userId: 'user-1',
+      projectId: 'proj-1',
+      permissionMode: 'confirmEdit',
+    });
+    await spawnThreadForAgent('thread-1', 'user-1', { title: 'T', prompt: 'p' });
+    expect(createAndStartThread).toHaveBeenCalledWith(
+      expect.objectContaining({ parentPermissionMode: 'confirmEdit' }),
+    );
+  });
+
   test('honors an explicit worktree mode for project threads', async () => {
     getThread.mockResolvedValue({ id: 'thread-1', userId: 'user-1', projectId: 'proj-1' });
 

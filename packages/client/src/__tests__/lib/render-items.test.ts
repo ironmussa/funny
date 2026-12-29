@@ -1,6 +1,11 @@
 import { describe, test, expect } from 'bun:test';
 
-import type { ThreadEvent, ThreadEventType } from '@funny/shared';
+import {
+  AUTO_CONTINUE_MESSAGE_AUTHOR,
+  AUTO_RESUME_MESSAGE_AUTHOR,
+  type ThreadEvent,
+  type ThreadEventType,
+} from '@funny/shared';
 
 import { GIT_TIMELINE_EVENT_TYPES } from '@/lib/git-timeline-events';
 import {
@@ -9,6 +14,7 @@ import {
   clipEventsToMessageWindow,
   getItemKey,
   getItemTimestamp,
+  isUserCardMessage,
 } from '@/lib/render-items';
 import type { MessageWindowBounds, RenderItem } from '@/lib/render-items';
 import type { CompactionEvent } from '@/stores/thread-store';
@@ -321,6 +327,22 @@ describe('buildGroupedRenderItems', () => {
     expect(todoWrites[0].id).toBe('tc3');
   });
 
+  test('list writes made one after another leave the last one, and the calls around them', () => {
+    const calls = [
+      makeToolCall('read', 'Read'),
+      makeToolCall('todo1', 'TodoWrite'),
+      makeToolCall('todo2', 'TodoWrite'),
+      makeToolCall('edit', 'Edit'),
+    ];
+    const [run] = buildGroupedRenderItems([makeMessage('m1', '', calls)]);
+    const shown = run?.type === 'toolcall-run' ? run.items : [];
+    expect(shown.map((item) => (item.type === 'toolcall' ? item.tc.id : item.type))).toEqual([
+      'read',
+      'todo2',
+      'edit',
+    ]);
+  });
+
   test('shows TaskCreate / TaskUpdate calls as one checklist card with the replayed list', () => {
     const create = (id: string, n: number, subject: string) => ({
       ...makeToolCall(id, 'TaskCreate'),
@@ -380,6 +402,26 @@ describe('buildGroupedRenderItems', () => {
       data: JSON.stringify({ workflowId: 'workflow-1' }),
     }));
     expect(buildGroupedRenderItems([], events)).toEqual([{ type: 'workflow-event-group', events }]);
+  });
+
+  test('a workflow shows its steps in the order they happened, each one once', () => {
+    const step = (id: string, type: ThreadEventType, second: string, workflowId: string) => ({
+      ...makeThreadEvent(id, type, `2024-01-01T00:01:${second}Z`),
+      data: JSON.stringify({ workflowId }),
+    });
+    const items = buildGroupedRenderItems(
+      [],
+      [
+        step('pushed', 'git:push', '20', 'w1'),
+        step('other', 'git:commit', '15', 'w2'),
+        step('committed', 'git:commit', '10', 'w1'),
+      ],
+    );
+    expect(
+      items.map((item) =>
+        item.type === 'workflow-event-group' ? item.events.map((e) => e.id) : [],
+      ),
+    ).toEqual([['committed', 'pushed'], ['other']]);
   });
 
   test('interleaves thread events chronologically when provided', () => {
@@ -788,6 +830,34 @@ describe('turn outcome timeline rows', () => {
 
     expect(ids('stopped')).toEqual(['u1', 'a1', 'stop-1', 'u2']);
     expect(ids('running')).toEqual(['u1', 'a1', 'stop-1', 'u2', 'stop-2']);
+  });
+
+  test('a stopped thread whose latest outcome is not a stop keeps the earlier one', () => {
+    const events = [
+      outcome('stop-1', 'stopped', '2026-10-31T05:22:22.000Z'),
+      outcome('done-1', 'completed', '2026-10-31T05:23:00.000Z'),
+      { ...outcome('broken', 'stopped', '2026-10-31T05:22:50.000Z'), data: '{"status":' },
+    ];
+    expect(buildGroupedRenderItems([], events, undefined, 'stopped').map(getItemKey)).toEqual([
+      'stop-1',
+    ]);
+  });
+});
+
+describe('a message that starts a section', () => {
+  test("is the user's, not the runner going on by itself nor the agent's", () => {
+    expect(isUserCardMessage({ role: 'user' })).toBe(true);
+    expect(isUserCardMessage({ role: 'user', author: 'someone' })).toBe(true);
+    expect(isUserCardMessage({ role: 'user', author: AUTO_RESUME_MESSAGE_AUTHOR })).toBe(false);
+    expect(isUserCardMessage({ role: 'user', author: AUTO_CONTINUE_MESSAGE_AUTHOR })).toBe(false);
+    expect(isUserCardMessage({ role: 'assistant' })).toBe(false);
+    expect(isUserCardMessage(null)).toBe(false);
+  });
+
+  test('a message that is only an image is shown', () => {
+    const image = { ...makeMessage('m1', ''), images: [{ type: 'image' }] };
+    const none = { ...makeMessage('m2', ''), images: [] };
+    expect(buildGroupedRenderItems([image, none]).map(getItemKey)).toEqual(['m1']);
   });
 });
 

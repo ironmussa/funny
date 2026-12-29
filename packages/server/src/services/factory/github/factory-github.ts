@@ -29,10 +29,15 @@ import type {
   FactoryRepoReader,
   HostAccessError,
 } from '../host/index.js';
+import { passedInAnotherRun, rerunEveryFailedJob } from './factory-check-reruns.js';
 import { hostResult } from './factory-host-errors.js';
 import { hostLaneBranches, hostLaneReports } from './factory-host-facing.js';
 import { labelNames } from './factory-issue-writes.js';
-import { createFactoryPullRequests } from './factory-pull-requests.js';
+import {
+  createFactoryPullRequests,
+  type FactoryPullRequestsDeps,
+  serverOnlyGithubFor,
+} from './factory-pull-requests.js';
 import { createFactoryRepoReads, type FactoryRepoReadCache } from './factory-repo-reads.js';
 
 /** The host's ports and records, under the names this adapter and its tests use. */
@@ -146,21 +151,35 @@ export function createFactoryGithub(
   const resolveRepoInflight = new Map<string, Promise<string | null>>();
   const repoReadCache: FactoryRepoReadCache = { defaultBranches: new Map() };
 
-  /** Reads on the enabler's behalf: the App token for the repo, capped by their access. */
+  /** GitHub on the enabler's behalf: the App token for the repo, capped by their access. */
+  const githubFor = (reader: FactoryRepoReader) =>
+    createRepoGithub({
+      tokenFor: (repo) =>
+        ResultAsync.fromSafePromise(ownerToken(reader.ownerId, reader.projectId))
+          .andThen((token) => issue(repo, token))
+          .map((repoToken) => repoToken.token),
+      fetch: fetchImpl,
+      userAgent: USER_AGENT,
+    });
   const reads = (reader: FactoryRepoReader) =>
     createFactoryRepoReads(
       reader.repo,
-      createRepoGithub({
-        tokenFor: (repo) =>
-          ResultAsync.fromSafePromise(ownerToken(reader.ownerId, reader.projectId))
-            .andThen((token) => issue(repo, token))
-            .map((repoToken) => repoToken.token),
-        fetch: fetchImpl,
-        userAgent: USER_AGENT,
-      }),
+      githubFor(reader),
       () => readerBaseBranch(reader, baseBranchOf),
       repoReadCache,
     );
+
+  const issueActionsRerunner = (repo: string, token: string | null) =>
+    tokenIssuer.issueActionsRerunner(repo, token);
+  const pullRequestDeps: FactoryPullRequestsDeps = {
+    issue,
+    ownerToken,
+    issueCheckPublisher: (repo, token) => tokenIssuer.issueCheckPublisher(repo, token),
+    issueStatusPublisher: (repo, token) => tokenIssuer.issueStatusPublisher(repo, token),
+    issueActionsRerunner,
+    appId: () => tokenIssuer.appId(),
+    fetch: fetchImpl,
+  };
 
   return {
     async resolveRepo(userId, projectId) {
@@ -245,6 +264,13 @@ export function createFactoryGithub(
           .orElse((error) => (error.kind === 'no-access' ? okAsync(false) : errAsync(error))),
       ),
     branchState: (reader, branch) => hostResult(reads(reader).branchState(branch)),
+    passedElsewhere: (reader, sha, checks) =>
+      hostResult(passedInAnotherRun(githubFor(reader), reader.repo, sha, checks)),
+    rerunFailedChecks: (reader, checks) => {
+      const who = { userId: reader.ownerId, projectId: reader.projectId };
+      const github = serverOnlyGithubFor(pullRequestDeps, who, issueActionsRerunner);
+      return hostResult(rerunEveryFailedJob(github, reader.repo, checks));
+    },
     mergeCommitState: (reader, number) => hostResult(reads(reader).mergeCommitState(number)),
     issueText: (reader, issueNumber) => hostResult(reads(reader).issueText(issueNumber)),
     activitySince: (reader, number, since) =>
@@ -253,14 +279,6 @@ export function createFactoryGithub(
     revertPullRequest: (reader, number, text) =>
       hostResult(reads(reader).revertPullRequest(number, text)),
 
-    pullRequests: createFactoryPullRequests({
-      issue,
-      ownerToken,
-      issueCheckPublisher: (repo, token) => tokenIssuer.issueCheckPublisher(repo, token),
-      issueStatusPublisher: (repo, token) => tokenIssuer.issueStatusPublisher(repo, token),
-      issueActionsRerunner: (repo, token) => tokenIssuer.issueActionsRerunner(repo, token),
-      appId: () => tokenIssuer.appId(),
-      fetch: fetchImpl,
-    }),
+    pullRequests: createFactoryPullRequests(pullRequestDeps),
   };
 }

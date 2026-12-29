@@ -68,7 +68,8 @@ if ! command -v bun >/dev/null 2>&1; then
   sudo BUN_INSTALL=/usr/local bash /tmp/funny-bun-installer.sh "bun-v$BUN_VERSION" >/tmp/funny-bun.log 2>&1
 fi
 BUN="$(command -v bun)"
-bun install --frozen-lockfile >/tmp/funny-bun-install.log 2>&1 || bun install >/tmp/funny-bun-install.log 2>&1
+# Only what the lockfile names: another version is never picked here.
+bun install --frozen-lockfile >/tmp/funny-bun-install.log 2>&1 || { tail -n 15 /tmp/funny-bun-install.log >&2; exit 1; }
 
 # git's credential helper (\`gh auth git-credential\`) and pull requests need the GitHub CLI.
 # Bounded, and never fatal: a base image without apt keeps its own gh, or none.

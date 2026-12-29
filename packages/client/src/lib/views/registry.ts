@@ -206,7 +206,7 @@ export interface ViewInputs {
   addProjectOpen: boolean;
   liveColumnsOpen: boolean;
   allThreadsOpen: boolean;
-  workflowsProjectId: string | null;
+  workflowsOpen: boolean;
   externalClaudeSessionId: string | null;
   leftView: LeftViewState;
 }
@@ -243,7 +243,7 @@ export function resolveActiveView(i: ViewInputs): ActiveView {
 }
 
 const TOP_VIEW_RULES: ReadonlyArray<[(i: ViewInputs) => boolean, ViewId]> = [
-  [(i) => Boolean(i.workflowsProjectId), 'workflows'],
+  [(i) => i.workflowsOpen, 'workflows'],
   [(i) => i.analyticsOpen, 'analytics'],
   [(i) => i.artifactsOpen, 'artifacts'],
   [(i) => i.codeToursOpen, 'code-tours'],

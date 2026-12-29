@@ -18,8 +18,19 @@ mock.module('@/lib/api', () => ({
 
 // Show the collapsed folders the pane hands the tree, sorted, so a test can read them.
 mock.module('@/components/FileTree', () => ({
-  FileTree: ({ collapsedFolders }: { collapsedFolders?: Set<string> }) => (
-    <div data-testid="project-files-tree">{[...(collapsedFolders ?? [])].sort().join(',')}</div>
+  FileTree: ({
+    collapsedFolders,
+    onCollapsedFoldersChange,
+  }: {
+    collapsedFolders?: Set<string>;
+    onCollapsedFoldersChange?: (next: Set<string>) => void;
+  }) => (
+    <button
+      data-testid="project-files-tree"
+      onClick={() => onCollapsedFoldersChange?.(new Set(['docs']))}
+    >
+      {[...(collapsedFolders ?? [])].sort().join(',')}
+    </button>
   ),
 }));
 
@@ -84,6 +95,36 @@ describe('ProjectFilesPane collapsed folders', () => {
     act(() => useProjectStore.setState({ selectedProjectId: 'p2' }));
     await waitFor(() => expect(screen.getByTestId('project-files-tree')).toHaveTextContent('lib'));
     expect(localStorage.getItem(`${STORAGE_PREFIX}/repo-b`)).toBe('["lib"]');
+  });
+});
+
+describe('ProjectFilesPane folders while filtering', () => {
+  test('regression: a filter opens the folders of its matches, and clearing it restores them', async () => {
+    localStorage.clear();
+    mockBrowseFiles.mockReset();
+    mockBrowseFiles.mockImplementation(() =>
+      okAsync({ files: ['src/report.ts', 'docs/report.md'], truncated: false }),
+    );
+    seed();
+    useProjectStore.setState({ selectedProjectId: 'p1' });
+    renderWithProviders(<ProjectFilesPane />, { threadId: null });
+    const tree = () => screen.getByTestId('project-files-tree');
+    const type = (value: string) =>
+      fireEvent.change(screen.getByTestId('project-files-filter-input'), { target: { value } });
+    await waitFor(() => expect(tree()).toHaveTextContent('docs,src'));
+    const saved = localStorage.getItem(`${STORAGE_PREFIX}/repo-a`);
+
+    type('repo');
+    expect(tree()).toHaveTextContent(/^$/);
+    // A folder closed by hand stays closed, until the query changes.
+    fireEvent.click(tree());
+    expect(tree()).toHaveTextContent(/^docs$/);
+    type('report');
+    expect(tree()).toHaveTextContent(/^$/);
+
+    type('');
+    expect(tree()).toHaveTextContent('docs,src');
+    expect(localStorage.getItem(`${STORAGE_PREFIX}/repo-a`)).toBe(saved);
   });
 });
 

@@ -22,6 +22,7 @@ interface SandboxMocks {
     variant: 'base' | 'android' | 'desktop';
     mode: 'local' | 'worktree' | 'sandbox';
     factorySandbox: boolean;
+    publicBackup?: boolean;
   };
   save: Mock<(...args: any[]) => any>;
   clear: Mock<(...args: any[]) => any>;
@@ -195,6 +196,21 @@ describe('ProjectSandboxSetting', () => {
     });
   });
 
+  test('copying work to a public repository is off until its switch is turned on', async () => {
+    mocks.settings = configured({ sizeId: 'large' });
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    const toggle = screen.getByTestId('settings-project-sandbox-public-backup');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(mocks.save).toHaveBeenCalledWith('p1', {
+      mode: 'sandbox',
+      connectionId: 'c1',
+      sizeId: 'large',
+      publicBackup: true,
+    });
+  });
+
   const configured = (over: Partial<NonNullable<SandboxMocks['settings']>> = {}) => ({
     projectId: 'p1',
     connectionId: 'c1',
@@ -202,6 +218,7 @@ describe('ProjectSandboxSetting', () => {
     variant: 'base' as const,
     mode: 'sandbox' as const,
     factorySandbox: false,
+    publicBackup: false,
     ...over,
   });
 

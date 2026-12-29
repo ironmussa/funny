@@ -158,6 +158,71 @@ describe('createCommandQueues', () => {
     expect(queues.snapshot(dir)).toEqual([]);
   });
 
+  test('a double release while others work does not let one more in', async () => {
+    const a = await queues.acquire({ project: dir, queue: 'q', limit: 2 });
+    await queues.acquire({ project: dir, queue: 'q', limit: 2 });
+    a();
+    a();
+    await queues.acquire({ project: dir, queue: 'q', limit: 2 });
+    expect(queues.snapshot(dir)).toEqual([{ queue: 'q', holders: 2, waiting: 0 }]);
+  });
+
+  test('a request already given up takes no place, though one is free', async () => {
+    const signal = AbortSignal.abort();
+    const refused = queues.acquire({ project: dir, queue: 'q', limit: 1, signal });
+    await expect(refused).rejects.toBeInstanceOf(Error);
+    const release = await queues.acquire({ project: dir, queue: 'q', limit: 1 });
+    expect(queues.snapshot(dir)).toEqual([{ queue: 'q', holders: 1, waiting: 0 }]);
+    release();
+  });
+
+  test('giving up says why; without a reason that is an error it still rejects with one', async () => {
+    await queues.acquire({ project: dir, queue: 'q', limit: 1 });
+    const rejectionOf = async (reason: unknown) => {
+      const controller = new AbortController();
+      const waiting = queues.acquire({
+        project: dir,
+        queue: 'q',
+        limit: 1,
+        signal: controller.signal,
+      });
+      controller.abort(reason);
+      return waiting.catch((error: unknown) => error);
+    };
+    const stopped = new Error('the thread was deleted');
+    expect(await rejectionOf(stopped)).toBe(stopped);
+    expect(await rejectionOf('stop')).toBeInstanceOf(Error);
+  });
+
+  test('a signal that fires after the place was given takes nobody else out of the line', async () => {
+    const controller = new AbortController();
+    const holder = await queues.acquire({ project: dir, queue: 'q', limit: 1 });
+    const second = queues.acquire({
+      project: dir,
+      queue: 'q',
+      limit: 1,
+      signal: controller.signal,
+    });
+    const third = queues.acquire({ project: dir, queue: 'q', limit: 1 });
+    holder();
+    const release = await second;
+    controller.abort();
+    expect(queues.snapshot(dir)).toEqual([{ queue: 'q', holders: 1, waiting: 1 }]);
+    release();
+    (await third)();
+  });
+
+  test("a project's snapshot leaves out the other projects", async () => {
+    const other = mkdtempSync(join(tmpdir(), 'queues-other-'));
+    try {
+      await queues.acquire({ project: other, queue: 'setup', limit: 1 });
+      expect(queues.snapshot(dir)).toEqual([]);
+      expect(queues.snapshot(other)).toEqual([{ queue: 'setup', holders: 1, waiting: 0 }]);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test('ordinal', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual([
       '1st',

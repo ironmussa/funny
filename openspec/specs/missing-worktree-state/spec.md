@@ -61,12 +61,19 @@ When the open thread's worktree state is not `present`, the thread view SHALL sh
 - `lost`: Recover commits (only when the commit can be recovered), Continue in a new worktree, Archive; when the commit cannot be recovered the notice SHALL say the work is lost;
 - `unknown`: Continue in a new worktree, Archive; the notice SHALL say funny cannot tell whether the work reached the base branch.
 
+For a read-only thread, whose agent can never change files, the notice SHALL instead offer Continue in a new thread as the primary action (a normal thread in worktree mode, with a link to this one), then its state's restore or continue action worded as reopening it to ask questions, and SHALL NOT promise that this thread can make another change. The read-only thread SHALL stay read-only.
+
 The conversation SHALL stay readable. The notice SHALL NOT say who or what removed the worktree.
 
 #### Scenario: Opening a thread whose worktree was deleted
 
 - **WHEN** the user opens a thread whose state is `restorable`
 - **THEN** no composer is shown, and the notice offers Restore worktree and Archive
+
+#### Scenario: Read-only thread of an automation
+
+- **WHEN** the user opens an automation's read-only thread whose worktree funny removed
+- **THEN** the notice offers Continue in a new thread first, and Reopen to ask questions
 
 #### Scenario: Lost work that cannot be recovered
 

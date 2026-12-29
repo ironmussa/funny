@@ -16,7 +16,9 @@ import { toast } from '@/components/ui/toast';
 import { archiveThread, moveThreadStage } from '@/data/threads/actions';
 import { continueInNewWorktree, restoreWorktree } from '@/data/worktree-state/actions';
 import { useMissingWorktreeState } from '@/data/worktree-state/hooks';
+import { useContinueInNewThread } from '@/hooks/use-continue-in-new-thread';
 import { useThreadById } from '@/lib/thread-selectors';
+import { isReadOnlyThread } from '@/lib/thread-variant';
 import { cleanupThreadActor } from '@/stores/thread-machine-bridge';
 
 /**
@@ -26,14 +28,24 @@ import { cleanupThreadActor } from '@/stores/thread-machine-bridge';
  * readable. It never says who or what removed the worktree.
  */
 
-type NoticeThread = Pick<Thread, 'id' | 'projectId' | 'branch' | 'baseBranch' | 'stage'>;
+type NoticeThread = Pick<
+  Thread,
+  'id' | 'projectId' | 'title' | 'branch' | 'baseBranch' | 'stage' | 'readOnly'
+>;
 
-/** A worktree action, or moving the thread to `done` (a stage change, not a worktree action). */
-type NoticeAction = WorktreeAction | 'done';
+/**
+ * A worktree action, moving the thread to `done` (a stage change, not a worktree
+ * action), or continuing a read-only thread's work in one that can write.
+ */
+type NoticeAction = WorktreeAction | 'done' | 'new-thread';
 
 /** The state's actions, with Done just before Archive unless the thread is already done. */
 function noticeActions(state: WorktreeState, thread: NoticeThread): NoticeAction[] {
-  const actions: NoticeAction[] = worktreeActions(state);
+  const allowed = worktreeActions(state);
+  // Reopening a read-only thread goes right after its new thread, archiving it last.
+  const actions: NoticeAction[] = isReadOnlyThread(thread)
+    ? allowed.toSorted((a, b) => Number(a === 'archive') - Number(b === 'archive'))
+    : allowed;
   if (thread.stage === 'done') return actions;
   const archiveAt = actions.indexOf('archive');
   const at = archiveAt === -1 ? actions.length : archiveAt;
@@ -79,6 +91,10 @@ function useNoticeText(thread: NoticeThread, state: WorktreeState | undefined) {
     base: state?.baseBranch ?? thread.baseBranch ?? t('missingWorktree.theBase'),
     sha: state?.headCommit?.slice(0, 8) ?? '',
   };
+  // Its agent never changed anything: no work reached the base, and none was lost.
+  if (isReadOnlyThread(thread)) {
+    return { title: t('missingWorktree.generic.title'), body: t('missingWorktree.readOnly.body') };
+  }
   return {
     title: t(`missingWorktree.${keys.title}`, vars),
     body: t(`missingWorktree.${keys.body}`, vars),
@@ -121,12 +137,23 @@ function NoticeMessage({ thread, state, loading, failed, isOwner }: MissingWorkt
   );
 }
 
+/** What an action's button says: giving a read-only thread its worktree back only lets it answer. */
+function actionLabelKey(action: NoticeAction, readOnly: boolean): string {
+  if (action === 'new-thread') return 'readOnlyThread.continue';
+  if (readOnly && (action === 'continue' || action === 'restore')) {
+    return 'missingWorktree.readOnly.reopen';
+  }
+  return `missingWorktree.action.${action}`;
+}
+
 function NoticeActions({
   actions,
+  readOnly,
   busy,
   onAction,
 }: {
   actions: NoticeAction[];
+  readOnly: boolean;
   busy: NoticeAction | null;
   onAction: (action: NoticeAction) => void;
 }) {
@@ -146,7 +173,7 @@ function NoticeActions({
           data-testid={`missing-worktree-${action}`}
         >
           {busy === action && <Spinner size="3.5" className="mr-1" />}
-          {t(`missingWorktree.action.${action}`)}
+          {t(actionLabelKey(action, readOnly))}
         </Button>
       ))}
     </div>
@@ -163,9 +190,11 @@ function useNoticeActions(thread: NoticeThread) {
   const [busy, setBusy] = useState<NoticeAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const continueInNewThread = useContinueInNewThread(thread);
 
   const run = async (action: NoticeAction) => {
     if (action === 'archive') return setConfirmArchive(true);
+    if (action === 'new-thread') return continueInNewThread?.();
     if (action === 'done') {
       setBusy('done');
       setError(null);
@@ -195,14 +224,26 @@ function useNoticeActions(thread: NoticeThread) {
     toast.success(t('missingWorktree.toast.archived'));
   };
 
-  return { busy, error, confirmArchive, setConfirmArchive, run, archive };
+  return {
+    busy,
+    error,
+    confirmArchive,
+    setConfirmArchive,
+    run,
+    archive,
+    canContinueInNewThread: continueInNewThread !== null,
+  };
 }
 
 export function MissingWorktreeNotice(props: MissingWorktreeNoticeProps) {
   const { t } = useTranslation();
   const { thread, state, isOwner } = props;
-  const { busy, error, confirmArchive, setConfirmArchive, run, archive } = useNoticeActions(thread);
+  const { busy, error, confirmArchive, setConfirmArchive, run, archive, canContinueInNewThread } =
+    useNoticeActions(thread);
+  const readOnly = isReadOnlyThread(thread);
   const actions = state && isOwner ? noticeActions(state, thread) : [];
+  // The first one is the primary action. It needs no answer about the worktree.
+  if (readOnly && canContinueInNewThread && !props.loading) actions.unshift('new-thread');
   const losesWork = archiveLosesWork(state);
 
   return (
@@ -220,7 +261,12 @@ export function MissingWorktreeNotice(props: MissingWorktreeNoticeProps) {
               {error}
             </p>
           )}
-          <NoticeActions actions={actions} busy={busy} onAction={(a) => void run(a)} />
+          <NoticeActions
+            actions={actions}
+            readOnly={readOnly}
+            busy={busy}
+            onAction={(a) => void run(a)}
+          />
         </div>
       </div>
       <ConfirmDialog

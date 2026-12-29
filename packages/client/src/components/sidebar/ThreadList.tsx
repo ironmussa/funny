@@ -1,6 +1,6 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { ChevronRight, Folder, FolderOpen, NotebookPen } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, NotebookPen, Pin } from 'lucide-react';
 import {
   useMemo,
   useCallback,
@@ -17,7 +17,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useGitStatuses } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
-import { selectActivityThreads, selectRecentDoneThreads } from '@/data/threads/views';
+import { selectActivityThreads, selectRecentDoneThreads, splitInbox } from '@/data/threads/views';
 import { useNavigatorShown } from '@/hooks/use-active-view';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
@@ -66,7 +66,7 @@ interface EnrichedThread extends Thread {
 
 /** What the list shows: rows of any project, then the ones grouped by project. */
 interface ListedThreads {
-  /** The pinned threads of Activity, or the done threads. */
+  /** The Inbox (`splitInbox`), or the done threads. */
   flat: EnrichedThread[];
   groups: Array<ProjectThreadGroup<EnrichedThread>>;
 }
@@ -125,12 +125,18 @@ function useListedThreads(
 
   const partial = usePartlyLoadedProjects(loadedThreads);
 
+  // Factory and automation threads have their own views (queue, inbox).
+  const userThreads = useMemo(
+    () => loadedThreads.filter((th) => !isAutomatedThread(th)),
+    [loadedThreads],
+  );
+  const activity = useMemo(() => selectActivityThreads(userThreads, sort), [userThreads, sort]);
+  const { inbox, rest } = useMemo(() => splitInbox(activity), [activity]);
+
   const listed = useMemo((): ListedThreads => {
     const projectMap = new Map(
       projects.map((p) => [p.id, { name: p.name, path: p.path, color: p.color }]),
     );
-    // Factory and automation threads have their own views (queue, inbox).
-    const userThreads = loadedThreads.filter((th) => !isAutomatedThread(th));
     const enrich = (thread: Thread): EnrichedThread => {
       if (isScratch(thread)) {
         return {
@@ -150,11 +156,10 @@ function useListedThreads(
     if (variant === 'done') {
       return { flat: selectRecentDoneThreads(userThreads).map(enrich), groups: [] };
     }
-    const activity = selectActivityThreads(userThreads, sort);
     return {
-      flat: activity.filter((thread) => thread.pinned).map(enrich),
+      flat: inbox.map(enrich),
       groups: groupThreadsByProject(
-        activity.filter((thread) => !thread.pinned),
+        rest,
         (projectId) => projectMap.get(projectId)?.name ?? projectId,
         limit,
         shown,
@@ -164,7 +169,7 @@ function useListedThreads(
         threads: group.threads.map(enrich),
       })),
     };
-  }, [loadedThreads, projects, sort, variant, limit, shown, order, _t]);
+  }, [userThreads, inbox, rest, projects, variant, limit, shown, order, _t]);
   return useMemo(() => ({ ...listed, partial }), [listed, partial]);
 }
 
@@ -177,9 +182,9 @@ export function ThreadList({
 }: ThreadListProps) {
   const navigate = useStableNavigate();
   const [shown, setShown] = useState<ShownThreads>({});
-  const listed = useListedThreads(variant, shown);
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useFocusedThreadId();
+  const listed = useListedThreads(variant, shown);
   const threads = useMemo(
     () => [...listed.flat, ...listed.groups.flatMap((group) => group.threads)],
     [listed],
@@ -272,10 +277,10 @@ export function ThreadList({
   if (variant === 'done') return <DoneSection rows={flatRows} />;
   return (
     <>
-      <PinnedSection rows={flatRows} />
-      {/* With only pinned threads, Activity would be empty. */}
+      <InboxSection rows={flatRows} />
+      {/* With every thread in the Inbox, Projects would be empty. */}
       {(listed.groups.length > 0 || flatRows.length === 0) && (
-        <ActivitySection
+        <ProjectsSection
           groups={listed.groups}
           partial={listed.partial}
           onShow={(id, count) => setShown((prev) => ({ ...prev, [id]: count }))}
@@ -302,22 +307,22 @@ function DoneSection({ rows }: { rows: ReactNode[] }) {
   );
 }
 
-/** The pinned threads of every project; nothing when there are none. */
-function PinnedSection({ rows }: { rows: ReactNode[] }) {
+/** The pinned threads and the last ones that ended, of every project; nothing when there are none. */
+function InboxSection({ rows }: { rows: ReactNode[] }) {
   const { t } = useTranslation();
   if (rows.length === 0) return null;
   return (
-    <ThreadGroup id="pinned" title={t('sidebar.pinned', 'Pinned')} count={rows.length}>
+    <ThreadGroup id="inbox" title={t('sidebar.inbox', 'Inbox')} count={rows.length}>
       {rows}
     </ThreadGroup>
   );
 }
 
 /**
- * The threads that ran or are running, by project: a title over one accordion
- * per project, or a note when there are none.
+ * The threads that ran or are running, by project: a collapsible group of
+ * one accordion per project, or a note when there are none.
  */
-function ActivitySection(props: {
+function ProjectsSection(props: {
   groups: ListedThreads['groups'];
   /** The projects with threads that are not loaded. */
   partial: ReadonlySet<string>;
@@ -329,59 +334,49 @@ function ActivitySection(props: {
   const { t } = useTranslation();
   const limit = useSettingsStore((s) => s.projectThreadsLimit);
   return (
-    <section
-      aria-labelledby="sidebar-activity-title"
-      data-testid="sidebar-activity-list"
-      className="min-w-0 not-first:mt-2"
+    <ThreadGroup
+      id="projects"
+      title={t('sidebar.projectsTitle')}
+      count={props.groups.reduce((sum, group) => sum + group.total, 0)}
     >
-      <h2
-        id="sidebar-activity-title"
-        className="text-muted-foreground px-2 py-2 text-xs font-semibold tracking-wider uppercase"
-      >
-        {t('sidebar.threadsTitle')}
-      </h2>
       {props.groups.length === 0 && (
         <p data-testid="activity-no-threads" className="text-muted-foreground px-2 py-2 text-xs">
           {t('sidebar.noThreads')}
         </p>
       )}
-      <div className="space-y-0.5">
-        {props.groups.map((group) => {
-          const [first] = group.threads;
-          if (!first) return null;
-          return (
-            <ProjectThreads
-              key={group.id}
+      {props.groups.map((group) => {
+        const [first] = group.threads;
+        if (!first) return null;
+        return (
+          <ProjectThreads
+            key={group.id}
+            id={group.id}
+            name={first.projectName}
+            color={first.projectColor}
+            total={group.total}
+            onDelete={props.onDeleteProject}
+          >
+            {props.renderRows(group.threads)}
+            <ProjectMoreThreads
               id={group.id}
-              name={first.projectName}
-              color={first.projectColor}
+              projectName={first.projectName}
+              limit={limit}
+              shown={group.threads.length}
               total={group.total}
-              onDelete={props.onDeleteProject}
-            >
-              {props.renderRows(group.threads)}
-              <ProjectMoreThreads
-                id={group.id}
-                projectName={first.projectName}
-                limit={limit}
-                shown={group.threads.length}
-                total={group.total}
-                partial={props.partial.has(group.id)}
-                onShowMore={() =>
-                  props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)
-                }
-                onShowLess={() => props.onShow(group.id, 0)}
-                onSearchAll={() => searchAllThreadsOf(group.id)}
-              />
-            </ProjectThreads>
-          );
-        })}
-      </div>
-    </section>
+              partial={props.partial.has(group.id)}
+              onShowMore={() => props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)}
+              onShowLess={() => props.onShow(group.id, 0)}
+              onSearchAll={() => searchAllThreadsOf(group.id)}
+            />
+          </ProjectThreads>
+        );
+      })}
+    </ThreadGroup>
   );
 }
 
 /**
- * One group of the thread list (Pinned, Recently done): a
+ * One group of the thread list (Inbox, Projects, Recently done): a
  * collapsible header over its rows, with their count while it is collapsed.
  * Whether it is collapsed is remembered on the device (`thread-groups-store`).
  * Its test ids are `sidebar-<id>-toggle` and `sidebar-<id>-list`.
@@ -428,7 +423,7 @@ function ThreadGroup({
 }
 
 /**
- * A project's accordion in Activity: its threads under its folder and name, so
+ * A project's accordion in Projects: its threads under its folder and name, so
  * the rows need not repeat it. The folder is open while the threads show. The
  * scratch threads are one more, under their icon and with no project menu.
  * A project is dragged by its header to another place (`useProjectReorder`).
@@ -503,6 +498,20 @@ function ProjectThreads(props: {
   );
 }
 
+/** Tells a pinned thread, which stays in the Inbox once read, from the last ones that ended. */
+function PinnedMark() {
+  const { t } = useTranslation();
+  return (
+    <span data-testid="thread-pinned-mark" className="text-muted-foreground flex shrink-0">
+      <Pin aria-hidden="true" className="icon-xs" />
+      <span className="sr-only">{t('sidebar.pinned', 'Pinned')}</span>
+    </span>
+  );
+}
+
+/** One element for every row: `ThreadItem` is memoized and compares it by identity. */
+const PINNED_MARK = <PinnedMark />;
+
 // Wrapper that converts stable (threadId, projectId) callbacks into the
 // parameterless callbacks that ThreadItem expects, memoized per thread.
 const ThreadListItem = memo(function ThreadListItem({
@@ -561,6 +570,7 @@ const ThreadListItem = memo(function ThreadListItem({
         subtitle={thread.projectName}
         projectColor={thread.projectColor}
         compact={compact}
+        metadataBadge={thread.pinned ? PINNED_MARK : undefined}
         hoverCard
         timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}

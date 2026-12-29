@@ -1,11 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 
-import {
-  buildPatchFromSelection,
-  getChangeableIndices,
-  getHunkChangeableIndices,
-  parseRawDiff,
-} from '@/lib/patch-builder';
+import { buildPatchFromSelection, getChangeableIndices, parseRawDiff } from '@/lib/patch-builder';
 
 const RAW = [
   'diff --git a/src/a.ts b/src/a.ts',
@@ -43,15 +38,6 @@ describe('getChangeableIndices', () => {
 
     expect(indices.size).toBe(2);
     expect([...indices].sort()).toEqual([1, 2]);
-  });
-});
-
-describe('getHunkChangeableIndices', () => {
-  test('returns indices for a specific hunk only', () => {
-    const parsed = parseRawDiff(RAW);
-
-    expect(getHunkChangeableIndices(parsed, 0)).toEqual(getChangeableIndices(parsed));
-    expect(getHunkChangeableIndices(parsed, 99).size).toBe(0);
   });
 });
 

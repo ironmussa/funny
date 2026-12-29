@@ -9,13 +9,7 @@ import {
   type SyncParams as SyncedCollectionParams,
 } from '../synced-collection';
 import { createThreadListMeta, type ThreadListMetaStore } from './list-meta';
-import {
-  endsRun,
-  fenceFields,
-  mergeIncomingThread,
-  takeFencedFields,
-  type FieldFences,
-} from './merge';
+import { endsRun, fencedFields, fenceFields, mergeIncomingThread, type FieldFences } from './merge';
 
 /**
  * The canonical thread rows for one session.
@@ -95,20 +89,17 @@ function createThreadsData(layer: DataLayer): ThreadsData {
   const fences: FieldFences = new Map();
   /**
    * Sequence at which a realtime event ended each thread's run. A response
-   * whose request started before it cannot know the run ended; the first one
-   * that started after it clears the entry. Sequence, not time: the client
-   * clock is never compared with the server's.
+   * whose request started before it cannot know the run ended, even when a newer
+   * one answered first, so the entry stays while the row is held. Sequence, not
+   * time: the client clock is never compared with the server's.
    */
   const runEndedAt = new Map<string, number>();
 
   /** Whether a request started at `startedSeq` predates the run end of `threadId`. */
-  function takeStartedBeforeRunEnded(threadId: string, startedSeq: number): boolean {
-    const endedSeq = runEndedAt.get(threadId);
-    if (endedSeq === undefined) return false;
-    if (startedSeq < endedSeq) return true;
-    runEndedAt.delete(threadId);
-    return false;
+  function startedBeforeRunEnded(threadId: string, startedSeq: number): boolean {
+    return startedSeq < (runEndedAt.get(threadId) ?? -Infinity);
   }
+
   let sync: SyncParams | null = null;
   const fromRowCache = new WeakMap<object, Thread>();
 
@@ -230,8 +221,8 @@ function createThreadsData(layer: DataLayer): ThreadsData {
       batch((out) => {
         for (const row of rows) {
           const prev = synced.get(row.id);
-          const fenced = takeFencedFields(fences, row.id, startedSeq);
-          const beforeRunEnded = takeStartedBeforeRunEnded(row.id, startedSeq);
+          const fenced = fencedFields(fences, row.id, startedSeq);
+          const beforeRunEnded = startedBeforeRunEnded(row.id, startedSeq);
           pushRow(out, prev, mergeIncomingThread(prev, row, fenced, beforeRunEnded));
         }
       });

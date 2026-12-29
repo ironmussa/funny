@@ -29,7 +29,8 @@ const ISSUE_INPUT = 'issue.md';
 
 /** Who wrote a text, as the agent should weigh it: anyone can comment on an issue. */
 function byline(author: string, role: IssueAuthorRole | undefined): string {
-  return role === 'other' ? `${author} (no write access to the repository)` : author;
+  if (role === 'other') return `${author} (no write access to the repository)`;
+  return role === 'unknown' ? `${author} (access to the repository not known)` : author;
 }
 
 /** The issue as the Markdown file the agent reads. */

@@ -50,6 +50,7 @@ import {
 } from '@funny/sandbox';
 import { ACTIVE_SANDBOX_STATES } from '@funny/shared/sandbox-machine';
 import {
+  SANDBOX_PUBLIC_BACKUP_ENV,
   SANDBOX_VARIANT_ENV,
   sandboxVariantOf,
   type SandboxVariant,
@@ -121,6 +122,8 @@ export interface ThreadSandboxDeps extends ThreadSandboxControlDeps {
     branch?: string;
     restoreBackup?: boolean;
   }): ResultAsync<void, string>;
+  /** Whether the thread's work may be copied to a public repository (default: no). */
+  allowsPublicBackup?(threadId: string): Promise<boolean>;
   readyTimeoutMs?: number;
   /** Records the provisioning as a `sandbox.provision` activity (default: the server's). */
   activities?: Pick<ServerActivities, 'trackServerActivity'>;
@@ -433,6 +436,9 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
         ops,
         row,
         Effect.gen(function* () {
+          const publicBackup = yield* Effect.promise(
+            async () => (await deps.allowsPublicBackup?.(input.threadId)) ?? false,
+          );
           const envFile = runnerEnvFile({
             ...runnerLinkEnv(deps.runnerLink, row),
             RUNNER_PROVISION_TOKEN: provisionToken,
@@ -440,6 +446,7 @@ export function createThreadSandboxService(deps: ThreadSandboxDeps) {
             FUNNY_LLM_PROXY_TOKEN: llmToken,
             // Which tools of its own machine the runner may offer (`canUseDevice`).
             [SANDBOX_VARIANT_ENV]: row.variant,
+            [SANDBOX_PUBLIC_BACKUP_ENV]: publicBackup ? '1' : '0',
           });
           if (envFile.isErr()) {
             return yield* Effect.fail<ProvisionError>({

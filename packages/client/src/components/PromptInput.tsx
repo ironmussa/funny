@@ -27,6 +27,8 @@ interface PromptInputProps {
   projectId?: string;
   /** Mode of a thread that exists and has not started: the worktree switch shows it, locked. */
   fixedThreadMode?: ThreadMode;
+  /** Mode a new thread starts in, when it is not the project's default. */
+  defaultThreadMode?: 'local' | 'worktree';
   initialPrompt?: string;
   initialImages?: ImageAttachment[];
   /** Imperative ref — PromptInput writes setPrompt into it so the parent can restore text */
@@ -56,6 +58,7 @@ export const PromptInput = memo(function PromptInput({
   showBacklog = false,
   projectId: propProjectId,
   fixedThreadMode,
+  defaultThreadMode,
   initialPrompt: initialPromptProp,
   initialImages: initialImagesProp,
   setPromptRef,
@@ -75,6 +78,7 @@ export const PromptInput = memo(function PromptInput({
     isNewThread,
     propProjectId,
     fixedThreadMode,
+    defaultThreadMode,
     initialPromptProp,
     threadOverride,
     onProviderChange,

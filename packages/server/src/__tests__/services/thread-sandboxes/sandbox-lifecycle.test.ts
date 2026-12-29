@@ -49,6 +49,17 @@ describe('isIdle', () => {
     expect(isIdle(candidate({ sandboxUpdatedAt: ago(1_000) }), NOW, IDLE_MS)).toBe(false);
   });
 
+  test('the window is over at its last millisecond, counted from the latest change', () => {
+    const quietFor = (ms: number) =>
+      isIdle(
+        candidate({ threadUpdatedAt: ago(IDLE_MS * 9), sandboxUpdatedAt: ago(ms) }),
+        NOW,
+        IDLE_MS,
+      );
+    expect(quietFor(IDLE_MS)).toBe(true);
+    expect(quietFor(IDLE_MS - 1)).toBe(false);
+  });
+
   test('a sandbox whose thread row is gone is idle once its own window passes', () => {
     expect(isIdle(candidate({ threadStatus: null, threadUpdatedAt: null }), NOW, IDLE_MS)).toBe(
       true,
@@ -101,6 +112,23 @@ describe('createSandboxIdleSweeper', () => {
     });
     expect(await sweeper.sweep()).toEqual(['a', 'b']);
     expect(steps).toEqual(['copy a for owner', 'stop a', 'copy b for owner', 'stop b']);
+  });
+
+  test('asks the stop to claim the sandbox only if it is still idle', async () => {
+    const asked: unknown[] = [];
+    const sweeper = createSandboxIdleSweeper({
+      idleMs: IDLE_MS,
+      now: () => NOW,
+      listRunning: () => okAsync([candidate()]),
+      control: {
+        stop: (threadId, options) => {
+          asked.push([threadId, options]);
+          return okAsync<ThreadSandboxState, ProvisionError>('stopped');
+        },
+      },
+    });
+    await sweeper.sweep();
+    expect(asked).toEqual([['t1', { idleSince: ago(IDLE_MS) }]]);
   });
 
   test('a listing failure stops nothing', async () => {

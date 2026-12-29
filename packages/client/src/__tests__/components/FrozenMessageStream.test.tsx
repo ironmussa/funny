@@ -223,9 +223,9 @@ describe('FrozenMessageStream infinite scroll', () => {
   });
 
   describe('sticky bottom', () => {
-    const resizeCallbacks: (() => void)[] = [];
+    const resizeCallbacks: ((entries?: unknown[]) => void)[] = [];
     class MockResizeObserver {
-      constructor(cb: () => void) {
+      constructor(cb: (entries?: unknown[]) => void) {
         resizeCallbacks.push(cb);
       }
       observe() {}
@@ -255,6 +255,19 @@ describe('FrozenMessageStream infinite scroll', () => {
       const { viewport, grow } = renderWithViewport();
       grow(6200);
       expect(viewport.scrollTop).toBe(6200);
+    });
+
+    // Regression: the text shook by up to a pixel while a thread opened, as rows
+    // of fractional height mounted out of view above it.
+    test('keeps the content ending on a whole pixel while it is pinned', () => {
+      const { viewport } = renderWithViewport();
+      const content = expectInstance(viewport.querySelector('.max-w-3xl'), HTMLDivElement);
+      const measure = (blockSize: number) =>
+        act(() => resizeCallbacks.forEach((cb) => cb([{ borderBoxSize: [{ blockSize }] }])));
+      measure(5000.25);
+      expect(content.style.marginTop).toBe('0.75px');
+      measure(5100);
+      expect(content.style.marginTop).toBe('0px');
     });
 
     test('leaves the position alone once the user scrolled up', () => {

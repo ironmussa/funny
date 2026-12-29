@@ -32,11 +32,13 @@ describe('issueMarkdown', () => {
       comments: [
         { author: 'member', body: 'first', role: 'writer' },
         { author: 'passerby', body: 'second', role: 'other' },
+        { author: 'someone', body: 'third', role: 'unknown' },
       ],
     });
     expect(text).toContain('Opened by stranger (no write access to the repository)');
     expect(text).toContain('## Comment by member\n');
     expect(text).toContain('## Comment by passerby (no write access to the repository)');
+    expect(text).toContain('## Comment by someone (access to the repository not known)');
   });
 
   test('a long body and a long thread are cut', () => {

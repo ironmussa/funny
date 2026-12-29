@@ -248,7 +248,12 @@ fn delete_created_branch(repo: &gix::Repository, name: FullName, id: gix::Object
 
 fn add(cwd: &str, destination: &str, options: &AddWorktreeOptions) -> napi::Result<AddWorktreeOutcome> {
   // A fresh handle: the cached ones may be up to `CACHE_TTL` behind the refs.
-  let repo = gix::open(cwd).map_err(|e| reason("Failed to open repo", e))?;
+  // `core.fileMode=false` tells git not to trust the bit it reads from disk; it still
+  // writes a script as executable, which gitoxide does only when the setting is true.
+  let open_options = gix::open::Options::default();
+  #[cfg(unix)]
+  let open_options = open_options.config_overrides(["core.fileMode=true"]);
+  let repo = gix::open_opts(cwd, open_options).map_err(|e| reason("Failed to open repo", e))?;
 
   if let Some(why) = cli_only_reason(&repo, options)? {
     return unsupported(why);

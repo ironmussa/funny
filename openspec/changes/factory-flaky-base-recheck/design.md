@@ -37,7 +37,9 @@ re-runs; the pull request's own CI.
 
 Opening an incident inserts it as `confirming` (or as `open` when it cannot be re-checked). The
 unique index makes that insert the claim, so only its winner asks for the re-run. New transition
-`confirm: confirming → open`; `close`, `release` and `claim` also accept `confirming`, and keep it.
+`confirm: confirming → open`; `close` also accepts `confirming`. `release` and `claim` do not: any
+factory with write access may settle a re-check, and the one that wins the compare-and-set becomes
+the incident's opener.
 `closedBy = 'flaky'` marks a passed re-check. A new column `recheck` (JSON) holds what the decision
 needs after a restart: when it was asked, whether it `holds` admissions, and per failed check its
 name, URL, failed step, failed tests and whether it passed before.
@@ -60,6 +62,11 @@ have moved while the factory kept working.
 - _Limit:_ 60 minutes from `askedAt`, which also covers a server that stopped between the insert and
   the re-run request.
 
+- _Head green at another commit:_ `recovered`, at once while the re-check holds admissions; one that
+  does not hold waits for its answer, since a flaky test is worth an issue. A head with no check yet
+  counts as still running.
+- _Confirmed on the head:_ the incident's red commit and its candidate merges become the head's.
+
 A commit whose earlier incident has a `recheck` is not re-checked again.
 
 ### D3. Keep working only on proof from the same commit and workflow
@@ -80,7 +87,8 @@ would stay red, and nothing would show whether the failure is stable.
 Two optional `CodeHost` members, absent on a host that cannot do it (the incident then opens as
 today):
 
-- `passedElsewhere(reader, sha, checks)`: the names of the checks with a pass per D3;
+- `passedElsewhere(reader, sha, checks)`: the checks with a pass per D3 (the checks, since a name is
+  not unique);
 - `rerunFailedChecks(reader, checks)`: refuses, before asking anything, when a check is not an
   Actions job. It shares `rerunFailedJobs` and the re-run-only token with `rerunBlockedChecks`.
 
@@ -100,20 +108,24 @@ automation issues (no mentions, no markup), with a length limit.
 ### D6. One issue per test, remembered
 
 Table `factory_flaky_tests`: repository, key (hash of check and test name, unique per repository),
-title, issue number and URL, times seen, last seen, and the pending write. Rows are written when the
-incident closes as flaky, in the same transaction; each tick then sends pending writes, claimed with
+title, issue number and URL, times seen, last seen, the factory that settled the re-check, the
+pending write, and when it was first and last asked. Rows are written when the incident closes as
+flaky, in the same transaction (SQLite has none here: the close comes first, so a crash in between
+loses an issue and never repeats one); each tick then sends pending writes, claimed with
 a compare-and-set. A write whose answer was lost is found by its hidden marker
 (`IssueTracker.markedIssues`), as automations do. An open issue gets a comment; a closed one is
 reopened and gets a comment; a deleted one is opened again.
 
-The issue is opened as the enabler whose factory opened the incident, recorded with
+The issue is opened as the enabler whose factory settled the re-check, recorded with
 `server-activities`. It carries no label, so the watcher never picks it up.
 
 ### D7. A member's close holds for its commit
 
 `mergesToWatch` skips earlier merges only after `unrelated`. A member's close is therefore undone on
 the next tick while the branch is red. `watch` now opens nothing when the last closed incident was
-closed by a member at the branch's current commit.
+closed by a member at the branch's current commit. The branch may have moved to another red commit
+while the incident was open, so the incident keeps the last red commit seen (`seen_sha`), and the
+close holds for that one.
 
 ## Risks / Trade-offs
 
@@ -128,8 +140,7 @@ closed by a member at the branch's current commit.
 
 ## Migration Plan
 
-One additive migration (`YYYYMMDDHHMM_factory_flaky_recheck`): the column `recheck` on
-`factory_incidents` and the
-new table, in both dialects. Only the server is deployed. An older server reads the unknown state
+One additive migration (`YYYYMMDDHHMM_factory_flaky_recheck`): the columns `recheck` and
+`seen_sha` on `factory_incidents`, and the new table, in both dialects. Only the server is deployed. An older server reads the unknown state
 `confirming` as `open` and would start a sentinel, so do not run both versions together for long.
 Rollback: close `confirming` incidents, then deploy the earlier version.

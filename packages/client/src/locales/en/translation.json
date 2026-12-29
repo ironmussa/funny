@@ -58,6 +58,7 @@
     "archive": "Archive",
     "moveToDone": "Move to Done",
     "recentlyDone": "Recently done",
+    "inbox": "Inbox",
     "pinned": "Pinned",
     "pin": "Pin",
     "unpin": "Unpin",
@@ -75,7 +76,7 @@
     "activeThreads": "Active",
     "recentThreads": "Recent",
     "searchThreads": "Search threads",
-    "threadsTitle": "Activity",
+    "projectsTitle": "Projects",
     "externalClaudeTitle": "Claude Code",
     "externalClaudeBadge": "External",
     "externalClaudeEmpty": "No external sessions",
@@ -304,6 +305,7 @@
       "requesting": "Waiting for the model's first answer…"
     },
     "reconnectingRunner": "Reconnecting to the runner...",
+    "unseenDivider": "New",
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
     "autoContinued": "Continued after reaching the turn limit",
@@ -430,6 +432,8 @@
     "prCreated": "PR created",
     "selectFile": "Select a file to view diff",
     "commitFirst": "Commit your changes first",
+    "stageLines": "Stage lines ({{selected}}/{{total}})",
+    "stageLinesSuccess": "Selected lines staged",
     "stageFirst": "Stage files before committing",
     "commitTooltip": "Save staged changes as a new commit",
     "pushTooltip": "Upload {{branch}} to the remote repository (origin)",
@@ -2801,6 +2805,11 @@
       "title": "No new runs start: {{usage}}",
       "body": "The account has used {{used}}% of its 5-hour window, and this factory starts nothing new from {{threshold}}%. Runs in progress go on, and queued ones start by themselves when the usage goes down."
     },
+    "incident": {
+      "recheckTitle": "The base branch {{branch}} of {{repo}} failed after a factory merge. Its failed checks run again, in case the failure is flaky: {{checks}}.",
+      "recheckHolds": "No new issue starts until the re-run ends.",
+      "recheckGoesOn": "They had already passed on the same commit, so the factory keeps working."
+    },
     "accountLimit": {
       "title": "Factory paused: {{limit}}",
       "body": "Runs the limit cut wait where they stopped, with their work, and continue when it resets. Nothing new starts until then.",
@@ -2808,7 +2817,9 @@
       "resume": "Resume now",
       "resumed": "Factory resumed"
     },
-    "testsOnly": "Only tests change"
+    "testsOnly": "Only tests change",
+    "notConfigured": "Set up the issue factory in the project settings first.",
+    "nothingToSend": "Only open issues can go to the factory."
   },
   "projectSecrets": {
     "title": "Secrets",
@@ -3861,6 +3872,10 @@
     "panel": {
       "title": "This thread has no worktree",
       "description": "Its checkout no longer exists. The notice under the conversation says what you can do."
+    },
+    "readOnly": {
+      "body": "Its agent only reads, so it cannot change files here. Continue in a new thread to make a change, or reopen this one to ask it more questions.",
+      "reopen": "Reopen to ask questions"
     }
   },
   "browserZoom": {
@@ -3879,10 +3894,60 @@
     "saverHint": "Less data"
   },
   "workflows": {
+    "pickProject": "Which project's workflows?",
+    "pickedProjects": "In the project filter",
+    "otherProjects": "Other projects",
+    "projects": "Projects",
     "started": "Workflow started",
     "differs": "This thread's checkout has its own version of {{name}}. Read it before you run it.",
     "differsBuiltIn": "The checkout uses funny's built-in version, not your project's.",
-    "runThreadVersion": "Run that version"
+    "runThreadVersion": "Run that version",
+    "preparing": "{{name}} starts once this thread's worktree is ready",
+    "preparingTimedOut": "The worktree is still being made. Start the workflow again when it is ready.",
+    "runnerOutdated": "Your runner runs an older version of funny. Update it to run workflows.",
+    "cancelled": "Run cancelled",
+    "cancelRun": "Cancel run",
+    "cancelRunHelp": "Its agents and commands stop, and a cancelled run cannot be resumed. What they already changed stays.",
+    "keepRun": "Keep it running",
+    "resumeRun": "Resume",
+    "closeRun": "Close run",
+    "viewRun": "View run",
+    "runs": "Runs",
+    "noRuns": "No runs yet",
+    "runNotFound": "This run no longer exists, or it is another user's.",
+    "steps": "Steps",
+    "output": "Output",
+    "stepThread": "Agent thread",
+    "stepThreadN": "Agent thread {{n}}",
+    "visits": "{{count}} times",
+    "asks": "{{workflow}} asks",
+    "answerBefore": "Answer before {{date}}",
+    "state": {
+      "running": "Working",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "asks": "Waits for you",
+      "runner": "Waits for your runner"
+    },
+    "nodeState": {
+      "pending": "Not started",
+      "running": "Working",
+      "completed": "Completed",
+      "skipped": "Skipped",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "waiting_approval": "Waits for you",
+      "waiting_slot": "Waits for a slot"
+    },
+    "approval": {
+      "comment": "Comment (optional)",
+      "commentPlaceholder": "Add a comment for the next steps…",
+      "reason": "Why you reject it",
+      "reasonPlaceholder": "Needed only to reject",
+      "approve": "Approve",
+      "reject": "Reject"
+    }
   },
   "automationSchedule": {
     "everyMinutes_one": "Every minute",
@@ -4025,5 +4090,11 @@
     "view": "View",
     "close": "Close",
     "defaultModel": "default model"
+  },
+  "readOnlyThread": {
+    "label": "Read-only",
+    "description": "This agent reads and answers, but cannot change files.",
+    "continue": "Continue in a new thread",
+    "continuing": "Continuing the thread: {{title}}"
   }
 }

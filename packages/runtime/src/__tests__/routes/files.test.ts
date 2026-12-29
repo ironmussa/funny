@@ -38,6 +38,7 @@ describe('files routes — symlink escape protection', () => {
   let outsideDir: string;
   let secretFile: string;
   let app: Hono<HonoEnv>;
+  let fakeServices: ReturnType<typeof createServiceProviderFake>;
 
   beforeAll(() => {
     const tmp = mkdtempSync(join(tmpdir(), 'funny-files-test-'));
@@ -52,7 +53,7 @@ describe('files routes — symlink escape protection', () => {
     // A symlink inside the project that points OUTSIDE the project.
     if (canCreateSymlinks()) symlinkSync(secretFile, join(projectDir, 'escape.txt'));
 
-    const fakeServices = createServiceProviderFake({
+    fakeServices = createServiceProviderFake({
       projects: {
         listProjects: async (_userId: string) => [
           buildProject({ id: 'p1', name: 'p', path: projectDir }),
@@ -88,6 +89,35 @@ describe('files routes — symlink escape protection', () => {
       const escape = join(projectDir, 'escape.txt');
       const res = await app.request(`/read?path=${encodeURIComponent(escape)}`);
       expect(res.status).toBe(403);
+    },
+  );
+
+  // Regression: a project added through a link (`~/link/repo`) refused every one
+  // of its own files, whose real path starts elsewhere.
+  test.skipIf(!canCreateSymlinks())(
+    'a project reached through a link opens its own files, and still nothing outside',
+    async () => {
+      const link = join(projectDir, '..', 'link');
+      symlinkSync(join(projectDir, '..'), link);
+      const linked = join(link, 'project');
+      writeFileSync(join(projectDir, 'report.md'), 'hello');
+      resetServices();
+      setServices(
+        createServiceProviderFake({
+          projects: { listProjects: async () => [buildProject({ id: 'p1', path: linked })] },
+        }),
+      );
+      try {
+        const read = (path: string) => app.request(`/read?path=${encodeURIComponent(path)}`);
+        const own = await read(join(linked, 'report.md'));
+        expect(own.status).toBe(200);
+        expect(await own.json()).toEqual({ content: 'hello' });
+        expect((await read(join(linked, 'escape.txt'))).status).toBe(403);
+        expect((await read(join(link, 'outside', 'secret.txt'))).status).toBe(403);
+      } finally {
+        resetServices();
+        setServices(fakeServices);
+      }
     },
   );
 

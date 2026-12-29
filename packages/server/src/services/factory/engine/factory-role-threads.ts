@@ -14,6 +14,11 @@ import { err } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
+import {
+  createThreadWaits,
+  lastThreadMessage,
+  ROLE_QUIET_ANSWER_MS,
+} from '../../thread-waits/thread-waits.js';
 import type { RoleThreads } from '../role-runner/index.js';
 import { finishRoleThreadStage } from '../runs/index.js';
 import { findLaunchedThread, threadCompletedAt } from './factory-flow-runs-support.js';
@@ -22,11 +27,6 @@ import {
   sendFactoryFollowUp,
   stopFactoryThreads,
 } from './factory-thread-requests.js';
-import {
-  createThreadWaits,
-  lastThreadMessage,
-  ROLE_QUIET_ANSWER_MS,
-} from './factory-thread-waits.js';
 import { launchFor, type FactoryWatcherDeps } from './factory-watcher-state.js';
 
 /** A thread's stored status, or null when it is gone. */

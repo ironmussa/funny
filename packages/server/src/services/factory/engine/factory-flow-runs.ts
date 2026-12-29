@@ -44,6 +44,7 @@ import type { YamlPipelineContext } from '@funny/workflows/compiler';
 import { err, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
+import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from '../../thread-waits/thread-waits.js';
 import {
   createWorkflowJournalRepository,
   databaseJournal,
@@ -86,7 +87,6 @@ import {
   type FlowTrace,
 } from './factory-flow-runs-support.js';
 import { loadStageEnvironments } from './factory-stage-environment.js';
-import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 
 export {
   admissionPriority,

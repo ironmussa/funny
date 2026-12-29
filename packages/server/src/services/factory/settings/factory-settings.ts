@@ -430,6 +430,23 @@ export async function listEnabledFactories(): Promise<WatchedFactory[]> {
   return rows.map(toEnabled);
 }
 
+/**
+ * The labels each factory of a project manages, whoever's and running or not:
+ * they all work on the same repository's issues. Server-only (no access check).
+ */
+export async function projectFactoryLabels(
+  projectId: string,
+): Promise<Array<{ readyLabel: string; laneLabelPrefix: string }>> {
+  const rows = await db
+    .select()
+    .from(factorySettings)
+    .where(eq(factorySettings.projectId, projectId));
+  return rows.map((row) => {
+    const { label, laneLabelPrefix } = configOf(row);
+    return { readyLabel: label, laneLabelPrefix };
+  });
+}
+
 /** One factory by its id, enabled or paused, or null — the watcher re-reads it each tick. */
 export async function getWatchedFactory(id: string): Promise<WatchedFactory | null> {
   const [row] = await db.select().from(factorySettings).where(eq(factorySettings.id, id));

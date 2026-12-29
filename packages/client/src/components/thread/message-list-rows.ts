@@ -38,7 +38,14 @@ export type VirtualRow =
       completedAt?: string;
       /** Prompt + text replies of the turn (tool cards are not copied). */
       messages: any[];
+    }
+  | {
+      /** The "New" line: what follows was written while the user was not looking. */
+      type: 'unseen-divider';
+      key: typeof UNSEEN_DIVIDER_KEY;
     };
+
+export const UNSEEN_DIVIDER_KEY = 'unseen-divider';
 
 export function buildVirtualRows(
   groupedItems: RenderItem[],
@@ -160,7 +167,29 @@ export function buildVirtualRows(
   return rows;
 }
 
+/**
+ * The rows with the "New" line before the one that shows the first unseen item.
+ * An item with no row of its own (a sub-agent's call, a folded one) is passed
+ * over. A group of calls is never split: the line goes before all of it.
+ */
+export function withUnseenDivider(
+  rows: VirtualRow[],
+  groupedItems: RenderItem[],
+  unseenIds: readonly string[] | undefined,
+): VirtualRow[] {
+  if (!unseenIds?.length) return rows;
+  const itemIndexes = buildRenderItemIdIndexMap(groupedItems);
+  const firstShown = unseenIds.find((id) => itemIndexes.has(id));
+  if (firstShown === undefined) return rows;
+  const itemIndex = itemIndexes.get(firstShown);
+  const at = rows.findIndex((row) => row.type === 'item' && row.itemIndex === itemIndex);
+  return at === -1
+    ? rows
+    : rows.toSpliced(at, 0, { type: 'unseen-divider', key: UNSEEN_DIVIDER_KEY });
+}
+
 export function getRowSectionId(row: VirtualRow): string | undefined {
+  if (row.type === 'unseen-divider') return undefined;
   return row.type === 'item' ? row.sectionId : row.userItem.msg.id;
 }
 

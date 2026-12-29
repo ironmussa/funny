@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { type FactoryAccountHolds, usageHoldPercentSchema } from './factory-account.js';
 import type { FactoryMemberChangeKind } from './factory-change-kind.js';
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
+import type { FactoryIncident } from './factory-incidents.js';
 import type { FactoryMergeCheck } from './factory-outcomes.js';
 import type { FactoryRunBranchProblem } from './factory-run-branch-flow.js';
 import type {
@@ -1254,30 +1255,30 @@ export const factoryReviewResultSchema = z.object({
 export type FactoryReviewResult = z.infer<typeof factoryReviewResultSchema>;
 
 /** The findings that send a change back to the implementer. */
-export function blockingReviewFindings(result: FactoryReviewResult): FactoryReviewFinding[] {
-  return result.findings.filter(
+export const blockingReviewFindings = (
+  result: Pick<FactoryReviewResult, 'findings'>,
+): FactoryReviewFinding[] =>
+  result.findings.filter(
     (finding) =>
       (finding.severity === 'critical' || finding.severity === 'high') && !isCodeSmell(finding),
   );
-}
 
 /**
  * A `standards` finding that cites no written rule of the repository: a code
  * smell, a judgement call that never blocks, whatever severity it was given.
  */
-export function isCodeSmell(finding: FactoryReviewFinding): boolean {
-  return finding.axis === 'standards' && !finding.rule;
-}
+export const isCodeSmell = (f: FactoryReviewFinding): boolean => f.axis === 'standards' && !f.rule;
 
 /**
  * Whether a review lets the change go on: a `pass`, or a `fail` whose findings
  * are all below `high` (a pass with comments). A `fail` that lists no finding
  * blocks: the reviewer said no without saying why.
  */
-export function reviewAllowsMerge(result: FactoryReviewResult): boolean {
-  if (result.verdict === 'pass') return true;
-  return result.findings.length > 0 && blockingReviewFindings(result).length === 0;
-}
+export const reviewAllowsMerge = (
+  r: Pick<FactoryReviewVerdict, 'verdict' | 'findings' | 'allowsMerge'>,
+): boolean =>
+  r.allowsMerge ??
+  (r.verdict === 'pass' || (r.findings.length > 0 && blockingReviewFindings(r).length === 0));
 
 /** A review verdict as the run stores it: the validated result, and where it came from. */
 export const factoryReviewVerdictSchema = factoryReviewResultSchema.extend({
@@ -1297,6 +1298,8 @@ export const factoryReviewVerdictSchema = factoryReviewResultSchema.extend({
    * installation has not accepted `statuses: write`.
    */
   statusPublished: z.boolean().optional(),
+  /** Precomputed merge-gate boolean on list summaries where `findings` are omitted. */
+  allowsMerge: z.boolean().optional(),
 });
 export type FactoryReviewVerdict = z.infer<typeof factoryReviewVerdictSchema>;
 
@@ -1466,45 +1469,7 @@ export const factoryLaneInput = z
 
 export * from './factory-flow-setup.js';
 
-export const factoryIncidentCandidateSchema = z.object({
-  issueNumber: z.number().int(),
-  prUrl: z.string(),
-  mergedAt: z.string(),
-  /** The run's enabler: who is told. */
-  userId: z.string(),
-  /** The commit the merge made on the base branch, when GitHub said (absent on older incidents). */
-  mergeSha: z.string().optional(),
-});
-export type FactoryIncidentCandidate = z.infer<typeof factoryIncidentCandidateSchema>;
-
-/** What an incident ended up with. */
-export const factoryIncidentResultSchema = z.object({
-  decision: z.enum(['revert', 'escalate', 'unknown', 'unrelated']),
-  reason: z.string(),
-  /** The pull request named as the cause (`revert`). */
-  culpritPrUrl: z.string().optional(),
-  /** The pull request that reverts it, when GitHub could open one. */
-  revertPrUrl: z.string().optional(),
-});
-export type FactoryIncidentResult = z.infer<typeof factoryIncidentResultSchema>;
-
-export type FactoryIncidentState = 'open' | 'investigating' | 'reported' | 'closed';
-
-/** A base branch that turned red after a factory merge: admissions are paused on the repository. */
-export interface FactoryIncident {
-  id: string;
-  /** `owner/name`. */
-  repo: string;
-  baseBranch: string;
-  state: FactoryIncidentState;
-  /** The red commit of the base branch. */
-  redSha: string;
-  openedAt: string;
-  closedAt: string | null;
-  /** The merges that may have broken the branch (whose they are stays on the server). */
-  candidates: Array<Omit<FactoryIncidentCandidate, 'userId'>>;
-  result: FactoryIncidentResult | null;
-}
+export * from './factory-incidents.js';
 
 const RISK_HINT_PREFIX = 'the contract names a risk: ';
 /** How much of a contract's risk note a risk reason keeps. */

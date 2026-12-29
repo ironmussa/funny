@@ -26,7 +26,7 @@ export function useViewRouteSync(
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!initialized || !parsed.workflowsProjectId) return;
+    if (!initialized || !parsed.workflows) return;
     const ui = useUIStore.getState();
     if (
       ui.settingsOpen ||
@@ -53,7 +53,7 @@ export function useViewRouteSync(
         allThreadsProjectId: null,
       });
     }
-  }, [initialized, parsed.workflowsProjectId]);
+  }, [initialized, parsed.workflows]);
 
   // Settings and Preferences are a dialog over the current view: an old
   // settings URL (a bookmark, a link) opens it and goes back to the page under it.

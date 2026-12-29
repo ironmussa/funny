@@ -116,6 +116,7 @@ function isLeakedFromCaller(name: string): boolean {
       'TEAM_SERVER_URL',
       'BETTER_AUTH_BASE_URL',
       'CORS_ORIGIN',
+      'DEV_PUBLIC_URL',
       'DATABASE_URL',
     ].includes(name)
   );
@@ -131,6 +132,7 @@ const DROPPED_FROM_BASE = [
   'DB_NAME',
   'FUNNY_CENTRAL_DATA_DIR',
   'CORS_ORIGIN',
+  'DEV_PUBLIC_URL',
 ];
 
 export interface InstanceEnvInput {
@@ -141,6 +143,27 @@ export interface InstanceEnvInput {
   base: Env;
   ports: InstancePorts;
   dataDir: string;
+  /** The HTTPS origin of the proxy in front of the client, when there is one. */
+  publicUrl?: string;
+}
+
+/**
+ * What changes when the browser reaches the instance through a proxy that ends
+ * TLS (a Railway domain) and forwards plain HTTP to the client's port.
+ */
+function publicUrlEnv(publicUrl: string) {
+  return {
+    // An https base URL is also what makes the session cookie Secure.
+    BETTER_AUTH_BASE_URL: publicUrl,
+    CORS_ORIGIN: publicUrl,
+    // Vite tells the server that requests for this host came over https.
+    DEV_PUBLIC_URL: publicUrl,
+    // The proxy speaks plain HTTP to Vite, whatever the .env says.
+    VITE_HTTPS: 'false',
+    // The runner's loopback address is not reachable from a remote browser:
+    // without it, media goes through the server.
+    RUNNER_PUBLIC_MEDIA_URL: '',
+  };
 }
 
 /**
@@ -154,6 +177,7 @@ export function planInstanceEnv({
   base,
   ports,
   dataDir,
+  publicUrl,
 }: InstanceEnvInput) {
   const env = new Map<string, string>();
   for (const [name, value] of Object.entries(inherited)) {
@@ -185,6 +209,9 @@ export function planInstanceEnv({
     RUNNER_PUBLIC_MEDIA_URL: `http://127.0.0.1:${ports.runner}`,
   };
   for (const [name, value] of Object.entries(own)) env.set(name, value);
+  if (publicUrl) {
+    for (const [name, value] of Object.entries(publicUrlEnv(publicUrl))) env.set(name, value);
+  }
   return Object.fromEntries(env);
 }
 
@@ -224,7 +251,7 @@ export function parseInstanceRecord(content: string): InstanceRecord | null {
   return { name: values.NAME, checkout: values.CHECKOUT, ports: { server, runner, client, grpc } };
 }
 
-/** The URL the browser opens for the instance. */
+/** The URL the browser opens for the instance on this machine. */
 export function clientUrl(env: Env, ports: InstancePorts): string {
   const https = env.VITE_HTTPS === 'true' || env.VITE_HTTPS === '1';
   return `${https ? 'https' : 'http'}://localhost:${ports.client}`;
@@ -232,10 +259,22 @@ export function clientUrl(env: Env, ports: InstancePorts): string {
 
 export interface CliArgs {
   name?: string;
+  publicUrl?: string;
   print: boolean;
 }
 
-/** `--name <name>` / `--name=<name>` and `--print`; anything else is refused. */
+/** The origin of `--public-url`: https and nothing after the host. */
+export function publicOrigin(raw: string): string {
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`) {
+    throw new Error(
+      `--public-url needs an https origin like https://dev.example.com, not "${raw}"`,
+    );
+  }
+  return url.origin;
+}
+
+/** `--name`, `--public-url` (each `--x <value>` or `--x=<value>`) and `--print`; anything else is refused. */
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   const out: CliArgs = { print: false };
   for (let i = 0; i < argv.length; i++) {
@@ -243,6 +282,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     if (arg === '--print') out.print = true;
     else if (arg === '--name' && argv[i + 1]) out.name = argv[++i];
     else if (arg.startsWith('--name=')) out.name = arg.slice('--name='.length);
+    else if (arg === '--public-url' && argv[i + 1]) out.publicUrl = publicOrigin(argv[++i]);
+    else if (arg.startsWith('--public-url='))
+      out.publicUrl = publicOrigin(arg.slice('--public-url='.length));
     else throw new Error(`unknown or incomplete argument: ${arg}`);
   }
   return out;
@@ -278,7 +320,9 @@ export function portsProblem(
 
 export interface StartupInfo {
   name: string;
+  /** The client on this machine. */
   url: string;
+  publicUrl?: string;
   ports: InstancePorts;
   dataDir: string;
   newDatabase: boolean;
@@ -289,7 +333,8 @@ export interface StartupInfo {
 export function startupLines(info: StartupInfo): string[] {
   const { ports } = info;
   const lines = [
-    `${info.name}: ${info.url}`,
+    `${info.name}: ${info.publicUrl ?? info.url}`,
+    ...(info.publicUrl ? [`the proxy must forward to ${info.url}`] : []),
     `server ${ports.server}, runner ${ports.runner}, grpc ${ports.grpc}, data ${info.dataDir}`,
     `Abbacchio channels: funny-{server,runtime,client}-${info.name}`,
   ];

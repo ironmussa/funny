@@ -12,6 +12,7 @@ const STATIC_ROUTES = new Set([
   'artifacts',
   'code-tours',
   'factory',
+  'workflows',
   'grid',
   'threads',
   'new',

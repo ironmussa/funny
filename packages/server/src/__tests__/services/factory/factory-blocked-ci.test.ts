@@ -10,10 +10,8 @@ import type { CiState, FailingCheck } from '@funny/core/github-app';
 import { CI_BLOCKED_REASON, CI_COMMIT_CHECKED } from '@funny/shared/ci-blocked-cause';
 import { errAsync, okAsync } from 'neverthrow';
 
-import {
-  createFactoryPullRequests,
-  workflowRunIdOf,
-} from '../../../services/factory/github/factory-pull-requests.js';
+import { workflowRunIdOf } from '../../../services/factory/github/factory-check-reruns.js';
+import { createFactoryPullRequests } from '../../../services/factory/github/factory-pull-requests.js';
 import {
   blockedByHostLimit,
   blockedAtHead,

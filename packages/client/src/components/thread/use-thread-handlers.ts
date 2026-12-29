@@ -16,6 +16,7 @@ import type { Translate } from '@/lib/translate';
 import { whilePending } from '@/lib/while-pending';
 import { parseWorkflowInvocation } from '@/lib/workflow-invocation';
 import type { ThreadCore } from '@/stores/thread-context';
+import { dismissUnseen } from '@/stores/thread-seen-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 const log = createClientLogger('ThreadChatHandlers');
@@ -79,6 +80,7 @@ export function useThreadHandlers(refs: Refs) {
           startWorkflowInvocation(thread, invocation, opts, t),
         );
       }
+      dismissUnseen(thread.id);
       const queuedCount = readQueuedCount(thread.id);
       const threadIsRunning = thread.status === 'running' || queuedCount > 0;
       const currentProject = readProject(thread.projectId);

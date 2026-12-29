@@ -5,7 +5,8 @@
  * @domain layer: infrastructure
  *
  * The last 5-hour usage reported of each provider login a member's agents use
- * (issue #799). A runner sends it on `agent:account` while an agent runs; the
+ * (issue #799). A member's own runner sends it on `agent:account` while an agent
+ * runs, and the LLM proxy reads it from the answers to a sandbox's agents; the
  * server keeps one row per member, provider and execution profile, and an issue
  * factory admits nothing new while its member's reading is at the factory's
  * threshold. The only writer of `factory_account_usage`.

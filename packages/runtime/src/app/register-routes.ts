@@ -24,6 +24,7 @@ import { textSearchRoutes } from '../routes/text-search.js';
 import { threadAutomationCheckRoutes } from '../routes/thread-automation-checks.js';
 import { threadRoutes } from '../routes/threads.js';
 import { uploadRoutes } from '../routes/uploads.js';
+import { workflowRunRoutes } from '../routes/workflow-runs.js';
 import { workflowRuntimeRoutes } from '../routes/workflows.js';
 import { worktreeRoutes } from '../routes/worktrees.js';
 import type { HonoEnv } from '../types/hono-env.js';
@@ -45,6 +46,7 @@ export function registerRoutes(app: Hono<HonoEnv>): void {
   app.route('/api/threads', regressionProofRoutes);
   app.route('/api/threads', factoryFlowSetupRoutes);
   app.route('/api/threads', factoryStepRoutes);
+  app.route('/api/threads', workflowRunRoutes);
   app.route('/api/threads', threadAutomationCheckRoutes);
   app.route('/api/threads', threadRoutes);
   app.route('/api/uploads', uploadRoutes);

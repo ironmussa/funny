@@ -40,3 +40,27 @@ export async function loadWebFonts(
     ]),
   );
 }
+
+const INTERFACE_WEIGHTS = [400, 500, 600];
+const CODE_WEIGHTS = [400, 600];
+
+/**
+ * Fetch the font files of the active interface and code fonts at start. The
+ * browser asks for a file when a text first uses it: the first thread with
+ * inline code was drawn with the fallback, whose lines are taller, and moved
+ * by a few pixels when the file arrived.
+ */
+export function preloadActiveFonts(): void {
+  if (!document.fonts?.load) return;
+  const style = getComputedStyle(document.documentElement);
+  const load = (variable: string, weights: readonly number[]) => {
+    const stack = style.getPropertyValue(variable).trim();
+    if (!stack) return;
+    for (const weight of weights) {
+      // A file that cannot be fetched leaves the fallback, as without the preload.
+      document.fonts.load(`${weight} 16px ${stack}`).catch(() => {});
+    }
+  };
+  load('--font-sans', INTERFACE_WEIGHTS);
+  load('--font-mono', CODE_WEIGHTS);
+}

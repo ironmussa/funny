@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { PlaceIcon } from '@/components/PlaceIcon';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import {
   ThreadWatcherIndicator,
   useThreadHasBackgroundActivity,
@@ -38,7 +38,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadUsesDevice } from '@/stores/device-usage-store';
 
-import { ROW_TITLE, TITLE_LINE_HEIGHT } from './row-parts';
+import { TITLE_LINE_HEIGHT } from './row-parts';
 import { hasPowerlineContent, showsGitState } from './thread-row-meta';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
@@ -102,16 +102,7 @@ export function ThreadItemTitleRow({
   /** A compact row's icons, after the title. */
   indicators?: ReactNode;
 }) {
-  const title = (
-    <ThreadTitle
-      title={thread.title}
-      projectId={thread.projectId || undefined}
-      search={search}
-      density="compact"
-      className={ROW_TITLE}
-      badgeTestId={`thread-item-attachments-${thread.id}`}
-    />
-  );
+  const title = <ThreadTitle thread={thread} search={search} />;
   return (
     <div
       className={cn(

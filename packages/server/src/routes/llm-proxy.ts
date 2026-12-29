@@ -23,6 +23,11 @@ import {
   proxiedResponseHeaders,
 } from '../services/llm-proxy/anthropic-adapter.js';
 import {
+  fiveHourUsageOf,
+  recordProxiedUsage,
+  type FiveHourUsage,
+} from '../services/llm-proxy/anthropic-usage.js';
+import {
   resolveLlmProxyToken,
   type LlmProxyGrant,
 } from '../services/llm-proxy/llm-proxy-tokens.js';
@@ -32,11 +37,16 @@ export interface LlmProxyDeps {
   resolveToken(token: string): ResultAsync<LlmProxyGrant | null, string>;
   /** The owner's credential for a provider key id, or null when not configured. */
   credentialFor(userId: string, keyId: string): Promise<string | null>;
+  /** Keeps the usage an answer says of the owner's login. Never awaited; must not reject. */
+  recordUsage?: (grant: LlmProxyGrant, usage: FiveHourUsage) => Promise<void>;
   fetch?: typeof fetch;
   upstream?: string;
   /** Requests per sandbox (authenticated grant) per window. Default 600 per minute. */
   perSandboxLimit?: { windowMs: number; max: number };
 }
+
+/** A sandbox makes many calls a minute; one reading in this time is enough. */
+const USAGE_READING_EVERY_MS = 30_000;
 
 const DEFAULT_PER_SANDBOX_LIMIT = { windowMs: 60_000, max: 600 };
 
@@ -84,6 +94,8 @@ interface UpstreamCall {
   credential: string;
   grant: LlmProxyGrant;
   outcome: RecordOutcome;
+  /** Reads the usage off the answer's headers. */
+  onAnswer: (headers: Headers) => void;
 }
 
 /** Forward the request to Anthropic with the owner's credential and relay the answer. */
@@ -119,6 +131,7 @@ async function forwardUpstream(call: UpstreamCall): Promise<Response> {
       status: response.status,
     });
   }
+  call.onAnswer(response.headers);
   outcome(String(response.status));
   return new Response(response.body, {
     status: response.status,
@@ -135,6 +148,13 @@ export function createLlmProxyRoutes(deps: LlmProxyDeps) {
   // bucket cannot tell them apart.)
   const limit = deps.perSandboxLimit ?? DEFAULT_PER_SANDBOX_LIMIT;
   const perSandbox = createSlidingWindowLimiter(limit);
+  const usageReadings = createSlidingWindowLimiter({ windowMs: USAGE_READING_EVERY_MS, max: 1 });
+
+  const readUsage = (grant: LlmProxyGrant, headers: Headers) => {
+    const usage = deps.recordUsage && fiveHourUsageOf(headers);
+    if (!usage || usageReadings.hit(`thread:${grant.threadId}`)) return;
+    void deps.recordUsage?.(grant, usage);
+  };
 
   routes.all('/anthropic/*', async (c) => {
     const url = new URL(c.req.url);
@@ -175,6 +195,7 @@ export function createLlmProxyRoutes(deps: LlmProxyDeps) {
       credential,
       grant,
       outcome,
+      onAnswer: (headers) => readUsage(grant, headers),
     });
   });
 
@@ -185,5 +206,6 @@ export function llmProxyRoutes() {
   return createLlmProxyRoutes({
     resolveToken: resolveLlmProxyToken,
     credentialFor: getProviderKey,
+    recordUsage: recordProxiedUsage,
   });
 }

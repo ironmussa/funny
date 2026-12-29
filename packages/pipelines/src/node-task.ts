@@ -5,10 +5,10 @@
 
 import { Effect, Exit } from 'effect';
 
-import type { NodeRunInfo, PipelineStateChange } from './engine.js';
+import type { PipelineStateChange } from './engine.js';
 import type { SlotGrant } from './gate.js';
 import type { GraphNode, Region } from './graph.js';
-import { causeMessage, invoke, runSingleNode } from './node-runner.js';
+import { causeMessage, invoke, runSingleNode, type ExecutionInfo } from './node-runner.js';
 import type { NodeData } from './types.js';
 
 /** What one node task reports back to the scheduler. */
@@ -27,7 +27,7 @@ export interface TaskParams<T> {
   adoptBatchOutput?: (input: T, output: NodeData) => T;
   /** The loop this node declares, if any. */
   loopRegion?: Region<T>;
-  info?: Omit<NodeRunInfo, 'iteration'>;
+  info?: ExecutionInfo;
 }
 
 /** Run one node, then evaluate its loop condition when it closes a loop region. */

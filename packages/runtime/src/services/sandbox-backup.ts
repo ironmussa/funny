@@ -12,17 +12,22 @@
  * is on the user's own disk.
  *
  * The copy goes to the thread's own repository, the one its GitHub App token
- * is for, never to whatever `origin` the agent configured. The first failure
+ * is for, never to whatever `origin` the agent configured, and only while that
+ * repository is private, unless the owner chose otherwise for the project:
+ * anyone who can read a repository can fetch the copy, uncommitted files
+ * included. The first failure
  * after a success (or ever) shows a card in the thread: work that is not
  * copied is something its owner has to know.
  */
 
 import { cloneAuthEnv } from '@funny/core/git';
-import { badRequest, internal, notFound, type DomainError } from '@funny/shared/errors';
+import { badRequest, forbidden, internal, notFound, type DomainError } from '@funny/shared/errors';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import { githubApiFetch } from '../routes/github/helpers.js';
 import {
   pushSandboxBackup,
   type BackupRemote,
@@ -30,12 +35,14 @@ import {
   type RestoredBackup,
 } from './sandbox-backup-git.js';
 import { prepareSandboxGithub, type GithubAppToken } from './sandbox-github-auth.js';
-import { isSandboxRunner } from './sandbox-runner.js';
+import { allowsPublicBackup, isSandboxRunner } from './sandbox-runner.js';
 import { emitWorkflowEvent } from './workflow-event-helpers.js';
 
 const NAMESPACE = 'sandbox-backup';
 /** Between copies while the agent works: what a lost machine can cost at most. */
 const BACKUP_INTERVAL_MS = 5 * 60_000;
+
+const repositoryVisibilitySchema = z.object({ private: z.boolean() });
 
 export interface BackupTarget {
   threadId: string;
@@ -46,6 +53,10 @@ export interface BackupTarget {
 export interface SandboxBackupDeps {
   isSandbox(): boolean;
   githubToken(threadId: string): Promise<Pick<GithubAppToken, 'token' | 'repo'> | null>;
+  /** Whether only its collaborators can read the repository. Asked before each copy. */
+  isPrivate(github: Pick<GithubAppToken, 'token' | 'repo'>): Promise<boolean>;
+  /** The owner lets the work be copied to a public repository. */
+  allowsPublic(): boolean;
   push(input: {
     threadId: string;
     cwd: string;
@@ -80,6 +91,22 @@ export function createSandboxBackups(deps: SandboxBackupDeps) {
     return state;
   };
 
+  /** Refuses a repository anyone can read; one that cannot be checked counts as such. */
+  function keptFromTheOpen(github: Pick<GithubAppToken, 'token' | 'repo'>) {
+    if (deps.allowsPublic()) return okAsync<typeof github, DomainError>(github);
+    return ResultAsync.fromPromise(deps.isPrivate(github), (error) =>
+      internal(`Could not check that the GitHub repository is private: ${String(error)}`),
+    ).andThen((isPrivate) =>
+      isPrivate
+        ? okAsync(github)
+        : errAsync(
+            forbidden(
+              'The GitHub repository is public, so the work is not copied there. To copy it anyway, turn on "Copy work to a public repository" in the project settings; it applies to new sandboxes.',
+            ),
+          ),
+    );
+  }
+
   function copy(target: BackupTarget, state: BackupState): ResultAsync<void, DomainError> {
     const { threadId, cwd } = target;
     const startedAt = Date.now();
@@ -89,6 +116,7 @@ export function createSandboxBackups(deps: SandboxBackupDeps) {
           ? okAsync(github)
           : errAsync(notFound('The sandbox has no access to the GitHub repository')),
       )
+      .andThen(keptFromTheOpen)
       .andThen(({ token, repo }) => {
         const url = `https://github.com/${repo}.git`;
         return deps.push({
@@ -178,6 +206,15 @@ export function createSandboxBackups(deps: SandboxBackupDeps) {
 export const sandboxBackups = createSandboxBackups({
   isSandbox: isSandboxRunner,
   githubToken: prepareSandboxGithub,
+  isPrivate: async ({ token, repo }) => {
+    const answer = await githubApiFetch(`/repos/${repo}`, token, undefined, {
+      freshMs: 0,
+      serveStale: false,
+    });
+    if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+    return repositoryVisibilitySchema.parse(await answer.json()).private;
+  },
+  allowsPublic: allowsPublicBackup,
   push: pushSandboxBackup,
   tellFailure: async ({ threadId, userId }, message) => {
     await postSandboxEvent(userId, threadId, 'sandbox:error', {

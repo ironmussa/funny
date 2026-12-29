@@ -154,7 +154,8 @@ function targetWithoutSandboxRunner(
   // Without its runner a sandbox thread has nowhere to go: never the
   // project's runner, whose checkout is not the thread's.
   if (row?.runtime === 'sandbox') return { kind: 'thread-sandbox', threadId, runnerId: null };
-  const owningProject = projectId ?? row?.projectId;
+  // The stored project: the one a request names must not move a thread to another runner.
+  const owningProject = row ? row.projectId : projectId;
   return owningProject ? { kind: 'project', projectId: owningProject } : { kind: 'projectless' };
 }
 

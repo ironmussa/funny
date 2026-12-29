@@ -65,6 +65,18 @@ describe('requireProjectAccess', () => {
     expect((await as('stranger', 'PATCH', '/projects/p1')).status).toBe(404);
   });
 
+  test('a route that names no project answers 404 without asking for a role', async () => {
+    const asked: string[] = [];
+    const access = createProjectAccessMiddleware(async (_userId, projectId) => {
+      asked.push(projectId);
+      return 'owner';
+    });
+    const a = new Hono<ServerEnv>();
+    a.get('/projects', access('view'), (c) => c.json({ ok: true }));
+    expect((await a.request('/projects')).status).toBe(404);
+    expect(asked).toEqual([]);
+  });
+
   test('reads the project id from a custom route param', async () => {
     expect((await as('org-member', 'GET', '/bindings/p1')).status).toBe(200);
     expect((await as('stranger', 'GET', '/bindings/p1')).status).toBe(404);

@@ -17,8 +17,9 @@ import {
   MAX_USAGE_READING_AGE_MS,
 } from '../../../services/factory/engine/factory-account-usage.js';
 import { accountUsageOf, recordAccountUsage } from '../../../services/factory/runs/index.js';
+import { recordProxiedUsage } from '../../../services/llm-proxy/anthropic-usage.js';
 import { accountEvent, sendAccountEvent } from '../../helpers/account-usage-event.js';
-import { createTestDb, seedProject, seedUser } from '../../helpers/test-db.js';
+import { createTestDb, seedProject, seedThread, seedUser } from '../../helpers/test-db.js';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = new Date('2026-12-27T12:00:00.000Z');
@@ -67,6 +68,20 @@ describe('the usage reading of an agent:account event', () => {
     await sendAccountEvent('alice', accountEvent(95, RESET), { eventType: 'agent:result' });
     await sendAccountEvent('alice', accountEvent(95, RESET), { authorized: false });
     expect(await stored()).toEqual([]);
+  });
+
+  test("is not taken from a sandbox, whose usage comes from the provider's answers", async () => {
+    await sendAccountEvent('alice', accountEvent(95, RESET), { sandbox: true });
+    expect(await stored()).toEqual([]);
+
+    seedThread(testDb.db, { id: 't1', projectId: 'p1', userId: 'alice' });
+    await recordProxiedUsage(
+      { userId: 'alice', threadId: 't1' },
+      { utilization: 91, resetsAt: RESET },
+    );
+    expect(await stored()).toMatchObject([
+      { provider: 'claude', profileId: null, utilization: 91, resetsAt: RESET },
+    ]);
   });
 
   test('of one profile does not replace the one of another, nor of another provider', async () => {

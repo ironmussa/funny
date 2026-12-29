@@ -26,6 +26,11 @@ const CodeToursView = lazy(() =>
 const WorkflowsView = lazy(() =>
   import('@/components/WorkflowsSettings').then((m) => ({ default: m.WorkflowsView })),
 );
+const WorkflowsProjectPicker = lazy(() =>
+  import('@/components/workflows/WorkflowsProjectPicker').then((m) => ({
+    default: m.WorkflowsProjectPicker,
+  })),
+);
 const ExternalClaudeSessionView = lazy(() =>
   import('@/components/ExternalClaudeSessionView').then((m) => ({
     default: m.ExternalClaudeSessionView,
@@ -37,7 +42,11 @@ type ViewRenderer = (route: ParsedRoute) => ReactNode;
 /** Each single view's content; the route names the workflows' project and the external session. */
 const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
   workflows: (route) =>
-    route.workflowsProjectId ? <WorkflowsView projectId={route.workflowsProjectId} /> : null,
+    route.workflowsProjectId ? (
+      <WorkflowsView projectId={route.workflowsProjectId} />
+    ) : (
+      <WorkflowsProjectPicker />
+    ),
   analytics: () => <AnalyticsView />,
   artifacts: () => <ArtifactsView />,
   'code-tours': () => <CodeToursView />,

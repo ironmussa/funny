@@ -57,6 +57,12 @@ A base branch that turned red after a factory merge. While it is open, no factor
 repository admits issues.
 _Avoid_: Outage, alert
 
+**Re-check**:
+Running a red base branch's failed checks once more, on the same commit, before anybody
+looks for the merge that broke it. If they pass, the failure was **flaky** and each such
+test gets an issue; if not, the incident opens.
+_Avoid_: Retry, confirmation run
+
 **Implementer**:
 The agent of a factory run that writes the change: it implements the issue, opens the pull
 request and fixes what the gates send back. The only writer of the run's branch.

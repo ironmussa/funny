@@ -279,6 +279,55 @@ describe('ExpandedDiffView behavior', () => {
     expect(selectedArray()).toEqual(all);
   });
 
+  test('stages the selected lines, by their place in the diff on screen', async () => {
+    const onStagePatch = vi.fn();
+    const base = ['--- a/src/a.ts', '+++ b/src/a.ts', '@@ -3,2 +3,2 @@', ' keep', '-old', '+new'];
+    const full = [
+      ...base.slice(0, 2),
+      '@@ -1,4 +1,4 @@',
+      ' first',
+      ' second',
+      ...base.slice(3),
+      '',
+    ].join('\n');
+    const props = {
+      filePath: 'src/a.ts',
+      oldValue: 'keep\nold',
+      newValue: 'keep\nnew',
+      rawDiff: `${base.join('\n')}\n`,
+      onStagePatch,
+      onRequestFullDiff: async () => ({ oldValue: 'x\nold', newValue: 'x\nnew', rawDiff: full }),
+      initialViewMode: 'unified' as const,
+    };
+    const { rerender } = renderWithProviders(<ExpandedDiffView {...props} />);
+    expect(screen.queryByTestId('diff-view-stage-lines')).not.toBeInTheDocument();
+    rerender(<ExpandedDiffView {...props} selectable />);
+    const button = screen.getByTestId('diff-view-stage-lines');
+    expect(button).toHaveTextContent('2/2');
+
+    act(() => diffProps.current!.onLineToggle(1));
+    expect(button).toHaveTextContent('1/2');
+    fireEvent.click(button);
+    expect(onStagePatch).toHaveBeenLastCalledWith(
+      ['--- a/src/a.ts', '+++ b/src/a.ts', '@@ -3,2 +3,3 @@', ' keep', ' old', '+new', ''].join(
+        '\n',
+      ),
+    );
+
+    fireEvent.click(screen.getByTestId('diff-view-toggle-full-file'));
+    await waitFor(() => expect(selectedArray()).toEqual([3, 4]));
+    act(() => diffProps.current!.onLineToggle(4));
+    fireEvent.click(button);
+    expect(onStagePatch).toHaveBeenLastCalledWith(
+      expect.stringContaining('@@ -1,4 +1,3 @@\n first\n second\n keep\n-old\n'),
+    );
+
+    act(() => diffProps.current!.onLineToggle(3));
+    expect(button).toBeDisabled();
+    rerender(<ExpandedDiffView {...props} selectable stagingInProgress />);
+    expect(screen.getByTestId('diff-view-stage-lines')).toBeDisabled();
+  });
+
   test('selection is disabled outside unified mode', () => {
     renderWithProviders(
       <ExpandedDiffView

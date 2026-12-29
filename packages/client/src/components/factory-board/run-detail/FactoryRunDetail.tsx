@@ -21,7 +21,7 @@ import { LabelBadge } from '@/components/ui/label-badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import { answerFactoryGate } from '@/data/factory/actions';
-import { useFactoryRunGates } from '@/data/factory/hooks';
+import { useFactoryRunDetail, useFactoryRunGates } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import {
   factoryRunBranchProblemText,
@@ -421,23 +421,29 @@ function FactoryRunDetailBody({
   run: FactoryQueueRun;
   projectName: string | undefined;
 } & DependencyProps) {
+  const needsDetail = run.reviews.length > 0 || run.regressionProof !== null;
+  const detail = useFactoryRunDetail(run.projectId, run.id, needsDetail);
+  const displayRun = detail
+    ? { ...run, reviews: detail.reviews, regressionProof: detail.regressionProof }
+    : run;
+
   return (
     <div className="flex flex-col gap-4">
-      <RunHeader run={run} projectName={projectName} />
+      <RunHeader run={displayRun} projectName={projectName} />
       <div className="flex flex-wrap items-center gap-1">
         <FactoryRunControls
-          projectId={run.projectId}
-          run={run}
+          projectId={displayRun.projectId}
+          run={displayRun}
           testId={(button) => `factory-run-detail-${button}`}
         />
       </div>
-      <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
-      <RunUnlinkedBlockers run={run} />
-      <RunMergeCheck run={run} />
-      <RunBranches run={run} />
-      <RunGates run={run} />
-      <RunFindings run={run} />
-      <RunDetailTabs run={run} />
+      <RunOutcome run={displayRun} dependencies={dependencies} onSelect={onSelect} />
+      <RunUnlinkedBlockers run={displayRun} />
+      <RunMergeCheck run={displayRun} />
+      <RunBranches run={displayRun} />
+      <RunGates run={displayRun} />
+      <RunFindings run={displayRun} />
+      <RunDetailTabs run={displayRun} />
     </div>
   );
 }

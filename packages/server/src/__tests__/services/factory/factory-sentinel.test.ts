@@ -4,16 +4,21 @@
  * of the merge the sentinel names, and how it closes. Real test DB for the
  * incidents; GitHub, the launcher and the notifier are fakes.
  */
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import type { CiState } from '@funny/core/github-app';
 import type { FactoryIncidentCandidate } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
-import type { HostCallErrorKind } from '../../../services/factory/host/index.js';
+import * as telemetry from '../../../lib/telemetry.js';
+import type { FailingCheck, HostCallErrorKind } from '../../../services/factory/host/index.js';
 import { createRoleRunner } from '../../../services/factory/role-runner/index.js';
 import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
-import { createFactoryIncidentsRepository } from '../../../services/factory/roles/factory-incidents.js';
+import {
+  createFactoryIncidentsRepository,
+  publicIncident,
+} from '../../../services/factory/roles/factory-incidents.js';
+import { RECHECK_LIMIT_MS } from '../../../services/factory/roles/factory-recheck.js';
 import {
   createFactorySentinel,
   INCIDENT_WINDOW_MS,
@@ -72,14 +77,24 @@ interface World {
   mergeCi?: Record<number, CiState>;
   /** Shared across the world's sentinels, as the watcher shares it across ticks. */
   cleared?: Set<string>;
+  /** The commit the branch is at (default the red one). */
+  headSha?: string;
+  /** The checks of a commit asked by its SHA, once the branch moved past it. */
+  commitCi?: Record<string, CiState>;
+  /** The host can run failed checks again: which had passed on the same commit, and what it refuses. */
+  recheck?: { passed?: string[]; refused?: string };
   now: number;
 }
+
+const RED_SHA = 'red-sha-0123456789';
 
 function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', projectId: 'p1' }) {
   const launches: Record<string, unknown>[] = [];
   const reverts: Array<{ pr: number; title: string; body: string }> = [];
   const notices: Array<{ userId: string; body: string }> = [];
   const retired: string[] = [];
+  const reruns: string[][] = [];
+  const recorded: Array<{ branch: string; sha: string; checks: string[] }> = [];
   let branchReads = 0;
   const mergeReads: number[] = [];
   const deps: SentinelDeps = {
@@ -97,9 +112,11 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
     defaultBranch: async () => 'main',
     branchState: async (branch) => {
       branchReads += 1;
+      const ofCommit = world.commitCi?.[branch];
+      if (ofCommit) return ok({ sha: branch, ci: ofCommit });
       const ci =
         world.ciByBranch && branch in world.ciByBranch ? world.ciByBranch[branch] : world.ci;
-      return ci ? ok({ sha: 'red-sha-0123456789', ci }) : err(world.unreadable ?? 'transient');
+      return ci ? ok({ sha: world.headSha ?? RED_SHA, ci }) : err(world.unreadable ?? 'transient');
     },
     mayWrite: async () => !world.readers?.includes(factory.id),
     mergeState: async (pr) => {
@@ -108,6 +125,20 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
       return ci ? { sha: `merge-sha-${pr}`, ci } : null;
     },
     cleared: world.cleared,
+    recheck: world.recheck && {
+      passedElsewhere: async (_sha, checks) =>
+        ok(checks.filter((check) => world.recheck?.passed?.includes(check.name))),
+      rerun: async (checks) => {
+        if (world.recheck?.refused) {
+          return err({ kind: 'forbidden', message: world.recheck.refused });
+        }
+        reruns.push(checks.map((check) => check.name));
+        return ok(undefined);
+      },
+      record: async (input) => {
+        recorded.push(input);
+      },
+    },
     // The sentinel's threads: the role runner on the fake adapter.
     roles: createRoleRunner(
       createFakeRoleThreads({
@@ -145,6 +176,8 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
     notices,
     mergeReads,
     retired,
+    reruns,
+    recorded,
     branchReads: () => branchReads,
   };
 }
@@ -350,6 +383,243 @@ describe('a base branch red after a factory merge', () => {
     ]);
     expect(launches).toHaveLength(1);
     expect(launches[0]?.baseBranch).toBe('feature/a');
+  });
+});
+
+// openspec factory-flaky-base-recheck, D7.
+describe("a member's close", () => {
+  /** An incident a member closed after the branch was last seen at `seen`. */
+  async function closedAt(seen?: string) {
+    const shared = world();
+    const run = sentinelFor(shared);
+    await run.sentinel.superviseBase();
+    if (seen) {
+      shared.headSha = seen;
+      await run.sentinel.superviseBase();
+    }
+    await createFactoryIncidentsRepository().close(incidents()[0]!.id, 'user-carol');
+    return { shared, ...run };
+  }
+
+  test('holds while the branch is red at the same commit', async () => {
+    const { sentinel, launches } = await closedAt();
+    expect(await sentinel.superviseBase()).toBeNull();
+    expect(incidents()).toHaveLength(1);
+    expect(launches).toHaveLength(1);
+  });
+
+  test('holds for the commit the branch had moved to while the incident was open', async () => {
+    const { sentinel } = await closedAt('later-red-sha');
+    expect(await sentinel.superviseBase()).toBeNull();
+    expect(incidents()).toHaveLength(1);
+  });
+
+  test('does not hold for another red commit', async () => {
+    const { shared, sentinel } = await closedAt();
+    shared.headSha = 'another-red-sha';
+    expect(await sentinel.superviseBase()).toContain('commit another-red-');
+    expect(incidents()).toHaveLength(2);
+  });
+});
+
+// openspec factory-flaky-base-recheck.
+describe('a red base branch is checked again first', () => {
+  const job = (id: number, over: Partial<FailingCheck> = {}): FailingCheck => ({
+    name: 'test (client)',
+    conclusion: 'failure',
+    excerpt: `job ${id}`,
+    url: `https://github.com/o/r/actions/runs/7/job/${id}`,
+    ...over,
+  });
+  const red = (...checks: FailingCheck[]): CiState => ({ kind: 'failing', checks });
+  const flakyRows = () =>
+    testDb.sqlite
+      .query('SELECT title, factory_id, times_seen, pending FROM factory_flaky_tests')
+      .all() as Array<{ title: string; factory_id: string; times_seen: number; pending: string }>;
+
+  async function rechecking(over: Partial<World> = {}) {
+    const shared = world({
+      ci: red(job(1, { failedTests: ['suite > flaky'] })),
+      recheck: {},
+      ...over,
+    });
+    const run = sentinelFor(shared);
+    const reason = await run.sentinel.superviseBase();
+    return { shared, reason, ...run };
+  }
+
+  test('its failed jobs run again once: no sentinel, nobody told, admissions wait', async () => {
+    const { reason, sentinel, reruns, recorded, launches, notices } = await rechecking();
+    expect(reason).toContain('is being checked again (test (client))');
+    expect(incidents()).toMatchObject([{ state: 'confirming' }]);
+    // The old failure is still what GitHub answers: it keeps waiting.
+    expect(await sentinel.superviseBase()).toContain('is being checked again');
+    expect(reruns).toEqual([['test (client)']]);
+    expect(recorded).toEqual([{ branch: 'main', sha: RED_SHA, checks: ['test (client)'] }]);
+    expect(launches).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  test('two servers in the same tick run them again once', async () => {
+    const shared = world({ ci: red(job(1)), recheck: {} });
+    const one = sentinelFor(shared);
+    const two = sentinelFor(shared, { id: 'f-bob', userId: 'bob', projectId: 'p2' });
+    await Promise.all([one.sentinel.superviseBase(), two.sentinel.superviseBase()]);
+    expect([...one.reruns, ...two.reruns]).toHaveLength(1);
+    expect(incidents()).toHaveLength(1);
+  });
+
+  test('they pass: the incident closes as flaky, quietly, and the test is noted', async () => {
+    const { shared, sentinel, launches, notices } = await rechecking();
+    shared.ci = GREEN;
+    expect(await sentinel.superviseBase()).toBeNull();
+    expect(incidents()).toMatchObject([{ state: 'closed', closed_by: 'flaky' }]);
+    expect(launches).toEqual([]);
+    expect(notices).toEqual([]);
+    expect(flakyRows()).toMatchObject([
+      { title: 'suite > flaky', factory_id: 'f-alice', times_seen: 1 },
+    ]);
+  });
+
+  test('they fail again: admissions pause and the sentinel gets the new failure', async () => {
+    const { shared, sentinel, launches } = await rechecking({
+      recheck: { passed: ['test (client)'] },
+    });
+    shared.ci = red(job(2));
+    expect(await sentinel.superviseBase()).toContain(
+      'Incident: the base branch main of o/r is red',
+    );
+    expect(incidents()).toMatchObject([{ state: 'investigating' }]);
+    expect(launches).toHaveLength(1);
+    expect(String(launches[0]!.prompt)).toContain('job 2');
+  });
+
+  test('a refused re-run opens the incident at once', async () => {
+    const { reason, launches } = await rechecking({ recheck: { refused: 'needs actions: write' } });
+    expect(reason).toContain('looking for the merge');
+    expect(incidents()).toMatchObject([{ state: 'investigating' }]);
+    expect(launches).toHaveLength(1);
+  });
+
+  test('cancelled by a newer push that is red too: confirmed there, with its merges, no second re-run', async () => {
+    const { shared, sentinel, reruns, launches } = await rechecking();
+    shared.headSha = 'newer-red-sha';
+    shared.commitCi = { [RED_SHA]: red(job(2, { conclusion: 'cancelled' })) };
+    shared.ci = red(job(3));
+    shared.merges = [{ ...merge(13), mergedAt: '2026-11-22T11:50:00.000Z' }, merge(12)];
+    expect(await sentinel.superviseBase()).toContain('commit newer-red-sh');
+    expect(reruns).toHaveLength(1);
+    expect(launches[0]).toMatchObject({ title: '[Factory sentinel] main newer-re' });
+    const prompt = String(launches[0]!.prompt);
+    expect(prompt).toContain('pull/113');
+    expect(prompt).toContain('job 3');
+  });
+
+  test('cancelled, and the newer commit still runs its checks: it waits, then closes on green', async () => {
+    const { shared, sentinel } = await rechecking();
+    shared.headSha = 'newer-sha';
+    shared.commitCi = { [RED_SHA]: red(job(2, { conclusion: 'cancelled' })) };
+    shared.ci = { kind: 'pending' };
+    await sentinel.superviseBase();
+    expect(incidents()).toMatchObject([{ state: 'confirming' }]);
+    shared.ci = GREEN;
+    expect(await sentinel.superviseBase()).toBeNull();
+    expect(incidents()).toMatchObject([{ state: 'closed', closed_by: 'green' }]);
+    expect(flakyRows()).toEqual([]);
+  });
+
+  test('no answer within the limit confirms the failure, and the sentinel has its own time', async () => {
+    const { shared, sentinel, launches } = await rechecking();
+    shared.now = NOW + RECHECK_LIMIT_MS + 1;
+    expect(await sentinel.superviseBase()).toContain('looking for the merge');
+    expect(launches).toHaveLength(1);
+    shared.now = NOW + SENTINEL_TIMEOUT_MS + 60_000;
+    await sentinel.superviseBase();
+    expect(incidents()).toMatchObject([{ state: 'investigating' }]);
+  });
+
+  test('each outcome is counted once', async () => {
+    const spy = spyOn(telemetry, 'metric');
+    spy.mockClear();
+    const counted = () => {
+      const events = spy.mock.calls.map(([, , options]) => options?.attributes?.event);
+      spy.mockClear();
+      return events;
+    };
+    const flaky = await rechecking();
+    expect(counted()).toEqual(['incident_recheck_started']);
+    flaky.shared.ci = GREEN;
+    await flaky.sentinel.superviseBase();
+    expect(counted()).toEqual(['incident_recheck_flaky']);
+
+    testDb.sqlite.run('DELETE FROM factory_incidents');
+    const real = await rechecking();
+    counted();
+    real.shared.ci = red(job(2));
+    await real.sentinel.superviseBase();
+    expect(counted()).toEqual(['incident_recheck_confirmed', 'incident_opened']);
+
+    testDb.sqlite.run('DELETE FROM factory_incidents');
+    const silent = await rechecking();
+    counted();
+    silent.shared.now = NOW + RECHECK_LIMIT_MS + 1;
+    await silent.sentinel.superviseBase();
+    expect(counted()).toEqual(['incident_recheck_unanswered', 'incident_opened']);
+    spy.mockRestore();
+  });
+
+  test('a commit already checked again is not a second time', async () => {
+    const { shared, sentinel, reruns, launches } = await rechecking();
+    shared.ci = GREEN;
+    await sentinel.superviseBase();
+    shared.ci = red(job(9, { name: 'deploy' }));
+    expect(await sentinel.superviseBase()).toContain('looking for the merge');
+    expect(reruns).toHaveLength(1);
+    expect(launches).toHaveLength(1);
+  });
+
+  test('each check had passed on the same commit: the factory goes on', async () => {
+    const { reason, sentinel, reruns } = await rechecking({
+      recheck: { passed: ['test (client)'] },
+    });
+    expect(reason).toBeNull();
+    expect(reruns).toHaveLength(1);
+    expect(await sentinel.superviseBase()).toBeNull();
+    const shown = await createFactoryIncidentsRepository().activeForFactory('f-alice');
+    expect(publicIncident(shown._unsafeUnwrap()!).recheck).toEqual({
+      checks: ['test (client)'],
+      holds: false,
+    });
+  });
+
+  test('one check without an earlier pass, or as many as can be named, waits', async () => {
+    const two = red(job(1), job(2, { name: 'build' }));
+    const { reason } = await rechecking({ ci: two, recheck: { passed: ['build'] } });
+    expect(reason).toContain('test (client), build');
+    testDb.sqlite.run('DELETE FROM factory_incidents');
+    const five = ['a', 'b', 'c', 'd', 'e'];
+    const many = await rechecking({
+      ci: red(...five.map((name, i) => job(i, { name }))),
+      recheck: { passed: five },
+    });
+    expect(many.reason).toContain('is being checked again');
+  });
+
+  test('a member closes it while it holds: nothing opens again for the commit', async () => {
+    const { sentinel, reruns } = await rechecking();
+    await createFactoryIncidentsRepository().close(incidents()[0]!.id, 'user-carol');
+    expect(await sentinel.superviseBase()).toBeNull();
+    expect(reruns).toHaveLength(1);
+  });
+
+  test('a factory that may only read does not act on the answer', async () => {
+    const { shared } = await rechecking();
+    shared.readers = ['f-bob'];
+    shared.ci = red(job(2));
+    const bob = sentinelFor(shared, { id: 'f-bob', userId: 'bob', projectId: 'p2' });
+    await bob.sentinel.superviseBase();
+    expect(bob.launches).toEqual([]);
+    expect(incidents()).toMatchObject([{ state: 'confirming' }]);
   });
 });
 
@@ -581,6 +851,22 @@ describe('the incident machine', () => {
     const stored = (await repo().get(incident.id))._unsafeUnwrap()!;
     expect(stored).toMatchObject({ state: 'closed', sentinelThreadId: 't1' });
     expect(stored.result).toEqual({ decision: 'unknown', reason: '?' });
+  });
+
+  test('a re-check is confirmed once, and only from `confirming`', async () => {
+    const input = { repo: 'o/r', baseBranch: 'main', redSha: 'abc', candidates: [] };
+    const recheck = { holds: true, checks: [] };
+    const first = (await repo().open({ ...input, factoryId: 'f1', recheck }))._unsafeUnwrap()!;
+    expect(first.state).toBe('confirming');
+    expect((await repo().investigating(first.id, 't1'))._unsafeUnwrap()).toBe(false);
+    expect((await repo().confirm(first.id, 'f2'))._unsafeUnwrap()).toBe(true);
+    expect((await repo().confirm(first.id, 'f1'))._unsafeUnwrap()).toBe(false);
+    expect((await repo().get(first.id))._unsafeUnwrap()).toMatchObject({
+      state: 'open',
+      openedByFactory: 'f2',
+    });
+    expect((await repo().wasRechecked('o/r', 'main', 'abc'))._unsafeUnwrap()).toBe(true);
+    expect((await repo().wasRechecked('o/r', 'main', 'def'))._unsafeUnwrap()).toBe(false);
   });
 
   test('the incident that paused a factory is found by that factory', async () => {

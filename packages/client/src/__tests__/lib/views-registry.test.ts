@@ -23,7 +23,7 @@ const inputs = (patch: Partial<ViewInputs> = {}): ViewInputs => ({
   addProjectOpen: false,
   liveColumnsOpen: false,
   allThreadsOpen: false,
-  workflowsProjectId: null,
+  workflowsOpen: false,
   externalClaudeSessionId: null,
   leftView: { view: 'threads', fillsWindow: false },
   ...patch,
@@ -140,7 +140,7 @@ describe('resolveActiveView precedence', () => {
     ['nothing open', {}, { id: 'threads', fills: false, tests: false }],
     [
       'workflows wins over everything',
-      { workflowsProjectId: 'p', analyticsOpen: true },
+      { workflowsOpen: true, analyticsOpen: true },
       { id: 'workflows', fills: false, tests: false },
     ],
     [

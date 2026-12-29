@@ -81,7 +81,7 @@ if ! command -v bun >/dev/null 2>&1; then
   curl -fsSL --retry 3 -o /tmp/funny-bun.ps1 https://bun.com/install.ps1
   powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w /tmp/funny-bun.ps1)" -Version "$BUN_VERSION" >/tmp/funny-bun.log 2>&1 || { tail -n 5 /tmp/funny-bun.log >&2; exit 1; }
 fi
-bun install --frozen-lockfile >/tmp/funny-bun-install.log 2>&1 || bun install >/tmp/funny-bun-install.log 2>&1 || { tail -n 15 /tmp/funny-bun-install.log >&2; exit 1; }
+bun install --frozen-lockfile >/tmp/funny-bun-install.log 2>&1 || { tail -n 15 /tmp/funny-bun-install.log >&2; exit 1; }
 
 # The newest Windows build of a GitHub project's program. Never fatal.
 github_tool() {

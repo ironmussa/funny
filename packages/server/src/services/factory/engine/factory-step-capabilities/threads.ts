@@ -13,13 +13,13 @@ import type { FactoryStageAgents } from '@funny/shared/contracts/factory';
 import type { Result } from 'neverthrow';
 
 import type { StartedThread, StartThreadError } from '../../../runner-thread-launcher.js';
+import type { LastTurn, ThreadOutcome, WaitAfter } from '../../../thread-waits/thread-waits.js';
 import type { ProjectAgentDefaults, StepOverrides } from '../../flow/index.js';
 import type { FactoryProofDeps } from '../../proof/index.js';
 import type { RoleRunner } from '../../role-runner/index.js';
 import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import type { FactoryContinuation, FactoryLaunchBody } from '../factory-action-provider/shared.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
-import type { LastTurn, ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 
 /** The read-only roles a flow step runs. */
 export type StepRole = 'triage' | 'review';

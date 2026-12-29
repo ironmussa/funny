@@ -20,7 +20,7 @@ import { z } from 'zod';
 
 import {
   boxDataSchema,
-  snapshotDataSchema,
+  fullSnapshotDataSchema,
 } from '../../services/browser-engine/agent-browser-schemas.js';
 import {
   agentBrowserError,
@@ -36,6 +36,7 @@ import {
 let dir: string;
 let callLog: string;
 let modeFile: string;
+let stdinFile: string;
 
 function setMode(mode: string): void {
   writeFileSync(modeFile, mode);
@@ -50,13 +51,13 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'funny-ab-test-'));
   callLog = join(dir, 'calls.log');
   modeFile = join(dir, 'mode');
+  stdinFile = join(dir, 'stdin');
   const bin = join(dir, 'agent-browser');
   const snapshot = JSON.stringify({
     success: true,
     data: {
       lifecycle: { launched: false },
-      snapshot: '- button "Go" [ref=e1]',
-      refs: { e1: { role: 'button', name: 'Go' } },
+      snapshot: { kind: 'full', revision: 1, tree: '- button "Go" [ref=e1]', refs: {} },
     },
     error: null,
   });
@@ -70,6 +71,8 @@ case "$(cat "${modeFile}")" in
   stale) echo '{"success":false,"data":null,"error":"Unknown ref: e3"}'; exit 1 ;;
   launch) echo '{"success":false,"data":null,"error":"driver_failed_to_start: Auto-launch failed"}'; exit 1 ;;
   garbage) echo 'panic: not json'; exit 101 ;;
+  batch) cat > "${stdinFile}"; echo '[{"index":0,"success":true,"result":{"typed":1},"error":null}]' ;;
+  batchstale) cat >/dev/null; echo '[{"index":0,"success":false,"result":null,"error":"Unknown ref: e3"}]'; exit 1 ;;
   shape) echo '{"success":true,"data":{"x":"nope"},"error":null}' ;;
   slow) sleep 5 ;;
 esac
@@ -96,18 +99,22 @@ describe('runAgentBrowser', () => {
   test('builds the argv with the session and --json before the flags and the command, and returns parsed data', async () => {
     setMode('snapshot');
     const session = daemonSessionName('thread:t1');
-    const result = await runAgentBrowser(['snapshot', '-i'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot', '-i'], fullSnapshotDataSchema, {
       user: user(),
       session,
       flags: ['--max-output', '40000'],
     });
-    expect(result._unsafeUnwrap().refs.e1).toEqual({ role: 'button', name: 'Go' });
+    expect(result._unsafeUnwrap().snapshot).toEqual({
+      kind: 'full',
+      revision: 1,
+      tree: '- button "Go" [ref=e1]',
+    });
     expect(lastCall().argv).toBe(`--session ${session} --json --max-output 40000 snapshot -i`);
   });
 
   test("points the CLI at the user's own 0700 socket directory", async () => {
     setMode('snapshot');
-    await runAgentBrowser(['snapshot'], snapshotDataSchema, { user: user(), session: 'host' });
+    await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, { user: user(), session: 'host' });
     const sockDir = socketDirFor(user());
     expect(lastCall().env).toBe(`${sockDir}|funny`);
     expect(statSync(sockDir).mode & 0o777).toBe(0o700);
@@ -133,7 +140,7 @@ describe('runAgentBrowser', () => {
 
   test('fails when the output has no JSON envelope', async () => {
     setMode('garbage');
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'host',
     });
@@ -153,7 +160,7 @@ describe('runAgentBrowser', () => {
 
   test('times out', async () => {
     setMode('slow');
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'host',
       timeoutMs: 200,
@@ -162,7 +169,7 @@ describe('runAgentBrowser', () => {
   });
 
   test('refuses a session name the runner did not build', async () => {
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: user(),
       session: 'a b;rm',
     });
@@ -171,7 +178,7 @@ describe('runAgentBrowser', () => {
   });
 
   test('refuses a socket path that does not fit sun_path', async () => {
-    const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+    const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
       user: { userId: 'u', dataDir: join(dir, 'x'.repeat(120)) },
       session: 'host',
     });
@@ -182,7 +189,7 @@ describe('runAgentBrowser', () => {
     process.env.FUNNY_AGENT_BROWSER_BIN = join(dir, 'missing');
     resetAgentBrowserBinary();
     try {
-      const result = await runAgentBrowser(['snapshot'], snapshotDataSchema, {
+      const result = await runAgentBrowser(['snapshot'], fullSnapshotDataSchema, {
         user: user(),
         session: 'host',
       });
@@ -261,6 +268,30 @@ describe('names', () => {
     } finally {
       rmSync(pkg, { recursive: true, force: true });
     }
+  });
+});
+
+describe('text typed into a page', () => {
+  const type = () =>
+    runAgentBrowser(['fill', '@e3', '--', 'hunter2 "x"'], z.object({ typed: z.number() }), {
+      user: user(),
+      session: 'host',
+      flags: ['--observe'],
+      privateArgs: true,
+    });
+
+  test('goes in on standard input, never on the command line', async () => {
+    setMode('batch');
+    expect((await type())._unsafeUnwrap()).toEqual({ typed: 1 });
+    expect(lastCall().argv).toBe('--session host --json --observe batch --omit-command');
+    expect(JSON.parse(readFileSync(stdinFile, 'utf8'))).toEqual([
+      ['fill', '@e3', '--', 'hunter2 "x"'],
+    ]);
+  });
+
+  test('that is refused gives the same error as any other command', async () => {
+    setMode('batchstale');
+    expect((await type())._unsafeUnwrapErr().code).toBe('stale-ref');
   });
 });
 

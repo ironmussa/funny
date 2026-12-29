@@ -360,8 +360,14 @@ export function fetchIssueComments(
 export function fetchIssue(
   repo: { owner: string; repo: string; token: string },
   issueNumber: number,
+  read?: Partial<ReadPolicy>,
 ): Promise<Response> {
-  return githubApiFetch(`/repos/${repo.owner}/${repo.repo}/issues/${issueNumber}`, repo.token);
+  return githubApiFetch(
+    `/repos/${repo.owner}/${repo.repo}/issues/${issueNumber}`,
+    repo.token,
+    undefined,
+    read,
+  );
 }
 
 /**

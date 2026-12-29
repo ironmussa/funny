@@ -257,6 +257,7 @@ describe('thread sandbox provisioning', () => {
     expect(envFile).toContain(`RUNNER_PROVISION_TOKEN=${issued[0]}`);
     expect(llmToken).toBeDefined();
     expect(envFile).toContain(linkSecret);
+    expect(envFile).toContain('FUNNY_SANDBOX_PUBLIC_BACKUP=0');
     const commands = provider.commands.map((c) => c.command).join('\n');
     for (const secret of [issued[0], llmToken!, linkSecret]) {
       expect(commands).not.toContain(secret);

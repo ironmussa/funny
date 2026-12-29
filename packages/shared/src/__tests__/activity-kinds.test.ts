@@ -185,6 +185,8 @@ describe('parseActivityInput for the new kinds', () => {
     'agent.issue_create': { issueNumber: 12 },
     'agent.issue_comment': { issueNumber: 12 },
     'agent.issue_update': { issueNumber: 12, changes: ['+label bug', 'close completed'] },
+    'factory.base_recheck': { branch: 'main', sha: 'abc123', checks: ['test (client)'] },
+    'factory.flaky_issue': { issueNumber: 12, test: 'suite > name' },
     'factory.ci_rerun': { issueNumber: 12, prNumber: 90, checks: ['build', 'test'] },
   };
 

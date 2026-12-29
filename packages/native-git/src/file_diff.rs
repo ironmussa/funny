@@ -32,6 +32,17 @@ fn is_binary(data: &[u8]) -> bool {
   data[..check_len].contains(&0)
 }
 
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+  use std::os::unix::fs::PermissionsExt;
+  std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o100 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(_path: &Path) -> bool {
+  false
+}
+
 /// Split byte data into lines (preserving content, splitting on \n).
 fn split_lines(data: &[u8]) -> Vec<&[u8]> {
   if data.is_empty() {
@@ -51,11 +62,25 @@ fn split_lines(data: &[u8]) -> Vec<&[u8]> {
   lines
 }
 
+/// Append one diff line, and git's marker when it is the file's last one and ends
+/// without a newline: without it a patch cannot be told from one that adds it.
+fn push_line(output: &mut String, prefix: char, lines: &[&[u8]], index: u32, ends_with_newline: bool) {
+  let Some(line) = lines.get(index as usize) else {
+    return;
+  };
+  output.push(prefix);
+  output.push_str(&line.to_str_lossy());
+  output.push('\n');
+  if !ends_with_newline && index as usize + 1 == lines.len() {
+    output.push_str("\\ No newline at end of file\n");
+  }
+}
+
 /// Format changes as unified diff hunks with context lines.
 /// Output matches `git diff` format so the client-side parser works.
 fn format_unified_diff(
-  old_lines: &[&[u8]],
-  new_lines: &[&[u8]],
+  old: &[u8],
+  new: &[u8],
   changes: &[(std::ops::Range<u32>, std::ops::Range<u32>)],
   old_path: &str,
   new_path: &str,
@@ -66,6 +91,11 @@ fn format_unified_diff(
   if changes.is_empty() {
     return String::new();
   }
+
+  let old_lines = split_lines(old);
+  let new_lines = split_lines(new);
+  let old_newline = old.ends_with(b"\n");
+  let new_newline = new.ends_with(b"\n");
 
   let mut output = String::new();
 
@@ -141,43 +171,27 @@ fn format_unified_diff(
 
       // Context lines before this change
       while old_pos < before.start && new_pos < after.start {
-        if let Some(line) = old_lines.get(old_pos as usize) {
-          output.push(' ');
-          output.push_str(&line.to_str_lossy());
-          output.push('\n');
-        }
+        push_line(&mut output, ' ', &old_lines, old_pos, old_newline);
         old_pos += 1;
         new_pos += 1;
       }
 
       // Removed lines
       for i in before.start..before.end {
-        if let Some(line) = old_lines.get(i as usize) {
-          output.push('-');
-          output.push_str(&line.to_str_lossy());
-          output.push('\n');
-        }
+        push_line(&mut output, '-', &old_lines, i, old_newline);
       }
       old_pos = before.end;
 
       // Added lines
       for i in after.start..after.end {
-        if let Some(line) = new_lines.get(i as usize) {
-          output.push('+');
-          output.push_str(&line.to_str_lossy());
-          output.push('\n');
-        }
+        push_line(&mut output, '+', &new_lines, i, new_newline);
       }
       new_pos = after.end;
     }
 
     // Trailing context
     while old_pos < old_end && new_pos < new_end {
-      if let Some(line) = old_lines.get(old_pos as usize) {
-        output.push(' ');
-        output.push_str(&line.to_str_lossy());
-        output.push('\n');
-      }
+      push_line(&mut output, ' ', &old_lines, old_pos, old_newline);
       old_pos += 1;
       new_pos += 1;
     }
@@ -213,11 +227,9 @@ fn compute_and_format_with_context(
     );
   }
 
-  let old_lines = split_lines(old);
-  let new_lines = split_lines(new);
   let changes = diff_hunks(old, new);
 
-  format_unified_diff(&old_lines, &new_lines, &changes, path, path, is_new, is_deleted, context_lines)
+  format_unified_diff(old, new, &changes, path, path, is_new, is_deleted, context_lines)
 }
 
 #[napi]
@@ -371,7 +383,11 @@ fn diff_untracked_file_ctx(worktree_path: &PathBuf, file_path: &str, context_lin
     return Ok(String::new());
   }
 
-  Ok(compute_and_format_with_context(b"", &data, file_path, true, false, context_lines))
+  let diff = compute_and_format_with_context(b"", &data, file_path, true, false, context_lines);
+  if is_executable(&disk_path) {
+    return Ok(diff.replacen("new file mode 100644\n", "new file mode 100755\n", 1));
+  }
+  Ok(diff)
 }
 
 #[napi]

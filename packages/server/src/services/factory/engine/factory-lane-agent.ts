@@ -7,6 +7,7 @@ import { err } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
+import { lastThreadMessage } from '../../thread-waits/thread-waits.js';
 import type { ResolvedAgent } from '../flow/index.js';
 import {
   laneFinishAnalysisSchema,
@@ -22,7 +23,6 @@ import {
   sendFactoryFollowUp,
   type KeptWorktree,
 } from './factory-thread-requests.js';
-import { lastThreadMessage } from './factory-thread-waits.js';
 import {
   launchFor,
   stageAgentOf,

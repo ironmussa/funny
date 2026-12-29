@@ -15,7 +15,6 @@ import { usePipelineStore } from '@/stores/pipeline-store';
 import { usePresenceStore } from '@/stores/presence-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { setAppNavigate } from '@/stores/thread-store-internals';
-import { useWorkflowRunStore } from '@/stores/workflow-run-store';
 
 // The handler table lazily `import()`s these stores. Spy on the real store
 // actions (rather than `vi.mock`ing the modules) so every dynamic import
@@ -69,13 +68,12 @@ describe('ws-event-dispatch — lazily-imported store routing', () => {
     expect<unknown>(jobs.getSynced('j1')).toEqual({ id: 'j1' });
   });
 
-  test('pipeline, approval and workflow events route to their stores', async () => {
+  test('pipeline and approval events route to their stores', async () => {
     const p = spyActions(usePipelineStore, [
       'handlePipelineStarted',
       'handlePipelineStageUpdate',
       'handlePipelineCompleted',
     ]);
-    const wf = spyActions(useWorkflowRunStore, ['handleNodeState']);
     dispatchRealtimeEvent('pipeline:run_started', 't1', { a: 1 });
     dispatchRealtimeEvent('pipeline:stage_update', 't1', { a: 2 });
     dispatchRealtimeEvent('pipeline:run_completed', 't1', { a: 3 });
@@ -86,12 +84,10 @@ describe('ws-event-dispatch — lazily-imported store routing', () => {
     expect(getApprovalsData().getSynced('ap1')).toBeDefined();
     dispatchRealtimeEvent('pipeline:approval_resolved', 't1', { approvalId: 'ap1' });
     expect(getApprovalsData().getSynced('ap1')).toBeUndefined();
-    dispatchRealtimeEvent('workflow:node_state', 't1', { c: 1 });
     await waitFor(() => {
       expect(p.handlePipelineStarted).toHaveBeenCalledWith({ a: 1 });
       expect(p.handlePipelineStageUpdate).toHaveBeenCalledWith({ a: 2 });
       expect(p.handlePipelineCompleted).toHaveBeenCalledWith({ a: 3 });
-      expect(wf.handleNodeState).toHaveBeenCalledWith({ c: 1 });
     });
   });
 

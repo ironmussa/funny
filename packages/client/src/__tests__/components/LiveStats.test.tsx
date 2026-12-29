@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { ActionRun, MergeQueueView } from '@funny/shared';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { useLocation } from 'react-router-dom';
 
@@ -16,7 +16,7 @@ mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
-/** As stored for a prompt with an attachment; it reads "Asking". */
+/** As stored for a prompt with an attachment; it reads "asking" and a count of files. */
 const ATTACHED_TITLE = '<referenced-files>\n<file path="a.csv" />\n</referenced-files>\n\nasking';
 const githubActionRuns = vi.fn();
 const githubMergeQueue = vi.fn();
@@ -154,10 +154,31 @@ describe('LiveStats', () => {
     fireEvent.click(stat('waiting'));
     const row = await screen.findByTestId('live-stats-thread-t2');
     // The title over the thread's powerline, as in the other thread lists.
-    expect(row).toHaveTextContent(/^AskingProject p1\/fix\/login$/);
+    expect(row).toHaveTextContent(/^asking1Project p1\/fix\/login$/);
     expect(screen.getByTestId('powerline-segment-project').querySelector('svg')).not.toBeNull();
     fireEvent.click(row);
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t2');
+  });
+
+  test('a command in a title is a chip, as in the sidebar, and Enter opens the thread', async () => {
+    seedProjectThreads({
+      p1: [
+        buildThread({
+          id: 't5',
+          projectId: 'p1',
+          title: '/improve-from-telemetry',
+          status: 'running',
+        }),
+      ],
+    });
+    show();
+    fireEvent.click(stat('threads'));
+    const row = await screen.findByTestId('live-stats-thread-t5');
+    expect(within(row).getByTestId('thread-title-slash-command')).toHaveTextContent(
+      /^improve-from-telemetry$/,
+    );
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t5');
   });
 
   test('the runs and the queued pull requests link to GitHub', async () => {

@@ -12,13 +12,13 @@
 
 import { err } from 'neverthrow';
 
+import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from '../../thread-waits/thread-waits.js';
 import { sendPush } from '../../web-push.js';
 import { createRoleRunner } from '../role-runner/index.js';
 import type { FactorySpecHost, SpecTarget } from '../roles/index.js';
 import type { createFactoryRunsRepository } from '../runs/index.js';
 import { factoryStageAgent, getWatchedFactory, type WatchedFactory } from '../settings/index.js';
 import { specRoleThreads } from './factory-role-threads.js';
-import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 import { type FactoryWatcherDeps } from './factory-watcher-state.js';
 
 /** Where a factory's runs execute, or why they cannot now (`checkFactoryTarget`). */

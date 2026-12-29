@@ -18,7 +18,7 @@ import { decideProjectAccess } from '../../middleware/project-access.js';
 import { createServerActivities } from '../activities/server-activities.js';
 import { loadThreadRow, ownerToolAccess, processFactoryEngine } from '../factory/engine/index.js';
 import { createFactoryRunsRepository, createFindingsRepository } from '../factory/runs/index.js';
-import { createFactorySettingsService } from '../factory/settings/index.js';
+import { createFactorySettingsService, projectFactoryLabels } from '../factory/settings/index.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import { lineHasSteerShare } from '../thread-lineage.js';
 import {
@@ -156,6 +156,7 @@ export function agentIssues(): AgentIssues {
       (await decideProjectAccess(projectRole, 'steer', projectId, userId)) === null,
     host: () => processFactoryEngine.github(),
     ownerFactory,
+    projectFactoryLabels,
     ownerName,
     recentWrites,
     findings: findingIssues(),

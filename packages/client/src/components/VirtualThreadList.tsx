@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import { LoadingMoreBar } from '@/components/LoadingMoreBar';
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
 import { HighlightText, normalize } from '@/components/ui/highlight-text';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
@@ -164,14 +164,7 @@ export function VirtualThreadList({
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <ThreadTitle
-                    title={thread.title}
-                    projectId={thread.projectId || undefined}
-                    search={search}
-                    className="block text-sm font-medium"
-                    badgeTestId={`virtual-thread-item-attachments-${thread.id}`}
-                    stopBadgePropagation
-                  />
+                  <ThreadTitle thread={thread} search={search} />
                   <ThreadWatcherIndicator threadId={thread.id} />
                 </div>
                 {contentSnippets?.get(thread.id) &&

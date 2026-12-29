@@ -16,7 +16,7 @@ import type { HostCallError } from './errors.js';
 import type { FactoryRepoReader } from './issue-tracker.js';
 import type { FactoryLaneBranches, FactoryLaneReportReads } from './lanes.js';
 import type { FactoryPullRequests } from './pull-requests.js';
-import type { CiState, HostRepoRef, RevertPullRequest } from './types.js';
+import type { CiState, FailingCheck, HostRepoRef, RevertPullRequest } from './types.js';
 
 /** Which pull requests a lookup by branch considers. */
 export type PullRequestLookup = 'open' | 'all';
@@ -122,11 +122,33 @@ export interface CodeHost {
   defaultBranch(reader: FactoryRepoReader): ResultAsync<string, HostCallError>;
   /** Whether the reader may write to the repository, checked with their own access. */
   mayWrite(reader: FactoryRepoReader): ResultAsync<boolean, HostCallError>;
-  /** The commit `branch` is at and the verdict of its checks (the base branch after merges). */
+  /**
+   * The commit `branch` is at and the verdict of its checks (the base branch
+   * after merges). A commit's own SHA is answered the same way.
+   */
   branchState(
     reader: FactoryRepoReader,
     branch: string,
   ): ResultAsync<{ sha: string; ci: CiState }, HostCallError>;
+  /**
+   * Which of `checks`, failed on commit `sha`, also passed on that commit in
+   * another run of the same workflow (openspec factory-flaky-base-recheck, D3).
+   * Absent: unknown, read as none.
+   */
+  passedElsewhere?(
+    reader: FactoryRepoReader,
+    sha: string,
+    checks: readonly FailingCheck[],
+  ): ResultAsync<FailingCheck[], HostCallError>;
+  /**
+   * Run again the failed jobs behind `checks`, with a credential that can do
+   * nothing else. Refused, before anything is asked, when one of them is not a
+   * job of the host's CI. Absent: nothing can be run again.
+   */
+  rerunFailedChecks?(
+    reader: FactoryRepoReader,
+    checks: readonly FailingCheck[],
+  ): ResultAsync<void, HostCallError>;
   /**
    * The commit merged pull request `number` made on its base branch and the
    * verdict of that commit's checks, or null when it is not merged.

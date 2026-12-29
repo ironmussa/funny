@@ -13,3 +13,4 @@ export * from './schema-sqlite/factory-tables.js';
 export * from './schema-sqlite/server-tables.js';
 export * from './schema-sqlite/auth-tables.js';
 export * from './schema-sqlite/artifact-tables.js';
+export * from './schema-sqlite/workflow-run-tables.js';

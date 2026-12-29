@@ -43,14 +43,16 @@ interface Call {
   session: string;
   command: string;
   socketDir: string;
+  /** The browser the session attaches to, from the environment (it may carry a token). */
+  attachTo: string;
 }
 
 function calls(): Call[] {
   const lines = readFileSync(callLog, 'utf8').trim().split('\n').filter(Boolean);
   const out: Call[] = [];
   for (const line of lines) {
-    const bar = line.lastIndexOf('|');
-    const argv = line.slice(0, bar).split(' ');
+    const [socketDir = '', attachTo = '', ...words] = line.split('|').reverse();
+    const argv = words.reverse().join('|').split(' ');
     // Opening a session also starts agent-browser's request log; not what these tests check.
     if (argv.includes('network')) continue;
     const session = argv[argv.indexOf('--session') + 1]!;
@@ -60,7 +62,8 @@ function calls(): Call[] {
       argv,
       session,
       command: rest.slice(0, 2).join(' '),
-      socketDir: line.slice(bar + 1),
+      socketDir,
+      attachTo,
     });
   }
   return out;
@@ -80,7 +83,7 @@ beforeAll(() => {
     bin,
     `#!/bin/sh
 # One line per call: concurrent calls (closeAll) must not interleave halves.
-echo "$*|$AGENT_BROWSER_SOCKET_DIR" >> "${callLog}"
+echo "$*|$AGENT_BROWSER_CDP|$AGENT_BROWSER_SOCKET_DIR" >> "${callLog}"
 for a in "$@"; do
   case "$a" in
     open) echo '{"success":true,"data":{"url":"about:blank","targetId":"T-open"},"error":null}'; exit 0 ;;
@@ -193,7 +196,7 @@ describe('persistent sessions', () => {
 
     expect(tabNew!.session).toBe(daemonSessionName('thread:t1'));
     expect(tabNew!.command).toBe('tab new');
-    expect(flagValue(tabNew!, '--cdp')).toBe(CDP);
+    expect(tabNew!.attachTo).toBe(CDP);
     expect(tabNew!.argv).toContain('--pin-tab');
     expect(tabNew!.argv).toContain('--content-boundaries');
     expect(tabNew!.argv).toContain('--no-auto-dialog');
@@ -320,7 +323,7 @@ describe('ephemeral sessions', () => {
     expect(only!.command).toBe('open https://example.com');
     expect(flagValue(only!, '--executable-path')).toBe('/opt/chrome/chrome');
     expect(only!.argv).not.toContain('--profile');
-    expect(only!.argv).not.toContain('--cdp');
+    expect(only!.attachTo).toBe('');
     expect(session.persistent).toBe(false);
 
     writeFileSync(callLog, '');
@@ -539,7 +542,9 @@ describe('embedded mode (7.3)', () => {
     const seen = calls();
     expect(seen.some((c) => c.session === 'host')).toBe(false);
     const tabNew = seen.find((c) => c.command === 'tab new')!;
-    expect(flagValue(tabNew, '--cdp')).toBe(RELAY);
+    expect(tabNew.attachTo).toBe(RELAY);
+    // The relay's URL holds its token: no command line shows it.
+    expect(seen.some((c) => c.argv.join(' ').includes('/tok/'))).toBe(false);
     expect(tabNew.argv).toContain('--pin-tab');
     expect(s).toMatchObject({ mode: 'embedded', desktopInstanceId: 'app-1', cdpUrl: RELAY });
     expect(e.headlessReasonFor('u1')).toBeNull();
@@ -585,7 +590,7 @@ describe('embedded mode (7.3)', () => {
     const e = engine();
     const s = (await open(e, 'u1', 'panel-1', { ephemeral: true }))._unsafeUnwrap();
     expect(s.mode).toBe('headless');
-    expect(calls().some((c) => flagValue(c, '--cdp') === RELAY)).toBe(false);
+    expect(calls().some((c) => c.attachTo === RELAY)).toBe(false);
   });
 
   test("the panel's page URL keeps the relay's profile path", () => {

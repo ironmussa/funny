@@ -102,6 +102,17 @@ interface SettingsAutomation {
   review: boolean;
 }
 
+/** What a new thread's composer starts from: an issue, or the thread it continues. */
+export interface NewThreadContext {
+  prompt: string;
+  branchName: string;
+  title: string;
+  /** The composer starts in worktree mode, whatever the project's default is. */
+  worktree?: boolean;
+  /** `title` names the thread the new one continues, not an issue. */
+  continuesThread?: boolean;
+}
+
 interface UIState {
   /** The tool panel open in each location. Change it only through the panel actions. */
   openPanels: OpenPanels;
@@ -167,8 +178,8 @@ interface UIState {
    * pre-filled with this query. Consumed (cleared) by ThreadSearchBar.
    */
   pendingThreadSearch: { threadId: string; query: string; caseSensitive: boolean } | null;
-  /** Pre-fill context for creating a thread from a GitHub issue */
-  newThreadIssueContext: { prompt: string; branchName: string; title: string } | null;
+  /** Pre-fill context for creating a thread from a GitHub issue, or from another thread */
+  newThreadIssueContext: NewThreadContext | null;
   /** Pre-fill prompt for compose mode coming from external sources. */
   composePrefillPrompt: string | null;
   commandPaletteOpen: boolean;
@@ -284,10 +295,7 @@ interface UIState {
   setPendingThreadSearch: (
     pending: { threadId: string; query: string; caseSensitive: boolean } | null,
   ) => void;
-  startNewThreadFromIssue: (
-    projectId: string,
-    issueContext: { prompt: string; branchName: string; title: string },
-  ) => void;
+  startNewThreadFromIssue: (projectId: string, issueContext: NewThreadContext) => void;
   clearIssueContext: () => void;
   /** Set the prefill prompt used by the next compose mount (cleared after pickup). */
   setComposePrefillPrompt: (prompt: string | null) => void;

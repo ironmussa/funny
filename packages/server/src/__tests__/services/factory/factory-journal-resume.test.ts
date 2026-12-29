@@ -32,8 +32,13 @@ const scope = {
 function execution(data?: unknown) {
   const checkpoints: unknown[] = [];
   const info: NodeRunInfo = {
+    runId: 'r1',
+    nodeId: 'implement',
     iteration: 1,
     visit: '1',
+    attempt: 1,
+    tryNumber: 1,
+    signal: new AbortController().signal,
     checkpoint: async (state) => {
       checkpoints.push(state);
     },

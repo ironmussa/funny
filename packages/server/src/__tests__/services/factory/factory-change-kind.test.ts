@@ -148,4 +148,9 @@ describe('what the proof of a change must show', () => {
     const removed = file('src/b.test.ts', ['-x'], { status: 'removed' });
     expect(plan('behavior', testEdit, removed).impossible).toBe(false);
   });
+
+  test('a proof with a new test file only is impossible too', () => {
+    const added = file('src/b.test.ts', ['+x'], { status: 'added' });
+    expect(plan('behavior', added).impossible).toBe(true);
+  });
 });

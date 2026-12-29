@@ -322,6 +322,25 @@ describe('archive and Done remove the worktree through the safe cleanup (issue #
     expect(await rowOf('d2')).toMatchObject({ worktreePath: null, branch: null });
   });
 
+  test("an agent's move to Done asks for the branch only when it is merged or empty", async () => {
+    runner('r-alice', 'alice');
+    await setPolicy({ removeOnDone: true });
+    worktreeThread('d3', { stage: 'review' });
+    removes('d3');
+    const tasks: Array<() => Promise<void>> = [];
+    const port = createThreadsPort(undefined, {
+      runnerPorts: ports(),
+      keepUnmergedBranch: true,
+      background: (task) => tasks.push(task),
+    });
+    await port.setStage('alice', { ...(await rowOf('d3')), archived: false } as never, 'done');
+    for (const task of tasks) await task();
+    expect(JSON.parse(String(cleanupPosts()[0]!.request.body)).candidates[0]).toMatchObject({
+      deleteBranch: false,
+      conditional: ['no-commits', 'merged-pr'],
+    });
+  });
+
   test('a worktree with local changes is kept, recorded on the thread', async () => {
     runner('r-alice', 'alice');
     worktreeThread('c1');

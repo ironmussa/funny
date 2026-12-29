@@ -207,7 +207,7 @@ interface ThreadItemActionsProps {
 /**
  * The hover button beside Done that pins the thread (or unpins a pinned one).
  * Offered whenever the lister passes `onPin`, busy or not: pinning only moves
- * the row to the sidebar's "Pinned" section.
+ * the row to the sidebar's Inbox, or keeps it there when newer ones end.
  */
 function PinButton(props: { thread: Thread; onPin?: () => void }) {
   const { thread, onPin } = props;

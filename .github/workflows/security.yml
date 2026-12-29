@@ -68,7 +68,7 @@ jobs:
       # Dependency vulnerability scanning with Snyk
       - name: Run Snyk security scan
         id: snyk
-        uses: snyk/actions/node@master
+        uses: snyk/actions/node@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
         continue-on-error: true # Don't fail the build, just report
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}

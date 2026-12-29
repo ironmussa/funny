@@ -158,6 +158,8 @@ const TARGETS: TargetTable = {
   'factory.send': () => ({ to: 'factory' }),
   'factory.ci_rerun': (source) =>
     source.input.issueNumber ? factoryRun(source) : githubItem(source, 'pr', source.input.prNumber),
+  'factory.base_recheck': () => ({ to: 'factory' }),
+  'factory.flaky_issue': (source) => githubItem(source, 'issue', source.input.issueNumber),
   'factory.trigger_skipped': factorySettings,
   'factory.lane_sync': () => ({ to: 'lanes' }),
   'factory.finish_lane': (source) => {

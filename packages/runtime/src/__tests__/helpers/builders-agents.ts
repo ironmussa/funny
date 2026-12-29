@@ -81,6 +81,7 @@ export function buildAgentBrowserSession(
     daemon: 's1',
     user: { userId: 'u1' },
     flags: [],
+    attachTo: null,
     readOnly: false,
     targetId: 't',
     backgroundTargets: [],

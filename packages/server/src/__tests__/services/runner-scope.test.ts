@@ -5,7 +5,14 @@
 import { describe, test, expect, beforeEach } from 'bun:test';
 
 import {
+  bindSandboxRunner,
+  getProjectRunnerSettings,
+  onRunnersDeleted,
   resetRunnerScopeCache,
+  resolveProjectGithubToken,
+  runnersDeleted,
+  serverSideProjectGithubToken,
+  setProjectGithubToken,
   canRunnerAccessProject,
   canRunnerServeProjectless,
   evaluateRunnerAccess,
@@ -16,10 +23,14 @@ import {
   setGeneralRunner,
   setProjectDedicatedRunner,
   setRunnerRole,
+  type RunnerRole,
   type ProjectRunnerPolicy,
   type RunnerScopeRecord,
 } from '../../services/runner-scope.js';
 import { createTestDb, seedProject, seedRunner } from '../helpers/test-db.js';
+
+// The keyring is resolved on first use, so this is in place before any secret is saved.
+process.env.FUNNY_ENCRYPTION_KEYS = JSON.stringify({ active: 'k1', keys: { k1: 'cd'.repeat(32) } });
 
 let testDb: ReturnType<typeof createTestDb>;
 
@@ -35,7 +46,7 @@ async function bindTestDb() {
   });
 }
 
-function runner(id: string, userId: string, role: 'general' | 'dedicated' = 'general') {
+function runner(id: string, userId: string, role: RunnerRole = 'general') {
   seedRunner(testDb.db, { id, userId, token: `tok-${id}`, hostname: id, role });
 }
 
@@ -119,6 +130,27 @@ describe('runner scope persistence', () => {
     expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
   });
 
+  test('a pin to a runner that does not exist changes nothing', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('laptop', 'alice');
+    expect(await setProjectDedicatedRunner('px', 'alice', 'missing')).toEqual({
+      ok: false,
+      revokedRunnerIds: [],
+    });
+    expect(await pinnedRunnerIdsForProject('px', 'alice')).toBeNull();
+    expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
+  });
+
+  test('a pin revokes no granted runner, nor one that had no access', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    for (const id of ['rx', 'granted', 'idle']) runner(id, 'alice', 'dedicated');
+    await grantProjectRunner('px', 'alice', 'granted');
+    expect(await setProjectDedicatedRunner('px', 'alice', 'rx')).toEqual({
+      ok: true,
+      revokedRunnerIds: [],
+    });
+  });
+
   test("cannot pin or grant another user's runner, or someone else's project", async () => {
     seedProject(testDb.db, { id: 'px', userId: 'alice' });
     runner('bob-r', 'bob', 'dedicated');
@@ -145,10 +177,97 @@ describe('runner scope persistence', () => {
     expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
     expect(await setGeneralRunner('alice', 'bob-r')).toBe(false);
 
+    // A sandbox stays its thread's own, and the choice made before stays.
+    runner('box', 'alice', 'sandbox');
+    expect(await setGeneralRunner('alice', 'box')).toBe(false);
+    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
+
     // Designating a dedicated runner as general switches its role.
     expect(await setGeneralRunner('alice', 'd')).toBe(true);
     expect((await generalRunnerIdsForUser('alice'))[0]).toBe('d');
     await setRunnerRole('d', 'dedicated');
     expect(await generalRunnerIdsForUser('alice')).not.toContain('d');
+  });
+
+  test('a missing runner or project is no access', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('laptop', 'alice');
+    expect(await canRunnerAccessProject('missing', 'px')).toBe(false);
+    expect(await canRunnerAccessProject('laptop', 'missing')).toBe(false);
+    expect(await getProjectRunnerSettings('missing')).toBeNull();
+  });
+
+  test("a collaborator is not given the owner's pinned runners", async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('rx', 'alice', 'dedicated');
+    await setProjectDedicatedRunner('px', 'alice', 'rx');
+    expect(await pinnedRunnerIdsForProject('px', 'alice')).toEqual(['rx']);
+    expect(await pinnedRunnerIdsForProject('px', 'bob')).toBeNull();
+  });
+});
+
+describe('the project GitHub token', () => {
+  beforeEach(async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    seedProject(testDb.db, { id: 'py', userId: 'alice' });
+    runner('laptop', 'alice');
+    runner('rx', 'alice', 'dedicated');
+    runner('box', 'alice');
+    await setProjectGithubToken('px', 'ghp_x');
+    await setProjectDedicatedRunner('px', 'alice', 'rx');
+  });
+
+  test("goes to a runner in the project's scope only, whoever owns the runner", async () => {
+    await bindSandboxRunner('box', 't1');
+    expect(await resolveProjectGithubToken('rx', 'px')).toBe('ghp_x');
+    expect(await resolveProjectGithubToken('laptop', 'px')).toBeNull();
+    expect(await resolveProjectGithubToken('box', 'px')).toBeNull();
+    expect(await resolveProjectGithubToken('missing', 'px')).toBeNull();
+  });
+
+  test('is found without naming the project only for a runner pinned to exactly one', async () => {
+    expect(await resolveProjectGithubToken('rx')).toBe('ghp_x');
+    expect(await resolveProjectGithubToken('laptop')).toBeNull();
+    expect(await resolveProjectGithubToken('missing')).toBeNull();
+    // Pinned to two, the server cannot tell which one it asks for.
+    await setProjectDedicatedRunner('py', 'alice', 'rx');
+    expect(await resolveProjectGithubToken('rx')).toBeNull();
+    expect(await resolveProjectGithubToken('rx', 'px')).toBe('ghp_x');
+  });
+
+  test('is read by the server, and can be cleared', async () => {
+    expect(await serverSideProjectGithubToken('px')).toBe('ghp_x');
+    expect(await serverSideProjectGithubToken('py')).toBeNull();
+    expect((await getProjectRunnerSettings('px'))?.hasGithubToken).toBe(true);
+
+    await setProjectGithubToken('px', null);
+    expect(await serverSideProjectGithubToken('px')).toBeNull();
+    expect((await getProjectRunnerSettings('px'))?.hasGithubToken).toBe(false);
+    expect(await resolveProjectGithubToken('rx', 'px')).toBeNull();
+  });
+});
+
+describe('listeners of deleted runners', () => {
+  test('one that throws stops neither the others nor the deletion', async () => {
+    const heard: string[][] = [];
+    const stop = [
+      onRunnersDeleted(() => {
+        throw new Error('session already closed');
+      }),
+      onRunnersDeleted((ids) => void heard.push([...ids])),
+    ];
+    try {
+      runner('laptop', 'alice');
+      expect(await canRunnerServeProjectless('laptop')).toBe(true);
+      await testDb.db.delete(testDb.schema.runners);
+      await runnersDeleted(['laptop']);
+      expect(heard).toEqual([['laptop']]);
+      expect(await canRunnerServeProjectless('laptop')).toBe(false);
+
+      await runnersDeleted([]);
+      expect(heard).toHaveLength(1);
+    } finally {
+      for (const unsubscribe of stop) unsubscribe();
+    }
   });
 });

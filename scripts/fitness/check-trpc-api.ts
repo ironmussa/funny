@@ -71,6 +71,8 @@ const MIGRATED_GROUPS: Array<{
   // poll, heartbeat, tasks) stays REST, but the web client calls none of it.
   { path: '/runners' },
   { path: '/factory' },
+  // Workflow runs; the definitions (`/workflows`, `/workflows/<name>`) stay the runner's.
+  { path: '/workflows/runs' },
   // Never had a REST path; listed so one is not added from the client.
   { path: '/project-secrets' },
   { path: '/activities' },

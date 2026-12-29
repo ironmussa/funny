@@ -157,6 +157,13 @@ export const factoryRouter = router({
   queueRuns: protectedProcedure.query(async ({ ctx }) =>
     unwrap(await ctx.ports.factory.queueRuns(ctx.userId)),
   ),
+  // Full details for a single run (review criteria, findings, proof output)
+  // loaded on demand when a run is opened from the board.
+  run: projectProcedure('view')
+    .input(factoryRunInput)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.run(ctx.userId, input.projectId, input.runId)),
+    ),
   // The factory view's lane filter: the lanes of the caller's own factories,
   // with or without runs on screen. Scoped by factory owner, like `queueRuns`.
   queueLanes: protectedProcedure.query(async ({ ctx }) =>

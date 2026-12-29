@@ -1,5 +1,6 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import { threadIdFromBrowserSessionId } from '@funny/shared';
+import { errorMessage } from '@funny/shared/errors';
 import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { isRunnerThreadEventType, isRunnerUserEventType } from '@funny/shared/runner-protocol';
 import { FailureCode } from '@funny/shared/runner-v2/common';
@@ -129,13 +130,26 @@ function defaultPublishEvent(context: RunnerGrpcCallContext, event: AcceptedAgen
 /**
  * Keep the provider usage an account event reports, which an issue factory's
  * admissions look at. The user comes from the runner's credential, never from
- * the event.
+ * the event. A sandbox's word is not taken, since others may work in it: the LLM
+ * proxy reads the usage of its agents from the provider's own answers.
  */
 async function keepAccountUsage(
   { principal: { userId } }: RunnerGrpcCallContext,
   event: AcceptedAgentEvent,
+  ownSandbox: () => Promise<RunnerSandbox | null>,
 ): Promise<void> {
   if (!userId || event.eventType !== ACCOUNT_EVENT) return;
+  try {
+    if ((await ownSandbox()) !== null) return;
+  } catch (error) {
+    // Not known whether it is a sandbox: the next reading is asked again.
+    log.warn('An account usage reading was left out', {
+      namespace: 'runner-grpc',
+      userId,
+      error: errorMessage(error),
+    });
+    return;
+  }
   await recordAccountUsage(userId, event.data, event.occurredAt);
 }
 
@@ -512,7 +526,7 @@ export function createEventsHandler(
           );
           if (result.kind === 'accepted' && relayed) {
             publishEvent(context, event);
-            await keepAccountUsage(context, event);
+            await keepAccountUsage(context, event, ownSandbox);
           }
           if (closed) return;
           if (result.kind === 'out_of_order') {

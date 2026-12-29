@@ -8,6 +8,8 @@ export type WorkflowNodeRunStatus =
   | 'completed'
   | 'skipped'
   | 'failed'
+  /** Stopped with its run, or because another branch failed. */
+  | 'cancelled'
   | 'waiting_approval'
   /** Waiting for a slot of its concurrency group (another run holds it). */
   | 'waiting_slot';
@@ -76,27 +78,8 @@ export interface WorkflowSaveResponse {
   workflow: WorkflowDefinitionResponse;
 }
 
-export interface WorkflowRunRequest {
-  threadId: string;
-  workflowName?: string;
-  prompt?: string;
-  inputs?: JsonObject;
-  /** The definition the member was shown; the project's own when absent. */
-  digest?: string;
-}
-
 /** The `code` of a run refused because the thread's checkout has another definition. */
 export const WORKFLOW_DIFFERS = 'workflow-differs';
-
-export interface WorkflowRunResponse {
-  runId: string;
-  pipelineRunId: string;
-}
-
-export interface WorkflowCancelResponse {
-  ok: true;
-  found: boolean;
-}
 
 export interface WorkflowNodeRunState {
   runId: string;
@@ -105,4 +88,10 @@ export interface WorkflowNodeRunState {
   status: WorkflowNodeRunStatus;
   message?: string;
   metadata?: JsonObject;
+}
+
+/** A run started, ended, was resumed, or waits for something else than before. */
+export interface WorkflowRunChanged {
+  runId: string;
+  projectId: string;
 }

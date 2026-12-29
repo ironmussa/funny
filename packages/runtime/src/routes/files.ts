@@ -35,6 +35,21 @@ const app = new Hono<HonoEnv>();
 type ProjectScope = { projectPath: string; worktreeBase: string };
 
 /**
+ * The scope with its own links resolved, since the target compared with it is
+ * (`canonicalize`): a project the user added through a link (`~/link/repo`)
+ * holds files whose real path starts elsewhere. A folder that does not exist
+ * yet keeps its path.
+ */
+async function canonicalScope(scope: ProjectScope): Promise<ProjectScope> {
+  const real = (path: string) => realpath(path).catch(() => path);
+  const [projectPath, worktreeBase] = await Promise.all([
+    real(scope.projectPath),
+    real(scope.worktreeBase),
+  ]);
+  return { projectPath, worktreeBase };
+}
+
+/**
  * Resolve the project scope that owns `targetPath`, or null if no scope
  * matches. A match means the normalized target is the project root, the
  * worktree base, or a descendant of either (checked with `path + sep` to
@@ -89,8 +104,8 @@ async function resolveProjectScope(
     const isUnder = (scope: string) =>
       normalizedTarget === scope || normalizedTarget.startsWith(scope + sep);
     const worktreeBase = bases.find(isUnder);
-    if (worktreeBase) return { projectPath, worktreeBase };
-    if (isUnder(projectPath)) return { projectPath, worktreeBase: bases[0] };
+    if (worktreeBase) return canonicalScope({ projectPath, worktreeBase });
+    if (isUnder(projectPath)) return canonicalScope({ projectPath, worktreeBase: bases[0] });
   }
 
   return null;

@@ -10,12 +10,15 @@ import { EVENT_CARD_DIVIDER, EVENT_CARD_TOGGLE } from './EventCard';
 export function AnswerCardRow({
   title,
   aside,
+  actions,
   testId,
   defaultOpen,
   children,
 }: {
   title: ReactNode;
   aside?: ReactNode;
+  /** What the user can do about the row, on a line under its title. */
+  actions?: ReactNode;
   testId: string;
   defaultOpen?: boolean;
   /** What the row opens to; without it the row is only its title. */
@@ -36,6 +39,7 @@ export function AnswerCardRow({
         </CollapsibleTrigger>
         {aside}
       </div>
+      {actions}
       <CollapsibleContent>
         <div className="px-3 pb-2 pl-8">{children}</div>
       </CollapsibleContent>

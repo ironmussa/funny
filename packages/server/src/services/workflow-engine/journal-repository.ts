@@ -5,7 +5,8 @@
  * @domain layer: infrastructure
  *
  * The workflow engine's journal on the server (change workflow-dag-engine,
- * D6): node executions in `workflow_node_executions`, one row per
+ * D6): node executions in `workflow_node_executions` for the factory and in
+ * `workflow_run_executions` for workflow runs, one row per
  * (run, node, visit, attempt). The engine records an execution when it
  * starts, when it checkpoints, and when it ends; a run that starts again
  * loads its rows and replays them (rules in `@funny/pipelines` journal.ts).
@@ -13,7 +14,7 @@
  * The engine's context is the host's: it may hold live objects (the
  * factory's action provider and progress reporter), so a `JournalCodec`
  * says what of it is stored and how a stored value becomes a context again.
- * Rows go with their factory run (foreign key, ON DELETE CASCADE).
+ * Rows go with their run (foreign key, ON DELETE CASCADE).
  */
 import type { ExecutionStatus, Journal, JournalEntry } from '@funny/pipelines';
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -22,7 +23,7 @@ import { Result, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
-import { workflowNodeExecutions } from '../../db/schema.js';
+import { workflowNodeExecutions, workflowRunExecutions } from '../../db/schema.js';
 
 class JournalStorageError extends Error {
   constructor(cause: unknown) {
@@ -59,9 +60,10 @@ const STORED_JSON_SCHEMA = z.json();
 /** A decoded JSON column of the journal. */
 export type StoredJson = z.infer<typeof STORED_JSON_SCHEMA>;
 
-/** An execution as read back: its output is the decoded JSON column. */
-export interface LoadedExecution extends Omit<StoredExecution, 'output'> {
+/** An execution as read back: its output and data are the decoded JSON columns. */
+export interface LoadedExecution extends Omit<StoredExecution, 'output' | 'data'> {
   output?: StoredJson;
+  data?: StoredJson;
 }
 
 /** A stored JSON column, or undefined when empty; a corrupt value throws (the load fails). */
@@ -105,12 +107,15 @@ function toRow(e: StoredExecution): Row {
   };
 }
 
-export function createWorkflowJournalRepository() {
+/** A journal table: the factory's, or the one of workflow runs. They have the same columns. */
+type JournalTable = typeof workflowNodeExecutions | typeof workflowRunExecutions;
+
+export function createWorkflowJournalRepository(table: JournalTable = workflowNodeExecutions) {
   return {
     /** Every recorded execution of `runId`. */
     load(runId: string): ResultAsync<LoadedExecution[], JournalStorageError> {
       return ResultAsync.fromPromise(
-        db.select().from(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, runId)),
+        db.select().from(table).where(eq(table.runId, runId)),
         storage,
       ).andThen((rows) => Result.fromThrowable(() => rows.map(fromRow), storage)());
     },
@@ -121,15 +126,10 @@ export function createWorkflowJournalRepository() {
       const { runId: _r, nodeId: _n, visit: _v, attempt: _a, ...changes } = row;
       return ResultAsync.fromPromise(
         db
-          .insert(workflowNodeExecutions)
+          .insert(table)
           .values(row)
           .onConflictDoUpdate({
-            target: [
-              workflowNodeExecutions.runId,
-              workflowNodeExecutions.nodeId,
-              workflowNodeExecutions.visit,
-              workflowNodeExecutions.attempt,
-            ],
+            target: [table.runId, table.nodeId, table.visit, table.attempt],
             set: changes,
           }),
         storage,
@@ -138,10 +138,9 @@ export function createWorkflowJournalRepository() {
 
     /** Forget a run's executions (a retry from scratch). Deleting the run does it too. */
     deleteRun(runId: string): ResultAsync<void, JournalStorageError> {
-      return ResultAsync.fromPromise(
-        db.delete(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, runId)),
-        storage,
-      ).map(() => undefined);
+      return ResultAsync.fromPromise(db.delete(table).where(eq(table.runId, runId)), storage).map(
+        () => undefined,
+      );
     },
   };
 }

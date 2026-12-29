@@ -39,7 +39,6 @@ import {
   setCommitStatus,
   updateBranch,
   type EnqueueResult,
-  type FailingCheck,
   type GithubCallError,
   type MergeMethod,
   type RepoGithub,
@@ -61,6 +60,7 @@ import type {
   HostAccessErrorKind,
   QueueReading,
 } from '../host/index.js';
+import { rerunFailedJobs } from './factory-check-reruns.js';
 import { retryTransientGithub } from './factory-github-retry.js';
 import { toHostCallError } from './factory-host-errors.js';
 import { hostLanding } from './factory-host-facing.js';
@@ -85,39 +85,10 @@ function replacedComment(by: FactoryReplacedBy): string {
   return `Closed from funny's issue factory: a newer run of ${issue} replaced the run that opened this pull request.${where}`;
 }
 
-const WORKFLOW_RUN = /\/actions\/runs\/(\d+)(?:\/|$)/;
-
-/** The GitHub Actions workflow run a check links to (`…/actions/runs/<id>/job/<id>`), or null. */
-export function workflowRunIdOf(url: string | undefined): number | null {
-  const id = url ? Number(WORKFLOW_RUN.exec(url)?.[1]) : NaN;
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
 const NO_RERUNNER: FactoryPullRequestError = {
   kind: 'not-configured',
   message: 'No Actions re-runner is configured.',
 };
-
-/** Ask GitHub to re-run the failed jobs of each workflow run behind `checks`; answers how many. */
-function rerunFailedJobs(
-  github: ReturnType<typeof createRepoGithub>,
-  repo: string,
-  checks: readonly FailingCheck[],
-): ResultAsync<number, GithubCallError> {
-  const runIds = [
-    ...new Set(
-      checks.flatMap((check) => {
-        const id = workflowRunIdOf(check.url);
-        return id === null ? [] : [id];
-      }),
-    ),
-  ];
-  return ResultAsync.combine(
-    runIds.map((id) =>
-      github.json(repo, 'POST', `/repos/${repo}/actions/runs/${id}/rerun-failed-jobs`),
-    ),
-  ).map(() => runIds.length);
-}
 
 export interface FactoryPullRequestsDeps {
   /**
@@ -453,6 +424,28 @@ export type GithubPullRequests = FactoryPullRequests & {
   queueState: FactoryHostMergeQueue['state'];
 };
 
+/** Mints a server-only token for a repository, capped by its owner's access. */
+type TokenIssuer = (repo: string, ownerToken: string | null) => ResultAsync<RepoToken, IssueError>;
+
+/** GitHub calls as a member with a server-only token (`issuer`): one that may do one thing only. */
+export function serverOnlyGithubFor(
+  deps: Pick<FactoryPullRequestsDeps, 'ownerToken' | 'fetch' | 'api'>,
+  who: { userId: string; projectId: string },
+  issuer: TokenIssuer,
+): RepoGithub {
+  return createRepoGithub({
+    tokenFor: (repo) =>
+      ResultAsync.fromSafePromise(deps.ownerToken(who.userId, who.projectId))
+        .andThen((ownerToken) =>
+          issuer(repo, ownerToken).mapErr((error) => accessError(error, repo)),
+        )
+        .map((token) => token.token),
+    fetch: deps.fetch,
+    api: deps.api,
+    userAgent: 'funny-issue-factory',
+  });
+}
+
 export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): GithubPullRequests {
   const activities = deps.activities ?? serverActivities;
 
@@ -471,22 +464,8 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Github
   const pullRequestsFor = (pr: FactoryPullRequestRef, needs: AccessLevel) =>
     createPullRequestCi(repoGithubFor(pr, needs));
 
-  /** GitHub calls with a server-only token (`issuer`): one that writes checks or statuses only. */
-  const serverOnlyGithub = (
-    pr: FactoryPullRequestRef,
-    issuer: (repo: string, ownerToken: string | null) => ResultAsync<RepoToken, IssueError>,
-  ) =>
-    createRepoGithub({
-      tokenFor: (repo) =>
-        ResultAsync.fromSafePromise(deps.ownerToken(pr.userId, pr.projectId))
-          .andThen((ownerToken) =>
-            issuer(repo, ownerToken).mapErr((error) => accessError(error, repo)),
-          )
-          .map((token) => token.token),
-      fetch: deps.fetch,
-      api: deps.api,
-      userAgent: 'funny-issue-factory',
-    });
+  const serverOnlyGithub = (pr: FactoryPullRequestRef, issuer: TokenIssuer) =>
+    serverOnlyGithubFor(deps, pr, issuer);
 
   /** Whether GitHub holds the proof's check on `baseRef`, pinned to this App. */
   const proofCheckHeld = (

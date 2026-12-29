@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -56,7 +56,7 @@ jobs:
           restore-keys: bun-${{ runner.os }}-
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build client bundle
         run: bun run --cwd packages/client build
@@ -93,6 +93,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-22.04
+    # Only this job writes, and it runs nothing from the repository or its packages.
+    permissions:
+      contents: write
     steps:
       - name: Download installer artifacts
         uses: actions/download-artifact@v8
@@ -101,7 +104,7 @@ jobs:
           merge-multiple: true
 
       - name: Attach installers to draft release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           tag_name: ${{ github.ref_name }}
           name: funny ${{ github.ref_name }}

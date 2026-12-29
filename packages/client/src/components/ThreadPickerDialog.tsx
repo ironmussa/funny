@@ -3,8 +3,8 @@ import { cleanThreadTitle } from '@funny/shared/thread-title';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import {
   CommandDialog,
@@ -134,13 +134,7 @@ function ThreadPickerDialogContent({
                     <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <ThreadTitle
-                      title={thread.title}
-                      projectId={thread.projectId || undefined}
-                      search={search}
-                      className="text-sm"
-                      badgeTestId={`thread-picker-attachments-${thread.id}`}
-                    />
+                    <ThreadTitle thread={thread} search={search} />
                     <ThreadPowerline
                       thread={thread}
                       projectName={project.name}

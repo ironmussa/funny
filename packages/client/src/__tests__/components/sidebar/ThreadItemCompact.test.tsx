@@ -1,7 +1,7 @@
 import { describe, expect, mock, test, vi } from 'bun:test';
 
 import type { GitStatusInfo, PRDetail, Thread } from '@funny/shared';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { ThreadItem, type ThreadItemProps } from '@/components/sidebar/ThreadItem';
 import { seedBackgroundActivity } from '@/data/background/testing';
@@ -245,6 +245,16 @@ describe('compact ThreadItem', () => {
     expect(icons.querySelectorAll('svg')).toHaveLength(1);
     // Its words are its tooltip, and for screen readers.
     expect(icons.querySelector('.sr-only')).toHaveTextContent('thread.createdBy');
+  });
+
+  test('the row’s card starts with the thread’s whole title, its command as a chip', async () => {
+    renderRow({ title: '/fix-linear the login form', mode: 'local', branch: 'main' });
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    const title = await screen.findByTestId('thread-row-title-t1');
+    expect(title.parentElement!.firstElementChild).toBe(title);
+    expect(title).toHaveTextContent('the login form');
+    expect(within(title).getByTestId('thread-title-slash-command')).toBeInTheDocument();
   });
 
   test('without changes the icons show alone, and no icon draws nothing', async () => {

@@ -13,12 +13,13 @@
 import {
   addIssueBlocker,
   addSubIssue,
+  canWriteToRepo,
   removeIssueBlocker,
   subIssuesOf,
   type GithubCallError,
   type RepoGithub,
 } from '@funny/core/github-app';
-import { errAsync, okAsync, type ResultAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { isString } from '../../../lib/value-guards.js';
 import type {
@@ -36,12 +37,40 @@ export function labelNames(labels: Array<string | { name?: string }> | undefined
     .filter((name) => name.length > 0);
 }
 
-/** GitHub's `author_association` as the port's author role: owner, member and collaborator write. */
-export function authorRoleOf(association: string | null | undefined): IssueAuthorRole {
-  if (!association) return 'unknown';
-  return association === 'OWNER' || association === 'MEMBER' || association === 'COLLABORATOR'
-    ? 'writer'
-    : 'other';
+/** Who wrote a text, as GitHub's issue payload says it. */
+export interface RawAuthor {
+  user?: { login?: string } | null;
+  author_association?: string | null;
+}
+
+/**
+ * The role of each author on `repo`. GitHub's `author_association` settles who
+ * certainly writes (the owner) and who certainly does not; a member of the
+ * organization or a collaborator may only read, so their permission is asked,
+ * once each. One that cannot be read is `unknown`, which counts as no writer.
+ */
+export function authorRoles(
+  github: RepoGithub,
+  repo: string,
+  authors: readonly RawAuthor[],
+): ResultAsync<(author: RawAuthor) => IssueAuthorRole, never> {
+  const mayOnlyRead = ({ author_association: association }: RawAuthor) =>
+    association === 'MEMBER' || association === 'COLLABORATOR';
+  const logins = new Set(authors.filter(mayOnlyRead).flatMap(({ user }) => user?.login ?? []));
+  const asked = [...logins].map((login) =>
+    canWriteToRepo(github, repo, login)
+      .map((writes): [string, IssueAuthorRole] => [login, writes ? 'writer' : 'other'])
+      .orElse(() => okAsync<[string, IssueAuthorRole], never>([login, 'unknown'])),
+  );
+  return ResultAsync.combine(asked).map((answers) => {
+    const roles = new Map(answers);
+    return (author) => {
+      if (!author.author_association) return 'unknown';
+      if (author.author_association === 'OWNER') return 'writer';
+      if (!mayOnlyRead(author)) return 'other';
+      return roles.get(author.user?.login ?? '') ?? 'unknown';
+    };
+  });
 }
 
 /** The most issues one listing page carries (GitHub's own page cap). */

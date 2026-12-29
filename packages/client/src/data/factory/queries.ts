@@ -255,6 +255,25 @@ export function factoryQueueRunsQuery() {
   };
 }
 
+const factoryRunDetailKey = (projectId: string, runId: string) =>
+  ['factory', 'run-detail', projectId, runId] as const;
+
+/** Full details (review criteria, findings, proof output) for one run when its dialog is open. */
+export function factoryRunDetailQuery(projectId: string, runId: string) {
+  return {
+    queryKey: factoryRunDetailKey(projectId, runId),
+    queryFn: (): Promise<FactoryRun> => unwrapResult(factoryApi.getRun(projectId, runId)),
+    staleTime: 10_000,
+  };
+}
+
+/** Disabled placeholder when a run has no reviews or proof details to load. */
+export const NO_FACTORY_RUN_DETAIL = {
+  queryKey: ['factory', 'run-detail', 'none'] as const,
+  queryFn: (): Promise<FactoryRun | null> => Promise.resolve(null),
+  enabled: false,
+};
+
 const queueLanesKey = ['factory', 'queue-lanes'] as const;
 
 /** How often a lane list is read while one of its lanes is merging its base: a step of seconds. */
@@ -355,6 +374,7 @@ export const NO_ACTIVE_FACTORY_RUNS = {
 export function refreshFactoryRuns(projectId: string, layer: DataLayer = getDataLayer()): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryRunsKey(projectId) });
+  void layer.queryClient.invalidateQueries({ queryKey: ['factory', 'run-detail', projectId] });
   void layer.queryClient.invalidateQueries({ queryKey: activeFactoryRunsKey, exact: true });
   void layer.queryClient.invalidateQueries({ queryKey: queueRunsKey, exact: true });
 }
@@ -519,6 +539,7 @@ export function writeFactoryRun(
   layer.queryClient.setQueryData<FactoryRun[]>(factoryRunsKey(projectId), (runs) =>
     runs?.map((r) => (r.id === run.id ? run : r)),
   );
+  layer.queryClient.setQueryData<FactoryRun>(factoryRunDetailKey(projectId, run.id), run);
   // The thread lists' and the factory view's copies: the run may have ended,
   // which drops it from there.
   void layer.queryClient.invalidateQueries({ queryKey: activeFactoryRunsKey, exact: true });

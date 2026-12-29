@@ -66,6 +66,67 @@ describe('RefGenerations', () => {
   });
 });
 
+describe('RefGenerations: changes an action reports', () => {
+  const delta = (
+    baseRevision: number,
+    startLine: number,
+    deleteCount: number,
+    lines: string[],
+  ) => ({
+    kind: 'delta' as const,
+    revision: baseRevision + 1,
+    baseRevision,
+    treeChange: { startLine, deleteCount, lines },
+  });
+
+  test('a delta drops the refs of the lines that went and adds the new ones', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1, 7);
+    expect(refs.applyChange(delta(7, 1, 1, ['- button "Undo" [ref=e8]']))).toEqual({
+      kind: 'delta',
+      removed: ['- button "Go" [ref=e5]'],
+      added: ['- button "Undo" [ref=e8]'],
+    });
+    expect(refs.check('e4')).toEqual({ ok: true });
+    expect(refs.check('e8')).toEqual({ ok: true });
+    expect(refs.check('e5')).toEqual({ ok: false, reason: 'snapshot' });
+    // The next one is applied to the result.
+    expect(refs.applyChange(delta(8, 0, 1, []))).not.toBeNull();
+    expect(refs.check('e4').ok).toBe(false);
+    expect(refs.check('e8').ok).toBe(true);
+  });
+
+  test('a full answer replaces every ref, also after a navigation dropped them', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1, 1, { interactive: true });
+    refs.invalidate('navigation');
+    expect(refs.applyChange({ kind: 'full', revision: 2, tree: SNAP_2 })).toMatchObject({
+      kind: 'full',
+    });
+    expect(refs.check('e2')).toEqual({ ok: true });
+    expect(refs.check('e5').ok).toBe(false);
+    expect(refs.scope).toEqual({ interactive: true });
+  });
+
+  test('a change against a snapshot the agent does not have is not applied', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1, 1);
+    expect(refs.applyChange(delta(2, 0, 1, []))).toBeNull();
+    expect(refs.check('e4')).toEqual({ ok: true });
+    refs.invalidate('control');
+    expect(refs.applyChange({ kind: 'unchanged', revision: 2, baseRevision: 1 })).toBeNull();
+    expect(refs.check('e4')).toEqual({ ok: false, reason: 'control' });
+  });
+
+  test('refs labelled on the screenshot stay valid across a delta', () => {
+    const refs = new RefGenerations();
+    refs.recordSnapshot(SNAP_1, 1);
+    refs.addLabelled(['e9']);
+    refs.applyChange(delta(1, 1, 1, []));
+    expect(refs.check('e9')).toEqual({ ok: true });
+  });
+});
+
 describe('agent URL normalisation', () => {
   test('adds a scheme to bare hosts', async () => {
     const { normalizeUrl } = await import('../../services/browser-automation/browser-tools.js');

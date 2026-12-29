@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
+import { internal } from '@funny/shared/errors';
 import { act, render, waitFor } from '@testing-library/react';
-import { ResultAsync } from 'neverthrow';
+import { errAsync, ResultAsync } from 'neverthrow';
 
 import { useGithubBrowseBaseUrl } from '@/components/commit-graph/use-graph-remote-data';
 import { projectRemoteMayHaveChanged } from '@/data/git/remote';
@@ -75,5 +76,22 @@ describe("a project's remote", () => {
     act(() => void projectRemoteMayHaveChanged('p1'));
     await waitFor(() => expect(remote.spy).toHaveBeenCalledTimes(2));
     await act(async () => remote.answerAll());
+  });
+
+  test('mounting another reader after a failure does not retry until invalidated', async () => {
+    remote.spy.mockImplementation(() => errAsync(internal('runner offline')));
+    render(<Chip />);
+    await waitFor(() => expect(remote.spy).toHaveBeenCalledTimes(1));
+
+    // A second chip mounting must not re-fire the failed lookup.
+    render(<Chip />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(remote.spy).toHaveBeenCalledTimes(1);
+
+    // Explicit invalidation still retries.
+    act(() => void projectRemoteMayHaveChanged('p1'));
+    await waitFor(() => expect(remote.spy).toHaveBeenCalledTimes(2));
   });
 });

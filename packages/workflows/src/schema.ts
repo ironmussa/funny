@@ -23,6 +23,7 @@
 
 import { z } from 'zod';
 
+import { outputFormatSchema } from './output-format.js';
 import { graphIssues } from './validate.js';
 
 // ── Action option schemas ───────────────────────────────────
@@ -57,17 +58,11 @@ const spawnAgentAction = z
     /** Tool deny-list. */
     denied_tools: z.array(z.string()).optional(),
     /**
-     * Optional structured output schema. When provided, the agent's
-     * response is validated against this shape and exposed as
-     * `node-id.output.<field>` for downstream nodes.
+     * The JSON object the agent must answer with, in the subset of JSON
+     * Schema of `output-format.ts`. Later steps read it as
+     * `<node-id>.json.<field>`.
      */
-    output_format: z
-      .object({
-        type: z.literal('object'),
-        properties: z.record(z.string(), z.unknown()),
-        required: z.array(z.string()).optional(),
-      })
-      .optional(),
+    output_format: outputFormatSchema.optional(),
   })
   .strict()
   .superRefine((val, ctx) => {
@@ -113,7 +108,9 @@ const createPrAction = z
   .object({
     title: z.string(),
     body: z.string().optional(),
+    /** Branch to merge into; the thread's base branch when absent. */
     base: z.string().optional(),
+    /** Open it as a draft; a regular pull request when absent. */
     draft: z.boolean().optional(),
   })
   .strict();

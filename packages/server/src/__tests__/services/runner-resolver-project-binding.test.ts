@@ -144,6 +144,20 @@ describe('dedicated runners stay inside their scope', () => {
   });
 });
 
+describe('a thread request that names another project', () => {
+  test("goes to the thread's own project, and so do the ones after it", async () => {
+    runner('laptop', 'general');
+    runner('rx', 'dedicated');
+    await setProjectDedicatedRunner('px', 'alice', 'rx');
+    const route = '/api/threads/t-x/message';
+    expect(await resolve(route, { projectId: 'py' })).toEqual({ runnerId: 'rx' });
+    expect(await resolve(route)).toEqual({ runnerId: 'rx' });
+    expect(await resolve('/api/threads/t-y/message', { projectId: 'px' })).toEqual({
+      runnerId: 'laptop',
+    });
+  });
+});
+
 describe('cache invalidation', () => {
   test('pinning a project re-routes a cached thread immediately', async () => {
     runner('laptop', 'general');

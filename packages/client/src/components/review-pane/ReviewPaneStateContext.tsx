@@ -111,6 +111,7 @@ export function ReviewPaneStateProvider({ children }: { children: ReactNode }) {
         expanded={expanded}
         basePath={basePath}
         prThreads={prThreads}
+        viewerReadOnly={viewerReadOnly}
       />
       <ReviewPaneDialogs
         review={review}

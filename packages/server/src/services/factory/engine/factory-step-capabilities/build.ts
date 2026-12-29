@@ -19,6 +19,17 @@ import {
 } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
+import {
+  FACTORY_RESUME_PROMPT,
+  lastAgentError,
+  refusedConnectionsSince,
+  lastThreadMessage,
+  readLastTurn,
+  roleThreadWait,
+  threadFailureReason,
+  type InterruptionHooks,
+  type WaitThread,
+} from '../../../thread-waits/thread-waits.js';
 import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
 import {
   createAccountPausesRepository,
@@ -40,17 +51,6 @@ import {
   threadCompletedAt,
 } from '../factory-flow-runs-support.js';
 import { heldToStage, setStageEnvironment } from '../factory-stage-environment.js';
-import {
-  FACTORY_RESUME_PROMPT,
-  lastAgentError,
-  refusedConnectionsSince,
-  lastThreadMessage,
-  readLastTurn,
-  roleThreadWait,
-  threadFailureReason,
-  type InterruptionHooks,
-  type WaitThread,
-} from '../factory-thread-waits.js';
 import { accountLimitHooks } from './build-account-limit.js';
 import { runCoordinationOf } from './build-coordination.js';
 import { runIssueOf, runPullRequestOf } from './build-github.js';

@@ -66,6 +66,9 @@ export interface OwnerFactory {
   runs: Array<{ id: string; issueNumber: number; state: FactoryRunState }>;
 }
 
+/** The labels one factory manages. */
+export type FactoryLabels = Pick<OwnerFactory, 'readyLabel' | 'laneLabelPrefix'>;
+
 /** The kinds of activity the issue tools record (one row per write). */
 export type IssueWriteKind = 'agent.issue_create' | 'agent.issue_comment' | 'agent.issue_update';
 
@@ -110,6 +113,8 @@ export interface AgentIssuesDeps {
   host: () => IssueHost | null;
   /** The owner's factory in the project, or null without one. */
   ownerFactory: (userId: string, projectId: string) => Promise<OwnerFactory | null>;
+  /** The labels of every factory of the project, whoever's: each works on the same issues. */
+  projectFactoryLabels: (projectId: string) => Promise<FactoryLabels[]>;
   /** How the owner is named on what an agent writes for them. */
   ownerName: (userId: string) => Promise<string>;
   /** The issue writes the thread made since `since` (ISO), oldest first. */
@@ -230,7 +235,7 @@ export function hostFailure(error: HostCallError): IssueToolError {
 }
 
 /** The factory's labels, which only the factory's tools change. */
-function managedLabel(label: string, factory: OwnerFactory): string | null {
+function managedLabel(label: string, factory: FactoryLabels): string | null {
   const name = label.toLowerCase();
   if (name === factory.readyLabel.toLowerCase()) {
     return `"${label}" is the factory's ready label: send the issue with funny_factory_send_issues instead.`;
@@ -432,15 +437,19 @@ export function createAgentIssues(deps: AgentIssuesDeps) {
   };
 
   const refuseManaged = (
+    a: Admitted,
     labels: readonly string[],
-    factory: OwnerFactory | null,
   ): ResultAsync<true, IssueToolError> => {
-    if (!factory) return okAsync(true);
-    for (const label of labels) {
-      const reason = managedLabel(label, factory);
-      if (reason) return errAsync(refused(`Label change refused. ${reason}`));
-    }
-    return okAsync(true);
+    if (labels.length === 0) return okAsync(true);
+    return tryAsync(() => deps.projectFactoryLabels(a.projectId)).andThen((factories) => {
+      for (const label of labels) {
+        for (const factory of factories) {
+          const reason = managedLabel(label, factory);
+          if (reason) return errAsync(refused(`Label change refused. ${reason}`));
+        }
+      }
+      return okAsync<true, IssueToolError>(true);
+    });
   };
 
   const ownerName = (a: Admitted) => tryAsync(() => deps.ownerName(a.userId));
@@ -545,9 +554,9 @@ export function createAgentIssues(deps: AgentIssuesDeps) {
               (created) => created.number,
             ),
           );
-        const checked = withinBounds(a.threadId, true)
-          .andThen(() => factoryOf(a))
-          .andThen((factory) => refuseManaged(issue.labels ?? [], factory));
+        const checked = withinBounds(a.threadId, true).andThen(() =>
+          refuseManaged(a, issue.labels ?? []),
+        );
         const findingId = issue.findingId;
         if (!findingId) return checked.andThen(() => open(null));
         return checked
@@ -618,24 +627,22 @@ export function createAgentIssues(deps: AgentIssuesDeps) {
         if (changes.close && !close)
           return errAsync(refused('This deployment cannot close issues.'));
         return withinBounds(a.threadId, false)
-          .andThen(() => factoryOf(a))
-          .andThen((factory) =>
-            refuseManaged(
-              [...(changes.addLabels ?? []), ...(changes.removeLabels ?? [])],
-              factory,
-            ).andThen(() => {
-              const run = runsByIssue(factory).get(issueNumber);
-              if (changes.close && run && !isFactoryRunEnded(run.state)) {
-                return errAsync<true, IssueToolError>(
-                  refused(
-                    `Issue #${issueNumber} has a factory run that has not ended (${run.id}, ${run.state}). ` +
-                      'Stop it first with funny_factory_control (action stop), then close the issue.',
-                  ),
-                );
-              }
-              return okAsync<true, IssueToolError>(true);
-            }),
+          .andThen(() =>
+            refuseManaged(a, [...(changes.addLabels ?? []), ...(changes.removeLabels ?? [])]),
           )
+          .andThen(() => factoryOf(a))
+          .andThen((factory) => {
+            const run = runsByIssue(factory).get(issueNumber);
+            if (changes.close && run && !isFactoryRunEnded(run.state)) {
+              return errAsync<true, IssueToolError>(
+                refused(
+                  `Issue #${issueNumber} has a factory run that has not ended (${run.id}, ${run.state}). ` +
+                    'Stop it first with funny_factory_control (action stop), then close the issue.',
+                ),
+              );
+            }
+            return okAsync<true, IssueToolError>(true);
+          })
           .andThen(() => ownerName(a))
           .andThen((name) => {
             const steps: Array<() => ResultAsync<void, HostCallError>> = [];

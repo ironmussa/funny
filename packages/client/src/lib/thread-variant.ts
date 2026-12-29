@@ -199,6 +199,15 @@ export function canFetchGitStatus(
 }
 
 /**
+ * A thread whose agent only reads, for life: an automation's, or one of the
+ * factory's readers. Work on what it found goes to a new thread. Not the
+ * access of a sharee, which is `isReadOnlyShare`.
+ */
+export function isReadOnlyThread(thread: Pick<Thread, 'readOnly'> | null | undefined): boolean {
+  return thread?.readOnly === true;
+}
+
+/**
  * A thread moved to Done: its work is over. Its powerline is dimmed for as long
  * as it stays there, and a worktree removed with the move (`removeOnDone`) is
  * expected, not a missing worktree to report.

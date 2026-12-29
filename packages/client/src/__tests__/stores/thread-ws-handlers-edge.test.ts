@@ -77,6 +77,7 @@ const {
   handleWSResult,
   handleWSStageChanged,
 } = await import('@/stores/thread-ws-handlers');
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { toast } from '@/components/ui/toast';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { setThreadRoute } from '@/lib/thread-focus';
@@ -446,7 +447,10 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     handleWSResult(get, set, THREAD_ID, { status: 'completed', cost: 0.02, duration: 5 });
 
     expect(mocked(toast.success)).toHaveBeenCalledWith(
-      longTitle,
+      expect.objectContaining({
+        type: ThreadTitle,
+        props: expect.objectContaining({ thread: { title: longTitle }, variant: 'toast' }),
+      }),
       expect.objectContaining({
         id: `result-${THREAD_ID}`,
         description: 'Completed · funny\nDone Fixed a.ts, see the PR',
@@ -496,7 +500,10 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     });
 
     expect(mocked(toast.error)).toHaveBeenCalledWith(
-      'Budget run',
+      expect.objectContaining({
+        type: ThreadTitle,
+        props: expect.objectContaining({ thread: { title: 'Budget run' } }),
+      }),
       expect.objectContaining({
         id: `result-${THREAD_ID}`,
         description: expect.stringContaining('Budget limit exceeded'),

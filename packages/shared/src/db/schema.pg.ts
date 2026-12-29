@@ -843,7 +843,7 @@ export const factoryIncidents = pgTable('factory_incidents', {
   /** `owner/name`. */
   repo: text('repo').notNull(),
   baseBranch: text('base_branch').notNull(),
-  /** `open` → `investigating` → `reported` → `closed` (`factory-incidents.ts`). */
+  /** `confirming` → `open` → `investigating` → `reported` → `closed` (`factory-incidents.ts`). */
   state: text('state').notNull().default('open'),
   /** The red commit of the base branch when the incident opened. */
   redSha: text('red_sha').notNull(),
@@ -858,9 +858,49 @@ export const factoryIncidents = pgTable('factory_incidents', {
   result: text('result'),
   openedAt: text('opened_at').notNull(),
   closedAt: text('closed_at'),
-  /** Who closed it: a user id, or `green` when the base branch recovered. */
+  /**
+   * Who closed it: a user id, `green` when the base branch recovered,
+   * `unrelated`, or `flaky` when its failed checks passed when run again.
+   */
   closedBy: text('closed_by'),
+  /** JSON: the re-run of its failed checks (`FactoryRecheck`), when one was asked. */
+  recheck: text('recheck'),
+  /** The red commit the base branch was last seen at, when it moved past `red_sha`. */
+  seenSha: text('seen_sha'),
 });
+
+/**
+ * A test (or a check, when its log named none) that failed on a base branch and
+ * passed when run again (openspec factory-flaky-base-recheck, D6): one row, and
+ * one issue, per test and repository. Written only by `roles/factory-flaky-tests.ts`.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryFlakyTests = pgTable(
+  'factory_flaky_tests',
+  {
+    id: text('id').primaryKey(),
+    /** `owner/name`. */
+    repo: text('repo').notNull(),
+    /** Hash of the check's and the test's name. */
+    key: text('key').notNull(),
+    /** The test's name, or the check's. */
+    title: text('title').notNull(),
+    issueNumber: integer('issue_number'),
+    issueUrl: text('issue_url'),
+    timesSeen: integer('times_seen').notNull(),
+    lastSeenAt: text('last_seen_at').notNull(),
+    /** The factory that writes its issue, as its enabler. */
+    factoryId: text('factory_id').notNull(),
+    /** JSON: the failure its issue does not tell yet, or null when it does. */
+    pending: text('pending'),
+    /** When a server last took `pending` to write it. */
+    askedAt: text('asked_at'),
+    /** When the issue was first asked for, until its number is known. */
+    firstAskedAt: text('first_asked_at'),
+  },
+  (t) => [uniqueIndex('factory_flaky_tests_repo_key').on(t.repo, t.key)],
+);
 
 /**
  * An agent's request that the member approve merging a held high-risk change
@@ -2054,6 +2094,8 @@ export const projectSandboxSettings = pgTable(
     // 1 when this user's issue factory runs its threads in the sandbox
     // (connection_id/size_id), 0 for worktrees. Independent of `mode`.
     factorySandbox: integer('factory_sandbox').notNull().default(0),
+    // 1 when this user's sandboxes also copy their work to a repository anyone can read.
+    publicBackup: integer('public_backup').notNull().default(0),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
@@ -2469,4 +2511,95 @@ export const codeTours = pgTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [index('idx_code_tours_user').on(t.userId, t.updatedAt)],
+);
+
+// ── Workflow runs (openspec durable-workflow-runs) ─────────────
+/** A workflow run on a thread. Its states are in `workflow-run-machine.ts`; times are epoch ms. */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const workflowRuns = pgTable(
+  'workflow_runs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id').notNull(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    workflowName: text('workflow_name').notNull(),
+    /** JSON `WorkflowBundle`: what the run executes, whatever its files become. */
+    definition: text('definition').notNull(),
+    digest: text('digest').notNull(),
+    /** JSON object. */
+    inputs: text('inputs').notNull(),
+    status: text('status').notNull(),
+    currentStep: text('current_step'),
+    /** Why no step moves on, when it is not an approval (the runner is offline). */
+    waitReason: text('wait_reason'),
+    error: text('error'),
+    /** What started it: `manual`. */
+    source: text('source').notNull(),
+    /** The server process that drives it. */
+    leaseOwner: text('lease_owner'),
+    leaseExpiresAt: bigint('lease_expires_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    endedAt: bigint('ended_at', { mode: 'number' }),
+  },
+  (t) => [
+    uniqueIndex('workflow_runs_one_working')
+      .on(t.threadId)
+      .where(sql`status = 'running'`),
+    index('workflow_runs_project').on(t.projectId, t.userId, t.createdAt),
+  ],
+);
+
+/**
+ * The journal of workflow runs: the columns of `workflow_node_executions`. An
+ * execution of a called workflow keeps the root run's id, with
+ * `<calling node>/<visit>/` before its node id.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const workflowRunExecutions = pgTable(
+  'workflow_run_executions',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    visit: text('visit').notNull(),
+    attempt: integer('attempt').notNull(),
+    status: text('status').notNull(),
+    output: text('output'),
+    error: text('error'),
+    data: text('data'),
+    startedAt: bigint('started_at', { mode: 'number' }).notNull(),
+    finishedAt: bigint('finished_at', { mode: 'number' }),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.nodeId, t.visit, t.attempt] })],
+);
+
+/** An approval step of a run: one question, answered once (`workflow-run-machine.ts`). */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const workflowRunApprovals = pgTable(
+  'workflow_run_approvals',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => workflowRuns.id, { onDelete: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    visit: text('visit').notNull(),
+    /** The attempt of the step that asked: a restart keeps it, a resumed run asks anew. */
+    attempt: integer('attempt').notNull(),
+    message: text('message').notNull(),
+    captureResponse: integer('capture_response').notNull(),
+    status: text('status').notNull(),
+    response: text('response'),
+    deadline: bigint('deadline', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    answeredAt: bigint('answered_at', { mode: 'number' }),
+  },
+  (t) => [uniqueIndex('workflow_run_approvals_question').on(t.runId, t.nodeId, t.visit, t.attempt)],
 );

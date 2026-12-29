@@ -124,11 +124,13 @@ export function createPR(
   body: string,
   baseBranch?: string,
   identity?: GitIdentityOptions,
+  options: { draft?: boolean } = {},
 ): ResultAsync<string, DomainError> {
   const args = ['pr', 'create', '--title', title, '--body', body];
   if (baseBranch) {
     args.push('--base', baseBranch);
   }
+  if (options.draft) args.push('--draft');
   const env = identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined;
   return ResultAsync.fromPromise(
     execute('gh', args, { cwd, timeout: 30_000, env }).then((r) => r.stdout.trim()),

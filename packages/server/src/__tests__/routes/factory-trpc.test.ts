@@ -753,6 +753,88 @@ describe('factory over tRPC', () => {
     expect((await query('carol', 'queueRuns', undefined)).body).toEqual([]);
   });
 
+  test('queueRuns omits heavy review and proof details while run returns them in full', async () => {
+    const { createFactorySettingsService } =
+      await import('../../services/factory/settings/factory-settings.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
+    const repo = createFactoryRunsRepository();
+    await save('alice', { projectId: 'p1', enabled: false });
+    const alice = (await createFactorySettingsService().factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    const run = (
+      await repo.start({ factoryId: alice, issueNumber: 42, state: 'reviewing' })
+    )._unsafeUnwrap();
+    const { db } = await import('../../db/index.js');
+    const { factoryRuns } = await import('../../db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(factoryRuns)
+      .set({
+        regressionProof: JSON.stringify({
+          headSha: 'abc1234',
+          verdict: 'pass',
+          finding: 'reproduced bug',
+          files: ['a.test.ts'],
+          commands: ['bun test a.test.ts'],
+          outputTail: 'HUGE OUTPUT TAIL'.repeat(100),
+          ranAt: '2026-12-27T00:00:00.000Z',
+        }),
+        reviews: JSON.stringify([
+          {
+            sha: 'abc1234',
+            verdict: 'fail',
+            summary: 'only minor nits',
+            findings: [
+              {
+                axis: 'standards',
+                severity: 'low',
+                title: 'nit',
+                detail: 'long detail',
+                path: 'src/a.ts',
+              },
+            ],
+            criteria: [
+              {
+                id: 'C1',
+                status: 'met',
+                evidence: { kind: 'test', path: 'a.test.ts', name: 'works' },
+                text: 'works',
+              },
+            ],
+            reviewedAt: '2026-12-27T00:01:00.000Z',
+          },
+        ]),
+      })
+      .where(eq(factoryRuns.id, run.id));
+
+    const listed = await query('alice', 'queueRuns', undefined);
+    expect(listed.status).toBe(200);
+    const summary = listed.body.find((r: { id: string }) => r.id === run.id);
+    expect(summary.regressionProof).toMatchObject({
+      headSha: 'abc1234',
+      verdict: 'pass',
+      finding: 'reproduced bug',
+    });
+    expect(summary.regressionProof.outputTail).toBeUndefined();
+    expect(summary.regressionProof.commands).toBeUndefined();
+    expect(summary.regressionProof.files).toBeUndefined();
+    expect(summary.reviews).toHaveLength(1);
+    expect(summary.reviews[0].allowsMerge).toBe(true);
+    expect(summary.reviews[0].findings).toEqual([]);
+    expect(summary.reviews[0].criteria).toBeUndefined();
+    expect(summary.reviews[0].summary).toBeUndefined();
+
+    const detail = await query('alice', 'run', { projectId: 'p1', runId: run.id });
+    expect(detail.status).toBe(200);
+    expect(detail.body.regressionProof.outputTail).toContain('HUGE OUTPUT TAIL');
+    expect(detail.body.regressionProof.files).toEqual(['a.test.ts']);
+    expect(detail.body.reviews[0].findings).toHaveLength(1);
+    expect(detail.body.reviews[0].criteria).toHaveLength(1);
+
+    const denied = await query('bob', 'run', { projectId: 'p1', runId: run.id });
+    expect(denied.status).toBeGreaterThanOrEqual(403);
+  });
+
   test('the mode is saved and read back, a new factory is manual, and a bad mode is refused', async () => {
     expect((await save('alice', { projectId: 'p1', enabled: true })).body).toMatchObject({
       mode: 'manual',

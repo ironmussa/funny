@@ -335,6 +335,61 @@ describe('browser.v1 terminal interactive carrier', () => {
       else process.env.RUNNER_AUTH_SECRET = previousSecret;
     }
   });
+
+  test('reports UNAVAILABLE to the browser panel instead of rejecting when runner send fails', async () => {
+    const previousSecret = process.env.RUNNER_AUTH_SECRET;
+    process.env.RUNNER_AUTH_SECRET = 'browser-v1-test-secret';
+    try {
+      const { socket, requests } = fixture();
+      requests.request = async () => {
+        throw new Error('Runner request timed out');
+      };
+
+      await socket.trigger(
+        BROWSER_V1_CARRIER_EVENTS.interactive,
+        wire(DeliveryClass.SNAPSHOT_RECOVERABLE, {
+          case: 'browserSession',
+          value: {
+            browserSessionId: 'browser-timeout',
+            payload: {
+              case: 'open',
+              value: { targetUrl: 'https://example.test', projectId: 'project-1' },
+            },
+          },
+        }),
+      );
+
+      const response = socket.emitted.find(
+        ({ event }) => event === BROWSER_V1_CARRIER_EVENTS.interactive,
+      );
+      expect(decodeBrowserCarrier(response?.data as Uint8Array | undefined)).toMatchObject({
+        ok: true,
+        envelope: {
+          payload: {
+            case: 'interactive',
+            value: {
+              payload: {
+                case: 'browserSession',
+                value: {
+                  browserSessionId: 'browser-timeout',
+                  payload: {
+                    case: 'status',
+                    value: {
+                      code: StatusCode.UNAVAILABLE,
+                      message: 'Browser session runner is unavailable',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    } finally {
+      if (previousSecret === undefined) delete process.env.RUNNER_AUTH_SECRET;
+      else process.env.RUNNER_AUTH_SECRET = previousSecret;
+    }
+  });
 });
 
 describe('browser.v1 browser-session command that fails on its way to the runner', () => {

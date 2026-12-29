@@ -44,10 +44,12 @@ export function FrozenMessageStream(props: MessageStreamProps) {
     scrollDownRef,
     scrollToBottom,
     scrollViewportRef,
+    unseenIds,
     topSentinelRef,
     bottomSentinelRef,
   } = useFrozenScroll({
     threadId,
+    messages,
     pagination,
     compact,
     onVisibleMessageChange: props.onVisibleMessageChange,
@@ -56,7 +58,12 @@ export function FrozenMessageStream(props: MessageStreamProps) {
   const { listProps, handlePermissionApprove, handlePermissionAlwaysAllow, handlePermissionDeny } =
     useMessageStreamList(props, { messageListRef, scrollViewportRef, scrollToBottom });
   const list = (
-    <FrozenMessageList key={threadId} {...listProps} lastUserMessage={lastUserMessage} />
+    <FrozenMessageList
+      key={threadId}
+      {...listProps}
+      lastUserMessage={lastUserMessage}
+      unseenIds={unseenIds}
+    />
   );
 
   return (

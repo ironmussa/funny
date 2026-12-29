@@ -146,7 +146,9 @@ export function ChangesFileRow({
 }) {
   const { t } = useTranslation();
   const isChecked = ctx.checkedFiles.has(f.path);
-  const isPartial = isChecked && ctx.fileSelectionState.get(f.path) === 'partial';
+  // The lines are only selected while the diff is open: a commit takes the whole file.
+  const isPartial =
+    isChecked && ctx.expandedFile === f.path && ctx.fileSelectionState.get(f.path) === 'partial';
   const isSelected = ctx.selectedFile === f.path;
   const isSubmodule = f.kind === 'submodule';
   return (

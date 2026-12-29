@@ -9,6 +9,7 @@ export {
   publicIncident,
   type FactoryIncidentsRepository,
 } from './factory-incidents.js';
+export { reportFlakyTests } from './factory-flaky-tests.js';
 export {
   createFactoryReviewer,
   reviewComment,
@@ -16,7 +17,7 @@ export {
   type FactoryReviewerDeps,
   type IntegrationScope,
 } from './factory-review.js';
-export { createFactorySentinel } from './factory-sentinel.js';
+export { createFactorySentinel, type SentinelDeps } from './factory-sentinel.js';
 export {
   onFactorySpecTurn,
   setFactorySpecHost,

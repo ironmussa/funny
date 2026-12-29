@@ -3888,6 +3888,113 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Workflow runs move from the runner's memory to the server (durable-workflow-runs).
+    name: '202612282007_workflow_runs',
+    async up() {
+      const epoch = sql.raw(ctx().dialect === 'pg' ? 'BIGINT' : 'INTEGER');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS workflow_runs (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+          workflow_name TEXT NOT NULL,
+          definition TEXT NOT NULL,
+          digest TEXT NOT NULL,
+          inputs TEXT NOT NULL,
+          status TEXT NOT NULL,
+          current_step TEXT,
+          wait_reason TEXT,
+          error TEXT,
+          source TEXT NOT NULL,
+          lease_owner TEXT,
+          lease_expires_at ${epoch},
+          created_at ${epoch} NOT NULL,
+          ended_at ${epoch}
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS workflow_runs_one_working
+        ON workflow_runs (thread_id) WHERE status = 'running'
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS workflow_runs_project
+        ON workflow_runs (project_id, user_id, created_at)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS workflow_run_executions (
+          run_id TEXT NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+          node_id TEXT NOT NULL,
+          visit TEXT NOT NULL,
+          attempt INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          output TEXT,
+          error TEXT,
+          data TEXT,
+          started_at ${epoch} NOT NULL,
+          finished_at ${epoch},
+          PRIMARY KEY (run_id, node_id, visit, attempt)
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS workflow_run_approvals (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+          node_id TEXT NOT NULL,
+          visit TEXT NOT NULL,
+          attempt INTEGER NOT NULL,
+          message TEXT NOT NULL,
+          capture_response INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          response TEXT,
+          deadline ${epoch},
+          created_at ${epoch} NOT NULL,
+          answered_at ${epoch}
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS workflow_run_approvals_question
+        ON workflow_run_approvals (run_id, node_id, visit, attempt)
+      `);
+    },
+  },
+  {
+    // openspec factory-flaky-base-recheck: the re-run of an incident's failed
+    // checks, and the tests found flaky with the issue of each.
+    name: '202612282014_factory_flaky_recheck',
+    async up() {
+      await ctx().addColumn('factory_incidents', 'recheck', 'TEXT');
+      await ctx().addColumn('factory_incidents', 'seen_sha', 'TEXT');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_flaky_tests (
+          id TEXT PRIMARY KEY,
+          repo TEXT NOT NULL,
+          key TEXT NOT NULL,
+          title TEXT NOT NULL,
+          issue_number INTEGER,
+          issue_url TEXT,
+          times_seen INTEGER NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          factory_id TEXT NOT NULL,
+          pending TEXT,
+          asked_at TEXT,
+          first_asked_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_flaky_tests_repo_key
+        ON factory_flaky_tests (repo, key)
+      `);
+    },
+  },
+  {
+    // Whether a member's sandboxes copy their work to a public repository.
+    name: '202612282032_project_sandbox_public_backup',
+    async up() {
+      await ctx().addColumn('project_sandbox_settings', 'public_backup', 'INTEGER NOT NULL', '0');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { refusedConnectionsSince } from '../../../services/factory/engine/factory-thread-waits.js';
+import { refusedConnectionsSince } from '../../../services/thread-waits/thread-waits.js';
 import {
   createTestDb,
   seedMessage,

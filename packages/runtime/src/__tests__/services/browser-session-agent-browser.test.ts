@@ -64,6 +64,7 @@ function engineSession(
     persistent: true,
     daemon: 'sX',
     flags: [],
+    attachTo: CDP,
     readOnly: false,
     targetId: 'T1',
     backgroundTargets: [],

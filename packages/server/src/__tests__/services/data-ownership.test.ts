@@ -440,7 +440,9 @@ describe('assertDataOwnership', () => {
     ] as const) {
       test(`${type}: missing id is refused`, async () => {
         const kind = type.startsWith('data:watcher') ? 'watcher' : 'job';
-        expect(await check({ type, payload: {} })).toEqual(deny(`${kind} id required`));
+        for (const payload of [undefined, {}, { id: '' }, { id: 7 }]) {
+          expect(await check({ type, payload })).toEqual(deny(`${kind} id required`));
+        }
       });
     }
 
@@ -471,13 +473,45 @@ describe('assertDataOwnership', () => {
         'data:watcher_delete_by_thread',
         'data:job_delete_by_thread',
       ]) {
-        expect(await check({ type, payload: {} })).toEqual(
-          deny(`${type} requires payload.threadId`),
-        );
+        // A thread named elsewhere does not count: the handler acts on the payload's.
+        for (const request of [
+          { payload: {} },
+          { payload: { threadId: '' } },
+          { threadId: 't1' },
+        ]) {
+          expect(await check({ type, ...request })).toEqual(
+            deny(`${type} requires payload.threadId`),
+          );
+        }
       }
       expect(
         await check({ type: 'data:watcher_delete_by_thread', payload: { threadId: 't2' } }),
       ).toEqual(deny('thread t2 owned by u2'));
+    });
+  });
+
+  describe('background activity ownership', () => {
+    test("an update names an activity of the runner's user", async () => {
+      const now = new Date().toISOString();
+      db.run(`DELETE FROM activities`);
+      for (const userId of ['u1', 'u2']) {
+        await db.insert(schema.activities).values({
+          id: `activity-${userId}`,
+          userId,
+          kind: 'clone',
+          title: 'Clone',
+          status: 'running',
+          startedAt: now,
+          updatedAt: now,
+        });
+      }
+      const update = (payload: unknown) => check({ type: 'data:activity_update', payload });
+      expect(await update({ id: 'activity-u1' })).toEqual(OK);
+      expect(await update({ id: 'activity-u2' })).toEqual(
+        deny('activity activity-u2 cross-tenant'),
+      );
+      expect(await update({ id: 'zz' })).toEqual(deny('activity zz not found'));
+      expect(await update({})).toEqual(deny('activity id required'));
     });
   });
 

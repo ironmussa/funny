@@ -1036,6 +1036,36 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(countUnifiedDiffLines(native.value).additions).toBe(2);
   });
 
+  // The line-level staging of the client sends parts of this diff back to `git apply`.
+  test('getSingleFileDiff: git applies the native diff, the missing last newline included', async () => {
+    const repo = initRepo();
+    const cases = [
+      ['a\nb', 'a\nb\nc\n'],
+      ['a\nb\n', 'a\nb'],
+      ['a\nb', 'A\nb'],
+      ['a\nb', 'a\nc'],
+      ['', 'a'],
+    ] as const;
+    for (const [n, [before]] of cases.entries()) writeFileSync(resolve(repo, `${n}.txt`), before);
+    commitAll(repo, 'init');
+    for (const [n, [, after]] of cases.entries()) writeFileSync(resolve(repo, `${n}.txt`), after);
+    writeFileSync(resolve(repo, 'new.sh'), '#!/bin/sh');
+    chmodSync(resolve(repo, 'new.sh'), 0o755);
+
+    const files = [...cases.keys()].map((n) => `${n}.txt`);
+    for (const file of [...files, 'new.sh']) {
+      const diff = (await runNative(() => getSingleFileDiff(repo, file, false)))._unsafeUnwrap();
+      await gitWrite(['apply', '--cached', '--recount', '-'], { cwd: repo, stdin: diff });
+    }
+
+    const { stdout } = await gitRead(['diff', '--name-only'], { cwd: repo });
+    expect(stdout).toBe('');
+    if (process.platform !== 'win32') {
+      const mode = await gitRead(['ls-files', '-s', 'new.sh'], { cwd: repo });
+      expect(mode.stdout).toStartWith('100755');
+    }
+  });
+
   // ─── getLog / getCommitBody ──────────────────────────────────
 
   test('getLog: newest first across a merge, like the CLI', async () => {

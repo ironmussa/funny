@@ -95,30 +95,39 @@ export function registerSocketRpc<
   },
 ): void {
   socket.on(eventName, async (data: SocketIoArgument, ack?: (response: TResponse) => void) => {
-    // SAFETY: payloadSchema is omitted only by callers on the default TSchema
-    // (typeof socketObjectPayloadSchema); every explicit TSchema caller passes its schema.
-    const schema = (spec.payloadSchema ?? socketObjectPayloadSchema) as TSchema;
-    const payload = parseSocketPayload(schema, data);
-    const requestId =
-      isPlainObject(data) && '_requestId' in data && isString(data._requestId)
-        ? data._requestId
-        : null;
-    const respond = isAckCallback(ack)
-      ? ack
-      : requestId
-        ? (response: TResponse) => {
-            socket.emit('data:response', { requestId, response });
-          }
-        : null;
-    if (!respond) return;
-    const ctx: SocketHandlerContext = { socket, eventName };
-    for (const mw of spec.middleware ?? []) {
-      if (!(await mw(ctx))) return;
+    try {
+      // SAFETY: payloadSchema is omitted only by callers on the default TSchema
+      // (typeof socketObjectPayloadSchema); every explicit TSchema caller passes its schema.
+      const schema = (spec.payloadSchema ?? socketObjectPayloadSchema) as TSchema;
+      const payload = parseSocketPayload(schema, data);
+      const requestId =
+        isPlainObject(data) && '_requestId' in data && isString(data._requestId)
+          ? data._requestId
+          : null;
+      const respond = isAckCallback(ack)
+        ? ack
+        : requestId
+          ? (response: TResponse) => {
+              socket.emit('data:response', { requestId, response });
+            }
+          : null;
+      if (!respond) return;
+      const ctx: SocketHandlerContext = { socket, eventName };
+      for (const mw of spec.middleware ?? []) {
+        if (!(await mw(ctx))) return;
+      }
+      if (payload === null) {
+        if (spec.invalidPayloadResponse !== undefined) respond(spec.invalidPayloadResponse);
+        return;
+      }
+      await spec.handler(ctx, respond, payload);
+    } catch (error) {
+      log.error('Unhandled socket RPC handler error', {
+        namespace: 'socketio',
+        eventName,
+        socketId: socket.id,
+        err: error,
+      });
     }
-    if (payload === null) {
-      if (spec.invalidPayloadResponse !== undefined) respond(spec.invalidPayloadResponse);
-      return;
-    }
-    await spec.handler(ctx, respond, payload);
   });
 }

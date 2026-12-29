@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { ApprovalForm } from '@/components/ApprovalForm';
-import { EventCard, EventCardHeader } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
+} from '@/components/thread/EventCard';
 import { toast } from '@/components/ui/toast';
 import { answerWorkflowApproval } from '@/data/workflow-runs/actions';
 import { useThreadWorkflowApprovals } from '@/data/workflow-runs/hooks';
@@ -42,19 +48,13 @@ export function WorkflowApprovalCard({
   };
 
   return (
-    <EventCard
-      tone="warning"
-      className="space-y-2"
-      data-testid={`workflow-approval-${approval.id}`}
-    >
-      <EventCardHeader className="justify-between">
-        <span className="text-foreground flex min-w-0 items-center gap-2 font-medium">
-          <Workflow className="icon-sm text-status-warning shrink-0" />
-          <span className="truncate">
-            {t('workflows.asks', { workflow: approval.workflowName })}
-          </span>
+    <EventCard tone="warning" padding="none" data-testid={`workflow-approval-${approval.id}`}>
+      <EventCardBar>
+        <EventCardIcon icon={Workflow} tone="warning" />
+        <span className="text-foreground min-w-0 truncate font-medium">
+          {t('workflows.asks', { workflow: approval.workflowName })}
         </span>
-        <span className="text-muted-foreground flex shrink-0 items-center gap-2">
+        <EventCardEnd>
           {asked}
           {runLink ? (
             <Link
@@ -65,21 +65,24 @@ export function WorkflowApprovalCard({
               {t('workflows.viewRun')}
             </Link>
           ) : null}
-        </span>
-      </EventCardHeader>
-      {approval.deadline === null ? null : (
-        <p className="text-muted-foreground">
-          {t('workflows.answerBefore', {
-            date: new Date(approval.deadline).toLocaleString(i18n.language),
-          })}
-        </p>
-      )}
-      <ApprovalForm
-        message={approval.message}
-        captureResponse={approval.captureResponse}
-        busy={busy}
-        onAnswer={answer}
-      />
+        </EventCardEnd>
+      </EventCardBar>
+      <EventCardBody className="space-y-2">
+        {approval.deadline === null ? null : (
+          <p className="text-muted-foreground">
+            {t('workflows.answerBefore', {
+              date: new Date(approval.deadline).toLocaleString(i18n.language),
+            })}
+          </p>
+        )}
+        <ApprovalForm
+          compact
+          message={approval.message}
+          captureResponse={approval.captureResponse}
+          busy={busy}
+          onAnswer={answer}
+        />
+      </EventCardBody>
     </EventCard>
   );
 }

@@ -1,5 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
-import { RotateCcw } from 'lucide-react';
+import { FileDiff, RotateCcw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,7 +17,7 @@ import { isMediaFile } from '@/lib/media-preview';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import { useCurrentProjectPath } from '../tool-cards/utils';
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
 
 /** Rows shown at first, and added by each "Show more" click. */
 const CHANGED_FILES_PAGE_SIZE = 20;
@@ -171,9 +171,9 @@ export function ChangedFilesSummary({
   const hiddenCount = effectiveFiles.length - visibleFiles.length;
 
   return (
-    <EventCard data-testid="changed-files-summary" className="flex flex-col gap-1.5">
+    <EventCard padding="none" data-testid="changed-files-summary">
       {/* Header: "N files changed +A -D" + Undo */}
-      <EventCardHeader>
+      <EventCardBar>
         <button
           type="button"
           aria-expanded={expanded}
@@ -181,6 +181,7 @@ export function ChangedFilesSummary({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
           data-testid="changed-files-toggle"
         >
+          <EventCardIcon icon={FileDiff} />
           <span className="text-foreground font-medium">
             {t('thread.changedFilesCount', {
               count: files.length,
@@ -201,11 +202,11 @@ export function ChangedFilesSummary({
           <Spinner icon={RotateCcw} size="xs" spinning={reverting} />
           {t('thread.changedFilesUndo', 'Undo')}
         </Button>
-      </EventCardHeader>
+      </EventCardBar>
 
       {/* Per-file rows — click a name to open the thread's diff popup */}
       {expanded && (
-        <div className="flex flex-col gap-0.5">
+        <EventCardBody className="flex flex-col gap-0.5">
           {visibleFiles.map((f) => (
             <div
               key={f.path}
@@ -230,24 +231,23 @@ export function ChangedFilesSummary({
               <DiffStats linesAdded={f.additions ?? 0} linesDeleted={f.deletions ?? 0} />
             </div>
           ))}
-        </div>
-      )}
-
-      {expanded && hiddenCount > 0 && (
-        <div className="flex">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => setVisibleCount((n) => n + CHANGED_FILES_PAGE_SIZE)}
-            data-testid="changed-files-show-more"
-          >
-            {t('thread.changedFilesShowMore', {
-              count: Math.min(hiddenCount, CHANGED_FILES_PAGE_SIZE),
-              remaining: hiddenCount,
-              defaultValue: 'Show {{count}} more ({{remaining}} remaining)',
-            })}
-          </Button>
-        </div>
+          {hiddenCount > 0 && (
+            <div className="mt-1 flex">
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => setVisibleCount((n) => n + CHANGED_FILES_PAGE_SIZE)}
+                data-testid="changed-files-show-more"
+              >
+                {t('thread.changedFilesShowMore', {
+                  count: Math.min(hiddenCount, CHANGED_FILES_PAGE_SIZE),
+                  remaining: hiddenCount,
+                  defaultValue: 'Show {{count}} more ({{remaining}} remaining)',
+                })}
+              </Button>
+            </div>
+          )}
+        </EventCardBody>
       )}
 
       {/* Diff popup — the exact single-file dialog the Edit/Write tool cards open

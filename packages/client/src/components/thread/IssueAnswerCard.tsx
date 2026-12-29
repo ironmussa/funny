@@ -107,12 +107,12 @@ export function IssueAnswerCard({
     <EventCard
       tone={failed ? 'error' : 'default'}
       padding="none"
-      className="my-2"
+      className="my-2 first:mt-0 last:mb-0"
       data-testid="issue-answer-card"
     >
       <EventCardBar>
         {failed ? (
-          <X className="icon-sm text-destructive shrink-0" aria-hidden />
+          <X className="icon-sm text-status-error shrink-0" aria-hidden />
         ) : (
           <CircleDot className="icon-sm text-muted-foreground shrink-0" aria-hidden />
         )}

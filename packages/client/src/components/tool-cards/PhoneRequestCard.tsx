@@ -12,16 +12,18 @@ import { useTranslation } from 'react-i18next';
 import { ConnectPhoneDialog } from '@/components/device-panel/connect-phone/ConnectPhoneDialog';
 import {
   EventCard,
+  EventCardActions,
   EventCardBadge,
   EventCardBar,
   EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { declinePhoneRequest } from '@/data/phone-requests/actions';
 import { usePhoneRequest } from '@/data/phone-requests/hooks';
 import { useThreadById } from '@/lib/thread-selectors';
 import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useAuthStore } from '@/stores/auth-store';
 import { useThreadId } from '@/stores/thread-context';
@@ -43,25 +45,23 @@ function Frame({
   const { t } = useTranslation();
   const settled = state !== 'pending' && state !== 'unknown';
   return (
-    <EventCard padding="none" data-testid={`phone-request-card-${id}`} data-state={state}>
+    <EventCard
+      tone={state === 'pending' ? 'warning' : 'default'}
+      padding="none"
+      data-testid={`phone-request-card-${id}`}
+      data-state={state}
+    >
       <EventCardBar>
-        <TabletSmartphone
-          className={cn(
-            'icon-sm shrink-0',
-            state === 'pending' ? 'text-status-warning' : 'text-muted-foreground',
-          )}
-        />
+        <EventCardIcon icon={TabletSmartphone} tone={state === 'pending' ? 'warning' : 'default'} />
         <span className="text-foreground shrink-0 font-medium">{t('phoneRequest.label')}</span>
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
-        {settled && (
-          <span className="ml-auto flex shrink-0">
+        <EventCardEnd>
+          {settled && (
             <EventCardBadge done={state === 'connected'}>
               {t(`phoneRequest.badge.${state}`)}
             </EventCardBadge>
-          </span>
-        )}
+          )}
+          {displayTime && <span className="tabular-nums">{displayTime}</span>}
+        </EventCardEnd>
       </EventCardBar>
       <EventCardBody className="space-y-2">{children}</EventCardBody>
     </EventCard>
@@ -86,7 +86,7 @@ function Answer({ request }: { request: PhoneRequestView }) {
     if (result.isErr()) toastError(result.error, 'phoneRequest');
   };
   return (
-    <div className="flex items-center justify-end gap-1">
+    <EventCardActions>
       <Button
         size="xs"
         variant="ghost"
@@ -110,7 +110,7 @@ function Answer({ request }: { request: PhoneRequestView }) {
         onConnected={onConnected}
         threadId={request.threadId}
       />
-    </div>
+    </EventCardActions>
   );
 }
 

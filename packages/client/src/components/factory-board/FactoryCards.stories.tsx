@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, within } from 'storybook/test';
 
 import '@/i18n/config';
+import { CardCases, CardGallery } from '@/components/thread/CardGallery';
 import { FactoryApprovalRequestCard } from '@/components/thread/FactoryApprovalRequestCard';
 import { FactoryRunFailure } from '@/components/thread/FactoryRunFailureCard';
 import { RegressionProofDetails } from '@/components/thread/FactoryRunProofCard';
@@ -27,6 +28,8 @@ import { RunReviews, RunTriage } from './run-detail/sections';
 const meta = {
   title: 'Factory/Cards',
   parameters: { layout: 'fullscreen' },
+  // Shared with "Thread/All cards".
+  excludeStories: ['seedFactoryCards', 'FactoryThreadCards'],
   decorators: [
     (Story) => (
       <MemoryRouter>
@@ -162,7 +165,8 @@ const REVIEWED = run({
 const triage = (over: Partial<NonNullable<FactoryRun['triage']>>) =>
   run({ triage: { decision: 'needs_info', at: AT, threadId: 't-triage', ...over } });
 
-const CASES = {
+/** The ones a thread's conversation shows. */
+const THREAD_CASES = {
   'Thread: run failed': <FactoryRunFailure projectId="p1" threadId="failed" />,
   'Thread: no change': <FactoryRunFailure projectId="p1" threadId="no-change" />,
   'Thread: held as high risk': <FactoryRunFailure projectId="p1" threadId="held" />,
@@ -185,6 +189,10 @@ const CASES = {
       proof={{ headSha: SHA, verdict: 'skipped', finding: 'No test changed.', ranAt: AT }}
     />
   ),
+} satisfies Record<string, ReactNode>;
+
+/** The ones only the run's detail shows. */
+const DETAIL_CASES = {
   'Gate: open': <FactoryGateCard prUrl={PR} gate={GATE} onAnswer={noop} />,
   'Gate: approved': (
     <FactoryGateCard
@@ -244,22 +252,24 @@ const CASES = {
   ),
 } satisfies Record<string, ReactNode>;
 
+export function seedFactoryCards() {
+  seedProjects([
+    { id: 'p1', name: 'app', path: '/repo/app', userId: 'user-1', sortOrder: 0, createdAt: AT },
+  ]);
+  seedFactoryRuns('p1', RUNS, REQUESTS);
+}
+
+export function FactoryThreadCards() {
+  return <CardCases cases={THREAD_CASES} />;
+}
+
 export const Together: StoryObj = {
-  beforeEach: () => {
-    seedProjects([
-      { id: 'p1', name: 'app', path: '/repo/app', userId: 'user-1', sortOrder: 0, createdAt: AT },
-    ]);
-    seedFactoryRuns('p1', RUNS, REQUESTS);
-  },
+  beforeEach: seedFactoryCards,
   render: () => (
-    <div className="bg-background grid min-h-screen grid-cols-[repeat(auto-fill,minmax(30rem,1fr))] items-start gap-x-6 gap-y-6 p-6">
-      {Object.entries(CASES).map(([name, card]) => (
-        <section key={name} className="min-w-0 space-y-2">
-          <h3 className="text-muted-foreground text-xs">{name}</h3>
-          {card}
-        </section>
-      ))}
-    </div>
+    <CardGallery>
+      <FactoryThreadCards />
+      <CardCases cases={DETAIL_CASES} />
+    </CardGallery>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

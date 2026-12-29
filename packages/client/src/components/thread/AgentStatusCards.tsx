@@ -1,11 +1,12 @@
-import { Check, Hand, Clock, AlertTriangle, Play } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Hand, type LucideIcon, X } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { CopyThreadButton } from './CopyThreadButton';
-import { EVENT_CARD_FRAME, EventCard } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardEnd, EventCardIcon } from './EventCard';
 import { formatDuration } from './format-duration';
 
 /** Live runs report their duration; reloaded threads derive it from the turn bounds. */
@@ -83,36 +84,28 @@ const RESULT_LABEL_AT = {
   stopped: 'thread.taskStoppedAt',
 } as const;
 
-const RESULT_STYLE = {
-  completed: {
-    Icon: Check,
-    icon: 'text-muted-foreground',
-    text: 'text-muted-foreground',
-  },
-  stopped: {
-    Icon: Hand,
-    icon: 'text-status-interrupted',
-    text: 'text-foreground',
-  },
-  // An error reads red on its icon, matching the failed thread's dot in the sidebar.
-  failed: {
-    Icon: AlertTriangle,
-    icon: 'text-status-error',
-    text: 'text-foreground',
-  },
-};
+/** The end of a run's card: when it ended, how long it took, and going on with it. */
+function RunEnd({ onContinue, ...meta }: RunMetaProps & { onContinue?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <EventCardEnd className="gap-3 whitespace-nowrap">
+      <RunMeta {...meta} />
+      {onContinue && (
+        <Button size="xs" onClick={onContinue} data-testid="agent-run-continue">
+          {t('thread.acceptContinue')}
+        </Button>
+      )}
+    </EventCardEnd>
+  );
+}
 
 export function AgentResultCard({
   status,
   cost: _cost,
-  duration,
-  startedAt,
-  completedAt,
-  copyThreadId,
-  copyMessages,
   revealForSection,
   error,
   onContinue,
+  ...meta
 }: RunMetaProps & {
   status: 'completed' | 'failed' | 'stopped';
   cost: number;
@@ -126,130 +119,100 @@ export function AgentResultCard({
   onContinue?: () => void;
 }) {
   const { t } = useTranslation();
-  const isSuccess = status === 'completed';
-  const style = RESULT_STYLE[status];
-  const Icon = style.Icon;
-  const revealOnHover = isSuccess && !!revealForSection;
-  const time = <CompletionTime completedAt={completedAt} />;
-  const hasTime = !!parseTime(completedAt);
-
-  return (
-    <div
-      {...(revealOnHover ? { 'data-turn-end-for': revealForSection } : {})}
-      data-testid="agent-result-card"
-      className={cn(
-        'text-xs flex flex-col gap-2',
-        // A finished run is plain text; failed and stopped runs keep the card to stand out.
-        isSuccess ? 'px-1' : EVENT_CARD_FRAME,
-        revealOnHover &&
-          'opacity-0 transition-opacity duration-150 focus-within:opacity-100 data-[hovered]:opacity-100 [@media(hover:none)]:opacity-100',
-      )}
-    >
-      {/* As tall as the line under a user's message (its icon buttons): both lines sit at
-          the same distance from the card above them. */}
-      <div className="flex min-h-7 flex-wrap items-center gap-3">
-        <Icon
-          className={cn(
-            'icon-base shrink-0',
-            // oxlint-disable-next-line shadcn/require-static-classes -- style.icon comes from a static RESULT_STYLE map
-            style.icon,
-          )}
-        />
-        <span
-          className={cn(
-            'font-medium',
-            // oxlint-disable-next-line shadcn/require-static-classes -- style.text comes from a static RESULT_STYLE map
-            style.text,
-          )}
-        >
-          {hasTime ? (
-            <Trans i18nKey={RESULT_LABEL_AT[status]} components={{ time }} />
-          ) : (
-            t(RESULT_LABEL[status])
-          )}
-        </span>
-        <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
-          <RunMeta
-            duration={duration}
-            startedAt={startedAt}
-            completedAt={completedAt}
-            copyThreadId={copyThreadId}
-            copyMessages={copyMessages}
-          />
-          {!isSuccess && onContinue && (
-            <button
-              onClick={onContinue}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-            >
-              <Play className="icon-xs" />
-              {t('thread.acceptContinue')}
-            </button>
-          )}
-        </div>
-      </div>
-      {!isSuccess && error && (
-        <pre className="text-2xs text-foreground/80 overflow-x-auto pl-7 font-mono whitespace-pre-wrap">
-          {error}
-        </pre>
-      )}
-    </div>
+  const { completedAt } = meta;
+  const label = parseTime(completedAt) ? (
+    <Trans
+      i18nKey={RESULT_LABEL_AT[status]}
+      components={{ time: <CompletionTime completedAt={completedAt} /> }}
+    />
+  ) : (
+    t(RESULT_LABEL[status])
   );
-}
 
-export function AgentInterruptedCard({
-  onContinue,
-  ...meta
-}: RunMetaProps & { onContinue?: () => void }) {
-  const { t } = useTranslation();
-
-  return (
-    <EventCard className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <AlertTriangle className="icon-base text-status-interrupted shrink-0" />
-      <div className="min-w-48 flex-1">
-        <span className="text-foreground font-medium">{t('thread.taskInterrupted')}</span>
-        <p className="text-muted-foreground mt-0.5">{t('thread.serverRestarted')}</p>
-      </div>
-      <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
-        <RunMeta showTime {...meta} />
-        {onContinue && (
-          <button
-            onClick={onContinue}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-          >
-            <Play className="icon-xs" />
-            {t('thread.acceptContinue')}
-          </button>
+  // A finished run is plain text; failed and stopped runs keep the card to stand out.
+  if (status === 'completed') {
+    return (
+      <div
+        {...(revealForSection ? { 'data-turn-end-for': revealForSection } : {})}
+        data-testid="agent-result-card"
+        className={cn(
+          // As tall as the line under a user's message (its icon buttons): both lines sit at
+          // the same distance from the card above them.
+          'text-muted-foreground flex min-h-7 flex-wrap items-center gap-2 px-1 text-xs',
+          revealForSection &&
+            'opacity-0 transition-opacity duration-150 focus-within:opacity-100 data-[hovered]:opacity-100 [@media(hover:none)]:opacity-100',
         )}
+      >
+        <EventCardIcon icon={Check} />
+        <span className="font-medium">{label}</span>
+        <RunEnd {...meta} />
       </div>
+    );
+  }
+
+  const failed = status === 'failed';
+  return (
+    <EventCard tone={failed ? 'error' : 'default'} padding="none" data-testid="agent-result-card">
+      <EventCardBar className="flex-wrap">
+        <EventCardIcon icon={failed ? X : Hand} tone={failed ? 'error' : 'interrupted'} />
+        <span className="text-foreground font-medium">{label}</span>
+        <RunEnd {...meta} onContinue={onContinue} />
+      </EventCardBar>
+      {error && (
+        <EventCardBody>
+          <pre className="text-foreground/80 overflow-x-auto font-mono whitespace-pre-wrap">
+            {error}
+          </pre>
+        </EventCardBody>
+      )}
     </EventCard>
   );
 }
 
-export function AgentStoppedCard({
-  onContinue,
-  ...meta
-}: RunMetaProps & { onContinue?: () => void }) {
-  const { t } = useTranslation();
-
+/** A run that was cut: what happened, and going on with it. */
+function CutRunCard({
+  icon,
+  title,
+  description,
+  ...end
+}: RunMetaProps & {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  onContinue?: () => void;
+}) {
   return (
-    <EventCard className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Hand className="icon-base text-status-interrupted shrink-0" />
-      <div className="min-w-48 flex-1">
-        <span className="text-foreground font-medium">{t('thread.taskStopped')}</span>
-        <p className="text-muted-foreground mt-0.5">{t('thread.manuallyStopped')}</p>
-      </div>
-      <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
-        <RunMeta showTime {...meta} />
-        {onContinue && (
-          <button
-            onClick={onContinue}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-          >
-            <Play className="icon-xs" />
-            {t('thread.acceptContinue')}
-          </button>
-        )}
-      </div>
+    <EventCard padding="none">
+      <EventCardBar className="flex-wrap">
+        <EventCardIcon icon={icon} tone="interrupted" />
+        <span className="text-foreground font-medium">{title}</span>
+        <RunEnd showTime {...end} />
+      </EventCardBar>
+      <EventCardBody className="text-muted-foreground">{description}</EventCardBody>
     </EventCard>
+  );
+}
+
+export function AgentInterruptedCard(props: RunMetaProps & { onContinue?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <CutRunCard
+      icon={AlertTriangle}
+      title={t('thread.taskInterrupted')}
+      description={t('thread.serverRestarted')}
+      {...props}
+    />
+  );
+}
+
+export function AgentStoppedCard(props: RunMetaProps & { onContinue?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <CutRunCard
+      icon={Hand}
+      title={t('thread.taskStopped')}
+      description={t('thread.manuallyStopped')}
+      {...props}
+    />
   );
 }

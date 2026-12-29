@@ -12,7 +12,6 @@ import type {
   ScorerOutput,
 } from '@funny/shared/contracts/factory-role-answers';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 
 import '@/i18n/config';
@@ -21,6 +20,7 @@ import { buildFactorySpec } from '@/data/factory/testing';
 import { ThreadProvider } from '@/stores/thread-context';
 
 import { AutomationFailedCard } from './AutomationFailedCard';
+import { CardCase, CardGallery } from './CardGallery';
 import { MessageContent } from './MessageContent';
 
 /**
@@ -31,6 +31,8 @@ import { MessageContent } from './MessageContent';
 const meta = {
   title: 'Automations/Answer cards',
   parameters: { layout: 'fullscreen' },
+  // Shared with "Thread/All cards".
+  excludeStories: ['seedAnswerCards', 'AllAnswerCards'],
 } satisfies Meta;
 
 export default meta;
@@ -47,24 +49,6 @@ type Answer =
   | PrCommentTriageResult
   | ScorerOutput;
 
-function Gallery({ children }: { children: ReactNode }) {
-  return (
-    <div className="bg-background grid min-h-screen grid-cols-[repeat(auto-fill,minmax(30rem,1fr))] items-start gap-x-6 gap-y-4 p-6">
-      {children}
-    </div>
-  );
-}
-
-/** One card under the name of its case. */
-function Case({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0">
-      <h3 className="text-muted-foreground text-xs">{name}</h3>
-      {children}
-    </section>
-  );
-}
-
 function AnswerCase({
   name,
   answer,
@@ -75,11 +59,11 @@ function AnswerCase({
   threadId?: string | null;
 }) {
   return (
-    <Case name={name}>
+    <CardCase name={name}>
       <ThreadProvider threadId={threadId}>
         <MessageContent content={`\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\``} />
       </ThreadProvider>
-    </Case>
+    </CardCase>
   );
 }
 
@@ -176,25 +160,27 @@ function AutomationCases() {
       <AnswerCase name="Issues opened" answer={PROPOSALS} threadId="opened" />
       <AnswerCase name="Issues not opened" answer={PROPOSALS} threadId="not-opened" />
       <AnswerCase name="Everything dismissed" answer={{ ...PROPOSALS, issues: [] }} />
-      <Case name="Run failed">
+      <CardCase name="Run failed">
         <AutomationFailedCard event={FAILED} />
-      </Case>
+      </CardCase>
     </>
   );
 }
 
+export function seedAnswerCards() {
+  seedAutomations({
+    automations: [AUTOMATION],
+    inbox: RUNS.map((run) => ({ run, automation: AUTOMATION })),
+  });
+}
+
 /** What an automation's thread ends with: its proposals, by what became of them, and a failure. */
 export const Automations: StoryObj = {
-  beforeEach: () => {
-    seedAutomations({
-      automations: [AUTOMATION],
-      inbox: RUNS.map((run) => ({ run, automation: AUTOMATION })),
-    });
-  },
+  beforeEach: seedAnswerCards,
   render: () => (
-    <Gallery>
+    <CardGallery>
       <AutomationCases />
-    </Gallery>
+    </CardGallery>
   ),
   play: everyAnswerIsACard,
 };
@@ -287,7 +273,7 @@ const cases = (answers: [string, Answer][]) =>
 
 /** What the factory's read-only agents end with, but the reviewer. */
 export const Factory: StoryObj = {
-  render: () => <Gallery>{cases([...TRIAGE, ...OTHER_ROLES])}</Gallery>,
+  render: () => <CardGallery>{cases([...TRIAGE, ...OTHER_ROLES])}</CardGallery>,
   play: everyAnswerIsACard,
 };
 
@@ -337,18 +323,27 @@ const REVIEWS: [string, FactoryReviewResult][] = [
 
 /** What the factory's reviewer ends with. */
 export const Reviews: StoryObj = {
-  render: () => <Gallery>{cases(REVIEWS)}</Gallery>,
+  render: () => <CardGallery>{cases(REVIEWS)}</CardGallery>,
   play: everyAnswerIsACard,
 };
 
-/** All of them on one page. */
-export const Together: StoryObj = {
-  beforeEach: Automations.beforeEach,
-  render: () => (
-    <Gallery>
+/** Every answer card, without the page around them. */
+export function AllAnswerCards() {
+  return (
+    <>
       <AutomationCases />
       {cases([...TRIAGE, ...OTHER_ROLES, ...REVIEWS])}
-    </Gallery>
+    </>
+  );
+}
+
+/** All of them on one page. */
+export const Together: StoryObj = {
+  beforeEach: seedAnswerCards,
+  render: () => (
+    <CardGallery>
+      <AllAnswerCards />
+    </CardGallery>
   ),
   play: everyAnswerIsACard,
 };

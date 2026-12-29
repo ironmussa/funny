@@ -1,12 +1,15 @@
+import type { LucideIcon } from 'lucide-react';
 import type { HTMLAttributes, ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
 
+/** The background only: `globals.css` gives every structural border the same color. */
 const TONE = {
-  default: 'border-border bg-muted/30',
+  default: 'bg-muted/30',
   /** It waits for the user's decision. */
-  warning: 'border-status-warning/40 bg-status-warning/5',
-  error: 'border-destructive/40 bg-destructive/5',
+  warning: 'bg-status-warning/5',
+  /** Something failed. */
+  error: 'bg-status-error/5',
 } as const;
 
 const PADDING = {
@@ -14,9 +17,6 @@ const PADDING = {
   /** A card whose parts pad themselves: `EVENT_CARD_TOGGLE`, or `EventCardBar` over `EventCardBody`. */
   none: 'max-w-full overflow-hidden',
 } as const;
-
-/** The default frame, for an element that is a card only in some states. */
-export const EVENT_CARD_FRAME = cn('rounded-lg border text-xs', TONE.default, PADDING.default);
 
 /** The full-width header button of a collapsible event card (`padding="none"`). */
 export const EVENT_CARD_TOGGLE =
@@ -26,6 +26,15 @@ export const EVENT_CARD_TOGGLE =
  * The one frame of the cards the conversation shows between messages: context
  * compacted, files changed, git and workflow events, how a run ended, what the
  * agent waits for or asks. Change their look here, not in a card.
+ *
+ * How a card is built, so they all read alike:
+ * - a title bar (`EventCardBar`): the icon, the title, its details, and at the
+ *   end (`EventCardEnd`) the time and what acts on the whole card;
+ * - the body under a divider (`EventCardBody`), its answers at the bottom right
+ *   (`EventCardActions`): `size="xs"` buttons without an icon, the main one last;
+ * - the state colors the icon (`EventCardIcon`) and the background (`tone`), never
+ *   the title;
+ * - no margin of its own: the conversation spaces its cards.
  */
 export function EventCard({
   tone = 'default',
@@ -38,15 +47,15 @@ export function EventCard({
 }) {
   return (
     <div
-      className={cn('rounded-lg border text-xs', TONE[tone], PADDING[padding], className)}
+      className={cn(
+        'border-border rounded-lg border text-xs',
+        TONE[tone],
+        PADDING[padding],
+        className,
+      )}
       {...props}
     />
   );
-}
-
-/** A card's title row: the same height with or without a button in it. */
-export function EventCardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex min-h-7 items-center gap-2', className)} {...props} />;
 }
 
 /** The title bar of a card with a body under a divider (`padding="none"`). */
@@ -56,6 +65,50 @@ export function EventCardBar({ className, ...props }: HTMLAttributes<HTMLDivElem
       className={cn('flex min-h-11 min-w-0 items-center gap-2 px-3 py-2', className)}
       {...props}
     />
+  );
+}
+
+const ICON_TONE = {
+  default: 'text-muted-foreground',
+  success: 'text-status-success',
+  /** It waits for the user, or they should know. */
+  warning: 'text-status-warning',
+  error: 'text-status-error',
+  /** The turn was cut, as its dot in the sidebar. */
+  interrupted: 'text-status-interrupted',
+} as const;
+
+/** The icon that opens a title bar, in the color of the card's state. */
+export function EventCardIcon({
+  icon: Icon,
+  tone = 'default',
+}: {
+  icon: LucideIcon;
+  tone?: keyof typeof ICON_TONE;
+}) {
+  return (
+    <Icon
+      // oxlint-disable-next-line shadcn/require-static-classes -- ICON_TONE is a static map
+      className={cn('icon-sm shrink-0', ICON_TONE[tone])}
+      aria-hidden
+    />
+  );
+}
+
+/** The end of a title bar: the time, a badge, a button for the whole card. */
+export function EventCardEnd({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn('text-muted-foreground ml-auto flex shrink-0 items-center gap-2', className)}
+      {...props}
+    />
+  );
+}
+
+/** The buttons that answer a card, at its bottom right. */
+export function EventCardActions({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn('flex flex-wrap items-center justify-end gap-2', className)} {...props} />
   );
 }
 

@@ -24,7 +24,7 @@ type RenderBody = (body: string) => ReactNode;
 
 const STATUS = {
   met: { Icon: CircleCheck, tone: 'text-status-success' },
-  not_met: { Icon: CircleX, tone: 'text-destructive' },
+  not_met: { Icon: CircleX, tone: 'text-status-error' },
   unverified: { Icon: CircleHelp, tone: 'text-status-warning' },
 } as const;
 
@@ -99,7 +99,7 @@ export function ReviewAnswerCard({
       review={{ ...answer, criteria: stored?.criteria ?? answer.criteria }}
       commitUrl={repoUrl && `${repoUrl}/commit/${answer.sha}`}
       passed={stored ? reviewAllowsMerge(stored) : answer.verdict === 'pass'}
-      className="my-2"
+      className="my-2 first:mt-0 last:mb-0"
       renderBody={renderBody}
     />
   );
@@ -140,7 +140,7 @@ export function ReviewVerdictCard({
     >
       <EventCardBar>
         <VerdictIcon
-          className={cn('icon-sm shrink-0', passed ? 'text-status-success' : 'text-destructive')}
+          className={cn('icon-sm shrink-0', passed ? 'text-status-success' : 'text-status-error')}
           aria-hidden
         />
         <span className="text-foreground font-medium" data-testid="review-answer-verdict">

@@ -153,6 +153,6 @@ describe('IssueAnswerCard', () => {
     const card = await screen.findByTestId('issue-answer-card');
     await waitFor(() => expect(screen.getAllByText('Not opened')).toHaveLength(2));
     // Red, as every other card of something that failed.
-    expect(card.className).toContain('border-destructive');
+    expect(card).toHaveClass('bg-status-error/5');
   });
 });

@@ -161,7 +161,7 @@ export function WorktreeCreatedCard({
         <SetupSteps steps={steps} testId="worktree-created-steps" />
         {data?.error && !failedStepError && (
           <p
-            className="text-destructive mt-1 text-xs whitespace-pre-wrap"
+            className="text-status-error mt-1 text-xs whitespace-pre-wrap"
             data-testid="worktree-created-error"
           >
             {data.error}

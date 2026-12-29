@@ -33,7 +33,7 @@ function ResultPart({ part, isError }: { part: McpResultPart; isError: boolean }
     <pre
       className={cn(
         'font-mono text-xs leading-relaxed break-words whitespace-pre-wrap',
-        isError ? 'text-destructive/90' : 'text-foreground/80',
+        isError ? 'text-status-error/90' : 'text-foreground/80',
       )}
     >
       {part.text}

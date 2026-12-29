@@ -12,15 +12,18 @@
  * the tool's output only names the request.
  */
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
-import { Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
   EventCard,
+  EventCardActions,
   EventCardBadge,
   EventCardBar,
   EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,7 +32,6 @@ import { Switch } from '@/components/ui/switch';
 import { answerSecretRequest, declineSecretRequest } from '@/data/secret-requests/actions';
 import { useSecretRequest } from '@/data/secret-requests/hooks';
 import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useThreadId } from '@/stores/thread-context';
 
@@ -43,11 +45,9 @@ function StateBadge({ state }: { state: CardState }) {
   if (state === 'pending' || state === 'waiting') return null;
   const done = state === 'saved' || state === 'delivered' || state === 'removed';
   return (
-    <span className="ml-auto flex shrink-0">
-      <EventCardBadge done={done}>
-        {done ? t('tools.answered', 'Answered') : t(`secretRequest.badge.${state}`, state)}
-      </EventCardBadge>
-    </span>
+    <EventCardBadge done={done}>
+      {done ? t('tools.answered', 'Answered') : t(`secretRequest.badge.${state}`, state)}
+    </EventCardBadge>
   );
 }
 
@@ -67,26 +67,26 @@ function Frame({
 }) {
   const { t } = useTranslation();
   return (
-    <EventCard padding="none" data-testid={`secret-request-card-${id}`} data-state={state}>
+    <EventCard
+      tone={state === 'pending' ? 'warning' : 'default'}
+      padding="none"
+      data-testid={`secret-request-card-${id}`}
+      data-state={state}
+    >
       <EventCardBar>
         {state === 'waiting' ? (
           <Spinner size="sm" tone="muted" />
         ) : (
-          <KeyRound
-            className={cn(
-              'icon-sm shrink-0',
-              state === 'pending' ? 'text-status-warning' : 'text-muted-foreground',
-            )}
-          />
+          <EventCardIcon icon={KeyRound} tone={state === 'pending' ? 'warning' : 'default'} />
         )}
         <span className="text-foreground shrink-0 font-medium">
           {t('secretRequest.label', 'Secret')}
         </span>
         {name && <span className="text-muted-foreground min-w-0 truncate font-mono">{name}</span>}
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
-        <StateBadge state={state} />
+        <EventCardEnd>
+          <StateBadge state={state} />
+          {displayTime && <span className="tabular-nums">{displayTime}</span>}
+        </EventCardEnd>
       </EventCardBar>
       {children && <EventCardBody className="space-y-2">{children}</EventCardBody>}
     </EventCard>
@@ -255,7 +255,7 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
               'It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.',
             )}
       </p>
-      <div className="flex items-center justify-end gap-1 pt-1">
+      <EventCardActions>
         <Button
           type="button"
           size="xs"
@@ -272,10 +272,9 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
           disabled={busy || !value}
           data-testid={`secret-request-save-${request.id}`}
         >
-          <Lock />
           {t('secretRequest.save', 'Save securely')}
         </Button>
-      </div>
+      </EventCardActions>
     </form>
   );
 }

@@ -3,7 +3,13 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { EventCard } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useThreadRecap, type ThreadRecapView } from '@/data/thread-recap/hooks';
@@ -35,7 +41,14 @@ export function ThreadRecapCard({ thread }: { thread: RecapThread }) {
   return <ThreadRecapCardView view={view} openKey={openKey} />;
 }
 
-function ThreadRecapCardView({ view, openKey }: { view: ThreadRecapView; openKey: string | null }) {
+/** The card for what the recap is now; `ThreadRecapCard` works that out. */
+export function ThreadRecapCardView({
+  view,
+  openKey,
+}: {
+  view: ThreadRecapView;
+  openKey: string | null;
+}) {
   const dismissRecap = useUIStore((s) => s.dismissRecap);
   if (view.state === 'hidden') return null;
   if (view.state === 'unavailable') {
@@ -68,26 +81,25 @@ function RecapShell({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="px-3 pt-2 pb-2 sm:px-4">
+    <div className="px-3 pb-2 sm:px-4">
       <div className="mx-auto w-full max-w-3xl min-w-0">
-        <EventCard data-testid={testId}>
-          <div className="flex items-start gap-2">
-            <Sparkles className="icon-sm text-muted-foreground mt-0.5 shrink-0" aria-hidden />
-            <div className="min-w-0 flex-1">
-              <p className="text-foreground mb-1 font-medium">{t('thread.recap.title')}</p>
-              {children}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="shrink-0"
-              aria-label={t('thread.recap.dismiss')}
-              onClick={onDismiss}
-              data-testid="thread-recap-dismiss"
-            >
-              <X className="icon-xs" />
-            </Button>
-          </div>
+        <EventCard padding="none" data-testid={testId}>
+          <EventCardBar>
+            <EventCardIcon icon={Sparkles} />
+            <p className="text-foreground font-medium">{t('thread.recap.title')}</p>
+            <EventCardEnd>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('thread.recap.dismiss')}
+                onClick={onDismiss}
+                data-testid="thread-recap-dismiss"
+              >
+                <X className="icon-xs" />
+              </Button>
+            </EventCardEnd>
+          </EventCardBar>
+          <EventCardBody>{children}</EventCardBody>
         </EventCard>
       </div>
     </div>

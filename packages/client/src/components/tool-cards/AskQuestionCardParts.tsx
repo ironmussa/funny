@@ -1,9 +1,16 @@
-import { Check, Send, PenLine, ChevronRight, Mic, MicOff } from 'lucide-react';
+import { Check, PenLine, Mic, MicOff, MessageCircleQuestion } from 'lucide-react';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
 import { PromptEditor } from '@/components/prompt-editor/PromptEditor';
+import {
+  EventCardActions,
+  EventCardBadge,
+  EventCardBar,
+  EventCardEnd,
+  EventCardIcon,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -12,6 +19,41 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 import type { Question } from './utils';
+
+/** The card's title bar: how many questions, whether they were answered, and when. */
+export function QuestionBar({
+  count,
+  asking,
+  submitted,
+  hideLabel,
+  displayTime,
+}: {
+  count: number;
+  /** The questions wait for the user. */
+  asking: boolean;
+  submitted: boolean;
+  hideLabel?: boolean;
+  displayTime?: string | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <EventCardBar>
+      {!hideLabel && (
+        <>
+          <EventCardIcon icon={MessageCircleQuestion} tone={asking ? 'warning' : 'default'} />
+          <span className="text-foreground font-medium">{t('tools.question')}</span>
+        </>
+      )}
+      <span className="text-muted-foreground">
+        {count} {count > 1 ? t('tools.questionsPlural') : t('tools.questions')}
+      </span>
+      <EventCardEnd>
+        {submitted && <EventCardBadge>{t('tools.answered')}</EventCardBadge>}
+        {displayTime && <span className="tabular-nums">{displayTime}</span>}
+      </EventCardEnd>
+    </EventCardBar>
+  );
+}
 
 /** Tab strip to switch between questions (only rendered for several questions). */
 export function QuestionTabs({
@@ -368,38 +410,22 @@ export function QuestionActions({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center px-3 pt-1 pb-2">
+    <EventCardActions className="px-3 pt-1 pb-2">
       {/* Continue button for "Other" option — shown when user needs to advance manually */}
       {showContinue && (
-        <button
+        <Button
+          variant="outline"
+          size="xs"
           onClick={onContinue}
           disabled={!canContinue}
-          className={cn(
-            'flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-            canContinue
-              ? 'bg-primary/15 text-primary hover:bg-primary/25'
-              : 'bg-muted text-muted-foreground cursor-not-allowed',
-          )}
+          data-testid="ask-question-continue"
         >
           {t('tools.continue')}
-          <ChevronRight className="icon-xs" />
-        </button>
+        </Button>
       )}
-
-      {/* Submit button — bottom-right */}
-      <button
-        onClick={onSubmit}
-        disabled={!canSubmit}
-        className={cn(
-          'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ml-auto',
-          canSubmit
-            ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-            : 'bg-muted text-muted-foreground cursor-not-allowed',
-        )}
-      >
-        <Send className="icon-xs" />
+      <Button size="xs" onClick={onSubmit} disabled={!canSubmit} data-testid="ask-question-submit">
         {t('tools.respond')}
-      </button>
-    </div>
+      </Button>
+    </EventCardActions>
   );
 }

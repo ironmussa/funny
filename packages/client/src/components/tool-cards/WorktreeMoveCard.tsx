@@ -206,7 +206,7 @@ export function WorktreeMoveCard({
         <SetupSteps steps={steps} />
         {result && !result.ok && (
           <p
-            className="text-destructive mt-1 text-xs whitespace-pre-wrap"
+            className="text-status-error mt-1 text-xs whitespace-pre-wrap"
             data-testid="worktree-move-error"
           >
             {result.text}

@@ -6,6 +6,12 @@
 @custom-variant dark (&:is(.dark *));
 /* The themes with a light background: `LIGHT_THEMES` in lib/theme.ts. */
 @custom-variant light-theme (&:is(.theme-monochrome *, .theme-sunrise *));
+/* The windows with the phone layout: the same query as `MOBILE_QUERY` in hooks/use-mobile.tsx. */
+@custom-variant phone {
+  @media (max-width: 767px), (max-height: 480px) and (hover: none) and (pointer: coarse) {
+    @slot;
+  }
+}
 
 @layer utilities {
   .scrollbar-visible {
@@ -39,6 +45,11 @@
   --text-3xs: calc(9rem / 14);
   --text-2xs: calc(10rem / 14);
   --text-compact: calc(11rem / 14);
+
+  /* A finger's target (44px) and the icon in it (20px): `size-touch`, `min-h-touch`,
+     `size-touch-icon`. Never smaller, since the font size setting makes 1rem less than 16px. */
+  --spacing-touch: max(2.75rem, 44px);
+  --spacing-touch-icon: max(1.25rem, 20px);
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -257,6 +268,22 @@
      when a component uses a semantic utility for its background or text. */
   :where([class*='border-']):not([class*='border-transparent']):not([class*='border-0']) {
     border-color: hsl(var(--border)) !important;
+  }
+}
+
+/* On a phone, a 44px area that answers a tap around a control that keeps its size.
+   The control must be positioned (`relative` or `absolute`). */
+@utility touch-target {
+  @variant phone {
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
   }
 }
 

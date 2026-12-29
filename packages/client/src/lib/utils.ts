@@ -6,7 +6,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 // real text color next to it.
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: ['3xs', '2xs', 'compact'] },
+    theme: { text: ['3xs', '2xs', 'compact'], spacing: ['touch', 'touch-icon'] },
     // `h-chip` (globals.css): the chips' height, so it replaces another height.
     classGroups: { h: [{ h: ['chip'] }] },
   },

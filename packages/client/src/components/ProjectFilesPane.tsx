@@ -103,6 +103,21 @@ function useRemoteFilter(query: string, caseSensitive: boolean) {
   return { remoteFilter, searching, setShownFilter };
 }
 
+/**
+ * The folders closed while a filter is typed: none at first, so every match is
+ * in view, and again none each time the query changes. Kept apart from the
+ * project's own folders, which come back as they were once the filter is cleared.
+ */
+function useFilterCollapsed(query: string) {
+  const [state, setState] = useState({ query, collapsed: new Set<string>() });
+  if (state.query !== query) setState({ query, collapsed: new Set() });
+  const setCollapsed = useCallback(
+    (collapsed: Set<string>) => setState({ query, collapsed }),
+    [query],
+  );
+  return [state.collapsed, setCollapsed] as const;
+}
+
 /** What `browseFiles` is asked besides the path: the remote filter and a forced relisting. */
 function browseOptions(remoteFilter: RemoteFilter, refresh: boolean) {
   const filtered = remoteFilter.text !== '';
@@ -281,25 +296,28 @@ export function ProjectFilesPane() {
     [allSummaries, query, queryCaseSensitive],
   );
 
+  const filtering = query.trim() !== '';
+  const [filterCollapsed, setFilterCollapsed] = useFilterCollapsed(query.trim());
+
   const handleCollapsedChange = useCallback(
     (next: Set<string>) => {
+      if (filtering) {
+        setFilterCollapsed(next);
+        return;
+      }
       setCollapsedFolders(next);
       saveCollapsed(basePath, next);
     },
-    [basePath],
+    [basePath, filtering, setFilterCollapsed],
   );
 
   const handleCollapseAll = useCallback(() => {
-    const all = collectAllFolderPaths(filteredSummaries);
-    setCollapsedFolders(all);
-    saveCollapsed(basePath, all);
-  }, [filteredSummaries, basePath]);
+    handleCollapsedChange(collectAllFolderPaths(filteredSummaries));
+  }, [filteredSummaries, handleCollapsedChange]);
 
   const handleExpandAll = useCallback(() => {
-    const empty = new Set<string>();
-    setCollapsedFolders(empty);
-    saveCollapsed(basePath, empty);
-  }, [basePath]);
+    handleCollapsedChange(new Set());
+  }, [handleCollapsedChange]);
 
   const handleFileClick = useCallback(
     (relativePath: string) => {
@@ -408,7 +426,7 @@ export function ProjectFilesPane() {
             hideDiffStats
             searchQuery={query}
             testIdPrefix="project-files"
-            collapsedFolders={collapsedFolders}
+            collapsedFolders={filtering ? filterCollapsed : collapsedFolders}
             onCollapsedFoldersChange={handleCollapsedChange}
           />
         )}

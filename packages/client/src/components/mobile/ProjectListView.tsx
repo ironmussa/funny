@@ -3,6 +3,7 @@ import { FolderIcon, Plus, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -29,34 +30,42 @@ export function ProjectListView({ projects, onSelect, onAddProject, onSettings }
   };
   return (
     <>
-      <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
-        <img
-          src="/favicon.svg"
-          alt=""
-          aria-hidden="true"
-          className="icon-lg shrink-0"
-          data-testid="mobile-project-list-home-icon"
-        />
-        <h1 className="flex-1 text-base font-semibold">funny</h1>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onAddProject}
-          aria-label={t('sidebar.addProject')}
-          data-testid="mobile-add-project"
-        >
-          <Plus className="icon-lg" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onSettings}
-          aria-label={t('settings.title')}
-          data-testid="mobile-open-preferences"
-        >
-          <Settings className="icon-lg" />
-        </Button>
-      </header>
+      <MobileHeader
+        title={
+          <span className="flex items-center gap-2">
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="icon-lg shrink-0"
+              data-testid="mobile-project-list-home-icon"
+            />
+            funny
+          </span>
+        }
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={onAddProject}
+              aria-label={t('sidebar.addProject')}
+              data-testid="mobile-add-project"
+            >
+              <Plus />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={onSettings}
+              aria-label={t('settings.title')}
+              data-testid="mobile-open-preferences"
+            >
+              <Settings />
+            </Button>
+          </>
+        }
+      />
       <MobileNotifications />
       <ScrollArea className="flex-1">
         {projects.length === 0 ? (

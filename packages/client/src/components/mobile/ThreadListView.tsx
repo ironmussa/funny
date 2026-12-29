@@ -1,8 +1,9 @@
 import type { Project, Thread } from '@funny/shared';
-import { ArrowLeft, Search, Settings, SquarePen } from 'lucide-react';
+import { Search, Settings, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { ThreadFilterButton } from '@/components/mobile/ThreadFilterButton';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
@@ -92,44 +93,42 @@ export function ThreadListView({
 
   return (
     <>
-      <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
-        <button
-          onClick={onBack}
-          aria-label={t('common.back', 'Back')}
-          className="hover:bg-accent -ml-1 rounded p-1"
-        >
-          <ArrowLeft className="icon-lg" />
-        </button>
-        <h1 className="flex-1 truncate text-base font-semibold">{project?.name ?? 'Project'}</h1>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onSearch}
-          aria-label={t('sidebar.search', 'Search')}
-          data-testid="mobile-thread-search"
-        >
-          <Search className="icon-lg" />
-        </Button>
-        <ThreadFilterButton />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onNewThread}
-          aria-label={t('sidebar.newThread', 'New thread')}
-          data-testid="mobile-thread-new"
-        >
-          <SquarePen className="icon-lg" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onSettings}
-          aria-label={t('settings.title', 'Settings')}
-          data-testid="mobile-thread-settings"
-        >
-          <Settings className="icon-lg" />
-        </Button>
-      </header>
+      <MobileHeader
+        onBack={onBack}
+        title={project?.name ?? 'Project'}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={onSearch}
+              aria-label={t('sidebar.search', 'Search')}
+              data-testid="mobile-thread-search"
+            >
+              <Search />
+            </Button>
+            <ThreadFilterButton />
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={onNewThread}
+              aria-label={t('sidebar.newThread', 'New thread')}
+              data-testid="mobile-thread-new"
+            >
+              <SquarePen />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={onSettings}
+              aria-label={t('settings.title', 'Settings')}
+              data-testid="mobile-thread-settings"
+            >
+              <Settings />
+            </Button>
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1 flex-col px-3 py-2">
         <VirtualThreadList
           threads={sortedThreads}

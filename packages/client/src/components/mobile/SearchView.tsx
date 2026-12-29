@@ -1,7 +1,7 @@
-import { ArrowLeft } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { normalize } from '@/components/ui/highlight-text';
 import { SearchBar } from '@/components/ui/search-bar';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
@@ -64,15 +64,8 @@ export function SearchView({
 
   return (
     <>
-      <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
-        <button
-          onClick={onBack}
-          aria-label={t('common.back', 'Back')}
-          className="hover:bg-accent -ml-1 rounded p-1"
-        >
-          <ArrowLeft className="icon-lg" />
-        </button>
-        <div className="flex-1">
+      <MobileHeader onBack={onBack}>
+        <div className="min-w-0 flex-1">
           <SearchBar
             query={search}
             onQueryChange={setSearch}
@@ -86,7 +79,7 @@ export function SearchView({
             testIdPrefix="mobile-search"
           />
         </div>
-      </header>
+      </MobileHeader>
       <div className="flex min-h-0 flex-1 flex-col px-3 py-2">
         <VirtualThreadList
           threads={filtered}

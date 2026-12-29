@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { isUserCardMessage, type RenderItem } from '@/lib/render-items';
+import { isContinuePrompt, isUserCardMessage, type RenderItem } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
 import {
@@ -84,9 +84,14 @@ function stuckUserRowClass(message: MessageItem['msg'], className: string): stri
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
 
+/** Whether a message shows as a user card, which heads its section. A Continue is a divider inside it. */
+function showsUserCard(message: MessageItem['msg']): boolean {
+  return isUserCardMessage(message) && !isContinuePrompt(message);
+}
+
 /** The user message a row shows as a card, when it is one. */
 function userRowMessage(row: VirtualRow): MessageItem['msg'] | undefined {
-  return row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg)
+  return row.type === 'item' && row.item.type === 'message' && showsUserCard(row.item.msg)
     ? row.item.msg
     : undefined;
 }
@@ -632,7 +637,7 @@ function useDetachedLastUserItem(lastUserMessage: any, messages: any[]) {
   return useMemo(() => {
     if (
       !lastUserMessage ||
-      !isUserCardMessage(lastUserMessage) ||
+      !showsUserCard(lastUserMessage) ||
       messages.some((message) => message.id === lastUserMessage.id)
     ) {
       return null;

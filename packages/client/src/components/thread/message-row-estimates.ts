@@ -3,7 +3,7 @@ import { isRunnerPromptAuthor } from '@funny/shared';
 import { getCachedPrepared, isPretextReady, layoutSync } from '@/hooks/use-pretext';
 import { analyzeMarkdown } from '@/lib/markdown-to-plaintext';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
-import type { RenderItem } from '@/lib/render-items';
+import { isContinuePrompt, type RenderItem } from '@/lib/render-items';
 
 import type { MessageItem, VirtualRow } from './message-list-rows';
 
@@ -125,7 +125,9 @@ function estimateMessageHeight(
   fonts?: FontConfig,
 ): number {
   if (item.msg.role !== 'user') return estimateAssistantMessageHeight(item, containerWidth, fonts);
-  if (isRunnerPromptAuthor(item.msg.author)) return AUTO_RESUME_MARKER_PX;
+  if (isRunnerPromptAuthor(item.msg.author) || isContinuePrompt(item.msg)) {
+    return AUTO_RESUME_MARKER_PX;
+  }
   return estimateUserMessageHeight(item.msg, containerWidth, fonts);
 }
 

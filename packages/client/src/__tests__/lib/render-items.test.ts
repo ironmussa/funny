@@ -14,6 +14,7 @@ import {
   clipEventsToMessageWindow,
   getItemKey,
   getItemTimestamp,
+  isContinuePrompt,
   isUserCardMessage,
 } from '@/lib/render-items';
 import type { MessageWindowBounds, RenderItem } from '@/lib/render-items';
@@ -852,6 +853,16 @@ describe('a message that starts a section', () => {
     expect(isUserCardMessage({ role: 'user', author: AUTO_CONTINUE_MESSAGE_AUTHOR })).toBe(false);
     expect(isUserCardMessage({ role: 'assistant' })).toBe(false);
     expect(isUserCardMessage(null)).toBe(false);
+  });
+
+  test('a Continue is only the bare word, sent by the user', () => {
+    expect(isContinuePrompt({ role: 'user', content: 'Continue' })).toBe(true);
+    expect(isContinuePrompt({ role: 'user', content: 'Continue with the lexer' })).toBe(false);
+    expect(isContinuePrompt({ role: 'user', content: 'Continue', images: [{}] })).toBe(false);
+    expect(isContinuePrompt({ role: 'user', content: 'Continue', author: 'thread:t1' })).toBe(
+      false,
+    );
+    expect(isContinuePrompt({ role: 'assistant', content: 'Continue' })).toBe(false);
   });
 
   test('a message that is only an image is shown', () => {

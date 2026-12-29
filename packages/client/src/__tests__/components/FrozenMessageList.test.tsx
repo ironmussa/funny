@@ -299,6 +299,32 @@ describe('FrozenMessageList', () => {
     });
   });
 
+  test("the user's Continue is a divider under the prompt it goes on with, not a card", () => {
+    const at = (id: string, role: string, content: string, second: number) => ({
+      id,
+      role,
+      content,
+      timestamp: `2026-12-29T00:50:0${second}.000Z`,
+    });
+    const { container, getByTestId, queryByText } = render(
+      <Harness
+        handleRef={createRef()}
+        messages={[
+          at('u1', 'user', 'Fix the parser', 1),
+          at('a1', 'assistant', 'Starting', 2),
+          at('u2', 'user', 'Continue', 3),
+          at('a2', 'assistant', 'Going on', 4),
+        ]}
+      />,
+    );
+    expect(getByTestId('auto-resume-u2')).toHaveAttribute('role', 'separator');
+    expect(queryByText('Continue')).toBeNull();
+    // Only the real prompt sticks to the top, so it stays in view after the divider.
+    const headers = [...container.querySelectorAll('[data-section-msg-id]')];
+    expect(headers.map((row) => row.getAttribute('data-section-msg-id'))).toEqual(['u1']);
+    expect(container.querySelectorAll('[data-frozen-section]')).toHaveLength(1);
+  });
+
   test('expandToItem scrolls to a loaded row (§6.6)', () => {
     const handleRef = createRef<MessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);

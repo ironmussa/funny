@@ -9,7 +9,7 @@ import { type ComponentProps, type ReactNode, useMemo } from 'react';
 
 import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
-import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
+import { getItemKey, isContinuePrompt, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { cn } from '@/lib/utils';
 import { useThreadStore } from '@/stores/thread-store';
@@ -272,7 +272,8 @@ function SentCard({ sender, children }: { sender: ReactNode; children: ReactNode
 
 /**
  * The user card, or the auto-resume divider when the runner (not the user)
- * sent the prompt to resume a turn its restart interrupted.
+ * sent the prompt to resume a turn its restart interrupted, or when the user
+ * only asked to continue.
  */
 function UserMessageOrResume({
   author,
@@ -283,6 +284,9 @@ function UserMessageOrResume({
     return (
       <AutoResumeMarker author={author} data-testid={resumeTestId} timestamp={props.timestamp} />
     );
+  }
+  if (isContinuePrompt({ role: 'user', author, content: props.content, images: props.images })) {
+    return <AutoResumeMarker byUser data-testid={resumeTestId} timestamp={props.timestamp} />;
   }
   // The factory's wake of a subscribed thread (openspec project-orchestrator-tools).
   if (author === FACTORY_AUTHOR) {

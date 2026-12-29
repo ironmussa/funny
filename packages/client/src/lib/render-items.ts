@@ -244,6 +244,30 @@ export function isUserCardMessage(
 /** What the Continue and Retry buttons send to go on with a turn that ended early. */
 export const CONTINUE_PROMPT = 'Continue';
 
+/**
+ * True for a prompt that only asks the agent to go on, from a Continue button or
+ * typed: it shows as a divider, not as a user card. It is still a prompt of the
+ * user, so it starts a turn of its own (`isUserCardMessage`).
+ */
+export function isContinuePrompt(
+  msg:
+    | {
+        role?: string | null;
+        author?: string | null;
+        content?: string | null;
+        images?: readonly unknown[] | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  return (
+    msg?.role === 'user' &&
+    !msg.author &&
+    !msg.images?.length &&
+    msg.content?.trim() === CONTINUE_PROMPT
+  );
+}
+
 type FlatItem = { type: 'message'; msg: any } | { type: 'toolcall'; tc: any };
 
 interface AgentRelations {

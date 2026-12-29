@@ -2,7 +2,12 @@ import type { DiagnosticService, StorageService, Unsubscribe } from '../platform
 import type { PortableStore } from './thread-read';
 import { createStore } from './vanilla-store';
 
-export type FontSizePreference = 'small' | 'default' | 'large';
+export const FONT_SIZES = ['small', 'default', 'large', 'extra-large'] as const;
+export type FontSizePreference = (typeof FONT_SIZES)[number];
+
+function parseFontSize(raw: string | null | undefined): FontSizePreference | undefined {
+  return FONT_SIZES.find((size) => size === raw);
+}
 /**
  * A font choice for one slot (interface, reading, code, terminal), stored as a
  * string so the values saved before installed fonts existed stay valid:
@@ -203,10 +208,7 @@ export function createClientPreferencesStore(options: {
   }
 
   const store = createStore<ClientPreferencesState>((set) => ({
-    fontSize:
-      fontSizeRaw === 'small' || fontSizeRaw === 'large' || fontSizeRaw === 'default'
-        ? fontSizeRaw
-        : 'default',
+    fontSize: parseFontSize(fontSizeRaw) ?? 'default',
     uiFont: parseFontChoice(safeRead(storage, diagnostics, PREFERENCE_KEYS.uiFont), UI_FONT),
     monoFont: parseFontChoice(safeRead(storage, diagnostics, PREFERENCE_KEYS.monoFont), CODE_FONT),
     readingFont: parseFontChoice(
@@ -273,11 +275,9 @@ export function createClientPreferencesStore(options: {
   }));
 
   const unsubscribe: Unsubscribe = storage.subscribe((change) => {
-    if (change.key === PREFERENCE_KEYS.fontSize && change.value) {
-      const value = change.value;
-      if (value === 'small' || value === 'default' || value === 'large') {
-        store.setState({ fontSize: value });
-      }
+    if (change.key === PREFERENCE_KEYS.fontSize) {
+      const fontSize = parseFontSize(change.value);
+      if (fontSize) store.setState({ fontSize });
     }
     const fontPatch = fontPreferencePatch(change.key, change.value);
     if (fontPatch) store.setState(fontPatch);

@@ -1019,6 +1019,7 @@
     "fontSizeSmall": "Pequeno",
     "fontSizeDefault": "Padrão",
     "fontSizeLarge": "Grande",
+    "fontSizeExtraLarge": "Extra grande",
     "threadList": "Lista de threads",
     "projectThreadsLimit": "Threads por projeto",
     "projectThreadsLimitDesc": "Quantas threads cada projeto mostra na barra lateral antes de \"mais\"",

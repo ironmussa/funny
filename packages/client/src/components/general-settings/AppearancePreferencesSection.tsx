@@ -161,7 +161,7 @@ function FontSizeCard() {
 
   const handleFontSizeChange = useCallback(
     (v: string) => {
-      // SAFETY: v comes from this Select, whose items are only 'small', 'default' and 'large', the FontSize values.
+      // SAFETY: v comes from this Select, whose items are only the FontSize values.
       setFontSize(v as FontSize);
       toastSettingsSaved(t);
     },
@@ -183,6 +183,7 @@ function FontSizeCard() {
             <SelectItem value="small">{t('settings.fontSizeSmall')}</SelectItem>
             <SelectItem value="default">{t('settings.fontSizeDefault')}</SelectItem>
             <SelectItem value="large">{t('settings.fontSizeLarge')}</SelectItem>
+            <SelectItem value="extra-large">{t('settings.fontSizeExtraLarge')}</SelectItem>
           </SelectContent>
         </Select>
       </SettingRow>

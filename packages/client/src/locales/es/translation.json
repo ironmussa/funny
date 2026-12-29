@@ -1027,6 +1027,7 @@
     "fontSizeSmall": "Pequeño",
     "fontSizeDefault": "Predeterminado",
     "fontSizeLarge": "Grande",
+    "fontSizeExtraLarge": "Extra grande",
     "threadList": "Lista de hilos",
     "projectThreadsLimit": "Hilos por proyecto",
     "projectThreadsLimitDesc": "Cuántos hilos muestra cada proyecto en la barra lateral antes de \"más\"",

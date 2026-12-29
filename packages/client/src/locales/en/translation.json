@@ -1028,6 +1028,7 @@
     "fontSizeSmall": "Small",
     "fontSizeDefault": "Default",
     "fontSizeLarge": "Large",
+    "fontSizeExtraLarge": "Extra large",
     "threadList": "Thread list",
     "projectThreadsLimit": "Threads per project",
     "projectThreadsLimitDesc": "How many threads each project shows in the sidebar before \"more\"",

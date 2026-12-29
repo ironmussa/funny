@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
+import { FONT_SIZES } from '@funny/client-core/stores/preferences';
 import type { ToolPermission } from '@funny/shared';
 
 // Mock the profile API so syncToServer calls don't reach the network
@@ -66,7 +67,7 @@ describe('SettingsStore', () => {
 
   // Regression: code blocks were smaller than the message text and its inline code.
   test('chat code is the size of the message text (text-sm) at every font size', () => {
-    for (const size of ['small', 'default', 'large'] as const) {
+    for (const size of FONT_SIZES) {
       useSettingsStore.getState().setFontSize(size);
       const root = document.documentElement.style;
       const textSm = parseFloat(root.fontSize) * 0.875;

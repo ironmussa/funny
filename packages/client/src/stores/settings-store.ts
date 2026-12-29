@@ -82,6 +82,7 @@ const FONT_SIZE_VALUES: Record<FontSize, string> = {
   small: '13px',
   default: '14px',
   large: '16px',
+  'extra-large': '18px',
 };
 
 /**
@@ -94,6 +95,7 @@ export const CODE_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 11.375,
   default: 12.25,
   large: 14,
+  'extra-large': 15.75,
 };
 
 /** Chat code line height (px): `leading-relaxed` (1.625) of `CODE_FONT_SIZE_PX`. */
@@ -101,6 +103,7 @@ export const CODE_LINE_HEIGHT_PX: Record<FontSize, number> = {
   small: 18.5,
   default: 19.9,
   large: 22.75,
+  'extra-large': 25.6,
 };
 
 /** Monaco editor font size (px) — also exposed as `--editor-font-size`. */
@@ -108,6 +111,7 @@ export const EDITOR_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 11,
   default: 12,
   large: 13,
+  'extra-large': 15,
 };
 
 /** Terminal font size (px): the editor's. Used for xterm and exposed as `--terminal-font-size`. */
@@ -123,6 +127,7 @@ export const CHIP_SIZE_PX: Record<FontSize, { font: number; icon: number; height
   small: { font: 10, icon: 10, height: 15 },
   default: { font: 11, icon: 11, height: 15 },
   large: { font: 11, icon: 11, height: 15 },
+  'extra-large': { font: 11, icon: 11, height: 15 },
 };
 
 /** Prose font size (px) — used for chat messages. */
@@ -130,6 +135,7 @@ export const PROSE_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 13,
   default: 14,
   large: 16,
+  'extra-large': 18,
 };
 
 /** Prose line height (px) — leading-relaxed ratio ≈ 1.625×. */
@@ -137,6 +143,7 @@ export const PROSE_LINE_HEIGHT_PX: Record<FontSize, number> = {
   small: 21.1,
   default: 22.75,
   large: 26,
+  'extra-large': 29.25,
 };
 
 /**
@@ -147,18 +154,20 @@ export const DIFF_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 11,
   default: 12,
   large: 13,
+  'extra-large': 15,
 };
 
 /**
  * Diff row/line height (px) — Monaco-style leading. Monaco derives its line
  * height as `round(GOLDEN_LINE_HEIGHT_RATIO × fontSize)`, where the ratio is 1.5
  * on Linux (the funny runner platform). These values mirror that for the diff
- * font sizes (11→17, 12→18, 13→20) so diff rows stay balanced and legible.
+ * font sizes (11→17, 12→18, 13→20, 15→23) so diff rows stay balanced and legible.
  */
 export const DIFF_ROW_HEIGHT_PX: Record<FontSize, number> = {
   small: 17,
   default: 18,
   large: 20,
+  'extra-large': 23,
 };
 
 /**

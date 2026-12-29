@@ -58,6 +58,15 @@ describe('font choices', () => {
     expect(parseFontChoice('family:Evil"}', SLOT)).toBe('family:Evil');
   });
 
+  test('a stored extra-large size is kept, an unknown one is the default', () => {
+    expect(storeWith({ [PREFERENCE_KEYS.fontSize]: 'extra-large' }).store.getState().fontSize).toBe(
+      'extra-large',
+    );
+    expect(storeWith({ [PREFERENCE_KEYS.fontSize]: 'huge' }).store.getState().fontSize).toBe(
+      'default',
+    );
+  });
+
   test('loads, writes and syncs the reading and terminal fonts and ligatures', () => {
     const { host, store } = storeWith({ [PREFERENCE_KEYS.monoFont]: 'jetbrains-mono' });
     expect(store.getState()).toMatchObject({

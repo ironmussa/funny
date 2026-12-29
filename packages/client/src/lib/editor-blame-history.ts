@@ -9,6 +9,7 @@ export interface BlameHistoryEntry {
   commitHash: string;
   shortHash: string;
   author: string;
+  authorEmail?: string;
   authoredAt: number | null;
   summary: string;
   lineCount: number;
@@ -90,6 +91,7 @@ export function buildFileHistoryEntries({
       commitHash: history.hash,
       shortHash: history.shortHash,
       author: history.author,
+      authorEmail: history.authorEmail,
       authoredAt: history.authoredAt,
       summary: history.message,
       lineCount: blamed?.lineCount ?? 0,

@@ -116,6 +116,7 @@ describe('buildFileHistoryEntries', () => {
       'bbb222',
     ]);
     expect(entries[1]).toMatchObject({
+      authorEmail: 'cora@example.test',
       status: 'renamed',
       path: 'src/example.ts',
       previousPath: 'example.ts',
@@ -123,6 +124,7 @@ describe('buildFileHistoryEntries', () => {
       ranges: [],
     });
     expect(entries[2]).toMatchObject({
+      authorEmail: 'ana@example.test',
       summary: 'Add initial file',
       lineCount: 4,
       ranges: [

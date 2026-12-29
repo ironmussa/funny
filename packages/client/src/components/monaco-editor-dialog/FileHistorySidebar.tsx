@@ -43,12 +43,7 @@ export function FileHistorySidebar({
             >
               <div className="flex min-w-0 items-center justify-between gap-2">
                 {/* A git author (no GitHub login), so no link: a click here picks the commit. */}
-                <AuthorBadge
-                  name={entry.author}
-                  size="sm"
-                  variant="plain"
-                  className="text-sm font-medium"
-                />
+                <AuthorBadge name={entry.author} email={entry.authorEmail} size="sm" />
                 <span className="text-muted-foreground text-compact shrink-0 font-mono">
                   {entry.shortHash}
                 </span>

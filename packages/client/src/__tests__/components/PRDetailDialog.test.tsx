@@ -176,4 +176,18 @@ describe('PRDetailDialog', () => {
     expect(screen.queryByTestId('pinned-pr-link-51')).toBeNull();
     expect(await screen.findByText('Can we verify this path?')).toBeInTheDocument();
   });
+
+  test('Escape closes it while a link of its header has the focus', async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={onOpenChange} projectId="project-1" pr={makePR()} />,
+    );
+    const badge = screen.getByTestId('pr-detail-badge');
+    // The dialog opens with the focus on its first link: the number chip.
+    await waitFor(() => expect(document.activeElement === badge).toBe(true));
+
+    fireEvent.keyDown(badge, { key: 'Escape' });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
+  });
 });

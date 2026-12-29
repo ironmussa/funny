@@ -1,10 +1,11 @@
 /** A thread opened from a board shows in a popup over it, closed like any popup. */
 import { describe, expect, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 
 import { BoardThreadPopup } from '@/components/BoardThreadPopup';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -46,5 +47,23 @@ describe('BoardThreadPopup', () => {
     renderPopup();
     fireEvent.keyDown(screen.getByTestId('prompt'), { key: 'Escape' });
     expect(location()).toBe('/projects/p/threads/t?left=kanban');
+  });
+
+  test('Escape closes it while a tooltip of the thread is open', async () => {
+    renderWithProviders(
+      <>
+        <BoardThreadPopup>
+          <Tooltip defaultOpen>
+            <TooltipTrigger data-testid="trigger">Chip</TooltipTrigger>
+            <TooltipContent data-testid="tip">Tip</TooltipContent>
+          </Tooltip>
+        </BoardThreadPopup>
+        <Location />
+      </>,
+      { route: '/projects/p/threads/t?left=kanban' },
+    );
+    await waitFor(() => expect(screen.queryByTestId('tip') !== null).toBe(true));
+    fireEvent.keyDown(screen.getByTestId('trigger'), { key: 'Escape' });
+    expect(location()).toBe('/kanban');
   });
 });

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 interface PRMergeLineProps {
@@ -79,7 +80,7 @@ export function PRMergeLine({ pr, showDiffLink = true, className, ...props }: PR
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={keepKeysInside}
             className="focus-ring-outset hover:text-foreground inline-flex items-center gap-1 rounded-[3px] underline-offset-2 hover:underline"
             data-testid={`pr-diff-link-${pr.number}`}
           >

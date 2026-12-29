@@ -4,19 +4,29 @@ import * as React from 'react';
 import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
+import { EscapeContent, EscapeRoot, useEscapeRoot } from './escape-scope';
 import { usePortalContainer } from './portal-container';
 
 function Popover({
   onOpenChange,
+  children,
   ...props
-}: Omit<React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Root>, 'onOpenChange'> & {
+}: Omit<
+  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Root>,
+  'onOpenChange' | 'children' | 'actionsRef'
+> & {
+  children?: React.ReactNode;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const { actionsRef, close } = useEscapeRoot();
   return (
     <PopoverPrimitive.Root
+      actionsRef={actionsRef}
       onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}
       {...props}
-    />
+    >
+      <EscapeRoot close={close}>{children}</EscapeRoot>
+    </PopoverPrimitive.Root>
   );
 }
 
@@ -101,6 +111,7 @@ function PopoverContent({
   finalFocus,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  children,
   ref,
   ...props
 }: PopoverContentProps) {
@@ -127,7 +138,9 @@ function PopoverContent({
             className,
           )}
           {...props}
-        />
+        >
+          <EscapeContent>{children}</EscapeContent>
+        </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   );

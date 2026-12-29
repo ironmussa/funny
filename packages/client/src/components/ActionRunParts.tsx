@@ -17,6 +17,7 @@ import {
   runDurationMs,
   runFinishedAt,
 } from '@/lib/github-actions';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +42,7 @@ export function RunNumberBadge({ run }: { run: ActionRun }) {
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
+          onKeyDown={keepKeysInside}
           aria-label={label}
           className={cn(GIT_STAT_CHIP_CLASS, 'rounded-sm hover:underline')}
           data-testid={`actions-run-number-${run.id}`}

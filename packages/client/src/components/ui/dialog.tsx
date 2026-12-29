@@ -6,9 +6,19 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
+import { EscapeContent, EscapeRoot, useEscapeRoot } from './escape-scope';
+
 interface DialogDismissHandlers {
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   onPointerDownOutside?: (event: Event) => void;
+}
+
+/** Whether the dialog's `onEscapeKeyDown` keeps it open. */
+function escapePrevented({ onEscapeKeyDown }: DialogDismissHandlers): boolean {
+  if (!onEscapeKeyDown) return false;
+  const synthetic = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  onEscapeKeyDown(synthetic);
+  return synthetic.defaultPrevented;
 }
 
 const DialogDismissContext = React.createContext<React.RefObject<DialogDismissHandlers> | null>(
@@ -19,22 +29,25 @@ function Dialog({
   onOpenChange,
   children,
   ...props
-}: Omit<React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>, 'children'> & {
+}: Omit<React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>, 'children' | 'actionsRef'> & {
   children?: React.ReactNode;
 }) {
   const dismissHandlersRef = React.useRef<DialogDismissHandlers>({});
+  const { actionsRef, close } = useEscapeRoot();
+  const closeOnEscape = React.useCallback(
+    (event: Event) => {
+      if (!escapePrevented(dismissHandlersRef.current)) close(event);
+    },
+    [close],
+  );
 
   const handleOpenChange: React.ComponentPropsWithoutRef<
     typeof DialogPrimitive.Root
   >['onOpenChange'] = (open, eventDetails) => {
     if (!open) {
-      if (eventDetails.reason === 'escape-key' && dismissHandlersRef.current.onEscapeKeyDown) {
-        const synthetic = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-        dismissHandlersRef.current.onEscapeKeyDown(synthetic);
-        if (synthetic.defaultPrevented) {
-          eventDetails.cancel();
-          return;
-        }
+      if (eventDetails.reason === 'escape-key' && escapePrevented(dismissHandlersRef.current)) {
+        eventDetails.cancel();
+        return;
       }
       if (
         eventDetails.reason === 'outside-press' &&
@@ -53,8 +66,8 @@ function Dialog({
 
   return (
     <DialogDismissContext value={dismissHandlersRef}>
-      <DialogPrimitive.Root onOpenChange={handleOpenChange} {...props}>
-        {children}
+      <DialogPrimitive.Root actionsRef={actionsRef} onOpenChange={handleOpenChange} {...props}>
+        <EscapeRoot close={closeOnEscape}>{children}</EscapeRoot>
       </DialogPrimitive.Root>
     </DialogDismissContext>
   );
@@ -210,7 +223,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <EscapeContent>{children}</EscapeContent>
       </DialogPrimitive.Popup>
     </DialogPortal>
   );

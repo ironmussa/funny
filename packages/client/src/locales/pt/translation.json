@@ -1877,6 +1877,11 @@
     "createBranchBasedOn": "Sua nova branch será baseada em",
     "createBranchBasedOnUnknown": "branch atual"
   },
+  "pullToRefresh": {
+    "pulling": "Deslize para atualizar",
+    "ready": "Solte para atualizar",
+    "refreshing": "Atualizando…"
+  },
   "toast": {
     "viewThread": "Ver",
     "threadArchived": "Thread arquivada com sucesso",

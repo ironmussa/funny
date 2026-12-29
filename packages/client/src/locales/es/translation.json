@@ -1891,6 +1891,11 @@
     "createBranchBasedOn": "Tu nueva rama se basará en",
     "createBranchBasedOnUnknown": "rama actual"
   },
+  "pullToRefresh": {
+    "pulling": "Desliza para actualizar",
+    "ready": "Suelta para actualizar",
+    "refreshing": "Actualizando…"
+  },
   "toast": {
     "viewThread": "Ver",
     "threadArchived": "Hilo archivado exitosamente",

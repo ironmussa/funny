@@ -1894,6 +1894,11 @@
     "createBranchBasedOn": "Your new branch will be based on",
     "createBranchBasedOnUnknown": "current branch"
   },
+  "pullToRefresh": {
+    "pulling": "Pull to refresh",
+    "ready": "Release to refresh",
+    "refreshing": "Refreshing…"
+  },
   "toast": {
     "viewThread": "View",
     "threadArchived": "Thread archived successfully",

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MobileHeader } from '@/components/mobile/MobileHeader';
+import { PullToRefresh } from '@/components/mobile/PullToRefresh';
 import { PromptInput } from '@/components/PromptInput';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
@@ -85,6 +86,14 @@ function MobileReview({ threadId }: { threadId: string }) {
   );
 }
 
+/** What the chat shows of the thread: its messages and status, and the changes chip. */
+async function refreshChat(threadId: string): Promise<void> {
+  await Promise.all([
+    useThreadStore.getState().refreshThread(threadId),
+    fetchForThread(threadId, true),
+  ]);
+}
+
 interface Props {
   projectId: string;
   threadId: string;
@@ -154,33 +163,36 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
         <LoadingState testId="mobile-chat-loading" />
       ) : (
         <>
-          <MessageStream
-            ref={streamRef}
-            threadId={activeThread.id}
-            status={activeThread.status}
-            messages={stableMessages ?? EMPTY_MESSAGES}
-            lastUserMessage={activeThread.lastUserMessage}
-            leadingUserMessage={activeThread.leadingUserMessage}
-            threadEvents={stableThreadEvents}
-            compactionEvents={stableCompactionEvents}
-            initInfo={activeThread.initInfo}
-            resultInfo={activeThread.resultInfo}
-            completedAt={activeThread.completedAt}
-            waitingReason={activeThread.waitingReason}
-            pendingPermission={activeThread.pendingPermission}
-            isExternal={isExternal}
-            model={activeThread.model}
-            permissionMode={activeThread.permissionMode}
-            promptSelectionRef={promptSelectionRef}
-            onSend={handleSend}
-            onPermissionApproval={handlePermissionApproval}
-            onToolRespond={handleToolRespond}
-            pagination={{ hasMore, loadingMore, load: loadOlderMessages, total: totalMessages }}
-            snapshotMap={snapshotMap}
-            knownIds={knownIds}
-            onOpenLightbox={openLightbox}
-            prefersReducedMotion={prefersReducedMotion}
-          />
+          {/* The newest messages are at the bottom; the top loads older ones. */}
+          <PullToRefresh edge="bottom" onRefresh={() => refreshChat(threadId)}>
+            <MessageStream
+              ref={streamRef}
+              threadId={activeThread.id}
+              status={activeThread.status}
+              messages={stableMessages ?? EMPTY_MESSAGES}
+              lastUserMessage={activeThread.lastUserMessage}
+              leadingUserMessage={activeThread.leadingUserMessage}
+              threadEvents={stableThreadEvents}
+              compactionEvents={stableCompactionEvents}
+              initInfo={activeThread.initInfo}
+              resultInfo={activeThread.resultInfo}
+              completedAt={activeThread.completedAt}
+              waitingReason={activeThread.waitingReason}
+              pendingPermission={activeThread.pendingPermission}
+              isExternal={isExternal}
+              model={activeThread.model}
+              permissionMode={activeThread.permissionMode}
+              promptSelectionRef={promptSelectionRef}
+              onSend={handleSend}
+              onPermissionApproval={handlePermissionApproval}
+              onToolRespond={handleToolRespond}
+              pagination={{ hasMore, loadingMore, load: loadOlderMessages, total: totalMessages }}
+              snapshotMap={snapshotMap}
+              knownIds={knownIds}
+              onOpenLightbox={openLightbox}
+              prefersReducedMotion={prefersReducedMotion}
+            />
+          </PullToRefresh>
           <div className="bg-background shrink-0" data-testid="mobile-chat-prompt">
             <ReadOnlyThreadNotice thread={activeThread} />
             <PromptInput

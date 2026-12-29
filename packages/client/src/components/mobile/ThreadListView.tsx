@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MobileHeader } from '@/components/mobile/MobileHeader';
+import { PullToRefresh } from '@/components/mobile/PullToRefresh';
 import { ThreadFilterButton } from '@/components/mobile/ThreadFilterButton';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
@@ -129,7 +130,7 @@ export function ThreadListView({
           </>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col px-3 py-2">
+      <PullToRefresh onRefresh={() => loadThreadsForProject(projectId)} className="px-3 py-2">
         <VirtualThreadList
           threads={sortedThreads}
           search=""
@@ -143,7 +144,7 @@ export function ThreadListView({
             <MobileThreadItem thread={thread} project={project} onSelectThread={onSelectThread} />
           )}
         />
-      </div>
+      </PullToRefresh>
     </>
   );
 }

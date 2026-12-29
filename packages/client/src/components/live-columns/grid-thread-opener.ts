@@ -6,8 +6,9 @@ import { buildPath } from '@/lib/url';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import { GRID_COLS_KEY, GRID_ROWS_KEY, MAX_GRID_ROWS } from './grid-constants';
+import { GRID_COLS_KEY } from './grid-constants';
 import { withEmptiedColumnClosed } from './grid-layout';
+import { savedGridSize } from './saved-grid-size';
 
 const log = createClientLogger('LiveColumnsView');
 
@@ -78,11 +79,7 @@ function removeThreadFromSavedGrid(threadId: string): void {
   const key = Object.keys(cells).find((k) => cells[k] === threadId);
   if (key === undefined) return;
   const kept = Object.fromEntries(Object.entries(cells).filter(([, id]) => id !== threadId));
-  const savedCols = Number(localStorage.getItem(GRID_COLS_KEY));
-  const savedRows = Number(localStorage.getItem(GRID_ROWS_KEY));
-  // Same fallbacks as the grid's own reads (2 × 2 when nothing was saved).
-  const cols = savedCols >= 1 ? savedCols : 2;
-  const rows = savedRows >= 1 ? Math.min(savedRows, MAX_GRID_ROWS) : 2;
+  const { cols, rows } = savedGridSize();
   const closed = withEmptiedColumnClosed(kept, {}, Number(key) % cols, cols, rows);
   localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(closed.cells));
   if (closed.removed !== null) {

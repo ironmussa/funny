@@ -120,6 +120,23 @@ describe('LiveColumnsView', () => {
     useUIStore.setState({ gridSelectedThreadId: null });
   });
 
+  test('a new grid is a single cell', () => {
+    renderWithProviders(<LiveColumnsView />);
+
+    expect([...emptyCells.keys()]).toEqual([0]);
+  });
+
+  // The default was 2 × 2 and was not saved: its threads must not disappear.
+  test('a grid whose size was never saved keeps every thread it holds', () => {
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1', '3': 't4' }));
+
+    renderWithProviders(<LiveColumnsView />);
+
+    expect(screen.getByTestId('mock-thread-column-t1')).toBeDefined();
+    expect(screen.getByTestId('mock-thread-column-t4')).toBeDefined();
+    expect([...emptyCells.keys()].sort()).toEqual([1, 2]);
+  });
+
   test('closing a column rearranges remaining columns without remounting their threads', () => {
     localStorage.setItem(GRID_COLS_KEY, '3');
     localStorage.setItem(GRID_ROWS_KEY, '1');

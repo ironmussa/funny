@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { EmptyGridCell } from '@/components/live-columns/EmptyGridCell';
 import { GRID_CELL_THREAD_ATTR } from '@/components/live-columns/grid-cell-in-view';
-import {
-  GRID_COLS_KEY,
-  GRID_ROWS_KEY,
-  MAX_GRID_ROWS,
-} from '@/components/live-columns/grid-constants';
+import { GRID_COLS_KEY } from '@/components/live-columns/grid-constants';
 import {
   columnIdAllocator,
   createColumnIds,
@@ -23,6 +19,7 @@ import { useGridColumnFocus } from '@/components/live-columns/grid-thread-opener
 import { GridCellDropTarget } from '@/components/live-columns/GridCellDropTarget';
 import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumnInsertDropTarget';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
+import { savedGridSize } from '@/components/live-columns/saved-grid-size';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
 import { useCellCreateHandlers } from '@/components/live-columns/use-cell-create-handlers';
 import { useGridColumnsInScope } from '@/components/live-columns/use-grid-columns-in-scope';
@@ -113,18 +110,6 @@ function passFocusOnClose(closing: Parameters<typeof threadAfterClosing>[0]): vo
   log.info({ closed, next }, 'grid.focus_after_close');
 }
 
-/** The column count the grid was left with (2 by default). */
-function savedGridCols(): number {
-  const saved = localStorage.getItem(GRID_COLS_KEY);
-  return saved ? Math.max(Number(saved) || 1, 1) : 2;
-}
-
-/** The row count the grid was left with (2 by default, at most `MAX_GRID_ROWS`). */
-function savedGridRows(): number {
-  const saved = localStorage.getItem(GRID_ROWS_KEY);
-  return saved ? Math.min(Math.max(Number(saved), 1), MAX_GRID_ROWS) : 2;
-}
-
 /**
  * The grid's columns and rows, starting from the size it was left with. Each
  * column has a stable id, so removing or inserting a column doesn't shift the
@@ -133,7 +118,7 @@ function savedGridRows(): number {
  */
 function useGridSize() {
   const [columnIds, setColumnIds] = useState<string[]>(() =>
-    createColumnIds(savedGridCols(), allocColumnId),
+    createColumnIds(savedGridSize().cols, allocColumnId),
   );
   const setGridCols = useCallback((nextCols: number) => {
     setColumnIds((prev) => resizeColumnIds(prev, nextCols, allocColumnId));
@@ -144,7 +129,7 @@ function useGridSize() {
   const removeColumnAt = useCallback((col: number) => {
     setColumnIds((prev) => removeColumnId(prev, col));
   }, []);
-  const [gridRows, setGridRows] = useState(savedGridRows);
+  const [gridRows, setGridRows] = useState(() => savedGridSize().rows);
   return {
     columnIds,
     gridCols: columnIds.length,

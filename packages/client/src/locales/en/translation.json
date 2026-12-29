@@ -1895,6 +1895,7 @@
     "createBranchBasedOnUnknown": "current branch"
   },
   "toast": {
+    "viewThread": "View",
     "threadArchived": "Thread archived successfully",
     "threadDeleted": "Thread \"{{title}}\" deleted",
     "threadCreated": "Thread \"{{title}}\" created",

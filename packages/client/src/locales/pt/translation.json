@@ -1878,6 +1878,7 @@
     "createBranchBasedOnUnknown": "branch atual"
   },
   "toast": {
+    "viewThread": "Ver",
     "threadArchived": "Thread arquivada com sucesso",
     "threadDeleted": "Thread \"{{title}}\" excluída",
     "threadCreated": "Thread \"{{title}}\" criada",

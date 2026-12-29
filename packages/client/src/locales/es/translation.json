@@ -1892,6 +1892,7 @@
     "createBranchBasedOnUnknown": "rama actual"
   },
   "toast": {
+    "viewThread": "Ver",
     "threadArchived": "Hilo archivado exitosamente",
     "threadDeleted": "Hilo \"{{title}}\" eliminado",
     "threadCreated": "Hilo \"{{title}}\" creado",

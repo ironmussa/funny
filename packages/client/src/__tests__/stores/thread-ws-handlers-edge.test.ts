@@ -80,6 +80,7 @@ const {
 import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { toast } from '@/components/ui/toast';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { changeLanguage } from '@/i18n/config';
 import { setThreadRoute } from '@/lib/thread-focus';
 
 const THREAD_ID = 'thread-edge';
@@ -455,6 +456,30 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
         id: `result-${THREAD_ID}`,
         description: 'Completed · funny\nDone Fixed a.ts, see the PR',
       }),
+    );
+  });
+
+  test("handleWSResult offers to open the thread in the user's language", async () => {
+    const thread = buildThreadWithMessages({ id: THREAD_ID, projectId: 'p1', status: 'running' });
+    const { get, set } = makeGetSet(
+      makeState({
+        threadsById: { [THREAD_ID]: thread },
+        threadDataById: { [THREAD_ID]: thread },
+        activeThread: thread,
+      }),
+    );
+    mocked(toast.success).mockClear();
+
+    await changeLanguage('es');
+    try {
+      handleWSResult(get, set, THREAD_ID, { status: 'completed', cost: 0.02, duration: 5 });
+    } finally {
+      await changeLanguage('en');
+    }
+
+    expect(mocked(toast.success)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Ver' }) }),
     );
   });
 

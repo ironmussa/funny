@@ -368,7 +368,7 @@ function notifyThreadResult(
 
   const toastOpts: Parameters<typeof toast.success>[1] = {
     id: `result-${threadId}`,
-    action: { label: 'View', onClick: navigateToThread },
+    action: { label: i18n.t('toast.viewThread'), onClick: navigateToThread },
     duration: 6000,
   };
   const lastMessage = (row ?? payload)?.lastAssistantMessage;

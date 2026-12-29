@@ -190,4 +190,28 @@ describe('PRDetailDialog', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
   });
+
+  test('the file list is resized by dragging its edge, and keeps its width', async () => {
+    localStorage.clear();
+    const dialog = (
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />
+    );
+    const width = () =>
+      screen.getByTestId('pr-detail-file-tree').style.getPropertyValue('--file-sidebar-width');
+    const { unmount } = renderWithProviders(dialog);
+    const handle = await screen.findByTestId('pr-detail-sidebar-resize');
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    expect(width()).toBe('280px');
+
+    fireEvent.pointerDown(handle, { clientX: 280, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 400, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 400, pointerId: 1 });
+    expect(width()).toBe('400px');
+
+    unmount();
+    renderWithProviders(dialog);
+    await screen.findByTestId('pr-detail-sidebar-resize');
+    expect(width()).toBe('400px');
+  });
 });

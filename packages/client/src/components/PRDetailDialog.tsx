@@ -25,6 +25,7 @@ import { FileTree } from './FileTree';
 import { PinnedPRCard } from './PinnedPRCard';
 import { PRCommitSelect } from './pull-requests/PRCommitSelect';
 import { PRCompactIdentity } from './pull-requests/PRCompactIdentity';
+import { ResizableFileSidebar } from './ResizableFileSidebar';
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
 
 const log = createClientLogger('pr-detail-dialog');
@@ -161,10 +162,7 @@ function PRDetailInfoTab({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <div
-            className="border-border flex w-[280px] shrink-0 flex-col border-r"
-            data-testid="pr-detail-file-tree"
-          >
+          <ResizableFileSidebar testIdPrefix="pr-detail">
             {displayedFiles.length > 0 && (
               <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
                 <SearchBar
@@ -203,7 +201,7 @@ function PRDetailInfoTab({
                 />
               )}
             </div>
-          </div>
+          </ResizableFileSidebar>
 
           <div className="flex min-w-0 flex-1 flex-col" data-testid="pr-detail-diff-pane">
             {!selectedFile ? (

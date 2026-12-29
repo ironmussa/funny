@@ -308,6 +308,15 @@ if (import.meta.env.DEV) {
   });
 }
 
+// A page that lost the dev server would load its next lazy view with a second
+// copy of every store.
+const hot = import.meta.hot;
+if (hot) {
+  void import('./lib/dev-server-reconnect').then(({ reloadWhenDevServerReturns }) => {
+    hot.dispose(reloadWhenDevServerReturns(hot));
+  });
+}
+
 // Long frames (jerky scroll, late clicks) go to the same sink as the rest of the
 // client telemetry, so they are reported wherever that sink exists.
 if (import.meta.env.DEV || import.meta.env.VITE_OTLP_ENDPOINT) {

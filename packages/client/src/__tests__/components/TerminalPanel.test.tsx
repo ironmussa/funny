@@ -80,6 +80,7 @@ class FakeAddon {
   dispose() {}
 }
 let xtermDownloadError: Error | null = null;
+let xtermContainer: HTMLElement | null = null;
 mock.module('@/components/terminal/xterm-utils', () => ({
   getXtermModules: async () => {
     if (xtermDownloadError) throw xtermDownloadError;
@@ -91,7 +92,10 @@ mock.module('@/components/terminal/xterm-utils', () => ({
       WebglAddon: FakeAddon,
     };
   },
-  createXterm: () => ({ terminal: new FakeTerminal(), fitAddon: new FakeFitAddon() }),
+  createXterm: (_modules: unknown, _id: string, _fontSize: number, container: HTMLElement) => {
+    xtermContainer = container;
+    return { terminal: new FakeTerminal(), fitAddon: new FakeFitAddon() };
+  },
   useTerminalFontFamily: () => {},
   createResizeScheduler: () => ({ schedule: () => {}, dispose: () => {} }),
   getCssVar: () => '',
@@ -357,6 +361,17 @@ describe('TerminalPanel', () => {
       expect(sent.flatMap((s) => (s.command.case === 'spawn' ? [s.id] : []))).toEqual(['pty']),
     );
     expect(screen.queryByTestId('terminal-restart')).toBeNull();
+  });
+
+  test('the element xterm opens in has no padding', async () => {
+    // Regression: FitAddon counts its padding as free space, so it fitted one
+    // row too many and the last line was cut at the bottom edge.
+    xtermContainer = null;
+    seed([tab({ id: 'pty', type: 'pty', commandId: undefined })]);
+    renderPanel();
+
+    await waitFor(() => expect(xtermContainer).not.toBeNull());
+    expect(xtermContainer!.className).not.toMatch(/(^|[\s:])p[xytrbles]?-/);
   });
 
   test('a PTY tab with an error shows the error instead of spawning', async () => {

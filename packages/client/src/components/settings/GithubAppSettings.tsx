@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
@@ -45,7 +46,7 @@ export function GithubAppSettings({ tokenSection }: { tokenSection?: ReactNode }
       <section className="space-y-3" data-testid="github-account-section">
         <SectionTitle
           title="Your account"
-          description="Your own access to GitHub. Only you use it: connect your account, or save a personal access token."
+          description="Your own access to GitHub. Only you use it. There are two, each for its own work: the GitHub App and a personal access token."
         />
         <AccountCard
           clientSecretForm={
@@ -131,6 +132,23 @@ function AccountCard({
       settingId="github.connection"
       className="border-border/50 space-y-3 rounded-lg border p-4"
     >
+      <div>
+        <div className="flex items-center gap-2">
+          <p className="settings-row-title">GitHub App</p>
+          {status && (
+            <LabelBadge
+              tone={status.connection === 'active' ? 'success' : 'neutral'}
+              data-testid="github-connection-status"
+            >
+              {status.connection === 'active' ? 'Connected' : 'Not connected'}
+            </LabelBadge>
+          )}
+        </div>
+        <p className="settings-row-desc">
+          Your account, connected through the GitHub App of this server. Used by sandboxes, the
+          issue factory and the issue tools.
+        </p>
+      </div>
       {status && (
         <GithubStep status={status} returnTo={THIS_PAGE} clientSecretForm={clientSecretForm} />
       )}

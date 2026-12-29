@@ -76,6 +76,11 @@ if [ -n "${FUNNY_CHECKOUT_REPO:-}" ]; then
   sh ../../scripts/bootstrap-checkout.sh "$(cd ../.. && pwd)" ||
     echo 'the checkout was not made; starting the runner without it' >&2
 fi
+# A service may name a command to keep running beside the runner, which never
+# waits for it nor depends on it.
+if [ -n "${FUNNY_COMPANION_COMMAND:-}" ]; then
+  sh ../../scripts/run-companion.sh &
+fi
 # PID 1 inherits every orphan of the container and must reap it, which bun does
 # not: git detaches its maintenance after each commit and fetch, so the zombies
 # reach the container's process limit and nothing can start any more. tini reaps

@@ -77,6 +77,8 @@
         "@chenglou/pretext": "^1.0.0",
         "@fontsource-variable/cascadia-code": "^6.0.0",
         "@fontsource-variable/fira-code": "^6.0.0",
+        "@fontsource-variable/google-sans": "^6.0.0",
+        "@fontsource-variable/google-sans-code": "^6.0.0",
         "@fontsource-variable/ibm-plex-sans": "^6.0.0",
         "@fontsource-variable/inter": "^6.0.0",
         "@fontsource-variable/literata": "^6.0.0",
@@ -992,6 +994,10 @@
     "@fontsource-variable/cascadia-code": ["@fontsource-variable/cascadia-code@6.0.0", "", {}, "sha512-jjzgqsO3MysdBx5isghjLjDx5u41yFnaemqhUfu+BIE58zWyvunvuTZTboSTenN4rmZIV7KeYBjFX+p9DbCm9A=="],
 
     "@fontsource-variable/fira-code": ["@fontsource-variable/fira-code@6.0.0", "", {}, "sha512-6yS7zdMQs6fr6b9WijMYj0nm2c0T9diKzkVU+7L2xfdfcqHp31IE2tnjU2Tqu1fK84WUYFs9xDQ/tTWH//tKsA=="],
+
+    "@fontsource-variable/google-sans": ["@fontsource-variable/google-sans@6.0.1", "", {}, "sha512-FBex0EZIs2Y8siCEhatwJ5Z6HnKwj1PUtkLCcZePNI79teYNvclyx0GSbgTM7uZ9ZWA44G4hviTUjNiasCjtuA=="],
+
+    "@fontsource-variable/google-sans-code": ["@fontsource-variable/google-sans-code@6.0.1", "", {}, "sha512-yV3StVcp5f9mwX+88qe0b4zZO7bgFPj8/snnJ/X4ckCwpysZP1PdcQF1dlf7MY/sCOfqWTQ0W4n1MWl2BD9nuw=="],
 
     "@fontsource-variable/ibm-plex-sans": ["@fontsource-variable/ibm-plex-sans@6.0.0", "", {}, "sha512-XuTi4BvcZcSWqGz2nnmUUPUrX86DooWbYVTQ5118aBZ5EesQe+tzPw0si2eKUcDnzDtATSltPiwnAVYzj/RGXQ=="],
 

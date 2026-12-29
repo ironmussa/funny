@@ -25,6 +25,8 @@
     "@chenglou/pretext": "^1.0.0",
     "@fontsource-variable/cascadia-code": "^6.0.0",
     "@fontsource-variable/fira-code": "^6.0.0",
+    "@fontsource-variable/google-sans": "^6.0.0",
+    "@fontsource-variable/google-sans-code": "^6.0.0",
     "@fontsource-variable/ibm-plex-sans": "^6.0.0",
     "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/literata": "^6.0.0",

@@ -52,6 +52,16 @@ describe('font slots', () => {
     expect(fontCssValues({ ...DEFAULTS, ui: 'unknown-font' }).sans).toBeNull();
   });
 
+  test('the Google fonts are offered for the interface and for code', () => {
+    const fonts: SlotFonts = { ...DEFAULTS, ui: 'google-sans', code: 'google-sans-code' };
+    expect(fontCssValues(fonts).sans).toStartWith("'Google Sans Variable',");
+    expect(fontCssValues(fonts).mono).toStartWith("'Google Sans Code Variable',");
+    expect(catalogFontsToLoad(fonts).map((font) => font.id)).toEqual([
+      'google-sans',
+      'google-sans-code',
+    ]);
+  });
+
   test('only the catalog fonts in use are fetched, once each', () => {
     const fonts: SlotFonts = {
       ui: 'inter',

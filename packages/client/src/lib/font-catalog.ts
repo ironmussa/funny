@@ -37,6 +37,15 @@ export const FONT_CATALOG: readonly CatalogFont[] = [
       await import('@fontsource-variable/ibm-plex-sans/index.css');
     },
   },
+  {
+    id: 'google-sans',
+    label: 'Google Sans',
+    category: 'sans',
+    family: 'Google Sans Variable',
+    load: async () => {
+      await import('@fontsource-variable/google-sans/index.css');
+    },
+  },
   { id: 'noto', label: 'Noto Sans', category: 'sans', family: 'Noto Sans' },
   {
     id: 'literata',
@@ -74,6 +83,15 @@ export const FONT_CATALOG: readonly CatalogFont[] = [
     family: 'Source Code Pro Variable',
     load: async () => {
       await import('@fontsource-variable/source-code-pro/index.css');
+    },
+  },
+  {
+    id: 'google-sans-code',
+    label: 'Google Sans Code',
+    category: 'mono',
+    family: 'Google Sans Code Variable',
+    load: async () => {
+      await import('@fontsource-variable/google-sans-code/index.css');
     },
   },
   {

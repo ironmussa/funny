@@ -168,25 +168,47 @@ describe('runner scope persistence', () => {
     expect(await canRunnerServeProjectless('missing')).toBe(false);
   });
 
-  test('general runner designation orders candidates and is user-scoped', async () => {
+  test('the chosen general runner is the only candidate, and is user-scoped', async () => {
     runner('a', 'alice');
     runner('b', 'alice');
     runner('d', 'alice', 'dedicated');
     runner('bob-r', 'bob');
     expect(await setGeneralRunner('alice', 'b')).toBe(true);
-    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
+    expect(await generalRunnerIdsForUser('alice')).toEqual(['b']);
     expect(await setGeneralRunner('alice', 'bob-r')).toBe(false);
 
     // A sandbox stays its thread's own, and the choice made before stays.
     runner('box', 'alice', 'sandbox');
     expect(await setGeneralRunner('alice', 'box')).toBe(false);
-    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
+    expect(await generalRunnerIdsForUser('alice')).toEqual(['b']);
 
     // Designating a dedicated runner as general switches its role.
     expect(await setGeneralRunner('alice', 'd')).toBe(true);
     expect((await generalRunnerIdsForUser('alice'))[0]).toBe('d');
     await setRunnerRole('d', 'dedicated');
-    expect(await generalRunnerIdsForUser('alice')).not.toContain('d');
+    // A choice that is no longer a general runner is no choice.
+    expect((await generalRunnerIdsForUser('alice')).sort()).toEqual(['a', 'b']);
+  });
+
+  test('once a general runner is chosen, no other general runner works for a project', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('a', 'alice');
+    runner('b', 'alice');
+    expect(await canRunnerAccessProject('b', 'px')).toBe(true);
+    expect(await canRunnerServeProjectless('b')).toBe(true);
+
+    await setGeneralRunner('alice', 'a');
+    expect(await canRunnerAccessProject('a', 'px')).toBe(true);
+    expect(await canRunnerAccessProject('b', 'px')).toBe(false);
+    expect(await canRunnerServeProjectless('b')).toBe(false);
+
+    // A grant of the project still counts, for that project only.
+    await grantProjectRunner('px', 'alice', 'b');
+    expect(await canRunnerAccessProject('b', 'px')).toBe(true);
+    expect(await canRunnerServeProjectless('b')).toBe(false);
+
+    await setGeneralRunner('alice', null);
+    expect(await canRunnerServeProjectless('b')).toBe(true);
   });
 
   test('a missing runner or project is no access', async () => {

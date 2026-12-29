@@ -34,6 +34,7 @@ import { revokeThreadProvisionTokens } from './runner-provision-tokens.js';
 import {
   bindSandboxRunner,
   canRunnerAccessProject,
+  generalRunnerIdsForUser,
   pinnedRunnerIdsForProject,
   runnersDeleted,
   runnersSuspended,
@@ -525,19 +526,16 @@ export async function listAssignments(runnerId: string): Promise<RunnerProjectAs
  * runner — callers must NOT fall back to another user's runner.
  */
 export async function findAnyRunnerForUser(userId: string): Promise<string | null> {
-  // Projectless work only ever lands on a GENERAL runner — a dedicated runner
-  // serves nothing but its own projects (project-runner-binding).
-  const rows = await db
-    .select({ id: runners.id })
-    .from(runners)
-    .where(and(eq(runners.userId, userId), eq(runners.role, 'general')));
-  if (rows.length === 0) return null;
+  // Projectless work only ever lands on a GENERAL runner, the chosen one when the
+  // user chose one (project-runner-binding).
+  const ids = await generalRunnerIdsForUser(userId);
+  if (ids.length === 0) return null;
 
   const allRunners = await listRunners();
   const statusById = new Map(allRunners.map((r) => [r.runnerId, r]));
 
-  const candidates = rows
-    .map((r) => statusById.get(r.id))
+  const candidates = ids
+    .map((id) => statusById.get(id))
     .filter((r): r is RunnerInfo => r != null && r.status !== 'offline');
 
   if (candidates.length === 0) return null;
@@ -582,9 +580,13 @@ export async function findRunnerForProject(
   if (pinned) {
     candidateIds = pinned;
   } else {
-    candidateIds = assignments.map((a) => a.runnerId);
+    candidateIds = [];
+    for (const { runnerId } of assignments) {
+      if (await canRunnerAccessProject(runnerId, projectId)) candidateIds.push(runnerId);
+    }
     if (candidateIds.length === 0) {
-      // Orphaned project: no `runner_project_assignments` row. This happens for
+      // Orphaned project: no `runner_project_assignments` row of a runner that may
+      // serve it (the general runner the user chose may not have reported it). This happens for
       // projects created after the runner advertised its project list (the
       // runner→server `runner:assign_project` round-trip is the only thing that
       // writes the row, and when it is lost the project stays orphaned until the

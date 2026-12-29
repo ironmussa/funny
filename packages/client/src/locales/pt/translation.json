@@ -1446,7 +1446,8 @@
       "exited": "Concluído",
       "failed": "Falhou",
       "killed": "Interrompido",
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "orphaned": "Ficou em outra máquina"
     },
     "tool": "Ferramenta",
     "done": "pronto",
@@ -2403,7 +2404,7 @@
     "grantsTitle": "Outros runners com acesso",
     "grantsDesc": "Somente os runners habilitados aqui podem atender este projeto, além do runner dedicado.",
     "generalTitle": "Seu runner geral",
-    "generalDesc": "Vale para todos os seus projetos: atende threads scratch, navegação de pastas e todo projeto sem runner dedicado.",
+    "generalDesc": "Vale para todos os seus projetos: atende threads scratch, navegação de pastas e todo projeto sem runner dedicado. Se estiver offline, nenhum outro runner ocupa o lugar dele.",
     "anyGeneral": "Qualquer um dos meus runners gerais",
     "gitTitle": "Credenciais do Git",
     "tokenSet": "Este projeto usa seu próprio token do GitHub.",

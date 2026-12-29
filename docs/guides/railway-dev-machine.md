@@ -31,8 +31,9 @@ when it is pinned to this machine.
 
 ## Linking it
 
-A new runner is linked as a **general** one, which may get the work of any project.
-In this order:
+A new runner is linked as a **general** one. While no general runner is chosen, any of
+them may get the work of any project; once one is chosen, it alone does, and the new
+one gets nothing until a project is pinned to it. So, in this order:
 
 1. **Project settings > Runner > Your general runner**: choose the current runner.
 2. **Settings > Runners > Link a runner**: enter the code the service prints in its

@@ -1428,6 +1428,8 @@ export const watchers = pgTable('watchers', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner it wakes the agent on: the one that last armed it.
+  runnerId: text('runner_id'),
   key: text('key').notNull(),
   label: text('label').notNull(),
   // Epoch-ms when the watcher next fires; compared in the due-time scanner.
@@ -1450,6 +1452,8 @@ export const jobs = pgTable('jobs', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner that launched it, which alone may read or end it.
+  runnerId: text('runner_id'),
   command: text('command').notNull(),
   cwd: text('cwd'),
   label: text('label'),

@@ -216,7 +216,7 @@ export function ProjectRunnerSettings() {
           <p className="text-muted-foreground text-xs">
             {t(
               'projectRunner.generalDesc',
-              'Applies to all your projects: it serves scratch threads, folder browsing and every project without a dedicated runner.',
+              'Applies to all your projects: it serves scratch threads, folder browsing and every project without a dedicated runner. When it is offline, no other runner takes its place.',
             )}
           </p>
         </div>

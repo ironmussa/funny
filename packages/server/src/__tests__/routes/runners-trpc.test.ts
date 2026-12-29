@@ -33,6 +33,8 @@ describe('runners over tRPC', () => {
   let t: TestApp;
   const sent: Array<{ runnerId: string; path: string; headers: Record<string, string> }> = [];
 
+  let onSent: () => Promise<void>;
+
   const headersFor = (userId: string, role: 'user' | 'admin' = 'user') => ({
     'X-Test-User-Id': userId,
     'X-Test-User-Role': role,
@@ -62,6 +64,7 @@ describe('runners over tRPC', () => {
         isAvailable: async () => true,
         request: async (runnerId, req) => {
           sent.push({ runnerId, path: req.path, headers: req.headers });
+          await onSent();
           return { status: 200, headers: {}, body: '{}' };
         },
       },
@@ -88,6 +91,7 @@ describe('runners over tRPC', () => {
     t.cleanup();
     resetRunnerScopeCache();
     sent.length = 0;
+    onSent = async () => {};
     seedProject(t.db, { id: 'px', userId: 'alice' });
     seedRunner(t.db, { id: 'laptop', userId: 'alice', token: 'tl', hostname: 'l' });
     seedRunner(t.db, {
@@ -342,6 +346,30 @@ describe('runners over tRPC', () => {
       expect(
         (await mutate('alice', 'projectRunners.setGeneralRunner', { runnerId: 'bob-r' })).status,
       ).toBe(404);
+    });
+
+    test('choosing a general runner stops the agents the others may no longer run, first', async () => {
+      seedProject(t.db, { id: 'py', userId: 'alice' });
+      seedRunner(t.db, { id: 'desk', userId: 'alice', token: 'td', hostname: 'd' });
+      const on = (id: string, runnerId: string, projectId: string) =>
+        seedThread(t.db, { id, runnerId, projectId, userId: 'alice', status: 'running' });
+      on('t-lost', 'laptop', 'px');
+      on('t-granted', 'laptop', 'py');
+      on('t-kept', 'desk', 'px');
+      await mutate('alice', 'projectRunners.grant', { projectId: 'py', runnerId: 'laptop' });
+      const accessWhenStopped: boolean[] = [];
+      onSent = async () => {
+        accessWhenStopped.push(await canRunnerAccessProject('laptop', 'px'));
+      };
+
+      await mutate('alice', 'projectRunners.setGeneralRunner', { runnerId: 'desk' });
+      expect(sent.map((s) => [s.runnerId, s.path])).toEqual([
+        ['laptop', '/api/threads/t-lost/stop'],
+      ]);
+      expect(signedFor('alice', sent[0])).toBe(true);
+      // Still in scope then: the runner can record that the thread stopped.
+      expect(accessWhenStopped).toEqual([true]);
+      expect(await canRunnerAccessProject('laptop', 'px')).toBe(false);
     });
   });
 });

@@ -10,6 +10,9 @@
  *   - A runner has a role: `general` (serves projectless work and every project
  *     without an override — today's behaviour) or `dedicated` (serves only the
  *     projects it is bound to).
+ *   - A user with several general runners may choose one ("Your general
+ *     runner"): only that one then does the general work, and when it is offline
+ *     nothing takes its place. With none chosen, any of them may.
  *   - A project uses its owner's general runner unless its settings select a
  *     dedicated runner. Extra runners may be granted access explicitly from the
  *     project's settings (`project_runner_grants`).
@@ -52,6 +55,14 @@ export interface RunnerScopeRecord {
   role: RunnerRole;
   /** Bound thread for a `sandbox` runner, otherwise null. */
   threadId?: string | null;
+  /** The general runner its owner chose; null or absent when none is. */
+  chosenGeneralRunnerId?: string | null;
+}
+
+/** Whether the runner does its owner's general work: scratch threads and projects without an override. */
+function servesGeneralWork(runner: RunnerScopeRecord): boolean {
+  if (runner.role !== 'general') return false;
+  return !runner.chosenGeneralRunnerId || runner.chosenGeneralRunnerId === runner.id;
 }
 
 export interface ProjectRunnerPolicy {
@@ -77,7 +88,7 @@ export function evaluateRunnerAccess(
   if (runner.role === 'sandbox') return false;
   if (policy.dedicatedRunnerId === runner.id) return true;
   if (policy.grantedRunnerIds.includes(runner.id)) return true;
-  if (runner.role === 'dedicated') return false;
+  if (!servesGeneralWork(runner)) return false;
   // A general runner serves the project unless the project's owner pinned it
   // to a dedicated runner. A collaborator's own general runner is unaffected
   // by the owner's override (it works from the collaborator's checkout).
@@ -400,6 +411,8 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
     .from(runners)
     .leftJoin(user, eq(user.id, runners.userId))
     .where(eq(runners.id, runnerId));
+  const chosenGeneralRunnerId =
+    row?.role === 'general' && row.userId ? await chosenGeneralRunner(row.userId) : null;
   const value: CachedRunner | null = row
     ? {
         record: {
@@ -407,6 +420,7 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
           userId: row.userId,
           role: parseRunnerRole(row.role),
           threadId: row.role === 'sandbox' ? row.threadId : null,
+          chosenGeneralRunnerId,
         },
         ownerBan: { banned: row.banned, banExpires: row.banExpires },
       }
@@ -414,6 +428,21 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
   if (value) noteSandbox(value.record);
   runnerCache.set(runnerId, { value, at: Date.now(), version });
   return value;
+}
+
+/**
+ * The general runner the user chose, or null. A choice whose runner was removed
+ * or made dedicated is no choice: any general runner serves again.
+ */
+async function chosenGeneralRunner(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: runners.id })
+    .from(userProfiles)
+    .innerJoin(runners, eq(runners.id, userProfiles.generalRunnerId))
+    .where(
+      and(eq(userProfiles.userId, userId), eq(runners.userId, userId), eq(runners.role, 'general')),
+    );
+  return row?.id ?? null;
 }
 
 async function getProjectRunnerPolicy(projectId: string): Promise<ProjectRunnerPolicy | null> {
@@ -453,6 +482,29 @@ export async function canRunnerAccessProject(runnerId: string, projectId: string
   ]);
   if (!runner || !policy) return false;
   return evaluateRunnerAccess(runner, policy);
+}
+
+/**
+ * Whether the runner lost the work of a project (null = a scratch thread) for
+ * good: it was removed, or the project's settings give it to others. A banned
+ * owner's runner has no access while the ban holds, but lost nothing.
+ */
+export async function runnerLostWork(runnerId: string, projectId: string | null): Promise<boolean> {
+  const row = await readRunnerRow(runnerId);
+  if (!row) return true;
+  if (projectId === null) return !servesGeneralWork(row.record);
+  const policy = await getProjectRunnerPolicy(projectId);
+  return policy !== null && !evaluateRunnerAccess(row.record, policy);
+}
+
+/** Whether the runner may work on the project (null = scratch) without being the general runner. */
+export async function servesWithoutGeneralRole(
+  runnerId: string,
+  projectId: string | null,
+): Promise<boolean> {
+  if (projectId === null) return false;
+  const policy = await getProjectRunnerPolicy(projectId);
+  return policy?.dedicatedRunnerId === runnerId || !!policy?.grantedRunnerIds.includes(runnerId);
 }
 
 /**
@@ -509,7 +561,7 @@ export async function sandboxRunnerIdForThread(threadId: string): Promise<string
 /** Projectless work (scratch threads, folder browsing, adding local projects). */
 export async function canRunnerServeProjectless(runnerId: string) {
   const runner = await getRunnerScopeRecord(runnerId);
-  return runner?.role === 'general';
+  return !!runner && servesGeneralWork(runner);
 }
 
 /**
@@ -526,18 +578,15 @@ export async function pinnedRunnerIdsForProject(
   return [policy.dedicatedRunnerId, ...policy.grantedRunnerIds];
 }
 
-/** The user's general runners, designated one first. */
+/** The runners that may do the user's general work: the chosen one alone, else every general one. */
 export async function generalRunnerIdsForUser(userId: string): Promise<string[]> {
+  const chosen = await chosenGeneralRunner(userId);
+  if (chosen) return [chosen];
   const rows = await db
     .select({ id: runners.id })
     .from(runners)
     .where(and(eq(runners.userId, userId), eq(runners.role, 'general')));
-  const designated = await getGeneralRunnerId(userId);
-  const ids = rows.map((r) => r.id);
-  if (designated && ids.includes(designated)) {
-    return [designated, ...ids.filter((id) => id !== designated)];
-  }
-  return ids;
+  return rows.map((r) => r.id);
 }
 
 export async function getGeneralRunnerId(userId: string): Promise<string | null> {
@@ -595,14 +644,19 @@ export async function bindSandboxRunner(runnerId: string, threadId: string): Pro
   await invalidateRunnerScope({ runnerId });
 }
 
-/** Designate (or clear) the user's general runner. Runner must belong to the user. */
+/** Whether the user may choose the runner as their general one: theirs, and no sandbox. */
+export async function mayBeGeneralRunner(userId: string, runnerId: string): Promise<boolean> {
+  const runner = await getRunnerScopeRecord(runnerId);
+  // A sandbox is one thread's machine, where others may work: it never serves anything else.
+  return runner?.userId === userId && runner.role !== 'sandbox';
+}
+
+/** Choose (or clear) the user's general runner. Runner must belong to the user. */
 export async function setGeneralRunner(userId: string, runnerId: string | null): Promise<boolean> {
   if (runnerId) {
+    if (!(await mayBeGeneralRunner(userId, runnerId))) return false;
     const runner = await getRunnerScopeRecord(runnerId);
-    if (!runner || runner.userId !== userId) return false;
-    // A sandbox is one thread's machine, where others may work: it never serves anything else.
-    if (runner.role === 'sandbox') return false;
-    if (runner.role !== 'general') await setRunnerRole(runnerId, 'general');
+    if (runner?.role !== 'general') await setRunnerRole(runnerId, 'general');
   }
   const now = new Date().toISOString();
   const updated = await db
@@ -661,18 +715,20 @@ export async function setProjectDedicatedRunner(
     .select({ id: runners.id, userId: runners.userId, role: runners.role })
     .from(runners)
     .where(eq(runners.userId, ownerId));
-  const hadAccess = new Set(
-    ownerRunners.filter((r) => evaluateRunnerAccess(toRecord(r), before)).map((r) => r.id),
-  );
+  const chosen = await chosenGeneralRunner(ownerId);
+  const hasAccess = (r: (typeof ownerRunners)[number], policy: ProjectRunnerPolicy) =>
+    evaluateRunnerAccess(
+      { ...r, role: parseRunnerRole(r.role), chosenGeneralRunnerId: chosen },
+      policy,
+    );
+  const hadAccess = new Set(ownerRunners.filter((r) => hasAccess(r, before)).map((r) => r.id));
 
   await upsertSettings(projectId, { dedicatedRunnerId: runnerId });
   await invalidateRunnerScope({ projectId });
 
   const after = await getProjectRunnerPolicy(projectId);
   const revokedRunnerIds = after
-    ? ownerRunners
-        .filter((r) => hadAccess.has(r.id) && !evaluateRunnerAccess(toRecord(r), after))
-        .map((r) => r.id)
+    ? ownerRunners.filter((r) => hadAccess.has(r.id) && !hasAccess(r, after)).map((r) => r.id)
     : [];
   return { ok: true, revokedRunnerIds };
 }
@@ -775,12 +831,4 @@ export async function serverSideProjectGithubToken(projectId: string): Promise<s
 /** Set (plaintext, encrypted at rest) or clear the project's GitHub token. */
 export async function setProjectGithubToken(projectId: string, token: string | null) {
   await setProjectGithubTokenCiphertext(projectId, token ? encrypt(token) : null);
-}
-
-function toRecord(r: { id: string; userId: string | null; role: string }): RunnerScopeRecord {
-  return {
-    id: r.id,
-    userId: r.userId,
-    role: r.role === 'dedicated' ? 'dedicated' : 'general',
-  };
 }

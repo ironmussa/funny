@@ -391,7 +391,7 @@ describe('Thread routes — runner proxy', () => {
       });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your runner is online.',
+        error: 'No runner connected. Check that your general runner is online.',
         code: 'general-runner-offline',
       });
       expect(tunnelFetch).not.toHaveBeenCalled();
@@ -657,7 +657,7 @@ describe('Thread routes — runner proxy', () => {
       });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your runner is online.',
+        error: 'No runner connected. Check that your general runner is online.',
         code: 'general-runner-offline',
       });
       expect(tunnelFetch).not.toHaveBeenCalled();

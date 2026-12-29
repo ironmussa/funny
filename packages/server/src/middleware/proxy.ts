@@ -42,6 +42,7 @@ import {
   runnerActor,
   type RunnerAccess,
   type RunnerActor,
+  type RunnerTarget,
   type UnsignedRunnerRequest,
 } from '../services/runner-access/index.js';
 import {
@@ -72,6 +73,12 @@ export interface ProxyTransport {
    * (a job's thread). It wins over the client's thread context.
    */
   threadId?: string;
+  /**
+   * The one runner that can answer, when the server knows it from its own rows
+   * (the runner a job runs on), with the project it is certified for (null = a
+   * scratch thread). Never another runner when it is offline or lost the project.
+   */
+  runner?: { runnerId: string; projectId: string | null };
 }
 
 const defaultTransport: ProxyTransport = {};
@@ -100,6 +107,7 @@ interface ProxySendContext {
   c: Context<ServerEnv>;
   path: string;
   query: Record<string, string>;
+  target: RunnerTarget;
   access: RunnerAccess;
   presence: RunnerPresencePort | undefined;
   sink: ProxySink;
@@ -290,10 +298,10 @@ function resolveDelegation(c: Context<ServerEnv>, userId: string, path: string):
  * the `withRunnerFor` callback.
  */
 function sendViaCertifiedRunner(ctx: ProxySendContext) {
-  const { c, path, query, access, presence, sink, request, requester, delegation } = ctx;
+  const { c, path, access, presence, sink, request, requester, delegation } = ctx;
   return access.withRunnerFor(
     delegation ? runnerActor({ userId: delegation.ownerId }) : requester,
-    { kind: 'request', path, query },
+    ctx.target,
     presence,
     async (actor, runner, proof) => {
       if (!(await sink.isAvailable(runner))) {
@@ -409,6 +417,7 @@ async function proxyToRunnerImpl(c: Context<ServerEnv>, deps: ProxyTransport): P
     c,
     path,
     query,
+    target: deps.runner ? { kind: 'runner', ...deps.runner } : { kind: 'request', path, query },
     access,
     presence,
     sink,

@@ -70,6 +70,7 @@ const JOB_EVENT = {
   failed: 'job:exited',
   killed: 'job:killed',
   cancelled: 'job:cancelled',
+  orphaned: 'job:updated',
 } as const satisfies Record<JobStatus, string>;
 
 function emit(job: Job): void {

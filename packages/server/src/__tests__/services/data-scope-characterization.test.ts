@@ -253,6 +253,7 @@ describe('assertRunnerDataScope characterization', () => {
       db.insert(schema.watchers)
         .values({
           id: `w${s}`,
+          runnerId: s === 'x' ? 'rx' : 'laptop',
           threadId: `t${s}`,
           userId: 'alice',
           key: 'k',
@@ -265,6 +266,7 @@ describe('assertRunnerDataScope characterization', () => {
       db.insert(schema.jobs)
         .values({
           id: `j${s}`,
+          runnerId: s === 'x' ? 'rx' : 'laptop',
           threadId: `t${s}`,
           userId: 'alice',
           command: 'true',

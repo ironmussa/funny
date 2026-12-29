@@ -11,6 +11,7 @@ import { explainUnresolved, resolveRunner, uncacheThread } from '../../services/
 import {
   resetRunnerScopeCache,
   grantProjectRunner,
+  setGeneralRunner,
   setProjectDedicatedRunner,
 } from '../../services/runner-scope.js';
 import {
@@ -141,6 +142,36 @@ describe('dedicated runners stay inside their scope', () => {
     expect(await resolve('/api/browse/list')).toEqual({ runnerId: 'laptop' });
     expect(await resolve('/api/threads/t-scratch/message')).toEqual({ runnerId: 'laptop' });
     expect(await findAnyRunnerForUser('alice')).toBe('laptop');
+  });
+});
+
+describe('the chosen general runner', () => {
+  test('is the only one used, and nothing replaces it while it is offline', async () => {
+    runner('home', 'general', false);
+    runner('dev', 'general');
+    // The other machine holds a checkout and ran the thread before.
+    seedRunnerProjectAssignment(testDb.db, { runnerId: 'dev', projectId: 'px' });
+    await setGeneralRunner('alice', 'home');
+
+    expect(await resolve('/api/threads/t-x/message')).toBeNull();
+    expect(await resolve('/api/browse/list')).toBeNull();
+    expect(await findRunnerForProject('px', 'alice')).toBeNull();
+    expect(await findAnyRunnerForUser('alice')).toBeNull();
+    expect(await explainUnresolved('/api/threads/t-x/message', {}, 'alice')).toBe(
+      'general-runner-offline',
+    );
+  });
+
+  test('serves a project only another runner reported, from its stored path', async () => {
+    runner('home', 'general');
+    runner('dev', 'general');
+    seedRunnerProjectAssignment(testDb.db, { runnerId: 'dev', projectId: 'px' });
+    await setGeneralRunner('alice', 'home');
+
+    expect(await resolve('/api/threads/t-x/message')).toEqual({ runnerId: 'home' });
+    const found = await findRunnerForProject('px', 'alice');
+    expect(found?.runner.runnerId).toBe('home');
+    expect(found?.localPath).toBe('/home/alice/x');
   });
 });
 

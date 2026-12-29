@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { repos } from '../db/repos.js';
 import { isNumber, isString } from '../lib/value-guards.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
+import { rearmsWatcher } from './data-scope.js';
 
 type WatcherRow = Parameters<ReturnType<typeof repos.watchers>['insert']>[0];
 
@@ -94,10 +95,10 @@ export const WATCHER_JOB_DATA_HANDLERS = {
   // Every op acts as the runner's owner: inserts force row.userId, updates go
   // through typed patch allow-lists, and lists are owner-scoped (never "all").
   // By-id and by-thread ops were already owner-checked by data-ownership.ts.
-  'data:watcher_insert': async ({ ownerId, input }) => {
+  'data:watcher_insert': async ({ ownerId, runnerId, input }) => {
     // SAFETY: the runner's watcher row, stored as sent as it always was: the input
     // check says it is a JSON record, and its fields are not described yet.
-    const row = { ...input.payload.row, userId: ownerId } as WatcherRow;
+    const row = { ...input.payload.row, userId: ownerId, runnerId } as WatcherRow;
     await repos.watchers().insert(row);
     return { type: 'data:watcher_insert_response', ok: true };
   },
@@ -128,14 +129,17 @@ export const WATCHER_JOB_DATA_HANDLERS = {
     type: 'data:watcher_list_by_user_response',
     watchers: ownerId ? await repos.watchers().listByUser(ownerId) : OWNER_SCOPED_LIST_FALLBACK,
   }),
-  'data:watcher_update': async ({ input }) => {
+  'data:watcher_update': async ({ runnerId, input }) => {
     // `applied: false` — the watcher is no longer in a status this write is legal from.
     const expected = input.payload.expectedNextWakeAt;
+    const patch = pickWatcherPatch(runnerPatchSchema.parse(input.payload.patch));
+    // The agent re-armed it here, so here is where it wakes the agent.
+    if (rearmsWatcher(patch)) patch.runnerId = runnerId;
     const applied = await repos
       .watchers()
       .update(
         input.payload.id,
-        pickWatcherPatch(runnerPatchSchema.parse(input.payload.patch)),
+        patch,
         isNum(expected) ? { expectedNextWakeAt: expected } : undefined,
       );
     return { type: 'data:watcher_update_response', ok: true, applied };
@@ -146,11 +150,12 @@ export const WATCHER_JOB_DATA_HANDLERS = {
   },
 
   // ── Agent jobs ───────────────────────────────────────────────
-  'data:job_insert': async ({ ownerId, input }) => {
+  'data:job_insert': async ({ ownerId, runnerId, input }) => {
     const { row } = input.payload;
     await repos.jobs().insert({
       ...row,
       userId: ownerId,
+      runnerId,
       cwd: row.cwd ?? null,
       label: row.label ?? null,
       pid: row.pid ?? null,

@@ -3995,6 +3995,15 @@ const migrations: Migration[] = [
       await ctx().addColumn('project_sandbox_settings', 'public_backup', 'INTEGER NOT NULL', '0');
     },
   },
+  {
+    // The runner a command was launched on and a watcher was armed on, which
+    // alone act on it. Null on older rows: their thread's runner (`data-scope.ts`).
+    name: '202612290536_background_work_runner',
+    async up() {
+      await ctx().addColumn('jobs', 'runner_id', 'TEXT');
+      await ctx().addColumn('watchers', 'runner_id', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

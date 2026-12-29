@@ -30,10 +30,13 @@ import {
 import { listRunnersByUser } from '../../services/runner-manager.js';
 import type { RunnerPresencePort, RunnerRequestPort } from '../../services/runner-ports.js';
 import {
+  generalRunnerIdsForUser,
   getGeneralRunnerId,
   getProjectRunnerSettings,
   grantProjectRunner,
+  mayBeGeneralRunner,
   revokeProjectRunner,
+  servesWithoutGeneralRole,
   setGeneralRunner,
   setProjectDedicatedRunner,
   setProjectGithubToken,
@@ -62,8 +65,6 @@ export async function stopProjectSessionsOnRunners(
   if (!ports.requests || runnerIds.length === 0) return;
   const project = await projectRepo.getProject(projectId);
   if (!project) return;
-  const owner = runnerActor({ userId: project.userId });
-  const sink = authorizedRunnerRequests(ports.requests);
   const active = await db
     .select({ id: threads.id, runnerId: threads.runnerId, title: threads.title })
     .from(threads)
@@ -74,13 +75,44 @@ export async function stopProjectSessionsOnRunners(
         inArray(threads.status, ACTIVE_STATUSES),
       ),
     );
+  await stopThreads(ports.requests, ports.presence, project.userId, active, {
+    projectId,
+    reason,
+    activities,
+  });
+}
+
+interface ActiveThread {
+  id: string;
+  runnerId: string | null;
+  title: string | null;
+}
+
+/** Stops the threads' agents as `userId`, on the runners they run on, and tells the user. */
+async function stopThreads(
+  requests: RunnerRequestPort,
+  presence: RunnerPresencePort | undefined,
+  userId: string,
+  active: ActiveThread[],
+  {
+    projectId,
+    reason,
+    activities,
+  }: {
+    projectId: string | null;
+    reason: 'runner-binding-changed' | 'runner-revoked';
+    activities: Pick<ServerActivities, 'recordServerActivity'>;
+  },
+): Promise<void> {
+  const owner = runnerActor({ userId });
+  const sink = authorizedRunnerRequests(requests);
   const stopped: string[] = [];
   for (const t of active) {
     if (!t.runnerId) continue;
     const result = await withRunnerFor(
       owner,
       { kind: 'owned-runner', runnerId: t.runnerId },
-      ports.presence,
+      presence,
       async (actor, runner, proof) => {
         if (!(await sink.isAvailable(runner))) return;
         try {
@@ -116,7 +148,7 @@ export async function stopProjectSessionsOnRunners(
     await activities.recordServerActivity(
       {
         kind: 'agents.stopped',
-        userId: project.userId,
+        userId,
         projectId,
         title:
           stopped.length === 1
@@ -131,6 +163,47 @@ export async function stopProjectSessionsOnRunners(
       },
     );
   }
+}
+
+/**
+ * Stop the agents another general runner may no longer run once `chosen` is the
+ * user's general runner. BEFORE the change, while those runners may still record
+ * that their threads stopped.
+ */
+async function stopWorkOfOtherGeneralRunners(
+  { requests, presence }: RunnerPorts,
+  userId: string,
+  chosen: string,
+): Promise<void> {
+  if (!requests) return;
+  const losing = (await generalRunnerIdsForUser(userId)).filter((id) => id !== chosen);
+  if (losing.length === 0) return;
+  const active = await db
+    .select({
+      id: threads.id,
+      runnerId: threads.runnerId,
+      title: threads.title,
+      projectId: threads.projectId,
+    })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.userId, userId),
+        inArray(threads.runnerId, losing),
+        inArray(threads.status, ACTIVE_STATUSES),
+      ),
+    );
+  const stopped: ActiveThread[] = [];
+  for (const thread of active) {
+    if (!thread.runnerId) continue;
+    if (await servesWithoutGeneralRole(thread.runnerId, thread.projectId)) continue;
+    stopped.push(thread);
+  }
+  await stopThreads(requests, presence, userId, stopped, {
+    projectId: null,
+    reason: 'runner-binding-changed',
+    activities: serverActivities,
+  });
 }
 
 const projectNotFound = () => err(failure(404, 'Project not found'));
@@ -191,6 +264,10 @@ export function createProjectRunnersPort(ports: RunnerPorts): ProjectRunnersPort
     },
 
     async setGeneralRunner(userId, runnerId) {
+      if (runnerId) {
+        if (!(await mayBeGeneralRunner(userId, runnerId))) return runnerNotFound();
+        await stopWorkOfOtherGeneralRunners(ports, userId, runnerId);
+      }
       if (!(await setGeneralRunner(userId, runnerId))) return runnerNotFound();
       return ok({ generalRunnerId: runnerId });
     },

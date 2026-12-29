@@ -542,11 +542,11 @@ describe('runner → server data channel', () => {
       for (const threadId of ['t-box', 't-other', 't-marked-box']) {
         testDb.db
           .insert(testDb.schema.jobs)
-          .values(jobRow(`j-${threadId}`, threadId))
+          .values({ ...jobRow(`j-${threadId}`, threadId), runnerId: 'r-gen' })
           .run();
         testDb.db
           .insert(testDb.schema.watchers)
-          .values(watcherRow(`w-${threadId}`, threadId))
+          .values({ ...watcherRow(`w-${threadId}`, threadId), runnerId: 'r-gen' })
           .run();
       }
     });

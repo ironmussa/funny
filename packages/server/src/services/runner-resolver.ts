@@ -13,10 +13,11 @@
  *   - A project pinned to a dedicated runner routes ONLY to that runner (plus
  *     explicit grants). If none is reachable → null, never a fallback.
  *   - Any other project routes to one of the user's GENERAL runners that the
- *     scope rule allows (thread's runner → runner holding the checkout →
- *     designated general runner → other general runners).
+ *     scope rule allows (thread's runner → runner holding the checkout → the
+ *     others). Once the user chose their general runner, only that one is
+ *     allowed: when it is offline → null, never another general runner.
  *   - Projectless work (scratch threads, browse, settings, system) routes ONLY
- *     to the user's general runners.
+ *     to the user's general runners, with the same rule.
  *
  * A runner is considered reachable only while it has an active gRPC session.
  */
@@ -389,7 +390,7 @@ export function describeResolutionFailure(reason: RunnerResolutionFailure): Reso
       };
     case 'general-runner-offline':
       return {
-        error: 'No runner connected. Check that your runner is online.',
+        error: 'No runner connected. Check that your general runner is online.',
         code: reason,
       };
   }

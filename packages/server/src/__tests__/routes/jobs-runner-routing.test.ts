@@ -7,7 +7,7 @@ import type { ServerEnv } from '../../lib/types.js';
 import type { ProxyTransport } from '../../middleware/proxy.js';
 import { createJobRoutes } from '../../routes/jobs.js';
 import { fakeRunnerAccess } from '../helpers/runner-access-fakes.js';
-import { createTestDb, seedProject, seedThread } from '../helpers/test-db.js';
+import { createTestDb, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
 process.env.RUNNER_AUTH_SECRET ??= 'test-secret';
 
@@ -16,12 +16,13 @@ describe('job routes', () => {
   let targets: Array<{ query?: Record<string, string> }>;
   let wakes: string[];
   let reachable: boolean;
+  let testDb: ReturnType<typeof createTestDb>;
 
   beforeEach(async () => {
     targets = [];
     wakes = [];
     reachable = true;
-    const testDb = createTestDb();
+    testDb = createTestDb();
     const { setConnection } = await import('../../db/index.js');
     setConnection({
       db: testDb.db,
@@ -103,5 +104,73 @@ describe('job routes', () => {
     expect(wakes).toEqual([]);
     await request('/api/jobs/j1/cancel', { method: 'POST' });
     expect(wakes).toEqual(['t-box']);
+  });
+
+  describe('a job of a thread outside a sandbox', () => {
+    const selected: string[] = [];
+    const answer = async (row: { runnerId: string | null; threadRunnerId?: string }) => {
+      selected.length = 0;
+      for (const id of ['launcher', 'other'])
+        seedRunner(testDb.db, { id, userId: 'alice', token: id });
+      seedThread(testDb.db, {
+        id: 't-host',
+        projectId: 'px',
+        userId: 'alice',
+        runnerId: row.threadRunnerId ?? null,
+      });
+      const now = new Date().toISOString();
+      testDb.db
+        .insert(testDb.schema.jobs)
+        .values({
+          id: 'j2',
+          threadId: 't-host',
+          userId: 'alice',
+          runnerId: row.runnerId,
+          command: 'sleep 1',
+          logPath: '/l',
+          exitPath: '/e',
+          startedAt: now,
+          updatedAt: now,
+        })
+        .run();
+      const app = new Hono<ServerEnv>();
+      app.use('*', async (c, next) => {
+        c.set('userId', 'alice');
+        await next();
+      });
+      app.route(
+        '/api/jobs',
+        createJobRoutes({
+          runnerAccess: fakeRunnerAccess({
+            runnerFor: () => 'other',
+            owners: { launcher: 'alice', gone: 'alice', other: 'alice' },
+            allowProject: (runnerId) => runnerId !== 'gone',
+          }),
+          requests: {
+            isAvailable: async () => true,
+            request: async (runnerId) => {
+              selected.push(runnerId);
+              return { status: 200, headers: {}, body: '{}' };
+            },
+          },
+        }),
+      );
+      return (await app.request('/api/jobs/j2/cancel', { method: 'POST' })).status;
+    };
+
+    test('goes to the runner that launched it, not to the one serving the thread now', async () => {
+      expect(await answer({ runnerId: 'launcher', threadRunnerId: 'other' })).toBe(200);
+      expect(selected).toEqual(['launcher']);
+    });
+
+    test("from before runners were recorded, goes to its thread's runner", async () => {
+      expect(await answer({ runnerId: null, threadRunnerId: 'launcher' })).toBe(200);
+      expect(selected).toEqual(['launcher']);
+    });
+
+    test('reaches no runner once its own lost the project', async () => {
+      expect(await answer({ runnerId: 'gone', threadRunnerId: 'other' })).toBe(502);
+      expect(selected).toEqual([]);
+    });
   });
 });

@@ -859,8 +859,8 @@ describe('data scope of every runner data operation', () => {
     const mixed = () => ({
       projects: [{ id: 'p1' }, { id: 'p2' }],
       results: [{ threadId: 't1' }, { threadId: 't3' }],
-      watchers: [{ threadId: 't1' }, { threadId: 't3' }],
-      jobs: [{ threadId: 't1' }, { threadId: 't3' }],
+      watchers: [{ threadId: 't1' }, { threadId: 't3', runnerId: 'elsewhere' }],
+      jobs: [{ threadId: 't1' }, { threadId: 't3', runnerId: 'elsewhere' }],
     });
     for (const type of Object.keys(EXPECTED)) {
       const filtered = await filterDataResponse('elsewhere', type, mixed());

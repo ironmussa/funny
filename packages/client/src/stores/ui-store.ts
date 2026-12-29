@@ -402,6 +402,7 @@ const SEARCH_OVERLAYS_CLOSED = {
   textSearchOpen: false,
   keyboardShortcutsOpen: false,
   threadSearchOpen: false,
+  threadSearchProjectId: undefined,
 };
 
 /** Share dialog and the mutually exclusive search / palette overlays. */
@@ -422,16 +423,16 @@ function overlayActions(set: SetUIState) {
     setThreadSearchOpen: (open) =>
       set(
         open
-          ? { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: undefined }
-          : { threadSearchOpen: false },
+          ? { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true }
+          : { threadSearchOpen: false, threadSearchProjectId: undefined },
       ),
     searchThreadsIn: (projectId) =>
       set({ ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: projectId }),
     toggleThreadSearch: () =>
       set((s) =>
         s.threadSearchOpen
-          ? { threadSearchOpen: false }
-          : { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true, threadSearchProjectId: undefined },
+          ? { threadSearchOpen: false, threadSearchProjectId: undefined }
+          : { ...SEARCH_OVERLAYS_CLOSED, threadSearchOpen: true },
       ),
     setTextSearchState: (patch) =>
       set((s) => ({ textSearchState: { ...s.textSearchState, ...patch } })),

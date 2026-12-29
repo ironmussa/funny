@@ -83,9 +83,19 @@ function ThreadSearchDialogBody({ onOpenChange, onSelect }: Omit<Props, 'open'>)
   );
 }
 
+/**
+ * Opened from a project of the thread list ("Search all"), the popup starts on
+ * the threads a person started, as that list shows no factory or automation
+ * ones. The filter can be cleared like any other.
+ */
+function initialSearchParams(): URLSearchParams {
+  const fromThreadList = useUIStore.getState().threadSearchProjectId !== undefined;
+  return new URLSearchParams(fromThreadList ? { origin: 'user' } : undefined);
+}
+
 /** URL-like search params kept in component state, with react-router's setter shape. */
 function useLocalSearchParams(): [URLSearchParams, SetURLSearchParams] {
-  const [params, setParams] = useState(() => new URLSearchParams());
+  const [params, setParams] = useState(initialSearchParams);
   const set = useCallback<SetURLSearchParams>((next) => {
     setParams((prev) => createSearchParams(next instanceof Function ? next(prev) : next));
   }, []);

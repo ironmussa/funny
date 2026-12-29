@@ -133,6 +133,25 @@ describe('commit avatars', () => {
     expect([...avatars().keys()]).toEqual(['a', 'z']);
   });
 
+  // Regression: the walk that ran a queued call kept the skip list of the call
+  // before it, so commits pushed nowhere were asked about again and again.
+  test('a call during a walk keeps its own unpushed commits out', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    api.githubCommitAuthors.mockReturnValueOnce(
+      // SAFETY: the loader only awaits the result; a thenable stands in for ResultAsync.
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    const first = ensureCommitAvatars('p1', ['a'], {}, layer);
+    const second = ensureCommitAvatars('p1', ['local', 'z'], { skip: new Set(['local']) }, layer);
+    api.githubCommitAuthors.mockReturnValue(okAsync({ authors: [author('z')], shas: ['z'] }));
+    answer(await okAsync({ authors: [author('a')], shas: ['a'] }));
+    await Promise.all([first, second]);
+
+    expect(anchors()).toEqual(['a', 'z']);
+  });
+
   test('an older runner that names only authored commits still stops', async () => {
     // No `shas`: only the anchor and the authored commits are covered.
     api.githubCommitAuthors.mockReturnValue(okAsync({ authors: [author('a')] }));

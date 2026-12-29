@@ -219,6 +219,8 @@ function useGraphLogRequestState() {
   };
 }
 
+const NO_ENTRIES: GraphEntry[] = [];
+
 /** The loaded pages: the commits, what is not pushed / pulled, and the sink a new page is written into. */
 function useGraphLogPages(setLogErrorMessage: Dispatch<SetStateAction<string | null>>) {
   const [entries, setEntries] = useState<GraphEntry[]>([]);
@@ -595,6 +597,11 @@ export function useCommitGraphLog({
   // the same commits, but for where its HEAD is: they stay until its own page
   // replaces what differs. Dropping them drew the whole graph twice per switch.
   const pagesOfRef = useRef<string | null>(null);
+  // The pages are dropped in an effect, so the first render of another
+  // repository still holds the commits of the one before. They are not shown:
+  // its links and avatars would be asked for in the wrong repository.
+  const [pagesRepository, setPagesRepository] = useState(repositoryKey);
+  const ownsPages = pagesRepository === repositoryKey;
   const canLoad = visible && hasGitContext;
   useGraphLogContextLoad({
     gitContextKey,
@@ -607,6 +614,7 @@ export function useCommitGraphLog({
       pagesOfRef.current = pagesOf;
       state.resetRequest();
       if (!keepsHistory) state.resetPages();
+      setPagesRepository(repositoryKey);
       onContextReset(keepsHistory);
       // Drop the filter query — it belongs to the old context.
       resetFilters();
@@ -614,8 +622,8 @@ export function useCommitGraphLog({
   });
 
   return {
-    entries,
-    logLoading,
+    entries: ownsPages ? entries : NO_ENTRIES,
+    logLoading: logLoading || (!ownsPages && !!canLoad),
     /** The next page is loading. */
     loadingMore: logLoading && logAppending,
     logErrorMessage,

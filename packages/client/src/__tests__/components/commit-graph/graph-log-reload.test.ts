@@ -128,6 +128,40 @@ describe('reloading a graph with more than one page loaded', () => {
     expect(asked()).toEqual([{ limit: 80, skip: 0 }]);
   });
 
+  // Regression: for one render the new project had the old project's commits, and
+  // GitHub was asked about them in the wrong repository.
+  test('another repository never shows the commits of the one before', async () => {
+    const shown: Array<{ repositoryKey: string; commits: number; loading: boolean }> = [];
+    const { rerender } = renderHook(
+      ({ repositoryKey }) => {
+        const filters = useGraphFilters();
+        const log = useCommitGraphLog({
+          visible: true,
+          hasGitContext: true,
+          effectiveThreadId: `thread-of-${repositoryKey}`,
+          projectModeId: null,
+          contextProjectId: repositoryKey,
+          repositoryKey,
+          filters,
+          onContextReset: () => {},
+        });
+        shown.push({ repositoryKey, commits: log.entries.length, loading: log.logLoading });
+        return log;
+      },
+      { initialProps: { repositoryKey: 'p1' } },
+    );
+    await settle();
+    expect(shown.at(-1)?.commits).toBe(80);
+
+    getGitGraphLog.mockReturnValue(new Promise(() => {}));
+    rerender({ repositoryKey: 'p2' });
+    await settle();
+    const ofSecond = shown.filter((render) => render.repositoryKey === 'p2');
+    expect(ofSecond.length).toBeGreaterThan(0);
+    // Empty and loading, so the graph does not say there are no commits.
+    expect(ofSecond.filter((render) => render.commits > 0 || !render.loading)).toEqual([]);
+  });
+
   test.each([
     { pages: 1, reloads: 1 },
     // Past the runner's cap a reload would shorten the list: the poll leaves it.

@@ -15,6 +15,18 @@ import { getDataLayer } from '../runtime';
 /** The one empty map, so a project with no avatars keeps its reference. */
 const NO_AVATARS: ReadonlyMap<string, string> = new Map();
 
+export interface CommitAvatarsOptions {
+  /** Commits known not to be on the remote (unpushed): never used as an anchor. */
+  skip?: ReadonlySet<string>;
+  now?: () => number;
+}
+
+/** One call's commits with its own options: the unpushed ones change with the commits. */
+export interface CommitAvatarsRequest {
+  shas: readonly string[];
+  options: CommitAvatarsOptions;
+}
+
 export interface ProjectCommitAvatars {
   /** SHA → avatar URL. Replaced (never mutated) when it grows, for React readers. */
   avatars: ReadonlyMap<string, string>;
@@ -24,9 +36,9 @@ export interface ProjectCommitAvatars {
   readonly absent: Map<string, number>;
   /** No walk starts before this time: GitHub knew none of the last anchors asked. */
   pausedUntil: number;
-  /** The walk in flight, and the commits a later call asked to cover after it. */
+  /** The walk in flight, and what a later call asked to cover after it. */
   walk: Promise<void> | null;
-  queued: readonly string[] | null;
+  queued: CommitAvatarsRequest | null;
 }
 
 export interface CommitAvatarsStore {

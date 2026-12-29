@@ -2,7 +2,12 @@ import { githubApi } from '@/lib/api/github';
 
 import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
-import { getCommitAvatarsStore, type ProjectCommitAvatars } from './store';
+import {
+  type CommitAvatarsOptions,
+  type CommitAvatarsRequest,
+  getCommitAvatarsStore,
+  type ProjectCommitAvatars,
+} from './store';
 
 /** Commits per GitHub page (its maximum). */
 const PAGE_SIZE = 100;
@@ -15,12 +20,6 @@ const MAX_PAGES_PER_WALK = 8;
 const MAX_EMPTY_ANSWERS = 3;
 /** An anchor GitHub had no history for is asked again after this (it may be pushed by then). */
 const ABSENT_RETRY_MS = 5 * 60_000;
-
-export interface CommitAvatarsOptions {
-  /** Commits known not to be on the remote (unpushed): never used as an anchor. */
-  skip?: ReadonlySet<string>;
-  now?: () => number;
-}
 
 function nextAnchor(
   state: ProjectCommitAvatars,
@@ -43,8 +42,7 @@ function nextAnchor(
  */
 async function walk(
   projectId: string,
-  shas: readonly string[],
-  options: CommitAvatarsOptions,
+  { shas, options }: CommitAvatarsRequest,
   layer: DataLayer,
 ): Promise<void> {
   const store = getCommitAvatarsStore(layer);
@@ -100,7 +98,7 @@ export function ensureCommitAvatars(
   if (layer.disposed || shas.length === 0) return Promise.resolve();
   const state = getCommitAvatarsStore(layer).project(projectId);
   if (state.walk) {
-    state.queued = shas;
+    state.queued = { shas, options };
     return state.walk;
   }
   const now = (options.now ?? Date.now)();
@@ -109,9 +107,9 @@ export function ensureCommitAvatars(
     return Promise.resolve();
   }
   const run = async (): Promise<void> => {
-    let current: readonly string[] | null = shas;
+    let current: CommitAvatarsRequest | null = { shas, options };
     while (current && !layer.disposed) {
-      await walk(projectId, current, options, layer);
+      await walk(projectId, current, layer);
       current = state.queued;
       state.queued = null;
     }

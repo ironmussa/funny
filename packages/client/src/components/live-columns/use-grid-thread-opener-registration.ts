@@ -12,6 +12,28 @@ import { columnOfThread } from './use-grid-reveal-column';
 
 const log = createClientLogger('LiveColumnsView');
 
+interface GridColumnInserts {
+  gridCells: GridCellAssignments;
+  gridCols: number;
+  setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
+  setPendingProjectByCell: Dispatch<SetStateAction<Record<number, string>>>;
+  insertColumnAt: (insertIndex: number) => void;
+}
+
+/** Shows the thread in a new column at `insertIndex`, selected and focused. */
+function openInInsertedColumn(
+  { gridCols, setGridCells, setPendingProjectByCell, insertColumnAt }: GridColumnInserts,
+  threadId: string,
+  insertIndex: number,
+): void {
+  setGridCells((prev) => withThreadInColumnAt(prev, threadId, insertIndex, gridCols));
+  setPendingProjectByCell((prev) => withInsertedColumn(prev, insertIndex, gridCols));
+  insertColumnAt(insertIndex);
+  localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
+  useUIStore.getState().setGridSelectedThreadId(threadId);
+  useGridColumnFocus.getState().requestFocus(threadId);
+}
+
 /**
  * While the grid is mounted, a thread clicked in the thread list opens in it
  * instead of the single view: selected if it is already in a cell, otherwise
@@ -118,24 +140,16 @@ export function useGridThreadRemoverRegistration(
   }, [remove]);
 }
 
-interface GridThreadBesideOptions {
-  gridCells: GridCellAssignments;
-  gridCols: number;
-  setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
-  setPendingProjectByCell: Dispatch<SetStateAction<Record<number, string>>>;
-  insertColumnAt: (insertIndex: number) => void;
-}
-
 /**
  * While the grid is mounted, a thread forked from a grid column opens in a
  * new column right after that column, selected and focused, instead of the
  * single thread view, and a thread Alt+clicked in the thread list opens in a
- * new last column. A full grid (or a source not in the grid) opens it the
- * way the thread list does (`open`, the first cell).
+ * new last column. A source not in the grid opens it the way the thread list
+ * does (`open`).
  */
-export function useGridThreadBesideRegistration(options: GridThreadBesideOptions): void {
+export function useGridThreadBesideRegistration(options: GridColumnInserts): void {
   const openBeside = useStableCallback((threadId: string, besideThreadId: string) => {
-    const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
+    const { gridCells, gridCols } = options;
     const col = columnOfThread(gridCells, besideThreadId, gridCols);
     if (col === null) {
       useGridThreadOpener.getState().open?.(threadId);
@@ -143,30 +157,20 @@ export function useGridThreadBesideRegistration(options: GridThreadBesideOptions
       return;
     }
     const insertIndex = col + 1;
-    setGridCells((prev) => withThreadInColumnAt(prev, threadId, insertIndex, gridCols));
-    setPendingProjectByCell((prev) => withInsertedColumn(prev, insertIndex, gridCols));
-    insertColumnAt(insertIndex);
-    localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
-    useUIStore.getState().setGridSelectedThreadId(threadId);
-    useGridColumnFocus.getState().requestFocus(threadId);
+    openInInsertedColumn(options, threadId, insertIndex);
     log.info({ threadId, besideThreadId, cellIndex: insertIndex }, 'grid.open_beside');
   });
   // Alt+click in the thread list: a new column after the last one. A thread
-  // already in the grid, or a full grid, opens the way a plain click does.
+  // already in the grid opens the way a plain click does.
   const openInNewColumn = useStableCallback((threadId: string) => {
-    const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
+    const { gridCells, gridCols } = options;
     const inGrid = columnOfThread(gridCells, threadId, gridCols) !== null;
     if (inGrid) {
       useGridThreadOpener.getState().open?.(threadId);
       log.info({ threadId, inGrid }, 'grid.open_in_new_column_fallback');
       return;
     }
-    setGridCells((prev) => withThreadInColumnAt(prev, threadId, gridCols, gridCols));
-    setPendingProjectByCell((prev) => withInsertedColumn(prev, gridCols, gridCols));
-    insertColumnAt(gridCols);
-    localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
-    useUIStore.getState().setGridSelectedThreadId(threadId);
-    useGridColumnFocus.getState().requestFocus(threadId);
+    openInInsertedColumn(options, threadId, gridCols);
     log.info({ threadId, cellIndex: gridCols }, 'grid.open_in_new_column');
   });
   useEffect(() => {

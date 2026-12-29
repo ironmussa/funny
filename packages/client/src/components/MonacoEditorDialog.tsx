@@ -251,11 +251,10 @@ export function MonacoEditorDialog({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         flush
+        fullscreen={isFullscreen}
         className={cn(
-          isFullscreen
-            ? 'max-w-[100vw] max-h-screen w-screen h-screen flex flex-col'
-            : 'flex h-[85vh] w-[90vw] max-w-[1120px] flex-col',
-          'overflow-hidden',
+          !isFullscreen && 'h-[85vh] w-[90vw] max-w-[1120px]',
+          'flex flex-col overflow-hidden',
         )}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

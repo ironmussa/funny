@@ -22,6 +22,7 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { useBoxZoomPan } from '@/hooks/use-box-zoom-pan';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { copyImageToClipboard, downloadImage } from '@/lib/image-actions';
 import { cn } from '@/lib/utils';
@@ -124,92 +125,96 @@ function ExpandedImageHeader({
   onReset: () => void;
   onToggleFullscreen: () => void;
 }) {
+  const isMobile = useIsMobile();
+  const toolbar = (
+    <div className="phone:w-full phone:justify-between flex items-center gap-1">
+      <TooltipProvider>
+        <TooltipIconButton
+          variant="muted"
+          size="icon-sm-touch"
+          onClick={onCopy}
+          tooltip={copied ? 'Copied!' : 'Copy image'}
+          data-testid={`${testIdPrefix}-copy-image`}
+        >
+          {copied ? (
+            <Check className="icon-base text-status-success" />
+          ) : (
+            <Copy className="icon-base" />
+          )}
+        </TooltipIconButton>
+        <TooltipIconButton
+          variant="muted"
+          size="icon-sm-touch"
+          onClick={onDownload}
+          tooltip="Download image"
+          data-testid={`${testIdPrefix}-download`}
+        >
+          <Download className="icon-base" />
+        </TooltipIconButton>
+        <div className="bg-border mx-1 h-4 w-px" />
+        <span className="text-muted-foreground mr-1 text-xs" data-testid={`${testIdPrefix}-zoom`}>
+          {Math.round(scale * 100)}%
+        </span>
+        <TooltipIconButton
+          variant="muted"
+          size="icon-sm-touch"
+          onClick={onZoomOut}
+          tooltip="Zoom out"
+          data-testid={`${testIdPrefix}-zoom-out`}
+        >
+          <ZoomOut className="icon-base" />
+        </TooltipIconButton>
+        <TooltipIconButton
+          variant="muted"
+          size="icon-sm-touch"
+          onClick={onZoomIn}
+          tooltip="Zoom in"
+          data-testid={`${testIdPrefix}-zoom-in`}
+        >
+          <ZoomIn className="icon-base" />
+        </TooltipIconButton>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="muted"
+              size="icon-sm-touch"
+              onClick={onReset}
+              data-testid={`${testIdPrefix}-zoom-reset`}
+            >
+              <span className="text-xs">1:1</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Reset zoom</TooltipContent>
+        </Tooltip>
+        <TooltipIconButton
+          variant="muted"
+          size="icon-sm-touch"
+          onClick={onToggleFullscreen}
+          tooltip={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          data-testid={`${testIdPrefix}-fullscreen`}
+        >
+          {isFullscreen ? <Minimize2 className="icon-base" /> : <Maximize2 className="icon-base" />}
+        </TooltipIconButton>
+      </TooltipProvider>
+    </div>
+  );
+
   return (
-    <DialogHeader bordered>
-      <div className="flex min-w-0 items-center gap-2">
-        <DialogTitle size="sm" weight="medium" truncate>
+    <>
+      <DialogHeader bordered>
+        {/* A direct child: the header lays out its row, and the X in it, around the title. */}
+        <DialogTitle size="sm" weight="medium" leading="snug" truncate>
           {title}
+          {counterLabel && (
+            <span className="text-muted-foreground ml-2 text-xs font-normal">{counterLabel}</span>
+          )}
         </DialogTitle>
-        {counterLabel && (
-          <span className="text-muted-foreground shrink-0 text-xs">{counterLabel}</span>
-        )}
-      </div>
-      <DialogDescription className="sr-only">Expanded image view</DialogDescription>
-      <div className="flex items-center gap-1">
-        <TooltipProvider>
-          <TooltipIconButton
-            variant="muted"
-            size="icon-sm"
-            onClick={onCopy}
-            tooltip={copied ? 'Copied!' : 'Copy image'}
-            data-testid={`${testIdPrefix}-copy-image`}
-          >
-            {copied ? (
-              <Check className="icon-base text-status-success" />
-            ) : (
-              <Copy className="icon-base" />
-            )}
-          </TooltipIconButton>
-          <TooltipIconButton
-            variant="muted"
-            size="icon-sm"
-            onClick={onDownload}
-            tooltip="Download image"
-            data-testid={`${testIdPrefix}-download`}
-          >
-            <Download className="icon-base" />
-          </TooltipIconButton>
-          <div className="bg-border mx-1 h-4 w-px" />
-          <span className="text-muted-foreground mr-1 text-xs" data-testid={`${testIdPrefix}-zoom`}>
-            {Math.round(scale * 100)}%
-          </span>
-          <TooltipIconButton
-            variant="muted"
-            size="icon-sm"
-            onClick={onZoomOut}
-            tooltip="Zoom out"
-            data-testid={`${testIdPrefix}-zoom-out`}
-          >
-            <ZoomOut className="icon-base" />
-          </TooltipIconButton>
-          <TooltipIconButton
-            variant="muted"
-            size="icon-sm"
-            onClick={onZoomIn}
-            tooltip="Zoom in"
-            data-testid={`${testIdPrefix}-zoom-in`}
-          >
-            <ZoomIn className="icon-base" />
-          </TooltipIconButton>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="muted"
-                size="icon-sm"
-                onClick={onReset}
-                data-testid={`${testIdPrefix}-zoom-reset`}
-              >
-                <span className="text-xs">1:1</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Reset zoom</TooltipContent>
-          </Tooltip>
-          <TooltipIconButton
-            variant="muted"
-            size="icon-sm"
-            onClick={onToggleFullscreen}
-            tooltip={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            data-testid={`${testIdPrefix}-fullscreen`}
-          >
-            {isFullscreen ? (
-              <Minimize2 className="icon-base" />
-            ) : (
-              <Maximize2 className="icon-base" />
-            )}
-          </TooltipIconButton>
-        </TooltipProvider>
-      </div>
-    </DialogHeader>
+        <DialogDescription className="sr-only">Expanded image view</DialogDescription>
+        {!isMobile && toolbar}
+      </DialogHeader>
+      {/* On a phone the title and finger-sized buttons do not fit in one row. */}
+      {isMobile && <div className="border-border shrink-0 border-b px-2">{toolbar}</div>}
+    </>
   );
 }
 
@@ -365,14 +370,15 @@ export function ExpandedImageDialogContent({
   testIdPrefix = 'media-preview',
 }: ExpandedImageDialogContentProps) {
   const state = useExpandedImageState({ src, title, resetKey, onPrev, onNext });
-  const dialogSizeClass = state.isFullscreen
-    ? 'h-screen max-h-screen w-screen max-w-[100vw]'
-    : 'h-[85vh] w-[90vw] max-w-5xl';
 
   return (
     <DialogContent
       flush
-      className={cn(dialogSizeClass, 'flex flex-col overflow-hidden')}
+      fullscreen={state.isFullscreen}
+      className={cn(
+        !state.isFullscreen && 'h-[85vh] w-[90vw] max-w-5xl',
+        'flex flex-col overflow-hidden',
+      )}
       onOpenAutoFocus={(e) => e.preventDefault()}
       data-testid={dialogTestId}
     >

@@ -2,7 +2,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import * as React from 'react';
 
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
@@ -123,11 +123,13 @@ function buildDialogContentClassName({
   square,
   compact,
   instant,
+  fullscreen,
 }: {
   flush: boolean;
   square: boolean | 'below-md';
   compact: boolean;
   instant: boolean;
+  fullscreen: boolean;
 }): string {
   return cn(
     'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-card p-6 shadow-xl duration-100 outline-hidden data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 rounded-lg',
@@ -136,6 +138,10 @@ function buildDialogContentClassName({
     square === 'below-md' && 'rounded-none md:rounded-lg',
     compact && 'gap-3 p-4',
     instant && 'duration-0 data-closed:animate-none data-open:animate-none',
+    // From the top edge and `dvh`, not centered at `100vh`: on a phone that is taller than what the
+    // browser's bars leave visible, so both ends are cut.
+    fullscreen &&
+      'inset-0 h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]',
   );
 }
 
@@ -146,6 +152,7 @@ function DialogContent({
   square = false,
   compact = false,
   instant = false,
+  fullscreen = false,
   initialFocus,
   finalFocus,
   onOpenAutoFocus,
@@ -167,6 +174,8 @@ function DialogContent({
   compact?: boolean;
   /** Open and close at once, with no fade or zoom on the content or the overlay. */
   instant?: boolean;
+  /** Fill the visible screen, edge to edge. Pass no size class of your own with it. */
+  fullscreen?: boolean;
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
@@ -195,7 +204,10 @@ function DialogContent({
         aria-describedby={undefined}
         initialFocus={initialFocus ?? bridgeAutoFocusHandler(onOpenAutoFocus)}
         finalFocus={finalFocus ?? bridgeAutoFocusHandler(onCloseAutoFocus)}
-        className={cn(buildDialogContentClassName({ flush, square, compact, instant }), className)}
+        className={cn(
+          buildDialogContentClassName({ flush, square, compact, instant, fullscreen }),
+          className,
+        )}
         {...props}
       >
         {children}
@@ -210,6 +222,21 @@ function childDisplayName(child: React.ReactNode): string | undefined {
   // SAFETY: an element's type is a tag string or a component; this view only reads the optional
   // displayName, which components may set and strings never have, so a miss reads as undefined.
   return (child.type as { displayName?: string }).displayName;
+}
+
+/** The header's X: plain until hovered, as shadcn's. The caller positions it, for `touch-target`. */
+function DialogHeaderClose({ className }: { className: string }) {
+  return (
+    <DialogPrimitive.Close
+      tabIndex={-1}
+      data-testid="dialog-close"
+      render={<Button variant="ghost" size="icon-sm" />}
+      className={cn('text-muted-foreground hover:text-foreground touch-target shrink-0', className)}
+    >
+      <X aria-hidden="true" />
+      <span className="sr-only">Close</span>
+    </DialogPrimitive.Close>
+  );
 }
 
 const DialogHeader = ({
@@ -241,13 +268,9 @@ const DialogHeader = ({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close
-          tabIndex={-1}
-          className="bg-muted/80 hover:bg-muted data-open:bg-accent data-open:text-muted-foreground absolute top-0 right-0 shrink-0 rounded-md p-1.5 opacity-70 transition-[color,background-color,opacity,box-shadow] hover:opacity-100 disabled:pointer-events-none"
-        >
-          <X className="icon-base" />
-          <span className="sr-only">Close</span>
-        </DialogPrimitive.Close>
+        <DialogHeaderClose
+          className={cn('absolute', bordered ? 'top-2 right-2' : 'top-0 right-0')}
+        />
       </div>
     );
   }
@@ -259,13 +282,7 @@ const DialogHeader = ({
         <div className="min-w-0 flex-1">{title}</div>
         <div className="flex shrink-0 items-center gap-2">
           {actions.length > 0 && actions}
-          <DialogPrimitive.Close
-            tabIndex={-1}
-            className="bg-muted/80 hover:bg-muted data-open:bg-accent data-open:text-muted-foreground shrink-0 rounded-md p-1.5 opacity-70 transition-[color,background-color,opacity,box-shadow] hover:opacity-100 disabled:pointer-events-none"
-          >
-            <X className="icon-base" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+          <DialogHeaderClose className="relative" />
         </div>
       </div>
       {/* Description below the title row */}

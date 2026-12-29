@@ -16,6 +16,7 @@ import { isTurnOpen } from '../services/agent-runner-control.js';
 import { startAgent } from '../services/agent-runner.js';
 import { registerAllHandlers } from '../services/handlers/handler-registry.js';
 import type { HandlerServiceContext } from '../services/handlers/types.js';
+import { openPRInfoStore, setPRInfoStore } from '../services/pr-info-store.js';
 import { activateProviderTools } from '../services/provider-setup.js';
 import * as ptyManager from '../services/pty-manager.js';
 import { whenFirstSessionActive } from '../services/server-session.js';
@@ -47,6 +48,12 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   const { createRunnerServiceProvider } = await import('../services/runner-service-provider.js');
   setServices(createRunnerServiceProvider());
   log.info('Runner service provider created', { namespace: 'server' });
+
+  // The pull requests found before this restart, so the first graph does not
+  // wait for GitHub.
+  const prInfoStore = openPRInfoStore();
+  setPRInfoStore(prInfoStore);
+  shutdownManager.register('pr-info-store', () => prInfoStore.close(), ShutdownPhase.DATABASE);
 
   const handlerCtx: HandlerServiceContext = {
     getThread: tm.getThread,

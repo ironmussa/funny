@@ -170,7 +170,13 @@ export type AnswerKind = 'project' | 'folder';
 /** The entries one thread's status writes. */
 export interface PlacedStatus {
   checkout?: { key: string; state: CheckoutState };
-  comparison?: { key: string; value: BranchComparison; onlyIfUnknown?: true };
+  comparison?: {
+    key: string;
+    value: BranchComparison;
+    onlyIfUnknown?: true;
+    /** The answer does not know the pull request: the one shown stays. */
+    keepPullRequest?: boolean;
+  };
   /** The answer proves this branch is the one checked out in the project's folder. */
   provenHead?: string;
   /** The answer compared another branch than the thread's: ask for the thread's. */
@@ -194,7 +200,11 @@ export function placeStatus(
 ): PlacedStatus {
   if (!isAbout(thread, viewerId, kind)) return {};
   const key = threadCheckoutKey(thread, viewerId);
-  const comparison = { key: comparisonKey(thread, viewerId), value: comparisonOf(status) };
+  const comparison = {
+    key: comparisonKey(thread, viewerId),
+    value: comparisonOf(status),
+    keepPullRequest: status.prUnknown,
+  };
   if (key && status.worktreeMissing) {
     return { checkout: { key, state: { ...changesOf(status, undefined), missing: true } } };
   }

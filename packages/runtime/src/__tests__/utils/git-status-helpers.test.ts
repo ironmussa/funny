@@ -1,17 +1,31 @@
-import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { afterEach, describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
-import { mocked } from '@funny/test-kit';
+import { mocked, waitFor } from '@funny/test-kit';
 
 mock.module('@funny/core/git', () => ({
   getPRForBranch: vi.fn(async () => null),
   getCurrentBranch: vi.fn(),
 }));
 
-import { getCurrentBranch } from '@funny/core/git';
-import type { GitSyncState } from '@funny/shared';
-import { ok, okAsync } from 'neverthrow';
+const lookupPRForBranch = vi.fn();
+mock.module('../../services/pr-lookup-source.js', () => ({
+  lookupPRForBranch,
+  lookupPRsForBranches: vi.fn(),
+  listRepoPRs: vi.fn(),
+}));
 
+import { getCurrentBranch, type BranchPRInfo } from '@funny/core/git';
+import type { GitSyncState } from '@funny/shared';
+import { processError } from '@funny/shared/errors';
+import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
+
+import { log } from '../../lib/logger.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
+import {
+  getPRInfoCached,
+  resetPRInfoCacheForTests,
+  setPRBatchWindowForTests,
+} from '../../services/pr-info-cache.js';
 import {
   changedCheckouts,
   computeBranchKey,
@@ -286,5 +300,186 @@ describe('emitGitStatusForThread', () => {
     await emitGitStatusForThread({ threadId: 't-1', userId: 'u-1', cwd: '/repo' }, ctx);
 
     expect(ctx.updateThread).not.toHaveBeenCalled();
+  });
+});
+
+// Regression (#849): the local counts waited for GitHub's answer.
+describe('emitGitStatusForThread and the pull request of the branch', () => {
+  const PR: BranchPRInfo = {
+    prNumber: 7,
+    prUrl: 'https://github.com/o/r/pull/7',
+    prState: 'OPEN',
+  };
+  const thread = {
+    id: 't-1',
+    projectId: 'p-1',
+    userId: 'u-1',
+    mode: 'local',
+    branch: 'feat',
+    worktreePath: null,
+    baseBranch: 'main',
+  };
+  const counts = {
+    dirtyFileCount: 3,
+    unpushedCommitCount: 1,
+    unpulledCommitCount: 0,
+    hasRemoteBranch: true,
+    isMergedIntoBase: false,
+    linesAdded: 12,
+    linesDeleted: 4,
+  };
+  const context = (overrides: Partial<HandlerServiceContext> = {}) =>
+    makeCtx({
+      getThread: vi.fn(async () => thread),
+      getGitStatusSummary: vi.fn(() => okAsync(counts)),
+      ...overrides,
+    });
+  const refresh = (ctx: HandlerServiceContext) =>
+    emitGitStatusForThread({ threadId: 't-1', userId: 'u-1', cwd: '/repo' }, ctx);
+  const sent = (ctx: HandlerServiceContext) =>
+    mocked(ctx.emitToUser).mock.calls.map(([, event]) => event.data);
+  /** A lookup GitHub answers when the test says so. */
+  function heldLookup() {
+    const { promise, resolve } = Promise.withResolvers<BranchPRInfo | null>();
+    lookupPRForBranch.mockReturnValueOnce(ResultAsync.fromSafePromise(promise));
+    return resolve;
+  }
+
+  beforeEach(() => {
+    resetPRInfoCacheForTests();
+    setPRBatchWindowForTests(null);
+    lookupPRForBranch.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The branch had this answer, which has expired since. */
+  async function expiredAnswer(pr: BranchPRInfo | null, minutes = 6): Promise<void> {
+    vi.useFakeTimers();
+    lookupPRForBranch.mockReturnValueOnce(okAsync(pr));
+    await getPRInfoCached('/repo', 'feat');
+    vi.advanceTimersByTime(minutes * 60_000);
+    lookupPRForBranch.mockClear();
+  }
+
+  test('sends the local counts and settles while GitHub never answers', async () => {
+    heldLookup();
+    const ctx = context();
+
+    const outcome = await Promise.race([
+      refresh(ctx).then(() => 'settled'),
+      Bun.sleep(500).then(() => 'waiting for GitHub'),
+    ]);
+
+    expect(outcome).toBe('settled');
+    expect(sent(ctx)).toEqual([
+      {
+        checkouts: [{ key: 'p-1:root', changed: ['files', 'commits'] }],
+        statuses: [expect.objectContaining({ threadId: 't-1', ...counts })],
+      },
+    ]);
+  });
+
+  test('brings the pull request in a message of its own', async () => {
+    const answer = heldLookup();
+    const ctx = context();
+    const refreshed = refresh(ctx);
+    await Promise.race([refreshed, Bun.sleep(100)]);
+    answer(PR);
+    await refreshed;
+    await waitFor(() => expect(ctx.emitToUser).toHaveBeenCalledTimes(2));
+
+    const [first, second] = sent(ctx);
+    expect(first.prOnly).toBeUndefined();
+    expect(first.statuses[0].prNumber).toBeUndefined();
+    expect(second).toEqual({
+      statuses: [
+        expect.objectContaining({ threadId: 't-1', branchKey: 'p-1:feat', ...counts, ...PR }),
+      ],
+      prOnly: true,
+    });
+  });
+
+  test('keeps an expired pull request until the answer clears it', async () => {
+    await expiredAnswer(PR);
+    const answer = heldLookup();
+    const ctx = context();
+    const refreshed = refresh(ctx);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(sent(ctx)).toMatchObject([{ statuses: [{ ...counts, ...PR }] }]);
+
+    answer(null);
+    await refreshed;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(sent(ctx)).toHaveLength(2);
+    expect(sent(ctx)[1]).toMatchObject({ prOnly: true, statuses: [{ prNumber: undefined }] });
+  });
+
+  test('a failed lookup sends nothing more and keeps the last known pull request', async () => {
+    await expiredAnswer(PR);
+    lookupPRForBranch.mockReturnValue(errAsync(processError('gh failed', 1, 'rate limit')));
+    const ctx = context();
+    await refresh(ctx);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    await refresh(ctx);
+    expect(sent(ctx)).toMatchObject([{ statuses: [PR] }, { statuses: [PR] }]);
+    expect(sent(ctx).some((data) => data.prOnly)).toBe(false);
+  });
+
+  test.each([
+    ['never asked about', async () => {}, true],
+    ['answered too long ago to show', () => expiredAnswer(PR, 40), true],
+    ['known to have none', () => expiredAnswer(null), undefined],
+  ])('says whether the pull request is unknown: a branch %s', async (_name, given, unknown) => {
+    await given();
+    heldLookup();
+    const ctx = context();
+    void refresh(ctx);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(sent(ctx)).toHaveLength(1);
+    expect(sent(ctx)[0].statuses[0].prNumber).toBeUndefined();
+    expect(sent(ctx)[0].statuses[0].prUnknown).toBe(unknown);
+  });
+
+  test('an answer that cannot be sent is logged with its thread and error as fields', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    lookupPRForBranch.mockReturnValueOnce(okAsync(PR));
+    const getThread = vi.fn(async () => thread);
+    const ctx = context({ getThread });
+    getThread.mockResolvedValueOnce(thread).mockRejectedValueOnce(new Error('server away'));
+    await refresh(ctx);
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('Could not send the pull request of a thread', {
+        namespace: 'git-status',
+        threadId: 't-1',
+        error: 'server away',
+      }),
+    );
+    warn.mockRestore();
+  });
+
+  test('a fresh answer needs no lookup and no second message', async () => {
+    lookupPRForBranch.mockReturnValueOnce(okAsync(PR));
+    await getPRInfoCached('/repo', 'feat');
+    const ctx = context();
+    await refresh(ctx);
+    await Bun.sleep(5);
+    expect(lookupPRForBranch).toHaveBeenCalledTimes(1);
+    expect(sent(ctx)).toMatchObject([{ statuses: [PR] }]);
+  });
+
+  test('an answer about a branch the thread has left is not shown on its new one', async () => {
+    const answer = heldLookup();
+    let branch = 'feat';
+    const ctx = context({ getThread: vi.fn(async () => ({ ...thread, branch })) });
+    const refreshed = refresh(ctx);
+    await Promise.race([refreshed, Bun.sleep(100)]);
+    branch = 'other';
+    answer(PR);
+    await refreshed;
+    await Bun.sleep(5);
+    expect(sent(ctx)).toHaveLength(1);
+    expect(sent(ctx)[0].statuses[0].prNumber).toBeUndefined();
   });
 });

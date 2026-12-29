@@ -85,6 +85,12 @@ export interface GitStatusInfo {
   /** PR state: OPEN, MERGED, or CLOSED */
   prState?: 'OPEN' | 'MERGED' | 'CLOSED';
   /**
+   * The runner does not know now whether the branch has a pull request, so the
+   * `pr*` fields are absent: a view keeps the pull request it shows. Without
+   * this, absent fields mean that there is none.
+   */
+  prUnknown?: boolean;
+  /**
    * The thread's worktree checkout no longer exists (missing-worktree-state):
    * the counts are zero and mean nothing; the thread view asks its worktree state.
    */

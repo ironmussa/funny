@@ -301,6 +301,21 @@ describe('git status data', () => {
       expect(read()).toBe(before);
     });
 
+    // Regression (#849): the badge went out while the runner asked GitHub again.
+    test('a status that does not know the pull request keeps the one shown', () => {
+      const pr = {
+        prNumber: 9,
+        prUrl: 'https://github.com/acme/repo/pull/9',
+        prState: 'OPEN',
+      } as const;
+      applyGitStatusEvent([makeStatus('t1', pr)]);
+      applyGitStatusEvent([makeStatus('t1', { dirtyFileCount: 7, prUnknown: true })]);
+      expect(readThreadGitStatus('t1')).toMatchObject({ ...pr, dirtyFileCount: 7 });
+
+      applyGitStatusEvent([makeStatus('t1', { dirtyFileCount: 7 })]);
+      expect(readThreadGitStatus('t1')?.prNumber).toBeUndefined();
+    });
+
     test('a late pull request changes nothing else', () => {
       const late = makeStatus('t1', { ...clean, prNumber: 9, prState: 'OPEN' });
       applyGitStatusEvent([late], { prOnly: true });

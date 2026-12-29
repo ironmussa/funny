@@ -56,6 +56,7 @@ import {
 import {
   getLastKnownPR,
   getListedPR,
+  getRememberedPR,
   requireGitWorkingTree,
   requireProjectCwd,
   schedulePRLookups,
@@ -506,14 +507,48 @@ function waitAtMost(promise: Promise<void>, ms: number): Promise<void> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** The last answer for a branch, also one too old for a badge or from before a restart. */
+function answeredPR(projectPath: string, branch: string): BranchPRInfo | null | undefined {
+  const shown = getLastKnownPR(projectPath, branch);
+  return shown === undefined ? getRememberedPR(projectPath, branch) : shown;
+}
+
+/** What is known of each branch's PR, and the branches to look up: with an old answer, or none. */
+function knownPRs(projectPath: string, refs: readonly BranchRefTip[]) {
+  const served = new Map<string, BranchPRInfo | null | undefined>();
+  const neverAnswered: string[] = [];
+  const stale: string[] = [];
+  for (const { ref } of refs) {
+    const branch = branchOfFullRef(ref);
+    if (branch === null || served.has(branch)) continue;
+    const last = answeredPR(projectPath, branch);
+    served.set(branch, last);
+    if (getListedPR(projectPath, branch) !== undefined) continue;
+    (last === undefined ? neverAnswered : stale).push(branch);
+  }
+  return { served, neverAnswered, stale };
+}
+
+/** Whether a new answer changes which branches {@link refsToHide} leaves out. */
+function hidingChanged(
+  before: BranchPRInfo | null | undefined,
+  next: BranchPRInfo | null,
+  hidden: boolean,
+): boolean {
+  if (isMergedPR(next) !== isMergedPR(before)) return true;
+  // It was hidden with another branch, for having no pull request of its own.
+  return hidden && before === null && next !== null;
+}
+
 /**
  * Refs to leave out of the graph when the user hides merged branches. Uses the
  * last known PR of each branch (like the PR badges), so a merged branch stays
  * hidden after its cache entry expires. Every branch without a fresh answer is
  * looked up in the background, hidden ones included (they are not in the graph,
- * so the badge enrichment never sees them). Branches with no answer at all are
- * waited for up to {@link COLD_PR_WAIT_MS}, so a cold cache does not first draw
- * every merged branch; when a later lookup changes whether a branch counts as
+ * so the badge enrichment never sees them). Branches that never had an answer
+ * are waited for up to {@link COLD_PR_WAIT_MS}, so a cold cache does not first
+ * draw every merged branch; one answered before, however long ago and also before
+ * a restart, is not. When a later lookup changes whether a branch counts as
  * merged, the client is told to reload the graph.
  */
 async function mergedBranchRefs(
@@ -526,38 +561,40 @@ async function mergedBranchRefs(
   if (query.isErr() || !query.value.hideMerged) return [];
   const [refs, baseBranch] = await Promise.all([listBranchRefs(cwd), getDefaultBranch(cwd)]);
   if (refs.isErr()) return [];
-  const served = new Map<string, BranchPRInfo | null | undefined>();
-  const stale: string[] = [];
-  for (const { ref } of refs.value) {
-    const branch = branchOfFullRef(ref);
-    if (branch === null || served.has(branch)) continue;
-    served.set(branch, getLastKnownPR(prs.path, branch));
-    if (getListedPR(prs.path, branch) === undefined) stale.push(branch);
-  }
+  const { served, neverAnswered, stale } = knownPRs(prs.path, refs.value);
   // Until the answer is sent, a lookup that lands is read back below instead
   // of asking the client to reload.
   let answered = false;
+  const hiddenBranches = new Set<string | null>();
   const notify = graphPRChangeNotifier(audience);
-  const lookups = schedulePRLookups({
-    projectPath: prs.path,
-    branches: stale,
-    ghEnv: prs.ghEnv,
-    onUpdate: (branch, next) => {
-      if (answered && isMergedPR(next) !== isMergedPR(served.get(branch))) notify();
-    },
-  });
-  // A branch never looked up (a cold cache, a runner restart) would show as
-  // unmerged and then disappear on the reload; wait a little for its answer.
-  if (stale.some((branch) => served.get(branch) === undefined)) {
-    await waitAtMost(lookups, COLD_PR_WAIT_MS);
-    for (const branch of served.keys()) served.set(branch, getLastKnownPR(prs.path, branch));
+  const lookUp = (branches: string[]) =>
+    schedulePRLookups({
+      projectPath: prs.path,
+      branches,
+      ghEnv: prs.ghEnv,
+      onUpdate: (branch, next) => {
+        if (answered && hidingChanged(served.get(branch), next, hiddenBranches.has(branch)))
+          notify();
+      },
+    });
+  // Apart, so that the many branches answered before (all of them, after a
+  // restart) do not hold up the few that were not, e.g. with a listing.
+  const firstAnswers = lookUp(neverAnswered);
+  void lookUp(stale);
+  // A branch never looked up (a cold cache) would show as unmerged and then
+  // disappear on the reload; wait a little for its answer.
+  if (neverAnswered.length > 0) {
+    await waitAtMost(firstAnswers, COLD_PR_WAIT_MS);
+    for (const branch of served.keys()) served.set(branch, answeredPR(prs.path, branch));
   }
   answered = true;
-  return refsToHide(
+  const hidden = refsToHide(
     refs.value,
     (branch) => served.get(branch),
     baseBranch.isOk() ? baseBranch.value : null,
   );
+  for (const ref of hidden) hiddenBranches.add(branchOfFullRef(ref));
+  return hidden;
 }
 
 // ─── Log and graph-log, shared by the project and thread routes ───────────

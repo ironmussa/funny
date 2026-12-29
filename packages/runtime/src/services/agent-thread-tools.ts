@@ -6,7 +6,8 @@
  * @domain depends: ThreadManager
  *
  * Tools of the `funny` MCP server that let an agent read another of its
- * owner's threads: `funny_read_thread` (the conversation) and
+ * owner's threads: `funny_read_thread` (a summary and two files with the whole
+ * conversation, `thread-snapshot.ts`, or a page of it) and
  * `funny_thread_changes` (what the review panel shows: git state, changed
  * files, one file's diff). Without them an agent handed a thread link opens it
  * in the browser. `funny_send_to_thread` and `funny_thread_set_stage` ask the
@@ -43,6 +44,20 @@ import { canDoGitOps } from './thread-context.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThreadMessages } from './thread-manager.js';
 import { turnChainDepth } from './thread-message-chain.js';
+import {
+  THREAD_READ_TTL_HOURS,
+  writeThreadSnapshot,
+  type ThreadSnapshot,
+} from './thread-snapshot.js';
+import {
+  byteLength,
+  firstBytes,
+  formatSize,
+  pageMessagesSchema,
+  transcriptPage,
+  truncate,
+  type PageMessage,
+} from './thread-transcript.js';
 
 export const THREAD_TOOL_INSTRUCTIONS =
   'Read a funny thread link with funny_read_thread, never in the browser. ' +
@@ -53,10 +68,14 @@ export const THREAD_TOOL_INSTRUCTIONS =
 /** Messages per page when the model gives no `limit`. */
 const DEFAULT_MESSAGE_LIMIT = 30;
 const MAX_MESSAGE_LIMIT = 100;
-/** Characters kept of one message's text. */
-const MAX_MESSAGE_CHARS = 4_000;
-/** Characters kept of one tool call's input. */
-const MAX_TOOL_INPUT_CHARS = 300;
+/** Bytes of one page's answer. */
+const MAX_PAGE_BYTES = 20 * 1024;
+/** Bytes of it kept for the message count and the cursor of the next page. */
+const PAGE_NOTES_BYTES = 250;
+/** Bytes of the summary for the original request, the last message and the title. */
+const MAX_REQUEST_BYTES = 350;
+const MAX_ANSWER_BYTES = 600;
+const MAX_TITLE_BYTES = 120;
 /** Changed files listed at most. */
 const MAX_LISTED_FILES = 200;
 /** Characters kept of one file diff. */
@@ -71,10 +90,6 @@ export function parseThreadRef(ref: string): string {
   const match =
     trimmed.match(/\/(?:threads|scratch)\/([^/?#\s]+)/) ?? trimmed.match(/[?&]thread=([^&#\s]+)/);
   return match ? decodeURIComponent(match[1]) : trimmed;
-}
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}… [${text.length - max} more characters]` : text;
 }
 
 function textResult(text: string): AgentToolResult {
@@ -109,12 +124,18 @@ async function ownThread(
   }
 }
 
+/** A title may hold the whole first prompt, line breaks included. */
+function titleLine(title: string): string {
+  const line = title.replace(/\s+/g, ' ').trim();
+  const shown = firstBytes(line, MAX_TITLE_BYTES);
+  return shown === line ? line : `${shown}…`;
+}
+
 function describeThread(thread: OwnThread): string {
   const fields: Array<[string, string | null | undefined]> = [
     ['id', thread.id],
     ['link', threadLinkPath(thread.id)],
-    // A title may hold the whole first prompt, line breaks included.
-    ['title', thread.title?.replace(/\s+/g, ' ').trim()],
+    ['title', thread.title && titleLine(thread.title)],
     ['status', thread.status],
     ['project', thread.projectId || '(scratch)'],
     ['mode', thread.mode],
@@ -126,40 +147,96 @@ function describeThread(thread: OwnThread): string {
   return fields.flatMap(([key, value]) => (value ? [`${key}: ${value}`] : [])).join('\n');
 }
 
-/** A message of a page, as far as this tool shows it (the page crosses the data channel). */
-const pageMessageSchema = z.object({
-  id: z.string(),
-  role: z.string(),
-  content: z.string().nullish(),
-  author: z.string().nullish(),
-  timestamp: z.string(),
-  toolCalls: z
-    .array(z.object({ name: z.string(), input: z.string().nullish() }))
-    .nullish()
-    .catch(undefined),
-});
-const pageMessagesSchema = z.array(pageMessageSchema).catch([]);
-type PageMessage = z.infer<typeof pageMessageSchema>;
+/** The start of `text`, and a note naming `file` when the rest is only there. */
+function excerpt(label: string, text: string | null, max: number, file: string): string {
+  if (!text) return `${label}: (none)`;
+  const shown = firstBytes(text, max);
+  if (shown === text) return `${label}:\n${text}`;
+  const size = `first ${formatSize(byteLength(shown))} of ${formatSize(byteLength(text))}`;
+  return `${label} (TRUNCATED, ${size}; the rest is in ${file}):\n${shown}…`;
+}
 
-function describeMessage(message: PageMessage): string {
-  const who = message.author ? `${message.role} (${message.author})` : message.role;
-  const lines = [`[${message.timestamp}] ${who} — msg ${message.id}`];
-  const text = (message.content ?? '').trim();
-  if (text) lines.push(truncate(text, MAX_MESSAGE_CHARS));
-  for (const call of message.toolCalls ?? []) {
-    lines.push(`  ↳ tool ${call.name} ${truncate(call.input ?? '', MAX_TOOL_INPUT_CHARS)}`);
-  }
-  return lines.join('\n');
+/** The default answer: what the thread is about, and where all of it can be searched. */
+function describeSnapshot(thread: OwnThread, snapshot: ThreadSnapshot): string {
+  const { messages, full } = snapshot;
+  const missing = snapshot.missingFrom
+    ? ` (INCOMPLETE: the thread has ${snapshot.missingFrom})`
+    : '';
+  return [
+    `${describeThread(thread)}\n` +
+      `messages: ${snapshot.messageCount}${missing}, tool calls: ${snapshot.toolCallCount}\n` +
+      `snapshot taken: ${snapshot.takenAt}`,
+    excerpt('original request', snapshot.request, MAX_REQUEST_BYTES, 'messages.md'),
+    excerpt("agent's last message", snapshot.answer, MAX_ANSWER_BYTES, 'messages.md'),
+    `The whole thread, on this machine for ${THREAD_READ_TTL_HOURS} hours:\n` +
+      `- ${messages.path} (${formatSize(messages.bytes)}): the text, tools as counts\n` +
+      `- ${full.path} (${formatSize(full.bytes)}): with every tool call and its output`,
+    'Search these files with grep (each message starts with "=== [time] role"); do not read ' +
+      'them whole.',
+  ].join('\n\n');
+}
+
+/** How to get the messages before a page; empty when `oldest` starts the thread. */
+function olderMessagesNote(oldest: PageMessage | undefined, left: number, more: boolean): string {
+  if (!oldest || (left === 0 && !more)) return '';
+  const why = left > 0 ? ` (${left} of this page did not fit)` : '';
+  return `Older messages remain${why}: call again with before="${oldest.timestamp}".`;
+}
+
+/** One page of the conversation, at most `MAX_PAGE_BYTES` with `note` and the thread's data. */
+async function readPage(
+  thread: OwnThread,
+  args: { limit?: number; before?: string },
+  note?: string,
+): Promise<string> {
+  const page = await getThreadMessages({
+    threadId: thread.id,
+    limit: args.limit ?? DEFAULT_MESSAGE_LIMIT,
+    cursor: args.before,
+    direction: 'before',
+  });
+  const messages = pageMessagesSchema.parse(page.messages ?? []);
+  const head = note ? `${describeThread(thread)}\n\n${note}` : describeThread(thread);
+  const { text, shown } = transcriptPage(
+    messages,
+    MAX_PAGE_BYTES - byteLength(head) - PAGE_NOTES_BYTES,
+  );
+  const count = `messages: ${shown.length}${page.total !== undefined ? ` of ${page.total}` : ''}`;
+  const older = olderMessagesNote(shown[0], messages.length - shown.length, page.hasMore);
+  return [head, count, text, older].filter(Boolean).join('\n\n');
+}
+
+/**
+ * The files are written by this runner, and the agent that calls runs on the
+ * same machine: funny's MCP listener answers on loopback only, a sandbox's own
+ * runner included. When they cannot be written, the answer is a page.
+ */
+async function readWholeThread(thread: OwnThread, userId: string): Promise<string> {
+  const snapshot = await writeThreadSnapshot(userId, thread.id);
+  if (snapshot.isOk()) return describeSnapshot(thread, snapshot.value);
+  log.warn('Thread snapshot failed; answering with a page', {
+    namespace: 'agent-thread-tools',
+    threadId: thread.id,
+    error: snapshot.error,
+  });
+  return readPage(
+    thread,
+    {},
+    'The files with the whole thread could not be written; these are its latest messages.',
+  );
 }
 
 function readThreadTool(userId: string): AgentToolDefinition {
   return {
     name: 'funny_read_thread',
     description:
-      "Read one of YOUR threads' conversation by id or funny link (…/threads/<id>): its " +
-      'title, status, branch, and a page of messages (oldest first) with the tool calls ' +
-      'each one made. By default the LATEST messages; pass `before` (the cursor it ' +
-      'prints) to page back to older ones.',
+      "Read one of YOUR threads' conversation by id or funny link (…/threads/<id>). By " +
+      'default a short summary (title, status, branch, the original request and the ' +
+      "agent's last message, cut when long) and the paths of two files with the WHOLE " +
+      'thread, written again at each call: messages.md (the text) and full.md (with the ' +
+      'tool calls and their output). Search the files with grep; do not read them whole. ' +
+      'Pass `limit` or `before` to get a page of messages here instead (oldest first, ' +
+      'the LATEST ones without `before`), without files.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       limit: z
@@ -169,33 +246,22 @@ function readThreadTool(userId: string): AgentToolDefinition {
         .max(MAX_MESSAGE_LIMIT)
         .optional()
         .describe(
-          `Messages to return (default ${DEFAULT_MESSAGE_LIMIT}, max ${MAX_MESSAGE_LIMIT}).`,
+          `Return a page of at most this many messages (max ${MAX_MESSAGE_LIMIT}; ` +
+            `${DEFAULT_MESSAGE_LIMIT} with \`before\` alone) and about ` +
+            `${MAX_PAGE_BYTES / 1024} KB, instead of the summary.`,
         ),
       before: z
         .string()
         .optional()
-        .describe('Cursor from a previous call: return the messages older than it.'),
+        .describe('Cursor from a previous page: return the messages older than it.'),
     },
     run: async (args) => {
       const found = await ownThread(args.thread, userId);
       if (!found.ok) return errorResult(found.error);
-      const thread = found.thread;
-      const page = await getThreadMessages({
-        threadId: thread.id,
-        limit: args.limit ?? DEFAULT_MESSAGE_LIMIT,
-        cursor: args.before,
-        direction: 'before',
-      });
-      const messages = pageMessagesSchema.parse(page.messages ?? []);
-      const parts = [describeThread(found.thread)];
-      parts.push(
-        `messages: ${messages.length}${page.total !== undefined ? ` of ${page.total}` : ''}`,
+      const paged = args.limit !== undefined || args.before !== undefined;
+      return textResult(
+        paged ? await readPage(found.thread, args) : await readWholeThread(found.thread, userId),
       );
-      if (messages.length > 0) parts.push(messages.map(describeMessage).join('\n\n'));
-      if (page.hasMore && messages.length > 0) {
-        parts.push(`Older messages remain: call again with before="${messages[0].timestamp}".`);
-      }
-      return textResult(parts.join('\n\n'));
     },
   };
 }

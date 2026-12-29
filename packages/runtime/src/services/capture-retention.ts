@@ -20,6 +20,7 @@ import { captureRetentionDays, downloadRetentionDays } from '@funny/shared/lib/r
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
+import { THREAD_READ_TTL_HOURS, threadReadsRoot } from './thread-snapshot.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -127,31 +128,41 @@ export async function sweepDownloads(
   return outcome;
 }
 
+/**
+ * The files `funny_read_thread` writes (`thread-snapshot.ts`), a day after they
+ * were written. They may hold secrets an agent printed, so no setting keeps
+ * them longer.
+ */
+export async function sweepThreadReads(
+  options: { root?: string; now?: number } = {},
+): Promise<RetentionOutcome> {
+  const outcome: RetentionOutcome = { filesRemoved: 0, dirsRemoved: 0 };
+  const cutoff = (options.now ?? Date.now()) - THREAD_READ_TTL_HOURS * HOUR_MS;
+  await pruneOlder(options.root ?? threadReadsRoot(), cutoff, outcome);
+  return outcome;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
+function sweepOne(what: string, sweep: () => Promise<RetentionOutcome>): void {
+  void sweep()
+    .then((outcome) => {
+      if (outcome.filesRemoved + outcome.dirsRemoved === 0) return;
+      log.info('Removed expired files', { namespace: 'capture-retention', what, ...outcome });
+    })
+    .catch((error) =>
+      log.warn('Retention sweep failed', {
+        namespace: 'capture-retention',
+        what,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+}
+
 function sweepAndLog(): void {
-  void sweepDownloads()
-    .then((outcome) => {
-      if (outcome.filesRemoved + outcome.dirsRemoved === 0) return;
-      log.info('Removed expired browser downloads', { namespace: 'capture-retention', ...outcome });
-    })
-    .catch((error) =>
-      log.warn('Download retention sweep failed', {
-        namespace: 'capture-retention',
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  void sweepCaptures()
-    .then((outcome) => {
-      if (outcome.filesRemoved + outcome.dirsRemoved === 0) return;
-      log.info('Removed expired captures', { namespace: 'capture-retention', ...outcome });
-    })
-    .catch((error) =>
-      log.warn('Capture retention sweep failed', {
-        namespace: 'capture-retention',
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+  sweepOne('browser downloads', sweepDownloads);
+  sweepOne('captures', sweepCaptures);
+  sweepOne('thread reads', sweepThreadReads);
 }
 
 export function startCaptureRetention(): void {

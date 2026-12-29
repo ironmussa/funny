@@ -14,7 +14,11 @@ import {
   createAutoCleanup,
   createScratchCleanup,
 } from '../../services/auto-cleanup.js';
-import { sweepCaptures, sweepDownloads } from '../../services/capture-retention.js';
+import {
+  sweepCaptures,
+  sweepDownloads,
+  sweepThreadReads,
+} from '../../services/capture-retention.js';
 import { admitTurn } from '../../services/thread-service/rewind-claims.js';
 import { isWorktreeBeingRemoved, reserveForRemoval } from '../../services/worktree-reservations.js';
 
@@ -332,5 +336,20 @@ describe('file system helpers', () => {
     expect(
       (await sweepDownloads({ root, now: now + 400 * 86_400_000, retentionDays: 0 })).filesRemoved,
     ).toBe(0);
+  });
+
+  test('sweepThreadReads removes a snapshot a day after it was written, and its folder', async () => {
+    root = await mkdtemp(join(tmpdir(), 'thread-reads-test-'));
+    const now = Date.now();
+    const old = (now - 25 * 60 * 60 * 1000) / 1000;
+    for (const thread of ['old', 'new']) {
+      await mkdir(join(root, 'u1', thread), { recursive: true });
+      await writeFile(join(root, 'u1', thread, 'full.md'), 'x');
+    }
+    await utimes(join(root, 'u1', 'old', 'full.md'), old, old);
+
+    expect(await sweepThreadReads({ root, now })).toEqual({ filesRemoved: 1, dirsRemoved: 1 });
+    expect(await stat(join(root, 'u1', 'new', 'full.md'))).toBeTruthy();
+    expect(await stat(join(root, 'u1', 'old')).catch(() => null)).toBeNull();
   });
 });

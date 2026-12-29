@@ -147,6 +147,14 @@ describe('grid-layout', () => {
     expect(resizeColumnIds(afterInsert, 2, nextId)).toEqual(['col-3', 'col-1']);
   });
 
+  test('withThreadInColumnAt takes the thread out of a cell the layout hides', () => {
+    expect(withThreadInColumnAt({ '0': 't0', '1': 't1', '3': 't3' }, 't3', 2, 2)).toEqual({
+      '0': 't0',
+      '1': 't1',
+      '2': 't3',
+    });
+  });
+
   test('withThreadInFirstCell replaces the first cell with a thread not in the grid', () => {
     expect(withThreadInFirstCell({ '0': 't0', '1': 't1' }, 'new', 2)).toEqual({
       '0': 'new',

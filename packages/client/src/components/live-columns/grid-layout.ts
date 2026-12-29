@@ -187,7 +187,8 @@ export function withThreadInNewColumn(
 /**
  * Places `threadId` in the top cell of a new column inserted at `insertIndex`
  * into a grid laid out with `oldCols` columns; columns at or right of it shift
- * one step right (a fork opens beside the thread it was forked from).
+ * one step right (a fork opens beside the thread it was forked from). A cell
+ * a smaller layout hides may still hold the thread: it leaves that one.
  */
 export function withThreadInColumnAt(
   assignments: GridCellAssignments,
@@ -196,7 +197,11 @@ export function withThreadInColumnAt(
   oldCols: number,
 ): GridCellAssignments {
   return {
-    ...withInsertedColumn(assignments, insertIndex, oldCols),
+    ...withInsertedColumn(
+      Object.fromEntries(Object.entries(assignments).filter(([, id]) => id !== threadId)),
+      insertIndex,
+      oldCols,
+    ),
     [String(insertIndex)]: threadId,
   };
 }

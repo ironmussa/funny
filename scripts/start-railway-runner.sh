@@ -71,6 +71,11 @@ cd "$(dirname "$0")/../packages/runtime"
 if command -v mise >/dev/null 2>&1 && mise_bins="$(mise bin-paths 2>/dev/null | paste -sd: -)" && [ -n "$mise_bins" ]; then
   export PATH="$mise_bins:$PATH"
 fi
+# A development machine (funny-dev) brings its own checkout.
+if [ -n "${FUNNY_CHECKOUT_REPO:-}" ]; then
+  sh ../../scripts/bootstrap-checkout.sh "$(cd ../.. && pwd)" ||
+    echo 'the checkout was not made; starting the runner without it' >&2
+fi
 # PID 1 inherits every orphan of the container and must reap it, which bun does
 # not: git detaches its maintenance after each commit and fetch, so the zombies
 # reach the container's process limit and nothing can start any more. tini reaps

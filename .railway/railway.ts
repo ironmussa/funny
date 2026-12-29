@@ -3,11 +3,20 @@ import { defineRailway, postgres, project, service, volume } from 'railway/iac';
 export default defineRailway(() => {
   const Postgres = postgres('Postgres', { region: 'us-east4-eqdc4a' });
   Postgres.networking = { privateNetworkEndpoint: 'postgres', tcpProxies: { '5432': {} } };
-  const funnyRunnerVolume = volume('funny-runner-volume', {
+  // The runner's data since 2026-12-23. The name is the one Railway gave it.
+  const funnyRunnerVolume = volume('funny-runner-2026-12-23 00:44 UTC', {
     alerts: { usage: { '100': {}, '80': {}, '95': {} } },
     allowOnlineResize: true,
     region: 'us-east4-eqdc4a',
-    sizeMB: 5000,
+    sizeMB: 20000,
+  });
+  // The runner's volume before that, mounted by no service. Declared so that an
+  // apply does not delete it.
+  const funnyRunnerOldVolume = volume('funny-runner-volume', {
+    alerts: { usage: { '100': {}, '80': {}, '95': {} } },
+    allowOnlineResize: true,
+    region: 'us-east4-eqdc4a',
+    sizeMB: 10000,
   });
   const funnyServerVolumeYHrb = volume('funny-server-volume-YHrb', {
     alerts: { usage: { '100': {}, '80': {}, '95': {} } },
@@ -49,6 +58,27 @@ export default defineRailway(() => {
     volumeMounts: { '/data': funnyRunnerVolume },
   });
 
+  // The machine funny is developed on (docs/guides/railway-dev-machine.md): a
+  // runner of its own, dedicated to the funny project, where agents also start
+  // `bun run dev:instance --public-url`. Its domain, made with `railway domain`,
+  // targets the instance's client port, never the runner.
+  const funnyDevVolume = volume('funny-dev-volume', {
+    alerts: { usage: { '100': {}, '80': {}, '95': {} } },
+    allowOnlineResize: true,
+    region: 'us-east4-eqdc4a',
+    sizeMB: 30000,
+  });
+  const funnyDev = service('funny-dev', {
+    build: {
+      buildCommand: 'bun run build:runner-deploy',
+      buildEnvironment: 'V3',
+      builder: 'RAILPACK',
+    },
+    start: 'sh scripts/start-railway-runner.sh',
+    replicas: { 'us-east4-eqdc4a': 1 },
+    volumeMounts: { '/data': funnyDevVolume },
+  });
+
   return project('funny', {
     variables: { managed: false },
     resources: [
@@ -56,6 +86,9 @@ export default defineRailway(() => {
       Postgres,
       funnyRunner,
       funnyRunnerVolume,
+      funnyRunnerOldVolume,
+      funnyDev,
+      funnyDevVolume,
       funnyServerVolumeYHrb,
       postgresVolume,
     ],

@@ -219,6 +219,8 @@ serve its root publicly; the server reaches it over the internal gRPC tunnel
   (`restartPolicyType: ON_FAILURE`, 10 retries) as unset, so the file leaves
   them out; writing them makes `plan` report a change forever.
 
+- The development machine, `funny-dev`, has its own guide:
+  [railway-dev-machine.md](railway-dev-machine.md).
 - `railway.runner.json` stays: it is the source of the published runner
   template, and the `funny-runner` service's Railway Config File still points at
   it with the same values as `.railway/railway.ts`. Change both together.

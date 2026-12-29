@@ -8,7 +8,7 @@
 
 import { log } from './logger.js';
 
-type AuditAction =
+export type AuditAction =
   | 'user.create'
   | 'user.delete'
   /** The runners and registration tokens of a removed or banned account ended. */
@@ -25,6 +25,11 @@ type AuditAction =
   | 'pat.thread_created'
   /** An agent started a thread in another project of its owner (`data:spawn_thread`). */
   | 'agent.thread_spawned'
+  /** An agent asked to start a thread on another of its owner's runners, and what came of it. */
+  | 'spawn_request.created'
+  | 'spawn_request.approved'
+  | 'spawn_request.declined'
+  | 'spawn_request.expired'
   | 'runner.register'
   | 'runner.register_sandbox'
   | 'infra.connection_added'

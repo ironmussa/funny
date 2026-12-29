@@ -14,6 +14,7 @@ import {
   type SpawnThreadRequest,
 } from '../../services/agent-spawn-thread.js';
 import type { StartThreadInput } from '../../services/runner-thread-launcher.js';
+import type { SpawnAsk } from '../../services/spawn-requests/index.js';
 import { OWN_LINEAGE } from '../../services/thread-lineage.js';
 
 const OWNER = 'user-1';
@@ -51,6 +52,7 @@ function request(overrides: Partial<SpawnThreadRequest> = {}): SpawnThreadReques
 function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThread | null } = {}) {
   const launched: StartThreadInput[] = [];
   const sandboxes: SandboxSpawnInput[] = [];
+  const asked: SpawnAsk[] = [];
   const recorded: Array<{ childId: string; parentThreadId: string }> = [];
   const deps: AgentSpawnThreadDeps = {
     loadParent: async () => (overrides.row === undefined ? parent : overrides.row),
@@ -67,6 +69,10 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
       permissionMode: 'confirmEdit',
     }),
     sandboxSpawnsSince: async () => 0,
+    requestApproval: async (ask) => {
+      asked.push(ask);
+      return ok('req-1');
+    },
     launchSandbox: async (input) => {
       sandboxes.push(input);
       return ok('box-1');
@@ -81,7 +87,7 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     },
     ...overrides,
   };
-  return { spawn: createAgentSpawnThread(deps), launched, recorded, sandboxes };
+  return { ...createAgentSpawnThread(deps), launched, recorded, sandboxes, asked };
 }
 
 describe('spawnThreadAccess', () => {
@@ -193,11 +199,71 @@ describe('createAgentSpawnThread', () => {
     expect(launched).toEqual([]);
   });
 
-  test('a runner outside the project’s scope starts nothing', async () => {
-    const { spawn, launched } = setup({ canRunnerAccessProject: async () => false });
-    const result = await spawn(request());
-    expect(result._unsafeUnwrapErr().message).toContain('another of your runners');
-    expect(launched).toEqual([]);
+  describe('a project another runner serves', () => {
+    const outside = { canRunnerAccessProject: async () => false };
+    const ask: SpawnAsk = {
+      threadId: 't1',
+      ownerId: OWNER,
+      projectId: 'p-goliiive',
+      title: 'Endpoint',
+      prompt: 'Check the endpoint',
+      mode: 'local',
+      model: '',
+    };
+
+    test('asks the owner and starts nothing', async () => {
+      const { spawn, launched, asked } = setup(outside);
+      const error = (await spawn(request()))._unsafeUnwrapErr();
+      expect(error.kind).toBe('needs-approval');
+      expect(error.message).toMatch(/^thread_request: req-1$/m);
+      expect(asked).toEqual([ask]);
+      expect(launched).toEqual([]);
+    });
+
+    test('a sandbox there is asked for too', async () => {
+      const { spawn, sandboxes, asked } = setup(outside);
+      const error = (await spawn(request({ mode: 'sandbox' })))._unsafeUnwrapErr();
+      expect(error.kind).toBe('needs-approval');
+      expect(asked).toEqual([{ ...ask, mode: 'sandbox' }]);
+      expect(sandboxes).toEqual([]);
+    });
+
+    test('what is refused anyway never reaches the owner', async () => {
+      const refusals: Parameters<typeof setup>[0][] = [
+        { row: { ...parent, source: 'automation' } },
+        { isSteerShared: async () => true },
+        { sandboxThreadOfRunner: async () => 't1' },
+        { projectRefusal: async () => 'Project not found' },
+      ];
+      for (const refusal of refusals) {
+        const { spawn, asked } = setup({ ...outside, ...refusal });
+        expect((await spawn(request()))._unsafeUnwrapErr().kind).toBe('refused');
+        expect(asked).toEqual([]);
+      }
+    });
+
+    test('an approved request starts, whatever the asking runner reaches', async () => {
+      const { startApproved, launched, recorded, asked } = setup(outside);
+      expect((await startApproved(ask))._unsafeUnwrap()).toBe('child-1');
+      expect(launched[0]?.userId).toBe(OWNER);
+      expect(launched[0]?.body).toMatchObject({ projectId: 'p-goliiive', source: 'agent-spawn' });
+      expect(recorded).toEqual([{ childId: 'child-1', parentThreadId: 't1' }]);
+      expect(asked).toEqual([]);
+    });
+
+    test('an approval checks the thread and the owner’s access again', async () => {
+      const changed: Parameters<typeof setup>[0][] = [
+        { row: null },
+        { row: { ...parent, userId: 'user-2' } },
+        { isSteerShared: async () => true },
+        { projectRefusal: async () => 'Project not found' },
+      ];
+      for (const change of changed) {
+        const { startApproved, launched } = setup({ ...outside, ...change });
+        expect((await startApproved(ask)).isErr()).toBe(true);
+        expect(launched).toEqual([]);
+      }
+    });
   });
 
   test('refuses an unknown mode and an empty prompt', async () => {
@@ -333,11 +399,11 @@ describe('a sandbox thread', () => {
     expect(steered.sandboxes).toEqual([]);
   });
 
-  test('needs access to the project, from a runner in its scope', async () => {
+  test('needs access to the project, and approval from a runner outside its scope', async () => {
     const noRole = setup({ projectRefusal: async () => 'Project not found' });
     expect((await noRole.spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('refused');
     const outOfScope = setup({ canRunnerAccessProject: async () => false });
-    expect((await outOfScope.spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('refused');
+    expect((await outOfScope.spawn(sandbox()))._unsafeUnwrapErr().kind).toBe('needs-approval');
     expect([...noRole.sandboxes, ...outOfScope.sandboxes]).toEqual([]);
   });
 

@@ -165,6 +165,7 @@ import type {
 import type { ThreadSandboxSummary } from '@funny/shared/contracts/sandboxes';
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
 import type { SmtpSettingsRequest, SmtpSettingsResponse } from '@funny/shared/contracts/settings';
+import type { SpawnRequestView } from '@funny/shared/contracts/spawn-requests';
 import type {
   CleanupReport,
   ProjectWorktreeCleanup,
@@ -980,6 +981,18 @@ export interface SecretRequestsPort {
 }
 
 /**
+ * Threads an agent asked to start on another of its owner's runners (openspec
+ * spawn-thread-on-another-runner). The procedure authorized the asking thread
+ * (`view` to read, `owner` to answer); the port checks the request is its own.
+ */
+export interface SpawnRequestsPort {
+  get(userId: string, threadId: string, requestId: string): PortResult<SpawnRequestView>;
+  /** Start the thread. 409 when the request takes no answer any more. */
+  approve(userId: string, threadId: string, requestId: string): PortResult<SpawnRequestView>;
+  decline(userId: string, threadId: string, requestId: string): PortResult<SpawnRequestView>;
+}
+
+/**
  * Stored workflow runs (openspec durable-workflow-runs). A run is its thread
  * owner's only: the methods on one run follow `authorizeAccess`, and `start`
  * follows the thread's `owner` check.
@@ -1056,6 +1069,7 @@ export interface ApiPorts {
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;
   secretRequests: SecretRequestsPort;
+  spawnRequests: SpawnRequestsPort;
   mcpConnections: McpConnectionsPort;
   storageCleanup: StorageCleanupPort;
   workflowRuns: WorkflowRunsPort;

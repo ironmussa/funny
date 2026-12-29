@@ -4044,6 +4044,38 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec spawn-thread-on-another-runner: a thread an agent asked to start
+    // on another of its owner's runners, until the owner answers on a card.
+    name: '202612290731_thread_spawn_requests',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS thread_spawn_requests (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          prompt TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          model TEXT NOT NULL,
+          state TEXT NOT NULL,
+          started_thread_id TEXT,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          answered_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS thread_spawn_requests_thread_state
+        ON thread_spawn_requests (thread_id, state)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS thread_spawn_requests_user_created
+        ON thread_spawn_requests (user_id, created_at)
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

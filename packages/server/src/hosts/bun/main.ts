@@ -373,6 +373,7 @@ export async function startBunServer(opts: BunHostOptions) {
     runnerStatusMonitor?.stop();
     lagMonitor.stop();
     secretRequestExpiry?.stop();
+    spawnRequestSweep?.stop();
     deferredCleanups.stop();
     await runnerStatusMonitor?.done;
 
@@ -439,14 +440,20 @@ export async function startBunServer(opts: BunHostOptions) {
  * thread (thread-to-thread-messages), threads in another project
  * (agent-spawn-thread) and stage moves of another thread (funny_thread_set_stage).
  */
+let spawnRequestSweep: { stop(): void } | null = null;
+
 async function configureAgentRequests(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
   browserEvents: import('../../services/runner-ports.js').BrowserEventSink,
 ): Promise<void> {
   const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
   configureThreadMessages({ ports, browserEvents });
-  const { configureAgentSpawnThread } = await import('../../services/agent-spawn-thread.js');
+  const { configureAgentSpawnThread, startApprovedSpawn } =
+    await import('../../services/agent-spawn-thread.js');
   configureAgentSpawnThread({ ports, browserEvents });
+  // Threads an agent asked to start on another runner, waiting for their owner.
+  const { startSpawnRequests } = await import('../../services/spawn-requests/index.js');
+  spawnRequestSweep = startSpawnRequests({ ports, start: startApprovedSpawn });
   const { configureAgentThreadStage } = await import('../../services/agent-thread-stage.js');
   configureAgentThreadStage({ browserEvents, ports });
 }

@@ -6,7 +6,12 @@ import type { GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
 import { GRID_COLS_KEY } from './grid-constants';
-import { withInsertedColumn, withThreadInColumnAt, withThreadInFirstCell } from './grid-layout';
+import {
+  opensInNewColumn,
+  withInsertedColumn,
+  withThreadInColumnAt,
+  withThreadInFirstCell,
+} from './grid-layout';
 import { takePendingGridOpen, useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
 import { columnOfThread } from './use-grid-reveal-column';
 
@@ -36,24 +41,29 @@ function openInInsertedColumn(
 
 /**
  * While the grid is mounted, a thread clicked in the thread list opens in it
- * instead of the single view: selected if it is already in a cell, otherwise
- * in the first cell. Either way its column takes the cursor in its prompt and
- * flashes, so the user sees which column the click went to. A thread asked
- * for before the grid mounted (`showThreadInGrid`) opens the same way on mount.
+ * instead of the single view: selected if it is already in a cell, in a new
+ * last column when the grid has several columns, and otherwise in place of the
+ * only column's thread (`opensInNewColumn`). Either way its column takes the
+ * cursor in its prompt and flashes, so the user sees which column the click
+ * went to. A thread asked for before the grid mounted (`showThreadInGrid`)
+ * opens the same way on mount.
  */
 export function useGridThreadOpenerRegistration(
-  setGridCells: Dispatch<SetStateAction<GridCellAssignments>>,
-  selectThread: (threadId: string) => void,
-  /** Cells the layout shows (columns × rows); assignments beyond it are hidden. */
-  cellCount: number,
+  options: GridColumnInserts & { gridRows: number },
 ): void {
+  const open = useStableCallback((threadId: string) => {
+    const { gridCells, gridCols, gridRows, setGridCells } = options;
+    const newColumn = opensInNewColumn(gridCells, threadId, gridCols, gridRows);
+    log.info({ threadId, newColumn }, 'grid.open_from_thread_list');
+    if (newColumn) {
+      openInInsertedColumn(options, threadId, gridCols);
+      return;
+    }
+    setGridCells((prev) => withThreadInFirstCell(prev, threadId, gridCols * gridRows));
+    useUIStore.getState().setGridSelectedThreadId(threadId);
+    useGridColumnFocus.getState().requestFocus(threadId);
+  });
   useEffect(() => {
-    const open = (threadId: string) => {
-      setGridCells((prev) => withThreadInFirstCell(prev, threadId, cellCount));
-      selectThread(threadId);
-      useGridColumnFocus.getState().requestFocus(threadId);
-      log.info({ threadId }, 'grid.open_from_thread_list');
-    };
     useGridThreadOpener.getState().setOpen(open);
     // A thread asked for from another view (a result toast) before the grid mounted.
     const pending = takePendingGridOpen();
@@ -63,7 +73,7 @@ export function useGridThreadOpenerRegistration(
         useGridThreadOpener.getState().setOpen(null);
       }
     };
-  }, [setGridCells, selectThread, cellCount]);
+  }, [open]);
 }
 
 interface GridNewThreadOptions {

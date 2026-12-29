@@ -153,7 +153,27 @@ export function insertColumnId(ids: string[], insertIndex: number, id: string): 
 }
 
 /**
- * Where a thread opened from the thread list goes while the grid is shown: a
+ * Whether a thread opened from the thread list takes a new last column: when
+ * the grid has several columns, so none of the threads being read is replaced.
+ * Not when a visible cell already shows it, nor in a grid without a thread,
+ * whose first cell takes it.
+ */
+export function opensInNewColumn(
+  cells: GridCellAssignments,
+  threadId: string,
+  cols: number,
+  rows: number,
+): boolean {
+  if (cols <= 1) return false;
+  const visible = Object.entries(cells).flatMap(([key, id]) =>
+    Number(key) < cols * rows ? [id] : [],
+  );
+  return visible.length > 0 && !visible.includes(threadId);
+}
+
+/**
+ * Where a thread opened from the thread list goes in a grid that gives it no
+ * new column (`opensInNewColumn`): a
  * thread already in a visible cell (index below `cellCount`) stays where it is
  * (the caller selects it); any other thread takes the first cell, replacing
  * the thread there. Assignments outlive a smaller layout (a 3×1 grid set to

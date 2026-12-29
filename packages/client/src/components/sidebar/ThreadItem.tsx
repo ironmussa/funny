@@ -486,7 +486,7 @@ function useThreadRowHandlers(
         openThreadInNewWindow(e, threadHref);
         return;
       }
-      // Alt+click: in the grid, open it in a new column instead of the first one.
+      // Alt+click: in the grid, open it in a new column even when there is only one.
       if (e.altKey && openThreadInNewGridColumn(threadId)) return;
       onSelect();
     },

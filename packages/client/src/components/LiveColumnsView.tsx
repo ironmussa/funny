@@ -243,7 +243,8 @@ export function LiveColumnsView() {
     },
     [setGridSelectedThreadId],
   );
-  useGridThreadOpenerRegistration(setGridCells, setGridSelectedThreadId, gridCols * gridRows);
+  const columnInserts = { gridCols, setGridCells, setPendingProjectByCell, insertColumnAt };
+  useGridThreadOpenerRegistration({ gridCells, gridRows, ...columnInserts });
 
   const cellCreate = useCellCreateHandlers({
     gridCells,
@@ -343,7 +344,6 @@ export function LiveColumnsView() {
   });
 
   // Ctrl+Alt+L / Ctrl+Shift+L: search a thread in a popup, open it in a new column.
-  const columnInserts = { gridCols, setGridCells, setPendingProjectByCell, insertColumnAt };
   const threadSearch = useGridThreadSearch({ gridThreadIds, ...columnInserts });
   // A fork made in a column opens in a new column beside it.
   useGridThreadBesideRegistration({ gridCells, ...columnInserts });

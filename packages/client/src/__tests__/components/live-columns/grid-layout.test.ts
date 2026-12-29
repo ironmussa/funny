@@ -7,6 +7,7 @@ import {
   createColumnIds,
   insertColumnId,
   isColumnEmpty,
+  opensInNewColumn,
   removeColumnId,
   resizeColumnIds,
   withInsertedColumn,
@@ -145,6 +146,15 @@ describe('grid-layout', () => {
 
     // Shrinking preserves the prefix IDs
     expect(resizeColumnIds(afterInsert, 2, nextId)).toEqual(['col-3', 'col-1']);
+  });
+
+  test('opensInNewColumn only for a thread not shown, in a grid of several columns with threads', () => {
+    expect(opensInNewColumn({ '0': 't0', '1': 't1' }, 'new', 2, 1)).toBe(true);
+    expect(opensInNewColumn({ '0': 't0', '1': 't1' }, 't1', 2, 1)).toBe(false);
+    expect(opensInNewColumn({ '0': 't0' }, 'new', 1, 1)).toBe(false);
+    expect(opensInNewColumn({}, 'new', 3, 1)).toBe(false);
+    // Cells 2 and 3 are hidden by the 2x1 layout.
+    expect(opensInNewColumn({ '0': 't0', '3': 't3' }, 't3', 2, 1)).toBe(true);
   });
 
   test('withThreadInColumnAt takes the thread out of a cell the layout hides', () => {

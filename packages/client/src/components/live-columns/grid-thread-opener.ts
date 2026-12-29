@@ -16,7 +16,7 @@ type NewGridThread = (projectId: string, prompt?: string, worktree?: boolean) =>
 
 /**
  * How the thread list opens a thread while the grid view is shown: in the grid
- * (`withThreadInFirstCell`) instead of navigating to the single thread view.
+ * (`useGridThreadOpenerRegistration`) instead of navigating to the single thread view.
  * `LiveColumnsView` registers the opener while it is mounted, since the grid's
  * cells are its state.
  */
@@ -131,8 +131,8 @@ export function takePendingGridOpen(): string | null {
 
 /**
  * Show the thread in the grid view from anywhere (a result toast's "View"):
- * when the grid is shown, its column is selected (or the thread placed in the
- * first cell) and flashes; otherwise the grid view opens, as the view switcher
+ * when the grid is shown, its column is selected (or the thread opened as the
+ * thread list opens it) and flashes; otherwise the grid view opens, as the view switcher
  * opens it, and does the same once it is mounted.
  */
 export function showThreadInGrid(threadId: string, navigate: (path: string) => void): void {

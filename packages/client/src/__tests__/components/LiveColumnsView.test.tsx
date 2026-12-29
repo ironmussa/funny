@@ -10,6 +10,7 @@ import {
 } from '@/components/live-columns/grid-constants';
 import {
   newThreadInGrid,
+  openThreadInGrid,
   openThreadInNewGridColumn,
 } from '@/components/live-columns/grid-thread-opener';
 import { GRID_CELLS_KEY } from '@/lib/grid-storage';
@@ -214,6 +215,48 @@ describe('LiveColumnsView', () => {
       screen.getByTestId('mock-thread-column-t2'),
     );
     expect(useUIStore.getState().gridSelectedThreadId).toBe('t2');
+  });
+
+  // Regression: a click replaced the first column's thread whatever the grid held.
+  test('a click in the thread list adds a column when the grid has several', () => {
+    localStorage.setItem(GRID_COLS_KEY, '2');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1', '1': 't2' }));
+    renderWithProviders(<LiveColumnsView />);
+
+    act(() => {
+      openThreadInGrid('t3');
+    });
+    for (const [col, id] of ['t1', 't2', 't3'].entries()) {
+      expect(screen.getByTestId(`grid-col-${col}`)).toContainElement(
+        screen.getByTestId(`mock-thread-column-${id}`),
+      );
+    }
+    expect(useUIStore.getState().gridSelectedThreadId).toBe('t3');
+    expect(localStorage.getItem(GRID_COLS_KEY)).toBe('3');
+
+    // Already in the grid: selected where it is.
+    act(() => {
+      openThreadInGrid('t1');
+    });
+    expect(screen.queryByTestId('grid-col-3')).toBeNull();
+    expect(useUIStore.getState().gridSelectedThreadId).toBe('t1');
+  });
+
+  test('a click in the thread list replaces the thread of a single column', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1' }));
+    renderWithProviders(<LiveColumnsView />);
+
+    act(() => {
+      openThreadInGrid('t2');
+    });
+    expect(screen.queryByTestId('mock-thread-column-t1')).toBeNull();
+    expect(screen.getByTestId('grid-col-0')).toContainElement(
+      screen.getByTestId('mock-thread-column-t2'),
+    );
+    expect(screen.queryByTestId('grid-col-1')).toBeNull();
   });
 
   test('a grid at the picker largest size still takes a new thread in another column', () => {

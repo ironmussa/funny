@@ -382,6 +382,19 @@ export interface PRFile {
 
 // ─── PR Commits ─────────────────────────────────────────
 
+/** An author or co-author of a commit: the GitHub login, or the git name without one. */
+export interface PRCommitAuthor {
+  name: string;
+  avatar_url: string;
+}
+
+/** A commit's checks, counted as GitHub does: `passed` leaves out skipped and neutral ones. */
+export interface PRCommitChecks {
+  state: 'passed' | 'failed' | 'running';
+  passed: number;
+  total: number;
+}
+
 export interface PRCommit {
   sha: string;
   message: string;
@@ -392,6 +405,10 @@ export interface PRCommit {
   /** Raw git author name, used when the commit is not linked to a GitHub user. */
   author_name?: string | null;
   date: string;
+  /** Every author, co-authors included. Only the PR's commit list has it. */
+  authors?: PRCommitAuthor[];
+  /** Null when the commit has no checks. Only the PR's commit list has it. */
+  checks?: PRCommitChecks | null;
 }
 
 export interface CloneRepoRequest {

@@ -88,6 +88,8 @@ export type {
   PRReactionContent,
   PRFile,
   PRCommit,
+  PRCommitAuthor,
+  PRCommitChecks,
   CloneRepoRequest,
   ActionStatus,
   ActionRun,

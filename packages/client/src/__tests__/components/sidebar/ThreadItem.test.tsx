@@ -243,6 +243,30 @@ describe('ThreadItem', () => {
     );
   });
 
+  test('the pin is right before the ⋮, with Done at its left, pinned or not', () => {
+    const order = (overrides: Parameters<typeof makeThread>[0]) => {
+      const { container, unmount } = renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status: 'completed', ...overrides })}
+          projectPath=""
+          isSelected={false}
+          onSelect={vi.fn()}
+          onPin={vi.fn()}
+          onArchive={vi.fn()}
+        />,
+      );
+      const ids = [...container.querySelectorAll('button[data-testid]')].map((button) =>
+        button.getAttribute('data-testid')?.replace('-scratch-1', ''),
+      );
+      unmount();
+      return ids;
+    };
+    const all = ['thread-item-done', 'thread-pin-toggle', 'thread-item-more'];
+    expect(order({ pinned: false })).toEqual(all);
+    expect(order({ pinned: true })).toEqual(all);
+    expect(order({ pinned: true, stage: 'done' })).toEqual(all.slice(1));
+  });
+
   test('the pin of a pinned thread shows without hover, outside the hover actions', () => {
     renderWithProviders(
       <ThreadItem

@@ -77,6 +77,19 @@ describe('compact ThreadItem', () => {
     expect(row().childElementCount).toBe(1);
   });
 
+  test('on hover a pinned row gives up title width only for Done: its pin and ⋮ have their place', () => {
+    const hoverRoom = () =>
+      [...row().firstElementChild!.classList].filter((c) => /^group-hover.*:pr-/.test(c));
+    const actions = { onPin: vi.fn(), onArchive: vi.fn() };
+    const { unmount } = renderRow({ pinned: true }, actions);
+    expect(hoverRoom()).toHaveLength(1);
+    expect(hoverRoom()[0]).toContain('group-has-[[data-done-action]]');
+    expect(screen.getByTestId('thread-item-done-t1')).toHaveAttribute('data-done-action');
+    unmount();
+    renderRow({ pinned: true, stage: 'done' }, actions);
+    expect(document.querySelector('[data-done-action]')).toBeNull();
+  });
+
   test('the row’s icons open nothing on a click: it goes to the row', () => {
     seedBackgroundActivity({ jobs: [buildJob({ id: 'j1', threadId: 't1', status: 'running' })] });
     const onSelect = vi.fn();

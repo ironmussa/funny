@@ -90,8 +90,8 @@ const toast = Object.assign(toastCallable, {
 
 const VIEWPORT_POSITION_CLASSES: Record<ToasterPosition, string> = {
   'bottom-right': 'bottom-4 sm:right-4 sm:left-auto sm:mx-0 sm:w-full',
-  // The phone's header is 56px (`h-14`), below the notch.
-  top: 'top-[calc(env(safe-area-inset-top)+4rem)]',
+  // 8px under the phone's header (`MobileHeader`), below the notch.
+  top: 'top-[calc(env(safe-area-inset-top)+max(3.5rem,56px)+8px)]',
 };
 
 /**
@@ -237,7 +237,11 @@ function PhoneToast({ item }: { item: Toast.Root.ToastObject }) {
     >
       <Toast.Content
         data-slot="toast-content"
-        className={cn(CONTENT_CLASSES, 'gap-2 px-3 py-2', open ? 'items-start' : 'items-center')}
+        className={cn(
+          CONTENT_CLASSES,
+          'min-h-touch gap-2 px-3 py-2',
+          open ? 'items-start' : 'items-center',
+        )}
       >
         <ToastIcon type={item.type} />
         <div
@@ -248,13 +252,13 @@ function PhoneToast({ item }: { item: Toast.Root.ToastObject }) {
         >
           <Toast.Title
             data-slot="toast-title"
-            className={cn('text-xs leading-snug font-medium', open ? 'break-words' : 'truncate')}
+            className={cn('text-base leading-snug font-medium', open ? 'break-words' : 'truncate')}
           />
           <Toast.Description
             data-slot="toast-description"
             className={
               open
-                ? 'text-muted-foreground mt-1 text-xs break-words whitespace-pre-line'
+                ? 'text-muted-foreground mt-1 text-sm break-words whitespace-pre-line'
                 : 'sr-only'
             }
           />
@@ -265,16 +269,16 @@ function PhoneToast({ item }: { item: Toast.Root.ToastObject }) {
         <Toast.Action
           data-slot="toast-action"
           data-testid="toast-action"
-          render={<Button variant="outline" size="2xs" />}
-          className="shrink-0"
+          render={<Button variant="outline" size="sm" />}
+          className="touch-target relative shrink-0"
         />
         {open && (
           <Toast.Close
             data-slot="toast-close"
             data-testid="toast-close"
             aria-label="Close"
-            render={<Button variant="ghost" size="icon-2xs" />}
-            className="text-muted-foreground relative -my-1 shrink-0 after:absolute after:-inset-2 after:content-['']"
+            render={<Button variant="ghost" size="icon-sm" />}
+            className="text-muted-foreground touch-target relative shrink-0"
           >
             <X aria-hidden="true" />
           </Toast.Close>

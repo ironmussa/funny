@@ -47,22 +47,30 @@ export function MobileNotifications() {
   return (
     <section className="border-border space-y-2 border-b px-4 py-3">
       <div className="flex items-center gap-3">
-        <label htmlFor="mobile-notifications" className="flex-1 text-sm font-medium">
+        <label htmlFor="mobile-notifications" className="flex-1 text-base font-medium">
           {t('settings.notifications')}
         </label>
         <Switch
           id="mobile-notifications"
+          data-testid="mobile-notifications-toggle"
           checked={enabled && permission === 'granted'}
           disabled={busy || !supported || !supportsWebPush() || permission === 'denied'}
           onCheckedChange={toggle}
         />
         {enabled && permission === 'granted' && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={testNotification}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="touch-target relative"
+            disabled={busy}
+            onClick={testNotification}
+            data-testid="mobile-notifications-test"
+          >
             {t('settings.notificationsTest')}
           </Button>
         )}
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-muted-foreground text-sm">
         {t(
           !supported
             ? 'settings.notificationsMobileUnsupported'

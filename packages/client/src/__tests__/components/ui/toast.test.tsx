@@ -96,6 +96,29 @@ describe('on a phone', () => {
     expect(part('description')).not.toHaveClass('sr-only');
   });
 
+  test('its text is as large as the rest of the phone screen', async () => {
+    const { baseElement, findByTestId } = render(<Toaster position="top" />);
+    act(() => {
+      toast.success('Thread done', { description: 'All tests pass' });
+    });
+    await findByTestId('toast-phone');
+    const part = (name: string) => baseElement.querySelector(`[data-slot="toast-${name}"]`);
+    expect(part('title')).toHaveClass('text-base');
+    fireEvent.click(await findByTestId('toast-phone'));
+    expect(part('description')).toHaveClass('text-sm');
+  });
+
+  test('its buttons are large enough for a finger', async () => {
+    const { findByTestId } = render(<Toaster position="top" />);
+    act(() => {
+      toast.success('Thread done', { action: { label: 'View', onClick() {} } });
+    });
+    fireEvent.click(await findByTestId('toast-phone'));
+    // `touch-target` places its 44px area against the button, so the button is positioned.
+    expect(await findByTestId('toast-action')).toHaveClass('touch-target', 'relative', 'h-8');
+    expect(await findByTestId('toast-close')).toHaveClass('touch-target', 'relative', 'size-8');
+  });
+
   test('successes leave first, toasts with an action last', () => {
     jest.useFakeTimers();
     try {

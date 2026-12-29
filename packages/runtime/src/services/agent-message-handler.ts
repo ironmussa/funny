@@ -633,7 +633,8 @@ export class AgentMessageHandler {
     const toolUseBlocks = msg.message.content.filter(
       (b: any) => 'type' in b && b.type === 'tool_use',
     );
-    log.info('assistant message', {
+    // Debug: one per step of every agent, and `tool_use` below names each tool.
+    log.debug('assistant message', {
       namespace: 'agent',
       threadId,
       cliMsgId,
@@ -688,8 +689,9 @@ export class AgentMessageHandler {
       raw: JSON.stringify(msg.message),
     });
 
-    log.info('user message (tool_results)', {
-      ...(await this.threadCtx(threadId)),
+    log.debug('user message (tool_results)', {
+      namespace: 'agent',
+      threadId,
       resultCount: String(resultBlocks.length),
       toolUseIds: resultBlocks.map((b: any) => b.tool_use_id).join(','),
     });

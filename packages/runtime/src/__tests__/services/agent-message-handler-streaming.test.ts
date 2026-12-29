@@ -1,7 +1,8 @@
-import { describe, expect, test, vi } from 'bun:test';
+import { describe, expect, spyOn, test, vi } from 'bun:test';
 
 import type { CLIMessage } from '@funny/core/agents';
 
+import { log } from '../../lib/logger.js';
 import { AgentMessageHandler } from '../../services/agent-message-handler.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
 import { buildThreadRecord, createThreadManagerFake } from '../helpers/builders.js';
@@ -87,6 +88,34 @@ describe('AgentMessageHandler — streamed assistant updates', () => {
       }
     },
   );
+
+  // Regression: two info lines per step of every agent were a sixth of all logs.
+  test('an ordinary message and its tool results log nothing at info', async () => {
+    const state = new AgentStateTracker();
+    state.threadUserIds.set(THREAD_ID, 'user-1');
+    state.processedToolUseIds.set(THREAD_ID, new Map());
+    const handler = new AgentMessageHandler(
+      state,
+      {
+        ...createThreadManagerFake(),
+        getThread: vi.fn(async () => buildThreadRecord({ id: THREAD_ID, userId: 'user-1' })),
+        insertMessage: vi.fn(async () => 'db-1'),
+      },
+      { emit: vi.fn(), emitToUser: vi.fn() },
+      () => undefined,
+    );
+    const info = spyOn(log, 'info');
+    try {
+      await handler.handle(THREAD_ID, assistant('item', 'Working'));
+      await handler.handle(THREAD_ID, {
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'unknown', content: 'ok' }] },
+      });
+      expect(info.mock.calls.map((call) => String(call[0]))).toEqual([]);
+    } finally {
+      info.mockRestore();
+    }
+  });
 
   test('updates the original message when an earlier provider item arrives after a later one', async () => {
     const state = new AgentStateTracker();

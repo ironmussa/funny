@@ -241,6 +241,9 @@ export function isUserCardMessage(
   return Boolean(msg && msg.role === 'user' && !isRunnerPromptAuthor(msg.author));
 }
 
+/** What the Continue and Retry buttons send to go on with a turn that ended early. */
+export const CONTINUE_PROMPT = 'Continue';
+
 type FlatItem = { type: 'message'; msg: any } | { type: 'toolcall'; tc: any };
 
 interface AgentRelations {

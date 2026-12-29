@@ -12,6 +12,7 @@ import { Clock } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import type { PromptSelection } from '@/hooks/prompt-input-types';
+import { CONTINUE_PROMPT } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
@@ -248,7 +249,7 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   } = props;
   const sendContinue = () =>
     onSend(
-      'Continue',
+      CONTINUE_PROMPT,
       resolveSendOpts(promptSelectionRef, { model, mode: permissionMode, effort }),
     );
   // A turn that ended with a background job running is not the end of the run:

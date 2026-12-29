@@ -16,6 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
 import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
+import { CONTINUE_PROMPT } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 import { CODE_FONT_SIZE_PX, CODE_LINE_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 
@@ -47,7 +48,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
       <div className="flex gap-2">
         <button
           data-testid="waiting-accept"
-          onClick={() => onSend('Continue')}
+          onClick={() => onSend(CONTINUE_PROMPT)}
           className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
         >
           <Check className="icon-sm" />
@@ -117,7 +118,7 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
       <div className="flex gap-2">
         <button
           data-testid="provider-error-retry"
-          onClick={() => onSend('Continue')}
+          onClick={() => onSend(CONTINUE_PROMPT)}
           className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
         >
           <RotateCw className="icon-sm" />

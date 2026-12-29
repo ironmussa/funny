@@ -335,6 +335,8 @@ const existing = {
     'packages/evflow/plugin/bundle.cjs',
     // Generated napi-rs loader, vendored (see its THIRD_PARTY.md): not ours to edit.
     'packages/client/vendor/satteri-wasm32-wasip1/**',
+    // Vendored grammar, kept as its authors wrote it (see its README.md).
+    'packages/client/vendor/highlightjs-blood/**',
     // Agent tooling (skills, hooks) and the vendored anti-slop plugin.
     '.cursor/**',
     '.claude/**',

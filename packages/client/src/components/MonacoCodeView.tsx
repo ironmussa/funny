@@ -2,6 +2,7 @@ import { Editor, type BeforeMount, type OnMount } from '@monaco-editor/react';
 
 import '@/lib/monaco-setup';
 import { useEditorFont } from '@/hooks/use-editor-font';
+import { registerBloodLanguage } from '@/lib/monaco-blood';
 import { defineFunnyDarkTheme } from '@/lib/monaco-theme';
 
 interface MonacoCodeViewProps {
@@ -65,6 +66,7 @@ function registerDotenvLanguage(monaco: typeof import('monaco-editor')) {
 
 const handleBeforeMount: BeforeMount = (monaco) => {
   registerDotenvLanguage(monaco);
+  registerBloodLanguage(monaco);
 
   defineFunnyDarkTheme(monaco);
 

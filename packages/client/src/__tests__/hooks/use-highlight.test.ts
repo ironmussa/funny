@@ -109,3 +109,20 @@ describe('highlightCode bash augmentation', () => {
     expect(highlightCode('sort < in', 'bash')).toContain('<span class="hljs-operator">&lt;</span>');
   });
 });
+
+/** Blood is not part of highlight.js: its grammar is vendored in the client. */
+describe('Blood', () => {
+  test('highlights a .blood file', async () => {
+    const language = filePathToHljsLang('tests/suite.blood');
+    expect(language).toBe('blood');
+    expect(await ensureLanguage(language)).toBe(true);
+
+    const html = highlightCode('/// Doc\npub fn any_of(mut xs: u64) { all }', language);
+    expect(html).toContain('<span class="hljs-comment">/// Doc</span>');
+    expect(html).toContain('<span class="hljs-keyword">pub</span>');
+    expect(html).toContain('<span class="hljs-title function_">any_of</span>');
+    expect(html).toContain('<span class="hljs-type">u64</span>');
+    // A word that is a keyword only before a brace stays a name here.
+    expect(html).toContain('{ all }');
+  });
+});

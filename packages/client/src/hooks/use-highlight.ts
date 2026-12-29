@@ -66,6 +66,7 @@ const EXT_TO_HLJS_LANG = new Map<string, string>(
     ini: 'ini',
     env: 'ini',
     tf: 'ini',
+    blood: 'blood',
     zig: 'plaintext',
     ex: 'elixir',
     exs: 'elixir',
@@ -122,6 +123,8 @@ const LANG_IMPORTS = new Map<string, () => Promise<{ default: LanguageFn }>>(
     r: () => import('highlight.js/lib/languages/r'),
     scala: () => import('highlight.js/lib/languages/scala'),
     clojure: () => import('highlight.js/lib/languages/clojure'),
+    // Not part of highlight.js: see vendor/highlightjs-blood/README.md.
+    blood: () => import('../../vendor/highlightjs-blood/blood.js'),
     diff: () => import('highlight.js/lib/languages/diff'),
     plaintext: () => import('highlight.js/lib/languages/plaintext'),
   } satisfies Record<string, () => Promise<{ default: unknown }>>),

@@ -28,6 +28,7 @@ export function getMonacoLanguage(ext: string, filePath?: string): string {
       py: 'python',
       rb: 'ruby',
       rs: 'rust',
+      blood: 'blood',
       go: 'go',
       java: 'java',
       kt: 'kotlin',

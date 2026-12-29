@@ -1,5 +1,5 @@
 /**
- * Which of the owner's runners serve one project (project-runner-binding), for
+ * Which of the owner's runners serves one project (project-runner-binding), for
  * the `projectRunners` tRPC router. Only the project OWNER may read or change it
  * (404 for anyone else). Every write goes through the runner-scope writers,
  * and a runner that loses access has the project's running agents stopped;
@@ -30,13 +30,14 @@ import {
 import { listRunnersByUser } from '../../services/runner-manager.js';
 import type { RunnerPresencePort, RunnerRequestPort } from '../../services/runner-ports.js';
 import {
-  getGeneralRunnerId,
+  defaultRunnerOf,
   getProjectRunnerSettings,
-  grantProjectRunner,
-  revokeProjectRunner,
-  setGeneralRunner,
-  setProjectDedicatedRunner,
+  isRunnerOfProject,
+  machineIdsOf,
+  mayChooseRunner,
+  setDefaultRunner,
   setProjectGithubToken,
+  setProjectRunner,
 } from '../../services/runner-scope.js';
 
 type RunnerPorts = { requests?: RunnerRequestPort; presence?: RunnerPresencePort };
@@ -62,8 +63,6 @@ export async function stopProjectSessionsOnRunners(
   if (!ports.requests || runnerIds.length === 0) return;
   const project = await projectRepo.getProject(projectId);
   if (!project) return;
-  const owner = runnerActor({ userId: project.userId });
-  const sink = authorizedRunnerRequests(ports.requests);
   const active = await db
     .select({ id: threads.id, runnerId: threads.runnerId, title: threads.title })
     .from(threads)
@@ -74,13 +73,44 @@ export async function stopProjectSessionsOnRunners(
         inArray(threads.status, ACTIVE_STATUSES),
       ),
     );
+  await stopThreads(ports.requests, ports.presence, project.userId, active, {
+    projectId,
+    reason,
+    activities,
+  });
+}
+
+interface ActiveThread {
+  id: string;
+  runnerId: string | null;
+  title: string | null;
+}
+
+/** Stops the threads' agents as `userId`, on the runners they run on, and tells the user. */
+async function stopThreads(
+  requests: RunnerRequestPort,
+  presence: RunnerPresencePort | undefined,
+  userId: string,
+  active: ActiveThread[],
+  {
+    projectId,
+    reason,
+    activities,
+  }: {
+    projectId: string | null;
+    reason: 'runner-binding-changed' | 'runner-revoked';
+    activities: Pick<ServerActivities, 'recordServerActivity'>;
+  },
+): Promise<void> {
+  const owner = runnerActor({ userId });
+  const sink = authorizedRunnerRequests(requests);
   const stopped: string[] = [];
   for (const t of active) {
     if (!t.runnerId) continue;
     const result = await withRunnerFor(
       owner,
       { kind: 'owned-runner', runnerId: t.runnerId },
-      ports.presence,
+      presence,
       async (actor, runner, proof) => {
         if (!(await sink.isAvailable(runner))) return;
         try {
@@ -116,7 +146,7 @@ export async function stopProjectSessionsOnRunners(
     await activities.recordServerActivity(
       {
         kind: 'agents.stopped',
-        userId: project.userId,
+        userId,
         projectId,
         title:
           stopped.length === 1
@@ -131,6 +161,47 @@ export async function stopProjectSessionsOnRunners(
       },
     );
   }
+}
+
+/**
+ * Stop the agents the user's other runners may no longer run once `chosen` is
+ * the default: scratch threads and projects without a runner of their own.
+ * BEFORE the change, while those runners may still record that their threads
+ * stopped.
+ */
+async function stopDefaultWorkElsewhere(
+  { requests, presence }: RunnerPorts,
+  userId: string,
+  chosen: string,
+): Promise<void> {
+  if (!requests) return;
+  const others = (await machineIdsOf(userId)).filter((id) => id !== chosen);
+  if (others.length === 0) return;
+  const active = await db
+    .select({
+      id: threads.id,
+      runnerId: threads.runnerId,
+      title: threads.title,
+      projectId: threads.projectId,
+    })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.userId, userId),
+        inArray(threads.runnerId, others),
+        inArray(threads.status, ACTIVE_STATUSES),
+      ),
+    );
+  const losing: ActiveThread[] = [];
+  for (const thread of active) {
+    if (!thread.runnerId) continue;
+    if (!(await isRunnerOfProject(thread.runnerId, thread.projectId))) losing.push(thread);
+  }
+  await stopThreads(requests, presence, userId, losing, {
+    projectId: null,
+    reason: 'runner-binding-changed',
+    activities: serverActivities,
+  });
 }
 
 const projectNotFound = () => err(failure(404, 'Project not found'));
@@ -152,22 +223,24 @@ export function createProjectRunnersPort(ports: RunnerPorts): ProjectRunnersPort
       if (!(await isProjectOwner(projectId, userId))) return projectNotFound();
       const settings = await getProjectRunnerSettings(projectId);
       if (!settings) return projectNotFound();
+      // A sandbox belongs to its thread: no project can choose it.
+      const machines = new Set(await machineIdsOf(userId));
       return ok({
         ...settings,
-        generalRunnerId: await getGeneralRunnerId(userId),
-        runners: await listRunnersByUser(userId),
+        generalRunnerId: await defaultRunnerOf(userId),
+        runners: (await listRunnersByUser(userId)).filter((r) => machines.has(r.runnerId)),
       });
     },
 
     async update(userId, projectId, { dedicatedRunnerId, githubToken }) {
       if (!(await isProjectOwner(projectId, userId))) return projectNotFound();
       if (dedicatedRunnerId !== undefined) {
-        const result = await setProjectDedicatedRunner(projectId, userId, dedicatedRunnerId);
+        const result = await setProjectRunner(projectId, userId, dedicatedRunnerId);
         if (!result.ok) return runnerNotFound();
         audit({
           action: 'project.runner_binding_changed',
           actorId: userId,
-          detail: `project ${projectId} dedicated runner → ${dedicatedRunnerId ?? 'general'}`,
+          detail: `project ${projectId} runner → ${dedicatedRunnerId}`,
           meta: { projectId, dedicatedRunnerId, revoked: result.revokedRunnerIds },
         });
         await stopProjectSessionsOnRunners(ports, projectId, result.revokedRunnerIds);
@@ -176,22 +249,10 @@ export function createProjectRunnersPort(ports: RunnerPorts): ProjectRunnersPort
       return currentSettings(projectId);
     },
 
-    async grant(userId, projectId, runnerId) {
-      if (!(await isProjectOwner(projectId, userId))) return projectNotFound();
-      if (!(await grantProjectRunner(projectId, userId, runnerId))) return runnerNotFound();
-      return currentSettings(projectId);
-    },
-
-    async revoke(userId, projectId, runnerId) {
-      if (!(await isProjectOwner(projectId, userId))) return projectNotFound();
-      const result = await revokeProjectRunner(projectId, userId, runnerId);
-      if (!result.ok) return projectNotFound();
-      if (result.lostAccess) await stopProjectSessionsOnRunners(ports, projectId, [runnerId]);
-      return currentSettings(projectId);
-    },
-
     async setGeneralRunner(userId, runnerId) {
-      if (!(await setGeneralRunner(userId, runnerId))) return runnerNotFound();
+      if (!(await mayChooseRunner(userId, runnerId))) return runnerNotFound();
+      await stopDefaultWorkElsewhere(ports, userId, runnerId);
+      if (!(await setDefaultRunner(userId, runnerId))) return runnerNotFound();
       return ok({ generalRunnerId: runnerId });
     },
   };

@@ -5,7 +5,7 @@ import type { JobStatus } from './types.js';
 
 /** The events the machine accepts. */
 interface JobMachineTypes {
-  events: { type: 'SPAWNED' | 'EXIT' | 'FAIL' | 'KILL' | 'CANCEL' };
+  events: { type: 'SPAWNED' | 'EXIT' | 'FAIL' | 'KILL' | 'CANCEL' | 'ORPHAN' };
 }
 
 /**
@@ -16,6 +16,7 @@ interface JobMachineTypes {
  *   running ──FAIL──▶ failed      (non-zero exit code)
  *   running ──KILL──▶ killed      (the process is gone without an exit marker)
  *   running ──CANCEL──▶ cancelled (the user cancelled it)
+ *   running ──ORPHAN──▶ orphaned (its runner may no longer work for the thread; the server's sweep)
  *   running ──SPAWNED──▶ running  (its pid is recorded)
  *
  * Every other status is final: the first writer wins, so a cancel is not
@@ -35,12 +36,14 @@ const jobMachine = setup({
         FAIL: 'failed',
         KILL: 'killed',
         CANCEL: 'cancelled',
+        ORPHAN: 'orphaned',
       },
     },
     exited: { type: 'final' },
     failed: { type: 'final' },
     killed: { type: 'final' },
     cancelled: { type: 'final' },
+    orphaned: { type: 'final' },
   },
 });
 

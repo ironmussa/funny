@@ -5,10 +5,10 @@
  */
 
 import { DEFAULT_MODEL, DEFAULT_THREAD_MODE } from '@funny/shared/models';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import { db } from '../db/index.js';
-import { threads, runners } from '../db/schema.js';
+import { threads } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 
 /** The id a runner reported belongs to another user's thread. */
@@ -100,29 +100,6 @@ export async function registerThread(entry: {
     projectId: entry.projectId,
     runnerId: entry.runnerId,
   });
-}
-
-/**
- * Get the runner ID for a thread, scoped to the requesting user.
- * Returns null if the thread has no runner, the runner doesn't belong to the user,
- * or the runner no longer exists.
- */
-export async function getRunnerForThread(
-  threadId: string,
-  userId: string,
-): Promise<{ runnerId: string } | null> {
-  const rows = await db
-    .select({
-      runnerId: threads.runnerId,
-    })
-    .from(threads)
-    .innerJoin(runners, eq(runners.id, threads.runnerId))
-    .where(and(eq(threads.id, threadId), eq(runners.userId, userId)));
-
-  const row = rows[0];
-  if (!row || !row.runnerId) return null;
-
-  return { runnerId: row.runnerId };
 }
 
 /**

@@ -7,12 +7,18 @@
  * Runner scope (project-runner-binding): the single source of truth for WHICH
  * runner may serve WHICH project.
  *
- *   - A runner has a role: `general` (serves projectless work and every project
- *     without an override — today's behaviour) or `dedicated` (serves only the
- *     projects it is bound to).
- *   - A project uses its owner's general runner unless its settings select a
- *     dedicated runner. Extra runners may be granted access explicitly from the
- *     project's settings (`project_runner_grants`).
+ *   - A user registers as many runners as they want, and each of their projects
+ *     runs on exactly ONE of them (`project_runner_settings.dedicated_runner_id`).
+ *     When it is offline nothing takes its place.
+ *   - One runner is the user's default (`user_profiles.general_runner_id`): it
+ *     does the projectless work and is given to a new project. The only runner
+ *     of a user is their default without being chosen (`defaultRunnerOf`); with
+ *     several and none chosen the server does not guess, and asks.
+ *   - A project with no runner stored is served by the default one. A project
+ *     whose runner was removed is served by nobody until its owner chooses.
+ *   - A collaborator works on their own default runner, from their checkout.
+ *   - The `dedicated` role is from before a project had one runner: such a
+ *     runner serves its projects and is the default only when chosen as such.
  *   - A `sandbox` runner (change thread-sandboxes) is bound to exactly one thread
  *     and serves nothing else: no project-level work, no projectless work, and
  *     no other thread — not even through an explicit grant. Requests for that
@@ -27,12 +33,11 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 import { db } from '../db/index.js';
 import {
-  projectRunnerGrants,
   projectRunnerSettings,
   projects,
   runnerPolicyVersion,
@@ -52,13 +57,15 @@ export interface RunnerScopeRecord {
   role: RunnerRole;
   /** Bound thread for a `sandbox` runner, otherwise null. */
   threadId?: string | null;
+  /** It is its owner's default runner. */
+  isDefault?: boolean;
 }
 
 export interface ProjectRunnerPolicy {
   projectId: string;
   ownerId: string;
+  /** The project's runner; null = its owner's default one. */
   dedicatedRunnerId: string | null;
-  grantedRunnerIds: string[];
 }
 
 // ── Pure rule ──────────────────────────────────────────────
@@ -75,13 +82,9 @@ export function evaluateRunnerAccess(
   policy: ProjectRunnerPolicy,
 ): boolean {
   if (runner.role === 'sandbox') return false;
-  if (policy.dedicatedRunnerId === runner.id) return true;
-  if (policy.grantedRunnerIds.includes(runner.id)) return true;
-  if (runner.role === 'dedicated') return false;
-  // A general runner serves the project unless the project's owner pinned it
-  // to a dedicated runner. A collaborator's own general runner is unaffected
-  // by the owner's override (it works from the collaborator's checkout).
-  return !(policy.dedicatedRunnerId && runner.userId === policy.ownerId);
+  // A collaborator works from their own checkout, whatever the owner chose.
+  const chosen = runner.userId === policy.ownerId ? policy.dedicatedRunnerId : null;
+  return chosen ? chosen === runner.id : runner.isDefault === true;
 }
 
 // ── Cache ──────────────────────────────────────────────────
@@ -400,6 +403,8 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
     .from(runners)
     .leftJoin(user, eq(user.id, runners.userId))
     .where(eq(runners.id, runnerId));
+  const isDefault =
+    row?.role === 'general' && !!row.userId && (await defaultRunnerOf(row.userId)) === row.id;
   const value: CachedRunner | null = row
     ? {
         record: {
@@ -407,6 +412,7 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
           userId: row.userId,
           role: parseRunnerRole(row.role),
           threadId: row.role === 'sandbox' ? row.threadId : null,
+          isDefault,
         },
         ownerBan: { banned: row.banned, banExpires: row.banExpires },
       }
@@ -414,6 +420,42 @@ async function readRunnerRow(runnerId: string): Promise<CachedRunner | null> {
   if (value) noteSandbox(value.record);
   runnerCache.set(runnerId, { value, at: Date.now(), version });
   return value;
+}
+
+/** The default runner the user chose, or null. One that was removed is no choice. */
+async function chosenDefaultRunner(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: runners.id })
+    .from(userProfiles)
+    .innerJoin(runners, eq(runners.id, userProfiles.generalRunnerId))
+    .where(
+      and(eq(userProfiles.userId, userId), eq(runners.userId, userId), eq(runners.role, 'general')),
+    );
+  return row?.id ?? null;
+}
+
+/** The user's only runner, or null when they have none or several. */
+async function onlyRunnerOf(userId: string): Promise<string | null> {
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.userId, userId), eq(runners.role, 'general')))
+    .limit(2);
+  return rows.length === 1 ? rows[0].id : null;
+}
+
+/** The user's default runner: the chosen one, else their only one; null when they must choose. */
+export async function defaultRunnerOf(userId: string): Promise<string | null> {
+  return (await chosenDefaultRunner(userId)) ?? (await onlyRunnerOf(userId));
+}
+
+/** The user's own machines: every runner of theirs but the sandboxes. */
+export async function machineIdsOf(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: runners.id })
+    .from(runners)
+    .where(and(eq(runners.userId, userId), ne(runners.role, 'sandbox')));
+  return rows.map((r) => r.id);
 }
 
 async function getProjectRunnerPolicy(projectId: string): Promise<ProjectRunnerPolicy | null> {
@@ -430,15 +472,10 @@ async function getProjectRunnerPolicy(projectId: string): Promise<ProjectRunnerP
       .select({ dedicatedRunnerId: projectRunnerSettings.dedicatedRunnerId })
       .from(projectRunnerSettings)
       .where(eq(projectRunnerSettings.projectId, projectId));
-    const grants = await db
-      .select({ runnerId: projectRunnerGrants.runnerId })
-      .from(projectRunnerGrants)
-      .where(eq(projectRunnerGrants.projectId, projectId));
     value = {
       projectId,
       ownerId: project.userId,
       dedicatedRunnerId: settings?.dedicatedRunnerId ?? null,
-      grantedRunnerIds: grants.map((g) => g.runnerId),
     };
   }
   policyCache.set(projectId, { value, at: Date.now(), version });
@@ -453,6 +490,32 @@ export async function canRunnerAccessProject(runnerId: string, projectId: string
   ]);
   if (!runner || !policy) return false;
   return evaluateRunnerAccess(runner, policy);
+}
+
+/**
+ * Whether the runner lost the work of a project (null = a scratch thread) for
+ * good: it was removed, or another runner was chosen. A banned owner's runner
+ * has no access while the ban holds, and neither has any runner while the user
+ * must choose a default, but they lost nothing.
+ */
+export async function runnerLostWork(runnerId: string, projectId: string | null): Promise<boolean> {
+  const row = await readRunnerRow(runnerId);
+  if (!row) return true;
+  const { record } = row;
+  const policy = projectId === null ? null : await getProjectRunnerPolicy(projectId);
+  if (projectId !== null && !policy) return false;
+  if (policy ? evaluateRunnerAccess(record, policy) : record.isDefault) return false;
+  if (policy?.dedicatedRunnerId && policy.ownerId === record.userId) return true;
+  return !!record.userId && (await defaultRunnerOf(record.userId)) !== null;
+}
+
+/** Whether the runner is the one stored for the project (null = scratch), whatever the default is. */
+export async function isRunnerOfProject(
+  runnerId: string,
+  projectId: string | null,
+): Promise<boolean> {
+  if (projectId === null) return false;
+  return (await getProjectRunnerPolicy(projectId))?.dedicatedRunnerId === runnerId;
 }
 
 /**
@@ -509,50 +572,51 @@ export async function sandboxRunnerIdForThread(threadId: string): Promise<string
 /** Projectless work (scratch threads, folder browsing, adding local projects). */
 export async function canRunnerServeProjectless(runnerId: string) {
   const runner = await getRunnerScopeRecord(runnerId);
-  return runner?.role === 'general';
+  return !!runner && runner.role !== 'sandbox' && runner.isDefault === true;
 }
 
 /**
- * Runners that may serve `projectId` for its owner when the project is pinned
- * to a dedicated runner, in preference order. Returns `null` when the project
- * has no override (callers then use the general-runner resolution).
+ * The runner stored for the owner's project, the only one that may serve it.
+ * Null when none is, or for a collaborator: the user's default runner then does.
  */
-export async function pinnedRunnerIdsForProject(
-  projectId: string,
-  userId: string,
-): Promise<string[] | null> {
+export async function runnerIdOfProject(projectId: string, userId: string): Promise<string | null> {
   const policy = await getProjectRunnerPolicy(projectId);
-  if (!policy || !policy.dedicatedRunnerId || policy.ownerId !== userId) return null;
-  return [policy.dedicatedRunnerId, ...policy.grantedRunnerIds];
+  return policy?.ownerId === userId ? policy.dedicatedRunnerId : null;
 }
 
-/** The user's general runners, designated one first. */
-export async function generalRunnerIdsForUser(userId: string): Promise<string[]> {
-  const rows = await db
-    .select({ id: runners.id })
-    .from(runners)
-    .where(and(eq(runners.userId, userId), eq(runners.role, 'general')));
-  const designated = await getGeneralRunnerId(userId);
-  const ids = rows.map((r) => r.id);
-  if (designated && ids.includes(designated)) {
-    return [designated, ...ids.filter((id) => id !== designated)];
-  }
-  return ids;
+/** The ONE runner that may serve the user's project (null = projectless work), or null when they must choose. */
+export async function runnerIdFor(
+  userId: string,
+  projectId: string | null,
+): Promise<string | null> {
+  const stored = projectId && (await runnerIdOfProject(projectId, userId));
+  return stored || defaultRunnerOf(userId);
 }
 
-export async function getGeneralRunnerId(userId: string): Promise<string | null> {
-  const [row] = await db
-    .select({ generalRunnerId: userProfiles.generalRunnerId })
-    .from(userProfiles)
-    .where(eq(userProfiles.userId, userId));
-  return row?.generalRunnerId ?? null;
+/** Why no runner of the user serves the project (null = projectless work) now. */
+export async function unavailableRunnerReason(
+  userId: string,
+  projectId: string | null,
+): Promise<'project-runner-offline' | 'general-runner-offline' | 'runner-not-chosen'> {
+  const stored = projectId && (await runnerIdOfProject(projectId, userId));
+  if (stored) return (await readRunnerRow(stored)) ? 'project-runner-offline' : 'runner-not-chosen';
+  const mustChoose =
+    (await defaultRunnerOf(userId)) === null && (await machineIdsOf(userId)).length > 0;
+  return mustChoose ? 'runner-not-chosen' : 'general-runner-offline';
 }
 
 export interface ProjectRunnerSettingsView {
   projectId: string;
+  /** The runner that serves the project; null when its owner must choose one. */
   dedicatedRunnerId: string | null;
-  grantedRunnerIds: string[];
   hasGithubToken: boolean;
+}
+
+/** The runner of the project, or its owner's default; null when it was removed or none is chosen. */
+async function servingRunnerId(policy: ProjectRunnerPolicy): Promise<string | null> {
+  const stored = policy.dedicatedRunnerId;
+  if (!stored) return defaultRunnerOf(policy.ownerId);
+  return (await readRunnerRow(stored)) ? stored : null;
 }
 
 export async function getProjectRunnerSettings(
@@ -566,8 +630,7 @@ export async function getProjectRunnerSettings(
     .where(eq(projectRunnerSettings.projectId, projectId));
   return {
     projectId,
-    dedicatedRunnerId: policy.dedicatedRunnerId,
-    grantedRunnerIds: policy.grantedRunnerIds,
+    dedicatedRunnerId: await servingRunnerId(policy),
     hasGithubToken: !!settings?.githubToken,
   };
 }
@@ -595,16 +658,21 @@ export async function bindSandboxRunner(runnerId: string, threadId: string): Pro
   await invalidateRunnerScope({ runnerId });
 }
 
-/** Designate (or clear) the user's general runner. Runner must belong to the user. */
-export async function setGeneralRunner(userId: string, runnerId: string | null): Promise<boolean> {
-  if (runnerId) {
-    const runner = await getRunnerScopeRecord(runnerId);
-    if (!runner || runner.userId !== userId) return false;
-    // A sandbox is one thread's machine, where others may work: it never serves anything else.
-    if (runner.role === 'sandbox') return false;
-    if (runner.role !== 'general') await setRunnerRole(runnerId, 'general');
-  }
+/** Whether the user may choose the runner, for a project or as their default: theirs, and no sandbox. */
+export async function mayChooseRunner(userId: string, runnerId: string): Promise<boolean> {
+  const runner = await getRunnerScopeRecord(runnerId);
+  // A sandbox is one thread's machine, where others may work: it never serves anything else.
+  return runner?.userId === userId && runner.role !== 'sandbox';
+}
+
+/**
+ * Choose the user's default runner. Their projects without a runner, or whose
+ * runner was removed, get it; the others keep theirs.
+ */
+export async function setDefaultRunner(userId: string, runnerId: string): Promise<boolean> {
+  if (!(await mayChooseRunner(userId, runnerId))) return false;
   const now = new Date().toISOString();
+  await db.update(runners).set({ role: 'general' }).where(eq(runners.id, runnerId));
   const updated = await db
     .update(userProfiles)
     .set({ generalRunnerId: runnerId, updatedAt: now })
@@ -619,8 +687,38 @@ export async function setGeneralRunner(userId: string, runnerId: string | null):
       updatedAt: now,
     });
   }
+  const withoutRunner = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .leftJoin(projectRunnerSettings, eq(projectRunnerSettings.projectId, projects.id))
+    .leftJoin(runners, eq(runners.id, projectRunnerSettings.dedicatedRunnerId))
+    .where(
+      and(
+        eq(projects.userId, userId),
+        or(isNull(projectRunnerSettings.dedicatedRunnerId), isNull(runners.id)),
+      ),
+    );
+  for (const { id } of withoutRunner) await upsertSettings(id, { dedicatedRunnerId: runnerId });
   await invalidateRunnerScope();
   return true;
+}
+
+/**
+ * Store the user's only runner as their default, so linking another machine
+ * later changes nothing. Called around a registration; a choice is never replaced.
+ */
+export async function keepOnlyRunnerAsDefault(userId: string): Promise<void> {
+  if (await chosenDefaultRunner(userId)) return;
+  const only = await onlyRunnerOf(userId);
+  if (only) await setDefaultRunner(userId, only);
+}
+
+/** Give a project just created its owner's default runner, if they have one. */
+export async function giveDefaultRunner(projectId: string, ownerId: string): Promise<void> {
+  const runnerId = await defaultRunnerOf(ownerId);
+  if (!runnerId) return;
+  await upsertSettings(projectId, { dedicatedRunnerId: runnerId });
+  await invalidateRunnerScope({ projectId });
 }
 
 async function upsertSettings(
@@ -643,79 +741,22 @@ async function upsertSettings(
 }
 
 /**
- * Pin `projectId` to a dedicated runner of its owner (or clear the override).
- * Returns the runners that LOST access so callers can revoke their sessions.
+ * Choose the runner of `projectId`, one of its owner's.
+ * Returns the runner that LOST access, so callers can stop its sessions.
  */
-export async function setProjectDedicatedRunner(
+export async function setProjectRunner(
   projectId: string,
   ownerId: string,
-  runnerId: string | null,
+  runnerId: string,
 ): Promise<{ ok: boolean; revokedRunnerIds: string[] }> {
   const before = await getProjectRunnerPolicy(projectId);
-  if (!before || before.ownerId !== ownerId) return { ok: false, revokedRunnerIds: [] };
-  if (runnerId) {
-    const runner = await getRunnerScopeRecord(runnerId);
-    if (!runner || runner.userId !== ownerId) return { ok: false, revokedRunnerIds: [] };
+  if (before?.ownerId !== ownerId || !(await mayChooseRunner(ownerId, runnerId))) {
+    return { ok: false, revokedRunnerIds: [] };
   }
-  const ownerRunners = await db
-    .select({ id: runners.id, userId: runners.userId, role: runners.role })
-    .from(runners)
-    .where(eq(runners.userId, ownerId));
-  const hadAccess = new Set(
-    ownerRunners.filter((r) => evaluateRunnerAccess(toRecord(r), before)).map((r) => r.id),
-  );
-
+  const previous = await servingRunnerId(before);
   await upsertSettings(projectId, { dedicatedRunnerId: runnerId });
   await invalidateRunnerScope({ projectId });
-
-  const after = await getProjectRunnerPolicy(projectId);
-  const revokedRunnerIds = after
-    ? ownerRunners
-        .filter((r) => hadAccess.has(r.id) && !evaluateRunnerAccess(toRecord(r), after))
-        .map((r) => r.id)
-    : [];
-  return { ok: true, revokedRunnerIds };
-}
-
-export async function grantProjectRunner(
-  projectId: string,
-  ownerId: string,
-  runnerId: string,
-): Promise<boolean> {
-  const policy = await getProjectRunnerPolicy(projectId);
-  const runner = await getRunnerScopeRecord(runnerId);
-  if (!policy || policy.ownerId !== ownerId || !runner || runner.userId !== ownerId) return false;
-  await db
-    .insert(projectRunnerGrants)
-    .values({
-      projectId,
-      runnerId,
-      grantedBy: ownerId,
-      createdAt: new Date().toISOString(),
-    })
-    .onConflictDoNothing();
-  await invalidateRunnerScope({ projectId });
-  return true;
-}
-
-/** Remove a grant. Returns true when the runner no longer has access afterwards. */
-export async function revokeProjectRunner(
-  projectId: string,
-  ownerId: string,
-  runnerId: string,
-): Promise<{ ok: boolean; lostAccess: boolean }> {
-  const policy = await getProjectRunnerPolicy(projectId);
-  if (!policy || policy.ownerId !== ownerId) return { ok: false, lostAccess: false };
-  await db
-    .delete(projectRunnerGrants)
-    .where(
-      and(eq(projectRunnerGrants.projectId, projectId), eq(projectRunnerGrants.runnerId, runnerId)),
-    );
-  await invalidateRunnerScope({ projectId });
-  return {
-    ok: true,
-    lostAccess: !(await canRunnerAccessProject(runnerId, projectId)),
-  };
+  return { ok: true, revokedRunnerIds: previous && previous !== runnerId ? [previous] : [] };
 }
 
 /** Store (encrypted) or clear the project's GitHub token override. */
@@ -775,12 +816,4 @@ export async function serverSideProjectGithubToken(projectId: string): Promise<s
 /** Set (plaintext, encrypted at rest) or clear the project's GitHub token. */
 export async function setProjectGithubToken(projectId: string, token: string | null) {
   await setProjectGithubTokenCiphertext(projectId, token ? encrypt(token) : null);
-}
-
-function toRecord(r: { id: string; userId: string | null; role: string }): RunnerScopeRecord {
-  return {
-    id: r.id,
-    userId: r.userId,
-    role: r.role === 'dedicated' ? 'dedicated' : 'general',
-  };
 }

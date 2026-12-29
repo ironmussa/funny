@@ -14,7 +14,7 @@ process.env.RUNNER_AUTH_SECRET = 'test-secret';
 import type { JsonObject } from '@funny/shared/json';
 
 import type { RunnerRequest } from '../../services/runner-ports.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../services/runner-scope.js';
 import * as threadRegistry from '../../services/thread-registry.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import {
@@ -130,7 +130,7 @@ describe('Thread fork — authorization and runner isolation', () => {
     describe(variant, () => {
       test('pinned project with its dedicated runner offline → 502, no fallback', async () => {
         seedSource();
-        expect((await setProjectDedicatedRunner('p1', 'user-1', 'u1-dedicated')).ok).toBe(true);
+        expect((await setProjectRunner('p1', 'user-1', 'u1-dedicated')).ok).toBe(true);
         online.add('u1-general');
 
         const res = await t.requestAs('user-1').post(`/api/threads/t1/${variant}`, {});
@@ -143,7 +143,7 @@ describe('Thread fork — authorization and runner isolation', () => {
 
       test('pinned project routes only to its dedicated runner', async () => {
         seedSource();
-        await setProjectDedicatedRunner('p1', 'user-1', 'u1-dedicated');
+        await setProjectRunner('p1', 'user-1', 'u1-dedicated');
         online.add('u1-general').add('u1-dedicated');
 
         const res = await t.requestAs('user-1').post(`/api/threads/t1/${variant}`, {});

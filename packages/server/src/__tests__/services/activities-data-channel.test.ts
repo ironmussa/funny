@@ -12,7 +12,11 @@ import { handleDataMessageWithAck } from '../../services/data-handler.js';
 import { resetDataOwnershipCache } from '../../services/data-ownership.js';
 import { resetDataScopeCache } from '../../services/data-scope.js';
 import { removeRunner } from '../../services/runner-manager.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import {
+  resetRunnerScopeCache,
+  setDefaultRunner,
+  setProjectRunner,
+} from '../../services/runner-scope.js';
 import { createMockIo } from '../helpers/socketio-test-mocks.js';
 import { seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
@@ -54,7 +58,8 @@ describe('activity data channel', () => {
     seedRunner(db, { id: 'laptop-2', userId: 'alice', token: 'tok-l2', hostname: 'l2' });
     seedRunner(db, { id: 'rd', userId: 'alice', token: 'tok-d', hostname: 'd', role: 'dedicated' });
     seedRunner(db, { id: 'bob-runner', userId: 'bob', token: 'tok-b', hostname: 'b' });
-    await setProjectDedicatedRunner('pd', 'alice', 'rd');
+    await setDefaultRunner('alice', 'laptop');
+    await setProjectRunner('pd', 'alice', 'rd');
     const mockIo = createMockIo();
     capture = mockIo.capture;
     setIO(mockIo.io);

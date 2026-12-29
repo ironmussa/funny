@@ -9,6 +9,8 @@ export interface Watcher {
   id: string;
   threadId: string;
   userId: string;
+  /** The runner that last armed it, set by the server; absent on older rows. */
+  runnerId?: string | null;
   /** Stable dedupe key per logical thing the agent is watching. */
   key: string;
   label: string;
@@ -31,7 +33,8 @@ export interface WSWatcherData {
 
 // ─── Agent jobs (funny-owned detached background processes) ───────────────────
 
-export type JobStatus = 'running' | 'exited' | 'failed' | 'killed' | 'cancelled';
+/** `orphaned`: the machine it was launched on may no longer work for its thread; how it ended is not known. */
+export type JobStatus = 'running' | 'exited' | 'failed' | 'killed' | 'cancelled' | 'orphaned';
 
 /**
  * A `command` is a task that ends (a build, a download): while it runs its
@@ -48,6 +51,8 @@ export interface Job {
   id: string;
   threadId: string;
   userId: string;
+  /** The runner that launched it, set by the server; absent on older rows. */
+  runnerId?: string | null;
   command: string;
   cwd: string | null;
   label: string | null;

@@ -38,7 +38,7 @@ import {
   type RunnerTarget,
 } from '../../services/runner-access/index.js';
 import type { RunnerRequest } from '../../services/runner-ports.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../services/runner-scope.js';
 import { FakeRunnerRequestPort, FakeRunnerTerminalPort } from '../helpers/runner-port-fakes.js';
 import {
   createTestDb,
@@ -150,7 +150,7 @@ describe('withRunnerFor — certification against real resolution', () => {
   test('a dedicated runner is refused for an unrelated project and for projectless work', async () => {
     runner('r-ded', 'alice', { role: 'dedicated', project: 'p-shared' });
     runner('r-gen', 'alice');
-    expect((await setProjectDedicatedRunner('p-shared', 'alice', 'r-ded')).ok).toBe(true);
+    expect((await setProjectRunner('p-shared', 'alice', 'r-ded')).ok).toBe(true);
     const audit = spyOn(auditModule, 'audit').mockImplementation(() => {});
 
     expect(
@@ -166,11 +166,11 @@ describe('withRunnerFor — certification against real resolution', () => {
     ).toMatchObject({ runner: 'r-ded' });
   });
 
-  test('projectless work goes to a general runner only', async () => {
+  test('projectless work goes to the default runner only', async () => {
     runner('r-ded', 'alice', { role: 'dedicated', project: 'p-shared' });
-    await setProjectDedicatedRunner('p-shared', 'alice', 'r-ded');
+    await setProjectRunner('p-shared', 'alice', 'r-ded');
     expect(await certified(alice, { kind: 'projectless' })).toMatchObject({
-      reason: 'general-runner-offline',
+      reason: 'runner-not-chosen',
     });
     runner('r-gen', 'alice');
     expect(await certified(alice, { kind: 'projectless' })).toMatchObject({ runner: 'r-gen' });
@@ -179,7 +179,7 @@ describe('withRunnerFor — certification against real resolution', () => {
   test('a pinned project whose dedicated runner is offline reports project-runner-offline, no fallback', async () => {
     runner('r-ded', 'alice', { role: 'dedicated', project: 'p-shared', online: false });
     runner('r-gen', 'alice', { project: 'p-shared' });
-    await setProjectDedicatedRunner('p-shared', 'alice', 'r-ded');
+    await setProjectRunner('p-shared', 'alice', 'r-ded');
     expect(await certified(alice, { kind: 'project', projectId: 'p-shared' })).toEqual({
       kind: 'runner-unavailable',
       reason: 'project-runner-offline',
@@ -202,7 +202,7 @@ describe('withRunnerFor — certification against real resolution', () => {
   test('owned-runner certifies ownership only (cleanup on a runner that lost project access)', async () => {
     runner('r-gen', 'alice', { project: 'p-shared' });
     runner('r-ded', 'alice', { role: 'dedicated', project: 'p-shared' });
-    await setProjectDedicatedRunner('p-shared', 'alice', 'r-ded');
+    await setProjectRunner('p-shared', 'alice', 'r-ded');
     expect(
       await certified(alice, { kind: 'runner', runnerId: 'r-gen', projectId: 'p-shared' }),
     ).toMatchObject({ kind: 'runner-unavailable' });

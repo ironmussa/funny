@@ -22,7 +22,7 @@ import {
   ToolCardTitle,
 } from './ToolCardHeaderParts';
 
-const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled']);
+const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled', 'orphaned']);
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';

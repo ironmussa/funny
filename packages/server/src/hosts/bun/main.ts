@@ -456,6 +456,7 @@ async function configureAgentRequests(
  * workflow runs and the storage cleanup (startup, hourly and on policy change; storage-cleanup).
  */
 let stopRepoAutomationSync: (() => void) | null = null;
+let stopOrphanedWorkSweep: (() => void) | null = null;
 
 async function startServerJobs(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
@@ -474,11 +475,14 @@ async function startServerJobs(
   startStorageCleanup(ports, browserEvents);
   const { startRepoAutomationSync } = await import('../../services/repo-automations/index.js');
   stopRepoAutomationSync = startRepoAutomationSync();
+  const { startOrphanedWorkSweep } = await import('../../services/orphaned-work.js');
+  stopOrphanedWorkSweep = startOrphanedWorkSweep(browserEvents);
 }
 
 /** Stops the jobs `startServerJobs` started, before the runner transport goes away. */
 async function stopServerJobs(): Promise<void> {
   stopRepoAutomationSync?.();
+  stopOrphanedWorkSweep?.();
   (await import('../../services/storage-cleanup/index.js')).stopStorageCleanup();
   const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
   stopFactoryWatcher();

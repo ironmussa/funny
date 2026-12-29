@@ -18,6 +18,7 @@ import {
   sql,
 } from '@funny/shared/db/migrate';
 import { getTableColumns } from 'drizzle-orm';
+import { nanoid } from 'nanoid';
 
 import { encrypt } from '../lib/crypto.js';
 import { log } from '../lib/logger.js';
@@ -3993,6 +3994,54 @@ const migrations: Migration[] = [
     name: '202612282032_project_sandbox_public_backup',
     async up() {
       await ctx().addColumn('project_sandbox_settings', 'public_backup', 'INTEGER NOT NULL', '0');
+    },
+  },
+  {
+    // The runner a command was launched on and a watcher was armed on, which
+    // alone act on it. Null on older rows: their thread's runner (`data-scope.ts`).
+    name: '202612290536_background_work_runner',
+    async up() {
+      await ctx().addColumn('jobs', 'runner_id', 'TEXT');
+      await ctx().addColumn('watchers', 'runner_id', 'TEXT');
+    },
+  },
+  {
+    // Each project runs on one runner, the one stored for it. A user's only
+    // runner becomes their default, and the projects without a runner get their
+    // owner's default. Who has several and chose none must choose.
+    name: '202612290552_one_runner_per_project',
+    async up() {
+      const now = new Date().toISOString();
+      const rows = await ctx().queryAll<{ userId: string; runnerId: string }>(sql`
+        SELECT user_id AS "userId", MIN(id) AS "runnerId" FROM runners
+        WHERE role = 'general' AND user_id IS NOT NULL
+        GROUP BY user_id HAVING COUNT(*) = 1
+      `);
+      for (const { userId, runnerId } of rows) {
+        await ctx().exec(sql`
+          INSERT INTO user_profiles (id, user_id, general_runner_id, created_at, updated_at)
+          SELECT ${nanoid()}, ${userId}, NULL, ${now}, ${now}
+          WHERE NOT EXISTS (SELECT 1 FROM user_profiles WHERE user_id = ${userId})
+        `);
+        await ctx().exec(sql`
+          UPDATE user_profiles SET general_runner_id = ${runnerId}, updated_at = ${now}
+          WHERE user_id = ${userId}
+        `);
+      }
+      await ctx().exec(sql`
+        INSERT INTO project_runner_settings (project_id, updated_at)
+        SELECT id, ${now} FROM projects
+        WHERE id NOT IN (SELECT project_id FROM project_runner_settings)
+      `);
+      await ctx().exec(sql`
+        UPDATE project_runner_settings SET updated_at = ${now}, dedicated_runner_id = (
+          SELECT r.id FROM projects p
+          JOIN user_profiles u ON u.user_id = p.user_id
+          JOIN runners r ON r.id = u.general_runner_id AND r.user_id = p.user_id
+          WHERE p.id = project_runner_settings.project_id AND r.role = 'general'
+        )
+        WHERE dedicated_runner_id IS NULL
+      `);
     },
   },
 ];

@@ -103,7 +103,7 @@ async function resolveWith(
 }
 
 /**
- * Scratch targets resolve to one of the actor's general runners through the
+ * Scratch targets resolve to the actor's default runner through the
  * resolver. Project targets use the actor-scoped checkout lookup and then the
  * resolver's scoped candidates. Both certify ownership and scope before a
  * runner id is returned, so another user's runner is never selected.

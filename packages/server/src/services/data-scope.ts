@@ -8,7 +8,7 @@
  *
  * `assertDataOwnership` (data-ownership.ts) answers "does this runner's USER own
  * the entity?". This module answers the second question: "may THIS RUNNER touch
- * the project the entity belongs to?" — a dedicated runner must never read or
+ * the project the entity belongs to?" — a runner must never read or
  * write another project's threads/messages/queues, even when both belong to the
  * same user.
  *
@@ -67,7 +67,9 @@ const NEVER_FROM_SANDBOX_TYPES = operationsWhereSandboxIs('never');
  * Operations on a thread's jobs and watchers. They drive the thread where it
  * runs (a job's process and files, an agent's wake), so a sandbox thread's are
  * its sandbox runner's alone, unlike its messages, which the owner's other
- * runners may read (`funny_read_thread`, thread search).
+ * runners may read (`funny_read_thread`, thread search). Of any other thread,
+ * each one belongs to the runner that launched or armed it (`runsOnRunner`): a
+ * process exists on one machine, and any other would take it for a killed one.
  */
 const BACKGROUND_WORK_TYPES: ReadonlySet<DataOperationName> = new Set(
   WATCHER_JOB_OPERATIONS.map((operation) => operation.name),
@@ -126,7 +128,7 @@ async function projectOfThread(threadId: string): Promise<string | null | undefi
 }
 
 /** Whether the thread runs in a sandbox: marked so, or bound to a sandbox runner. */
-async function isSandboxThread(threadId: string): Promise<boolean> {
+export async function isSandboxThread(threadId: string): Promise<boolean> {
   if ((await threadInfo(threadId))?.runtime === 'sandbox') return true;
   return (await sandboxRunnerIdForThread(threadId)) !== null;
 }
@@ -172,6 +174,9 @@ async function firstRowId(query: Promise<Array<{ id: string }>>): Promise<string
 const nonEmptyString = z.string().min(1).optional().catch(undefined);
 /** A row's thread id when it is a string; any other value reads as absent. */
 const threadIdOf = z.string().optional().catch(undefined);
+/** What a listed job or watcher says of where it belongs. */
+const workRow = z.object({ threadId: z.string(), runnerId: z.string().nullish() });
+type WorkRow = z.input<typeof workRow>;
 
 /**
  * An indirect thread reference: `key` extracts the entity id from the request
@@ -365,7 +370,7 @@ export async function assertRunnerDataScope(
     return { ok: false, reason: 'runner is not registered' };
   }
 
-  // Projectless work (a scratch thread, a clone) is served only by general runners.
+  // Projectless work (a scratch thread, a clone) is served only by the default runner.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
   const { boundThread } = runner;
   if (boundThread) {
@@ -381,10 +386,62 @@ export async function assertRunnerDataScope(
   if (effectiveRule === 'projectless') {
     return (await canRunnerServeProjectless(runnerId))
       ? { ok: true }
-      : { ok: false, reason: `${type} is projectless work (general runners only)` };
+      : { ok: false, reason: `${type} is projectless work (default runner only)` };
   }
   const inScope = await refsScope(runnerId, data);
-  return inScope.ok && BACKGROUND_WORK_TYPES.has(type) ? backgroundWorkScope(data) : inScope;
+  if (!inScope.ok || !BACKGROUND_WORK_TYPES.has(type)) return inScope;
+  const background = await backgroundWorkScope(data);
+  return background.ok ? workOfRunnerScope(runnerId, type, data) : background;
+}
+
+/** A job or watcher as far as it says which runner it belongs to. */
+interface BackgroundWorkRow {
+  runnerId?: string | null;
+  threadId: string;
+}
+
+/**
+ * The runner a job or a watcher belongs to. A row from before runners were
+ * recorded belongs to its thread's runner; with neither, to nobody.
+ */
+export async function runnerOfWork(work: BackgroundWorkRow): Promise<string | null> {
+  if (work.runnerId) return work.runnerId;
+  const [row] = await db
+    .select({ runnerId: schema.threads.runnerId })
+    .from(schema.threads)
+    .where(eq(schema.threads.id, work.threadId));
+  return row?.runnerId ?? null;
+}
+
+/** Whether a watcher's patch arms it again, which moves it to the runner that asks. */
+export function rearmsWatcher(patch: { status?: unknown; nextWakeAt?: unknown }): boolean {
+  return patch.status === 'pending' && patch.nextWakeAt !== undefined;
+}
+
+/** By-id operations that act on one job or watcher, and how to read its row. */
+const WORK_BY_ID = new Map<DataOperationName, typeof schema.jobs | typeof schema.watchers>([
+  ['data:job_get', schema.jobs],
+  ['data:job_update', schema.jobs],
+  ['data:watcher_update', schema.watchers],
+]);
+
+/** A job or watcher is read and changed only by the runner it belongs to. */
+async function workOfRunnerScope(
+  runnerId: string,
+  type: DataOperationName,
+  data: any,
+): Promise<DataScopeDecision> {
+  const table = WORK_BY_ID.get(type);
+  const id = nonEmptyString.parse(data?.payload?.id);
+  if (!table || !id) return { ok: true };
+  if (type === 'data:watcher_update' && rearmsWatcher(data.payload.patch ?? {}))
+    return { ok: true };
+  const [row] = await db
+    .select({ runnerId: table.runnerId, threadId: table.threadId })
+    .from(table)
+    .where(eq(table.id, id));
+  if (!row || (await runnerOfWork(row)) === runnerId) return { ok: true };
+  return { ok: false, reason: `${id} belongs to another runner` };
 }
 
 /** A runner of the owner's never handles the jobs and watchers of a sandbox thread. */
@@ -487,8 +544,11 @@ interface ListAccess {
   allowProject(projectId: string | null | undefined): Promise<boolean>;
   /** A row without a string thread id is dropped (an empty id is still looked up). */
   allowThread(threadId: string | undefined): Promise<boolean>;
-  /** `allowThread` for the thread's jobs and watchers: a sandbox thread's are its runner's only. */
-  allowThreadWork(threadId: string | undefined): Promise<boolean>;
+  /**
+   * `allowThread` for a job or a watcher, which is its own runner's only: the
+   * sandbox runner of a sandbox thread, else the one that launched or armed it.
+   */
+  allowWork(row: WorkRow): Promise<boolean>;
 }
 
 /** Returns `response` with the items of its collection the runner may not be given dropped. */
@@ -501,16 +561,14 @@ async function filterBy<T>(items: T[] | undefined, keep: (item: T) => Promise<bo
   return out;
 }
 
-const filterWatchers: ListFilter = async (response, { allowThreadWork }) => ({
+const filterWatchers: ListFilter = async (response, { allowWork }) => ({
   ...response,
-  watchers: await filterBy(response.watchers, (w: any) =>
-    allowThreadWork(threadIdOf.parse(w?.threadId)),
-  ),
+  watchers: await filterBy(response.watchers, allowWork),
 });
 
-const filterJobs: ListFilter = async (response, { allowThreadWork }) => ({
+const filterJobs: ListFilter = async (response, { allowWork }) => ({
   ...response,
-  jobs: await filterBy(response.jobs, (j: any) => allowThreadWork(threadIdOf.parse(j?.threadId))),
+  jobs: await filterBy(response.jobs, allowWork),
 });
 
 /**
@@ -561,12 +619,15 @@ export async function filterDataResponse(runnerId: string, type: string, respons
   const allowThread = async (threadId: string | undefined) =>
     threadId !== undefined &&
     (boundThread ? threadId === boundThread : allowProject(await projectOfThread(threadId)));
-  const allowThreadWork = async (threadId: string | undefined) =>
-    threadId !== undefined &&
-    (await allowThread(threadId)) &&
-    (boundThread !== null || !(await isSandboxThread(threadId)));
+  const allowWork = async (row: WorkRow) => {
+    const work = workRow.safeParse(row);
+    if (!work.success || !(await allowThread(work.data.threadId))) return false;
+    if (boundThread !== null) return true;
+    if (await isSandboxThread(work.data.threadId)) return false;
+    return (await runnerOfWork(work.data)) === runnerId;
+  };
 
-  return LIST_FILTERS[type](response, { allowProject, allowThread, allowThreadWork });
+  return LIST_FILTERS[type](response, { allowProject, allowThread, allowWork });
 }
 
 /** Test helper. */

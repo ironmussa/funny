@@ -141,18 +141,18 @@ export type RunnerStatus = 'online' | 'busy' | 'offline';
 /** GET/PUT /api/projects/:id/runner-settings (project-runner-binding). */
 export interface ProjectRunnerSettingsResponse {
   projectId: string;
-  /** Pinned runner; null = the owner's general runner serves the project. */
+  /** The runner that serves the project; null when its owner must choose one. */
   dedicatedRunnerId: string | null;
-  /** Extra runners explicitly allowed to serve the project. */
-  grantedRunnerIds: string[];
   /** Whether the project has its own GitHub token (the value is never returned). */
   hasGithubToken: boolean;
+  /** The owner's default runner: projectless work, and the one a new project gets. */
   generalRunnerId?: string | null;
+  /** The owner's machines, sandboxes left out. */
   runners?: RunnerInfo[];
 }
 
 export interface UpdateProjectRunnerSettingsRequest {
-  dedicatedRunnerId?: string | null;
+  dedicatedRunnerId?: string;
   /** Plaintext token to store encrypted; null clears it; omitted keeps it. */
   githubToken?: string | null;
 }

@@ -26,7 +26,12 @@ import { z } from 'zod';
 import * as runnerManager from '../../services/runner-manager.js';
 import type { RunnerRequest, RunnerResponse } from '../../services/runner-ports.js';
 import * as runnerResolver from '../../services/runner-resolver.js';
-import { currentRunnerPolicyVersion, resetRunnerScopeCache } from '../../services/runner-scope.js';
+import {
+  currentRunnerPolicyVersion,
+  resetRunnerScopeCache,
+  setDefaultRunner,
+  setProjectRunner,
+} from '../../services/runner-scope.js';
 import * as threadRegistry from '../../services/thread-registry.js';
 import { buildProjectRunnerMatch, runnerRequestJson } from '../helpers/builders-routes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -76,7 +81,7 @@ describe('Thread creation — characterization', () => {
     });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     t.cleanup();
     resetRunnerScopeCache();
     runnerAvailable = true;
@@ -86,6 +91,7 @@ describe('Thread creation — characterization', () => {
     seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/p1' });
     seedRunner(t.db, { id: 'runner-1', userId: 'user-1', token: 'tok-1', hostname: 'r1' });
     seedRunner(t.db, { id: '__default__', userId: 'user-1', token: 'tok-d', hostname: 'd' });
+    await setDefaultRunner('user-1', 'runner-1');
     tunnelFetch.mockReset();
     tunnelFetch.mockImplementation(async () => ({
       status: 201,
@@ -399,7 +405,7 @@ describe('Thread creation — characterization', () => {
       const res = await t.requestAs('user-1').post('/api/threads', { projectId: 'p1' });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your runner is online.',
+        error: 'No runner connected. Check that your default runner is online.',
         code: 'general-runner-offline',
       });
       expect(tunnelFetch).not.toHaveBeenCalled();
@@ -413,7 +419,7 @@ describe('Thread creation — characterization', () => {
       const res = await t.requestAs('user-1').post('/api/threads', { isScratch: true });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your runner is online.',
+        error: 'No runner connected. Check that your default runner is online.',
         code: 'general-runner-offline',
       });
     });
@@ -556,6 +562,7 @@ describe('Thread creation — characterization', () => {
     });
 
     test('__default__ runner bypasses registration and cache', async () => {
+      await setProjectRunner('p1', 'user-1', '__default__');
       findRunnerForProject.mockImplementationOnce(async () => {
         effects.push('resolve');
         return buildProjectRunnerMatch('__default__');

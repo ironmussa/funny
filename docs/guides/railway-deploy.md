@@ -107,13 +107,21 @@ railway up --service funny-server --detach
 
 ### Deploy order for project-runner-binding
 
-The project ↔ runner binding (dedicated runners, per-project GitHub token)
+The project ↔ runner binding (the runner of a project, per-project GitHub token)
 ships migration `079_project_runner_binding`, applied automatically on server
 boot (verified on PostgreSQL 16). Deploy the **server first**: it owns routing,
 the data-channel scope checks and the new tables. The runner change is only the
 optional `project_id` on `GetGithubToken` — an additive protobuf field, so an
 old runner keeps working against a new server (it just gets the user's
 personal token instead of a project's own token until it is redeployed).
+
+### One runner per project
+
+Migration `202612290552_one_runner_per_project` gives each project without a runner its
+owner's default one. A user with one runner has it as their default. **A user with
+several runners and none chosen must choose one**: until then their scratch threads and
+their projects without a runner are refused (`runner-not-chosen`). Choose it before the
+deploy, in Project settings > Runner.
 
 ### GitHub App for sandboxes
 

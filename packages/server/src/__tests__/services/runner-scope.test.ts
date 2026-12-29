@@ -1,9 +1,11 @@
 /**
- * runner-scope.ts — the project-runner-binding access rule (general vs
- * dedicated runners, project override, explicit grants, revocation).
+ * runner-scope.ts — the project-runner-binding access rule (one
+ * runner per project, the user's default runner, revocation).
  */
 import { describe, test, expect, beforeEach } from 'bun:test';
 
+import { createProject } from '../../services/project-repository.js';
+import { registerRunner, removeRunner } from '../../services/runner-manager.js';
 import {
   bindSandboxRunner,
   getProjectRunnerSettings,
@@ -16,13 +18,11 @@ import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
   evaluateRunnerAccess,
-  generalRunnerIdsForUser,
-  grantProjectRunner,
-  pinnedRunnerIdsForProject,
-  revokeProjectRunner,
-  setGeneralRunner,
-  setProjectDedicatedRunner,
-  setRunnerRole,
+  defaultRunnerOf,
+  runnerIdOfProject,
+  runnerLostWork,
+  setDefaultRunner,
+  setProjectRunner,
   type RunnerRole,
   type ProjectRunnerPolicy,
   type RunnerScopeRecord,
@@ -56,137 +56,144 @@ beforeEach(async () => {
 });
 
 describe('evaluateRunnerAccess (pure rule)', () => {
-  const policy = (p: Partial<ProjectRunnerPolicy> = {}): ProjectRunnerPolicy => ({
+  const policy = (dedicatedRunnerId: string | null = null): ProjectRunnerPolicy => ({
     projectId: 'p',
     ownerId: 'alice',
-    dedicatedRunnerId: null,
-    grantedRunnerIds: [],
-    ...p,
+    dedicatedRunnerId,
   });
-  const r = (id: string, role: 'general' | 'dedicated', userId = 'alice'): RunnerScopeRecord => ({
+  const r = (id: string, over: Partial<RunnerScopeRecord> = {}): RunnerScopeRecord => ({
     id,
-    role,
-    userId,
+    role: 'general',
+    userId: 'alice',
+    ...over,
   });
 
-  test('general runner serves a project without override', () => {
-    expect(evaluateRunnerAccess(r('laptop', 'general'), policy())).toBe(true);
+  test('only the runner of the project serves it, the default one included', () => {
+    expect(evaluateRunnerAccess(r('rx'), policy('rx'))).toBe(true);
+    expect(evaluateRunnerAccess(r('laptop', { isDefault: true }), policy('rx'))).toBe(false);
   });
 
-  test('dedicated runner never serves an unrelated project', () => {
-    expect(evaluateRunnerAccess(r('rx', 'dedicated'), policy())).toBe(false);
+  test('a project without a runner is served by the default one only', () => {
+    expect(evaluateRunnerAccess(r('laptop', { isDefault: true }), policy())).toBe(true);
+    expect(evaluateRunnerAccess(r('rx'), policy())).toBe(false);
   });
 
-  test('override pins the project to its dedicated runner', () => {
-    const p = policy({ dedicatedRunnerId: 'rx' });
-    expect(evaluateRunnerAccess(r('rx', 'dedicated'), p)).toBe(true);
-    expect(evaluateRunnerAccess(r('laptop', 'general'), p)).toBe(false);
-    expect(evaluateRunnerAccess(r('ry', 'dedicated'), p)).toBe(false);
-  });
-
-  test('explicit grant opens access for any runner', () => {
-    const p = policy({ dedicatedRunnerId: 'rx', grantedRunnerIds: ['laptop', 'ry'] });
-    expect(evaluateRunnerAccess(r('laptop', 'general'), p)).toBe(true);
-    expect(evaluateRunnerAccess(r('ry', 'dedicated'), p)).toBe(true);
-  });
-
-  test("a collaborator's general runner is unaffected by the owner's override", () => {
-    const p = policy({ dedicatedRunnerId: 'rx' });
-    expect(evaluateRunnerAccess(r('bob-laptop', 'general', 'bob'), p)).toBe(true);
+  test('a collaborator works on their own default runner', () => {
+    const bob = r('bob-laptop', { userId: 'bob', isDefault: true });
+    expect(evaluateRunnerAccess(bob, policy('rx'))).toBe(true);
+    expect(evaluateRunnerAccess({ ...bob, isDefault: false }, policy('rx'))).toBe(false);
   });
 });
 
 describe('runner scope persistence', () => {
-  test('dedicated override, grant and revoke', async () => {
+  test('a project runs on the runner chosen for it, and on that one only', async () => {
     seedProject(testDb.db, { id: 'px', userId: 'alice' });
     seedProject(testDb.db, { id: 'py', userId: 'alice' });
-    runner('laptop', 'alice');
-    runner('rx', 'alice', 'dedicated');
-    runner('ry', 'alice', 'dedicated');
+    for (const id of ['laptop', 'rx', 'ry']) runner(id, 'alice');
+    await setDefaultRunner('alice', 'laptop');
+    expect(await runnerIdOfProject('px', 'alice')).toBe('laptop');
 
-    // Defaults: general serves both, dedicated serves nothing.
-    expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
-    expect(await canRunnerAccessProject('rx', 'px')).toBe(false);
-    expect(await pinnedRunnerIdsForProject('px', 'alice')).toBeNull();
-
-    const pinned = await setProjectDedicatedRunner('px', 'alice', 'rx');
-    expect(pinned).toEqual({ ok: true, revokedRunnerIds: ['laptop'] });
+    expect(await setProjectRunner('px', 'alice', 'rx')).toEqual({
+      ok: true,
+      revokedRunnerIds: ['laptop'],
+    });
     expect(await canRunnerAccessProject('rx', 'px')).toBe(true);
     expect(await canRunnerAccessProject('laptop', 'px')).toBe(false);
+    expect(await canRunnerAccessProject('ry', 'px')).toBe(false);
     expect(await canRunnerAccessProject('rx', 'py')).toBe(false);
-    expect(await canRunnerAccessProject('ry', 'px')).toBe(false);
-    expect(await pinnedRunnerIdsForProject('px', 'alice')).toEqual(['rx']);
+    expect((await getProjectRunnerSettings('px'))?.dedicatedRunnerId).toBe('rx');
 
-    expect(await grantProjectRunner('px', 'alice', 'ry')).toBe(true);
-    expect(await canRunnerAccessProject('ry', 'px')).toBe(true);
-    expect(await pinnedRunnerIdsForProject('px', 'alice')).toEqual(['rx', 'ry']);
+    // Chosen again, nobody loses it.
+    expect(await setProjectRunner('px', 'alice', 'rx')).toEqual({ ok: true, revokedRunnerIds: [] });
+  });
 
-    expect(await revokeProjectRunner('px', 'alice', 'ry')).toEqual({ ok: true, lostAccess: true });
-    expect(await canRunnerAccessProject('ry', 'px')).toBe(false);
-
-    // Clearing the override gives the project back to the general runner.
-    const cleared = await setProjectDedicatedRunner('px', 'alice', null);
-    expect(cleared).toEqual({ ok: true, revokedRunnerIds: ['rx'] });
+  test("a runner that does not exist, a sandbox or another user's changes nothing", async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
+    runner('laptop', 'alice');
+    runner('box', 'alice', 'sandbox');
+    runner('bob-r', 'bob');
+    for (const id of ['missing', 'box', 'bob-r']) {
+      expect(await setProjectRunner('px', 'alice', id)).toEqual({
+        ok: false,
+        revokedRunnerIds: [],
+      });
+      expect(await setDefaultRunner('alice', id)).toBe(false);
+    }
+    expect((await setProjectRunner('px', 'bob', 'bob-r')).ok).toBe(false);
     expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
   });
 
-  test('a pin to a runner that does not exist changes nothing', async () => {
-    seedProject(testDb.db, { id: 'px', userId: 'alice' });
-    runner('laptop', 'alice');
-    expect(await setProjectDedicatedRunner('px', 'alice', 'missing')).toEqual({
-      ok: false,
-      revokedRunnerIds: [],
-    });
-    expect(await pinnedRunnerIdsForProject('px', 'alice')).toBeNull();
-    expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
-  });
+  test("the only runner is the default; with several, the user's choice is", async () => {
+    runner('a', 'alice');
+    expect(await defaultRunnerOf('alice')).toBe('a');
+    expect(await canRunnerServeProjectless('a')).toBe(true);
 
-  test('a pin revokes no granted runner, nor one that had no access', async () => {
-    seedProject(testDb.db, { id: 'px', userId: 'alice' });
-    for (const id of ['rx', 'granted', 'idle']) runner(id, 'alice', 'dedicated');
-    await grantProjectRunner('px', 'alice', 'granted');
-    expect(await setProjectDedicatedRunner('px', 'alice', 'rx')).toEqual({
-      ok: true,
-      revokedRunnerIds: [],
-    });
-  });
-
-  test("cannot pin or grant another user's runner, or someone else's project", async () => {
-    seedProject(testDb.db, { id: 'px', userId: 'alice' });
-    runner('bob-r', 'bob', 'dedicated');
-    runner('rx', 'alice', 'dedicated');
-    expect((await setProjectDedicatedRunner('px', 'alice', 'bob-r')).ok).toBe(false);
-    expect(await grantProjectRunner('px', 'alice', 'bob-r')).toBe(false);
-    expect((await setProjectDedicatedRunner('px', 'bob', 'rx')).ok).toBe(false);
-  });
-
-  test('projectless work only on general runners', async () => {
-    runner('laptop', 'alice');
-    runner('rx', 'alice', 'dedicated');
-    expect(await canRunnerServeProjectless('laptop')).toBe(true);
-    expect(await canRunnerServeProjectless('rx')).toBe(false);
+    runner('b', 'alice');
+    resetRunnerScopeCache();
+    expect(await defaultRunnerOf('alice')).toBeNull();
+    expect(await canRunnerServeProjectless('a')).toBe(false);
     expect(await canRunnerServeProjectless('missing')).toBe(false);
+
+    expect(await setDefaultRunner('alice', 'b')).toBe(true);
+    expect(await defaultRunnerOf('alice')).toBe('b');
+    expect(await canRunnerServeProjectless('b')).toBe(true);
+    expect(await canRunnerServeProjectless('a')).toBe(false);
   });
 
-  test('general runner designation orders candidates and is user-scoped', async () => {
+  test('a runner of the older dedicated role is the default only when chosen as such', async () => {
+    runner('d', 'alice', 'dedicated');
+    expect(await defaultRunnerOf('alice')).toBeNull();
+    expect(await setDefaultRunner('alice', 'd')).toBe(true);
+    expect(await defaultRunnerOf('alice')).toBe('d');
+  });
+
+  test('a new default leaves the projects that have a runner, and takes the others', async () => {
+    for (const id of ['kept', 'removed', 'none']) seedProject(testDb.db, { id, userId: 'alice' });
+    for (const id of ['a', 'b', 'gone']) runner(id, 'alice');
+    await setProjectRunner('kept', 'alice', 'b');
+    await setProjectRunner('removed', 'alice', 'gone');
+    await removeRunner('gone');
+    expect((await getProjectRunnerSettings('removed'))?.dedicatedRunnerId).toBeNull();
+    expect(await canRunnerAccessProject('a', 'removed')).toBe(false);
+
+    await setDefaultRunner('alice', 'a');
+    expect(await runnerIdOfProject('kept', 'alice')).toBe('b');
+    expect(await runnerIdOfProject('removed', 'alice')).toBe('a');
+    expect(await runnerIdOfProject('none', 'alice')).toBe('a');
+  });
+
+  test('the first runner linked stays the default when a second is linked', async () => {
+    const link = (hostname: string) =>
+      registerRunner({ name: hostname, hostname, os: 'linux' }, 'alice');
+    const first = await link('home');
+    await link('dev');
+    expect(await defaultRunnerOf('alice')).toBe(first.runnerId);
+  });
+
+  test("a new project gets its owner's default runner", async () => {
+    runner('home', 'alice');
+    runner('dev', 'alice');
+    await setDefaultRunner('alice', 'home');
+    const created = await createProject('New', '/home/alice/new', 'alice', null, true);
+    const project = created._unsafeUnwrap();
+    expect(await runnerIdOfProject(project.id, 'alice')).toBe('home');
+    await setDefaultRunner('alice', 'dev');
+    expect(await runnerIdOfProject(project.id, 'alice')).toBe('home');
+  });
+
+  test('while no runner is chosen, none has lost its work', async () => {
+    seedProject(testDb.db, { id: 'px', userId: 'alice' });
     runner('a', 'alice');
     runner('b', 'alice');
-    runner('d', 'alice', 'dedicated');
-    runner('bob-r', 'bob');
-    expect(await setGeneralRunner('alice', 'b')).toBe(true);
-    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
-    expect(await setGeneralRunner('alice', 'bob-r')).toBe(false);
-
-    // A sandbox stays its thread's own, and the choice made before stays.
-    runner('box', 'alice', 'sandbox');
-    expect(await setGeneralRunner('alice', 'box')).toBe(false);
-    expect(await generalRunnerIdsForUser('alice')).toEqual(['b', 'a']);
-
-    // Designating a dedicated runner as general switches its role.
-    expect(await setGeneralRunner('alice', 'd')).toBe(true);
-    expect((await generalRunnerIdsForUser('alice'))[0]).toBe('d');
-    await setRunnerRole('d', 'dedicated');
-    expect(await generalRunnerIdsForUser('alice')).not.toContain('d');
+    expect([await runnerLostWork('a', 'px'), await runnerLostWork('a', null)]).toEqual([
+      false,
+      false,
+    ]);
+    await setDefaultRunner('alice', 'b');
+    expect([await runnerLostWork('a', 'px'), await runnerLostWork('a', null)]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test('a missing runner or project is no access', async () => {
@@ -197,12 +204,12 @@ describe('runner scope persistence', () => {
     expect(await getProjectRunnerSettings('missing')).toBeNull();
   });
 
-  test("a collaborator is not given the owner's pinned runners", async () => {
+  test("a collaborator is not given the runner of the owner's project", async () => {
     seedProject(testDb.db, { id: 'px', userId: 'alice' });
-    runner('rx', 'alice', 'dedicated');
-    await setProjectDedicatedRunner('px', 'alice', 'rx');
-    expect(await pinnedRunnerIdsForProject('px', 'alice')).toEqual(['rx']);
-    expect(await pinnedRunnerIdsForProject('px', 'bob')).toBeNull();
+    runner('rx', 'alice');
+    await setProjectRunner('px', 'alice', 'rx');
+    expect(await runnerIdOfProject('px', 'alice')).toBe('rx');
+    expect(await runnerIdOfProject('px', 'bob')).toBeNull();
   });
 });
 
@@ -214,7 +221,7 @@ describe('the project GitHub token', () => {
     runner('rx', 'alice', 'dedicated');
     runner('box', 'alice');
     await setProjectGithubToken('px', 'ghp_x');
-    await setProjectDedicatedRunner('px', 'alice', 'rx');
+    await setProjectRunner('px', 'alice', 'rx');
   });
 
   test("goes to a runner in the project's scope only, whoever owns the runner", async () => {
@@ -230,7 +237,7 @@ describe('the project GitHub token', () => {
     expect(await resolveProjectGithubToken('laptop')).toBeNull();
     expect(await resolveProjectGithubToken('missing')).toBeNull();
     // Pinned to two, the server cannot tell which one it asks for.
-    await setProjectDedicatedRunner('py', 'alice', 'rx');
+    await setProjectRunner('py', 'alice', 'rx');
     expect(await resolveProjectGithubToken('rx')).toBeNull();
     expect(await resolveProjectGithubToken('rx', 'px')).toBe('ghp_x');
   });

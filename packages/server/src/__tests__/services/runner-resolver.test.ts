@@ -11,7 +11,11 @@ import {
   uncacheThread,
   evictRunnerFromCache,
 } from '../../services/runner-resolver.js';
-import { setRunnerRole, syncRunnerPolicyVersion } from '../../services/runner-scope.js';
+import {
+  setProjectRunner,
+  setRunnerRole,
+  syncRunnerPolicyVersion,
+} from '../../services/runner-scope.js';
 import {
   createTestDb,
   seedProject,
@@ -107,7 +111,7 @@ describe('resolveRunner — user isolation', () => {
     expect(allowed?.runnerId).toBe('r-a');
   });
 
-  test('prefers project assignment for the requesting user (strategy 2)', async () => {
+  test('a reported checkout does not decide the runner: the one chosen for the project does', async () => {
     seedProject(testDb.db, { id: 'p1', userId: 'user-a' });
     wireRunner('r-a', 'user-a');
     wireRunner('r-other', 'user-a');
@@ -116,10 +120,11 @@ describe('resolveRunner — user isolation', () => {
       projectId: 'p1',
       localPath: '/repo',
     });
+    await setProjectRunner('p1', 'user-a', 'r-a');
 
     const resolved = await resolveRunner('/api/projects/p1/branches', {}, 'user-a');
 
-    expect(resolved?.runnerId).toBe('r-other');
+    expect(resolved?.runnerId).toBe('r-a');
   });
 
   test('returns null when the user has no reachable runner', async () => {

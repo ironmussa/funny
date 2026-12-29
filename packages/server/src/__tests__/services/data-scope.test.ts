@@ -14,8 +14,7 @@ import {
 } from '../../services/data-scope.js';
 import {
   resetRunnerScopeCache,
-  grantProjectRunner,
-  setProjectDedicatedRunner,
+  setProjectRunner,
   setProjectGithubToken,
 } from '../../services/runner-scope.js';
 import {
@@ -78,7 +77,7 @@ describe('dedicated runner data scope', () => {
       hostname: 'rx',
       role: 'dedicated',
     });
-    await setProjectDedicatedRunner('px', 'alice', 'rx');
+    await setProjectRunner('px', 'alice', 'rx');
   });
 
   afterAll(async () => {
@@ -155,9 +154,13 @@ describe('dedicated runner data scope', () => {
     db.run(`DELETE FROM "user"`);
   });
 
-  test('an explicit grant opens access', async () => {
-    await grantProjectRunner('py', 'alice', 'rx');
-    expect((await send('rx', { type: 'data:get_thread', threadId: 'ty' })).thread?.id).toBe('ty');
+  test('a project moved to the runner opens access, for as long as it stays there', async () => {
+    await setProjectRunner('py', 'alice', 'rx');
+    const ask = { type: 'data:get_thread', threadId: 'ty' };
+    expect((await send('rx', ask)).thread?.id).toBe('ty');
+    expect(await send('laptop', ask)).toEqual(FORBIDDEN);
+    await setProjectRunner('py', 'alice', 'laptop');
+    expect(await send('rx', ask)).toEqual(FORBIDDEN);
   });
 
   test('listings are filtered to accessible projects', async () => {

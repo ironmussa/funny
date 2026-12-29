@@ -177,7 +177,7 @@ export function setProjectSandbox(
 // ── Project runner (change project-runner-binding) ──────────
 
 const PROJECT_RUNNER_KEY = 'project-runner';
-/** No event says that a runner went offline: ask again this often, only for a pinned project. */
+/** No event says that a runner went offline: ask again this often, only for a project on another machine. */
 const PINNED_RUNNER_POLL_MS = 60_000;
 
 /** Which of the owner's runners serve a project; the server answers its owner only. */
@@ -191,19 +191,18 @@ export function projectRunnerQuery(projectId: string) {
     refetchInterval: (query: QueryStatusView) => {
       // SAFETY: the data of this query is what its queryFn answers, or undefined before it.
       const data = query.state.data as ProjectRunnerSettingsResponse | undefined;
-      return data?.dedicatedRunnerId ? PINNED_RUNNER_POLL_MS : false;
+      return externalRunnerOf(data) ? PINNED_RUNNER_POLL_MS : false;
     },
   };
 }
 
-/** Ask again: a project was pinned, or the user's general runner changed (it counts for every project). */
+/** Ask again: a project got another runner, or the user's default one changed (it counts for every project). */
 export function projectRunnersMayHaveChanged(layer: DataLayer = getDataLayer()): void {
   void layer.queryClient.invalidateQueries({ queryKey: [PROJECT_RUNNER_KEY] });
 }
 
 /**
- * The machine a project is pinned to, when it is not the one the user's other
- * work runs on; undefined for a project served by the general runner.
+ * The machine a project runs on, when it is not the user's default runner.
  */
 export function externalRunnerOf(
   settings: ProjectRunnerSettingsResponse | undefined,

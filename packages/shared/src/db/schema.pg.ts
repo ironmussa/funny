@@ -1428,6 +1428,8 @@ export const watchers = pgTable('watchers', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner it wakes the agent on: the one that last armed it.
+  runnerId: text('runner_id'),
   key: text('key').notNull(),
   label: text('label').notNull(),
   // Epoch-ms when the watcher next fires; compared in the due-time scanner.
@@ -1450,6 +1452,8 @@ export const jobs = pgTable('jobs', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner that launched it, which alone may read or end it.
+  runnerId: text('runner_id'),
   command: text('command').notNull(),
   cwd: text('cwd'),
   label: text('label'),
@@ -1520,7 +1524,7 @@ export const userProfiles = pgTable('user_profiles', {
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */
   runnerInviteTokenUsedAt: text('runner_invite_token_used_at'),
-  /** Runner designated as this user's general runner (project-runner-binding). */
+  /** The user's default runner (project-runner-binding). */
   generalRunnerId: text('general_runner_id'),
   /** JSON `UtilityModelSetting` for helper generations; null = the default (thread-recap). */
   utilityModel: text('utility_model'),
@@ -1811,10 +1815,11 @@ export const runnerProjectAssignments = pgTable(
 );
 
 /**
- * Per-project runner policy (project-runner-binding). A row with a
- * `dedicatedRunnerId` overrides the owner's general runner: the project then
- * runs ONLY on that runner plus explicit grants. `githubToken` is an optional
- * encrypted per-project git credential overriding the owner's PAT.
+ * The runner of each project (project-runner-binding): `dedicatedRunnerId`, one
+ * of its owner's, is the ONLY one it runs on; null = the owner's default runner.
+ * `githubToken` is an optional encrypted per-project git credential overriding
+ * the owner's PAT. The table `project_runner_grants` (extra runners of a
+ * project) is no longer read or written.
  */
 export const projectRunnerSettings = pgTable('project_runner_settings', {
   projectId: text('project_id')
@@ -1826,28 +1831,8 @@ export const projectRunnerSettings = pgTable('project_runner_settings', {
 });
 
 /**
- * Explicit, user-configured access grants of a runner to a project. Unlike
- * `runner_project_assignments` (a location record runners write themselves),
- * a grant is an authorization decision made from the project's settings.
- */
-export const projectRunnerGrants = pgTable(
-  'project_runner_grants',
-  {
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
-    runnerId: text('runner_id')
-      .notNull()
-      .references(() => runners.id, { onDelete: 'cascade' }),
-    grantedBy: text('granted_by').notNull(),
-    createdAt: text('created_at').notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.projectId, t.runnerId] })],
-);
-
-/**
  * One row (id = 1) whose `version` increments on every change to runner
- * routing policy (runner role, general runner, dedicated runner, grants,
+ * routing policy (runner role, default runner, project runner,
  * sandbox binding, runner deletion). Every server instance compares it with
  * the version its routing caches were filled at and drops them when it moved,
  * so a revocation applies on all instances at once (runner-scope.ts).

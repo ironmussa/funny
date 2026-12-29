@@ -168,7 +168,7 @@ function JobRow({
         testId={`job-row-${job.id}`}
         dataStatus={job.status}
         status={jobRowStatus(job)}
-        statusLabel={job.status}
+        statusLabel={t(`tools.jobStatus.${job.status}`)}
         title={title}
         hover={
           <div className="flex flex-col gap-1">

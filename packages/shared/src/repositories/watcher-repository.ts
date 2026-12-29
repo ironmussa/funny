@@ -31,6 +31,8 @@ export interface WatcherPatch {
   lastDelayMs?: number;
   wakeCount?: number;
   status?: WatcherStatus;
+  /** The runner that re-armed it (set by the server). */
+  runnerId?: string;
   updatedAt?: string;
 }
 

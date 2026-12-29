@@ -29,14 +29,13 @@ export const approveEnrollmentBody = z.object({
 });
 
 export const updateProjectRunnerSettingsBody = z.object({
-  dedicatedRunnerId: z.string().min(1).nullable().optional(),
+  dedicatedRunnerId: z.string().min(1).optional(),
   /** Plaintext token to store (encrypted); `null` clears it; omitted = unchanged. */
   githubToken: z.string().min(1).max(512).nullable().optional(),
 });
 
 export const setGeneralRunnerBody = z.object({
-  /** `null` clears the user's general runner. */
-  runnerId: z.string().min(1).nullable(),
+  runnerId: z.string().min(1),
 });
 
 // ── Called by a runner ──────────────────────────────────

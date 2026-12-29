@@ -51,7 +51,7 @@ export interface BrowserPtyDependencies {
 /**
  * Set up PTY command handlers for a browser socket. Terminal messages are
  * dispatched only to a runner owned by the caller that holds the project
- * checkout (or any of the caller's general runners without a project).
+ * checkout (or the caller's default runner without a project).
  */
 export function setupBrowserPtyHandlers(
   socket: Socket,

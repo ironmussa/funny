@@ -9,8 +9,6 @@ import { mockT } from '../helpers/mock-i18n';
 
 const mockGet = (() => vi.fn())();
 const mockUpdate = (() => vi.fn())();
-const mockGrant = (() => vi.fn())();
-const mockRevoke = (() => vi.fn())();
 const mockSetGeneral = (() => vi.fn())();
 
 mock.module('react-i18next', () => ({
@@ -24,8 +22,6 @@ mock.module('@/lib/api', () => ({
   api: {
     getProjectRunnerSettings: mockGet,
     updateProjectRunnerSettings: mockUpdate,
-    grantProjectRunner: mockGrant,
-    revokeProjectRunner: mockRevoke,
     setGeneralRunner: mockSetGeneral,
   },
 }));
@@ -34,14 +30,14 @@ import { ProjectRunnerSettings } from '@/components/settings/ProjectRunnerSettin
 import { buildProject, withProjects } from '@/data/projects/testing';
 import { useProjectStore } from '@/stores/project-store';
 
-function runner(runnerId: string, role: 'general' | 'dedicated', online = true): RunnerInfo {
+function runner(runnerId: string, online = true): RunnerInfo {
   return {
     runnerId,
     name: runnerId,
     hostname: runnerId,
     os: 'linux',
     status: online ? 'online' : 'offline',
-    role,
+    role: 'general',
     activeThreadCount: 0,
     assignedProjectIds: [],
     registeredAt: '',
@@ -52,18 +48,17 @@ function runner(runnerId: string, role: 'general' | 'dedicated', online = true):
 function settings(overrides: Partial<ProjectRunnerSettingsResponse> = {}) {
   return {
     projectId: 'p1',
-    dedicatedRunnerId: null,
-    grantedRunnerIds: [],
+    dedicatedRunnerId: 'laptop',
     hasGithubToken: false,
-    generalRunnerId: null,
-    runners: [runner('laptop', 'general'), runner('rx', 'dedicated')],
+    generalRunnerId: 'laptop',
+    runners: [runner('laptop'), runner('rx')],
     ...overrides,
   } satisfies ProjectRunnerSettingsResponse;
 }
 
 describe('ProjectRunnerSettings', () => {
   beforeEach(() => {
-    for (const m of [mockGet, mockUpdate, mockGrant, mockRevoke, mockSetGeneral]) m.mockReset();
+    for (const m of [mockGet, mockUpdate, mockSetGeneral]) m.mockReset();
     useProjectStore.setState(
       withProjects({
         projects: [buildProject({ id: 'p1', name: 'P1' })],
@@ -72,44 +67,33 @@ describe('ProjectRunnerSettings', () => {
     );
   });
 
-  test('project on the general runner: no grants list, no warnings', async () => {
+  test('shows the runner of the project and the default one by name, with no warning', async () => {
     mockGet.mockReturnValue(okAsync(settings()));
     render(<ProjectRunnerSettings />);
-    await waitFor(() =>
-      expect(screen.getByTestId('project-runner-dedicated-select')).toBeInTheDocument(),
-    );
+    expect(await screen.findByTestId('project-runner-select')).toHaveTextContent('laptop');
+    expect(screen.getByTestId('project-runner-default-select')).toHaveTextContent('laptop');
     expect(mockGet).toHaveBeenCalledWith('p1');
-    expect(screen.queryByTestId('project-runner-grant-laptop')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('project-runner-missing-alert')).not.toBeInTheDocument();
     expect(screen.queryByTestId('project-runner-offline-alert')).not.toBeInTheDocument();
     expect(screen.queryByTestId('project-runner-personal-token-warning')).not.toBeInTheDocument();
   });
 
-  test('pinned to an offline dedicated runner using the personal token', async () => {
+  test('a runner that is offline and not the default one, using the personal token', async () => {
     mockGet.mockReturnValue(
       okAsync(
-        settings({
-          dedicatedRunnerId: 'rx',
-          runners: [runner('laptop', 'general'), runner('rx', 'dedicated', false)],
-        }),
+        settings({ dedicatedRunnerId: 'rx', runners: [runner('laptop'), runner('rx', false)] }),
       ),
     );
     render(<ProjectRunnerSettings />);
-    await waitFor(() =>
-      expect(screen.getByTestId('project-runner-offline-alert')).toBeInTheDocument(),
-    );
+    expect(await screen.findByTestId('project-runner-offline-alert')).toBeInTheDocument();
     expect(screen.getByTestId('project-runner-personal-token-warning')).toBeInTheDocument();
-    expect(screen.getByTestId('project-runner-grant-laptop')).toBeInTheDocument();
   });
 
-  test('granting another runner calls the API', async () => {
-    mockGet.mockReturnValue(okAsync(settings({ dedicatedRunnerId: 'rx' })));
-    mockGrant.mockReturnValue(
-      okAsync(settings({ dedicatedRunnerId: 'rx', grantedRunnerIds: ['laptop'] })),
-    );
+  test('a project without a runner asks for one', async () => {
+    mockGet.mockReturnValue(okAsync(settings({ dedicatedRunnerId: null, generalRunnerId: null })));
     render(<ProjectRunnerSettings />);
-    const toggle = await screen.findByTestId('project-runner-grant-laptop');
-    fireEvent.click(toggle);
-    await waitFor(() => expect(mockGrant).toHaveBeenCalledWith('p1', 'laptop'));
+    expect(await screen.findByTestId('project-runner-missing-alert')).toBeInTheDocument();
+    expect(screen.getByTestId('project-runner-select')).toHaveTextContent('Choose a runner');
   });
 
   test('saving a project GitHub token sends it once and clears the input', async () => {

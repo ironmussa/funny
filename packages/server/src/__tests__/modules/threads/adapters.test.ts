@@ -41,6 +41,7 @@ import * as runnerResolver from '../../../services/runner-resolver.js';
 import {
   currentRunnerPolicyVersion,
   resetRunnerScopeCache,
+  setDefaultRunner,
   setRunnerRole,
   syncRunnerPolicyVersion,
 } from '../../../services/runner-scope.js';
@@ -125,6 +126,7 @@ describe('runner resolution adapter (real resolver, two users)', () => {
   test('the route carries the policy version from before the runner was selected', async () => {
     runner('r-alice', 'alice');
     runner('r-other', 'alice');
+    await setDefaultRunner('alice', 'r-alice');
     const before = await syncRunnerPolicyVersion();
     // The policy changes while the runner is being selected.
     const isAvailable = presence.isAvailable.bind(presence);

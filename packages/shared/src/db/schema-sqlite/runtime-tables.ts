@@ -432,6 +432,8 @@ export const watchers = sqliteTable('watchers', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner it wakes the agent on: the one that last armed it.
+  runnerId: text('runner_id'),
   key: text('key').notNull(),
   label: text('label').notNull(),
   // Epoch-ms when the watcher next fires; compared in the due-time scanner.
@@ -452,6 +454,8 @@ export const jobs = sqliteTable('jobs', {
     .notNull()
     .references(() => threads.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull(),
+  // The runner that launched it, which alone may read or end it.
+  runnerId: text('runner_id'),
   command: text('command').notNull(),
   cwd: text('cwd'),
   label: text('label'),
@@ -524,7 +528,7 @@ export const userProfiles = sqliteTable('user_profiles', {
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */
   runnerInviteTokenUsedAt: text('runner_invite_token_used_at'),
-  /** Runner designated as this user's general runner (project-runner-binding). */
+  /** The user's default runner (project-runner-binding). */
   generalRunnerId: text('general_runner_id'),
   /** JSON `UtilityModelSetting` for helper generations; null = the default (thread-recap). */
   utilityModel: text('utility_model'),

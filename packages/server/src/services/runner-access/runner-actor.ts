@@ -60,7 +60,7 @@ export function runnerActor(input: RunnerActorInput): RunnerActor {
  *    resolver's scoped candidates (thread creation and fork).
  *  - `project-checkout`: only a runner of the actor holding the checkout
  *    (terminals and browser sessions need the files on disk).
- *  - `projectless`: one of the actor's general runners (browser sessions,
+ *  - `projectless`: the actor's default runner (browser sessions,
  *    terminals without a project, run cancellation fallback).
  *  - `request`: the resolver's route-based selection (proxied HTTP requests).
  *  - `runner`: a runner chosen elsewhere; certified for the given project

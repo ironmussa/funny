@@ -145,51 +145,6 @@ describe('thread-registry service', () => {
     });
   });
 
-  describe('getRunnerForThread', () => {
-    test('returns the runner identity when thread belongs to the user', async () => {
-      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });
-      seedRunner(t.db, {
-        id: 'runner-1',
-        userId: 'user-1',
-        httpUrl: 'http://127.0.0.1:3003',
-      });
-      seedThread(t.db, {
-        id: 't1',
-        projectId: 'p1',
-        userId: 'user-1',
-        runnerId: 'runner-1',
-      });
-
-      const info = await tr.getRunnerForThread('t1', 'user-1');
-      expect(info).toEqual({ runnerId: 'runner-1' });
-    });
-
-    test('returns null for cross-tenant lookup', async () => {
-      seedProject(t.db, { id: 'p1', userId: 'user-2', path: '/repo' });
-      seedRunner(t.db, { id: 'runner-2', userId: 'user-2' });
-      seedThread(t.db, {
-        id: 't1',
-        projectId: 'p1',
-        userId: 'user-2',
-        runnerId: 'runner-2',
-      });
-
-      expect(await tr.getRunnerForThread('t1', 'user-1')).toBeNull();
-    });
-
-    test('returns null when thread has no runner', async () => {
-      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });
-      seedThread(t.db, {
-        id: 't1',
-        projectId: 'p1',
-        userId: 'user-1',
-        runnerId: null,
-      });
-
-      expect(await tr.getRunnerForThread('t1', 'user-1')).toBeNull();
-    });
-  });
-
   describe('updateThreadStatus', () => {
     test('updates status and optional stage', async () => {
       seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });

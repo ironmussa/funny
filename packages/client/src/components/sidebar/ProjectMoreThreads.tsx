@@ -21,7 +21,7 @@ interface ProjectMoreThreadsProps {
 }
 
 /**
- * The line under a project's threads in Activity: "12 more" shows the next ones
+ * The line under a project's threads in Projects: "12 more" shows the next ones
  * in place; once open, or when some are not loaded, "Search all" reaches the
  * rest. Nothing when the list already shows every thread.
  */

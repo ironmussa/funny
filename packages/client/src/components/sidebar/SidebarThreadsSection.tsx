@@ -18,8 +18,8 @@ interface Props {
 }
 
 /**
- * The thread list's pane: the groups of the projects in scope (Pinned,
- * Activity, then the threads recently moved to done), each with its own
+ * The thread list's pane: the groups of the projects in scope (Inbox,
+ * Projects, then the threads recently moved to done), each with its own
  * collapsible header, in one scroll area filling the sidebar.
  */
 export function SidebarThreadsSection({

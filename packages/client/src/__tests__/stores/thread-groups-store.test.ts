@@ -22,10 +22,10 @@ describe('thread groups store', () => {
   test('what the user collapsed or opened survives a reload', async () => {
     const store = await reload();
     store.getState().setCollapsed('recent-done', false);
-    store.getState().setCollapsed('pinned', true);
+    store.getState().setCollapsed('inbox', true);
     store.getState().setCollapsed('project:p1', true);
     expect((await reload()).getState().collapsed).toEqual({
-      pinned: true,
+      inbox: true,
       'project:p1': true,
       'recent-done': false,
     });

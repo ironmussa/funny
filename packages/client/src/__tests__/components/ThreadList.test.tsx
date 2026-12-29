@@ -4,6 +4,7 @@ import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { useNewThreadAction } from '@/components/app-toolbar/new-thread-action';
 import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { ThreadList } from '@/components/sidebar/ThreadList';
 import { resetGitStatusScopes, resolveThreadScope } from '@/data/git/scopes';
@@ -17,6 +18,7 @@ import { useProjectOrderStore } from '@/stores/project-order-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
+import { useThreadReadStore } from '@/stores/thread-read-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -112,11 +114,12 @@ function getVisibleThreadRows() {
   });
 }
 
+/** Without `completedAt`, so it is listed by project: the last ones that ended are in the Inbox. */
 function makeThread(id: string, overrides: Partial<Thread> = {}): Thread {
   return buildThread({
     id,
     title: `Thread ${id}`,
-    completedAt: '2026-01-02T00:00:00.000Z',
+    createdAt: '2026-01-02T00:00:00.000Z',
     ...overrides,
   });
 }
@@ -147,9 +150,10 @@ const noopHandlers = {
 describe('ThreadList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useThreadReadStore.setState({ readAt: {} });
     localStorage.clear();
     useThreadGroupsStore.setState({
-      collapsed: { pinned: false, activity: false, 'recent-done': false },
+      collapsed: { inbox: false, projects: false, 'recent-done': false },
     });
     useProjectStore.setState(
       withProjects({
@@ -250,7 +254,7 @@ describe('ThreadList', () => {
       }),
     );
     useThreadGroupsStore.setState({
-      collapsed: { pinned: false, activity: false, 'recent-done': true },
+      collapsed: { inbox: false, projects: false, 'recent-done': true },
     });
 
     renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
@@ -264,12 +268,12 @@ describe('ThreadList', () => {
     expect(localStorage.getItem('funny:thread-group-collapsed:recent-done')).toBe('false');
   });
 
-  describe('Activity by project', () => {
+  describe('Projects', () => {
     const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
     const seed = (rows: Record<string, Thread[]>) =>
       useThreadStore.setState(withThreadIndex({ ...seedThreads(rows), scratchThreadIds: [] }));
     const local = (id: string, day: number, overrides: Partial<Thread> = {}) =>
-      makeThread(id, { branch: 'main', mode: 'local', completedAt: at(day), ...overrides });
+      makeThread(id, { branch: 'main', mode: 'local', createdAt: at(day), ...overrides });
 
     beforeEach(() => {
       useProjectStore.setState(
@@ -367,11 +371,29 @@ describe('ThreadList', () => {
       expect(screen.queryByTestId('thread-item-a1')).not.toBeInTheDocument();
       expect(screen.getByTestId('thread-item-b')).toBeInTheDocument();
       expect(header).toHaveTextContent('My Project2');
-      // Activity itself is a title: only its projects collapse.
-      expect(screen.getByRole('heading', { level: 2 }).closest('button')).toBeNull();
       expect(header).toHaveAttribute('aria-expanded', 'false');
       expect(localStorage.getItem('funny:thread-group-collapsed:project:p1')).toBe('true');
     });
+  });
+
+  test('the Projects section collapses, shows how many threads it hides and is remembered', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        ...seedThreads({ p1: [makeThread('a'), makeThread('b')] }),
+        scratchThreadIds: [],
+      }),
+    );
+    renderWithProviders(<ThreadList {...noopHandlers} />);
+    const toggle = screen.getByTestId('sidebar-projects-toggle');
+    expect(toggle.querySelector('.lucide-chevron-right')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('sidebar-project-toggle-p1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-projects-count')).toHaveTextContent('2');
+    expect(localStorage.getItem('funny:thread-group-collapsed:projects')).toBe('true');
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('sidebar-project-toggle-p1')).toBeInTheDocument();
   });
 
   describe('project header', () => {
@@ -395,6 +417,16 @@ describe('ThreadList', () => {
       expect(header.querySelector('.lucide-folder-open')).not.toBeInTheDocument();
       expect(header.querySelector('.lucide-folder')).toBeInTheDocument();
       expect(header.querySelector('.lucide-chevron-right')).not.toBeInTheDocument();
+    });
+
+    test('its + starts a thread on the project, without collapsing it', async () => {
+      const run = vi.fn();
+      useNewThreadAction.setState({ run });
+      await showProject();
+      fireEvent.click(screen.getByTestId('sidebar-project-new-thread-p1'));
+      expect(run).toHaveBeenCalledWith('p1');
+      expect(screen.getByTestId('thread-item-a')).toBeInTheDocument();
+      useNewThreadAction.setState({ run: null });
     });
 
     test('its menu opens the settings', async () => {
@@ -448,7 +480,7 @@ describe('ThreadList', () => {
         makeThread(`${projectId}-${i}`, {
           projectId,
           status: 'completed',
-          completedAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+          createdAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
         }),
       );
     const seed = (rows: Record<string, Thread[]>) =>
@@ -590,33 +622,33 @@ describe('ThreadList', () => {
     expect(screen.getByTestId('sidebar-project-list-scratch')).toContainElement(badge);
   });
 
-  describe('pinned group', () => {
+  describe('inbox group', () => {
     const rowIds = () => getVisibleThreadRows().map((el) => el.dataset.testid);
-    const pinnedRowIds = () =>
+    const inboxRowIds = () =>
       Array.from(
-        screen.getByTestId('sidebar-pinned-list').querySelectorAll('[data-testid^="thread-item-"]'),
+        screen.getByTestId('sidebar-inbox-list').querySelectorAll('[data-testid^="thread-item-"]'),
       )
         .map((el) => el.getAttribute('data-testid'))
         .filter((id) => rowIds().includes(id ?? undefined));
 
-    test('lists pinned threads under a Pinned header above the unpinned ones, in order', () => {
+    test('lists pinned threads under an Inbox header above the ones listed by project, in order', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
             p1: [
-              makeThread('old', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' }),
+              makeThread('old', { status: 'completed', createdAt: '2026-01-01T00:00:00.000Z' }),
               makeThread('pin-old', {
                 status: 'completed',
                 pinned: true,
                 completedAt: '2026-01-02T00:00:00.000Z',
               }),
-              makeThread('new', { status: 'completed', completedAt: '2026-01-05T00:00:00.000Z' }),
+              makeThread('new', { status: 'completed', createdAt: '2026-01-05T00:00:00.000Z' }),
               makeThread('pin-new', {
                 status: 'completed',
                 pinned: true,
                 completedAt: '2026-01-04T00:00:00.000Z',
               }),
-              makeThread('mid', { status: 'completed', completedAt: '2026-01-03T00:00:00.000Z' }),
+              makeThread('mid', { status: 'completed', createdAt: '2026-01-03T00:00:00.000Z' }),
             ],
           }),
           scratchThreadIds: [],
@@ -625,7 +657,7 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.getByTestId('sidebar-pinned-toggle')).toHaveTextContent('Pinned');
+      expect(screen.getByTestId('sidebar-inbox-toggle')).toHaveTextContent('Inbox');
       expect(rowIds()).toEqual([
         'thread-item-pin-new',
         'thread-item-pin-old',
@@ -633,26 +665,26 @@ describe('ThreadList', () => {
         'thread-item-mid',
         'thread-item-old',
       ]);
-      expect(pinnedRowIds()).toEqual(['thread-item-pin-new', 'thread-item-pin-old']);
-      // Pinned is its own group, above (not inside) the Activity group.
-      const activity = screen.getByTestId('sidebar-activity-list');
+      expect(inboxRowIds()).toEqual(['thread-item-pin-new', 'thread-item-pin-old']);
+      // The Inbox is its own group, above (not inside) the Activity group.
+      const activity = screen.getByTestId('sidebar-projects-list');
       expect(activity).toContainElement(screen.getByTestId('thread-item-new'));
       expect(activity).not.toContainElement(screen.getByTestId('thread-item-pin-new'));
       expect(
         screen
-          .getByTestId('sidebar-pinned-toggle')
-          .compareDocumentPosition(screen.getByTestId('sidebar-activity-list')) &
+          .getByTestId('sidebar-inbox-toggle')
+          .compareDocumentPosition(screen.getByTestId('sidebar-projects-list')) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     });
 
-    test('shows no Pinned group when nothing is pinned', () => {
+    test('shows no Inbox when nothing is pinned or ended', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
             p1: [
-              makeThread('a', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' }),
-              makeThread('b', { status: 'completed', completedAt: '2026-01-02T00:00:00.000Z' }),
+              makeThread('a', { status: 'completed', createdAt: '2026-01-01T00:00:00.000Z' }),
+              makeThread('b', { status: 'completed', createdAt: '2026-01-02T00:00:00.000Z' }),
             ],
           }),
           scratchThreadIds: [],
@@ -661,7 +693,7 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
       expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
     });
 
@@ -680,11 +712,11 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(screen.getByTestId('sidebar-pinned-toggle')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-activity-list')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-inbox-toggle')).toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-projects-list')).not.toBeInTheDocument();
     });
 
-    test('puts pinned scratch threads in the same Pinned group', () => {
+    test('puts pinned scratch threads in the same Inbox', () => {
       const scratch = makeThread('scratch-pin', {
         isScratch: true,
         projectId: '',
@@ -699,7 +731,7 @@ describe('ThreadList', () => {
       });
       const other = makeThread('p-other', {
         status: 'completed',
-        completedAt: '2026-01-05T00:00:00.000Z',
+        createdAt: '2026-01-05T00:00:00.000Z',
       });
       useThreadStore.setState(
         withThreadIndex({
@@ -711,7 +743,7 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
-      expect(pinnedRowIds()).toEqual(['thread-item-p-pin', 'thread-item-scratch-pin']);
+      expect(inboxRowIds()).toEqual(['thread-item-p-pin', 'thread-item-scratch-pin']);
       expect(rowIds()).toEqual([
         'thread-item-p-pin',
         'thread-item-scratch-pin',
@@ -720,8 +752,8 @@ describe('ThreadList', () => {
     });
 
     test('a thread moves between the groups as soon as its pin changes', () => {
-      const a = makeThread('a', { status: 'completed', completedAt: '2026-01-02T00:00:00.000Z' });
-      const b = makeThread('b', { status: 'completed', completedAt: '2026-01-01T00:00:00.000Z' });
+      const a = makeThread('a', { status: 'completed', createdAt: '2026-01-02T00:00:00.000Z' });
+      const b = makeThread('b', { status: 'completed', createdAt: '2026-01-01T00:00:00.000Z' });
       const seed = (rows: Thread[]) =>
         useThreadStore.setState(
           withThreadIndex({ ...seedThreads({ p1: rows }), scratchThreadIds: [] }),
@@ -729,18 +761,66 @@ describe('ThreadList', () => {
       seed([a, b]);
 
       renderWithProviders(<ThreadList {...noopHandlers} />);
-      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
 
       act(() => seed([a, { ...b, pinned: true }]));
-      expect(pinnedRowIds()).toEqual(['thread-item-b']);
+      expect(inboxRowIds()).toEqual(['thread-item-b']);
       expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
 
       act(() => seed([a, b]));
-      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
       expect(rowIds()).toEqual(['thread-item-a', 'thread-item-b']);
     });
 
-    test('the done list never shows a Pinned header', () => {
+    test('has the last eight that ended, below the pinned ones, and reading one keeps it', () => {
+      const ended = Array.from({ length: 10 }, (_, i) =>
+        makeThread(`t${i}`, {
+          status: i === 5 ? 'failed' : 'completed',
+          completedAt: `2026-01-${String(i + 10)}T00:00:00.000Z`,
+        }),
+      );
+      const pin = makeThread('pin', {
+        status: 'completed',
+        pinned: true,
+        completedAt: '2026-01-01T00:00:00.000Z',
+      });
+      const seed = (rows: Thread[]) =>
+        useThreadStore.setState(
+          withThreadIndex({ ...seedThreads({ p1: rows }), scratchThreadIds: [] }),
+        );
+      seed([...ended, pin, makeThread('busy', { status: 'running' })]);
+
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+
+      const latest = [9, 8, 7, 6, 5, 4, 3, 2].map((i) => `thread-item-t${i}`);
+      expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
+      // Only the pinned one says so.
+      expect(screen.getAllByTestId('thread-pinned-mark')).toHaveLength(1);
+      expect(screen.getByTestId('thread-item-pin')).toContainElement(
+        screen.getByTestId('thread-pinned-mark'),
+      );
+      const projects = screen.getByTestId('sidebar-projects-list');
+      for (const id of ['busy', 't1', 't0']) {
+        expect(projects).toContainElement(screen.getByTestId(`thread-item-${id}`));
+      }
+
+      act(() => useThreadReadStore.getState().markRead('t9', ended[9]?.completedAt));
+      expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
+
+      // A newer one takes the place of the oldest.
+      const newer = makeThread('newer', {
+        status: 'completed',
+        completedAt: '2026-01-30T00:00:00.000Z',
+      });
+      act(() => seed([...ended, pin, newer]));
+      expect(inboxRowIds()).toEqual([
+        'thread-item-pin',
+        'thread-item-newer',
+        ...latest.slice(0, -1),
+      ]);
+    });
+
+    test('the done list never shows an Inbox header', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
@@ -753,7 +833,7 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
 
       expect(screen.getByTestId('thread-item-done-pin')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-pinned-toggle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
     });
   });
 

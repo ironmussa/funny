@@ -134,7 +134,9 @@ const spawnThreadAnswer = z.union([
 
 type SpawnThreadResult =
   | { ok: true; childId: string; mode: SpawnThreadMode; projectName?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string }
+  /** Nothing started: the owner was asked to approve it, and `notice` says so. */
+  | { ok: false; notice: string };
 
 /**
  * `funny_spawn_thread` with `project`, or in a sandbox: the server decides everything from the
@@ -169,7 +171,11 @@ export async function spawnThreadOnServer(
   const answer = spawnThreadAnswer.safeParse(raw);
   if (!answer.success) return { ok: false, error: 'the server sent an unexpected answer' };
   const response = answer.data;
-  if ('error' in response) return { ok: false, error: response.message };
+  if ('error' in response) {
+    return response.error === 'needs-approval'
+      ? { ok: false, notice: response.message }
+      : { ok: false, error: response.message };
+  }
   log.info('funny_spawn_thread created a thread through the server', {
     namespace: 'agent',
     parentThreadId,
@@ -293,7 +299,8 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
         .describe(
           "Start the thread in another of your owner's projects: its id or exact " +
             'name. Omit it to stay in this project. A wrong name answers with the ' +
-            'list of projects.',
+            "list of projects. When the project is on another of your owner's " +
+            'runners, the user approves the thread on a card first.',
         ),
     },
     run: async (args) => {
@@ -303,6 +310,9 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
         args.project !== undefined || mode === 'sandbox'
           ? await spawnThreadOnServer(threadId, args)
           : await spawnThreadForAgent(threadId, userId, { ...rest, mode });
+      if ('notice' in result) {
+        return { content: [{ type: 'text' as const, text: result.notice }] };
+      }
       if (!result.ok) {
         return {
           content: [{ type: 'text' as const, text: `Could not spawn a thread: ${result.error}` }],

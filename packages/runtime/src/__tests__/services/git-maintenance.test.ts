@@ -242,6 +242,29 @@ describe('GitMaintenance', () => {
         };
       },
     ],
+    [
+      'a regression proof',
+      async (cwd) => {
+        // Its first command is a fetch, held here at the remote's side: a proof
+        // left to itself can end before the pass looks.
+        git(cwd, ['remote', 'add', 'origin', cwd]);
+        git(cwd, ['config', 'remote.origin.uploadpack', `${untilGo(cwd)}; git-upload-pack`]);
+        const proof = startProofJob('t1', cwd, {
+          headSha: 'a'.repeat(40),
+          defaultBranch: 'master',
+          rules: [],
+          supportGlobs: [],
+          timeoutMs: 20_000,
+        });
+        await started(cwd);
+        return {
+          end: () => {
+            letGo(cwd);
+            return waitFor(() => expect(proof.state).toBe('done'), { timeout: 10_000 });
+          },
+        };
+      },
+    ],
   ];
 
   test.skipIf(process.platform === 'win32').each(works)(
@@ -260,31 +283,6 @@ describe('GitMaintenance', () => {
       expect(isPacked(repo)).toBe(true);
     },
   );
-
-  test('waits while a regression proof works on the project', async () => {
-    const repo = repository('proof');
-    projects = [repo];
-    // Its commits are nowhere: it fails, once it looked for them.
-    const proof = startProofJob('t1', repo, {
-      headSha: 'a'.repeat(40),
-      defaultBranch: 'master',
-      rules: [],
-      supportGlobs: [],
-      timeoutMs: 20_000,
-    });
-    const tried: string[] = [];
-    const maintenance = new GitMaintenance({
-      cleanUp: (cwd) => {
-        tried.push(proof.state);
-        return cleanUpRepository(cwd);
-      },
-    });
-    await maintenance.runPass();
-    await waitFor(() => expect(proof.state).toBe('done'), { timeout: 10_000 });
-    await maintenance.runPass();
-    expect(tried).toEqual(['done']);
-    expect(isPacked(repo)).toBe(true);
-  });
 
   test("leaves the owner's path of a shared project alone until a folder is chosen", async () => {
     const ownersPath = repository('owners');

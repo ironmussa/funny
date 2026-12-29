@@ -17,6 +17,9 @@
  * to the client's port. Whoever opens it can run commands on this machine, and
  * Vite serves the checkout's files: put access control in front of it.
  *
+ * A clone without a `.env` works too: the instance makes its own runner secret,
+ * and its runner links itself to the instance's admin.
+ *
  * Agents start it with `funny_run_command` and `service: true`, never with `&`.
  * Stopping this process stops the three.
  */
@@ -44,6 +47,7 @@ import {
   type InstanceRecord,
   type PortRole,
 } from './dev-instance/plan';
+import { ensureRunnerSecret } from './dev-instance/runner-secret';
 
 const INSTANCE_FILE = 'instance.env';
 const PORT_SCAN = 200;
@@ -219,7 +223,8 @@ async function main(): Promise<number> {
   for (const line of startupLines({ name, url, publicUrl, ports, dataDir, newDatabase, env })) {
     console.log(`[dev-instance] ${line}`);
   }
-  return runAll(checkout, env);
+  const RUNNER_AUTH_SECRET = env.RUNNER_AUTH_SECRET || ensureRunnerSecret(dataDir);
+  return runAll(checkout, { ...env, RUNNER_AUTH_SECRET });
 }
 
 try {

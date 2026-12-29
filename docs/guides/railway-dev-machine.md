@@ -48,6 +48,10 @@ Ask an agent of the funny project to start, with `funny_run_command` and
 bun run dev:instance --name dev --public-url https://funny-dev-production.up.railway.app
 ```
 
+The clone has no `.env`: the instance makes its own runner secret, and its runner
+links itself to the instance's `admin`, so there is no code to approve in it. That
+runner is not the one linked to production.
+
 The domain reaches it only on client port 5180, so run one public instance at a
 time. The password of `admin` is in `~/.funny-dev/dev/admin-password.txt`. Whoever
 signs in runs commands on the machine, and Vite serves the checkout's files without

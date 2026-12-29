@@ -20,9 +20,10 @@ import {
 } from '@/components/ui/dialog';
 import { useRunnerStatus } from '@/hooks/use-runner-status';
 import { api } from '@/lib/api';
+import { CONNECT_RUNNER_COPY } from '@/lib/connect-runner-copy';
 
 export function RunnerOnboardingBanner() {
-  const { hasRunner } = useRunnerStatus();
+  const { hasRunner, refresh } = useRunnerStatus();
   const [mode, setMode] = useState<'team' | 'standalone' | null>(null);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -77,14 +78,11 @@ export function RunnerOnboardingBanner() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Connect a runner</DialogTitle>
-            <DialogDescription>
-              A runner is a process on your own machine that executes your agents (it has access to
-              your files and git credentials). Run this on any machine — it connects under your
-              account and shows up here when online.
-            </DialogDescription>
+            <DialogTitle>{CONNECT_RUNNER_COPY.title}</DialogTitle>
+            <DialogDescription>{CONNECT_RUNNER_COPY.description}</DialogDescription>
           </DialogHeader>
-          <ConnectRunnerCard />
+          {/* With a runner the banner goes away, and this dialog with it. */}
+          <ConnectRunnerCard onLinked={() => void refresh()} />
         </DialogContent>
       </Dialog>
     </>

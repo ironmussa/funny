@@ -209,6 +209,11 @@ export function planInstanceEnv({
     RUNNER_PUBLIC_MEDIA_URL: `http://127.0.0.1:${ports.runner}`,
   };
   for (const [name, value] of Object.entries(own)) env.set(name, value);
+  // The instance's runner links itself to the account the server creates, as the
+  // main dev funny's does when its .env names one: no code to approve.
+  if (!env.get('FUNNY_LOOPBACK_RUNNER_USERNAME')) {
+    env.set('FUNNY_LOOPBACK_RUNNER_USERNAME', env.get('ADMIN_USERNAME') || 'admin');
+  }
   if (publicUrl) {
     for (const [name, value] of Object.entries(publicUrlEnv(publicUrl))) env.set(name, value);
   }

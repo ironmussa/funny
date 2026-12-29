@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   clientUrl,
@@ -15,6 +18,7 @@ import {
   reservedPorts,
   startupLines,
 } from '../dev-instance/plan';
+import { ensureRunnerSecret } from '../dev-instance/runner-secret';
 
 const ports = { server: 5010, runner: 3010, client: 5180, grpc: 50060 };
 
@@ -100,6 +104,28 @@ describe('the environment of an instance', () => {
   test('opens over https when the client does', () => {
     expect(clientUrl({ VITE_HTTPS: 'true' }, ports)).toBe('https://localhost:5180');
     expect(clientUrl({}, ports)).toBe('http://localhost:5180');
+  });
+});
+
+describe('the runner of an instance', () => {
+  const plan = (base: Record<string, string>) =>
+    planInstanceEnv({ name: 'x', inherited: {}, base, ports, dataDir: '/d' });
+
+  test('is linked to the account the server creates when no .env names one', () => {
+    expect(plan({}).FUNNY_LOOPBACK_RUNNER_USERNAME).toBe('admin');
+    expect(plan({ ADMIN_USERNAME: 'root' }).FUNNY_LOOPBACK_RUNNER_USERNAME).toBe('root');
+  });
+
+  test('gets a secret that only its user reads and that survives a restart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dev-instance-'));
+    try {
+      const secret = ensureRunnerSecret(dir);
+      expect(secret).toMatch(/^[0-9a-f]{64}$/);
+      expect(ensureRunnerSecret(dir)).toBe(secret);
+      expect(statSync(join(dir, 'runner-auth-secret')).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });
 

@@ -30,6 +30,7 @@ import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
 import { sandboxesRouter } from './routers/sandboxes.js';
 import { secretRequestsRouter } from './routers/secret-requests.js';
 import { settingsRouter } from './routers/settings.js';
+import { spawnRequestsRouter } from './routers/spawn-requests.js';
 import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
@@ -61,6 +62,7 @@ export const appRouter = router({
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
+  spawnRequests: spawnRequestsRouter,
   mcpConnections: mcpConnectionsRouter,
   artifacts: artifactsRouter,
   codeTours: codeToursRouter,
@@ -104,6 +106,7 @@ export type {
   ProjectRunnersPort,
   ProjectSecretsPort,
   SecretRequestsPort,
+  SpawnRequestsPort,
   ThreadMessagesPort,
   ProjectsPort,
   PortResult,

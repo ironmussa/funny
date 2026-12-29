@@ -136,6 +136,7 @@ describe('split shared entry points keep their exports', () => {
       'threadSandboxes',
       'threadSessions',
       'threadShares',
+      'threadSpawnRequests',
       'threads',
       'toolCalls',
       'user',

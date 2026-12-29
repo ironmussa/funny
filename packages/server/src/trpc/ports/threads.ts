@@ -29,6 +29,7 @@ import { toThread, toThreadDetail } from '../../lib/thread-response.js';
 import * as messageQueueRepo from '../../services/message-queue-repository.js';
 import type { BrowserEventSink } from '../../services/runner-ports.js';
 import type { RunnerPorts } from '../../services/runner-thread-launcher.js';
+import { spawnRequests } from '../../services/spawn-requests/index.js';
 import {
   livePutAwayCleanup,
   type ThreadPutAway,
@@ -473,6 +474,7 @@ export function createThreadsPort(
       // workflow run ends too (durable-workflow-runs).
       if (data.archived === true && !thread.archived) {
         background(() => cancelSecretRequests(id));
+        background(() => spawnRequests.cancelForThread(id));
         background(() => cancelWorkflowRun(id));
       }
 

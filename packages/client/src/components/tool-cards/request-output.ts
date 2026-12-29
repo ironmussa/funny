@@ -8,7 +8,7 @@ function textOf(result: NonNullable<ReturnType<typeof parseMcpResult>>): string 
 /** The id on the tool's `<kind>: <id>` line, or null when it made no request. */
 export function requestIdOf(
   output: string | undefined,
-  kind: 'secret_request' | 'phone_request',
+  kind: 'secret_request' | 'phone_request' | 'thread_request',
 ): string | null {
   if (!output) return null;
   const result = parseMcpResult(output);

@@ -9,13 +9,14 @@ import { CheckRunCard } from './check-cards';
 import { EditFileCard } from './EditFileCard';
 import { ExitPlanModeCard } from './ExitPlanModeCard';
 import { JobCommandCard } from './JobCommandCard';
-import { parseMcpToolName } from './mcp-tool';
+import { parseMcpToolName, type McpToolName } from './mcp-tool';
 import { McpToolCard } from './McpToolCard';
 import { PhoneRequestCard } from './PhoneRequestCard';
 import { PlanCard } from './PlanCard';
 import { ReadFileCard } from './ReadFileCard';
 import { requestIdOf } from './request-output';
 import { SecretRequestCard } from './SecretRequestCard';
+import { SpawnRequestCard } from './SpawnRequestCard';
 import { TaskCard } from './TaskCard';
 import { ThinkCard } from './ThinkCard';
 import { WorktreeMoveCard } from './WorktreeMoveCard';
@@ -192,6 +193,19 @@ function phoneRequestCard(tool: string, { parsed, output, displayTime }: Args): 
   );
 }
 
+/** The card of a `funny_spawn_thread` call that waits for the user's approval; null for any other. */
+function spawnRequestCard(tool: string, { output, displayTime }: Args): ReactNode | null {
+  const requestId = tool === 'funny_spawn_thread' ? requestIdOf(output, 'thread_request') : null;
+  return requestId ? <SpawnRequestCard requestId={requestId} displayTime={displayTime} /> : null;
+}
+
+/** The specialized card of an MCP call, or null when the generic one shows it. */
+function ownMcpCard({ server, tool }: McpToolName, args: Args): ReactNode | null {
+  if (server === 'funny_device') return phoneRequestCard(tool, args);
+  if (server !== 'funny') return null;
+  return FUNNY_TOOL_CARDS.get(tool)?.(args) ?? spawnRequestCard(tool, args);
+}
+
 /**
  * Routes a tool call to its specialized renderer. Returns `null` when the
  * tool name doesn't match any specialized card, so the caller falls back to
@@ -203,10 +217,8 @@ function phoneRequestCard(tool: string, { parsed, output, displayTime }: Args): 
 export function dispatchToolCard(args: Args): ReactNode | null {
   const { name, parsed, output, running, onRespond, hideLabel, planText, displayTime } = args;
   const mcp = parseMcpToolName(name);
-  const funnyCard = mcp?.server === 'funny' ? FUNNY_TOOL_CARDS.get(mcp.tool) : undefined;
-  if (funnyCard) return funnyCard(args);
-  const phoneRequest = mcp?.server === 'funny_device' ? phoneRequestCard(mcp.tool, args) : null;
-  if (phoneRequest) return phoneRequest;
+  const ownCard = mcp ? ownMcpCard(mcp, args) : null;
+  if (ownCard) return ownCard;
   if (mcp)
     return (
       <McpToolCard

@@ -23,13 +23,14 @@ export type ToolItem =
 
 /**
  * Tool calls that should never be grouped (interactive / need per-item tracking).
- * A group starts collapsed, so a card the user must answer (a secret request)
- * would be hidden inside it.
+ * A group starts collapsed, so a card the user must answer (a secret request, a
+ * thread to approve on another runner) would be hidden inside it.
  */
 const NO_GROUP = new Set([
   'AskUserQuestion',
   'ExitPlanMode',
   'mcp__funny__funny_request_secret',
+  'mcp__funny__funny_spawn_thread',
   'mcp__funny_browser__browser_request_takeover',
   'mcp__funny_device__device_connect_phone',
 ]);

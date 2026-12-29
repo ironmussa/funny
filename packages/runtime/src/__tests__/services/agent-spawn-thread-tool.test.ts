@@ -75,6 +75,19 @@ describe('spawnThreadForAgent — runner-isolation invariant', () => {
   });
 });
 
+describe('spawnThreadOnServer — a project on another runner', () => {
+  // openspec spawn-thread-on-another-runner: waiting for the owner is not an error.
+  test('answers with the notice that carries the request', async () => {
+    const message = 'The user was asked.\nthread_request: req-1\nEnd your turn.';
+    const result = await spawnThreadOnServer(
+      'thread-1',
+      { title: 'T', prompt: 'p', project: 'funny' },
+      async () => ({ error: 'needs-approval', message }),
+    );
+    expect(result).toEqual({ ok: false, notice: message });
+  });
+});
+
 describe('spawnThreadForAgent — scratch parents', () => {
   test('forces local mode + isScratch and a null projectId for a scratch parent', async () => {
     getThread.mockResolvedValue({

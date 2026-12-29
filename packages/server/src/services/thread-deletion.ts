@@ -11,6 +11,7 @@
 import { repos } from '../db/repos.js';
 import { forgetThreadOwnership } from './data-ownership.js';
 import * as runnerResolver from './runner-resolver.js';
+import { spawnRequests } from './spawn-requests/index.js';
 import { forgetThreadMessages } from './thread-messages/index.js';
 import * as threadRegistry from './thread-registry.js';
 import { destroyThreadSandbox } from './thread-sandboxes/sandbox-lifecycle.js';
@@ -33,4 +34,5 @@ export async function deleteThreadFromServer(threadId: string): Promise<void> {
   void import('./secret-requests/index.js').then(({ secretRequests }) =>
     secretRequests().cancelForThread(threadId),
   );
+  await spawnRequests.cancelForThread(threadId);
 }

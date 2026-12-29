@@ -33,6 +33,7 @@ import { runnersPort } from './ports/runners.js';
 import { sandboxesPort } from './ports/sandboxes.js';
 import { secretRequestsPort } from './ports/secret-requests.js';
 import { settingsPort } from './ports/settings.js';
+import { spawnRequestsPort } from './ports/spawn-requests.js';
 import { storageCleanupPort } from './ports/storage-cleanup.js';
 import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
@@ -77,6 +78,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     projectSecrets: projectSecretsPort,
     mcpConnections: mcpConnectionsPort,
     secretRequests: secretRequestsPort,
+    spawnRequests: spawnRequestsPort,
     storageCleanup: storageCleanupPort,
     workflowRuns: workflowRunsPort,
     threadAccess: threadAccessPort,

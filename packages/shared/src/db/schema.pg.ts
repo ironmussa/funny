@@ -2387,6 +2387,31 @@ export const secretRequests = pgTable(
   ],
 );
 
+/** See the SQLite schema (`schema-sqlite/auth-tables.ts`). */
+// fallow-ignore-next-line code-duplication
+export const threadSpawnRequests = pgTable(
+  'thread_spawn_requests',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id').notNull(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id').notNull(),
+    title: text('title').notNull(),
+    prompt: text('prompt').notNull(),
+    mode: text('mode').notNull(),
+    model: text('model').notNull(),
+    state: text('state').notNull(),
+    startedThreadId: text('started_thread_id'),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    answeredAt: text('answered_at'),
+  },
+  (t) => [
+    index('thread_spawn_requests_thread_state').on(t.threadId, t.state),
+    index('thread_spawn_requests_user_created').on(t.userId, t.createdAt),
+  ],
+);
+
 // ── Artifacts (openspec form-artifacts) ──
 // fallow-ignore-next-line code-duplication
 export const artifacts = pgTable(

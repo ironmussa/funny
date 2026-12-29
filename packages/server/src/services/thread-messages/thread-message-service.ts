@@ -113,6 +113,19 @@ function isSpawnPair(
   return spawnedBy(a, b) || spawnedBy(b, a);
 }
 
+/**
+ * Did `sender` start `receiver` with `funny_spawn_thread`? Such a message is
+ * direct only when the sender's runner may act on the child: a child the owner
+ * approved on another runner got one prompt approved, not every later one
+ * (openspec spawn-thread-on-another-runner).
+ */
+function isSpawnParent(
+  sender: Pick<ThreadRow, 'id'>,
+  receiver: Pick<ThreadRow, 'source' | 'parentThreadId'>,
+): boolean {
+  return receiver.source === 'agent-spawn' && receiver.parentThreadId === sender.id;
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
@@ -188,7 +201,8 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
     /**
      * Accept a message: stored `held`, or `delivering` when the sender is not a
      * sandbox thread and the receiver takes messages directly or is the
-     * sender's spawn parent or spawned child (`isSpawnPair`).
+     * sender's spawn parent, or its spawned child on a runner the sender's own
+     * runner reaches (`isSpawnPair`).
      */
     send(input: SendThreadMessageInput): ResultAsync<ThreadMessageRecord, ThreadMessageError> {
       const content = input.content.trim();
@@ -227,24 +241,30 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
             );
           })
           .andThen(({ sender, receiver }) =>
-            ResultAsync.fromSafePromise(deps.sandboxThreadOfRunner(input.runnerId)).andThen(
-              (bound) => {
-                const fromSandbox = bound !== null || sender.runtime === 'sandbox';
-                const direct =
-                  !fromSandbox &&
-                  (receiver.acceptsThreadMessages === 1 || isSpawnPair(sender, receiver));
-                return deps.store
-                  .insert({
-                    ownerId: sender.userId,
-                    fromThreadId: sender.id,
-                    toThreadId: receiver.id,
-                    content,
-                    chainDepth: Math.max(1, input.chainDepth),
-                    state: direct ? 'delivering' : 'held',
-                  })
-                  .mapErr((error): ThreadMessageError => error);
-              },
-            ),
+            ResultAsync.fromSafePromise(
+              Promise.all([
+                deps.sandboxThreadOfRunner(input.runnerId),
+                isSpawnParent(sender, receiver)
+                  ? deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, receiver.id)
+                  : true,
+              ]),
+            ).andThen(([bound, reaches]) => {
+              const fromSandbox = bound !== null || sender.runtime === 'sandbox';
+              const direct =
+                !fromSandbox &&
+                (receiver.acceptsThreadMessages === 1 ||
+                  (reaches && isSpawnPair(sender, receiver)));
+              return deps.store
+                .insert({
+                  ownerId: sender.userId,
+                  fromThreadId: sender.id,
+                  toThreadId: receiver.id,
+                  content,
+                  chainDepth: Math.max(1, input.chainDepth),
+                  state: direct ? 'delivering' : 'held',
+                })
+                .mapErr((error): ThreadMessageError => error);
+            }),
           ),
       );
     },

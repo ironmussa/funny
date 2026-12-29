@@ -198,3 +198,32 @@ export const secretRequests = sqliteTable(
     index('secret_requests_user_created').on(t.userId, t.createdAt),
   ],
 );
+
+/**
+ * A thread an agent asked to start in a project that another of its owner's
+ * runners serves (openspec `spawn-thread-on-another-runner`). A stored state
+ * machine, declared in `server/services/spawn-requests/store.ts`.
+ */
+// fallow-ignore-next-line code-duplication
+export const threadSpawnRequests = sqliteTable(
+  'thread_spawn_requests',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id').notNull(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id').notNull(),
+    title: text('title').notNull(),
+    prompt: text('prompt').notNull(),
+    mode: text('mode').notNull(),
+    model: text('model').notNull(),
+    state: text('state').notNull(),
+    startedThreadId: text('started_thread_id'),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    answeredAt: text('answered_at'),
+  },
+  (t) => [
+    index('thread_spawn_requests_thread_state').on(t.threadId, t.state),
+    index('thread_spawn_requests_user_created').on(t.userId, t.createdAt),
+  ],
+);

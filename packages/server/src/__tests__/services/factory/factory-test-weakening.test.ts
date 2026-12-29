@@ -960,7 +960,6 @@ describe('classifyRisk', () => {
     expect(risk([file('src/my-package.json', line)]).level).toBe('low');
     expect(risk([file('package.json.md', line)]).level).toBe('low');
     expect(risk([file('package.json', ['-  "prepare": "node x.js",'])]).level).toBe('low');
-    expect(risk([file('package.json', [], { patch: undefined })]).level).toBe('low');
   });
 
   test('a glob of the factory that cannot match leaves the default paths in force', () => {

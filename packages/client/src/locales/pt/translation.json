@@ -558,6 +558,8 @@
       "rebaseAndMerge": "Rebase e merge",
       "rebaseHint": "Rebasear os commits sobre a base",
       "lastCommitBy": "Último commit por",
+      "commitsOn": "Commits de {{date}}",
+      "commitChecks": "{{passed}} de {{total}} checks passaram",
       "mergeFailed": "Falha ao mesclar o pull request",
       "searchPlaceholder": "Buscar pull requests…",
       "timeline": {

@@ -10,7 +10,7 @@ A request the system would refuse for another reason SHALL be refused without as
 #### Scenario: Approved
 
 - **WHEN** the owner approves the request
-- **THEN** the thread starts once, with the prompt that was shown, on a runner that serves the project
+- **THEN** the thread starts once, with the prompt that was shown, on the runner that serves the project
 - **AND** the asking agent is told the thread's id
 
 #### Scenario: Declined or unanswered

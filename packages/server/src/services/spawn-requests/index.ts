@@ -17,7 +17,7 @@ import { db } from '../../db/index.js';
 import { log } from '../../lib/logger.js';
 import { getProject } from '../project-repository.js';
 import { listRunnersByUser } from '../runner-manager.js';
-import { generalRunnerIdsForUser, pinnedRunnerIdsForProject } from '../runner-scope.js';
+import { runnerIdFor } from '../runner-scope.js';
 import type { RunnerPorts } from '../runner-thread-launcher.js';
 import { postThreadFollowUp } from '../thread-follow-ups.js';
 import { createSpawnRequestsService, type SpawnRequestsDeps } from './service.js';
@@ -34,16 +34,13 @@ interface SpawnRequestsHost {
 
 let host: SpawnRequestsHost | null = null;
 
-/** The runner a thread of the project would start on: a connected one first. */
+/** The name of the one runner that serves the owner's project; null when they must choose it. */
 async function runnerName(ownerId: string, projectId: string): Promise<string | null> {
-  const [pinned, owned] = await Promise.all([
-    pinnedRunnerIdsForProject(projectId, ownerId),
+  const [id, owned] = await Promise.all([
+    runnerIdFor(ownerId, projectId),
     listRunnersByUser(ownerId),
   ]);
-  const ids = pinned ?? (await generalRunnerIdsForUser(ownerId));
-  const candidates = ids.flatMap((id) => owned.filter((runner) => runner.runnerId === id));
-  const chosen = candidates.find((runner) => runner.status !== 'offline') ?? candidates[0];
-  return chosen?.name ?? null;
+  return owned.find((runner) => runner.runnerId === id)?.name ?? null;
 }
 
 /** The process's spawn request service. */

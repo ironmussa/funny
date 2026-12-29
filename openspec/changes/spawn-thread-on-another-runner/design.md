@@ -15,5 +15,5 @@
 
 ## Rejected
 
-- Allowing it between any two runners of one owner: it ends the isolation of dedicated runners.
+- Allowing it between any two runners of one owner: it ends the isolation between a user's runners.
 - A per-project "accept threads from my other runners" setting: possible later, on top of this.

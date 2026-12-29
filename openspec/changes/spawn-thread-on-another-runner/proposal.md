@@ -5,8 +5,8 @@
 `funny_spawn_thread` with `project` was refused when another of the owner's runners serves the
 project. The agent could only print the prompt for the user to paste in a new thread by hand.
 
-The refusal protects something real: a dedicated runner is an isolated machine, and a prompt that runs
-on another machine is close to a command there. But the owner may well want it, and only they can say.
+The refusal protects something real: each project runs on one runner, and a prompt that runs on
+another machine is close to a command there. But the owner may well want it, and only they can say.
 
 ## What Changes
 

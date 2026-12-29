@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import type { Thread } from '@funny/shared';
 import { renderHook } from '@testing-library/react';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { buildThread } from '@/data/threads/testing';
 import { EVERY_GIT_HISTORY, notifyGitHistoryChanged } from '@/lib/git-history-invalidation';
@@ -39,6 +40,7 @@ const requests = () => followCheckout.mock.calls.map(([id, , open]) => [id, open
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  followCheckout.mockImplementation(() => okAsync({ followed: true, files: true }));
   status = undefined;
   // SAFETY: the hook reads the user's id only.
   useAuthStore.setState({ user: { id: 'me' } as never });
@@ -100,6 +102,40 @@ describe('useFollowOpenCheckout', () => {
     expect(followCheckout).toHaveBeenCalledTimes(2);
     expect(fetchForThread).toHaveBeenCalledWith('t1', true);
     expect(useReviewPaneStore.getState().dirtySignal).toBe(before + 1);
+  });
+
+  test('a thread whose worktree the runner says is gone is not asked about again', async () => {
+    // Regression: two threads repeated the same 409 every 30 s for two hours.
+    const refusal = errAsync({ type: 'CONFLICT', message: 'gone', code: 'worktree-missing' });
+    followCheckout.mockImplementation(() => refusal);
+    const { unmount } = renderHook(() =>
+      useFollowOpenCheckout(thread({ mode: 'worktree', worktreePath: '/w' })),
+    );
+    await refusal;
+    await Promise.resolve();
+    // The status is asked, so that the views learn it too.
+    expect(fetchForThread).toHaveBeenCalledWith('t1', true);
+
+    vi.advanceTimersByTime(FOLLOW_RENEW_MS * 3);
+    expect(requests()).toEqual([['t1', true]]);
+
+    // The runner came back: it may answer something else.
+    notifyGitHistoryChanged(EVERY_GIT_HISTORY);
+    expect(requests()).toHaveLength(2);
+    await refusal;
+    await Promise.resolve();
+    unmount();
+    expect(requests()).toHaveLength(2);
+  });
+
+  test('any other failure is tried again', async () => {
+    const refusal = errAsync({ type: 'INTERNAL', message: 'runner offline' });
+    followCheckout.mockImplementation(() => refusal);
+    renderHook(() => useFollowOpenCheckout(thread()));
+    await refusal;
+    await Promise.resolve();
+    vi.advanceTimersByTime(FOLLOW_RENEW_MS);
+    expect(followCheckout).toHaveBeenCalledTimes(2);
   });
 
   test.each([

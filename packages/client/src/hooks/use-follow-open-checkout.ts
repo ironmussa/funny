@@ -18,7 +18,8 @@ export const FOLLOW_RENEW_MS = 30_000;
  * changes made to its checkout, by anyone and with no agent running (openspec
  * `follow-open-checkout`). A hidden tab stops renewing; showing it renews at
  * once. A failed request is not reported: the poll of Changes and History
- * covers for it, and the next renewal tries again.
+ * covers for it, and the next renewal tries again, unless the thread's worktree
+ * is gone (`data/git/follow.ts`).
  */
 export function useFollowOpenCheckout(thread: Thread | null | undefined): void {
   const selfUserId = useAuthStore((s) => s.user?.id ?? null);
@@ -29,14 +30,14 @@ export function useFollowOpenCheckout(thread: Thread | null | undefined): void {
 
   useEffect(() => {
     if (!threadId) return;
-    const { renew, end } = followCheckout(threadId);
+    const { renew, retry, end } = followCheckout(threadId);
     if (document.visibilityState !== 'hidden') renew();
     const stopRenewing = setVisibleInterval(renew, FOLLOW_RENEW_MS);
     // The connection or the runner came back. A restarted runner has no lease,
     // and nobody told us what changed meanwhile.
     const unsubscribe = subscribeGitHistoryChanged((key) => {
       if (key !== EVERY_GIT_HISTORY) return;
-      renew();
+      retry();
       void fetchForThread(threadId, true);
       useReviewPaneStore.getState().notifyDirty(threadId);
     });

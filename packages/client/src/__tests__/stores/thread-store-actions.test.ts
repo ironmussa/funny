@@ -386,6 +386,35 @@ describe('thread store actions', () => {
       expect(merged.map((m) => m.id)).toEqual(['m0', 'm1', 'm2']);
     });
 
+    test('a refetch that ends before the newest message leaves the rest to paging', async () => {
+      const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+      const reply = (minute: number) => ({
+        id: `m${minute}`,
+        threadId: 't1',
+        role: 'assistant',
+        content: `reply ${minute}`,
+        timestamp: at(minute),
+      });
+      setActiveThread([reply(0), reply(1)]);
+      // Hours away: the server centers the page on the last message read. Without the
+      // flag, the compactions of the missing range pile up below the last message.
+      mockGetThread.mockReturnValue(
+        okAsync({
+          ...baseThread,
+          messages: [reply(0), reply(1), reply(2)],
+          hasMore: false,
+          hasMoreAfter: true,
+          windowStart: 0,
+          total: 500,
+        }),
+      );
+      await useThreadStore.getState().refreshThread('t1');
+
+      const thread = useThreadStore.getState().activeThread!;
+      expect(thread.hasMoreAfter).toBe(true);
+      expect(thread.messages.map((m) => m.id)).toEqual(['m0', 'm1', 'm2']);
+    });
+
     test('drops optimistic duplicates inside the fresh window', async () => {
       // Local has an optimistic user message with a random UUID; the server
       // persisted the same content under a different real ID.

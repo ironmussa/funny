@@ -34,7 +34,7 @@ import * as mutations from './thread-mutations';
 import { reconstructCompactionEvents } from './thread-select-helpers';
 import type { ThreadState } from './thread-state';
 import { dropLiveRef } from './thread-store-live-refs';
-import { mergeMessagesById, type LocalMessage } from './thread-store-messages';
+import { mergeRefreshedWindow } from './thread-store-messages';
 import type { CompactionEvent, ThreadWithMessages } from './thread-types';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
@@ -53,32 +53,31 @@ type FetchedThread =
   Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
 
 /**
- * Merge messages — recovers any agent:message / agent:tool_call events that
- * were emitted by the server while the WebSocket was disconnected. The
- * server is source of truth for the recent window; older paginated
- * messages already loaded by the client are preserved.
+ * The loaded message window after a refetch — recovers any agent:message /
+ * agent:tool_call events that were emitted by the server while the WebSocket
+ * was disconnected (`mergeRefreshedWindow`).
  */
-function recoverMessages(
+function recoverWindow(
   threadId: string,
   current: ThreadWithMessages,
   thread: FetchedThread,
-): LocalMessage[] {
-  const freshMessages: LocalMessage[] = thread.messages ?? [];
-  const mergedMessages = mergeMessagesById(current.messages, freshMessages);
-  const recovered = mergedMessages.length - current.messages.length;
+): ReturnType<typeof mergeRefreshedWindow> {
+  const refreshed = mergeRefreshedWindow(current, { ...thread, messages: thread.messages ?? [] });
+  const loadedIds = new Set(current.messages.map((m) => m.id));
+  const recovered = refreshed.messages.filter((m) => !loadedIds.has(m.id)).length;
   if (recovered > 0) {
     refreshLog.info('Recovered missed messages on resync', {
       threadId,
       recovered,
       local: current.messages.length,
-      fresh: freshMessages.length,
-      merged: mergedMessages.length,
+      fresh: thread.messages?.length ?? 0,
+      merged: refreshed.messages.length,
     });
     metric('thread.resync.messages_recovered', recovered, {
       unit: '1',
     });
   }
-  return mergedMessages;
+  return refreshed;
 }
 
 function refreshedResultInfo(
@@ -136,9 +135,8 @@ function mergeRefreshedPayload(
     initInfo: current.initInfo,
     resultInfo: refreshedResultInfo(current, thread),
     threadEvents,
-    messages: recoverMessages(threadId, current, thread),
+    ...recoverWindow(threadId, current, thread),
     lastUserMessage: thread.lastUserMessage ?? current.lastUserMessage,
-    hasMore: thread.hasMore ?? current.hasMore,
     compactionEvents:
       persistedCompaction.length > 0 ? persistedCompaction : current.compactionEvents,
     ...refreshedWaitingFields(current, thread),

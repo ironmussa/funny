@@ -165,6 +165,68 @@ export function appendLiveMessages(
   return trimWindowHead(t, [...t.messages, ...appended]);
 }
 
+type RefreshedWindow = WindowFields & Pick<ThreadWithMessages, 'totalMessages'>;
+
+/** A refetched thread's message window, as the server answers it. */
+type FetchedWindow = Pick<
+  ThreadWithMessages,
+  'messages' | 'hasMore' | 'hasMoreAfter' | 'windowStart' | 'leadingUserMessage'
+> & { total?: number };
+
+/**
+ * Merge a refetched window into the loaded one, so that what is loaded stays one
+ * range without holes. The fetched window is centered on the reader's place, so
+ * it may end before the newest message (`hasMoreAfter`), or start after the
+ * loaded ones when more than a page was missed. Paging only extends the two
+ * ends: a hole inside, or an end that is not flagged, would never be filled, and
+ * the events of the missing range would pile up in one place.
+ */
+export function mergeRefreshedWindow(
+  current: RefreshedWindow,
+  fresh: FetchedWindow,
+): RefreshedWindow {
+  const totalMessages = fresh.total ?? current.totalMessages;
+  const freshIds = new Set(fresh.messages.map((m) => m.id));
+  const merged = mergeMessagesById(current.messages, fresh.messages);
+  const start = merged.findIndex((m) => freshIds.has(m.id));
+  if (start < 0) {
+    const { messages, hasMore, hasMoreAfter, windowStart, leadingUserMessage } = current;
+    return { messages, hasMore, hasMoreAfter, windowStart, leadingUserMessage, totalMessages };
+  }
+
+  const joined = current.messages.some((m) => freshIds.has(m.id));
+  const older = joined || !fresh.hasMore ? merged.slice(0, start) : [];
+  const newest = refreshedNewestEnd(current, fresh, merged.slice(start + fresh.messages.length));
+  const oldest = older.length > 0 ? current : fresh;
+  return {
+    messages: [...older, ...fresh.messages, ...newest.messages],
+    hasMore: oldest.hasMore ?? current.hasMore,
+    hasMoreAfter: newest.hasMoreAfter,
+    windowStart: oldest.windowStart ?? current.windowStart,
+    leadingUserMessage: oldest.leadingUserMessage,
+    totalMessages,
+  };
+}
+
+/** Which loaded messages newer than the fetched window stay, and whether more follow them. */
+function refreshedNewestEnd(
+  current: RefreshedWindow,
+  fresh: FetchedWindow,
+  newer: LocalMessage[],
+): Pick<WindowFields, 'messages' | 'hasMoreAfter'> {
+  if (!fresh.hasMoreAfter) {
+    return { messages: newer, hasMoreAfter: fresh.hasMoreAfter ?? current.hasMoreAfter };
+  }
+  const stored = newer.filter((m) => !isLocalEchoUserMessage(m));
+  // The loaded window already ended early: live messages were not appended to it.
+  if (current.hasMoreAfter && stored.length > 0) return { messages: newer, hasMoreAfter: true };
+  const end = (fresh.windowStart ?? 0) + fresh.messages.length;
+  const complete = fresh.total !== undefined && stored.length >= fresh.total - end;
+  if (complete) return { messages: newer, hasMoreAfter: false };
+  // Some were missed among them: paging reads them again, in order.
+  return { messages: newer.filter(isLocalEchoUserMessage), hasMoreAfter: true };
+}
+
 /** Prepend an older page, dropping ids already loaded (overlapping timestamps).
  *  Returns the merged messages, how many were new, and the leading user
  *  message to keep (cleared when it is now part of the loaded window). */

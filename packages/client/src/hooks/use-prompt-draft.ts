@@ -4,7 +4,7 @@ import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor
 import type { PromptAttachmentsHandle } from '@/components/prompt-input/use-prompt-attachments';
 import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { useDraftStore } from '@/stores/draft-store';
+import { registerComposerDraft, useDraftStore } from '@/stores/draft-store';
 
 type Draft = ReturnType<typeof useDraftStore.getState>['drafts'][string];
 
@@ -52,11 +52,11 @@ function swapDraftOnThreadChange(
 
 /** Re-focuses the editor on thread switch and whenever the agent goes idle. */
 /**
- * Saves the draft when the prompt unmounts. It reads the refs' values at
- * unmount on purpose: the thread, attachments and submitted flag that are
- * current then, not the ones from when the effect ran.
+ * Saves the draft when the prompt unmounts or the page reloads itself. It reads
+ * the refs' values then on purpose: the thread, attachments and submitted flag
+ * that are current, not the ones from when the effect ran.
  */
-function saveDraftOnUnmount(
+function saveUnsentDraft(
   editor: PromptEditorHandle | null,
   refs: {
     hasSubmittedRef: MutableRefObject<boolean>;
@@ -145,8 +145,13 @@ export function usePromptDraft({
 
   useEffect(() => {
     const editor = editorRef.current;
-    return () =>
-      saveDraftOnUnmount(editor, { hasSubmittedRef, threadIdRef, attachmentsRef }, setEditorDraft);
+    const save = () =>
+      saveUnsentDraft(editor, { hasSubmittedRef, threadIdRef, attachmentsRef }, setEditorDraft);
+    const unregister = registerComposerDraft(save);
+    return () => {
+      unregister();
+      save();
+    };
   }, [setEditorDraft, editorRef, attachmentsRef, threadIdRef]);
 
   useEditorAutoFocus(editorRef, effectiveThreadId, running, loading);

@@ -42,7 +42,9 @@ import {
 } from '@/data/threads/loaders';
 import { subscribeProjectLists } from '@/data/threads/read';
 import { sweepExpiredContextUsage } from '@/lib/context-usage-storage';
+import { reloadOnSecondCopy } from '@/lib/single-copy';
 
+import { reloadKeepingDrafts } from './draft-store';
 import { registerThreadStore } from './store-bridge';
 import type { ThreadState } from './thread-state';
 import { createBoardActions } from './thread-store-board';
@@ -57,6 +59,10 @@ import { createPagingActions } from './thread-store-paging';
 import { createRefreshActions } from './thread-store-refresh';
 import { createSelectActions } from './thread-store-select';
 import { createAgentActions, createWSActions, createWorktreeSetupActions } from './thread-store-ws';
+
+// This store's state also lives in the modules it is built from (live-column
+// counts, buffered events, fetches in flight), so a hot update cannot keep it.
+reloadOnSecondCopy(import.meta.hot, () => reloadKeepingDrafts());
 
 const CONTEXT_USAGE_SWEEP_DELAY_MS = 10_000;
 

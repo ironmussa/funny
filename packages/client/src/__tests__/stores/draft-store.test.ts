@@ -1,6 +1,11 @@
-import { describe, test, expect, beforeEach } from 'bun:test';
+import { describe, test, expect, beforeEach, mock } from 'bun:test';
 
-import { useDraftStore } from '@/stores/draft-store';
+import {
+  registerComposerDraft,
+  reloadKeepingDrafts,
+  takeCarriedDrafts,
+  useDraftStore,
+} from '@/stores/draft-store';
 
 describe('useDraftStore', () => {
   beforeEach(() => {
@@ -169,6 +174,39 @@ describe('useDraftStore', () => {
       useDraftStore.getState().clearCommitDraft('t1');
 
       expect(useDraftStore.getState().drafts['t1']).toBeUndefined();
+    });
+  });
+
+  describe('reloadKeepingDrafts', () => {
+    beforeEach(() => sessionStorage.clear());
+
+    test('hands what a composer holds to the next page, once', () => {
+      const reload = mock();
+      const unregister = registerComposerDraft(() =>
+        useDraftStore.getState().setPromptDraft('t1', 'half written', [], []),
+      );
+      reloadKeepingDrafts(sessionStorage, reload);
+      unregister();
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(takeCarriedDrafts(sessionStorage)['t1']?.prompt).toBe('half written');
+      expect(takeCarriedDrafts(sessionStorage)).toEqual({});
+    });
+
+    test('still reloads when the storage is full', () => {
+      const reload = mock();
+      const full: Storage = {
+        length: 0,
+        clear: () => {},
+        getItem: () => null,
+        key: () => null,
+        removeItem: () => {},
+        setItem: () => {
+          throw new Error('QuotaExceededError');
+        },
+      };
+      reloadKeepingDrafts(full, reload);
+      expect(reload).toHaveBeenCalledTimes(1);
     });
   });
 });

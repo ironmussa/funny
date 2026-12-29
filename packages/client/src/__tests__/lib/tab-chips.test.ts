@@ -26,6 +26,20 @@ test('a dock tab is an outlined chip on the background of its column, the active
   );
 });
 
+// The hidden close button kept its room, so every tab was wider than its text.
+test('the close button takes no room in the tab', () => {
+  const close = css.match(
+    /^\.dockview-theme-funny \.dv-tab \[data-tab-close\] \{([\s\S]*?)\}/m,
+  )?.[1];
+  expect(close).toContain('position: absolute;');
+});
+
+// A click leaves the focus on the tab, so with `:focus-within` the button stayed on it.
+test('the close button goes with the pointer after a click on the tab', () => {
+  const shown = css.match(/\.dv-tab:is\((.*?)\) \[data-tab-close\] \{\s*opacity: 1;/)?.[1];
+  expect(shown).toBe(':hover, :focus-visible');
+});
+
 // Only Minimal painted its sides; the other themes left them on the thread's background.
 test("the workbench has the sidebar's gray in every theme", () => {
   const surface = css.match(/^ {2}\.right-panel-surface \{([\s\S]*?)\}/m)?.[1];

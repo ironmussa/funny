@@ -61,6 +61,70 @@ describe('RunnerEventPublisher', () => {
     );
   });
 
+  describe('an event the server refused as out of order', () => {
+    /** A live execution that sent `count` events, and what is sent from then on. */
+    function live(count: number) {
+      const sent: RunnerGrpcWireMessage[] = [];
+      const publisher = new RunnerEventPublisher(
+        {
+          send: (_name, message) => {
+            sent.push(message);
+            return true;
+          },
+        },
+        new GrpcEventReplayStore(':memory:'),
+      );
+      for (let index = 1; index <= count; index += 1) {
+        publisher.publish({ type: 'agent:tool_output', threadId: 't', data: {} } as WSEvent);
+      }
+      const scope = sent[0].scope;
+      sent.length = 0;
+      const refuse = (sequence: number, expected: number) =>
+        publisher.receiveReceipt({
+          scope,
+          gap: { requestedSequence: String(sequence), earliestAvailableSequence: String(expected) },
+        });
+      return { publisher, scope, refuse, sequences: () => sent.map((message) => message.sequence) };
+    }
+
+    test('is sent again, with the ones after it, in order', () => {
+      const { publisher, scope, refuse, sequences } = live(4);
+      publisher.receiveReceipt({ scope, accepted: { highestContiguousSequence: '1' } });
+      refuse(3, 2);
+      expect(sequences()).toEqual(['2', '3', '4']);
+    });
+
+    test('is sent again once for all the refusals of one gap', () => {
+      const { refuse, sequences } = live(4);
+      refuse(2, 1);
+      refuse(3, 1);
+      refuse(4, 1);
+      expect(sequences()).toEqual(['1', '2', '3', '4']);
+    });
+
+    test('a later gap of the same execution is sent again too', () => {
+      const { refuse, sequences } = live(3);
+      refuse(2, 1);
+      refuse(3, 2);
+      expect(sequences()).toEqual(['1', '2', '3', '2', '3']);
+    });
+
+    test('every page is sent again when more events wait than one page holds', () => {
+      const { publisher, scope, refuse, sequences } = live(150);
+      refuse(2, 1);
+      expect(sequences()).toHaveLength(100);
+      publisher.receiveReceipt({ scope, accepted: { highestContiguousSequence: '100' } });
+      expect(sequences()).toHaveLength(150);
+      expect(sequences().at(-1)).toBe('150');
+    });
+
+    test('the answer to a pruned history is not a refusal', () => {
+      const { refuse, sequences } = live(2);
+      refuse(1, 3);
+      expect(sequences()).toEqual([]);
+    });
+  });
+
   describe('a backlog after a reconnect', () => {
     const PERMISSION_DENIED = 3;
 

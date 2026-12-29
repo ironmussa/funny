@@ -44,6 +44,10 @@ export class RunnerEventPublisher {
    * answering, with the last sequence sent for each.
    */
   private readonly awaiting = new Map<string, bigint>();
+  /** The sequence each refused execution was last sent again from, in this session. */
+  private readonly resentFrom = new Map<string, bigint>();
+  /** Like `awaiting`, for refused executions that are not part of a batch. */
+  private readonly resending = new Map<string, bigint>();
   /** Whether the server enabled `RUNNER_CAPABILITY_USER_EVENTS` this session. */
   private userEventsEnabled = false;
 
@@ -140,6 +144,8 @@ export class RunnerEventPublisher {
   activated(): void {
     this.replayed.clear();
     this.awaiting.clear();
+    this.resentFrom.clear();
+    this.resending.clear();
     this.replayNext();
   }
 
@@ -164,7 +170,11 @@ export class RunnerEventPublisher {
    * Send the stored events of one execution after `afterSequence`, one page at
    * a time. Returns false when there is none left.
    */
-  private replayPage(scope: GrpcEventScope, afterSequence: bigint): boolean {
+  private replayPage(
+    scope: GrpcEventScope,
+    afterSequence: bigint,
+    inFlight = this.awaiting,
+  ): boolean {
     const page = this.store.replay(scope, afterSequence);
     if (!page.historyAvailable) {
       this.sender.send('events', {
@@ -182,8 +192,13 @@ export class RunnerEventPublisher {
     for (const event of page.events) this.send(event);
     const last = page.events.at(-1);
     if (!last) return false;
-    this.awaiting.set(scope.executionId, last.sequence);
+    inFlight.set(scope.executionId, last.sequence);
     return true;
+  }
+
+  /** Where the page in flight of an execution is kept: its batch, or the refused ones. */
+  private inFlightOf(scope: GrpcEventScope): Map<string, bigint> {
+    return this.awaiting.has(scope.executionId) ? this.awaiting : this.resending;
   }
 
   /** Apply an accepted receipt; true while a replayed page is still in flight. */
@@ -197,9 +212,10 @@ export class RunnerEventPublisher {
     }
     // An execution being replayed has more stored events than one page: wait
     // for the page in flight, then send the next one in the same session.
-    const lastSent = this.awaiting.get(scope.executionId);
+    const inFlight = this.inFlightOf(scope);
+    const lastSent = inFlight.get(scope.executionId);
     if (lastSent === undefined) return false;
-    return highest < lastSent || this.replayPage(scope, highest);
+    return highest < lastSent || this.replayPage(scope, highest, inFlight);
   }
 
   /**
@@ -222,24 +238,60 @@ export class RunnerEventPublisher {
     });
   }
 
+  /**
+   * The server refused an event because one before it is missing. It refuses
+   * every later event of the execution too, so send them again from the one it
+   * expects: otherwise the rest of the turn, the agent's answer included, only
+   * reaches the browser when the page is loaded again.
+   *
+   * Each event already on its way is refused with the same expected sequence,
+   * and is answered by the first resend. False when nothing is left to wait for.
+   */
+  private resendRefused(
+    scope: GrpcEventScope,
+    gap: NonNullable<RunnerGrpcWireMessage['gap']>,
+  ): boolean {
+    const refused = BigInt(gap.requestedSequence ?? 0);
+    const expected = BigInt(gap.earliestAvailableSequence ?? 0);
+    // The answer to our own gap (pruned history) names a later sequence instead.
+    if (expected === 0n || expected > refused) return false;
+    const inFlight = this.inFlightOf(scope);
+    if (expected > (this.resentFrom.get(scope.executionId) ?? 0n)) {
+      this.resentFrom.set(scope.executionId, expected);
+      log.warn('Sending runner events again after the server refused one', {
+        namespace: 'runner-grpc',
+        threadId: scope.threadId,
+        executionId: scope.executionId,
+        expectedSequence: String(expected),
+        refusedSequence: String(refused),
+      });
+      return this.replayPage(scope, expected - 1n, inFlight);
+    }
+    return refused < (inFlight.get(scope.executionId) ?? 0n);
+  }
+
+  /** Apply the server's answer; whether nothing of the execution is on its way any more. */
+  private settles(scope: GrpcEventScope, message: RunnerGrpcWireMessage): boolean {
+    if (message.accepted) {
+      return !this.applyAccepted(scope, BigInt(message.accepted.highestContiguousSequence ?? 0));
+    }
+    if (message.gap) return !this.resendRefused(scope, message.gap);
+    // A failure the server may lift (session not active yet) keeps the events.
+    if (!message.failure || message.failure.retryable === true) return false;
+    // The thread was deleted or is out of this runner's scope: the server
+    // will never accept these events, and keeping them replays them forever.
+    if (message.failure.code === FailureCode.PERMISSION_DENIED) this.store.discardPending(scope);
+    return true;
+  }
+
   receiveReceipt(message: RunnerGrpcWireMessage): void {
     if (!message.scope) return;
     const scope = {
       threadId: String(message.scope.threadId),
       executionId: String(message.scope.executionId),
     };
-    if (message.accepted) {
-      const highest = BigInt(message.accepted.highestContiguousSequence ?? 0);
-      if (this.applyAccepted(scope, highest)) return;
-    } else if (message.failure) {
-      // A failure the server may lift (session not active yet) keeps the events.
-      if (message.failure.retryable === true) return;
-      // The thread was deleted or is out of this runner's scope: the server
-      // will never accept these events, and keeping them replays them forever.
-      if (message.failure.code === FailureCode.PERMISSION_DENIED) this.store.discardPending(scope);
-    } else if (!message.gap) {
-      return;
-    }
+    if (!this.settles(scope, message)) return;
+    this.resending.delete(scope.executionId);
     if (this.awaiting.delete(scope.executionId) && this.awaiting.size === 0) this.replayNext();
   }
 
@@ -248,6 +300,8 @@ export class RunnerEventPublisher {
     this.retiredExecutions.clear();
     this.replayed.clear();
     this.awaiting.clear();
+    this.resentFrom.clear();
+    this.resending.clear();
     this.store.close();
   }
 

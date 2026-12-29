@@ -713,7 +713,7 @@ describe('createAndStartThread', () => {
       'fixed-thread-id',
       'Try a regex',
       '',
-      'opus-4.8',
+      'opus-5.6',
       'autoEdit',
       undefined,
       undefined,

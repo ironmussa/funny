@@ -173,7 +173,7 @@ describe('SettingsStore', () => {
       // Essential models should NOT be in the hidden list
       expect(hiddenAfterReset).not.toContain('claude:haiku');
       expect(hiddenAfterReset).not.toContain('claude:sonnet');
-      expect(hiddenAfterReset).not.toContain('claude:opus-4.8');
+      expect(hiddenAfterReset).not.toContain('claude:opus-5.6');
       expect(hiddenAfterReset).not.toContain('pi:default');
       expect(hiddenAfterReset).not.toContain('cursor:default');
     });

@@ -257,7 +257,7 @@ export type AgentModel =
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
 
-export const DEFAULT_MODEL: AgentModel = 'opus-4.8';
+export const DEFAULT_MODEL: AgentModel = 'opus-5.6';
 
 // ── Per-provider defaults ─────────────────────────────────────
 

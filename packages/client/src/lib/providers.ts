@@ -8,7 +8,7 @@
  */
 
 import type { AgentProvider } from '@funny/shared';
-import { MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
+import { DEFAULT_MODEL, MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
 
 export interface ProviderConfig {
   value: AgentProvider;
@@ -160,7 +160,7 @@ export const DEFAULT_VISIBLE_MODELS: ReadonlySet<string> = new Set([
   // Core Claude models (most common)
   'claude:haiku',
   'claude:sonnet',
-  'claude:opus-4.8',
+  `claude:${DEFAULT_MODEL}`,
   // Dynamic provider defaults
   'pi:default',
   'cursor:default',

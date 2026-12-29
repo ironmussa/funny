@@ -204,8 +204,8 @@ describe('resolveModelId', () => {
 // ── getDefaultModel ─────────────────────────────────────────────
 
 describe('getDefaultModel', () => {
-  test('returns opus-4.8 for claude', () => {
-    expect(getDefaultModel('claude')).toBe('opus-4.8');
+  test('returns opus-5.6 for claude', () => {
+    expect(getDefaultModel('claude')).toBe('opus-5.6');
   });
 
   test('returns gpt-5.6-sol for codex', () => {
@@ -216,8 +216,8 @@ describe('getDefaultModel', () => {
     expect(getDefaultModel('gemini')).toBe('gemini-3.1-pro-preview');
   });
 
-  test('returns opus-4.8 for llm-api', () => {
-    expect(getDefaultModel('llm-api')).toBe('opus-4.8');
+  test('returns opus-5.6 for llm-api', () => {
+    expect(getDefaultModel('llm-api')).toBe('opus-5.6');
   });
 
   test('throws on unknown provider', () => {

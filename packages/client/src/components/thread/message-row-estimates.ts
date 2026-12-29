@@ -170,7 +170,7 @@ function estimateVirtualRowHeight(
   if (!row) return 60;
   if (row.type === 'session-summary') return 64;
   if (row.type === 'turn-end') return 32;
-  if (row.type === 'unseen-divider') return 24;
+  if (row.type === 'unseen-divider') return 44;
   return estimateItemHeight(row.item, containerWidth, fonts);
 }
 

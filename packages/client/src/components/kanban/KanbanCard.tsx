@@ -14,12 +14,12 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { BOARD_CARD_TITLE_CLASS, BoardCard } from '@/components/board/BoardCard';
+import { BoardCard } from '@/components/board/BoardCard';
 import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { StopThreadMenuItem } from '@/components/thread/StopThreadMenuItem';
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadOpenMenuItems } from '@/components/thread/ThreadOpenMenuItems';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { Button } from '@/components/ui/button';
@@ -342,14 +342,9 @@ export const KanbanCard = memo(function KanbanCard({
       }
       title={
         <ThreadTitle
-          title={title}
-          projectId={thread.projectId || undefined}
-          search={search || ''}
-          multiline
-          containerClassName="flex-1"
-          className={BOARD_CARD_TITLE_CLASS}
-          stopBadgePropagation
-          badgeTestId={`kanban-card-attachments-${thread.id}`}
+          thread={{ title, projectId: thread.projectId }}
+          variant="card"
+          search={search}
         />
       }
       below={below}

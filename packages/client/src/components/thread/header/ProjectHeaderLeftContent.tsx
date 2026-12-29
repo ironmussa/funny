@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadToolPolicyBadge } from '@/components/thread/header/ThreadToolPolicyBadge';
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -55,8 +55,12 @@ function ParentThreadLink({ threadId }: { threadId: string }) {
           className="max-w-[200px] min-w-0 shrink"
         >
           <ArrowLeft className="icon-base shrink-0" />
-          <span className="truncate" data-testid="header-parent-title">
-            {label}
+          <span className="min-w-0" data-testid="header-parent-title">
+            <ThreadTitle
+              thread={{ title: parent?.title }}
+              variant="inline"
+              fallback={t('thread.parentThread', 'Parent thread')}
+            />
           </span>
         </Button>
       </TooltipTrigger>
@@ -226,15 +230,11 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
                           startEditingTitle();
                         }
                       }}
-                      className="hover:text-accent-foreground block max-w-full min-w-0 cursor-text"
+                      className="hover:text-accent-foreground block max-w-full min-w-0 cursor-text text-sm font-medium"
                     >
                       <ThreadTitle
-                        as="span"
-                        title={activeThreadTitle ?? ''}
-                        projectId={activeThreadProjectId || undefined}
-                        density="title"
-                        className="text-sm font-medium"
-                        containerClassName="max-w-full"
+                        thread={{ title: activeThreadTitle, projectId: activeThreadProjectId }}
+                        variant="header"
                       />
                     </button>
                   </TooltipTrigger>

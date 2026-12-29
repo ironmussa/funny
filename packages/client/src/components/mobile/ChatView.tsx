@@ -7,7 +7,7 @@ import { PromptInput } from '@/components/PromptInput';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ReadOnlyThreadNotice } from '@/components/thread/ReadOnlyThreadNotice';
-import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -158,12 +158,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
         <div className="min-w-0 flex-1">
           <h1 className="text-base font-semibold">
             {activeThread ? (
-              <ThreadTitle
-                as="span"
-                title={activeThread.title}
-                className="text-base font-semibold"
-                containerClassName="max-w-full"
-              />
+              <ThreadTitle thread={activeThread} variant="header" />
             ) : (
               t('thread.loading', 'Loading...')
             )}

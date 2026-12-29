@@ -3,10 +3,10 @@
  * ones that are on first, then the ones that sleep until their next message.
  * A row opens its thread.
  */
-import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { Boxes } from 'lucide-react';
 
 import { timeAgo } from '@/components/pull-requests/time-ago';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -64,8 +64,8 @@ function SandboxRow({
       data-testid={`sandbox-item-${threadId}`}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">
-          {threadDisplayTitle(threadTitle, 'Deleted thread')}
+        <span className="block text-sm">
+          <ThreadTitle thread={{ title: threadTitle }} variant="inline" fallback="Deleted thread" />
         </span>
         <span className="text-muted-foreground block truncate text-xs">{details.join(' · ')}</span>
       </span>

@@ -1,9 +1,10 @@
 /** `agent:result`, and the toast that reports how the run ended. */
 
 import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
-import { threadDisplayTitle } from '@funny/shared/thread-title';
+import { createElement } from 'react';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { toast } from '@/components/ui/toast';
 import { readProject } from '@/data/projects/read';
 import { readThreadIndex, readThreadRow } from '@/data/threads/read';
@@ -311,7 +312,7 @@ function resultToastTarget(row: Thread | undefined, payload: Thread | undefined)
     threadTitle = payload.title ?? threadTitle;
     projectId = projectId ?? payload.projectId;
   }
-  return { threadTitle: threadDisplayTitle(threadTitle, 'Thread'), projectId };
+  return { threadTitle, projectId };
 }
 
 /** A message's start as one line of plain text, without its Markdown marks. */
@@ -349,6 +350,12 @@ function notifyThreadResult(
   if (isQuietFactoryCompletion(resultStatus, row, payload)) return;
   const { threadTitle, projectId } = resultToastTarget(row, payload);
 
+  const title = createElement(ThreadTitle, {
+    thread: { title: threadTitle },
+    variant: 'toast',
+    fallback: 'Thread',
+  });
+
   const navigate = getNavigate();
   // "View" shows the thread in the grid: its column flashes if it is already
   // there, otherwise the grid opens with the thread in it.
@@ -366,7 +373,7 @@ function notifyThreadResult(
   };
   const lastMessage = (row ?? payload)?.lastAssistantMessage;
   if (resultStatus === 'completed') {
-    toast.success(threadTitle, {
+    toast.success(title, {
       ...toastOpts,
       description: resultToastDescription(
         i18n.t('thread.status.completed'),
@@ -378,7 +385,7 @@ function notifyThreadResult(
     const reason = errorReason
       ? (ERROR_REASON_MESSAGES.get(errorReason) ?? errorReason)
       : 'Unknown error';
-    toast.error(threadTitle, {
+    toast.error(title, {
       ...toastOpts,
       description: resultToastDescription(
         `${i18n.t('thread.status.failed')}: ${reason}`,

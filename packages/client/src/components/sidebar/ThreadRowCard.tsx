@@ -21,6 +21,7 @@ import {
 import { type GitStat, GitStatGroup, GitStatIcon } from '@/components/git/GitStatChip';
 import { ThreadActionRunsList } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadPrSummary } from '@/components/thread/ThreadPrChip';
+import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadBackgroundList } from '@/components/thread/ThreadWatcherIndicator';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { TooltipsOff } from '@/components/ui/tooltip';
@@ -57,7 +58,8 @@ interface ThreadRowCardProps {
 }
 
 /**
- * Everything about a row's thread in one card: on one line, a compact row's
+ * Everything about a row's thread in one card: its whole title, which the row
+ * may cut; then, on one line, a compact row's
  * branch (a click copies it), its uncommitted changes, the row's other icons and
  * when it last changed; then its pull request, what it has running and, last, its status in words with its time. The row's icons are then only indicators: hovering or clicking one
  * opens nothing of its own (`TooltipsOff`). Opening the pull request or a
@@ -110,14 +112,19 @@ export function ThreadRowCardContent({
   onOpened: () => void;
 }) {
   return (
-    // A line between its parts, each of which may render nothing. Its color
-    // comes from the text's: some themes' border colors are the same as the card's surface.
-    <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:pt-2">
-      <ThreadRowCardBody thread={thread} details={details} gitStatus={gitStatus} />
-      {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
-      <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
-      <ThreadBackgroundList threadId={thread.id} onOpened={onOpened} />
-      {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
+    <div className="flex flex-col gap-1.5">
+      <div data-testid={`thread-row-title-${thread.id}`}>
+        <ThreadTitle thread={thread} variant="popover" />
+      </div>
+      {/* A line between its parts, each of which may render nothing. Its color
+          comes from the text's: some themes' border colors are the same as the card's surface. */}
+      <div className="[&>*+*]:border-tooltip-foreground/15 flex flex-col gap-2 [&>*+*]:border-t [&>*+*]:pt-2">
+        <ThreadRowCardBody thread={thread} details={details} gitStatus={gitStatus} />
+        {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
+        <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
+        <ThreadBackgroundList threadId={thread.id} onOpened={onOpened} />
+        {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
+      </div>
     </div>
   );
 }
@@ -181,7 +188,7 @@ function useThreadIcons({
   );
 }
 
-/** The card's first line. */
+/** The line under the title. */
 function ThreadRowCardBody({
   thread,
   details,

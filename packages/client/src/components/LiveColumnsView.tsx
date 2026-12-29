@@ -352,6 +352,7 @@ export function LiveColumnsView() {
     gridCells,
     setGridCells,
     openNewColumnPicker,
+    addColumn,
     presetProjectInCell,
     pickProjectForCell: (cellIndex) => setPickerTarget({ kind: 'cell', cellIndex }),
   });

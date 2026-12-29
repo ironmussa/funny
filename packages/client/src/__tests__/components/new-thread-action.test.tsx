@@ -34,6 +34,14 @@ describe('useNewThreadActionRegistration', () => {
     expect(grid).toHaveBeenCalledTimes(1);
   });
 
+  test('the grid starts a waiting press on the project it named, once', () => {
+    useNewThreadAction.setState({ waitingForGrid: true, waitingProjectId: 'p1' });
+    const grid = mock((_projectId?: string) => {});
+    renderHook(() => useNewThreadActionRegistration(grid, { grid: true }));
+    expect(grid).toHaveBeenCalledWith('p1');
+    expect(current().waitingProjectId).toBeUndefined();
+  });
+
   test('a view that leaves late does not drop the next one', () => {
     const first = renderHook(() => useNewThreadActionRegistration(() => {}));
     const next = mock(() => {});

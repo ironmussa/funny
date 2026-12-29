@@ -99,8 +99,9 @@ function BoardNewThread({
 }) {
   const [picking, setPicking] = useState(false);
   const add = (id: string) => boardRef.current?.addThread(id);
-  useNewThreadActionRegistration(() => {
-    if (projects.length === 1) add(projects[0]!.id);
+  useNewThreadActionRegistration((projectId) => {
+    if (projectId) add(projectId);
+    else if (projects.length === 1) add(projects[0]!.id);
     else setPicking(true);
   });
   return (

@@ -1,7 +1,8 @@
 import type { Project } from '@funny/shared';
-import { FolderOpenDot, MoreVertical, Settings, Trash2 } from 'lucide-react';
+import { FolderOpenDot, MoreVertical, Plus, Settings, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useStartNewThread } from '@/components/app-toolbar/new-thread-action';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -10,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useCanDeleteProject, useProjectById } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
@@ -22,8 +24,8 @@ interface ProjectGroupMenuProps {
 }
 
 /**
- * The ⋮ menu of a project's header in the thread list: its settings, its folder
- * on the user's machine and its deletion. Hidden until the header (its
+ * The actions of a project's header in the thread list: a new thread on it, and
+ * the ⋮ menu with its settings, its folder on the user's machine and its deletion. Hidden until the header (its
  * `group/project`) is hovered or holds the keyboard focus, like a thread row's.
  */
 export function ProjectGroupMenu({ projectId, onDelete }: ProjectGroupMenuProps) {
@@ -32,6 +34,8 @@ export function ProjectGroupMenu({ projectId, onDelete }: ProjectGroupMenuProps)
   if (!project) return null;
   return (
     <span className="mr-1 flex shrink-0 opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 has-[[data-popup-open]]:opacity-100">
+      {/* A shared project with no folder of the user's yet can run no thread. */}
+      {!project.needsSetup && <ProjectNewThreadButton projectId={projectId} />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -48,6 +52,25 @@ export function ProjectGroupMenu({ projectId, onDelete }: ProjectGroupMenuProps)
         </DropdownMenuContent>
       </DropdownMenu>
     </span>
+  );
+}
+
+function ProjectNewThreadButton({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const start = useStartNewThread();
+  const label = t('sidebar.newThread', 'New thread');
+  return (
+    <WithTooltip label={label}>
+      <Button
+        variant="muted"
+        size="icon-xs"
+        aria-label={label}
+        data-testid={`sidebar-project-new-thread-${projectId}`}
+        onClick={() => start(projectId)}
+      >
+        <Plus className="icon-sm" />
+      </Button>
+    </WithTooltip>
   );
 }
 

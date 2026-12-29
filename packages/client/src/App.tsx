@@ -34,7 +34,7 @@ import { ProjectHeader } from '@/components/thread/ProjectHeader';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
-import { renderToolContent } from '@/components/workbench/tool-components';
+import { ToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
 import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
@@ -313,7 +313,7 @@ function WorkbenchToolPanel({
             hasContext={hasContext}
             needsThread={!hasThreadGit && toolNeedsThread(view, toolId)}
           >
-            {renderToolContent(toolId, instanceId)}
+            <ToolContent id={toolId} instanceId={instanceId} />
           </ReviewTabPanel>
         </ErrorBoundary>
       </RenderProfiler>
@@ -325,7 +325,7 @@ function WorkbenchToolPanel({
         <ErrorBoundary area={`tool-${toolId}`}>
           {ready ? (
             <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
-              {renderToolContent(toolId, instanceId)}
+              <ToolContent id={toolId} instanceId={instanceId} />
             </Suspense>
           ) : (
             RIGHT_PANE_LOADING_FALLBACK

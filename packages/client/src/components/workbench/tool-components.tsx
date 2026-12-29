@@ -1,6 +1,8 @@
-import { type ComponentType, type ReactNode, createElement, lazy } from 'react';
+import { type ComponentType, type ReactNode, createElement, lazy, memo } from 'react';
 
 import type { ToolId } from '@/lib/tool-panels/registry';
+
+import { PausedWhileHidden } from './PausedWhileHidden';
 
 /**
  * What each workbench tool renders (openspec `unified-tool-workbench`). Kept
@@ -58,11 +60,30 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, To
   ),
 };
 
-/** A workbench tool's content, or null for one that has none (the test runner). */
-export function renderToolContent(id: ToolId, instanceId?: string): ReactNode {
+/**
+ * The tools that stop while their tab is hidden (`PausedWhileHidden`): lists
+ * that fetch only while shown. Not the others: History would drop its commits
+ * and load them again each time it is shown, and the browser, the desktop and
+ * the device hold a live stream.
+ */
+const PAUSED_TOOLS: ReadonlySet<ToolId> = new Set(['actions', 'files', 'issues', 'prs']);
+
+/**
+ * A workbench tool's content, or nothing for one that has none (the test
+ * runner). Memoized: the app draws every open tab each time the thread changes.
+ */
+export const ToolContent = memo(function ToolContent({
+  id,
+  instanceId,
+}: {
+  id: ToolId;
+  instanceId?: string;
+}): ReactNode {
   const component = toolComponent(id);
-  return component ? createElement(component, { instanceId }) : null;
-}
+  if (!component) return null;
+  const content = createElement(component, { instanceId });
+  return PAUSED_TOOLS.has(id) ? <PausedWhileHidden>{content}</PausedWhileHidden> : content;
+});
 
 /**
  * The component of a workbench tool, or null for one that is not a `tool:` tab:

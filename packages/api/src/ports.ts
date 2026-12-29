@@ -561,7 +561,7 @@ export interface RunnersPort {
 }
 
 /**
- * Which of the owner's runners serve one project (project-runner-binding).
+ * Which of the owner's runners serves one project (project-runner-binding).
  * Only the project OWNER may read or change it (404 for anyone else); a runner
  * that loses access has the project's running agents stopped.
  */
@@ -572,21 +572,8 @@ export interface ProjectRunnersPort {
     projectId: string,
     data: UpdateProjectRunnerSettingsBody,
   ): PortResult<ProjectRunnerSettingsResponse>;
-  grant(
-    userId: string,
-    projectId: string,
-    runnerId: string,
-  ): PortResult<ProjectRunnerSettingsResponse>;
-  revoke(
-    userId: string,
-    projectId: string,
-    runnerId: string,
-  ): PortResult<ProjectRunnerSettingsResponse>;
-  /** The user's general runner; `null` clears it. */
-  setGeneralRunner(
-    userId: string,
-    runnerId: string | null,
-  ): PortResult<{ generalRunnerId: string | null }>;
+  /** Choose the user's default runner; their projects without a runner get it. */
+  setGeneralRunner(userId: string, runnerId: string): PortResult<{ generalRunnerId: string }>;
 }
 
 /**

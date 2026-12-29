@@ -24,7 +24,11 @@ import {
 import { deriveRunnerForwardingKey } from '@funny/shared/auth/runner-keys';
 
 import type { RunnerRequestPort } from '../../services/runner-ports.js';
-import { resetRunnerScopeCache, canRunnerAccessProject } from '../../services/runner-scope.js';
+import {
+  resetRunnerScopeCache,
+  canRunnerAccessProject,
+  canRunnerServeProjectless,
+} from '../../services/runner-scope.js';
 import { stopProjectSessionsOnRunners } from '../../trpc/ports/project-runners.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
@@ -192,19 +196,12 @@ describe('runners over tRPC', () => {
           })
         ).status,
       ).toBe(404);
-      expect(
-        (await mutate('bob', 'projectRunners.grant', { projectId: 'px', runnerId: 'bob-r' }))
-          .status,
-      ).toBe(404);
       // Nothing was stored.
       const after = await query('alice', 'projectRunners.settings', { projectId: 'px' });
-      expect(after.body.result.data).toMatchObject({
-        dedicatedRunnerId: null,
-        grantedRunnerIds: [],
-      });
+      expect(after.body.result.data).toMatchObject({ dedicatedRunnerId: 'laptop' });
     });
 
-    test('pinning a dedicated runner stops the agents on the runner that lost access', async () => {
+    test('choosing another runner stops the agents on the runner that lost access', async () => {
       seedThread(t.db, {
         id: 'running-on-laptop',
         projectId: 'px',
@@ -308,37 +305,19 @@ describe('runners over tRPC', () => {
       expect(JSON.stringify(settings.body)).not.toContain('ghp_secret');
     });
 
-    test("pinning or granting someone else's runner is 404", async () => {
+    test("choosing someone else's runner is 404", async () => {
       const pin = await mutate('alice', 'projectRunners.update', {
         projectId: 'px',
         data: { dedicatedRunnerId: 'bob-r' },
       });
       expect(pin.status).toBe(404);
       expect(pin.body.error.message).toBe('Runner not found');
-      expect(
-        (await mutate('alice', 'projectRunners.grant', { projectId: 'px', runnerId: 'bob-r' }))
-          .status,
-      ).toBe(404);
       // Nothing was stored.
       const after = await query('alice', 'projectRunners.settings', { projectId: 'px' });
-      expect(after.body.result.data).toMatchObject({
-        dedicatedRunnerId: null,
-        grantedRunnerIds: [],
-      });
+      expect(after.body.result.data).toMatchObject({ dedicatedRunnerId: 'laptop' });
     });
 
-    test('grant then revoke a runner; the general runner is the caller’s own only', async () => {
-      const granted = await mutate('alice', 'projectRunners.grant', {
-        projectId: 'px',
-        runnerId: 'rx',
-      });
-      expect(granted.body.result.data.grantedRunnerIds).toEqual(['rx']);
-      const revoked = await mutate('alice', 'projectRunners.revoke', {
-        projectId: 'px',
-        runnerId: 'rx',
-      });
-      expect(revoked.body.result.data.grantedRunnerIds).toEqual([]);
-
+    test('the default runner is one of the caller’s own only', async () => {
       expect(
         (await mutate('alice', 'projectRunners.setGeneralRunner', { runnerId: 'laptop' })).body
           .result.data,
@@ -348,18 +327,23 @@ describe('runners over tRPC', () => {
       ).toBe(404);
     });
 
-    test('choosing a general runner stops the agents the others may no longer run, first', async () => {
-      seedProject(t.db, { id: 'py', userId: 'alice' });
+    test('choosing a default runner stops the agents the others may no longer run, first', async () => {
       seedRunner(t.db, { id: 'desk', userId: 'alice', token: 'td', hostname: 'd' });
-      const on = (id: string, runnerId: string, projectId: string) =>
-        seedThread(t.db, { id, runnerId, projectId, userId: 'alice', status: 'running' });
-      on('t-lost', 'laptop', 'px');
-      on('t-granted', 'laptop', 'py');
-      on('t-kept', 'desk', 'px');
-      await mutate('alice', 'projectRunners.grant', { projectId: 'py', runnerId: 'laptop' });
+      await mutate('alice', 'projectRunners.setGeneralRunner', { runnerId: 'laptop' });
+      const on = (id: string, projectId: string | null) =>
+        seedThread(t.db, {
+          id,
+          runnerId: 'laptop',
+          projectId,
+          isScratch: projectId ? 0 : 1,
+          userId: 'alice',
+          status: 'running',
+        });
+      on('t-lost', null);
+      on('t-own', 'px');
       const accessWhenStopped: boolean[] = [];
       onSent = async () => {
-        accessWhenStopped.push(await canRunnerAccessProject('laptop', 'px'));
+        accessWhenStopped.push(await canRunnerServeProjectless('laptop'));
       };
 
       await mutate('alice', 'projectRunners.setGeneralRunner', { runnerId: 'desk' });
@@ -369,7 +353,9 @@ describe('runners over tRPC', () => {
       expect(signedFor('alice', sent[0])).toBe(true);
       // Still in scope then: the runner can record that the thread stopped.
       expect(accessWhenStopped).toEqual([true]);
-      expect(await canRunnerAccessProject('laptop', 'px')).toBe(false);
+      expect(await canRunnerServeProjectless('laptop')).toBe(false);
+      // A project keeps the runner it has.
+      expect(await canRunnerAccessProject('laptop', 'px')).toBe(true);
     });
   });
 });

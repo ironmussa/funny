@@ -43,7 +43,11 @@ import { eq } from 'drizzle-orm';
 import * as ownershipProof from '../../modules/threads/domain/proofs/thread-owned-by.js';
 import * as runnerManager from '../../services/runner-manager.js';
 import * as runnerResolver from '../../services/runner-resolver.js';
-import { currentRunnerPolicyVersion, resetRunnerScopeCache } from '../../services/runner-scope.js';
+import {
+  currentRunnerPolicyVersion,
+  resetRunnerScopeCache,
+  setDefaultRunner,
+} from '../../services/runner-scope.js';
 import * as threadRegistry from '../../services/thread-registry.js';
 import { buildProjectRunnerMatch } from '../helpers/builders-routes.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -81,7 +85,7 @@ describe('Thread routes — runner proxy', () => {
   /** Effect order observed by the fork characterization tests. */
   const effects: string[] = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     t.cleanup();
     resetRunnerScopeCache();
     effects.length = 0;
@@ -89,6 +93,7 @@ describe('Thread routes — runner proxy', () => {
     // chosen runner against `runners` and `runner-scope`, so the rows must exist.
     seedRunner(t.db, { id: 'runner-1', userId: 'user-1', token: 'tok-1', hostname: 'r1' });
     seedRunner(t.db, { id: '__default__', userId: 'user-1', token: 'tok-d', hostname: 'd' });
+    await setDefaultRunner('user-1', 'runner-1');
     registerThread = spyOn(threadRegistry, 'registerThread').mockImplementation(async () => {
       effects.push('register');
     });
@@ -391,7 +396,7 @@ describe('Thread routes — runner proxy', () => {
       });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your general runner is online.',
+        error: 'No runner connected. Check that your default runner is online.',
         code: 'general-runner-offline',
       });
       expect(tunnelFetch).not.toHaveBeenCalled();
@@ -449,6 +454,7 @@ describe('Thread routes — runner proxy', () => {
     });
 
     test('__default__ runner skips registration and caching', async () => {
+      await setDefaultRunner('user-1', '__default__');
       seedOwnedSource();
       findRunnerForProject.mockImplementationOnce(async () => {
         effects.push('resolve');
@@ -657,7 +663,7 @@ describe('Thread routes — runner proxy', () => {
       });
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: 'No runner connected. Check that your general runner is online.',
+        error: 'No runner connected. Check that your default runner is online.',
         code: 'general-runner-offline',
       });
       expect(tunnelFetch).not.toHaveBeenCalled();
@@ -704,6 +710,7 @@ describe('Thread routes — runner proxy', () => {
     });
 
     test('__default__ runner skips registration and caching', async () => {
+      await setDefaultRunner('user-1', '__default__');
       seedOwnedSource();
       respondWith(201, JSON.stringify(rewound));
       findRunnerForProject.mockImplementationOnce(async () => {

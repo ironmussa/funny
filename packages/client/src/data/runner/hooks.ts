@@ -139,8 +139,7 @@ export function useProjectThreadMode(projectId: string | null | undefined): 'loc
 }
 
 /**
- * The machine the user's project is pinned to, when it is another one than
- * their general runner's. Undefined while loading and for a project of someone
+ * The machine the user's project runs on, when it is not their default runner's. Undefined while loading and for a project of someone
  * else, whose runners the server does not tell.
  */
 export function useProjectExternalRunner(project: Project | undefined): RunnerInfo | undefined {

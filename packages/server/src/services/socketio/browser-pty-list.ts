@@ -14,8 +14,8 @@ import { registerSocketRpc } from './router.js';
 import { withRoutedTerminalSessions } from './terminal-list.js';
 
 /**
- * Ack-based RPC for `pty:list`. Sessions are listed from one of the caller's
- * own general runners, plus the runners of their other terminal routes (a
+ * Ack-based RPC for `pty:list`. Sessions are listed from the caller's
+ * default runner, plus the runners of their other terminal routes (a
  * sandbox thread's), each certified by `withRunnerFor`.
  */
 export function setupBrowserPtyListRpc(

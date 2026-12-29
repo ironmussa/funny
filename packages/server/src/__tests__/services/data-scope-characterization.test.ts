@@ -18,7 +18,7 @@ import {
   assertRunnerDataScope,
   type DataScopeDecision,
 } from '../../services/data-scope.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../services/runner-scope.js';
 import {
   seedMessage,
   seedMessageQueue,
@@ -303,7 +303,7 @@ describe('assertRunnerDataScope characterization', () => {
       hostname: 'rx',
       role: 'dedicated',
     });
-    await setProjectDedicatedRunner('px', 'alice', 'rx');
+    await setProjectRunner('px', 'alice', 'rx');
   });
 
   afterAll(async () => {
@@ -349,17 +349,17 @@ describe('assertRunnerDataScope characterization', () => {
     });
   });
 
-  test('projectless rule: general runners only', async () => {
+  test('projectless rule: the default runner only', async () => {
     const data = { type: 'data:create_project', projectId: 'px', payload: { threadId: 'tx' } };
     expect(await assertRunnerDataScope('rx', data)).toEqual({
       ok: false,
-      reason: 'data:create_project is projectless work (general runners only)',
+      reason: 'data:create_project is projectless work (default runner only)',
     });
     expect(await assertRunnerDataScope('laptop', data)).toEqual(OK);
   });
 
   test('create_thread without a project is scratch creation', async () => {
-    const reason = 'data:create_thread is projectless work (general runners only)';
+    const reason = 'data:create_thread is projectless work (default runner only)';
     for (const data of [
       { type: 'data:create_thread' },
       { type: 'data:create_thread', payload: {} },

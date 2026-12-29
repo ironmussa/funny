@@ -67,16 +67,6 @@ export const projectRunnersRouter = router({
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.projectRunners.update(ctx.userId, input.projectId, input.data)),
     ),
-  grant: protectedProcedure
-    .input(z.object({ projectId, runnerId }))
-    .mutation(async ({ ctx, input }) =>
-      unwrap(await ctx.ports.projectRunners.grant(ctx.userId, input.projectId, input.runnerId)),
-    ),
-  revoke: protectedProcedure
-    .input(z.object({ projectId, runnerId }))
-    .mutation(async ({ ctx, input }) =>
-      unwrap(await ctx.ports.projectRunners.revoke(ctx.userId, input.projectId, input.runnerId)),
-    ),
   setGeneralRunner: protectedProcedure
     .input(setGeneralRunnerBody)
     .mutation(async ({ ctx, input }) =>

@@ -1,10 +1,9 @@
 import type { ProjectRunnerSettingsResponse, RunnerInfo } from '@funny/shared/runner-protocol';
 import { AlertTriangle, KeyRound, Save, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -15,21 +14,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
-import { projectRunnersMayHaveChanged } from '@/data/runner/queries';
+import { externalRunnerOf, projectRunnersMayHaveChanged } from '@/data/runner/queries';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
 
-const GENERAL_VALUE = '__general__';
-const NONE_VALUE = '__none__';
-
 /**
- * Project → runner binding (project-runner-binding). The project runs on the
- * owner's general runner unless pinned to a dedicated one; extra runners need
- * an explicit grant. A project may also carry its own GitHub token.
+ * The one runner a project runs on (project-runner-binding), and the user's
+ * default runner, which a new project gets. A project may also carry its own
+ * GitHub token.
  */
 export function ProjectRunnerSettings() {
   const { t } = useTranslation();
@@ -78,44 +73,20 @@ export function ProjectRunnerSettings() {
   }
 
   const runners = settings.runners ?? [];
-  const dedicated = runners.find((r) => r.runnerId === settings.dedicatedRunnerId);
-  const pinnedOffline = !!settings.dedicatedRunnerId && dedicated?.status !== 'online';
-  const grantable = runners.filter((r) => r.runnerId !== settings.dedicatedRunnerId);
+  const current = runners.find((r) => r.runnerId === settings.dedicatedRunnerId);
 
-  const changeDedicated = (value: string) =>
+  const changeRunner = (runnerId: string) =>
     apply(
-      () =>
-        api.updateProjectRunnerSettings(projectId, {
-          dedicatedRunnerId: value === GENERAL_VALUE ? null : value,
-        }),
+      () => api.updateProjectRunnerSettings(projectId, { dedicatedRunnerId: runnerId }),
       t('projectRunner.saved', 'Runner settings saved'),
     );
 
-  const toggleGrant = (runnerId: string, granted: boolean) =>
+  // The projects without a runner get the new default: read this one again.
+  const changeDefault = (runnerId: string) =>
     apply(
-      () =>
-        granted
-          ? api.grantProjectRunner(projectId, runnerId)
-          : api.revokeProjectRunner(projectId, runnerId),
+      () => api.setGeneralRunner(runnerId).andThen(() => api.getProjectRunnerSettings(projectId)),
       t('projectRunner.saved', 'Runner settings saved'),
     );
-
-  const changeGeneral = async (value: string) => {
-    await whilePending(setSaving, async () => {
-      const result = await api.setGeneralRunner(value === NONE_VALUE ? null : value);
-      if (result.isErr()) {
-        toast.error(t('projectRunner.saveError', 'Failed to save runner settings'), {
-          description: result.error.message,
-        });
-        return;
-      }
-      setSettings((current) =>
-        current ? { ...current, generalRunnerId: result.value.generalRunnerId } : current,
-      );
-      projectRunnersMayHaveChanged();
-      toast.success(t('projectRunner.saved', 'Runner settings saved'));
-    });
-  };
 
   const saveToken = (token: string | null) =>
     apply(
@@ -135,116 +106,111 @@ export function ProjectRunnerSettings() {
           <p className="text-muted-foreground text-xs">
             {t(
               'projectRunner.runnerDesc',
-              'A dedicated runner serves only this project. If it is offline, requests fail instead of falling back to another runner.',
+              'This project runs only on this machine. While it is offline, nothing takes its place.',
             )}
           </p>
         </div>
-        <div className="border-border/50 space-y-3 rounded-lg border p-4">
-          <Select
-            value={settings.dedicatedRunnerId ?? GENERAL_VALUE}
-            onValueChange={changeDedicated}
+        <div className="border-border/50 flex flex-col gap-3 rounded-lg border p-4">
+          <RunnerSelect
+            runners={runners}
+            value={current?.runnerId}
+            onChange={changeRunner}
             disabled={saving}
-          >
-            <SelectTrigger
-              className="w-full max-w-md"
-              data-testid="project-runner-dedicated-select"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={GENERAL_VALUE}>
-                {t('projectRunner.useGeneral', 'Use my general runner')}
-              </SelectItem>
-              {runners.map((runner) => (
-                <SelectItem key={runner.runnerId} value={runner.runnerId}>
-                  <RunnerLabel runner={runner} />
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {pinnedOffline && (
-            <Alert variant="destructive" data-testid="project-runner-offline-alert">
-              <AlertTriangle className="icon-sm" />
-              <AlertDescription>
-                {t(
-                  'projectRunner.dedicatedOffline',
-                  "This project's runner is offline. Agents for this project will not run until it reconnects.",
-                )}
-              </AlertDescription>
-            </Alert>
+            testId="project-runner-select"
+          />
+          {runners.length > 0 && !current && (
+            <RunnerAlert testId="project-runner-missing-alert">
+              {t(
+                'projectRunner.missing',
+                'This project has no runner. Its agents will not run until you choose one.',
+              )}
+            </RunnerAlert>
+          )}
+          {current?.status === 'offline' && (
+            <RunnerAlert testId="project-runner-offline-alert">
+              {t(
+                'projectRunner.offline',
+                "This project's runner is offline. Its agents will not run until it reconnects.",
+              )}
+            </RunnerAlert>
           )}
         </div>
       </section>
 
-      {settings.dedicatedRunnerId && grantable.length > 0 && (
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold">
-              {t('projectRunner.grantsTitle', 'Other runners with access')}
-            </h3>
-            <p className="text-muted-foreground text-xs">
-              {t(
-                'projectRunner.grantsDesc',
-                'Only runners enabled here may serve this project besides its dedicated runner.',
-              )}
-            </p>
-          </div>
-          <div className="border-border/50 divide-border/50 divide-y rounded-lg border">
-            {grantable.map((runner) => (
-              <label
-                key={runner.runnerId}
-                className="flex items-center justify-between gap-3 px-4 py-2.5"
-              >
-                <RunnerLabel runner={runner} />
-                <Switch
-                  checked={settings.grantedRunnerIds.includes(runner.runnerId)}
-                  onCheckedChange={(checked) => toggleGrant(runner.runnerId, checked)}
-                  disabled={saving}
-                  data-testid={`project-runner-grant-${runner.runnerId}`}
-                />
-              </label>
-            ))}
-          </div>
-        </section>
-      )}
-
       <section className="space-y-3">
         <div>
           <h3 className="text-sm font-semibold">
-            {t('projectRunner.generalTitle', 'Your general runner')}
+            {t('projectRunner.defaultTitle', 'Your default runner')}
           </h3>
           <p className="text-muted-foreground text-xs">
             {t(
-              'projectRunner.generalDesc',
-              'Applies to all your projects: it serves scratch threads, folder browsing and every project without a dedicated runner. When it is offline, no other runner takes its place.',
+              'projectRunner.defaultDesc',
+              'New projects get this runner, and scratch threads run on it. Changing it does not move the projects that already have a runner.',
             )}
           </p>
         </div>
         <div className="border-border/50 rounded-lg border p-4">
-          <Select
-            value={settings.generalRunnerId ?? NONE_VALUE}
-            onValueChange={changeGeneral}
+          <RunnerSelect
+            runners={runners}
+            value={settings.generalRunnerId ?? undefined}
+            onChange={changeDefault}
             disabled={saving}
-          >
-            <SelectTrigger className="w-full max-w-md" data-testid="project-runner-general-select">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE_VALUE}>
-                {t('projectRunner.anyGeneral', 'Any of my general runners')}
-              </SelectItem>
-              {runners.map((runner) => (
-                <SelectItem key={runner.runnerId} value={runner.runnerId}>
-                  <RunnerLabel runner={runner} />
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            testId="project-runner-default-select"
+          />
         </div>
       </section>
 
       <GitCredentialsSection settings={settings} saving={saving} onSaveToken={saveToken} />
     </div>
+  );
+}
+
+function RunnerSelect({
+  runners,
+  value,
+  onChange,
+  disabled,
+  testId,
+}: {
+  runners: RunnerInfo[];
+  value: string | undefined;
+  onChange: (runnerId: string) => void;
+  disabled: boolean;
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Select
+      value={value ?? ''}
+      onValueChange={onChange}
+      disabled={disabled || runners.length === 0}
+    >
+      <SelectTrigger className="w-full max-w-md" data-testid={testId}>
+        <SelectValue
+          placeholder={
+            runners.length === 0
+              ? t('projectRunner.none', 'No runner is linked')
+              : t('projectRunner.choose', 'Choose a runner')
+          }
+        />
+      </SelectTrigger>
+      <SelectContent>
+        {runners.map((runner) => (
+          <SelectItem key={runner.runnerId} value={runner.runnerId}>
+            <RunnerLabel runner={runner} />
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function RunnerAlert({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    <Alert variant="destructive" data-testid={testId}>
+      <AlertTriangle className="icon-sm" />
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -274,13 +240,13 @@ function GitCredentialsSection({
               )}
         </p>
       </div>
-      {settings.dedicatedRunnerId && !settings.hasGithubToken && (
+      {externalRunnerOf(settings) && !settings.hasGithubToken && (
         <Alert data-testid="project-runner-personal-token-warning">
           <KeyRound className="icon-sm" />
           <AlertDescription>
             {t(
               'projectRunner.personalTokenWarning',
-              'The dedicated runner uses your personal GitHub token, which can reach all your repositories. Consider a fine-grained token limited to this repository.',
+              'This runner uses your personal GitHub token, which can reach all your repositories. Consider a fine-grained token limited to this repository.',
             )}
           </AlertDescription>
         </Alert>
@@ -331,7 +297,6 @@ function GitCredentialsSection({
 }
 
 function RunnerLabel({ runner }: { runner: RunnerInfo }) {
-  const { t } = useTranslation();
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span
@@ -341,11 +306,6 @@ function RunnerLabel({ runner }: { runner: RunnerInfo }) {
         )}
       />
       <span className="truncate">{runner.name}</span>
-      <Badge variant="outline" size="xs">
-        {runner.role === 'dedicated'
-          ? t('projectRunner.roleDedicated', 'dedicated')
-          : t('projectRunner.roleGeneral', 'general')}
-      </Badge>
     </span>
   );
 }

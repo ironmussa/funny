@@ -1,6 +1,6 @@
 /**
  * A command and a wake belong to the runner that launched or armed them. With
- * two general runners, the second one once took the first one's command for a
+ * two runners, the second one once took the first one's command for a
  * killed process and woke the agent on a machine without its folder.
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
@@ -11,8 +11,8 @@ import { sweepOrphanedWork } from '../../services/orphaned-work.js';
 import type { BrowserEvent, BrowserEventSink } from '../../services/runner-ports.js';
 import {
   resetRunnerScopeCache,
-  setGeneralRunner,
-  setProjectDedicatedRunner,
+  setDefaultRunner,
+  setProjectRunner,
 } from '../../services/runner-scope.js';
 import { createTestDb, seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
@@ -98,9 +98,10 @@ beforeEach(async () => {
     runnerId: 'home',
     status: 'running',
   });
+  await setDefaultRunner('alice', 'home');
 });
 
-describe('two general runners', () => {
+describe('two runners', () => {
   test('a command is listed, read and ended only by the runner that launched it', async () => {
     await launch('home', { runnerId: 'dev' });
     expect(job()?.runnerId).toBe('home');
@@ -116,6 +117,7 @@ describe('two general runners', () => {
   });
 
   test("the thread's first runner does not decide: the command may run on another", async () => {
+    await setProjectRunner('p1', 'alice', 'dev');
     await launch('dev');
     expect(await runningJobs('dev')).toEqual(['j1']);
     expect(await runningJobs('home')).toEqual([]);
@@ -131,6 +133,7 @@ describe('two general runners', () => {
 
   test('a wake the agent arms again on another runner moves there', async () => {
     await arm('home');
+    await setProjectRunner('p1', 'alice', 'dev');
     const live = await send('dev', 'data:watcher_get_live_by_thread_key', {
       threadId: 't1',
       key: 'k',
@@ -163,7 +166,7 @@ describe('work left on a runner that lost the project', () => {
   test('ends as orphaned, no runner inherits it, and the thread is let go', async () => {
     await launch('home');
     await arm('home');
-    await setProjectDedicatedRunner('p1', 'alice', 'dev');
+    await setProjectRunner('p1', 'alice', 'dev');
     expect(await runningJobs('dev')).toEqual([]);
 
     await sweepOrphanedWork(browser);
@@ -177,13 +180,13 @@ describe('work left on a runner that lost the project', () => {
     ]);
   });
 
-  test('also when another general runner is chosen, or the runner is removed', async () => {
+  test('also when the default runner of a scratch thread changes, or the runner is removed', async () => {
+    testDb.sqlite.run('UPDATE threads SET project_id = NULL, is_scratch = 1');
     await launch('home');
-    await setGeneralRunner('alice', 'home');
     await sweepOrphanedWork(browser);
     expect(job()?.status).toBe('running');
 
-    await setGeneralRunner('alice', 'dev');
+    await setDefaultRunner('alice', 'dev');
     await sweepOrphanedWork(browser);
     expect(job()?.status).toBe('orphaned');
 
@@ -215,7 +218,7 @@ describe('work left on a runner that lost the project', () => {
   test('a thread whose agent works on another runner stays running', async () => {
     await launch('home');
     testDb.sqlite.run(`UPDATE runners SET active_thread_ids = '["t1"]' WHERE id = 'dev'`);
-    await setProjectDedicatedRunner('p1', 'alice', 'dev');
+    await setProjectRunner('p1', 'alice', 'dev');
     await sweepOrphanedWork(browser);
     expect([job()?.status, thread()?.status]).toEqual(['orphaned', 'running']);
   });

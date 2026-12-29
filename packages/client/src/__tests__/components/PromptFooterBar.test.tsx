@@ -71,7 +71,6 @@ describe('PromptFooterBar', () => {
       getDataLayer().queryClient.setQueryData(projectRunnerQuery('p1').queryKey, {
         projectId: 'p1',
         dedicatedRunnerId,
-        grantedRunnerIds: [],
         hasGithubToken: false,
         generalRunnerId: 'laptop',
         runners: [runner('laptop'), runner('cloud', 'offline')],

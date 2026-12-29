@@ -27,7 +27,7 @@ import {
   resetDataScopeCache,
   type DataScopeRule,
 } from '../../services/data-scope.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../services/runner-scope.js';
 import {
   seedMessage,
   seedMessageQueue,
@@ -238,7 +238,7 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
   'data:create_project': [
     'projectless',
     'ok',
-    'data:create_project is projectless work (general runners only)',
+    'data:create_project is projectless work (default runner only)',
     'data:create_project is projectless work (sandbox runner)',
     'data:create_project is projectless work (sandbox runner)',
   ],
@@ -408,7 +408,7 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
   'data:activity_start': [
     'refs',
     'ok',
-    'data:activity_start is projectless work (general runners only)',
+    'data:activity_start is projectless work (default runner only)',
     'data:activity_start is projectless work (sandbox runner)',
     'data:activity_start is projectless work (sandbox runner)',
   ],
@@ -797,7 +797,7 @@ describe('data scope of every runner data operation', () => {
       hostname: 'e',
       role: 'dedicated',
     });
-    await setProjectDedicatedRunner('p2', OWNER, 'elsewhere');
+    await setProjectRunner('p2', OWNER, 'elsewhere');
     seedRunner(db, {
       id: 'sandboxOwn',
       userId: OWNER,

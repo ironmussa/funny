@@ -61,7 +61,7 @@ beforeEach(async () => {
   runner('r-pinned', 'dedicated');
   runner('r-other', 'dedicated');
   runner('r-general', 'general');
-  expect((await instanceA.setProjectDedicatedRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
+  expect((await instanceA.setProjectRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
 });
 
 afterEach(() => {
@@ -70,21 +70,21 @@ afterEach(() => {
 });
 
 describe('runner policy version', () => {
-  test('a grant revoked on one instance is refused by the other on its next read', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+  test('a project moved to another runner on one instance is refused to its old one by the other', async () => {
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     // Instance B caches "r-other may serve p1".
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(true);
 
-    expect((await instanceA.revokeProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
 
     // No TTL wait: B sees the bumped version and drops its cached policy.
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
-  test('re-pinning a project on one instance re-routes the other', async () => {
-    expect(await instanceB.pinnedRunnerIdsForProject('p1', 'alice')).toEqual(['r-pinned']);
-    await instanceA.setProjectDedicatedRunner('p1', 'alice', 'r-other');
-    expect(await instanceB.pinnedRunnerIdsForProject('p1', 'alice')).toEqual(['r-other']);
+  test('a new project runner on one instance re-routes the other', async () => {
+    expect(await instanceB.runnerIdOfProject('p1', 'alice')).toBe('r-pinned');
+    await instanceA.setProjectRunner('p1', 'alice', 'r-other');
+    expect(await instanceB.runnerIdOfProject('p1', 'alice')).toBe('r-other');
   });
 
   test('a runner role change on one instance applies to the other', async () => {
@@ -101,22 +101,22 @@ describe('runner policy version', () => {
   });
 
   test('without a readable version the caches are bypassed (fail closed to the DB)', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(true);
 
     testDb.db.run(sql`DROP TABLE runner_policy_version`);
-    // The revoke cannot bump the version; instance B must still not serve its
-    // cached grant, because it cannot prove the cache is current.
-    await instanceA.revokeProjectRunner('p1', 'alice', 'r-other');
+    // The change cannot bump the version; instance B must still not serve its
+    // cached answer, because it cannot prove the cache is current.
+    await instanceA.setProjectRunner('p1', 'alice', 'r-pinned');
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
   test('without the version row the caches are bypassed too', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(true);
 
     testDb.db.run(sql`DELETE FROM runner_policy_version`);
-    await instanceA.revokeProjectRunner('p1', 'alice', 'r-other');
+    await instanceA.setProjectRunner('p1', 'alice', 'r-pinned');
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
@@ -165,20 +165,20 @@ describe('runner policy version memo (issue #217)', () => {
   });
 
   test('a revocation on another instance applies once the window ends', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(true);
 
-    expect((await instanceA.revokeProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
 
     advance(WINDOW_MS);
     expect(await instanceB.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
   test('a change made on this instance applies at once, inside the window', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(true);
 
-    expect((await instanceA.revokeProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
@@ -254,30 +254,30 @@ describe('a scope change whose version bump fails (issue #679)', () => {
     return inFlight;
   }
 
-  test('a policy read in flight does not bring a revoked grant back', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+  test('a policy read in flight does not bring the old runner of the project back', async () => {
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     failVersionBumps();
 
     const before = await readAcross(
-      'project_runner_grants',
+      'project_runner_settings',
       () => instanceA.canRunnerAccessProject('r-other', 'p1'),
-      () => instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+      () => instanceA.setProjectRunner('p1', 'alice', 'r-pinned'),
     );
 
-    // The held read did see the old grant, and stored it after the change.
+    // The held read did see the old runner, and stored it after the change.
     expect(before).toBe(true);
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 
   test('the same holds inside the version memo window', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     instanceA.setRunnerPolicyVersionSyncWindowMs(60_000);
     failVersionBumps();
 
     await readAcross(
-      'project_runner_grants',
+      'project_runner_settings',
       () => instanceA.canRunnerAccessProject('r-other', 'p1'),
-      () => instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+      () => instanceA.setProjectRunner('p1', 'alice', 'r-pinned'),
     );
 
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
@@ -354,15 +354,17 @@ describe('a scope change whose version bump fails (issue #679)', () => {
     uncacheThread('t-route');
     const resolve = () => resolveRunner('/api/threads/t-route/message', {}, 'alice', presence);
     try {
-      expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+      expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
       failVersionBumps();
+      // Read first, so the held read is the last check of the runner's scope.
+      await instanceA.sandboxRunnerIdForThread('t-route');
 
-      const before = await readAcross('project_runner_grants', resolve, () =>
-        instanceA.revokeProjectRunner('p1', 'alice', 'r-other'),
+      const before = await readAcross('runners', resolve, () =>
+        instanceA.setProjectRunner('p1', 'alice', 'r-pinned'),
       );
 
       expect(before).toEqual({ runnerId: 'r-other' });
-      // The project's own runner is offline: no route, never the revoked runner.
+      // The project's own runner is offline: no route, never its old one.
       expect(await resolve()).toBeNull();
     } finally {
       uncacheThread('t-route');
@@ -372,7 +374,7 @@ describe('a scope change whose version bump fails (issue #679)', () => {
 
   test('reads that start after the change are cached again', async () => {
     failVersionBumps();
-    await instanceA.setRunnerRole('r-other', 'general');
+    await instanceA.setDefaultRunner('alice', 'r-other');
     expect(await instanceA.canRunnerServeProjectless('r-other')).toBe(true);
     // Written past runner-scope: seen only if the cache is not used.
     testDb.db.run(sql`UPDATE runners SET role = 'dedicated' WHERE id = 'r-other'`);
@@ -380,7 +382,7 @@ describe('a scope change whose version bump fails (issue #679)', () => {
   });
 
   test('a later bump by another instance still drops the caches', async () => {
-    expect(await instanceA.grantProjectRunner('p1', 'alice', 'r-other')).toBe(true);
+    expect((await instanceA.setProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
     failVersionBumps();
     await instanceA.setRunnerRole('r-general', 'dedicated');
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(true);
@@ -388,7 +390,7 @@ describe('a scope change whose version bump fails (issue #679)', () => {
 
     // One failed bump here, then one successful bump there: the DB version
     // lands on the number a local `knownVersion + 1` would have taken.
-    expect((await instanceB.revokeProjectRunner('p1', 'alice', 'r-other')).ok).toBe(true);
+    expect((await instanceB.setProjectRunner('p1', 'alice', 'r-pinned')).ok).toBe(true);
     expect(await instanceA.canRunnerAccessProject('r-other', 'p1')).toBe(false);
   });
 });

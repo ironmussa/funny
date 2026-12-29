@@ -47,7 +47,7 @@ Fine as-is on Workers (with `nodejs_compat`): Hono, Drizzle, Better Auth, `pg` �
 Each phase that touches routing or realtime must keep these, with tests on both implementations of every port:
 
 - **Runner isolation**: every server → runner request goes through `AuthorizedRunnerRequests` with a `RunnerFor<A, R>` proof; no fallback to another user's runner; 502 when unavailable.
-- **Project ↔ runner binding**: `runner-scope.ts` stays the single rule; dedicated runners serve only pinned/granted projects.
+- **Project ↔ runner binding**: `runner-scope.ts` stays the single rule; a project runs only on the one runner chosen for it.
 - **Data channel scope**: every `data:*` type has a `DATA_SCOPE_RULES` entry; unknown types refused.
 - **Steer-share delegation**: allow-list, `sendDelegated` only from `middleware/proxy.ts`, audit record, signed claim.
 - **Realtime isolation**: user rooms per user; the owner never joins the thread stream room; share revoke evicts viewers.

@@ -140,7 +140,7 @@ async function executePtyList(
       : operationStatus(requestId, StatusCode.CANCELLED, 'Operation cancelled');
   }
   // A named runner must be the principal's own (ownership only: listing is
-  // not project-scoped). Otherwise one of the principal's general runners.
+  // not project-scoped). Otherwise the principal's default runner.
   const access = dependencies.runnerAccess ?? runnerAccess;
   const terminalSink = authorizedRunnerTerminal(dependencies.terminals);
   type Listed =

@@ -9,7 +9,7 @@
  * server plans from its rows (`planWorktreeCleanup`); each project's
  * candidates go to the user's runner for that project, which checks them on
  * the checkout and removes them (`POST /api/worktrees/auto-cleanup`); scratch
- * candidates go to the user's general runner (`POST /api/threads/scratch-cleanup`).
+ * candidates go to the user's default runner (`POST /api/threads/scratch-cleanup`).
  * Requests go only through `sendAsUser` (`withRunnerFor`: never another
  * user's runner). A runner that cannot be asked is reported, never replaced.
  */
@@ -167,7 +167,7 @@ export function createCleanupRun(deps: CleanupRunDeps) {
     for (const path of result.orphaned) report.orphaned.push({ projectId, path });
   }
 
-  /** Asks the general runner to clean the scratch candidates and records its answer. */
+  /** Asks the default runner to clean the scratch candidates and records its answer. */
   async function cleanScratch(
     userId: string,
     plan: CleanupPlan,

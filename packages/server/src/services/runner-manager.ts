@@ -34,8 +34,9 @@ import { revokeThreadProvisionTokens } from './runner-provision-tokens.js';
 import {
   bindSandboxRunner,
   canRunnerAccessProject,
-  generalRunnerIdsForUser,
-  pinnedRunnerIdsForProject,
+  defaultRunnerOf,
+  keepOnlyRunnerAsDefault,
+  runnerIdFor,
   runnersDeleted,
   runnersSuspended,
 } from './runner-scope.js';
@@ -281,11 +282,15 @@ export async function registerRunner(
     });
 
     recordAdvertisement(runnerId, req);
+    if (userId) await keepOnlyRunnerAsDefault(userId);
     return registerResponse(runnerId, token, userId);
   }
 
-  // New runner — create fresh registration
-  return insertNewRunner(req, userId, now);
+  // The first runner becomes the default one, and stays it when others follow.
+  if (userId) await keepOnlyRunnerAsDefault(userId);
+  const registered = await insertNewRunner(req, userId, now);
+  if (userId) await keepOnlyRunnerAsDefault(userId);
+  return registered;
 }
 
 const newRunnerToken = () => `runner_${nanoid(32)}`;
@@ -519,34 +524,13 @@ export async function listAssignments(runnerId: string): Promise<RunnerProjectAs
 // ── Task Dispatch ───────────────────────────────────────
 
 /**
- * Return the runnerId of any online GENERAL runner owned by `userId`.
- *
- * Used by no-projectId fallbacks (e.g. `pty:list`) that still must not
- * cross tenant boundaries. Returns `null` when the user has no connected
- * runner — callers must NOT fall back to another user's runner.
+ * The user's default runner when it is online: where projectless work goes
+ * (e.g. `pty:list`). Null otherwise; callers must NOT use another runner.
  */
 export async function findAnyRunnerForUser(userId: string): Promise<string | null> {
-  // Projectless work only ever lands on a GENERAL runner, the chosen one when the
-  // user chose one (project-runner-binding).
-  const ids = await generalRunnerIdsForUser(userId);
-  if (ids.length === 0) return null;
-
-  const allRunners = await listRunners();
-  const statusById = new Map(allRunners.map((r) => [r.runnerId, r]));
-
-  const candidates = ids
-    .map((id) => statusById.get(id))
-    .filter((r): r is RunnerInfo => r != null && r.status !== 'offline');
-
-  if (candidates.length === 0) return null;
-
-  candidates.sort((a, b) => {
-    if (a.status === 'online' && b.status !== 'online') return -1;
-    if (b.status === 'online' && a.status !== 'online') return 1;
-    return a.activeThreadCount - b.activeThreadCount;
-  });
-
-  return candidates[0].runnerId;
+  const runnerId = await defaultRunnerOf(userId);
+  const runner = runnerId ? await getRunner(runnerId) : null;
+  return runner && runner.status !== 'offline' ? runner.runnerId : null;
 }
 
 /**
@@ -562,78 +546,28 @@ export async function findRunnerForProject(
   projectId: string,
   userId: string,
 ): Promise<{ runner: RunnerInfo; localPath: string } | null> {
-  const assignments = await db
-    .select()
-    .from(runnerProjectAssignments)
-    .where(eq(runnerProjectAssignments.projectId, projectId));
-  const localPathByRunner = new Map(assignments.map((a) => [a.runnerId, a.localPath]));
+  const runnerId = await runnerIdFor(userId, projectId);
+  if (!runnerId || !(await canRunnerAccessProject(runnerId, projectId))) return null;
+  if ((await getRunnerUserId(runnerId)) !== userId) return null;
+  const runner = await getRunner(runnerId);
+  if (!runner || runner.status === 'offline') return null;
 
+  const [assignment] = await db
+    .select({ localPath: runnerProjectAssignments.localPath })
+    .from(runnerProjectAssignments)
+    .where(
+      and(
+        eq(runnerProjectAssignments.projectId, projectId),
+        eq(runnerProjectAssignments.runnerId, runnerId),
+      ),
+    );
+  if (assignment) return { runner, localPath: assignment.localPath };
+  // The runner has not reported the project's folder (it reports its projects
+  // when it starts, and that message can be lost): the owner's stored path.
   const projectRepo = await import('./project-repository.js');
   const project = await projectRepo.getProject(projectId);
-
-  // Pinned project (project-runner-binding): only its dedicated runner/grants,
-  // never a fallback. A freshly provisioned runner may not have reported its
-  // checkout yet — use the project's stored path until it does.
-  const pinned = await pinnedRunnerIdsForProject(projectId, userId);
-
-  let candidateIds: string[];
-  if (pinned) {
-    candidateIds = pinned;
-  } else {
-    candidateIds = [];
-    for (const { runnerId } of assignments) {
-      if (await canRunnerAccessProject(runnerId, projectId)) candidateIds.push(runnerId);
-    }
-    if (candidateIds.length === 0) {
-      // Orphaned project: no `runner_project_assignments` row of a runner that may
-      // serve it (the general runner the user chose may not have reported it). This happens for
-      // projects created after the runner advertised its project list (the
-      // runner→server `runner:assign_project` round-trip is the only thing that
-      // writes the row, and when it is lost the project stays orphaned until the
-      // next runner restart re-runs assignLocalProjects). Fall back to the
-      // owning user's general runner, using the project's stored path as cwd.
-      // Safe under runner isolation: only the project owner's own runner.
-      if (!project || project.userId !== userId || !project.path) return null;
-      const fallbackRunnerId = await findAnyRunnerForUser(userId);
-      if (!fallbackRunnerId) return null;
-      candidateIds = [fallbackRunnerId];
-    }
-  }
-
-  // Runner isolation: only runners owned by the requesting user are eligible.
-  const ownedRows = await db
-    .select({ id: runners.id })
-    .from(runners)
-    .where(eq(runners.userId, userId));
-  const allowedRunnerIds = new Set(ownedRows.map((r) => r.id));
-  if (allowedRunnerIds.size === 0) return null;
-
-  const allRunners = await listRunners();
-  const runnerMap = new Map(allRunners.map((r) => [r.runnerId, r]));
-
-  const candidates: { runner: RunnerInfo; localPath: string }[] = [];
-  for (const runnerId of new Set(candidateIds)) {
-    const runner = runnerMap.get(runnerId);
-    if (!runner || runner.status === 'offline') continue;
-    if (!allowedRunnerIds.has(runnerId)) continue;
-    if (!(await canRunnerAccessProject(runnerId, projectId))) continue;
-    const localPath = localPathByRunner.get(runnerId) ?? project?.path;
-    if (!localPath) continue;
-    candidates.push({ runner, localPath });
-  }
-
-  if (candidates.length === 0) return null;
-
-  // Pinned order is the user's preference; otherwise prefer online + least busy.
-  if (!pinned) {
-    candidates.sort((a, b) => {
-      if (a.runner.status === 'online' && b.runner.status !== 'online') return -1;
-      if (b.runner.status === 'online' && a.runner.status !== 'online') return 1;
-      return a.runner.activeThreadCount - b.runner.activeThreadCount;
-    });
-  }
-
-  return candidates[0];
+  if (!project?.path || project.userId !== userId) return null;
+  return { runner, localPath: project.path };
 }
 
 export async function createRunnerTask(

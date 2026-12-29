@@ -21,7 +21,7 @@ export interface BrowserSessionDependencies {
 
 /**
  * Forward browser-session commands from the browser socket to the user's
- * runner. The runner is one of the user's own general runners, certified by
+ * runner. The runner is the user's default runner, certified by
  * `withRunnerFor`; the sink signs the user's identity itself.
  */
 export function setupBrowserSessionHandlers(

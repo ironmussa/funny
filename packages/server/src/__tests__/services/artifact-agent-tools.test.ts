@@ -19,7 +19,7 @@ import {
   UNTRUSTED_ANSWERS_NOTICE,
 } from '../../services/artifacts/agent.js';
 import { artifactService } from '../../services/artifacts/index.js';
-import { resetRunnerScopeCache, setProjectDedicatedRunner } from '../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../services/runner-scope.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedRunner, seedThread } from '../helpers/test-db.js';
 
@@ -144,7 +144,7 @@ describe('artifactAgentTools', () => {
     seedProject(t.db, { id: 'p2', userId: 'alice', path: '/b' });
     seedThread(t.db, { id: 't2', projectId: 'p2', userId: 'alice' });
     seedRunner(t.db, { id: 'dedicated', userId: 'alice', token: 'tok-d', role: 'dedicated' });
-    expect((await setProjectDedicatedRunner('p1', 'alice', 'dedicated')).ok).toBe(true);
+    expect((await setProjectRunner('p1', 'alice', 'dedicated')).ok).toBe(true);
     const formOn = async (threadId: string) =>
       (
         await artifactAgentTools.createForm(

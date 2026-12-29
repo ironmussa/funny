@@ -65,7 +65,8 @@ export interface RunnerSelection {
     userId: string,
     presence: RunnerPresencePort | undefined,
   ): Promise<Selected>;
-  pinnedRunnerIdsForProject(projectId: string, userId: string): Promise<string[] | null>;
+  /** Why the user has no runner for the project (null = projectless work). */
+  unavailableReason(userId: string, projectId: string | null): Promise<RunnerResolutionFailure>;
 }
 
 /** How a chosen runner is certified. Production defaults read `runners` and `runner-scope`. */
@@ -118,8 +119,7 @@ const productionSelection: RunnerSelection = {
       ? { ok: true, runnerId: resolved.runnerId }
       : { ok: false, reason: resolved.reason, projectId: resolved.projectId };
   },
-  pinnedRunnerIdsForProject: (projectId, userId) =>
-    runnerScope.pinnedRunnerIdsForProject(projectId, userId),
+  unavailableReason: (userId, projectId) => runnerScope.unavailableRunnerReason(userId, projectId),
 };
 
 const productionVerification: RunnerVerification = {
@@ -171,16 +171,16 @@ export function createRunnerAccess(deps: RunnerAccessDeps = {}): RunnerAccess {
       case 'project-checkout': {
         const runnerId = await selection.runnerForProject(target.projectId, actor.userId);
         if (runnerId) return { ok: true, runnerId };
-        const pinned = await selection.pinnedRunnerIdsForProject(target.projectId, actor.userId);
         return {
           ok: false,
-          reason: pinned ? 'project-runner-offline' : 'general-runner-offline',
+          reason: await selection.unavailableReason(actor.userId, target.projectId),
           projectId: target.projectId,
         };
       }
       case 'projectless': {
         const runnerId = await selection.anyRunnerForUser(actor.userId);
-        return runnerId ? { ok: true, runnerId } : { ok: false, reason: 'general-runner-offline' };
+        if (runnerId) return { ok: true, runnerId };
+        return { ok: false, reason: await selection.unavailableReason(actor.userId, null) };
       }
       case 'runner':
       case 'owned-runner':

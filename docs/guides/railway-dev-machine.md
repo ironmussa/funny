@@ -27,18 +27,20 @@ The ones of `funny-runner`, without `RUNNER_HOST` and `RUNNER_PUBLIC_MEDIA_URL`
 With them the first start clones the repository and installs its dependencies
 (`scripts/bootstrap-checkout.sh`); a folder that exists is never touched. The path
 is the one the funny project has on `funny-runner`, so the project needs no change
-when it is pinned to this machine.
+when it is set to run on this machine.
 
 ## Linking it
 
-A new runner is linked as a **general** one. While no general runner is chosen, any of
-them may get the work of any project; once one is chosen, it alone does, and the new
-one gets nothing until a project is pinned to it. So, in this order:
+Each project runs on one runner, and a runner linked beside another gets no work until
+a project is set to it:
 
-1. **Project settings > Runner > Your general runner**: choose the current runner.
-2. **Settings > Runners > Link a runner**: enter the code the service prints in its
+1. **Settings > Runners > Link a runner**: enter the code the service prints in its
    Railway logs (a new one every 15 minutes) and approve it.
-3. **Project settings of funny > Runner**: choose the new runner as its dedicated one.
+2. **Project settings of funny > Runner > Runner for this project**: choose the new
+   runner. The other projects stay where they are.
+
+Your **default runner** (same page) is the one new projects get and scratch threads run
+on: the first runner you linked, until you choose another.
 
 ## Using it
 

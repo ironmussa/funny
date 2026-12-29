@@ -43,6 +43,7 @@ export interface CreateThreadCommand {
 export type RunnerUnavailableReason =
   | 'project-runner-offline'
   | 'general-runner-offline'
+  | 'runner-not-chosen'
   | 'thread-sandbox-unavailable';
 
 export type RunnerResolution =

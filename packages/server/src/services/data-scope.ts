@@ -8,7 +8,7 @@
  *
  * `assertDataOwnership` (data-ownership.ts) answers "does this runner's USER own
  * the entity?". This module answers the second question: "may THIS RUNNER touch
- * the project the entity belongs to?" — a dedicated runner must never read or
+ * the project the entity belongs to?" — a runner must never read or
  * write another project's threads/messages/queues, even when both belong to the
  * same user.
  *
@@ -370,7 +370,7 @@ export async function assertRunnerDataScope(
     return { ok: false, reason: 'runner is not registered' };
   }
 
-  // Projectless work (a scratch thread, a clone) is served only by general runners.
+  // Projectless work (a scratch thread, a clone) is served only by the default runner.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
   const { boundThread } = runner;
   if (boundThread) {
@@ -386,7 +386,7 @@ export async function assertRunnerDataScope(
   if (effectiveRule === 'projectless') {
     return (await canRunnerServeProjectless(runnerId))
       ? { ok: true }
-      : { ok: false, reason: `${type} is projectless work (general runners only)` };
+      : { ok: false, reason: `${type} is projectless work (default runner only)` };
   }
   const inScope = await refsScope(runnerId, data);
   if (!inScope.ok || !BACKGROUND_WORK_TYPES.has(type)) return inScope;

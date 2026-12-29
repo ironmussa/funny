@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 process.env.RUNNER_AUTH_SECRET = 'test-secret';
 
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 
 import { setConnection } from '../../../db/index.js';
 import type { ActorContext } from '../../../modules/threads/application/ports.js';
@@ -24,12 +24,7 @@ import { authenticatedUserId, authorizedThreadId } from '../../../modules/thread
 import { threadOwnedBy } from '../../../modules/threads/domain/proofs/thread-owned-by.js';
 import { RunnerGrpcSessionRegistry } from '../../../services/grpc/session-registry.js';
 import { resolveRunner, uncacheThread } from '../../../services/runner-resolver.js';
-import {
-  grantProjectRunner,
-  resetRunnerScopeCache,
-  revokeProjectRunner,
-  setProjectDedicatedRunner,
-} from '../../../services/runner-scope.js';
+import { resetRunnerScopeCache, setProjectRunner } from '../../../services/runner-scope.js';
 import { createTestDb, seedProject, seedRunner, seedThread } from '../../helpers/test-db.js';
 
 const alice: ActorContext = { userId: authenticatedUserId('alice') };
@@ -95,10 +90,10 @@ async function routeOfNewThread(): Promise<string | undefined> {
   return route?.runnerId;
 }
 
-/** Move the thread's row without a policy change: only a cached route still names the old runner. */
-function moveThreadRow(runnerId: string) {
-  const { threads } = testDb.schema;
-  testDb.db.update(threads).set({ runnerId }).where(eq(threads.id, 't-new')).run();
+/** Move the project without a policy change: only a cached route still names the old runner. */
+function moveProjectRow(runnerId: string) {
+  const row = { projectId: 'p1', dedicatedRunnerId: runnerId, updatedAt: '' };
+  testDb.db.insert(testDb.schema.projectRunnerSettings).values(row).run();
 }
 
 beforeEach(() => {
@@ -132,10 +127,10 @@ describe.each([
   test('a project re-pinned in flight routes the thread to its new runner', async () => {
     seedAliceRunner('r-old', 'dedicated');
     seedAliceRunner('r-new', 'dedicated');
-    await setProjectDedicatedRunner('p1', 'alice', 'r-old');
+    await setProjectRunner('p1', 'alice', 'r-old');
 
     const made = await makeThread(async () => {
-      await setProjectDedicatedRunner('p1', 'alice', 'r-new');
+      await setProjectRunner('p1', 'alice', 'r-new');
     });
 
     expect(made).toBe(true);
@@ -143,38 +138,36 @@ describe.each([
     expect(await routeOfNewThread()).toBe('r-new');
   });
 
-  test('a grant revoked in flight no longer serves the thread', async () => {
-    seedAliceRunner('r-pinned', 'dedicated', false);
-    seedAliceRunner('r-granted', 'dedicated');
-    await setProjectDedicatedRunner('p1', 'alice', 'r-pinned');
-    await grantProjectRunner('p1', 'alice', 'r-granted');
+  test('a runner the project left in flight no longer serves the thread', async () => {
+    seedAliceRunner('r-next', 'dedicated', false);
+    seedAliceRunner('r-left', 'dedicated');
+    await setProjectRunner('p1', 'alice', 'r-left');
 
     const made = await makeThread(async () => {
-      await revokeProjectRunner('p1', 'alice', 'r-granted');
+      await setProjectRunner('p1', 'alice', 'r-next');
     });
 
     expect(made).toBe(true);
-    expect(asked).toEqual(['r-granted']);
-    // The project's own runner is offline: no route, never the revoked runner.
+    expect(asked).toEqual(['r-left']);
+    // The project's own runner is offline: no route, never its old one.
     expect(await routeOfNewThread()).toBeUndefined();
   });
 
-  test('a grant revoked in flight no longer serves the thread when the version bump fails', async () => {
-    seedAliceRunner('r-pinned', 'dedicated', false);
-    seedAliceRunner('r-granted', 'dedicated');
-    await setProjectDedicatedRunner('p1', 'alice', 'r-pinned');
-    await grantProjectRunner('p1', 'alice', 'r-granted');
+  test('a runner the project left in flight no longer serves the thread when the version bump fails', async () => {
+    seedAliceRunner('r-next', 'dedicated', false);
+    seedAliceRunner('r-left', 'dedicated');
+    await setProjectRunner('p1', 'alice', 'r-left');
     testDb.db.run(
       sql`CREATE TRIGGER fail_bump BEFORE UPDATE ON runner_policy_version
           BEGIN SELECT RAISE(ABORT, 'bump refused'); END`,
     );
 
     const made = await makeThread(async () => {
-      await revokeProjectRunner('p1', 'alice', 'r-granted');
+      await setProjectRunner('p1', 'alice', 'r-next');
     });
 
     expect(made).toBe(true);
-    expect(asked).toEqual(['r-granted']);
+    expect(asked).toEqual(['r-left']);
     expect(await routeOfNewThread()).toBeUndefined();
   });
 
@@ -182,7 +175,7 @@ describe.each([
     seedAliceRunner('r-general', 'general');
     expect(await makeThread(async () => {})).toBe(true);
     seedAliceRunner('r-moved', 'general');
-    moveThreadRow('r-moved');
+    moveProjectRow('r-moved');
 
     expect(await routeOfNewThread()).toBe('r-general');
   });
@@ -192,7 +185,7 @@ describe.each([
     testDb.db.run(sql`DELETE FROM runner_policy_version`);
     expect(await makeThread(async () => {})).toBe(true);
     seedAliceRunner('r-moved', 'general');
-    moveThreadRow('r-moved');
+    moveProjectRow('r-moved');
 
     expect(await routeOfNewThread()).toBe('r-moved');
   });

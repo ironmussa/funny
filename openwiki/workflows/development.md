@@ -171,7 +171,7 @@ Checks:
   named runner escaping its callback.
 - `packages/server/src/__tests__/services/runner-access.test.ts` runs the prover
   against the real resolvers, `runners` table and scope rules (owner's runner,
-  another user's runner, dedicated runner out of scope, pinned-offline reason,
+  another user's runner, a runner of another project, the reason when the project's runner is offline,
   ownership-only cleanup) and verifies signed requests with `verifyForwardedIdentity`.
 
 In tests, inject `fakeRunnerAccess(...)` from

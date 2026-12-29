@@ -17,7 +17,8 @@ import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
   evaluateRunnerAccess,
-  grantProjectRunner,
+  setDefaultRunner,
+  setProjectRunner,
   sandboxRunnerIdForThread,
   sandboxThreadOfRunner,
   setRunnerPolicyVersionSyncWindowMs,
@@ -66,14 +67,13 @@ beforeEach(async () => {
 });
 
 describe('sandbox role rule', () => {
-  test('a sandbox runner never serves a project, even when pinned or granted', () => {
+  test('a sandbox runner never serves a project, even one that names it', () => {
     const sandbox = { id: 'r-box', userId: 'alice', role: 'sandbox' as const, threadId: 't-box' };
     expect(
       evaluateRunnerAccess(sandbox, {
         projectId: 'px',
         ownerId: 'alice',
         dedicatedRunnerId: 'r-box',
-        grantedRunnerIds: ['r-box'],
       }),
     ).toBe(false);
   });
@@ -86,10 +86,10 @@ describe('sandbox role rule', () => {
     expect(await sandboxRunnerIdForThread('t-other')).toBeNull();
   });
 
-  test('an explicit project grant does not widen a sandbox runner', async () => {
+  test('a project cannot choose a sandbox runner', async () => {
     runner('r-box');
     await bindSandboxRunner('r-box', 't-box');
-    expect(await grantProjectRunner('px', 'alice', 'r-box')).toBe(true);
+    expect((await setProjectRunner('px', 'alice', 'r-box')).ok).toBe(false);
     expect(await canRunnerAccessProject('r-box', 'px')).toBe(false);
     expect(await canRunnerServeProjectless('r-box')).toBe(false);
   });
@@ -198,6 +198,7 @@ describe('routing', () => {
   test('binding a sandbox evicts a thread route cached on the general runner', async () => {
     runner('r-general');
     runner('r-box');
+    await setDefaultRunner('alice', 'r-general');
     expect((await resolve('/api/threads/t-box/message'))?.runnerId).toBe('r-general');
     await bindSandboxRunner('r-box', 't-box');
     expect((await resolve('/api/threads/t-box/message'))?.runnerId).toBe('r-box');

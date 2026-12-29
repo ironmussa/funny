@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { normalizeRunnerPath } from '../lib/runner-path.js';
+import { giveDefaultRunner } from './runner-scope.js';
 
 type ProjectRow = typeof schema.projects.$inferSelect;
 
@@ -361,6 +362,7 @@ export async function createProject(
       joinedAt: project.createdAt,
     }),
   );
+  await giveDefaultRunner(project.id, userId);
 
   void ensureWeaveConfigured(project.path);
 

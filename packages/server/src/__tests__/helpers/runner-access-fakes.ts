@@ -42,7 +42,7 @@ export function fakeRunnerAccess(opts: FakeRunnerAccessOptions = {}): RunnerAcce
           ? { ok: true, runnerId }
           : { ok: false, reason: opts.unavailableReason ?? 'general-runner-offline' };
       },
-      pinnedRunnerIdsForProject: async () => null,
+      unavailableReason: async () => opts.unavailableReason ?? 'general-runner-offline',
     },
     verification: {
       runnerOwner: async (runnerId) => owners[runnerId] ?? null,

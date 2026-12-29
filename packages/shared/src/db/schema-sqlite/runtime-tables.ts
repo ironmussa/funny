@@ -528,7 +528,7 @@ export const userProfiles = sqliteTable('user_profiles', {
   runnerInviteTokenExpiresAt: text('runner_invite_token_expires_at'),
   /** ISO timestamp when the invite token was first consumed; null = unused */
   runnerInviteTokenUsedAt: text('runner_invite_token_used_at'),
-  /** Runner designated as this user's general runner (project-runner-binding). */
+  /** The user's default runner (project-runner-binding). */
   generalRunnerId: text('general_runner_id'),
   /** JSON `UtilityModelSetting` for helper generations; null = the default (thread-recap). */
   utilityModel: text('utility_model'),

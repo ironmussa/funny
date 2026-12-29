@@ -6,7 +6,7 @@
  *
  * Ends the commands and wakes left on a runner that may no longer work for
  * their thread: the project moved to another runner, the user chose another
- * general runner, or the runner was removed. No other runner inherits them
+ * default runner, or the runner was removed. No other runner inherits them
  * (`data-scope.ts`), since the process and the folder are on that machine, so
  * without this a command would stay `running`, and hold its thread, for good.
  * It ends as `orphaned`, never `killed`: nobody knows how it ended.

@@ -107,7 +107,6 @@ describe('split shared entry points keep their exports', () => {
       'projectLocalPaths',
       'projectMemberConfig',
       'projectMembers',
-      'projectRunnerGrants',
       'projectRunnerSettings',
       'projectSandboxSettings',
       'projectSecrets',

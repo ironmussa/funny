@@ -6,6 +6,7 @@ import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
 
 import { eq } from 'drizzle-orm';
 
+import { setDefaultRunner } from '../../services/runner-scope.js';
 import { buildStartAgentPayload } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import {
@@ -293,7 +294,7 @@ describe('runner-manager service', () => {
       expect(await rm.findAnyRunnerForUser('user-1')).toBeNull();
     });
 
-    test('prefers online runner with fewer active threads', async () => {
+    test('answers the default runner, however busy, and none until one is chosen', async () => {
       const now = new Date().toISOString();
       seedRunner(t.db, {
         id: 'r-busy',
@@ -312,7 +313,9 @@ describe('runner-manager service', () => {
         lastHeartbeatAt: now,
       });
 
-      expect(await rm.findAnyRunnerForUser('user-1')).toBe('r-idle');
+      expect(await rm.findAnyRunnerForUser('user-1')).toBeNull();
+      await setDefaultRunner('user-1', 'r-busy');
+      expect(await rm.findAnyRunnerForUser('user-1')).toBe('r-busy');
     });
   });
 

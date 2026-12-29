@@ -125,6 +125,41 @@ describe('mapPRDetail', () => {
     expect([d.checks_passed, d.checks_failed, d.checks_pending]).toEqual([2, 1, 2]);
   });
 
+  test('says who runs each check: the app, its logo, the workflow and the event', () => {
+    const node = prNode();
+    node.commits.nodes[0].commit.checkSuites = {
+      nodes: [
+        {
+          app: { name: 'GitHub Actions', logoUrl: 'https://avatars/actions' },
+          workflowRun: { event: 'pull_request', workflow: { name: 'CI' } },
+          checkRuns: { nodes: [run(1, 'COMPLETED', 'SUCCESS')] },
+        },
+        {
+          // An App without a logo has a path of github.com's, not an image funny can load.
+          app: { name: 'Jog', logoUrl: '/identicons/app/app/jog' },
+          workflowRun: null,
+          checkRuns: { nodes: [{ ...run(2, 'COMPLETED', 'NEUTRAL'), title: '42 jobs' }] },
+        },
+      ],
+    };
+    expect(detail(node)!.checks).toMatchObject([
+      {
+        app_name: 'GitHub Actions',
+        app_logo_url: 'https://avatars/actions',
+        workflow_name: 'CI',
+        event: 'pull_request',
+        title: null,
+      },
+      {
+        app_name: 'Jog',
+        app_logo_url: null,
+        workflow_name: null,
+        event: null,
+        title: '42 jobs',
+      },
+    ]);
+  });
+
   test('a merged PR reports closed + merged', () => {
     expect(detail(prNode({ state: 'MERGED', merged: true }))).toMatchObject({
       state: 'closed',

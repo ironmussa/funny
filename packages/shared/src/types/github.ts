@@ -164,7 +164,14 @@ export interface CICheck {
   html_url: string | null;
   started_at: string | null;
   completed_at: string | null;
+  /** The GitHub App that runs the check: GitHub Actions, or a service such as CodeRabbit. */
   app_name: string | null;
+  app_logo_url?: string | null;
+  /** The Actions workflow the check is a job of, and the event that started it. */
+  workflow_name?: string | null;
+  event?: string | null;
+  /** What the app says about the result in one line (`42 jobs · 29m`). */
+  title?: string | null;
 }
 
 export type MergeableState = 'mergeable' | 'conflicting' | 'unknown';

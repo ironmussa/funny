@@ -46,7 +46,7 @@ interface PRCompactIdentityProps {
   onTitleClick?: () => void;
   titleExtra?: ReactNode;
   contentAfterMerge?: ReactNode;
-  /** Show the "<author> wants to merge N commits into <base> from <head>" line. */
+  /** Show the "<author> wants to merge N commits into <base> from <head>" line, followed by the diff stats and the status. */
   showMergeLine?: boolean;
   /** Show "Updated <time>" in the meta line (the PR list shows it in the row's ⋮ slot instead). */
   showUpdated?: boolean;
@@ -141,6 +141,39 @@ export function PRCompactIdentity({
     !isMerged &&
     (effectiveMergeableState === 'mergeable' || effectiveMergeableState === 'conflicting');
 
+  const status =
+    shouldShowStateBadge ||
+    effectiveStats ||
+    effectiveReviewDecision ||
+    showMergeStatus ||
+    statusExtra ? (
+      <div className="flex flex-wrap items-center gap-2" data-testid={statusTestId}>
+        {shouldShowStateBadge ? (
+          <PRStateBadge
+            state={resolvedState === 'CLOSED' ? 'closed' : 'open'}
+            draft={!!pr.draft}
+            merged={resolvedState === 'MERGED'}
+          />
+        ) : null}
+        {effectiveStats ? (
+          <DiffStats
+            linesAdded={effectiveStats.additions}
+            linesDeleted={effectiveStats.deletions}
+            dirtyFileCount={effectiveStats.changedFiles}
+            variant="pr"
+            tooltips
+          />
+        ) : null}
+        {effectiveReviewDecision ? (
+          <ReviewDecisionBadge decision={effectiveReviewDecision} />
+        ) : null}
+        {showMergeStatus ? (
+          <MergeStatus mergeable={effectiveMergeableState} merged={isMerged} />
+        ) : null}
+        {statusExtra}
+      </div>
+    ) : null;
+
   return (
     <div className={cn('flex min-w-0 flex-1 flex-col gap-1', className)}>
       <div className="flex items-start gap-2">
@@ -175,7 +208,10 @@ export function PRCompactIdentity({
       </div>
 
       {mergeLinePr ? (
-        <PRMergeLine pr={mergeLinePr} showDiffLink={false} data-testid={mergeLineTestId} />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <PRMergeLine pr={mergeLinePr} showDiffLink={false} data-testid={mergeLineTestId} />
+          {status}
+        </div>
       ) : null}
 
       {contentAfterMerge}
@@ -211,37 +247,7 @@ export function PRCompactIdentity({
         </div>
       ) : null}
 
-      {shouldShowStateBadge ||
-      effectiveStats ||
-      effectiveReviewDecision ||
-      showMergeStatus ||
-      statusExtra ? (
-        <div className="flex flex-wrap items-center gap-2" data-testid={statusTestId}>
-          {shouldShowStateBadge ? (
-            <PRStateBadge
-              state={resolvedState === 'CLOSED' ? 'closed' : 'open'}
-              draft={!!pr.draft}
-              merged={resolvedState === 'MERGED'}
-            />
-          ) : null}
-          {effectiveStats ? (
-            <DiffStats
-              linesAdded={effectiveStats.additions}
-              linesDeleted={effectiveStats.deletions}
-              dirtyFileCount={effectiveStats.changedFiles}
-              variant="pr"
-              tooltips
-            />
-          ) : null}
-          {effectiveReviewDecision ? (
-            <ReviewDecisionBadge decision={effectiveReviewDecision} />
-          ) : null}
-          {showMergeStatus ? (
-            <MergeStatus mergeable={effectiveMergeableState} merged={isMerged} />
-          ) : null}
-          {statusExtra}
-        </div>
-      ) : null}
+      {mergeLinePr ? null : status}
     </div>
   );
 }

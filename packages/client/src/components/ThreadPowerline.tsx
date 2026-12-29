@@ -1,10 +1,12 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { Cloud, Folder, FolderGit2, GitBranch, type LucideIcon } from 'lucide-react';
+import type { RunnerInfo } from '@funny/shared/runner-protocol';
+import { Cloud, Folder, FolderGit2, GitBranch, Server, type LucideIcon } from 'lucide-react';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DiffStats } from '@/components/DiffStats';
 import { PRBadge } from '@/components/PRBadge';
+import { ProjectRunnerDetails } from '@/components/ProjectRunnerDetails';
 import {
   PowerlineBar,
   type PowerlineBarProps,
@@ -23,6 +25,11 @@ export interface ThreadPowerlineProps {
   projectColor?: string;
   /** Tooltip for the project segment (e.g. the full path) */
   projectTooltip?: string;
+  /**
+   * The other machine the project runs on (`useProjectExternalRunner`): the
+   * segment shows a server instead of a folder, and its tooltip the runner.
+   */
+  projectRunner?: RunnerInfo;
   /**
    * Makes the project segment open a menu (the prompt's footer: open the
    * folder, open the repository on GitHub). Receives the segment's button.
@@ -66,6 +73,7 @@ export function ThreadPowerline({
   projectName,
   projectColor,
   projectTooltip,
+  projectRunner,
   renderProjectMenu,
   gitStatus,
   showDiffStats = true,
@@ -88,6 +96,7 @@ export function ThreadPowerline({
         projectName,
         projectColor,
         projectTooltip,
+        projectRunner,
         renderProjectMenu,
         inSandbox,
         branchName,
@@ -102,6 +111,7 @@ export function ThreadPowerline({
       inSandbox,
       projectColor,
       projectTooltip,
+      projectRunner,
       renderProjectMenu,
       branchName,
       isWorktree,
@@ -212,6 +222,7 @@ function threadSegments(p: {
   projectName?: string;
   projectColor?: string;
   projectTooltip?: string;
+  projectRunner?: RunnerInfo;
   renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
   branchName?: string;
@@ -227,6 +238,7 @@ function threadSegments(p: {
       projectSegment({
         projectName: p.projectName,
         projectTooltip: p.projectTooltip,
+        projectRunner: p.projectRunner,
         renderProjectMenu: p.renderProjectMenu,
         inSandbox: p.inSandbox,
         iconColor: p.projectColor || colorFromName(p.projectName),
@@ -300,26 +312,47 @@ function worktreeSegment(p: {
 
 /**
  * The project segment. A sandbox thread runs in the cloud, on a clone of the
- * project: it says so instead of showing the local folder and its path.
+ * project: it says so instead of showing the local folder and its path. A
+ * project pinned to another machine shows that machine.
  */
 function projectSegment(p: {
   projectName: string;
   projectTooltip?: string;
+  projectRunner?: RunnerInfo;
   renderProjectMenu?: (trigger: ReactElement) => ReactNode;
   inSandbox: boolean;
   iconColor: string;
   t: Translate;
 }): PowerlineSegmentData {
-  const localLabel = p.projectTooltip || p.projectName;
   return {
     key: 'project',
-    icon: p.inSandbox ? Cloud : Folder,
+    ...projectPlace(p),
     label: p.projectName,
     iconColor: p.iconColor,
-    tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
     renderTrigger: p.renderProjectMenu,
     keepLabel: true,
   };
+}
+
+/** Where the project's work runs, as the segment's icon and tooltip. */
+function projectPlace(p: {
+  projectName: string;
+  projectTooltip?: string;
+  projectRunner?: RunnerInfo;
+  inSandbox: boolean;
+  t: Translate;
+}): Pick<PowerlineSegmentData, 'icon' | 'iconOutline' | 'tooltip'> {
+  if (p.inSandbox) {
+    return { icon: Cloud, tooltip: p.t('powerline.tooltipSandbox', { project: p.projectName }) };
+  }
+  if (p.projectRunner) {
+    return {
+      icon: Server,
+      iconOutline: true,
+      tooltip: <ProjectRunnerDetails runner={p.projectRunner} path={p.projectTooltip} />,
+    };
+  }
+  return { icon: Folder, tooltip: p.projectTooltip || p.projectName };
 }
 
 /**

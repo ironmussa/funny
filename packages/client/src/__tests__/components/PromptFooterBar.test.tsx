@@ -1,11 +1,13 @@
 import { describe, expect, mock, spyOn, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 
 import { PromptFooterBar } from '@/components/prompt-input/PromptFooterBar';
 import { seedGitStatus } from '@/data/git/testing';
 import { buildGithubConnection, seedGithubConnection } from '@/data/github-connection/testing';
 import { seedProjects } from '@/data/projects/testing';
+import { projectRunnerQuery } from '@/data/runner/queries';
+import { getDataLayer } from '@/data/runtime';
 import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { MOBILE_QUERY } from '@/hooks/use-mobile';
 import { useUIStore } from '@/stores/ui-store';
@@ -49,6 +51,61 @@ describe('PromptFooterBar', () => {
     expect(powerline).toHaveTextContent('Alpha');
     expect(powerline).toHaveTextContent('master');
     expect(screen.queryByText('Beta')).toBeNull();
+  });
+
+  describe('the machine of the project', () => {
+    const runner = (runnerId: string, status: 'online' | 'offline' = 'online') => ({
+      runnerId,
+      name: `${runnerId}-funny`,
+      hostname: runnerId,
+      os: 'linux',
+      status,
+      activeThreadCount: 0,
+      assignedProjectIds: [],
+      registeredAt: '',
+      lastHeartbeatAt: new Date().toISOString(),
+    });
+    const renderPinnedTo = (dedicatedRunnerId: string | null) => {
+      // SAFETY: the footer reads only the project's id, name, color and path.
+      seedProjects([{ id: 'p1', name: 'Alpha', path: '/data/alpha', color: '#ff0000' } as never]);
+      getDataLayer().queryClient.setQueryData(projectRunnerQuery('p1').queryKey, {
+        projectId: 'p1',
+        dedicatedRunnerId,
+        grantedRunnerIds: [],
+        hasGithubToken: false,
+        generalRunnerId: 'laptop',
+        runners: [runner('laptop'), runner('cloud', 'offline')],
+      });
+      renderWithProviders(
+        <PromptFooterBar
+          isNewThread={false}
+          runtimeModes={[]}
+          runtime="local"
+          onRuntimeChange={() => {}}
+          activeThread={buildThread({ id: 't9', projectId: 'p1', mode: 'local', branch: 'master' })}
+        />,
+      );
+      return screen.getByTestId('powerline-segment-project');
+    };
+
+    test('is a server, with its runner on hover, when the project is pinned to another one', async () => {
+      const segment = renderPinnedTo('cloud');
+      expect(segment.querySelector('.lucide-server')).not.toBeNull();
+      expect(segment.querySelector('.lucide-folder')).toBeNull();
+      fireEvent.pointerEnter(segment, { pointerType: 'mouse' });
+      fireEvent.mouseEnter(segment);
+      fireEvent.mouseMove(segment);
+      const details = await screen.findByTestId('powerline-project-runner');
+      expect(details).toHaveTextContent('cloud-funny');
+      expect(details).toHaveTextContent('Linux');
+      expect(details).toHaveTextContent('/data/alpha');
+    });
+
+    test('is the folder on the general runner, pinned to it or not', () => {
+      expect(renderPinnedTo(null).querySelector('.lucide-folder')).not.toBeNull();
+      cleanup();
+      expect(renderPinnedTo('laptop').querySelector('.lucide-folder')).not.toBeNull();
+    });
   });
 
   // The desktop's dialog does not fit a phone: its diff was 65px wide.

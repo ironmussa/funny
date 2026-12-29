@@ -1,5 +1,6 @@
-import type { DesktopAvailability } from '@funny/shared';
+import type { DesktopAvailability, Project } from '@funny/shared';
 import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import type { RunnerInfo } from '@funny/shared/runner-protocol';
 import { useMemo } from 'react';
 
 import type { InfraConnection, ProjectSandboxSettings, SandboxProviderInfo } from '@/lib/api/infra';
@@ -9,7 +10,9 @@ import { useDataQueries, useDataQuery } from '../hooks';
 import {
   acpModelQueries,
   desktopAvailabilityQuery,
+  externalRunnerOf,
   IDLE_MODELS,
+  projectRunnerQuery,
   projectSandboxQuery,
   runnerProvidersQuery,
   sandboxConnectionsQuery,
@@ -133,6 +136,19 @@ export function useProjectSandbox(projectId: string | null | undefined): Project
 export function useProjectThreadMode(projectId: string | null | undefined): 'local' | 'worktree' {
   const { sandbox } = useProjectSandbox(projectId);
   return sandbox?.settings.mode === 'worktree' ? 'worktree' : 'local';
+}
+
+/**
+ * The machine the user's project is pinned to, when it is another one than
+ * their general runner's. Undefined while loading and for a project of someone
+ * else, whose runners the server does not tell.
+ */
+export function useProjectExternalRunner(project: Project | undefined): RunnerInfo | undefined {
+  const { data } = useDataQuery({
+    ...projectRunnerQuery(project?.id ?? ''),
+    enabled: !!project && !project.isTeamProject,
+  });
+  return externalRunnerOf(data);
 }
 
 /** Discovery state of every dynamic ACP provider, keyed by provider id. */

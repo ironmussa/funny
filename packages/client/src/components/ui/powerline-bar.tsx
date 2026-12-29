@@ -22,8 +22,10 @@ export interface PowerlineSegmentData {
    * glance. Omit for a muted icon.
    */
   iconColor?: string;
+  /** Draw the colored icon as lines: one whose detail a fill would hide. */
+  iconOutline?: boolean;
   /** Custom tooltip text — defaults to the label if omitted */
-  tooltip?: string;
+  tooltip?: React.ReactNode;
   /**
    * Keep the label (up to 6rem) and let the
    * segments after it shrink: a long branch beside it would cut it to one letter.
@@ -251,8 +253,10 @@ export function PowerlineBar({
                   copyable={copyable}
                   className={cn(
                     ICON_CLASS,
+                    segment.iconColor && 'text-[color:var(--segment-icon-color)]',
                     segment.iconColor &&
-                      'fill-[color:var(--segment-icon-color)] text-[color:var(--segment-icon-color)]',
+                      !segment.iconOutline &&
+                      'fill-[color:var(--segment-icon-color)]',
                   )}
                 />
                 {renderSegmentLabel(segment)}

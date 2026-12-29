@@ -1,6 +1,7 @@
 import type { DesktopAvailability } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import type { ProjectRunnerSettingsResponse, RunnerInfo } from '@funny/shared/runner-protocol';
 
 import {
   infraApi,
@@ -8,6 +9,7 @@ import {
   type ProjectSandboxSettings,
   type SandboxProviderInfo,
 } from '@/lib/api/infra';
+import { projectRunnersApi } from '@/lib/api/project-runners';
 import { sandboxesApi, type ThreadSandboxSummary } from '@/lib/api/sandboxes';
 import {
   systemApi,
@@ -170,6 +172,45 @@ export function setProjectSandbox(
   layer: DataLayer = getDataLayer(),
 ): void {
   layer.queryClient.setQueryData(projectSandboxQuery(projectId).queryKey, settings);
+}
+
+// ── Project runner (change project-runner-binding) ──────────
+
+const PROJECT_RUNNER_KEY = 'project-runner';
+/** No event says that a runner went offline: ask again this often, only for a pinned project. */
+const PINNED_RUNNER_POLL_MS = 60_000;
+
+/** Which of the owner's runners serve a project; the server answers its owner only. */
+export function projectRunnerQuery(projectId: string) {
+  return {
+    queryKey: [PROJECT_RUNNER_KEY, projectId] as const,
+    queryFn: (): Promise<ProjectRunnerSettingsResponse> =>
+      unwrapResult(projectRunnersApi.getProjectRunnerSettings(projectId)).catch(
+        warnAndRethrow('project runner'),
+      ),
+    refetchInterval: (query: QueryStatusView) => {
+      // SAFETY: the data of this query is what its queryFn answers, or undefined before it.
+      const data = query.state.data as ProjectRunnerSettingsResponse | undefined;
+      return data?.dedicatedRunnerId ? PINNED_RUNNER_POLL_MS : false;
+    },
+  };
+}
+
+/** Ask again: a project was pinned, or the user's general runner changed (it counts for every project). */
+export function projectRunnersMayHaveChanged(layer: DataLayer = getDataLayer()): void {
+  void layer.queryClient.invalidateQueries({ queryKey: [PROJECT_RUNNER_KEY] });
+}
+
+/**
+ * The machine a project is pinned to, when it is not the one the user's other
+ * work runs on; undefined for a project served by the general runner.
+ */
+export function externalRunnerOf(
+  settings: ProjectRunnerSettingsResponse | undefined,
+): RunnerInfo | undefined {
+  const pinned = settings?.dedicatedRunnerId;
+  if (!pinned || pinned === settings.generalRunnerId) return undefined;
+  return settings.runners?.find((runner) => runner.runnerId === pinned);
 }
 
 // ── Dynamic ACP model catalogs (pi, cursor, opencode) ───────

@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { useOpenThreadGitStatus } from '@/data/git/hooks';
 import { useProjectById } from '@/data/projects/hooks';
+import { useProjectExternalRunner } from '@/data/runner/hooks';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
 import { useThreadById } from '@/lib/thread-selectors';
@@ -135,6 +136,7 @@ function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
  */
 function FooterPowerline({ thread }: { thread: Thread }) {
   const project = useProjectById(thread.projectId || undefined);
+  const projectRunner = useProjectExternalRunner(project);
   const gitStatus = useOpenThreadGitStatus(thread.id);
   const isMobile = useIsMobile();
   const [diffOpen, setDiffOpen] = useState(false);
@@ -156,6 +158,7 @@ function FooterPowerline({ thread }: { thread: Thread }) {
         projectName={project?.name}
         projectColor={project?.color}
         projectTooltip={projectPath}
+        projectRunner={projectRunner}
         renderProjectMenu={renderProjectMenu}
         gitStatus={gitStatus}
         onDiffClick={() => (isMobile ? openTool('changes') : setDiffOpen(true))}

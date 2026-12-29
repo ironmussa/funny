@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
+import { projectRunnersMayHaveChanged } from '@/data/runner/queries';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
@@ -65,6 +66,7 @@ export function ProjectRunnerSettings() {
           return;
         }
         setSettings((current) => ({ ...current, ...result.value }));
+        projectRunnersMayHaveChanged();
         toast.success(successMessage);
       });
     },
@@ -110,6 +112,7 @@ export function ProjectRunnerSettings() {
       setSettings((current) =>
         current ? { ...current, generalRunnerId: result.value.generalRunnerId } : current,
       );
+      projectRunnersMayHaveChanged();
       toast.success(t('projectRunner.saved', 'Runner settings saved'));
     });
   };

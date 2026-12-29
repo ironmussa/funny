@@ -15,7 +15,17 @@
     "tooltipFromBase": "(desde {{branch}})",
     "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio",
     "openFolder": "Abrir carpeta",
-    "openOnGithub": "Abrir en GitHub"
+    "openOnGithub": "Abrir en GitHub",
+    "runner": {
+      "title": "Se ejecuta en otra máquina",
+      "name": "Runner",
+      "status": "Estado",
+      "online": "En línea",
+      "offline": "Sin conexión",
+      "lastSeen": "Visto por última vez",
+      "system": "Sistema",
+      "folder": "Carpeta"
+    }
   },
   "liveStats": {
     "label": "Lo que está pasando ahora",

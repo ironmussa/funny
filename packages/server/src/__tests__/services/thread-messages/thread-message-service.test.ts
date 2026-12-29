@@ -17,7 +17,9 @@ import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js'
 
 const NOW = Date.parse('2026-11-30T12:00:00.000Z');
 
-function setup(opts: { runs?: boolean; sandboxBound?: string | null } = {}) {
+function setup(
+  opts: { runs?: boolean; sandboxBound?: string | null; reachesReceiver?: boolean } = {},
+) {
   const { db } = createTestDb();
   seedProject(db, { id: 'p1', userId: 'owner' });
   seedThread(db, { id: 'a', projectId: 'p1', userId: 'owner', title: 'Sender' });
@@ -32,7 +34,9 @@ function setup(opts: { runs?: boolean; sandboxBound?: string | null } = {}) {
     db,
     store,
     canRunnerActOnThread: async (_runner, owner, thread) =>
-      (opts.runs ?? true) && owner === 'owner' && thread === 'a',
+      (opts.runs ?? true) &&
+      owner === 'owner' &&
+      (thread === 'a' || (opts.reachesReceiver ?? true)),
     sandboxThreadOfRunner: async () => opts.sandboxBound ?? null,
     now: () => new Date(clock),
   });
@@ -106,6 +110,26 @@ describe('thread message service', () => {
   test('a spawned child writes to its parent directly', async () => {
     const { db, service } = setup();
     // a (the sender) was started by b.
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'b' })
+      .where(eq(threads.id, 'a'))
+      .run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('delivering');
+  });
+
+  // openspec spawn-thread-on-another-runner: the owner approved one prompt on
+  // the other machine, not every message its parent sends there later.
+  test('a parent’s message to a child on a runner it does not reach is held', async () => {
+    const { db, service } = setup({ reachesReceiver: false });
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'a' })
+      .where(eq(threads.id, 'b'))
+      .run();
+    expect((await service.send(input()))._unsafeUnwrap().state).toBe('held');
+  });
+
+  test('a child on another runner answers its parent directly', async () => {
+    const { db, service } = setup({ reachesReceiver: false });
     db.update(threads)
       .set({ source: 'agent-spawn', parentThreadId: 'b' })
       .where(eq(threads.id, 'a'))

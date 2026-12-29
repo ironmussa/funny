@@ -9,6 +9,7 @@ import { threadDisplayTitle } from '@funny/shared/thread-title';
 import { useContext, useLayoutEffect, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadChip, type ChipVariant } from '@/components/ui/chip';
 import { useLinkedThread } from '@/data/threads/hooks';
 import { LeftViewScope, useLeftViewPath } from '@/hooks/use-left-view';
@@ -60,6 +61,9 @@ export function MessageThreadLink({
       onClick={(event) => {
         if (isModifiedClick(event)) return;
         event.preventDefault();
+        // Ask the grid itself when it is shown: a URL that already names the
+        // thread changes nothing, and its column may be scrolled out of view.
+        if (openThreadInGrid(threadId)) return;
         navigate(path);
       }}
       title={tooltip}

@@ -15,13 +15,11 @@ import { useActiveRunsIn } from '@/data/github-actions/hooks';
 import { useMergeQueuesIn } from '@/data/merge-queue/hooks';
 import { useGitHubRepoProjectIds, useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
-import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { etaLabel, rollupIcon } from '@/lib/merge-queue';
-import { getThreadRoute } from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
+import { goToThread } from '@/navigation/go-to-thread';
 
 /**
  * What is going on now, beside the user's avatar: the threads that wait for the
@@ -170,13 +168,13 @@ const ROW_CLASS =
 function ThreadRows({ threads, onOpened }: { threads: Thread[]; onOpened: () => void }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
-  const besideLeftView = useLeftViewPath();
   const projects = useProjects();
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   return threads.map((thread) => {
     const project = projectsById.get(thread.projectId);
     const open = () => {
-      navigate(besideLeftView(buildPath(getThreadRoute(thread))));
+      // In the grid, as the thread list: its column when it has one, else a cell.
+      goToThread(navigate, thread);
       onOpened();
     };
     return (

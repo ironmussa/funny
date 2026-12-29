@@ -16,6 +16,7 @@ mock.module('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
+import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { MessageThreadLink } from '@/components/thread/MessageThreadLink';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { createDataLayer } from '@/data/data-layer';
@@ -94,6 +95,29 @@ describe('MessageThreadLink', () => {
 
     expect(click.defaultPrevented).toBe(true);
     expect(screen.getByTestId('location').textContent).toBe('/threads?thread=t1');
+  });
+
+  // A navigation to `?thread=t1` does nothing when the URL already names t1, so
+  // the grid did not go back to a column the user had scrolled away from.
+  test('with the grid shown, every click asks the grid for the thread, without navigating', () => {
+    const open = mock((_threadId: string) => {});
+    useGridThreadOpener.getState().setOpen(open);
+    try {
+      seedProjectThreads({ p1: [buildThread({ id: 't1', title: 'Fix the graph' })] });
+      renderLink('t1');
+
+      const chip = screen.getByTestId('message-thread-link-t1');
+      fireEvent.click(chip);
+      fireEvent.click(chip);
+
+      expect(open.mock.calls).toEqual([['t1'], ['t1']]);
+      expect(screen.getByTestId('location').textContent).toBe('/kanban');
+
+      fireEvent.click(chip, { ctrlKey: true });
+      expect(open).toHaveBeenCalledTimes(2);
+    } finally {
+      useGridThreadOpener.getState().setOpen(null);
+    }
   });
 
   test('a thread not loaded shows its id, then the thread read once', async () => {

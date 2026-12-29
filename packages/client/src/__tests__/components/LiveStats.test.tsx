@@ -28,6 +28,8 @@ const { LiveStats } = await import('@/components/app-toolbar/LiveStats');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { buildProject, seedProjects } = await import('@/data/projects/testing');
 const { buildThread, seedProjectThreads } = await import('@/data/threads/testing');
+const { takePendingGridOpen, useGridThreadOpener } =
+  await import('@/components/live-columns/grid-thread-opener');
 const { useSidebarProjectStore } = await import('@/stores/sidebar-project-store');
 const { renderWithProviders } = await import('../helpers/render');
 
@@ -109,6 +111,8 @@ beforeEach(() => {
   githubMergeQueue.mockReset().mockImplementation(() => okAsync(queue()));
 });
 afterEach(() => {
+  useGridThreadOpener.getState().setOpen(null);
+  takePendingGridOpen();
   useSidebarProjectStore.getState().setProjectIds([]);
   resetTestDataLayer();
 });
@@ -157,7 +161,19 @@ describe('LiveStats', () => {
     expect(row).toHaveTextContent(/^asking1Project p1\/fix\/login$/);
     expect(screen.getByTestId('powerline-segment-project').querySelector('svg')).not.toBeNull();
     fireEvent.click(row);
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t2');
+    // No grid on screen: the grid view opens, with the thread waiting for it.
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/threads$/);
+    expect(takePendingGridOpen()).toBe('t2');
+  });
+
+  test('a thread of the list opens in the grid that is shown, without leaving it', async () => {
+    const openInGrid = vi.fn();
+    useGridThreadOpener.getState().setOpen(openInGrid);
+    show();
+    fireEvent.click(stat('threads'));
+    fireEvent.click(await screen.findByTestId('live-stats-thread-t1'));
+    expect(openInGrid).toHaveBeenCalledWith('t1');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
   });
 
   test('a command in a title is a chip, as in the sidebar, and Enter opens the thread', async () => {
@@ -178,7 +194,7 @@ describe('LiveStats', () => {
       /^improve-from-telemetry$/,
     );
     fireEvent.keyDown(row, { key: 'Enter' });
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t5');
+    expect(takePendingGridOpen()).toBe('t5');
   });
 
   test('the runs and the queued pull requests link to GitHub', async () => {

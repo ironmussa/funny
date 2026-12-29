@@ -18,7 +18,12 @@ import { EditFilePathLink } from './EditFileCardParts';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
-import { TOOL_CARD_HEADER, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
+import {
+  TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
+  ToolCardTime,
+  ToolCardTitle,
+} from './ToolCardHeaderParts';
 import {
   getFileExtension,
   getFileName,
@@ -163,7 +168,7 @@ export function WriteFileCard({
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {!hideLabel && <ToolCardTitle>{t('tools.writeFile')}</ToolCardTitle>}
-          <ToolCardChevron expanded={expanded} />
+          <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
           {filePath && showsCallSummary({ running, expanded, hideLabel }) && (
             <span className="pointer-events-auto flex min-w-0 items-center">
               <EditFilePathLink
@@ -175,7 +180,7 @@ export function WriteFileCard({
               />
             </span>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
+          <span className={TOOL_CARD_HEADER_END}>
             {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           </span>
         </div>

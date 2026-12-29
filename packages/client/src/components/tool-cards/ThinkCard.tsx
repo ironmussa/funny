@@ -11,6 +11,7 @@ import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
@@ -78,16 +79,11 @@ export function ThinkCard({
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.thinking')}</ToolCardTitle>}
-        <ToolCardChevron expanded={expanded} />
-        {showSummary && !expanded && preview && (
-          <ToolCardSummary
-            text={preview}
-            mono={false}
-            data-testid="think-card-preview"
-            className="flex-1"
-          />
+        <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+        {showSummary && (!expanded || hideLabel) && preview && (
+          <ToolCardSummary text={preview} mono={false} data-testid="think-card-preview" />
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
+        <span className={TOOL_CARD_HEADER_END}>
           {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
         </span>
       </button>

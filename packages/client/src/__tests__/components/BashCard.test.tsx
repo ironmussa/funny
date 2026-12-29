@@ -176,3 +176,16 @@ describe('BashCard description and options', () => {
     expect(screen.getByRole('button')).toHaveTextContent('Merge both pull requests');
   });
 });
+
+test('a row of an open group keeps its text when it opens, with the arrow after it', () => {
+  const parsed = { command: 'bun run build', description: 'Build every package' };
+  const { rerender } = render(<BashCard parsed={parsed} output="ok" hideLabel />);
+  const row = screen.getByRole('button', { name: /Build every package/ });
+  const arrow = () => row.querySelector('svg');
+  expect(arrow()).toHaveClass('order-1');
+  fireEvent.click(row);
+  expect(row).toHaveTextContent('Build every package');
+  // A card with its name has the arrow beside the name.
+  rerender(<BashCard parsed={parsed} output="ok" />);
+  expect(arrow()).not.toHaveClass('order-1');
+});

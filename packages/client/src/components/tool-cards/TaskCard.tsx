@@ -17,6 +17,7 @@ import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
@@ -215,8 +216,8 @@ function TaskCardHeader({
       )}
     >
       {!hideLabel && <ToolCardTitle>{t('tools.subagent')}</ToolCardTitle>}
-      <ToolCardChevron expanded={expanded} />
-      {description && <ToolCardSummary text={description} mono={false} className="flex-1" />}
+      <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+      {description && <ToolCardSummary text={description} mono={false} />}
       {childCount > 0 && (
         <span
           className={cn(
@@ -227,7 +228,7 @@ function TaskCardHeader({
           {childCount} tool calls
         </span>
       )}
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      <span className={TOOL_CARD_HEADER_END}>
         {displayTime && <ToolCardTime running={spinning}>{displayTime}</ToolCardTime>}
         {spinning && <Spinner size="sm" tone="muted" />}
       </span>

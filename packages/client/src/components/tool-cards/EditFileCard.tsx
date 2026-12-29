@@ -21,6 +21,7 @@ import { ExpandedDiffDialog } from './ExpandedDiffDialog';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
@@ -357,7 +358,7 @@ export function EditFileCard({
           />
           <div className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
             {!hideLabel && <ToolCardTitle>{t('tools.editFile')}</ToolCardTitle>}
-            <ToolCardChevron expanded={expanded} />
+            <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
             {!showSummary ? null : filePath ? (
               <span className="pointer-events-auto flex min-w-0 items-center">
                 <EditFilePathLink
@@ -378,7 +379,7 @@ export function EditFileCard({
               )
             )}
             <ReplaceAllLabel parsed={parsed} shown={showSummary} />
-            <span className="ml-auto flex shrink-0 items-center gap-2">
+            <span className={TOOL_CARD_HEADER_END}>
               {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
             </span>
           </div>

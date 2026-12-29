@@ -16,6 +16,7 @@ import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
@@ -192,7 +193,7 @@ function CommandCardHeader({
       )}
     >
       {!hideLabel && <ToolCardTitle>{t('tools.command')}</ToolCardTitle>}
-      <ToolCardChevron expanded={expanded} />
+      <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
       {summary && (
         <ToolCardSummary
           text={summary}
@@ -203,7 +204,7 @@ function CommandCardHeader({
       )}
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      <span className={TOOL_CARD_HEADER_END}>
         {displayTime && <ToolCardTime running={spinning}>{displayTime}</ToolCardTime>}
         {spinning && <Spinner size="sm" tone="muted" data-testid="command-card-running" />}
       </span>

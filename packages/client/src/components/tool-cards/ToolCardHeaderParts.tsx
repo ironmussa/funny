@@ -21,6 +21,9 @@ export const TOOL_CARD_HEADER = 'group/tool-header hover:bg-accent/30';
 export const TOOL_CARD_TONE =
   'text-muted-foreground/75 group-hover/tool-header:text-muted-foreground';
 
+/** The end of a header (its time, a spinner): last, also after an arrow that follows the summary. */
+export const TOOL_CARD_HEADER_END = 'order-2 ml-auto flex shrink-0 items-center gap-2';
+
 /** The name of the tool in a card's header. */
 export function ToolCardTitle({ className, ...props }: ComponentPropsWithoutRef<'span'>) {
   return <span className={cn('shrink-0 font-medium', TOOL_CARD_TONE, className)} {...props} />;

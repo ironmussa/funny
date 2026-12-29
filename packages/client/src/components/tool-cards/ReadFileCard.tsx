@@ -231,9 +231,9 @@ export function ReadFileCard({
         />
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {!hideLabel && <ToolCardTitle>{t('tools.readFile')}</ToolCardTitle>}
-          {hasOutput && <ToolCardChevron expanded={expanded} />}
+          {hasOutput && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
           {!filePath && showPath && (
-            <PathUnavailableLabel className="min-w-0 flex-1" testId="read-file-path-unavailable" />
+            <PathUnavailableLabel className="min-w-0" testId="read-file-path-unavailable" />
           )}
           {filePath && showPath && (
             <Tooltip>
@@ -244,7 +244,7 @@ export function ReadFileCard({
                     onClick={(e) => e.stopPropagation()}
                     className={cn(
                       TOOL_CARD_TONE,
-                      'hover:text-primary pointer-events-auto min-w-0 flex-1 truncate font-mono text-sm hover:underline',
+                      'hover:text-primary pointer-events-auto min-w-0 truncate font-mono text-sm hover:underline',
                     )}
                     data-testid="read-file-open-link"
                   >
@@ -259,7 +259,7 @@ export function ReadFileCard({
                     }}
                     className={cn(
                       TOOL_CARD_TONE,
-                      'hover:text-primary pointer-events-auto min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-sm hover:underline',
+                      'hover:text-primary pointer-events-auto min-w-0 cursor-pointer truncate text-left font-mono text-sm hover:underline',
                     )}
                     data-testid="read-file-open-link"
                   >
@@ -272,7 +272,7 @@ export function ReadFileCard({
           )}
           <ReadRangeLabel parsed={parsed} shown={showPath} />
           {displayTime && (
-            <ToolCardTime running={running} className="ml-auto">
+            <ToolCardTime running={running} className="order-2 ml-auto">
               {displayTime}
             </ToolCardTime>
           )}

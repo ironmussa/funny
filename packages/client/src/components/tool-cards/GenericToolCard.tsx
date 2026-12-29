@@ -22,6 +22,7 @@ import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
@@ -115,7 +116,7 @@ export function GenericToolCard({
         <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {/* Without a summary a group's row would be blank: it keeps its name. */}
           {(!hideLabel || !summary) && <ToolCardTitle>{label}</ToolCardTitle>}
-          <ToolCardChevron expanded={expanded} />
+          <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
           {summary && filePath && (
             <span className="pointer-events-auto min-w-0">
               <FileLink
@@ -137,7 +138,7 @@ export function GenericToolCard({
           {summary && !filePath && name !== 'WebFetch' && (
             <ToolCardSummary text={summary} mono={!worded} onClick={toggle} />
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
+          <span className={TOOL_CARD_HEADER_END}>
             {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           </span>
         </div>

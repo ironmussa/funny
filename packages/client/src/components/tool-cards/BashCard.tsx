@@ -13,6 +13,7 @@ import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
@@ -86,16 +87,15 @@ export function BashCard({
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}
-        <ToolCardChevron expanded={expanded} />
-        {summary && !expanded && (
+        <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+        {summary && (!expanded || hideLabel) && (
           <ToolCardSummary
             text={summary}
             mono={!description}
             tooltipCode={!description && command ? { code: command, language: 'bash' } : null}
-            className="flex-1"
           />
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
+        <span className={TOOL_CARD_HEADER_END}>
           {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
           {running && <Spinner data-testid="bash-card-running" size="sm" tone="muted" />}
         </span>

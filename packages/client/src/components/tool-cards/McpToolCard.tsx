@@ -37,6 +37,7 @@ import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_BODY,
   TOOL_CARD_HEADER,
+  TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
@@ -250,7 +251,7 @@ function McpToolCardMeta({
 }) {
   const { t } = useTranslation();
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span className={TOOL_CARD_HEADER_END}>
       {isError && (
         <CircleAlert
           className="icon-sm text-destructive"
@@ -304,7 +305,7 @@ function McpToolCardHeader({
       />
       <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
         {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
-        <ToolCardChevron expanded={expanded} />
+        <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
         {summaryText && (
           <ToolCardSummary
             text={summaryText}

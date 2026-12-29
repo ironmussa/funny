@@ -21,7 +21,7 @@ export function BacklogToggle({ sendToBacklog, onSendToBacklogChange }: BacklogT
           onClick={() => onSendToBacklogChange?.(!sendToBacklog)}
           tabIndex={-1}
           className={cn(
-            'flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs whitespace-nowrap transition-colors',
+            'flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs phone:min-h-touch whitespace-nowrap transition-colors',
             sendToBacklog
               ? 'bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted',
@@ -66,7 +66,7 @@ export function DictationButton(props: DictationButtonProps) {
           data-testid="prompt-dictate"
           onClick={onToggleRecording}
           variant={isRecording ? 'ghost-destructive' : 'muted'}
-          size="icon-sm"
+          size="icon-sm-touch"
           tabIndex={-1}
           aria-label={ariaLabel}
           disabled={loading || isTranscribing}
@@ -101,7 +101,7 @@ export function SendOrStopButton({
         data-testid="prompt-stop"
         onClick={onStop}
         variant="destructive"
-        size="icon-sm"
+        size="icon-sm-touch"
         tabIndex={-1}
         aria-label={t('prompt.stopAgent')}
       >
@@ -114,7 +114,7 @@ export function SendOrStopButton({
       data-testid="prompt-send"
       onClick={onSend}
       disabled={loading}
-      size="icon-sm"
+      size="icon-sm-touch"
       tabIndex={-1}
       aria-label={queueLabel ? t('prompt.queueMessage') : t('prompt.send', 'Send message')}
     >

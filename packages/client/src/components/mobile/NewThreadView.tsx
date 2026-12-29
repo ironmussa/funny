@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide-react';
-import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { PromptInput } from '@/components/PromptInput';
 import { NewThreadContextBar } from '@/components/thread/NewThreadContextBar';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -32,16 +32,7 @@ export function NewThreadView({ projectId, onBack, onCreated }: Props) {
 
   return (
     <>
-      <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
-        <button
-          onClick={onBack}
-          aria-label={t('common.back', 'Back')}
-          className="hover:bg-accent -ml-1 rounded p-1"
-        >
-          <ArrowLeft className="icon-lg" />
-        </button>
-        <h1 className="text-base font-semibold">{t('thread.newThread', 'New Thread')}</h1>
-      </header>
+      <MobileHeader onBack={onBack} title={t('thread.newThread', 'New Thread')} />
       <EmptyState
         icon={Sparkles}
         title={t('thread.whatShouldAgentDo')}

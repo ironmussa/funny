@@ -320,7 +320,7 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     copy.dataset.testid = 'satteri-code-copy';
     copy.setAttribute('aria-label', 'Copy code');
     copy.className =
-      'text-muted-foreground hover:bg-background/50 hover:text-foreground absolute top-2 right-2 rounded p-1 opacity-0 transition-opacity group-hover/codeblock:opacity-100';
+      'text-muted-foreground hover:bg-background/50 hover:text-foreground absolute top-2 right-2 rounded p-1 opacity-0 transition-opacity group-hover/codeblock:opacity-100 touch-target [@media(hover:none)]:bg-muted [@media(hover:none)]:opacity-100';
     setCopyButtonIcon(copy, 'copy');
     group.append(copy);
   }

@@ -568,6 +568,7 @@ export function UserMessageCard({
             <Button
               variant="muted"
               size="icon-xs"
+              className="touch-target relative"
               data-testid={`user-message-copy-content-${props['data-testid'] ?? ''}`}
               onClick={(e) => {
                 e.stopPropagation();

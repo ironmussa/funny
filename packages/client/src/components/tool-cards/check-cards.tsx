@@ -144,7 +144,7 @@ function CheckHeader({
       data-testid="check-run-toggle"
       className={cn(
         TOOL_CARD_HEADER,
-        'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm',
+        'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
       )}
     >
       <ToolCardTitle className="min-w-0 shrink truncate">{label}</ToolCardTitle>

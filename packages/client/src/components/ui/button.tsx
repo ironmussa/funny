@@ -83,6 +83,15 @@ const buttonVariants = cva(
         icon: cn(ICON_SIZE.lg, CONTROL_ICON.md),
         'icon-xs': cn(ICON_SIZE.xs, CONTROL_ICON.sm),
         'icon-sm': cn(ICON_SIZE.sm, CONTROL_ICON.md),
+        // A 44px touch target with a 20px glyph: the icon buttons of a phone's header. The
+        // font size setting makes 1rem less than 16px, and a finger does not shrink with it.
+        'icon-touch': 'size-touch [&_svg]:size-touch-icon [&_[data-slot=spinner]]:size-touch-icon',
+        // `icon-sm` on a desktop, `icon-touch` on a phone: the prompt's toolbar.
+        'icon-sm-touch': cn(
+          ICON_SIZE.sm,
+          CONTROL_ICON.md,
+          'phone:size-touch phone:[&_svg]:size-touch-icon phone:[&_[data-slot=spinner]]:size-touch-icon',
+        ),
         // Tiny inline actions inside a row or a chip (20px).
         '2xs': cn('h-5 px-1.5 text-xs', CONTROL_ICON.xs),
         '3xs': cn('h-5 px-1.5 text-2xs', CONTROL_ICON.xs),

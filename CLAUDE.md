@@ -543,7 +543,7 @@ A text field, a select, a search field, a button, a toggle group or a tab list h
 - The text size comes with the height (14px and 12px). Do not set either by hand: `h-*` or `size-*` on one of these controls fails `fitness:client-styling`. The scale is `components/ui/control-size.ts`; examples in Storybook, "UI/Control heights".
 - A menu (`DropdownMenu`, `Select`, `ContextMenu`, `Command`) has one size, 32px rows with 14px text, whatever the size of the control that opens it.
 - A `Textarea` has 14px text in a form and `size="xs"` (12px) in a panel.
-- Outside the rule: the borderless search row that heads a palette or a menu (Ctrl+K, `CommandInput`, `variant="bare"`), a control on a phone (`touch`, `lg`, `icon`), and a terminal tab's name (`inline`).
+- Outside the rule: the borderless search row that heads a palette or a menu (Ctrl+K, `CommandInput`, `variant="bare"`), a control on a phone (`touch`, `lg`, `icon`; every phone screen's top bar is `components/mobile/MobileHeader.tsx`, its buttons `icon-touch`, 44px; what a finger taps elsewhere is 44px too, only there: `icon-sm-touch`, `phone:min-h-touch`, or `touch-target` around a control that stays small), and a terminal tab's name (`inline`).
 
 ### Checkboxes and radios
 

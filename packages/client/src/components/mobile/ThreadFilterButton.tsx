@@ -30,11 +30,11 @@ export function ThreadFilterButton() {
       <DropdownMenuTrigger asChild>
         <Button
           variant={filter === DEFAULT_MOBILE_THREAD_FILTER ? 'ghost' : 'pressed'}
-          size="icon"
+          size="icon-touch"
           aria-label={t('filters.filters', 'Filters')}
           data-testid="mobile-thread-filter"
         >
-          <ListFilter className="icon-lg" />
+          <ListFilter />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

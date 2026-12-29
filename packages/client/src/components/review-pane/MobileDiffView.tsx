@@ -1,8 +1,9 @@
 import type { FileDiffSummary, PRReviewThread } from '@funny/shared';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
 import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';
@@ -89,46 +90,42 @@ export function MobileDiffView({
     >
       {/* Navigation bar — back + position + prev/next. The file name and view
           controls live in ExpandedDiffView's own header just below. */}
-      <header className="border-border flex h-12 shrink-0 items-center gap-1 border-b px-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onClose}
-          aria-label={t('common.back', 'Back')}
-          data-testid="mobile-diff-back"
-        >
-          <ArrowLeft className="icon-lg" />
-        </Button>
-        <div className="min-w-0 flex-1" />
-        {currentIndex >= 0 && (
-          <span
-            className="text-muted-foreground shrink-0 px-1 text-xs tabular-nums"
-            data-testid="mobile-diff-position"
-          >
-            {currentIndex + 1}/{filteredDiffs.length}
-          </span>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goPrev}
-          disabled={!canPrev}
-          aria-label={t('review.previousFile', 'Previous file')}
-          data-testid="mobile-diff-prev"
-        >
-          <ChevronLeft className="icon-lg" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goNext}
-          disabled={!canNext}
-          aria-label={t('review.nextFile', 'Next file')}
-          data-testid="mobile-diff-next"
-        >
-          <ChevronRight className="icon-lg" />
-        </Button>
-      </header>
+      <MobileHeader
+        onBack={onClose}
+        backTestId="mobile-diff-back"
+        actions={
+          <>
+            {currentIndex >= 0 && (
+              <span
+                className="text-muted-foreground shrink-0 px-1 text-xs tabular-nums"
+                data-testid="mobile-diff-position"
+              >
+                {currentIndex + 1}/{filteredDiffs.length}
+              </span>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={goPrev}
+              disabled={!canPrev}
+              aria-label={t('review.previousFile', 'Previous file')}
+              data-testid="mobile-diff-prev"
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-touch"
+              onClick={goNext}
+              disabled={!canNext}
+              aria-label={t('review.nextFile', 'Next file')}
+              data-testid="mobile-diff-next"
+            >
+              <ChevronRight />
+            </Button>
+          </>
+        }
+      />
 
       <div className="min-h-0 flex-1 overflow-hidden">
         <ExpandedDiffView

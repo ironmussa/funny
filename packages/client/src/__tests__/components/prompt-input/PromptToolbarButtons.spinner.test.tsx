@@ -112,3 +112,19 @@ describe('SendOrStopButton loading', () => {
     expect(svg?.getAttribute('class')).toContain('size-full!');
   });
 });
+
+// They were 28px on a phone.
+describe('the prompt buttons on a phone', () => {
+  test('send, stop and dictation are touch targets', () => {
+    renderWithProviders(
+      <>
+        <SendOrStopButton showStop={false} loading={false} queueLabel={false} onSend={() => {}} />
+        <SendOrStopButton showStop loading={false} queueLabel={false} onSend={() => {}} />
+        <DictationButton isRecording={false} isTranscribing={false} loading={false} />
+      </>,
+    );
+    for (const id of ['prompt-send', 'prompt-stop', 'prompt-dictate']) {
+      expect(screen.getByTestId(id)).toHaveClass('size-8', 'phone:size-touch');
+    }
+  });
+});

@@ -121,7 +121,7 @@ function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
   const showFactoryRun = !!thread.projectId && isFactoryThread(thread);
   if (!showPowerline && !showFactoryRun) return null;
   return (
-    <div className="no-scrollbar mt-1.5 flex min-h-6 items-center gap-2 overflow-x-auto px-2">
+    <div className="no-scrollbar phone:mt-0 mt-1.5 flex min-h-6 items-center gap-2 overflow-x-auto px-2">
       {showPowerline && <FooterPowerline thread={thread} />}
       {showFactoryRun && <FactoryRunIndicator projectId={thread.projectId} threadId={thread.id} />}
     </div>

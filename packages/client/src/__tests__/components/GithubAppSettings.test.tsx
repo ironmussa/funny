@@ -54,8 +54,14 @@ describe('GithubAppSettings', () => {
     );
     render(<GithubAppSettings />);
     expect(screen.getByTestId('github-step-ready')).toHaveTextContent('octo');
+    // The card names what is connected, beside the personal access token's card.
+    expect(
+      within(screen.getByTestId('github-account-section')).getByText('GitHub App'),
+    ).toBeVisible();
+    expect(screen.getByTestId('github-connection-status')).toHaveTextContent('Connected');
     fireEvent.click(screen.getByTestId('github-connection-disconnect'));
     expect(await screen.findByTestId('github-connect-start')).toBeInTheDocument();
+    expect(screen.getByTestId('github-connection-status')).toHaveTextContent('Not connected');
     expect(screen.queryByTestId('github-connection-disconnect')).toBeNull();
   });
 

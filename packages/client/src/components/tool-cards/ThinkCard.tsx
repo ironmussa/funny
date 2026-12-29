@@ -75,7 +75,7 @@ export function ThinkCard({
         onClick={() => setExpanded((prev) => !prev)}
         className={cn(
           TOOL_CARD_HEADER,
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm',
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.thinking')}</ToolCardTitle>}

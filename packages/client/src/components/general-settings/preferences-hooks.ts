@@ -35,7 +35,10 @@ export function useProviderKeys() {
   const [keyInputs, setKeyInputs] = useState<KeyMap<string>>({});
   const [keySaving, setKeySaving] = useState<KeyMap<boolean>>({});
   // Saved writes update the profile query, so presence follows them.
-  const keyPresence = useProfile()?.providerKeys ?? NO_KEYS;
+  const profile = useProfile();
+  const keyPresence = profile?.providerKeys ?? NO_KEYS;
+  // Until the profile is read, a key that is not in `keyPresence` may still be saved.
+  const keysKnown = !!profile;
 
   // Opening the settings page reads a fresh profile (keys may have changed elsewhere).
   useEffect(() => {
@@ -72,7 +75,7 @@ export function useProviderKeys() {
     [t],
   );
 
-  return { keyInputs, keyPresence, keySaving, setKeyInputs, handleSave, handleClear };
+  return { keyInputs, keyPresence, keysKnown, keySaving, setKeyInputs, handleSave, handleClear };
 }
 
 export type ProviderKeysState = ReturnType<typeof useProviderKeys>;

@@ -145,6 +145,15 @@ openspec `thread-to-thread-messages`. An agent asks another thread of the same o
 - **On the runner.** `sendMessage` saves it with `author = thread:<id>` (read by `threadOfAuthor`, the client's chip), prefixes what the agent reads with a line saying it is another agent's request (`threadMessagePreamble`), queues it while the agent runs (the queue row's `thread_message` keeps the sender), never runs it as a shell escape or slash command and never lets it answer a pending question. The turn it starts carries its chain depth (`thread-message-chain.ts`, in memory).
 - **Activity.** One `thread.message` server activity per message, kept running across a server restart while it waits on the owner (`survivesRestart`), ended when it is delivered, discarded or fails.
 
+## Reading another thread (`funny_read_thread`)
+
+An agent reads one of its owner's threads with the `funny` MCP tool `funny_read_thread(thread, limit?, before?)` (`runtime/services/agent-thread-tools.ts`). Only the owner's threads (`requireThread`), within the runner's scope (`data-scope.ts`).
+
+- **A summary and two files by default** (at most 2 KB): the thread's data, the message count, when the snapshot was taken, the original request and the agent's last message (cut, and said so), and the paths of `messages.md` (the text, tool calls as counts) and `full.md` (every tool call with its input and output). The agent greps the files instead of taking the conversation into its context.
+- **The files** (`thread-snapshot.ts`) are `<data dir>/thread-reads/<userId>/<threadId>/`, folders 0700 and files 0600, outside every checkout, since a command can hold a secret. Each call writes them again (a draft, then a rename) and the hourly sweep removes them after 24 hours (`sweepThreadReads`, `capture-retention.ts`; no setting keeps them longer). A read-only thread's commands cannot read the data folder.
+- **The path is on the agent's machine**: the runner that runs the agent writes it, and funny's MCP listener answers on loopback only. That holds for a sandbox too, whose runner reads its own thread only.
+- **A page instead** with `limit` or `before`, or when the files cannot be written: at most 20 KB, the newest messages that fit, and the cursor of the older ones (`thread-transcript.ts`).
+
 ## Kanban stage of a thread (`funny_thread_set_stage`)
 
 An agent moves one of its owner's threads (itself or another, by id or funny link) to a kanban stage with the `funny` MCP tool `funny_thread_set_stage(thread, stage)` (`runtime/services/agent-thread-tools.ts`).

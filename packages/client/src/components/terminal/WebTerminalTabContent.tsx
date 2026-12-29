@@ -319,7 +319,12 @@ export function WebTerminalTabContent({
 
   return (
     <div className={cn('absolute inset-0', active ? 'z-10' : 'z-0 invisible pointer-events-none')}>
-      <div ref={containerRef} className="bg-background size-full pt-1.5 pl-2" />
+      {/* The padding is on this wrapper, never on xterm's own parent: FitAddon
+          reads that parent's border-box height as free space, so padding there
+          fits one row too many and the last line is cut at the bottom edge. */}
+      <div className="bg-background size-full py-1.5 pl-2">
+        <div ref={containerRef} className="size-full" />
+      </div>
       <TerminalPhaseOverlay
         phase={phase}
         error={snapshot.context.error ?? tabError}

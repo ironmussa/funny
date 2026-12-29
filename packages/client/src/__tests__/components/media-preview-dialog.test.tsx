@@ -50,6 +50,15 @@ describe('MediaPreviewDialog image toolbar (header, Mermaid-style)', () => {
     expect(screen.getByTestId('media-preview-fullscreen')).toBeTruthy();
   });
 
+  // A title that is not the header's direct child put the X in the dialog's corner.
+  test('the close button is in the header row, with no box behind it', () => {
+    renderDialog('/abs/shot.png');
+    const close = screen.getByTestId('dialog-close');
+    expect(close).toHaveClass('relative', 'touch-target');
+    expect(close).not.toHaveClass('absolute');
+    expect(close.className).not.toMatch(/(^| )(data-open:)?bg-/);
+  });
+
   test('ImageLightbox uses the same Mermaid-style header toolbar and gallery navigation', () => {
     render(
       createElement(ImageLightbox, {
@@ -90,6 +99,23 @@ describe('MediaPreviewDialog image toolbar (header, Mermaid-style)', () => {
     expect(surface).toContainElement(screen.getByTestId('lightbox-image'));
     expect(surface).not.toContainElement(screen.getByTestId('lightbox-prev'));
     expect(surface).not.toContainElement(screen.getByTestId('lightbox-next'));
+  });
+
+  // `100vh` centered is taller than a phone's visible screen, and the border and
+  // rounded corners lay on the screen's edge: the popup looked cut on every side.
+  test('fullscreen fills the visible screen, with no border or rounded corners', () => {
+    renderDialog('/abs/shot.png');
+    const dialog = screen.getByTestId('media-preview-dialog');
+    expect(dialog).toHaveClass('rounded-lg', 'border', 'h-[85vh]');
+
+    fireEvent.click(screen.getByTestId('media-preview-fullscreen'));
+    expect(dialog).toHaveClass('inset-0', 'h-dvh', 'w-full', 'rounded-none', 'border-0');
+    for (const left of ['h-screen', 'h-[85vh]', 'top-[50%]', 'translate-y-[-50%]', 'max-w-lg']) {
+      expect(dialog).not.toHaveClass(left);
+    }
+
+    fireEvent.click(screen.getByTestId('media-preview-fullscreen'));
+    expect(dialog).toHaveClass('rounded-lg', 'h-[85vh]');
   });
 
   test('a non-image (video) uses the generic preview, not the image toolbar', () => {

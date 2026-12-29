@@ -21,6 +21,7 @@ import { WorktreeCleanupSettings } from '@/components/settings/WorktreeCleanupSe
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -141,6 +142,7 @@ function GitHubTokenSection({ keys }: { keys: ProviderKeysState }) {
       setKeyInputs={keys.setKeyInputs}
       handleSave={keys.handleSave}
       handleClear={keys.handleClear}
+      keysKnown={keys.keysKnown}
       saveTestId="preferences-save-token"
       inputTestId="preferences-github-token"
       clearTestId="preferences-clear-token"
@@ -332,6 +334,7 @@ function ProviderKeyPanel({
   setKeyInputs,
   handleSave,
   handleClear,
+  keysKnown,
   saveTestId,
   inputTestId,
   clearTestId,
@@ -339,6 +342,7 @@ function ProviderKeyPanel({
 }: KeyRowProps & {
   title: string;
   description: string;
+  keysKnown: boolean;
   saveTestId: string;
   inputTestId: string;
   clearTestId: string;
@@ -347,7 +351,17 @@ function ProviderKeyPanel({
     <>
       <div className="settings-card">
         <SettingAnchor settingId="github.token" className="px-4 py-3.5">
-          <p className="settings-row-title">{title}</p>
+          <div className="flex items-center gap-2">
+            <p className="settings-row-title">{title}</p>
+            {keysKnown && (
+              <LabelBadge
+                tone={keyPresence[id] ? 'success' : 'neutral'}
+                data-testid={`${inputTestId}-status`}
+              >
+                {keyPresence[id] ? t('profile.tokenStatusSaved') : t('profile.tokenStatusNone')}
+              </LabelBadge>
+            )}
+          </div>
           <p className="settings-row-desc mb-2">{description}</p>
           <div className="flex items-center gap-2">
             <Input
@@ -358,7 +372,7 @@ function ProviderKeyPanel({
               // Else the browser fills in the password of the user's funny account.
               autoComplete="new-password"
               placeholder={
-                keyPresence[id] ? t('profile.tokenSaved') : t('profile.tokenPlaceholder')
+                keyPresence[id] ? t('profile.tokenReplace') : t('profile.tokenPlaceholder')
               }
             />
             <KeySaveButtons

@@ -139,6 +139,7 @@ function segmentClass(segment: PowerlineSegmentData, isLast: boolean, fullLabels
     'group/seg inline-flex min-w-0 items-center gap-1 text-muted-foreground',
     // A whole label wraps at any character: without this, a long branch breaks the project's name.
     segment.keepLabel && !isLast && (fullLabels ? 'max-w-1/2 shrink-0' : 'max-w-24 shrink-0'),
+    segment.renderTrigger && 'phone:min-h-touch',
     isCopyable(segment) && 'cursor-pointer hover:text-foreground',
   );
 }

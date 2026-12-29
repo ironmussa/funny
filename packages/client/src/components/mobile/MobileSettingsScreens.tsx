@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import type { SettingId, SettingsScope } from '@/components/settings/settings-index';
 import { CrossSurfaceHint } from '@/components/settings/SettingsNavFilter';
 import {
@@ -41,18 +42,8 @@ interface HeaderProps {
 }
 
 export function MobileSettingsHeader({ root, current, onBack, onRoot, testId }: HeaderProps) {
-  const { t } = useTranslation();
   return (
-    <header className="border-border flex h-9 shrink-0 items-center gap-2 border-b px-4">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label={t('common.back', 'Back')}
-        className="hover:bg-accent -ml-1 rounded p-1"
-        data-testid={`${testId}-back`}
-      >
-        <ArrowLeft className="icon-lg" />
-      </button>
+    <MobileHeader onBack={onBack} backTestId={`${testId}-back`}>
       <Breadcrumb className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
           <BreadcrumbItem className={current ? undefined : 'min-w-0'}>
@@ -81,7 +72,7 @@ export function MobileSettingsHeader({ root, current, onBack, onRoot, testId }: 
           )}
         </BreadcrumbList>
       </Breadcrumb>
-    </header>
+    </MobileHeader>
   );
 }
 

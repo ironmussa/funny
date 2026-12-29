@@ -1,4 +1,6 @@
 import { describe, test, expect, beforeEach, vi, mock } from 'bun:test';
+import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { err, ok, okAsync } from 'neverthrow';
 
@@ -34,6 +36,7 @@ mock.module('../../lib/logger.js', () => ({
 
 import { parseThreadRef, threadToolDefinitions } from '../../services/agent-thread-tools.js';
 import { startTurnChain } from '../../services/thread-message-chain.js';
+import { threadReadsRoot } from '../../services/thread-snapshot.js';
 
 const USER = 'owner-1';
 const THREAD = {
@@ -82,37 +85,239 @@ describe('parseThreadRef', () => {
   });
 });
 
+interface StoredMessage {
+  id: string;
+  role: string;
+  content: string;
+  timestamp: string;
+  author?: string;
+  toolCalls?: { name: string; input: string; output?: string }[];
+}
+
+const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+
+/** Answers like the server's `getThreadMessages`: exclusive timestamp cursors, oldest first. */
+function serveMessages(stored: StoredMessage[]) {
+  mocks.getThreadMessages.mockImplementation(
+    async (opts: { limit: number; cursor?: string; direction?: string }) => {
+      const { limit, cursor, direction } = opts;
+      if (direction === 'after') {
+        const rest = stored.filter((m) => cursor === undefined || m.timestamp > cursor);
+        const messages = rest.slice(0, limit);
+        return {
+          messages,
+          hasMore: false,
+          hasMoreAfter: rest.length > limit,
+          total: stored.length,
+        };
+      }
+      const rest = stored.filter((m) => cursor === undefined || m.timestamp < cursor);
+      return { messages: rest.slice(-limit), hasMore: rest.length > limit, total: stored.length };
+    },
+  );
+}
+
+const readFile = (name: string) =>
+  readFileSync(join(threadReadsRoot(), USER, THREAD.id, name), 'utf8');
+
 describe('funny_read_thread', () => {
+  const read = (args: Record<string, unknown> = {}) =>
+    tool('funny_read_thread')({ thread: 'other-thread', ...args });
+
+  beforeEach(() => rmSync(threadReadsRoot(), { recursive: true, force: true }));
+
   test('checks ownership with the grant user, never one from the model', async () => {
-    mocks.getThreadMessages.mockResolvedValue({ messages: [], hasMore: false, total: 0 });
-    await tool('funny_read_thread')({ thread: '/threads/other-thread', userId: 'intruder' });
+    serveMessages([]);
+    await read({ thread: '/threads/other-thread', userId: 'intruder' });
     expect(mocks.requireThread).toHaveBeenCalledWith('other-thread', USER);
+    expect(existsSync(join(threadReadsRoot(), 'intruder'))).toBe(false);
   });
 
-  test("another user's thread reads as not found and its messages are never fetched", async () => {
-    mocks.requireThread.mockResolvedValue(err({ type: 'FORBIDDEN', message: 'Access denied' }));
-    const res = await tool('funny_read_thread')({ thread: 'other-thread' });
-    expect(res.isError).toBe(true);
-    expect(res.text).toBe('Thread other-thread was not found.');
-    expect(mocks.getThreadMessages).not.toHaveBeenCalled();
+  test.each([{}, { limit: 5 }])(
+    "another user's thread reads as not found, fetches and writes nothing (%p)",
+    async (args) => {
+      mocks.requireThread.mockResolvedValue(err({ type: 'FORBIDDEN', message: 'Access denied' }));
+      const res = await read(args);
+      expect(res.isError).toBe(true);
+      expect(res.text).toBe('Thread other-thread was not found.');
+      expect(mocks.getThreadMessages).not.toHaveBeenCalled();
+      expect(existsSync(threadReadsRoot())).toBe(false);
+    },
+  );
+
+  test('by default gives the request, the last answer and the paths of the files', async () => {
+    serveMessages([
+      {
+        id: 'm1',
+        role: 'user',
+        content: '<referenced-files>\n<file path="a.ts" />\n</referenced-files>\n\nwhy is it slow?',
+        timestamp: at(1),
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: 'Looking.',
+        timestamp: at(2),
+        toolCalls: [{ name: 'Bash', input: '{"command":"ls"}', output: 'a.ts' }],
+      },
+      {
+        id: 'm3',
+        role: 'assistant',
+        content: '',
+        timestamp: at(3),
+        toolCalls: [
+          { name: 'Read', input: '{"file_path":"a.ts"}' },
+          { name: 'Bash', input: '{"command":"wc a.ts"}', output: '12' },
+        ],
+      },
+      { id: 'm4', role: 'user', content: 'and now?', timestamp: at(4) },
+      { id: 'm5', role: 'assistant', content: 'The loop is quadratic.', timestamp: at(5) },
+      {
+        id: 'm6',
+        role: 'assistant',
+        content: '',
+        timestamp: at(6),
+        toolCalls: [{ name: 'Edit', input: '{}' }],
+      },
+    ]);
+    const { text, isError } = await read();
+    expect(isError).toBe(false);
+    expect(text).toContain('title: Fix the graph');
+    expect(text).toContain('messages: 6, tool calls: 4');
+    expect(text).toMatch(/snapshot taken: \d{4}-\d\d-\d\dT/);
+    expect(text).toContain('original request:\nwhy is it slow?');
+    expect(text).toContain("agent's last message:\nThe loop is quadratic.");
+    expect(text).not.toContain('TRUNCATED');
+    expect(text).not.toContain('INCOMPLETE');
+    expect(text).toContain('grep');
+    for (const name of ['messages.md', 'full.md']) {
+      const path = join(threadReadsRoot(), USER, THREAD.id, name);
+      expect(text).toContain(`${path} (${statSync(path).size} B)`);
+    }
+
+    const messages = readFile('messages.md');
+    expect(messages).toContain(`=== [${at(1)}] user — msg m1\n`);
+    expect(messages).toContain('Looking.\n\n(tools: 2 Bash, 1 Read)\n\n=== ');
+    expect(messages.endsWith('(tools: 1 Edit)\n\n')).toBe(true);
+    expect(messages).not.toContain('wc a.ts');
+    expect(readFile('full.md')).toContain(
+      '--- tool Bash\ninput: {"command":"wc a.ts"}\noutput:\n12',
+    );
   });
 
-  test('lists the page with its tool calls and the cursor of older messages', async () => {
-    mocks.getThreadMessages.mockResolvedValue({
-      messages: [
-        { id: 'm1', role: 'user', content: 'why?', timestamp: '2026-01-01T00:00:00Z' },
-        {
-          id: 'm2',
-          role: 'assistant',
-          content: '',
-          timestamp: '2026-01-01T00:00:05Z',
-          toolCalls: [{ name: 'Bash', input: '{"command":"ls"}' }],
-        },
-      ],
-      hasMore: true,
-      total: 10,
-    });
-    const res = await tool('funny_read_thread')({ thread: 'other-thread', limit: 2 });
+  test('stays within 2 KB on a long thread and says what it cut', async () => {
+    mocks.requireThread.mockResolvedValue(ok({ ...THREAD, title: 'título '.repeat(500) }));
+    const long = 'conclusión ñandú 日本 '.repeat(400);
+    serveMessages([
+      { id: 'm1', role: 'user', content: long, timestamp: at(1) },
+      { id: 'm2', role: 'assistant', content: `${long}THE END`, timestamp: at(2) },
+    ]);
+    const { text } = await read();
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2048);
+    expect(text).toContain('original request (TRUNCATED, first ');
+    expect(text).toContain("agent's last message (TRUNCATED, first ");
+    expect(text).not.toContain('\uFFFD');
+    expect(readFile('messages.md')).toContain('THE END');
+  });
+
+  test('the files hold every message, also those written in the same instant', async () => {
+    // Pages of 50: messages 40 to 59 share a timestamp across the first one's end.
+    const stored = Array.from({ length: 180 }, (_, i) => ({
+      id: `m${i}`,
+      role: i === 0 ? 'user' : 'assistant',
+      content: `text ${i}.`,
+      timestamp: at(i >= 40 && i < 60 ? 40 : i),
+    }));
+    serveMessages(stored);
+    const { text } = await read();
+    expect(text).toContain('messages: 180, ');
+    const ids = [...readFile('messages.md').matchAll(/^=== .* msg (m\d+)$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(stored.map((m) => m.id));
+  });
+
+  test('says so when messages are missing, and still ends', async () => {
+    serveMessages(
+      Array.from({ length: 120 }, (_, i) => ({
+        id: `m${i}`,
+        role: 'assistant',
+        content: 'x',
+        timestamp: at(1),
+      })),
+    );
+    expect((await read()).text).toContain('messages: 50 (INCOMPLETE: the thread has 120)');
+  });
+
+  test("the original request is the user's, not a prompt the runner wrote", async () => {
+    serveMessages([
+      {
+        id: 'm1',
+        role: 'user',
+        content: 'continue',
+        author: 'funny:auto-resume',
+        timestamp: at(1),
+      },
+      { id: 'm2', role: 'user', content: 'real one', timestamp: at(2) },
+    ]);
+    const { text } = await read();
+    expect(text).toContain('original request:\nreal one');
+    expect(text).toContain("agent's last message: (none)");
+  });
+
+  test('writes the files again at each read, and leaves no draft', async () => {
+    const stored = [{ id: 'm1', role: 'user', content: 'first', timestamp: at(1) }];
+    serveMessages(stored);
+    await read();
+    serveMessages([{ ...stored[0], content: 'edited' }]);
+    await Promise.all([read(), read()]);
+    expect(readFile('messages.md')).toContain('edited');
+    expect(readFile('messages.md')).not.toContain('first');
+    const files = [...new Bun.Glob('**/*').scanSync({ cwd: threadReadsRoot() })];
+    expect(files.map((f) => f.replaceAll('\\', '/')).sort()).toEqual([
+      `${USER}/${THREAD.id}/full.md`,
+      `${USER}/${THREAD.id}/messages.md`,
+    ]);
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'only the owner of the runner can read them',
+    async () => {
+      serveMessages([{ id: 'm1', role: 'user', content: 'x', timestamp: at(1) }]);
+      await read();
+      const mode = (path: string) => statSync(path).mode & 0o777;
+      const dir = join(threadReadsRoot(), USER, THREAD.id);
+      expect([mode(threadReadsRoot()), mode(dirname(dir)), mode(dir)]).toEqual([
+        0o700, 0o700, 0o700,
+      ]);
+      // A file left open to others does not stay so.
+      chmodSync(join(dir, 'full.md'), 0o644);
+      await read();
+      expect([mode(join(dir, 'messages.md')), mode(join(dir, 'full.md'))]).toEqual([0o600, 0o600]);
+    },
+  );
+
+  test('answers with a page when the files cannot be written', async () => {
+    writeFileSync(threadReadsRoot(), 'not a folder');
+    serveMessages([{ id: 'm1', role: 'user', content: 'why?', timestamp: at(1) }]);
+    const { text, isError } = await read();
+    expect(isError).toBe(false);
+    expect(text).toContain('could not be written');
+    expect(text).toContain('user — msg m1\nwhy?');
+    expect(text).not.toContain('messages.md');
+  });
+
+  test('with `limit` lists a page with its tool calls and the cursor, and writes no file', async () => {
+    serveMessages([
+      { id: 'm0', role: 'user', content: 'older', timestamp: at(0) },
+      { id: 'm1', role: 'user', content: 'why?', timestamp: at(1) },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: '',
+        timestamp: at(5),
+        toolCalls: [{ name: 'Bash', input: '{"command":"ls"}' }],
+      },
+    ]);
+    const res = await read({ limit: 2 });
     expect(mocks.getThreadMessages).toHaveBeenCalledWith({
       threadId: 'other-thread',
       limit: 2,
@@ -120,9 +325,42 @@ describe('funny_read_thread', () => {
       direction: 'before',
     });
     expect(res.text).toContain('title: Fix the graph');
-    expect(res.text).toContain('messages: 2 of 10');
+    expect(res.text).toContain('messages: 2 of 3');
     expect(res.text).toContain('↳ tool Bash {"command":"ls"}');
-    expect(res.text).toContain('before="2026-01-01T00:00:00Z"');
+    expect(res.text).toContain(`before="${at(1)}"`);
+    expect(existsSync(threadReadsRoot())).toBe(false);
+  });
+
+  test('pages of at most 20 KB reach every message, never splitting an instant', async () => {
+    const stored = Array.from({ length: 40 }, (_, i) => ({
+      id: `m${i}`,
+      role: 'assistant',
+      content: 'ñ'.repeat(900),
+      // Written two at a time.
+      timestamp: at(Math.floor(i / 2)),
+    }));
+    serveMessages(stored);
+    const ids: string[] = [];
+    let before: string | undefined;
+    let pages = 0;
+    do {
+      const { text } = await read(before ? { before } : { limit: 100 });
+      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(20 * 1024);
+      ids.unshift(...[...text.matchAll(/ msg (m\d+)$/gm)].map((m) => m[1]));
+      before = /before="([^"]+)"/.exec(text)?.[1];
+      pages++;
+    } while (before && pages < 20);
+    expect(pages).toBeGreaterThan(1);
+    expect(ids).toEqual(stored.map((m) => m.id));
+  });
+
+  test('one message larger than a page is cut, not left out', async () => {
+    const toolCalls = Array.from({ length: 200 }, () => ({ name: 'Bash', input: 'x'.repeat(300) }));
+    serveMessages([{ id: 'm1', role: 'assistant', content: 'hi', timestamp: at(1), toolCalls }]);
+    const { text } = await read({ limit: 1 });
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(20 * 1024);
+    expect(text).toContain('msg m1\nhi');
+    expect(text).toContain('[message cut to fit the page]');
   });
 });
 

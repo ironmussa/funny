@@ -113,7 +113,7 @@ export function GenericToolCard({
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           onClick={toggle}
         />
-        <div className="pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
+        <div className="phone:min-h-touch pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {/* Without a summary a group's row would be blank: it keeps its name. */}
           {(!hideLabel || !summary) && <ToolCardTitle>{label}</ToolCardTitle>}
           <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />

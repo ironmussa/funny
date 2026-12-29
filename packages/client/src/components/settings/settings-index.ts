@@ -239,9 +239,9 @@ const ENTRIES = [
     scope: 'preferences',
     page: 'github',
     kind: 'row',
-    title: 'Connect GitHub',
-    description: 'Your GitHub account, connected through the GitHub App of this server',
-    keywords: ['github app', 'account', 'cuenta', 'install', 'repositories'],
+    title: 'GitHub App',
+    description: 'Your account, connected through the GitHub App of this server',
+    keywords: ['connect github', 'account', 'cuenta', 'install', 'repositories'],
   },
   {
     id: 'github.token',

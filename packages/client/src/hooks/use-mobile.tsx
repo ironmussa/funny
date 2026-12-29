@@ -4,7 +4,8 @@ import * as React from 'react';
  * The windows that get the phone layout: narrower than Tailwind's `md` (768px),
  * or a phone on its side. The second asks for a touch-only screen no higher than
  * a phone is wide, so a short desktop window and a tablet keep the full app.
- * One query for the shell and for every component, so they never disagree.
+ * One query for the shell and for every component, so they never disagree. The
+ * `phone:` variant of globals.css repeats it for styles.
  */
 export const MOBILE_QUERY =
   '(max-width: 767px), (max-height: 480px) and (hover: none) and (pointer: coarse)';

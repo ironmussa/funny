@@ -1,14 +1,4 @@
-import {
-  Check,
-  Code,
-  Download,
-  Image,
-  Maximize2,
-  Minimize2,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import { Check, Code, Download, Image, Maximize2, Minimize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -548,10 +538,9 @@ export function MermaidExpandedDialog({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
         flush
+        fullscreen={isFullscreen}
         className={cn(
-          isFullscreen
-            ? 'max-w-[100vw] max-h-screen w-screen h-screen'
-            : 'w-[90vw] max-w-[1200px] h-[85vh]',
+          !isFullscreen && 'w-[90vw] max-w-[1200px] h-[85vh]',
           'flex flex-col overflow-hidden',
         )}
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -610,9 +599,6 @@ export function MermaidExpandedDialog({
                 <Maximize2 className="icon-base" />
               )}
             </ToolbarButton>
-            <Button variant="muted" size="icon-sm" onClick={onClose} data-testid="mermaid-close">
-              <X className="icon-base" />
-            </Button>
           </div>
         </DialogHeader>
 

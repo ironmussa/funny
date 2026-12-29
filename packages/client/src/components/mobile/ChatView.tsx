@@ -1,8 +1,8 @@
-import { ArrowLeft } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MobileHeader } from '@/components/mobile/MobileHeader';
 import { PromptInput } from '@/components/PromptInput';
 import { EMPTY_MESSAGES } from '@/components/thread/message-list-constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
@@ -71,18 +71,11 @@ function MobileReview({ threadId }: { threadId: string }) {
       className="bg-background fixed inset-0 z-50 flex flex-col"
       data-testid="mobile-review-overlay"
     >
-      <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
-        <button
-          type="button"
-          onClick={() => closeRightPanel()}
-          aria-label={t('common.back', 'Back')}
-          className="hover:bg-accent -ml-1 rounded p-1"
-          data-testid="mobile-review-back"
-        >
-          <ArrowLeft className="icon-lg" />
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{t('review.title')}</h1>
-      </header>
+      <MobileHeader
+        onBack={() => closeRightPanel()}
+        backTestId="mobile-review-back"
+        title={t('review.title')}
+      />
       <div className="min-h-0 flex-1 overflow-hidden">
         <Suspense fallback={<LoadingState testId="mobile-review-loading" />}>
           <ReviewPane />
@@ -146,25 +139,16 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
     <>
       {lightbox}
       <MobileReview threadId={threadId} />
-      <header className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('common.back', 'Back')}
-          className="hover:bg-accent -ml-1 rounded p-1"
-        >
-          <ArrowLeft className="icon-lg" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base font-semibold">
-            {activeThread ? (
-              <ThreadTitle thread={activeThread} variant="header" />
-            ) : (
-              t('thread.loading', 'Loading...')
-            )}
-          </h1>
-        </div>
-      </header>
+      <MobileHeader
+        onBack={onBack}
+        title={
+          activeThread ? (
+            <ThreadTitle thread={activeThread} variant="header" />
+          ) : (
+            t('thread.loading', 'Loading...')
+          )
+        }
+      />
 
       {!activeThread ? (
         <LoadingState testId="mobile-chat-loading" />

@@ -117,6 +117,27 @@ describe('PreferencesContent', () => {
     expect(screen.getByTestId('preferences-save-token')).toBeEnabled();
   });
 
+  test('github page says whether a token is saved', async () => {
+    const page = <PreferencesContent activePreferencesPage="github" />;
+    const { unmount } = renderWithProviders(page);
+    expect(await screen.findByTestId('preferences-github-token-status')).toHaveTextContent(
+      'profile.tokenStatusSaved',
+    );
+    expect(screen.getByTestId('preferences-github-token')).toHaveAttribute(
+      'placeholder',
+      'profile.tokenReplace',
+    );
+    unmount();
+
+    installTestDataLayer();
+    mocks.getProfile.mockReturnValue(okAsync({ providerKeys: {} }));
+    renderWithProviders(page);
+    expect(await screen.findByTestId('preferences-github-token-status')).toHaveTextContent(
+      'profile.tokenStatusNone',
+    );
+    expect(screen.queryByTestId('preferences-clear-token')).toBeNull();
+  });
+
   test('email page is filled from the stored SMTP settings', async () => {
     renderWithProviders(<PreferencesContent activePreferencesPage="email" />);
     await waitFor(() =>

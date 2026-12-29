@@ -45,7 +45,14 @@ import { cn } from '@/lib/utils';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useThreadStore } from '@/stores/thread-store';
 
-import { ROW_END, ROW_MAIN, rowClass, RowHoverActions, RowRestSlot } from './row-parts';
+import {
+  ROW_END,
+  ROW_MAIN,
+  rowClass,
+  RowHoverActions,
+  RowRestSlot,
+  TITLE_LINE_HEIGHT,
+} from './row-parts';
 import { resolveRowDetails, type CompactRow } from './thread-row-meta';
 import {
   CreateBranchDialog,
@@ -205,7 +212,9 @@ interface ThreadItemActionsProps {
 }
 
 /**
- * The hover button beside Done that pins the thread (or unpins a pinned one).
+ * The button that pins the thread, beside Done on hover, or unpins a pinned one:
+ * then it always shows, as the mark that the thread is pinned, and crosses the
+ * pin out while it is pointed at or focused.
  * Offered whenever the lister passes `onPin`, busy or not: pinning only moves
  * the row to the sidebar's Inbox, or keeps it there when newer ones end.
  */
@@ -214,12 +223,12 @@ function PinButton(props: { thread: Thread; onPin?: () => void }) {
   const { t } = useTranslation();
   if (!onPin) return null;
   const label = thread.pinned ? t('sidebar.unpin', 'Unpin') : t('sidebar.pin', 'Pin');
-  const Icon = thread.pinned ? PinOff : Pin;
   return (
     <WithTooltip label={label}>
       <Button
         variant="muted"
         size="icon-xs"
+        className="group/pin"
         aria-label={label}
         data-testid={`thread-pin-toggle-${thread.id}`}
         onClick={(e) => {
@@ -227,7 +236,14 @@ function PinButton(props: { thread: Thread; onPin?: () => void }) {
           onPin();
         }}
       >
-        <Icon className="icon-sm" />
+        {thread.pinned ? (
+          <>
+            <Pin className="icon-sm group-hover/pin:hidden group-focus-visible/pin:hidden" />
+            <PinOff className="icon-sm hidden group-hover/pin:block group-focus-visible/pin:block" />
+          </>
+        ) : (
+          <Pin className="icon-sm" />
+        )}
       </Button>
     </WithTooltip>
   );
@@ -394,13 +410,15 @@ function ThreadItemActions({
   const [openDropdown, setOpenDropdown] = useState(false);
   const handleDropdownChange = useCallback((open: boolean) => setOpenDropdown(open), []);
 
-  return (
+  const pinButton = <PinButton thread={thread} onPin={onPin} />;
+  const actions = (
     <RowHoverActions
       rest={<ThreadItemRest thread={thread} rest={rest} />}
       selected={isSelected}
       open={openDropdown}
+      reserveActions={!!thread.pinned}
     >
-      <PinButton thread={thread} onPin={onPin} />
+      {!thread.pinned && pinButton}
       {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
       <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
       <DropdownMenu onOpenChange={handleDropdownChange}>
@@ -432,6 +450,13 @@ function ThreadItemActions({
         </DropdownMenuContent>
       </DropdownMenu>
     </RowHoverActions>
+  );
+  if (!thread.pinned) return actions;
+  return (
+    <>
+      <span className={cn('flex items-center', TITLE_LINE_HEIGHT)}>{pinButton}</span>
+      {actions}
+    </>
   );
 }
 

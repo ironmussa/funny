@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { useNewThreadAction } from '@/components/app-toolbar/new-thread-action';
@@ -17,6 +17,7 @@ import { useNavigatorStore } from '@/stores/navigator-store';
 import { useProjectOrderStore } from '@/stores/project-order-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadGroupsStore } from '@/stores/thread-groups-store';
 import { useThreadReadStore } from '@/stores/thread-read-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -173,7 +174,7 @@ describe('ThreadList', () => {
     seedGitStatus([]);
   });
 
-  test('shows empty state when no visible threads exist', () => {
+  test('a project without visible threads stays, and says it has none', () => {
     useThreadStore.setState(
       withThreadIndex({
         ...seedThreads({
@@ -185,7 +186,45 @@ describe('ThreadList', () => {
 
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
+    expect(screen.getByTestId('sidebar-project-toggle-p1')).toHaveTextContent('My Project');
+    expect(screen.getByTestId('sidebar-project-empty-p1')).toHaveTextContent(
+      'sidebar.noOtherThreads',
+    );
+  });
+
+  test('without projects or threads, Projects says there are none', () => {
+    useProjectStore.setState(withProjects({ projects: [] }));
+
+    renderWithProviders(<ThreadList {...noopHandlers} />);
+
     expect(screen.getByTestId('activity-no-threads')).toBeInTheDocument();
+  });
+
+  test('with projects picked, only those are listed, also without threads', () => {
+    useProjectStore.setState(
+      withProjects({
+        projects: [
+          buildProject({ id: 'p1', name: 'My Project', path: '/repo' }),
+          buildProject({ id: 'p2', name: 'Other', path: '/other' }),
+        ],
+      }),
+    );
+    const pick = (projectIds: string[], scratchPicked: boolean) =>
+      act(() => useSidebarProjectStore.setState({ projectIds, scratchPicked }));
+
+    renderWithProviders(<ThreadList {...noopHandlers} />);
+    try {
+      expect(screen.getAllByTestId(/^sidebar-project-toggle-/)).toHaveLength(2);
+
+      pick(['p2'], false);
+      expect(screen.queryByTestId('sidebar-project-toggle-p1')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-project-toggle-p2')).toBeInTheDocument();
+
+      pick([], true);
+      expect(screen.queryAllByTestId(/^sidebar-project-toggle-/)).toHaveLength(0);
+    } finally {
+      pick([], false);
+    }
   });
 
   test('renders running and completed threads but hides idle ones', () => {
@@ -697,7 +736,7 @@ describe('ThreadList', () => {
       expect(rowIds()).toEqual(['thread-item-b', 'thread-item-a']);
     });
 
-    test('shows no Activity group when every thread is pinned', () => {
+    test('a project whose threads are all pinned stays in Projects, and says it has no others', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
@@ -713,7 +752,14 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
       expect(screen.getByTestId('sidebar-inbox-toggle')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-projects-list')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-project-empty-p1')).toHaveTextContent(
+        'sidebar.noOtherThreads',
+      );
+      const header = screen.getByTestId('sidebar-project-toggle-p1');
+      fireEvent.click(header);
+      // Collapsed, it shows no count of zero.
+      expect(header.textContent).toBe('My Project');
+      fireEvent.click(header);
     });
 
     test('puts pinned scratch threads in the same Inbox', () => {
@@ -794,15 +840,17 @@ describe('ThreadList', () => {
 
       const latest = [9, 8, 7, 6, 5, 4, 3, 2].map((i) => `thread-item-t${i}`);
       expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
-      // Only the pinned one says so.
-      expect(screen.getAllByTestId('thread-pinned-mark')).toHaveLength(1);
-      expect(screen.getByTestId('thread-item-pin')).toContainElement(
-        screen.getByTestId('thread-pinned-mark'),
-      );
-      const projects = screen.getByTestId('sidebar-projects-list');
-      for (const id of ['busy', 't1', 't0']) {
-        expect(projects).toContainElement(screen.getByTestId(`thread-item-${id}`));
+      // Only the pinned one says so, with one pin.
+      expect(screen.getAllByRole('button', { name: 'Unpin' })).toEqual([
+        screen.getByTestId('thread-pin-toggle-pin'),
+      ]);
+      // The project lists its own latest eight, those of the Inbox included, but not the pinned one.
+      const project = within(screen.getByTestId('sidebar-project-list-p1'));
+      for (const id of ['busy', 't9', 't8', 't7', 't6', 't5', 't4', 't3']) {
+        expect(project.getByTestId(`thread-item-${id}`)).toBeInTheDocument();
       }
+      expect(project.queryByTestId('thread-item-t2')).not.toBeInTheDocument();
+      expect(project.queryByTestId('thread-item-pin')).not.toBeInTheDocument();
 
       act(() => useThreadReadStore.getState().markRead('t9', ended[9]?.completedAt));
       expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
@@ -820,11 +868,38 @@ describe('ThreadList', () => {
       ]);
     });
 
-    test('the done list never shows an Inbox header', () => {
+    test('a pinned done thread is in the Inbox, and in Recently done once unpinned', () => {
+      const done = makeThread('done-pin', { status: 'running', stage: 'done', pinned: true });
+      const seed = (rows: Thread[]) =>
+        useThreadStore.setState(
+          withThreadIndex({ ...seedThreads({ p1: rows }), scratchThreadIds: [] }),
+        );
+      seed([done]);
+
+      renderWithProviders(
+        <>
+          <ThreadList {...noopHandlers} />
+          <ThreadList {...noopHandlers} variant="done" />
+        </>,
+      );
+
+      expect(inboxRowIds()).toEqual(['thread-item-done-pin']);
+      expect(screen.getAllByTestId('thread-item-done-pin')).toHaveLength(1);
+      expect(screen.queryByTestId('sidebar-recent-done-toggle')).not.toBeInTheDocument();
+
+      act(() => seed([{ ...done, pinned: false }]));
+      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sidebar-recent-done-list')).toContainElement(
+        screen.getByTestId('thread-item-done-pin'),
+      );
+      expect(screen.getAllByTestId('thread-item-done-pin')).toHaveLength(1);
+    });
+
+    test('a pinned done thread that never ran stays in Recently done', () => {
       useThreadStore.setState(
         withThreadIndex({
           ...seedThreads({
-            p1: [makeThread('done-pin', { status: 'completed', stage: 'done', pinned: true })],
+            p1: [makeThread('idle', { status: 'idle', stage: 'done', pinned: true })],
           }),
           scratchThreadIds: [],
         }),
@@ -832,8 +907,7 @@ describe('ThreadList', () => {
 
       renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
 
-      expect(screen.getByTestId('thread-item-done-pin')).toBeInTheDocument();
-      expect(screen.queryByTestId('sidebar-inbox-toggle')).not.toBeInTheDocument();
+      expect(screen.getByTestId('thread-item-idle')).toBeInTheDocument();
     });
   });
 

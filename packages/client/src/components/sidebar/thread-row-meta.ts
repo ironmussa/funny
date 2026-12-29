@@ -55,7 +55,8 @@ export interface ProjectThreadGroup<T extends Thread> {
  * The first threads of each project, for a list grouped by project: the
  * projects in the user's `order`, then by name, so an active thread does not
  * move them, and each one's threads in the list's order. A project shows `limit` threads, or as many as
- * `shown` says when that is more. Scratch threads are the last group.
+ * `shown` says when that is more. Scratch threads are the last group. The
+ * projects of `projectIds` have a group even without threads.
  */
 export function groupThreadsByProject<T extends Thread>(
   threads: readonly T[],
@@ -63,8 +64,9 @@ export function groupThreadsByProject<T extends Thread>(
   limit: number,
   shown: ShownThreads = {},
   order: readonly string[] = [],
+  projectIds: readonly string[] = [],
 ): Array<ProjectThreadGroup<T>> {
-  const groups = new Map<string, T[]>();
+  const groups = new Map<string, T[]>(projectIds.map((id) => [id, []]));
   for (const thread of threads) {
     const id = isScratch(thread) ? SCRATCH_GROUP_ID : thread.projectId;
     const group = groups.get(id);

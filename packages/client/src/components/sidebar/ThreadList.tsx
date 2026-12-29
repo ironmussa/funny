@@ -1,6 +1,6 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { ChevronRight, Folder, FolderOpen, NotebookPen, Pin } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, NotebookPen } from 'lucide-react';
 import {
   useMemo,
   useCallback,
@@ -17,7 +17,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useGitStatuses } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
-import { selectActivityThreads, selectRecentDoneThreads, splitInbox } from '@/data/threads/views';
+import {
+  selectActivityThreads,
+  selectInboxThreads,
+  selectRecentDoneThreads,
+} from '@/data/threads/views';
 import { useNavigatorShown } from '@/hooks/use-active-view';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
@@ -66,9 +70,14 @@ interface EnrichedThread extends Thread {
 
 /** What the list shows: rows of any project, then the ones grouped by project. */
 interface ListedThreads {
-  /** The Inbox (`splitInbox`), or the done threads. */
+  /** The Inbox (`selectInboxThreads`), or the done threads. */
   flat: EnrichedThread[];
-  groups: Array<ProjectThreadGroup<EnrichedThread>>;
+  groups: ListedGroup[];
+}
+
+interface ListedGroup extends ProjectThreadGroup<EnrichedThread> {
+  name: string;
+  color?: string;
 }
 
 /** The projects with threads on the server that `loaded` does not have. */
@@ -131,20 +140,17 @@ function useListedThreads(
     [loadedThreads],
   );
   const activity = useMemo(() => selectActivityThreads(userThreads, sort), [userThreads, sort]);
-  const { inbox, rest } = useMemo(() => splitInbox(activity), [activity]);
+  const inbox = useMemo(() => selectInboxThreads(activity), [activity]);
+  // A pinned thread is only at the top; one that ended is under its project too.
+  const unpinned = useMemo(() => activity.filter((thread) => !thread.pinned), [activity]);
 
   const listed = useMemo((): ListedThreads => {
     const projectMap = new Map(
       projects.map((p) => [p.id, { name: p.name, path: p.path, color: p.color }]),
     );
+    const scratchName = _t('sidebar.scratchTitle', { defaultValue: 'Quick Chats' });
     const enrich = (thread: Thread): EnrichedThread => {
-      if (isScratch(thread)) {
-        return {
-          ...thread,
-          projectName: _t('sidebar.scratchTitle', { defaultValue: 'Quick Chats' }),
-          projectPath: '',
-        };
-      }
+      if (isScratch(thread)) return { ...thread, projectName: scratchName, projectPath: '' };
       const project = projectMap.get(thread.projectId);
       return {
         ...thread,
@@ -156,20 +162,43 @@ function useListedThreads(
     if (variant === 'done') {
       return { flat: selectRecentDoneThreads(userThreads).map(enrich), groups: [] };
     }
+    // Every project of the scope has its place, also without threads to list.
+    const everyProject = pickedProjectIds.length === 0 && !scratchPicked;
+    const listedProjectIds = projects
+      .map((p) => p.id)
+      .filter((id) => everyProject || pickedProjectIds.includes(id));
     return {
       flat: inbox.map(enrich),
       groups: groupThreadsByProject(
-        rest,
+        unpinned,
         (projectId) => projectMap.get(projectId)?.name ?? projectId,
         limit,
         shown,
         order,
+        listedProjectIds,
       ).map((group) => ({
         ...group,
+        name:
+          group.id === SCRATCH_GROUP_ID
+            ? scratchName
+            : (projectMap.get(group.id)?.name ?? group.id),
+        color: projectMap.get(group.id)?.color,
         threads: group.threads.map(enrich),
       })),
     };
-  }, [userThreads, inbox, rest, projects, variant, limit, shown, order, _t]);
+  }, [
+    userThreads,
+    inbox,
+    unpinned,
+    projects,
+    pickedProjectIds,
+    scratchPicked,
+    variant,
+    limit,
+    shown,
+    order,
+    _t,
+  ]);
   return useMemo(() => ({ ...listed, partial }), [listed, partial]);
 }
 
@@ -186,7 +215,15 @@ export function ThreadList({
   const activeThreadId = useFocusedThreadId();
   const listed = useListedThreads(variant, shown);
   const threads = useMemo(
-    () => [...listed.flat, ...listed.groups.flatMap((group) => group.threads)],
+    // By id: a thread that ended is in the Inbox and under its project.
+    () => [
+      ...new Map(
+        [...listed.flat, ...listed.groups.flatMap((group) => group.threads)].map((thread) => [
+          thread.id,
+          thread,
+        ]),
+      ).values(),
+    ],
     [listed],
   );
   const gitStatusByThread = useGitStatuses(threads, useNavigatorShown());
@@ -278,7 +315,7 @@ export function ThreadList({
   return (
     <>
       <InboxSection rows={flatRows} />
-      {/* With every thread in the Inbox, Projects would be empty. */}
+      {/* Without projects (only quick chats) and every thread pinned, it would be empty. */}
       {(listed.groups.length > 0 || flatRows.length === 0) && (
         <ProjectsSection
           groups={listed.groups}
@@ -320,7 +357,8 @@ function InboxSection({ rows }: { rows: ReactNode[] }) {
 
 /**
  * The threads that ran or are running, by project: a collapsible group of
- * one accordion per project, or a note when there are none.
+ * one accordion per project, or a note when there are none. A project
+ * without threads to list stays, with a line that says so.
  */
 function ProjectsSection(props: {
   groups: ListedThreads['groups'];
@@ -344,33 +382,37 @@ function ProjectsSection(props: {
           {t('sidebar.noThreads')}
         </p>
       )}
-      {props.groups.map((group) => {
-        const [first] = group.threads;
-        if (!first) return null;
-        return (
-          <ProjectThreads
-            key={group.id}
+      {props.groups.map((group) => (
+        <ProjectThreads
+          key={group.id}
+          id={group.id}
+          name={group.name}
+          color={group.color}
+          total={group.total}
+          onDelete={props.onDeleteProject}
+        >
+          {group.total === 0 && (
+            <p
+              data-testid={`sidebar-project-empty-${group.id}`}
+              className="text-muted-foreground px-2 py-1 text-xs"
+            >
+              {t('sidebar.noOtherThreads')}
+            </p>
+          )}
+          {props.renderRows(group.threads)}
+          <ProjectMoreThreads
             id={group.id}
-            name={first.projectName}
-            color={first.projectColor}
+            projectName={group.name}
+            limit={limit}
+            shown={group.threads.length}
             total={group.total}
-            onDelete={props.onDeleteProject}
-          >
-            {props.renderRows(group.threads)}
-            <ProjectMoreThreads
-              id={group.id}
-              projectName={first.projectName}
-              limit={limit}
-              shown={group.threads.length}
-              total={group.total}
-              partial={props.partial.has(group.id)}
-              onShowMore={() => props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)}
-              onShowLess={() => props.onShow(group.id, 0)}
-              onSearchAll={() => searchAllThreadsOf(group.id)}
-            />
-          </ProjectThreads>
-        );
-      })}
+            partial={props.partial.has(group.id)}
+            onShowMore={() => props.onShow(group.id, group.threads.length + PROJECT_THREADS_STEP)}
+            onShowLess={() => props.onShow(group.id, 0)}
+            onSearchAll={() => searchAllThreadsOf(group.id)}
+          />
+        </ProjectThreads>
+      ))}
     </ThreadGroup>
   );
 }
@@ -485,7 +527,9 @@ function ProjectThreads(props: {
                 <Icon className="icon-sm" />
               </span>
               <h3 className="truncate text-xs font-semibold">{props.name}</h3>
-              {!isExpanded && <span className="text-xs tabular-nums">{props.total}</span>}
+              {!isExpanded && props.total > 0 && (
+                <span className="text-xs tabular-nums">{props.total}</span>
+              )}
             </button>
           </CollapsibleTrigger>
           {!scratch && <ProjectGroupMenu projectId={props.id} onDelete={props.onDelete} />}
@@ -497,20 +541,6 @@ function ProjectThreads(props: {
     </div>
   );
 }
-
-/** Tells a pinned thread, which stays in the Inbox once read, from the last ones that ended. */
-function PinnedMark() {
-  const { t } = useTranslation();
-  return (
-    <span data-testid="thread-pinned-mark" className="text-muted-foreground flex shrink-0">
-      <Pin aria-hidden="true" className="icon-xs" />
-      <span className="sr-only">{t('sidebar.pinned', 'Pinned')}</span>
-    </span>
-  );
-}
-
-/** One element for every row: `ThreadItem` is memoized and compares it by identity. */
-const PINNED_MARK = <PinnedMark />;
 
 // Wrapper that converts stable (threadId, projectId) callbacks into the
 // parameterless callbacks that ThreadItem expects, memoized per thread.
@@ -570,7 +600,6 @@ const ThreadListItem = memo(function ThreadListItem({
         subtitle={thread.projectName}
         projectColor={thread.projectColor}
         compact={compact}
-        metadataBadge={thread.pinned ? PINNED_MARK : undefined}
         hoverCard
         timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}

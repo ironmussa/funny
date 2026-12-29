@@ -96,12 +96,15 @@ export function RowHoverActions({
   rest,
   selected,
   open,
+  reserveActions = false,
   children,
 }: {
   /** What the end of the row shows at rest: its time or status. */
   rest: ReactNode;
   selected: boolean;
   open?: boolean;
+  /** Keep room for two actions at rest too, so they do not cover what is left of them. */
+  reserveActions?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -112,7 +115,7 @@ export function RowHoverActions({
       layout="overlay"
       // One title line high (`TITLE_LINE_HEIGHT`): the time and the hover icons
       // sit centered on the title, also in a row with a second line.
-      className="h-[1.09375rem]"
+      className={cn(TITLE_LINE_HEIGHT, reserveActions && 'min-w-16')}
       // They cover the end of the title: an opaque background of the row's color
       // (the hovered row's `bg-accent/50` laid on the sidebar, or the selected row's).
       menuSurface={selected ? 'selected' : 'sidebar'}

@@ -243,6 +243,23 @@ describe('ThreadItem', () => {
     );
   });
 
+  test('the pin of a pinned thread shows without hover, outside the hover actions', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ pinned: true, status: 'completed' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        onArchive={vi.fn()}
+        onPin={vi.fn()}
+      />,
+    );
+
+    const hidden = (testId: string) => screen.getByTestId(testId).closest('.opacity-0');
+    expect(hidden('thread-item-done-scratch-1')).not.toBeNull();
+    expect(hidden('thread-pin-toggle-scratch-1')).toBeNull();
+  });
+
   test('the hover Done button moves the thread to done and closes its grid column', async () => {
     const updateStage = spyOn(api, 'updateThreadStage').mockReturnValue(
       okAsync(makeThread({ status: 'completed', stage: 'done' })),

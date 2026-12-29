@@ -320,6 +320,8 @@
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
     "autoContinued": "Continued after reaching the turn limit",
     "autoContinuedTooltip": "The agent reached its maximum number of turns, so funny continued the session automatically.",
+    "userContinued": "Continued",
+    "userContinuedTooltip": "The agent was asked to go on with the task.",
     "waitingForResponse": "Waiting for your response...",
     "viewCommandOutput": "View output",
     "stopWaitingForCommand": "Don't wait for this (it keeps running)",

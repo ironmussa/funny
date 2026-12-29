@@ -38,6 +38,17 @@ export const WithResumedTurn: Story = {
   ),
 };
 
+/** The user pressed Continue after the task stopped. */
+export const WithContinuedTurn: Story = {
+  render: () => (
+    <div className="flex w-[640px] flex-col gap-2 text-sm">
+      <p className="px-3">I am moving on to the lexer.</p>
+      <AutoResumeMarker byUser timestamp="2026-11-17T22:07:00.000Z" />
+      <p className="px-3">The lexer is done: 48 tests pass.</p>
+    </div>
+  ),
+};
+
 /** In a narrow grid column. */
 export const Narrow: Story = {
   render: () => (

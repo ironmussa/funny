@@ -43,6 +43,15 @@ describe('AutoResumeMarker', () => {
     expect(marker).not.toHaveTextContent('thread.autoResumed');
   });
 
+  test('says the user continued the task', () => {
+    render(
+      <TooltipProvider>
+        <AutoResumeMarker byUser data-testid="continue-m4" timestamp="2026-11-17T22:07:00.000Z" />
+      </TooltipProvider>,
+    );
+    expect(screen.getByTestId('continue-m4')).toHaveTextContent('thread.userContinued');
+  });
+
   test('omits the time when the timestamp is missing or invalid', () => {
     render(
       <TooltipProvider>

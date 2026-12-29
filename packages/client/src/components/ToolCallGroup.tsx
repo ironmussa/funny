@@ -193,7 +193,7 @@ export function ToolGroupFrame({
         data-testid={testId ? `${testId}-toggle` : undefined}
         className={cn(
           TOOL_CARD_HEADER,
-          'w-full overflow-hidden rounded-md px-3 py-1 text-left text-sm',
+          'w-full overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
         )}
       >
         <div className="flex items-center gap-2">

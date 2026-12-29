@@ -139,8 +139,8 @@ function MobileOptions({ sections, onAttach, attachDisabled }: Props) {
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <Button data-testid="prompt-options" variant="muted" size="icon-sm" aria-label={label}>
-          <Plus className="icon-base" />
+        <Button data-testid="prompt-options" variant="muted" size="icon-touch" aria-label={label}>
+          <Plus />
         </Button>
       }
     >

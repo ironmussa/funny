@@ -177,7 +177,7 @@ function PowerlineDiffStats({
       type="button"
       onClick={onClick}
       aria-label={t('graph.uncommittedChangesTitle', 'Uncommitted changes')}
-      className="focus-ring-outset inline-flex shrink-0 cursor-pointer items-center rounded-full"
+      className="focus-ring-outset phone:min-h-touch inline-flex shrink-0 cursor-pointer items-center rounded-full"
       data-testid={powerlineTestId && `${powerlineTestId}-diff`}
     >
       {chip}

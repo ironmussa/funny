@@ -42,6 +42,7 @@ export function CopyThreadButton({
       copiedLabel={t('thread.latestTurnCopied', 'Latest response copied')}
       data-testid="agent-result-copy-latest-turn"
       size="icon-fit"
+      className="touch-target relative"
     />
   );
 }

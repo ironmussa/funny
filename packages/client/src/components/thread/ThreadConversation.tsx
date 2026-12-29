@@ -21,6 +21,7 @@ import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
+import { ThreadWorkflowApprovals } from '@/components/workflows/WorkflowApprovalCard';
 import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCreatedCard';
 import { useQueuedCount } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
@@ -47,8 +48,6 @@ import {
   useThreadMessages,
 } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
-
-import { ThreadWorkflowApprovals } from '@/components/workflows/WorkflowApprovalCard';
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 

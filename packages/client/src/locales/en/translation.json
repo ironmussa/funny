@@ -3583,6 +3583,26 @@
     "decline": "Decline",
     "save": "Save securely"
   },
+  "spawnRequest": {
+    "label": "New thread on another runner",
+    "state": {
+      "pending": "Waiting",
+      "starting": "Starting",
+      "started": "Started",
+      "failed": "Interrupted",
+      "declined": "Declined",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "whereSandbox": "In {{project}}, in a new sandbox.",
+    "whereRunner": "In {{project}}, on your runner {{runner}}.",
+    "whereOther": "In {{project}}, on another runner.",
+    "help": "The agent will run this prompt on that machine. Read it before you approve.",
+    "decline": "Decline",
+    "approve": "Start thread",
+    "unreadable": "This request could not be read.",
+    "loading": "Loading the request…"
+  },
   "githubConnect": {
     "connect": "Connect GitHub",
     "organizationPlaceholder": "Organization name, as in github.com/<name>",

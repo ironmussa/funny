@@ -11,6 +11,7 @@ import type {
 } from '@funny/shared';
 
 import { refreshPendingSecretRequests } from '@/data/secret-requests/queries';
+import { refreshOpenSpawnRequests } from '@/data/spawn-requests/queries';
 import { isThreadFocused } from '@/lib/thread-focus';
 
 import { settlePreSendState } from '../optimistic-run-state';
@@ -56,9 +57,10 @@ export function handleWSStatus(
   // Invalidate cache unconditionally so the active thread's snapshot reflects
   // the new status when the user navigates away and returns.
   invalidateThreadData(threadId);
-  // A secret request decided in another tab, or expired, sends a follow-up:
+  // A secret or spawn request decided in another tab, or expired, sends a follow-up:
   // the status change it causes is when its card here reads the request again.
   refreshPendingSecretRequests(threadId);
+  refreshOpenSpawnRequests(threadId);
 
   const state = get();
   if (!isHydrated(state, threadId)) {

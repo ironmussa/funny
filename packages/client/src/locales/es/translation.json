@@ -3577,6 +3577,26 @@
     "decline": "Rechazar",
     "save": "Guardar de forma segura"
   },
+  "spawnRequest": {
+    "label": "Nuevo thread en otro runner",
+    "state": {
+      "pending": "En espera",
+      "starting": "Iniciando",
+      "started": "Iniciado",
+      "failed": "Interrumpido",
+      "declined": "Rechazado",
+      "expired": "Caducado",
+      "cancelled": "Cancelado"
+    },
+    "whereSandbox": "En {{project}}, en un sandbox nuevo.",
+    "whereRunner": "En {{project}}, en tu runner {{runner}}.",
+    "whereOther": "En {{project}}, en otro runner.",
+    "help": "El agente ejecutará este prompt en esa máquina. Léelo antes de aprobar.",
+    "decline": "Rechazar",
+    "approve": "Iniciar thread",
+    "unreadable": "No se pudo leer esta solicitud.",
+    "loading": "Cargando la solicitud…"
+  },
   "githubConnect": {
     "connect": "Conectar GitHub",
     "organizationPlaceholder": "Nombre de la organización, como en github.com/<nombre>",

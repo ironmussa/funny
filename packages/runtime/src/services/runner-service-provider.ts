@@ -14,6 +14,7 @@
 
 import { ok, err } from 'neverthrow';
 
+import { createRemoteThreadManager } from './remote-thread-manager.js';
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { ThreadEventData } from './server-interfaces.js';
 import type { RuntimeServiceProvider } from './service-provider.js';
@@ -25,33 +26,8 @@ function notAvailable(method: string): never {
 
 function runnerThreads(): RuntimeServiceProvider['threads'] {
   return {
-    async getThread(id) {
-      const { remoteGetThread } = await import('./remote-thread-data-client.js');
-      return remoteGetThread(id);
-    },
-    async updateThread(id, updates) {
-      const { remoteUpdateThread } = await import('./remote-thread-data-client.js');
-      return remoteUpdateThread(id, updates);
-    },
-    async createPendingPermissionRequest(request) {
-      const { remoteCreatePendingPermissionRequest } =
-        await import('./remote-automation-policy-client.js');
-      return remoteCreatePendingPermissionRequest(request);
-    },
-    async resolvePendingPermissionRequest(requestId, decision) {
-      const { remoteResolvePendingPermissionRequest } =
-        await import('./remote-automation-policy-client.js');
-      return remoteResolvePendingPermissionRequest(requestId, decision);
-    },
-    async expirePendingPermissionRequest(requestId) {
-      const { remoteExpirePendingPermissionRequest } =
-        await import('./remote-automation-policy-client.js');
-      return remoteExpirePendingPermissionRequest(requestId);
-    },
-    async getThreadWithMessages(id, messageLimit, opts) {
-      const { remoteGetThreadWithMessages } = await import('./remote-thread-data-client.js');
-      return remoteGetThreadWithMessages(id, messageLimit, opts);
-    },
+    // The methods the agent pipeline uses too.
+    ...createRemoteThreadManager(),
     async listThreads(opts) {
       if (!opts.projectId || opts.includeArchived || opts.isScratch === true) {
         return { threads: [], total: 0 };
@@ -88,38 +64,6 @@ function runnerThreads(): RuntimeServiceProvider['threads'] {
     async markStaleExternalThreadsStopped() {},
     async markAndListStaleThreads() {
       return [];
-    },
-    async getThreadMessages(opts) {
-      const { remoteGetThreadMessages } = await import('./remote-thread-data-client.js');
-      return remoteGetThreadMessages(opts);
-    },
-    async insertMessage(data, options) {
-      const { remoteInsertMessage } = await import('./remote-thread-data-client.js');
-      return remoteInsertMessage(data, options);
-    },
-    async updateMessage(id, content) {
-      const { remoteUpdateMessage } = await import('./remote-thread-data-client.js');
-      return remoteUpdateMessage(id, content);
-    },
-    async deleteMessagesAfter(threadId: string, anchorMessageId: string) {
-      const { remoteDeleteMessagesAfter } = await import('./remote-thread-data-client.js');
-      return remoteDeleteMessagesAfter(threadId, anchorMessageId);
-    },
-    async insertToolCall(data, options) {
-      const { remoteInsertToolCall } = await import('./remote-thread-data-client.js');
-      return remoteInsertToolCall(data, options);
-    },
-    async updateToolCallOutput(id, output, options) {
-      const { remoteUpdateToolCallOutput } = await import('./remote-thread-data-client.js');
-      return remoteUpdateToolCallOutput(id, output, options);
-    },
-    async findToolCall(messageId, name, input, options) {
-      const { remoteFindToolCall } = await import('./remote-thread-data-client.js');
-      return remoteFindToolCall(messageId, name, input, options);
-    },
-    async getToolCall(id, options) {
-      const { remoteGetToolCall } = await import('./remote-thread-data-client.js');
-      return remoteGetToolCall(id, options);
     },
     async findLastUnansweredInteractiveToolCall(threadId: string) {
       const { remoteFindLastUnansweredInteractiveToolCall } =

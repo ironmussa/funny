@@ -38,7 +38,7 @@ import {
   outcomesSelectionOf,
 } from '@funny/shared/contracts/factory-outcomes';
 import {
-  factoryRunsSince,
+  FactoryRunsMemory,
   factoryRunsSinceInput,
 } from '@funny/shared/contracts/factory-runs-version';
 
@@ -50,6 +50,9 @@ const CONTROL_FORBIDDEN = 'Controlling factory runs needs contributor access to 
 const SEND_FORBIDDEN = 'Sending issues to a factory needs contributor access to the project';
 const TRIGGER_FORBIDDEN = 'Changing a factory trigger needs contributor access to the project';
 const RUN_FORBIDDEN = 'Starting a factory flow needs contributor access to the project';
+
+/** What each reader's last run lists held, to answer the next poll with what changed. */
+const runsMemory = new FactoryRunsMemory();
 
 // The caller's own issue factory for a project (change issue-factory). Saving
 // needs `steer`, the capability of starting threads: the factory starts them
@@ -75,14 +78,15 @@ export const factoryRouter = router({
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
     ),
-  // The same list, answered without its runs when it is still the caller's
+  // The same list, answered with only what changed since the caller's
   // `version` (the board's poll; `runs` stays for clients that predate it).
   runsSince: projectProcedure('view')
     .input(factoryRunsSinceInput)
     .query(async ({ ctx, input }) =>
-      factoryRunsSince(
+      runsMemory.answer(
+        `${ctx.userId} ${input.projectId}`,
         unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
-        input.version,
+        input,
       ),
     ),
   outcomes: projectProcedure('view')

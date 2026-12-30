@@ -26,3 +26,9 @@ export function refreshProjectSecrets(projectId: string, layer: DataLayer = getD
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: projectSecretsKey(projectId) });
 }
+
+/** Re-read every project's list on screen: a secret went whose project the caller does not know. */
+export function refreshAllProjectSecrets(layer: DataLayer = getDataLayer()): void {
+  if (layer.disposed) return;
+  void layer.queryClient.invalidateQueries({ queryKey: ['project-secrets'] });
+}

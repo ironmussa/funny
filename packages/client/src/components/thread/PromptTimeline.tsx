@@ -2,6 +2,7 @@ import type { ThreadStatus } from '@funny/shared';
 import { ListTodo, MessageCircleQuestion, FileCode2, Play, Check } from 'lucide-react';
 import { useMemo, useRef, useEffect, type RefObject } from 'react';
 
+import { MessagePreview } from '@/components/thread/MessagePreview';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -12,6 +13,7 @@ import {
   type PromptMilestone,
   type TimelineMessage,
 } from '@/lib/prompt-timeline-milestones';
+import { queuedPreview } from '@/lib/queued-preview';
 import { cn } from '@/lib/utils';
 
 function formatTime(dateStr: string): string {
@@ -265,7 +267,7 @@ function TimelineMilestone({
                 milestone.completed && 'line-through opacity-60',
               )}
             >
-              {truncate(milestone.content, 80)}
+              {truncate(queuedPreview(milestone.content), 80)}
             </div>
           </button>
         </TooltipTrigger>
@@ -275,9 +277,7 @@ function TimelineMilestone({
               {formatRelativeTime(milestone.timestamp, now)}
             </div>
             <ScrollArea className="max-h-[200px]">
-              <pre className="font-mono text-xs leading-relaxed wrap-break-word whitespace-pre-wrap">
-                {milestone.content.trim()}
-              </pre>
+              <MessagePreview content={milestone.content} />
             </ScrollArea>
           </div>
         </TooltipContent>

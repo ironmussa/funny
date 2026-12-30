@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, CaseSensitive, Regex, Search, WholeWord, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CaseSensitive,
+  type LucideIcon,
+  Regex,
+  Search,
+  WholeWord,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -73,6 +82,42 @@ const SEARCH_BAR_VARIANT = {
   field:
     'h-8 rounded-md border border-input bg-background px-3 [&_input]:h-full [&_input]:px-0 [&_input]:text-sm',
 } as const;
+
+/** One option of the search (match case, whole word, regex); nothing without `onChange`. */
+function SearchOption({
+  on,
+  onChange,
+  icon: Icon,
+  label,
+  shortcut,
+  'data-testid': testId,
+}: {
+  on: boolean;
+  onChange?: (value: boolean) => void;
+  icon: LucideIcon;
+  label: string;
+  shortcut: string;
+  'data-testid': string;
+}) {
+  if (!onChange) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => onChange(!on)}
+          aria-pressed={on}
+          className={cn(on && 'bg-accent text-accent-foreground')}
+          data-testid={testId}
+        >
+          <Icon className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{`${label} (${on ? 'on' : 'off'}) - ${shortcut}`}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function SearchBar({
   query,
@@ -186,62 +231,38 @@ export function SearchBar({
       <span aria-hidden={!loading} className="flex size-3.5 shrink-0 items-center justify-center">
         {loading && <Spinner size="sm" tone="muted" />}
       </span>
-      <span
-        className="text-muted-foreground min-w-10 shrink-0 text-center text-xs tabular-nums"
-        data-testid={`${testIdPrefix}-count`}
-      >
-        {label}
-      </span>
-      {onCaseSensitiveChange && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => onCaseSensitiveChange(!caseSensitive)}
-              aria-pressed={caseSensitive}
-              className={cn(caseSensitive && 'bg-accent text-accent-foreground')}
-              data-testid={`${testIdPrefix}-case-sensitive`}
-            >
-              <CaseSensitive className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{`Match case (${caseSensitive ? 'on' : 'off'}) - Alt+C`}</TooltipContent>
-        </Tooltip>
-      )}
-      {onWholeWordChange && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => onWholeWordChange(!wholeWord)}
-              aria-pressed={wholeWord}
-              className={cn(wholeWord && 'bg-accent text-accent-foreground')}
-              data-testid={`${testIdPrefix}-whole-word`}
-            >
-              <WholeWord className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{`Match whole word (${wholeWord ? 'on' : 'off'}) - Alt+W`}</TooltipContent>
-        </Tooltip>
-      )}
-      {onRegexChange && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => onRegexChange(!regex)}
-              aria-pressed={regex}
-              className={cn(regex && 'bg-accent text-accent-foreground')}
-              data-testid={`${testIdPrefix}-regex`}
-            >
-              <Regex className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{`Use regular expression (${regex ? 'on' : 'off'}) - Alt+R`}</TooltipContent>
-        </Tooltip>
+      <SearchOption
+        on={caseSensitive}
+        onChange={onCaseSensitiveChange}
+        icon={CaseSensitive}
+        label="Match case"
+        shortcut="Alt+C"
+        data-testid={`${testIdPrefix}-case-sensitive`}
+      />
+      <SearchOption
+        on={wholeWord}
+        onChange={onWholeWordChange}
+        icon={WholeWord}
+        label="Match whole word"
+        shortcut="Alt+W"
+        data-testid={`${testIdPrefix}-whole-word`}
+      />
+      <SearchOption
+        on={regex}
+        onChange={onRegexChange}
+        icon={Regex}
+        label="Use regular expression"
+        shortcut="Alt+R"
+        data-testid={`${testIdPrefix}-regex`}
+      />
+      {/* After the options, and only when there is something to say: no gap at the edge. */}
+      {label && (
+        <span
+          className="text-muted-foreground min-w-10 shrink-0 text-center text-xs tabular-nums"
+          data-testid={`${testIdPrefix}-count`}
+        >
+          {label}
+        </span>
       )}
       {showNav && (
         <>

@@ -104,6 +104,8 @@ function testScript(output: string, code = 0): void {
 const textOf = (result: AgentToolResult) =>
   result.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
 
+const statusIn = (path: string) => JSON.parse(readFileSync(path, 'utf8')).status;
+
 const progressPathOf = (result: AgentToolResult) => /progressPath: (\S+)/.exec(textOf(result))![1];
 
 describe('funny_run_checks', () => {
@@ -137,6 +139,28 @@ describe('funny_run_checks', () => {
         inputKey: checkInputKey({ kind: 'test' }),
       }),
     });
+  });
+
+  test('the progress file is there, all steps queued, when the run is announced', async () => {
+    testScript('      Tests  1 passed (1)');
+    let atAnnounce = '';
+    emitToUser.mockImplementationOnce((_user, event) => {
+      atAnnounce = readFileSync(event.data.path, 'utf8');
+    });
+    await run({ kind: 'test' });
+    const progress = parseTestProgress(atAnnounce);
+    expect(progress.ok && progress.value.status).toBe('running');
+    expect(progress.ok && progress.value.suites.map((suite) => suite.status)).toEqual(['queued']);
+  });
+
+  test('a background job that ends before it takes the run over leaves it failed', async () => {
+    testScript('      Tests  1 passed (1)');
+    const path = progressPathOf(await run({ kind: 'test', background: true }));
+    expect(statusIn(path)).toBe('running');
+    await new Promise((r) => setTimeout(r, 20));
+    jobEnds.get('job-1')!();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(statusIn(path)).toBe('failed');
   });
 
   test('a project with nothing to run says what it looked for', async () => {
@@ -220,6 +244,23 @@ describe('funny_run_checks', () => {
       const result = await running;
       expect(textOf(result)).toContain("for a place in the project's checks queue");
       expect(commandQueues.snapshot(project)).toEqual([]);
+    });
+
+    test('a check cancelled in the queue does not leave its file running', async () => {
+      testScript('      Tests  1 passed (1)');
+      const held = await fillChecksQueue();
+      const controller = new AbortController();
+      const running = checkToolDefinition(THREAD, USER).run(
+        { kind: 'test' },
+        { signal: controller.signal },
+      );
+      await tick();
+      const { path } = emitToUser.mock.calls[0][1].data;
+      expect(statusIn(path)).toBe('running');
+      controller.abort();
+      expect(textOf(await running)).toContain('was cancelled');
+      expect(statusIn(path)).toBe('failed');
+      for (const release of held) release();
     });
 
     test('a queued background check starts its job once a place frees, and holds it until the job ends', async () => {

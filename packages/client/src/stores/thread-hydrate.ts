@@ -23,7 +23,10 @@ import { getAndClearWSBuffer, getBufferedInitInfo } from './thread-store-interna
 import type { ThreadWithMessages } from './thread-types';
 import type { Get } from './thread-ws-handlers/shared';
 
-type SnapshotThread = Omit<SharedThreadWithMessages, 'queuedCount' | 'queuedNextMessage'>;
+type SnapshotThread = Omit<
+  SharedThreadWithMessages,
+  'queuedCount' | 'queuedNextMessage' | 'queuePaused'
+>;
 
 /** The message window a fetched snapshot covers. */
 function snapshotWindow(

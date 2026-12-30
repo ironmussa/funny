@@ -44,7 +44,7 @@ export function AnswerSections({
 export function FactoryAnswerCard({
   answer,
   aside,
-  className = 'my-2',
+  className = 'my-2 first:mt-0 last:mb-0',
   renderBody,
 }: {
   answer: FactoryAnswer;

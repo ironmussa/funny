@@ -245,31 +245,32 @@ describe('buildGroupedRenderItems', () => {
     expect(askGroups).toHaveLength(0);
   });
 
-  test.each(['mcp__funny__funny_request_secret', 'mcp__funny_device__device_connect_phone'])(
-    'does NOT group %s calls, so each card can be answered',
-    (name) => {
-      const messages = [
-        makeMessage('m1', '', [
-          makeToolCall('tc1', name),
-          makeToolCall('tc2', name),
-          makeToolCall('tc3', name),
-        ]),
-      ];
+  test.each([
+    'mcp__funny__funny_request_secret',
+    'mcp__funny__funny_delete_secret',
+    'mcp__funny_device__device_connect_phone',
+  ])('does NOT group %s calls, so each card can be answered', (name) => {
+    const messages = [
+      makeMessage('m1', '', [
+        makeToolCall('tc1', name),
+        makeToolCall('tc2', name),
+        makeToolCall('tc3', name),
+      ]),
+    ];
 
-      const result = buildGroupedRenderItems(messages);
+    const result = buildGroupedRenderItems(messages);
 
-      const groups: any[] = [];
-      for (const item of result) {
-        if (item.type === 'toolcall-group') groups.push(item);
-        if (item.type === 'toolcall-run') {
-          for (const sub of item.items) {
-            if (sub.type === 'toolcall-group') groups.push(sub);
-          }
+    const groups: any[] = [];
+    for (const item of result) {
+      if (item.type === 'toolcall-group') groups.push(item);
+      if (item.type === 'toolcall-run') {
+        for (const sub of item.items) {
+          if (sub.type === 'toolcall-group') groups.push(sub);
         }
       }
-      expect(groups.filter((g: any) => g.name === name)).toHaveLength(0);
-    },
-  );
+    }
+    expect(groups.filter((g: any) => g.name === name)).toHaveLength(0);
+  });
 
   test('does NOT group ExitPlanMode tool calls', () => {
     const tc1 = makeToolCall('tc1', 'ExitPlanMode');

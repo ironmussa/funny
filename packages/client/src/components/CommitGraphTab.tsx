@@ -81,7 +81,7 @@ function GraphSearchRow({
   const { searchQuery, caseSensitive, setCaseSensitive } = filters;
   return (
     <TabSearchRow
-      trailing={
+      leading={
         <TabToolbarRefresh loading={refreshing} onRefresh={onRefresh} data-testid="graph-refresh" />
       }
       query={searchQuery}

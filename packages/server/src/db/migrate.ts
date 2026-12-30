@@ -4076,6 +4076,15 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The owner's control of a thread's follow-up queue: paused, and a message sent now.
+    name: '202612301012_message_queue_control',
+    async up() {
+      await ctx().addColumn('threads', 'queue_paused', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'send_now', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'origin', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

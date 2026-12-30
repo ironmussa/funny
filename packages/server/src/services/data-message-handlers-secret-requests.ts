@@ -5,7 +5,7 @@
  * @domain layer: application
  *
  * Executors for runner → server data messages about secret requests
- * (openspec agent-secret-requests), part of the dispatch table in
+ * and about deleting a project secret (openspec agent-secret-requests), part of the dispatch table in
  * `data-message-handlers.ts`.
  */
 
@@ -43,6 +43,23 @@ export const SECRET_REQUEST_DATA_HANDLERS = {
       };
     }
     return { type, id: row.id, name: row.name, delivery: row.delivery, expiresAt: row.expiresAt };
+  },
+  // An agent asks its owner to delete a project secret (funny_delete_secret):
+  // the owner approves on a card. The service decides every refusal.
+  'data:request_secret_deletion': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:request_secret_deletion_response';
+    const { requestSecretDeletionForAgent } = await import('./agent-secret-deletion.js');
+    const asked = await requestSecretDeletionForAgent({
+      threadId: input.threadId,
+      runnerId,
+      runnerOwnerId: ownerId,
+      name: input.name,
+      scope: input.scope,
+      reason: input.reason,
+    });
+    return asked.isOk()
+      ? { type, ...asked.value }
+      : { type, error: asked.error.kind, message: asked.error.message };
   },
   'data:secret_files_take': async ({ runnerId, ownerId, input }) => {
     const type = 'data:secret_files_take_response';

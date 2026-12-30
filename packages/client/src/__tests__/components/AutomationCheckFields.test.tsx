@@ -185,7 +185,7 @@ describe('the issues of an automation', () => {
     expect(screen.getByTestId('automation-issues-max-open')).toHaveAttribute('placeholder', '5');
   });
 
-  test('a run links its issues and lists what was dismissed, with why', () => {
+  test('a run links its issues and lists what was dismissed, with why', async () => {
     const run: AutomationRun = {
       id: 'r1',
       automationId: 'a1',
@@ -195,13 +195,16 @@ describe('the issues of an automation', () => {
       issues: [
         { number: 12, url: 'https://github.com/o/r/issues/12', findings: 4, findingIds: [] },
       ],
-      dismissed: [{ id: 'f1', finding: 'dead b.ts', reason: 'used by a script' }],
+      dismissed: [
+        { id: 'f1', finding: '{"id":"dead b.ts","lines":9}', reason: 'used by `a script`' },
+      ],
     };
     render(<RunDecisions run={run} />);
     const link = screen.getByTestId('automation-run-issue-12');
     expect(link).toHaveAttribute('href', 'https://github.com/o/r/issues/12');
     expect(link).toHaveTextContent('#12 (4 findings)');
     const dismissed = screen.getByTestId('automation-run-dismissed-r1');
-    expect(dismissed).toHaveTextContent('dead b.ts — used by a script');
+    expect(dismissed).toHaveTextContent('dead b.tslines 9');
+    await waitFor(() => expect(dismissed.querySelector('code')?.textContent).toBe('a script'));
   });
 });

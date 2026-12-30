@@ -34,9 +34,16 @@ interface QueueEntry {
   fileReferences: string | null;
   /** A message from another thread (`ThreadMessageDelivery` JSON); absent on older rows. */
   threadMessage?: string | null;
+  /** `wake`: funny queued it for the agent. */
+  origin?: string | null;
   sortOrder: number;
+  /** 1 when the owner sends it now; absent from an older server. */
+  sendNow?: number;
   createdAt: string;
 }
+
+/** The first queued message as the server answers a peek. */
+type QueueHead = QueueEntry & { queuePaused?: boolean };
 
 interface HandlerThread {
   id: string;
@@ -125,7 +132,10 @@ export interface HandlerServiceContext {
   dequeueMessage(threadId: string): QueueEntry | null | Promise<QueueEntry | null>;
   enqueueMessage(threadId: string, entry: EnqueueMessageInput): Promise<QueueEntry>;
   queueCount(threadId: string): number | Promise<number>;
-  peekMessage(threadId: string): QueueEntry | null | Promise<QueueEntry | null>;
+  /** The message that leaves next, and whether the owner paused the queue. */
+  peekMessage(
+    threadId: string,
+  ): QueueHead | null | undefined | Promise<QueueHead | null | undefined>;
 
   // Background commands (funny_run_command)
   /** Whether one of the thread's background commands is still running: its queue then waits. */

@@ -3,9 +3,10 @@ import type { ReactNode, SyntheticEvent } from 'react';
 import { badgeVariants } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useTooltipsOff } from '@/components/ui/tooltip';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
-/** Keeps a click or key press on the chip (or its portaled popover) from reaching the row. */
+/** Keeps a click on the chip (or its portaled popover) from reaching the row. */
 const stopRowEvent = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
@@ -61,7 +62,7 @@ export function ActivityChipPopover({
           data-testid={testIds.chip}
           aria-label={label}
           onClick={stopRowEvent}
-          onKeyDown={stopRowEvent}
+          onKeyDown={keepKeysInside}
           className={cn(chipClass, 'hover:bg-chip/80 cursor-pointer')}
         >
           {content}
@@ -72,7 +73,7 @@ export function ActivityChipPopover({
         padding="sm"
         className="w-auto max-w-sm"
         onClick={stopRowEvent}
-        onKeyDown={stopRowEvent}
+        onKeyDown={keepKeysInside}
         data-testid={testIds.popover}
       >
         {children}

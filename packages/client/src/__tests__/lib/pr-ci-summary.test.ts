@@ -65,6 +65,13 @@ describe('prCiSummary', () => {
     const summary = prCiSummary({
       checks: [check('a', 'completed', 'skipped'), check('b', 'completed', 'neutral')],
     });
-    expect(summary).toMatchObject({ state: 'passed', done: 2, passed: 2, failed: 0 });
+    expect(summary).toMatchObject({
+      state: 'passed',
+      done: 2,
+      passed: 2,
+      skipped: 1,
+      neutral: 1,
+      failed: 0,
+    });
   });
 });

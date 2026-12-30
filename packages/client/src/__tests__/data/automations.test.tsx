@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import type { Automation, AutomationRun, InboxItem } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
+import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -25,9 +26,11 @@ import {
   useProjectAutomations,
   useRepoAutomations,
 } from '@/data/automations/hooks';
+import { INBOX_ISSUES_REFRESH_MS, watchInboxIssues } from '@/data/automations/inbox-issues';
 import { loadAutomations, loadInbox } from '@/data/automations/loaders';
 import { getAutomationsData, getInboxData, getRunsData } from '@/data/automations/store';
 import { seedAutomations } from '@/data/automations/testing';
+import { applyFactoryChanged } from '@/data/factory/queries';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 
 import { buildAutomation } from '../helpers/builders-lib';
@@ -247,6 +250,42 @@ describe('inbox', () => {
       hasFindings: false,
     });
     expect(api.getAutomationInbox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('where the issues of the inbox are in the factory', () => {
+  const issue = { number: 7, url: '', findings: 1, findingIds: [] };
+  const changed = (projectId: string) => applyFactoryChanged({ projectId, kinds: ['run'] });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    api.getAutomationInbox.mockReturnValue(okAsync([item(run('r1', { issues: [issue] }))]));
+    seedAutomations({ inbox: [item(run('r1', { issues: [issue] }))] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test('a burst of changes reads the shown inbox once, also right after another read', async () => {
+    const stop = watchInboxIssues();
+    changed('p1');
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS - 500);
+    await loadInbox();
+    changed('p1');
+    await advanceTimersByTimeAsync(500);
+    expect(api.getAutomationInbox).toHaveBeenCalledTimes(2);
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    expect(api.getAutomationInbox).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  test('a hidden inbox, or a project with no issues in it, reads nothing', async () => {
+    changed('p1');
+    const stop = watchInboxIssues();
+    changed('p2');
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    changed('p1');
+    stop();
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });
 });
 

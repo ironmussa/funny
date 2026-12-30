@@ -16,6 +16,7 @@ export function buildSecretRequest(overrides: Partial<SecretRequestView> = {}): 
     expiresAt: '2026-12-03T10:30:00.000Z',
     createdAt: '2026-12-03T10:00:00.000Z',
     answeredAt: null,
+    shared: false,
     canAnswer: true,
     canShare: false,
     sandbox: false,

@@ -59,6 +59,9 @@ export const automationPlace = z.enum(['worktree', 'sandbox']);
 export type AutomationPlace = z.output<typeof automationPlace>;
 export const DEFAULT_AUTOMATION_PLACE: AutomationPlace = 'worktree';
 
+/** A line of a check that is JSON: the finding's id and whatever else the check measures. */
+export const automationFindingLine = z.object({ id: z.string().min(1) }).catchall(z.json());
+
 const shortFindingId = z.string().min(1).max(100);
 
 /**

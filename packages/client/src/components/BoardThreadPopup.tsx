@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { EscapeScope } from '@/components/ui/escape-scope';
 import { useCenterPanelInset } from '@/hooks/use-center-panel-inset';
 import { useCloseBesideBoard } from '@/hooks/use-close-beside-board';
 
@@ -58,6 +59,10 @@ export function BoardThreadPopup({ children }: { children: ReactNode }) {
     close?.();
   };
 
+  const closeAroundTooltip = (event: Event) => {
+    if (event.target && !ownsEscape(event.target)) close?.();
+  };
+
   return (
     <div
       ref={regionRef}
@@ -81,7 +86,7 @@ export function BoardThreadPopup({ children }: { children: ReactNode }) {
         className="animate-in fade-in-0 zoom-in-95 bg-background relative h-full w-full max-w-5xl overflow-clip rounded-lg border shadow-xl outline-hidden duration-100"
         data-testid="board-thread-popup"
       >
-        {children}
+        <EscapeScope close={closeAroundTooltip}>{children}</EscapeScope>
       </div>
     </div>
   );

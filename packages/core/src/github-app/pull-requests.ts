@@ -11,6 +11,7 @@
 import { ciBlockedCauseOf, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
+import { IMMUTABLE_READ, type ReadPolicy } from '../github-api/index.js';
 import { REGRESSION_PROOF_CHECK } from './check-runs.js';
 import { retargetPullRequestsOn } from './pull-request-base.js';
 import { REVIEW_STATUS_CONTEXT } from './pull-request-reviews.js';
@@ -182,6 +183,7 @@ interface RestCheckRun {
   status: string;
   conclusion: string | null;
   html_url?: string | null;
+  completed_at?: string | null;
   app?: { slug?: string } | null;
   output?: { title?: string | null; summary?: string | null; text?: string | null } | null;
 }
@@ -340,6 +342,21 @@ function failureOfLog(log: string): CheckFailure {
   return allLimits ? failure : { ...failure, cause: null };
 }
 
+/** GitHub may still add annotations to a job, or end its steps, just after it completes. */
+const CHECK_SETTLE_MS = 5 * 60_000;
+
+/**
+ * How what explains a failed check is read. A check that ended a while ago
+ * never changes (a re-run is a new check), so the gateway serves what GitHub
+ * answered once for this credential; a failed read is never kept. Any other
+ * check is asked about every time: a red pull request is polled every minute,
+ * and these two reads were a quarter of the factory's calls.
+ */
+function explanationRead(run: RestCheckRun): ReadPolicy | undefined {
+  const endedAt = run.completed_at ? Date.parse(run.completed_at) : Number.NaN;
+  return Date.now() - endedAt >= CHECK_SETTLE_MS ? IMMUTABLE_READ : undefined;
+}
+
 /**
  * The messages of a check run's annotations: where GitHub says why a job it
  * did not start failed ("an Actions budget is preventing further use"). Empty
@@ -351,6 +368,8 @@ function annotationsOf(github: RepoGithub, repo: string, run: RestCheckRun) {
       repo,
       'GET',
       `/repos/${repo}/check-runs/${run.id}/annotations`,
+      undefined,
+      explanationRead(run),
     )
     .map((notes) =>
       notes.flatMap((note) => {
@@ -413,6 +432,8 @@ function failedStepOf(github: RepoGithub, repo: string, run: RestCheckRun) {
       repo,
       'GET',
       `/repos/${repo}/actions/jobs/${run.id}`,
+      undefined,
+      explanationRead(run),
     )
     .map((job) => job.steps?.find((step) => step.conclusion === 'failure')?.name)
     .orElse(() => okAsync<string | undefined, never>(undefined));

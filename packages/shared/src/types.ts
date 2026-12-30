@@ -88,6 +88,8 @@ export type {
   PRReactionContent,
   PRFile,
   PRCommit,
+  PRCommitAuthor,
+  PRCommitChecks,
   CloneRepoRequest,
   ActionStatus,
   ActionRun,
@@ -324,10 +326,12 @@ export type {
   RunTriageStatus,
   Automation,
   AutomationRun,
+  AutomationIssueFactoryRun,
   AutomationRunIssue,
   CreateAutomationRequest,
   UpdateAutomationRequest,
   InboxItem,
+  InboxAutomation,
   InboxThread,
 } from './types/automations.js';
 
@@ -634,9 +638,19 @@ export interface QueuedMessage {
   permissionMode?: string;
   /** How many images go with the message (the images themselves stay on the server). */
   imageCount?: number;
+  /** Who queued it; absent for a person. */
+  origin?: QueuedMessageOrigin;
+  /** The thread that sent it (`origin: 'thread'`). */
+  fromThreadId?: string;
   sortOrder: number;
   createdAt: string;
 }
+
+/**
+ * Who queued a follow-up nobody typed: another thread's agent, the issue
+ * factory's report, or funny waking the agent (a watcher, a finished setup).
+ */
+export type QueuedMessageOrigin = 'thread' | 'factory' | 'wake';
 
 export interface StageRequest {
   paths: string[];

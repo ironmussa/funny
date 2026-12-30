@@ -194,7 +194,9 @@ describe('getRebaseReflogEvents', () => {
   it('reads the rebases of a pull', async () => {
     const { repo } = initRebasedRepo();
     git(repo, ['checkout', 'feature-before-rebase']);
-    git(repo, ['pull', '--rebase', '.', 'main']);
+    // Ends in a later second than the first rebase: reflog dates are in seconds, and a tie
+    // puts first the rebase that started first.
+    git(repo, ['pull', '--rebase', '.', 'main'], { GIT_COMMITTER_DATE: '2099-01-01T00:00:00Z' });
     const events = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
     expect(events.map((event) => event.branch)).toEqual(['feature-before-rebase', 'feature']);
   });

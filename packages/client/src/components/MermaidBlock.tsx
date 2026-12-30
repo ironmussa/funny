@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { createClientLogger } from '@/lib/client-logger';
+import { downloadBlob } from '@/lib/download-blob';
 import { cn } from '@/lib/utils';
 
 import { getSvgExportDimensions, inlineForeignObjects, renderThreadDiagram } from './mermaid-utils';
@@ -426,15 +427,6 @@ async function svgToPngBlob(svgHtml: string): Promise<Blob> {
 
 function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 /** Copy-as-PNG and download-as-SVG for a rendered chart. */

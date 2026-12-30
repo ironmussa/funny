@@ -7,6 +7,7 @@ import {
   GitStatBadge,
 } from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 /**
@@ -38,7 +39,7 @@ export function CommitChip({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
+          onKeyDown={keepKeysInside}
           className={cn(GIT_STAT_CHIP_CLASS, 'rounded-sm hover:underline')}
           data-testid={testId}
         >

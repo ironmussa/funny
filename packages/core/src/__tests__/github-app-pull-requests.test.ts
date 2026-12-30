@@ -225,6 +225,63 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
     },
   });
 
+  describe('why a check that ended failed', () => {
+    const notesPath = '/repos/o/r/check-runs/9/annotations';
+    const jobPath = '/repos/o/r/actions/jobs/9';
+    const failedAt = (completedAt: string) => ({
+      'GET /repos/o/r/commits/abc/check-runs?per_page=100': {
+        check_runs: [
+          {
+            id: 9,
+            name: 'tests',
+            status: 'completed',
+            conclusion: 'failure',
+            completed_at: completedAt,
+            app: { slug: 'github-actions' },
+          },
+        ],
+      },
+      'GET /repos/o/r/commits/abc/status': { statuses: [] },
+      [`GET ${jobPath}/logs`]: '##[error]boom',
+    });
+    const explained: Record<string, unknown> = {
+      [`GET ${notesPath}`]: [],
+      [`GET ${jobPath}`]: { steps: [{ name: 'Run tests', conclusion: 'failure' }] },
+    };
+    const longAgo = '2026-01-01T00:00:00Z';
+    const asked = (calls: Array<{ path: string }>) => [
+      calls.filter((call) => call.path === notesPath).length,
+      calls.filter((call) => call.path === jobPath).length,
+    ];
+
+    test('is asked of GitHub once, however often the pull request is polled', async () => {
+      const { ci, calls } = ciFor({ ...failedAt(longAgo), ...explained });
+      const first = (await ci.commitState('o/r', 'abc'))._unsafeUnwrap();
+      expect((await ci.commitState('o/r', 'abc'))._unsafeUnwrap()).toEqual(first);
+      expect(first).toMatchObject({ kind: 'failing', checks: [{ failedStep: 'Run tests' }] });
+      expect(asked(calls)).toEqual([1, 1]);
+    });
+
+    test('is asked again while the check has only just ended', async () => {
+      const { ci, calls } = ciFor({ ...failedAt(new Date().toISOString()), ...explained });
+      await ci.commitState('o/r', 'abc');
+      await ci.commitState('o/r', 'abc');
+      expect(asked(calls)).toEqual([2, 2]);
+    });
+
+    test('is asked again after a read that failed', async () => {
+      const routes: Record<string, unknown> = failedAt(longAgo);
+      const { ci, calls } = ciFor(routes);
+      const unread = (await ci.commitState('o/r', 'abc'))._unsafeUnwrap();
+      expect(unread).not.toMatchObject({ checks: [{ failedStep: 'Run tests' }] });
+      Object.assign(routes, explained);
+      expect((await ci.commitState('o/r', 'abc'))._unsafeUnwrap()).toMatchObject({
+        checks: [{ failedStep: 'Run tests' }],
+      });
+      expect(asked(calls)).toEqual([2, 2]);
+    });
+  });
+
   test('blocked when the only failure is a status whose service could not run', async () => {
     const build = { id: 1, name: 'build', status: 'completed', conclusion: 'success' };
     const { ci } = ciFor(blockedRoutes([build]));

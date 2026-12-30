@@ -389,6 +389,50 @@ describe('schedulePRLookups', () => {
     expect(getCachedPR('/repo', 'b1')).toBeUndefined(); // may have an older PR
   });
 
+  test('branches a cut listing did not name are not listed again for 20 minutes', async () => {
+    vi.useFakeTimers();
+    try {
+      core.listRepoPRs.mockReturnValue(okAsync(listing(false)));
+      const list = () => schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
+      await list();
+      await list();
+      vi.advanceTimersByTime(19 * 60_000);
+      core.lookupPRForBranch.mockReturnValue(okAsync(PR));
+      await list(); // only b0's answer expired, and it is asked about alone
+      expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
+      expect(core.lookupPRForBranch.mock.calls.map((call) => call[1])).toEqual(['b0']);
+      expect(getListedPR('/repo', 'b1')).toBeUndefined(); // unknown, never "no PR"
+      expect(getLastKnownPR('/repo', 'b1')).toBeUndefined();
+
+      vi.advanceTimersByTime(60_000);
+      await list();
+      expect(core.listRepoPRs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a branch no listing named is still looked up on its own, or among a few', async () => {
+    core.listRepoPRs.mockReturnValue(okAsync(listing(false)));
+    await schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
+    core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
+
+    expect(await getPRInfoCached('/repo', 'b1')).toEqual(PR);
+    await schedulePRLookups({ projectPath: '/repo', branches: ['b2'] });
+    expect(getCachedPR('/repo', 'b2')).toEqual(PR);
+  });
+
+  test('a branch whose pull request was just created is asked about again', async () => {
+    core.listRepoPRs.mockReturnValue(okAsync(listing(false)));
+    await schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
+    core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
+
+    invalidatePRInfo('b5');
+    await schedulePRLookups({ projectPath: '/repo', branches: branches(100) });
+    expect(getCachedPR('/repo', 'b5')).toEqual(PR);
+    expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
+  });
+
   test('a failed listing is not cached and backs off instead of retrying at once', async () => {
     core.listRepoPRs.mockReturnValue(errAsync(processError('gh pr list failed', 1, 'rate limit')));
 

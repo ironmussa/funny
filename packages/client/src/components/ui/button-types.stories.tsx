@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Check, Copy, List, Play, RotateCcw, Send, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { EventCard, EventCardHeader } from '@/components/thread/EventCard';
+import { EventCard, EventCardBar, EventCardEnd } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 
 const meta = {
@@ -135,11 +135,11 @@ export const Types: Story = {
 
 function Example({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <EventCard>
-      <EventCardHeader className="justify-between">
+    <EventCard padding="none">
+      <EventCardBar>
         <span className="text-foreground font-medium">{title}</span>
-        <div className="flex shrink-0 items-center gap-1">{children}</div>
-      </EventCardHeader>
+        <EventCardEnd>{children}</EventCardEnd>
+      </EventCardBar>
     </EventCard>
   );
 }

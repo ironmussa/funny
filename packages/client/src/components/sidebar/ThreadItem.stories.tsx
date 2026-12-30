@@ -520,3 +520,35 @@ export const CompactRows: Story = {
     </div>
   ),
 };
+
+/** The pin is right before the ⋮ (or the status or time at rest) in every row. */
+export const PinnedRows: Story = {
+  args: {
+    thread: makeThread(),
+    projectPath: '/home/user/projects/funny',
+    isSelected: false,
+    onSelect: () => {},
+  },
+  render: (args) => (
+    <div className="bg-sidebar flex w-80 flex-col gap-1 p-2">
+      {(
+        [
+          { id: 'idle', status: 'stopped', stage: 'in_progress' },
+          { id: 'done', status: 'completed', stage: 'done' },
+          { id: 'running', status: 'running', stage: 'in_progress' },
+          { id: 'unpinned', status: 'stopped', stage: 'in_progress', pinned: false },
+        ] as const
+      ).map((row) => (
+        <ThreadItem
+          {...args}
+          key={row.id}
+          thread={makeThread({ pinned: true, title: `${row.id}: review the deploy`, ...row })}
+          subtitle="funny"
+          compact="with-project"
+          onArchive={() => {}}
+          onPin={() => {}}
+        />
+      ))}
+    </div>
+  ),
+};

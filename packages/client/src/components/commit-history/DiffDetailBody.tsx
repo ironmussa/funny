@@ -1,20 +1,14 @@
 import type { FileDiffSummary } from '@funny/shared';
 import { FileCode } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FileTree } from '@/components/FileTree';
+import { ResizableFileSidebar } from '@/components/ResizableFileSidebar';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
-import { ResizeHandle, useResizeHandle } from '@/components/ui/resize-handle';
 import { SearchBar } from '@/components/ui/search-bar';
 import { parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
-
-const SIDEBAR_WIDTH_STORAGE_KEY = 'commit-detail-dialog:sidebar-width';
-const SIDEBAR_MIN_WIDTH = 180;
-const SIDEBAR_MAX_WIDTH = 600;
-const SIDEBAR_DEFAULT_WIDTH = 280;
 
 export interface ActiveDiffView {
   totalFiles: number;
@@ -30,44 +24,12 @@ export interface ActiveDiffView {
   diffCache: Map<string, string>;
 }
 
-function useSidebarWidth() {
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-    const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));
-    return Number.isFinite(stored) && stored >= SIDEBAR_MIN_WIDTH && stored <= SIDEBAR_MAX_WIDTH
-      ? stored
-      : SIDEBAR_DEFAULT_WIDTH;
-  });
-  const sidebarWidthAtDragStart = useRef(sidebarWidth);
-  const { resizing, handlePointerDown, handlePointerMove, handlePointerUp } = useResizeHandle({
-    direction: 'horizontal',
-    onResizeStart: () => {
-      sidebarWidthAtDragStart.current = sidebarWidth;
-    },
-    onResize: (delta) => {
-      const next = Math.max(
-        SIDEBAR_MIN_WIDTH,
-        Math.min(SIDEBAR_MAX_WIDTH, sidebarWidthAtDragStart.current + delta),
-      );
-      setSidebarWidth(next);
-    },
-  });
-
-  useEffect(() => {
-    if (resizing) return;
-    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
-  }, [resizing, sidebarWidth]);
-
-  return { sidebarWidth, resizing, handlePointerDown, handlePointerMove, handlePointerUp };
-}
-
 function DiffFileSidebar({
   view,
-  width,
   testIdPrefix,
   emptyFilesLabel,
 }: {
   view: ActiveDiffView;
-  width: number;
   testIdPrefix: string;
   emptyFilesLabel: string;
 }) {
@@ -83,11 +45,7 @@ function DiffFileSidebar({
     handleFileClick,
   } = view;
   return (
-    <div
-      className="flex w-[var(--commit-detail-sidebar-width)] shrink-0 flex-col"
-      style={{ '--commit-detail-sidebar-width': `${width}px` }}
-      data-testid={`${testIdPrefix}-file-tree`}
-    >
+    <ResizableFileSidebar testIdPrefix={testIdPrefix}>
       {totalFiles > 0 && (
         <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
           <SearchBar
@@ -120,7 +78,7 @@ function DiffFileSidebar({
           />
         )}
       </div>
-    </div>
+    </ResizableFileSidebar>
   );
 }
 
@@ -167,8 +125,6 @@ export function DiffDetailBody({
   emptyFilesLabel?: string;
 }) {
   const { t } = useTranslation();
-  const { sidebarWidth, resizing, handlePointerDown, handlePointerMove, handlePointerUp } =
-    useSidebarWidth();
 
   if (loading) {
     return (
@@ -183,17 +139,8 @@ export function DiffDetailBody({
     <div className="flex min-h-0 flex-1">
       <DiffFileSidebar
         view={view}
-        width={sidebarWidth}
         testIdPrefix={testIdPrefix}
         emptyFilesLabel={emptyFilesLabel ?? t('history.noFiles', 'No files changed')}
-      />
-      <ResizeHandle
-        direction="horizontal"
-        resizing={resizing}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        data-testid={`${testIdPrefix}-sidebar-resize`}
       />
       <DiffContentPane view={view} testIdPrefix={testIdPrefix} />
     </div>

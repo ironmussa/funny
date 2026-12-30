@@ -63,8 +63,8 @@ export interface ReadPolicy {
 const ALWAYS_REVALIDATE: ReadPolicy = { freshMs: 0, negativeMs: 0, serveStale: false };
 
 /**
- * For a read that names a commit by its full SHA: what GitHub answered once is
- * the answer for good. A "not found" is still asked again (it may be access
+ * For a read of what cannot change (a file at a full commit SHA, a check that
+ * ended): what GitHub answered once is the answer for good. A "not found" is still asked again (it may be access
  * that was missing, not the file).
  */
 export const IMMUTABLE_READ: ReadPolicy = {

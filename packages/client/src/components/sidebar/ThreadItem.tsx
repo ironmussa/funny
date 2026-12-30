@@ -157,6 +157,7 @@ function ThreadItemRest({ thread, rest }: { thread: Thread; rest: RowRest }) {
       text={rest.text}
       descriptionId={rest.descriptionId}
       time={rest.time}
+      narrow={!!thread.pinned}
       testId={`thread-rest-${thread.id}`}
     />
   );
@@ -212,7 +213,7 @@ interface ThreadItemActionsProps {
 }
 
 /**
- * The button that pins the thread, beside Done on hover, or unpins a pinned one:
+ * The button that pins the thread, beside the ⋮ on hover, or unpins a pinned one:
  * then it always shows, as the mark that the thread is pinned, and crosses the
  * pin out while it is pointed at or focused.
  * Offered whenever the lister passes `onPin`, busy or not: pinning only moves
@@ -263,11 +264,9 @@ async function moveToDone(threadId: string) {
   if (result.isOk()) removeThreadFromGrid(threadId);
 }
 
-/** The hover button beside the ⋮ that moves the thread to Done; nothing for a done thread. */
-function MoveToDoneButton(props: { thread: Thread; canChange: boolean; isBusy: boolean }) {
-  const { thread } = props;
+/** The hover button, first of the row's actions, that moves the thread to Done (`canMoveToDone`). */
+function MoveToDoneButton({ thread }: { thread: Thread }) {
   const { t } = useTranslation();
-  if (!canMoveToDone(thread, props.canChange, props.isBusy)) return null;
   const label = t('sidebar.moveToDone', 'Move to Done');
   return (
     <WithTooltip label={label}>
@@ -275,6 +274,8 @@ function MoveToDoneButton(props: { thread: Thread; canChange: boolean; isBusy: b
         variant="muted"
         size="icon-xs"
         aria-label={label}
+        // The title's line makes room for it on hover (`ThreadItemRows`).
+        data-done-action
         data-testid={`thread-item-done-${thread.id}`}
         onClick={(e) => {
           e.stopPropagation();
@@ -411,16 +412,18 @@ function ThreadItemActions({
   const handleDropdownChange = useCallback((open: boolean) => setOpenDropdown(open), []);
 
   const pinButton = <PinButton thread={thread} onPin={onPin} />;
+  // Same gate as Archive: the lister offers it only to who may change the thread.
+  const doneButton = canMoveToDone(thread, !!onArchive, isBusy) && (
+    <MoveToDoneButton thread={thread} />
+  );
   const actions = (
     <RowHoverActions
       rest={<ThreadItemRest thread={thread} rest={rest} />}
       selected={isSelected}
       open={openDropdown}
-      reserveActions={!!thread.pinned}
     >
+      {!thread.pinned && doneButton}
       {!thread.pinned && pinButton}
-      {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
-      <MoveToDoneButton thread={thread} canChange={!!onArchive} isBusy={isBusy} />
       <DropdownMenu onOpenChange={handleDropdownChange}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -452,11 +455,18 @@ function ThreadItemActions({
     </RowHoverActions>
   );
   if (!thread.pinned) return actions;
+  // The pin always shows, in the place it has among the hover actions: Done
+  // comes in at its left, over the title, and the ⋮ at its right.
   return (
-    <>
-      <span className={cn('flex items-center', TITLE_LINE_HEIGHT)}>{pinButton}</span>
+    <div className={cn('flex items-center gap-0.5', TITLE_LINE_HEIGHT)}>
+      {doneButton && (
+        <RowHoverActions rest={null} selected={isSelected} open={openDropdown}>
+          {doneButton}
+        </RowHoverActions>
+      )}
+      {pinButton}
       {actions}
-    </>
+    </div>
   );
 }
 

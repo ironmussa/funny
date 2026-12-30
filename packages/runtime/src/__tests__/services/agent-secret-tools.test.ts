@@ -15,6 +15,7 @@ mock.module('../../lib/logger.js', () => ({
 import { err, ok } from 'neverthrow';
 
 import {
+  deleteSecretToolDefinition,
   listSecretsToolDefinition,
   secretToolDefinition,
 } from '../../services/agent-secret-tools.js';
@@ -184,5 +185,59 @@ describe('funny_request_secret guidance', () => {
     const tool = secretToolDefinition(ctx, vi.fn() as never);
     expect(tool.description).toContain('funny_list_secrets');
     expect(tool.description).toContain('threads you start do not see it');
+  });
+});
+
+describe('funny_delete_secret', () => {
+  const run = async (
+    answer: () => unknown,
+    args: Record<string, unknown> = { name: 'API_KEY', reason: 'rotated' },
+  ) => {
+    const request = vi.fn(async () => answer());
+    const out = await deleteSecretToolDefinition(ctx, request as never).run(args, undefined);
+    return { request, isError: out.isError, text: (out.content[0] as { text: string }).text };
+  };
+
+  test('asks the owner for this thread, and says nothing is deleted yet', async () => {
+    const asked = { id: 'req-7', name: 'API_KEY', scope: 'user', otherScopeRemains: false };
+    const own = await run(() => asked, {
+      name: 'API_KEY',
+      reason: 'rotated',
+      threadId: 'someone-elses-thread',
+    });
+    expect(own.request).toHaveBeenCalledWith('data:request_secret_deletion', {
+      threadId: 't1',
+      name: 'API_KEY',
+      scope: 'user',
+      reason: 'rotated',
+    });
+    expect(own.isError).toBeUndefined();
+    // The line the card reads its request from.
+    expect(own.text).toStartWith('secret_request: req-7\n');
+    expect(own.text).toContain('Nothing is deleted yet');
+  });
+
+  test('says when a secret of the same name stays in the other scope', async () => {
+    const { text } = await run(() => ({
+      id: 'req-7',
+      name: 'API_KEY',
+      scope: 'project',
+      otherScopeRemains: true,
+    }));
+    expect(text).toContain('the shared project secret API_KEY');
+    expect(text).toContain('also a personal secret named API_KEY, which stays');
+  });
+
+  test('a refusal, an older server and a broken answer are errors, never a success', async () => {
+    const refused = await run(() => ({ error: 'forbidden', message: 'needs admin access' }));
+    expect(refused).toMatchObject({ isError: true, text: 'needs admin access' });
+
+    const old = await run(() => {
+      throw new Error('operation is not allowed');
+    });
+    expect(old.isError).toBe(true);
+    expect(old.text).toContain('project settings');
+
+    expect((await run(() => undefined)).isError).toBe(true);
   });
 });

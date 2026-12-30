@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, mock } from 'bun:test';
 
-import type { Automation, InboxItem, InboxThread } from '@funny/shared';
+import type {
+  Automation,
+  AutomationIssueFactoryRun,
+  AutomationRunIssue,
+  InboxItem,
+  InboxThread,
+} from '@funny/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -11,9 +17,11 @@ import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
 import { api } from '@/lib/api';
 import { gitApi } from '@/lib/api/git';
+import { githubApi } from '@/lib/api/github';
 import { projectsApi } from '@/lib/api/projects';
 import { threadsApi } from '@/lib/api/threads';
 import { setActiveOrgSlug } from '@/lib/url-state';
+import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 import { useInboxSortStore } from '@/stores/inbox-sort-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadReadStore } from '@/stores/thread-read-store';
@@ -59,6 +67,7 @@ beforeEach(() => {
     spyOn(api, 'listThreads').mockImplementation(notReachable),
     spyOn(threadsApi, 'getThread').mockImplementation(notReachable),
     spyOn(threadsApi, 'getThreadEvents').mockImplementation(notReachable),
+    spyOn(githubApi, 'githubItem').mockImplementation(notReachable),
     spyOn(gitApi, 'getGitStatuses').mockImplementation(notReachable),
     spyOn(projectsApi, 'listBranches').mockImplementation(notReachable),
   );
@@ -353,7 +362,109 @@ describe('AutomationInboxView — run list', () => {
     );
   });
 
-  test('a run that failed before its agent is one line, and opens its own page', () => {
+  test('a failed run is tagged, and one that opened issues says where they are', () => {
+    const issue = (
+      number: number,
+      state?: AutomationIssueFactoryRun['state'],
+      delivery = false,
+    ): AutomationRunIssue => ({
+      number,
+      url: '',
+      findings: 1,
+      findingIds: [],
+      factory: state ? { state, reason: null, delivery } : null,
+    });
+    const withRun = (id: string, run: Partial<InboxItem['run']>): InboxItem => {
+      const item = inboxItem(id, 'pending');
+      return { ...item, run: { ...item.run, ...run } };
+    };
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        withRun('failed', { status: 'failed' }),
+        withRun('mixed', {
+          issues: [
+            issue(1),
+            issue(2, 'merged'),
+            issue(3, 'working'),
+            issue(4, 'waiting_human'),
+            issue(5, 'waiting_human', true),
+            issue(6, 'working'),
+          ],
+        }),
+        withRun('unknown', { issues: [{ ...issue(1), factory: undefined }] }),
+        withRun('plain', {}),
+      ],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+    const groups = (id: string) =>
+      screen.queryAllByTestId(`inbox-row-issues-${id}`).map((e) => e.textContent);
+
+    expect(screen.getByTestId('inbox-row-tags-failed').textContent).toBe('Error');
+    expect(groups('mixed')).toEqual([
+      '#4Needs a person',
+      '#5Delivery',
+      '#3#6Implementing',
+      '#1Not in factory',
+      '#2Merged',
+    ]);
+    // A server from before the field says nothing of the factory: neither does the row.
+    expect(groups('unknown')).toEqual(['#1']);
+    expect(screen.queryByTestId('inbox-row-tags-plain')).toBeNull();
+  });
+
+  test('an issue shows whether it is open, asking GitHub only when its run did not merge', async () => {
+    const asked = spyOn(githubApi, 'githubItem').mockImplementation((_project, number) =>
+      okAsync({ kind: 'issue', state: number === 1 ? 'open' : 'closed', url: '' } as never),
+    );
+    spies.push(asked);
+    const issue = (number: number, state?: 'merged'): AutomationRunIssue => ({
+      number,
+      url: '',
+      findings: 1,
+      findingIds: [],
+      factory: state ? { state, reason: null, delivery: false } : null,
+    });
+    const item = inboxItem('run-1', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [{ ...item, run: { ...item.run, issues: [issue(1), issue(2), issue(3, 'merged')] } }],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+
+    expect(await screen.findByTestId('inbox-row-issue-1-icon-open')).toBeInTheDocument();
+    expect(await screen.findByTestId('inbox-row-issue-2-icon-closed')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-row-issue-3-icon-closed')).toBeInTheDocument();
+    expect(asked.mock.calls.map(([, number]) => number)).toEqual([1, 2]);
+  });
+
+  test('an issue of the row opens the issue, not the run', () => {
+    const item = inboxItem('run-1', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        {
+          ...item,
+          run: { ...item.run, issues: [{ number: 7, url: '', findings: 1, findingIds: [] }] },
+        },
+      ],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+    const before = screen.getByTestId('location').textContent;
+    try {
+      fireEvent.click(screen.getByTestId('inbox-row-issue-7'));
+      expect(useGitHubItemViewerStore.getState().target).toMatchObject({
+        kind: 'issue',
+        projectId: 'proj-1',
+        number: 7,
+      });
+      expect(screen.getByTestId('location').textContent).toBe(before);
+    } finally {
+      useGitHubItemViewerStore.getState().close();
+    }
+  });
+
+  test('a run that failed before its agent does not show its reason, and opens its own page', () => {
     const { run } = inboxItem('run-5', 'pending');
     seedAutomations({
       automations: [automation],

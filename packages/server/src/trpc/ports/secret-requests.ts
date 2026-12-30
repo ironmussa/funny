@@ -47,6 +47,9 @@ function createSecretRequestsPort(
     async answer(userId, input) {
       return service().answer(userId, input).mapErr(requestFailure);
     },
+    async approveDeletion(userId, threadId, requestId) {
+      return service().approveDeletion(userId, threadId, requestId).mapErr(requestFailure);
+    },
     async decline(userId, threadId, requestId) {
       return service().decline(userId, threadId, requestId).mapErr(requestFailure);
     },

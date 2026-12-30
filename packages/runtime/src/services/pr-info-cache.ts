@@ -77,6 +77,12 @@ const failedAt = new Map<string, number>();
 // One repository listing at a time per project path, and when the last one failed.
 const listingInflight = new Map<string, Promise<RepoPRListing>>();
 const listingFailedAt = new Map<string, number>();
+// When a listing cut at its limit did not name a branch. It may still have an
+// older PR, so this is never an answer: it only keeps the same branches from
+// starting the same listing again (40 of the 42 in one day did). Until
+// LISTED_NO_PR_MAX_MS has passed a list leaves them alone; a lookup of the
+// branch on its own still asks.
+const unlistedAt = new Map<string, number>();
 // Bumped by invalidatePRInfo: a listing that started before an invalidation
 // stores nothing, since it may predate the PR that caused it.
 let invalidations = 0;
@@ -276,6 +282,7 @@ function setAnswer(key: string, data: BranchPRInfo | null): void {
   const previous = prInfoCache.get(key);
   const noPRRepeats = !data && previous && !previous.data ? previous.noPRRepeats + 1 : 0;
   prInfoCache.set(key, { data, ts: Date.now(), noPRRepeats });
+  unlistedAt.delete(key);
 }
 
 function dropExpired(): void {
@@ -286,6 +293,15 @@ function dropExpired(): void {
   for (const [other, at] of failedAt) {
     if (now - at >= PR_FAILURE_BACKOFF_MS) failedAt.delete(other);
   }
+  for (const [other, at] of unlistedAt) {
+    if (now - at >= LISTED_NO_PR_MAX_MS) unlistedAt.delete(other);
+  }
+}
+
+/** Whether a listing that could not name every branch's PR left this one out recently. */
+function recentlyUnlisted(key: string): boolean {
+  const at = unlistedAt.get(key);
+  return at !== undefined && Date.now() - at < LISTED_NO_PR_MAX_MS;
 }
 
 /** Number of cached answers (for tests and diagnostics). */
@@ -396,7 +412,8 @@ export function schedulePRLookup(opts: {
  * Fire-and-forget PR lookups for many branches of one project, e.g. every
  * branch of a commit graph. Below {@link BULK_LOOKUP_MIN_BRANCHES} misses each
  * branch goes through {@link schedulePRLookup}; above, one listing of the
- * repository's PRs answers them all. `onUpdate` runs per branch with its answer
+ * repository's PRs answers them all, but for the branches a recent listing cut at
+ * its limit did not name: those stay unknown and are not asked about. `onUpdate` runs per branch with its answer
  * (cached answers included), like {@link schedulePRLookup}'s. The returned
  * promise settles once every lookup has settled (stored and reported); it never
  * rejects, so a caller may wait on it or ignore it.
@@ -424,24 +441,32 @@ export function schedulePRLookups(opts: {
       settled.push(lookUp(branch));
     else if (!inFailureBackoff(key)) misses.push(branch);
   }
-  if (misses.length < BULK_LOOKUP_MIN_BRANCHES) {
-    for (const branch of misses) settled.push(lookUp(branch));
+  // Few enough to ask about each: also those no listing named.
+  const asked =
+    misses.length < BULK_LOOKUP_MIN_BRANCHES
+      ? misses
+      : misses.filter((branch) => !recentlyUnlisted(prCacheKey(projectPath, branch)));
+  if (asked.length < BULK_LOOKUP_MIN_BRANCHES) {
+    for (const branch of asked) settled.push(lookUp(branch));
     return Promise.all(settled).then(
       () => {},
       () => {},
     );
   }
   const startedAt = invalidations;
-  const listed = fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
+  const listed = fetchRepoListing(projectPath, ghEnv, asked.length)?.then(
     (listing) => {
       if (invalidations !== startedAt) return;
       dropExpired();
       const answers: [branch: string, pr: BranchPRInfo | null][] = [];
-      for (const branch of misses) {
+      for (const branch of asked) {
+        const key = prCacheKey(projectPath, branch);
         const pr = listing.prFor(branch);
         // Past the listing's limit a branch may still have an older PR: leave it unknown.
-        if (!pr && !listing.complete) continue;
-        const key = prCacheKey(projectPath, branch);
+        if (!pr && !listing.complete) {
+          unlistedAt.set(key, Date.now());
+          continue;
+        }
         failedAt.delete(key);
         setAnswer(key, pr);
         answers.push([branch, pr]);
@@ -509,6 +534,7 @@ export function invalidatePRInfo(branch: string): void {
   const known = [...prInfoCache.keys(), ...prFetchInflight.keys(), ...store.keys()];
   const keys = new Set(known.filter((key) => key.endsWith(suffix)));
   store.remove([...keys]);
+  for (const key of unlistedAt.keys()) if (key.endsWith(suffix)) unlistedAt.delete(key);
   for (const key of keys) {
     prInfoCache.delete(key);
     failedAt.delete(key);
@@ -538,6 +564,7 @@ export function resetPRInfoCacheForTests(): void {
   prFetchInflight.clear();
   detachedLookups.clear();
   failedAt.clear();
+  unlistedAt.clear();
   listingInflight.clear();
   listingFailedAt.clear();
 }

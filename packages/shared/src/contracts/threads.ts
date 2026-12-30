@@ -306,7 +306,16 @@ export const threadBodies = {
   setPermissionMode: permissionModeBody,
   setStatus: lifecycleValueBody('status', THREAD_STATUS_VALUES),
   setStage: lifecycleValueBody('stage', THREAD_STAGE_VALUES),
+  reorderQueue: z.object({ messageIds: z.array(z.string().min(1)).min(1).max(1000) }),
+  /** Without `messageId` the queue goes on; with one, that message is sent now. */
+  runQueue: z.object({ messageId: z.string().min(1).optional() }),
 };
+
+/** A thread's follow-up queue after a change to it. */
+export interface QueueSummary {
+  queuedCount: number;
+  paused: boolean;
+}
 
 /** The validated query of one thread read. */
 export type ThreadQuery<K extends keyof typeof threadQueries> = z.output<(typeof threadQueries)[K]>;

@@ -10,6 +10,7 @@ import {
 } from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 import { openGitHubItem } from '@/stores/github-item-viewer-store';
 
@@ -84,7 +85,7 @@ export function IssueChip({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
+                onKeyDown={keepKeysInside}
                 className={buttonClass}
                 data-testid={testId}
                 aria-label={label}
@@ -117,7 +118,7 @@ export function IssueChip({
           <button
             type="button"
             onClick={openInFunny}
-            onKeyDown={(event) => event.stopPropagation()}
+            onKeyDown={keepKeysInside}
             className={buttonClass}
             data-testid={testId}
             aria-label={label}

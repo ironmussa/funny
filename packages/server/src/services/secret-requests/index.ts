@@ -15,7 +15,7 @@ import { db } from '../../db/index.js';
 import * as keyring from '../../lib/crypto.js';
 import { log } from '../../lib/logger.js';
 import { projectAccessAllows } from '../project-access.js';
-import { projectSecretsService } from '../project-secrets.js';
+import { projectSecretsService, removeNamedSecret } from '../project-secrets.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import type { RunnerPorts } from '../runner-thread-launcher.js';
 import { postThreadFollowUp } from '../thread-follow-ups.js';
@@ -39,6 +39,8 @@ function build(): SecretRequestsService {
     crypto: keyring,
     sandboxThreadOfRunner,
     setProjectSecret: (userId, input) => projectSecretsService().set(userId, input),
+    removeProjectSecret: (userId, target) =>
+      removeNamedSecret(projectSecretsService(), userId, target),
     canManageProject: (userId, projectId) => projectAccessAllows(userId, projectId, 'manage'),
     async postFollowUp(ownerId, threadId, content) {
       // Read at call time: before start the outcome is only on the card.

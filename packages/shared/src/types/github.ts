@@ -164,7 +164,14 @@ export interface CICheck {
   html_url: string | null;
   started_at: string | null;
   completed_at: string | null;
+  /** The GitHub App that runs the check: GitHub Actions, or a service such as CodeRabbit. */
   app_name: string | null;
+  app_logo_url?: string | null;
+  /** The Actions workflow the check is a job of, and the event that started it. */
+  workflow_name?: string | null;
+  event?: string | null;
+  /** What the app says about the result in one line (`42 jobs · 29m`). */
+  title?: string | null;
 }
 
 export type MergeableState = 'mergeable' | 'conflicting' | 'unknown';
@@ -375,6 +382,19 @@ export interface PRFile {
 
 // ─── PR Commits ─────────────────────────────────────────
 
+/** An author or co-author of a commit: the GitHub login, or the git name without one. */
+export interface PRCommitAuthor {
+  name: string;
+  avatar_url: string;
+}
+
+/** A commit's checks, counted as GitHub does: `passed` leaves out skipped and neutral ones. */
+export interface PRCommitChecks {
+  state: 'passed' | 'failed' | 'running';
+  passed: number;
+  total: number;
+}
+
 export interface PRCommit {
   sha: string;
   message: string;
@@ -385,6 +405,10 @@ export interface PRCommit {
   /** Raw git author name, used when the commit is not linked to a GitHub user. */
   author_name?: string | null;
   date: string;
+  /** Every author, co-authors included. Only the PR's commit list has it. */
+  authors?: PRCommitAuthor[];
+  /** Null when the commit has no checks. Only the PR's commit list has it. */
+  checks?: PRCommitChecks | null;
 }
 
 export interface CloneRepoRequest {

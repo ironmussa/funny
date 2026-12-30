@@ -56,9 +56,9 @@ export const factoryApi = {
   dropOverride: (projectId: string, field: FactoryDefinableField) =>
     trpcCall(() => procedures.dropOverride.mutate({ projectId, field })),
   listRuns: (projectId: string) => trpcCall(() => procedures.runs.query({ projectId })),
-  /** The run list unless it is still `version` (then `runs: null`). */
+  /** The run list, or what changed in it since `version` (then `runs: null`). */
   listRunsSince: (projectId: string, version?: string) =>
-    trpcCall(() => procedures.runsSince.query({ projectId, version })),
+    trpcCall(() => procedures.runsSince.query({ projectId, version, changes: true })),
   getOutcomes: (projectId: string, selection: FactoryOutcomesSelection) =>
     trpcCall(() => procedures.outcomes.query({ projectId, ...selection })),
   getOutcomeSeries: (projectId: string, period: FactoryOutcomePeriod, count: number) =>

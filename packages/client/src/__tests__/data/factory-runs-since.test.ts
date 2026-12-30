@@ -57,6 +57,39 @@ describe('factory run list poll', () => {
     expect(api.listRunsSince).toHaveBeenLastCalledWith('p1', 'v2');
   });
 
+  test('a poll that answers changes keeps the other runs, and drops the removed ones', async () => {
+    const [r1, r2, r3] = ['r1', 'r2', 'r3'].map((id) => buildFactoryRun({ id }));
+    api.listRunsSince.mockReturnValueOnce(okAsync({ version: 'v1', runs: [r1, r2, r3] }));
+    await read();
+    const changed = buildFactoryRun({ id: 'r2', state: 'stopped' });
+    api.listRunsSince.mockReturnValueOnce(
+      okAsync({ version: 'v2', runs: null, changes: { ids: ['r2', 'r1'], runs: [changed] } }),
+    );
+    const list = await read();
+    expect(list.map((run) => [run.id, run.state])).toEqual([
+      ['r2', 'stopped'],
+      ['r1', r1!.state],
+    ]);
+
+    api.listRunsSince.mockReturnValueOnce(okAsync({ version: 'v2', runs: null }));
+    const cached = layer.queryClient.getQueryData<unknown>(['factory', 'runs', 'p1']);
+    expect(await read()).toBe(cached as typeof list);
+    expect(api.listRunsSince).toHaveBeenLastCalledWith('p1', 'v2');
+    expect(api.listRuns).not.toHaveBeenCalled();
+  });
+
+  test('changes to a list a local write replaced meanwhile read the whole list', async () => {
+    const r1 = buildFactoryRun({ id: 'r1' });
+    api.listRunsSince.mockReturnValueOnce(okAsync({ version: 'v1', runs: [r1] }));
+    await read();
+    api.listRunsSince.mockImplementationOnce(() => {
+      writeFactoryRun('p1', buildFactoryRun({ id: 'r1', state: 'stopped' }), layer);
+      return okAsync({ version: 'v2', runs: null, changes: { ids: ['r1'], runs: [] } });
+    });
+    api.listRuns.mockReturnValueOnce(okAsync([buildFactoryRun({ id: 'r1', state: 'merged' })]));
+    expect((await read()).map((run) => run.state)).toEqual(['merged']);
+  });
+
   test('after a local write the next poll sends no version', async () => {
     api.listRunsSince.mockReturnValueOnce(
       okAsync({ version: 'v1', runs: [buildFactoryRun({ id: 'r1' })] }),

@@ -10,6 +10,7 @@ import { waitFor } from '@funny/test-kit';
 
 import {
   checkEnv,
+  openQueuedRun,
   runCheck,
   VITEST_REPORTER,
   withTscDiagnostics,
@@ -260,6 +261,22 @@ describe('runCheck', () => {
     const result = await runCheck(run, { progressPath });
     expect(result.progress.progress.status).toBe('failed');
     expect(readTest()).toMatchObject({ status: 'failed', startedAt: 1 });
+  });
+
+  test('a self-reporting command that never reports still ends its queued file', async () => {
+    const run: CheckPlan = {
+      kind: 'test',
+      cwd: dir,
+      progress: 'test',
+      notes: [],
+      progressEnv: 'FUNNY_TEST_PROGRESS',
+      steps: [{ name: 'test', command: 'echo done', tool: 'script' }],
+    };
+    openQueuedRun(run, progressPath);
+    expect(readTest()).toMatchObject({ status: 'running', suites: [{ status: 'queued' }] });
+    const result = await runCheck(run, { progressPath });
+    expect(result.progress.progress.status).toBe('passed');
+    expect(readTest()).toMatchObject({ status: 'passed', suites: [{ status: 'passed' }] });
   });
 });
 

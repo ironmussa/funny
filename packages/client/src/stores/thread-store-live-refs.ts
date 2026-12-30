@@ -133,12 +133,12 @@ function landLiveThread(
   // Refcount may have dropped while fetching (unmount, race) — only land
   // the data if someone still wants it.
   if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return false;
-  const { queuedCount, queuedNextMessage, ...thread } = detail;
+  const { queuedCount, queuedNextMessage, queuePaused, ...thread } = detail;
   const messageCount = thread.messages?.length ?? 0;
   const hydrated = timeThreadApply('hydrate', 'live', messageCount, () =>
     hydrateThreadSnapshot(get, threadId, thread, threadEvents),
   );
-  seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
+  seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage, queuePaused);
   settlePreSendStateFromFetch(thread.id, thread.status);
   timeThreadApply('adopt', 'live', messageCount, () => adoptThreadDetail(thread));
   threadLoadCommits.published(threadId, 'live', 'urgent', messageCount);

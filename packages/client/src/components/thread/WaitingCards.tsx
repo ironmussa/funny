@@ -1,26 +1,40 @@
-import {
-  Clock,
-  Check,
-  X,
-  Send,
-  ShieldCheck,
-  ShieldQuestion,
-  AlertTriangle,
-  RotateCw,
-} from 'lucide-react';
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { AlertTriangle, Clock, type LucideIcon, ShieldQuestion, X } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Spinner } from '@/components/ui/spinner';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
 import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { CONTINUE_PROMPT } from '@/lib/render-items';
-import { cn } from '@/lib/utils';
 import { CODE_FONT_SIZE_PX, CODE_LINE_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 
-import { EventCard } from './EventCard';
+import {
+  EventCard,
+  EventCardActions,
+  EventCardBar,
+  EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
+} from './EventCard';
+
+function CardTitle({
+  icon,
+  tone,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: 'warning' | 'error';
+  children: ReactNode;
+}) {
+  return (
+    <EventCardBar>
+      <EventCardIcon icon={icon} tone={tone} />
+      <span className="text-foreground min-w-0 font-medium">{children}</span>
+    </EventCardBar>
+  );
+}
 
 export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   const { t } = useTranslation();
@@ -39,63 +53,53 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
   };
 
   return (
-    <EventCard className="space-y-2.5">
-      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
-        <Clock className="icon-sm text-status-warning shrink-0" />
+    <EventCard tone="warning" padding="none">
+      <CardTitle icon={Clock} tone="warning">
         {t('thread.waitingForResponse')}
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          data-testid="waiting-accept"
-          onClick={() => onSend(CONTINUE_PROMPT)}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-        >
-          <Check className="icon-sm" />
-          {t('thread.acceptContinue')}
-        </button>
-        <button
-          data-testid="waiting-reject"
-          onClick={() => onSend('No, do not proceed with that action.')}
-          className="border-border bg-muted text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-        >
-          <X className="icon-sm" />
-          {t('thread.reject')}
-        </button>
-      </div>
-
-      <div className="flex gap-2">
-        <Input
-          ref={inputRef}
-          data-testid="waiting-response-input"
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmitInput();
-            }
-          }}
-          placeholder={t('thread.waitingInputPlaceholder')}
-          className="flex-1"
-        />
-        <button
-          data-testid="waiting-send"
-          onClick={handleSubmitInput}
-          disabled={!input.trim()}
-          className={cn(
-            'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
-            input.trim()
-              ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-              : 'bg-muted text-muted-foreground cursor-not-allowed',
-          )}
-        >
-          <Send className="icon-xs" />
-          {t('thread.send')}
-        </button>
-      </div>
+      </CardTitle>
+      <EventCardBody className="space-y-2">
+        <div className="flex gap-2">
+          <Input
+            ref={inputRef}
+            data-testid="waiting-response-input"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmitInput();
+              }
+            }}
+            placeholder={t('thread.waitingInputPlaceholder')}
+            className="flex-1"
+            size="xs"
+          />
+          <Button
+            variant="secondary"
+            size="xs"
+            data-testid="waiting-send"
+            onClick={handleSubmitInput}
+            disabled={!input.trim()}
+          >
+            {t('thread.send')}
+          </Button>
+        </div>
+        <EventCardActions>
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid="waiting-reject"
+            onClick={() => onSend('No, do not proceed with that action.')}
+          >
+            {t('thread.reject')}
+          </Button>
+          <Button size="xs" data-testid="waiting-accept" onClick={() => onSend(CONTINUE_PROMPT)}>
+            {t('thread.acceptContinue')}
+          </Button>
+        </EventCardActions>
+      </EventCardBody>
     </EventCard>
   );
 }
@@ -109,22 +113,22 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="provider-error-card" className="space-y-2.5">
-      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
-        <AlertTriangle className="icon-sm text-status-error shrink-0" />
-        {t('thread.providerErrorWaiting', 'The provider returned an error. Retry when ready.')}
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          data-testid="provider-error-retry"
-          onClick={() => onSend(CONTINUE_PROMPT)}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-        >
-          <RotateCw className="icon-sm" />
-          {t('common.retry')}
-        </button>
-      </div>
+    <EventCard tone="error" padding="none" data-testid="provider-error-card">
+      <EventCardBar className="flex-wrap">
+        <EventCardIcon icon={X} tone="error" />
+        <span className="text-foreground min-w-0 font-medium">
+          {t('thread.providerErrorWaiting', 'The provider returned an error. Retry when ready.')}
+        </span>
+        <EventCardEnd>
+          <Button
+            size="xs"
+            data-testid="provider-error-retry"
+            onClick={() => onSend(CONTINUE_PROMPT)}
+          >
+            {t('common.retry')}
+          </Button>
+        </EventCardEnd>
+      </EventCardBar>
     </EventCard>
   );
 }
@@ -139,20 +143,19 @@ export function CodexSdkApprovalUnavailableCard() {
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="codex-sdk-approval-unavailable" className="space-y-2">
-      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
-        <AlertTriangle className="icon-sm text-status-warning shrink-0" />
+    <EventCard padding="none" data-testid="codex-sdk-approval-unavailable">
+      <CardTitle icon={AlertTriangle} tone="warning">
         {t(
           'thread.codexSdkApprovalUnavailableTitle',
           'Codex needs an approval that this runner cannot answer interactively.',
         )}
-      </div>
-      <p className="text-muted-foreground text-xs">
+      </CardTitle>
+      <EventCardBody className="text-muted-foreground">
         {t(
           'thread.codexSdkApprovalUnavailableBody',
           'Start a new run with a suitable permission mode.',
         )}
-      </p>
+      </EventCardBody>
     </EventCard>
   );
 }
@@ -165,17 +168,16 @@ export function PermissionContinuationLostCard() {
   const { t } = useTranslation();
 
   return (
-    <EventCard data-testid="permission-continuation-lost" className="space-y-2">
-      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
-        <AlertTriangle className="icon-sm text-status-warning shrink-0" />
+    <EventCard padding="none" data-testid="permission-continuation-lost">
+      <CardTitle icon={AlertTriangle} tone="warning">
         {t('thread.permissionContinuationLostTitle', 'The approval request could not be resumed.')}
-      </div>
-      <p className="text-muted-foreground text-xs">
+      </CardTitle>
+      <EventCardBody className="text-muted-foreground">
         {t(
           'thread.permissionContinuationLostBody',
           'The runner disconnected while this approval was pending. Start a new run to continue.',
         )}
-      </p>
+      </EventCardBody>
     </EventCard>
   );
 }
@@ -262,93 +264,87 @@ export function PermissionApprovalCard({
   };
 
   return (
-    <EventCard className="space-y-2.5">
-      <div className="text-foreground flex items-center gap-2 text-xs font-medium">
-        <ShieldQuestion className="icon-sm text-status-warning shrink-0" />
+    <EventCard tone="warning" padding="none">
+      <CardTitle icon={ShieldQuestion} tone="warning">
         {t('thread.permissionRequired')}
-      </div>
-      <p className="text-foreground text-xs">{t('thread.permissionMessage', { tool: toolName })}</p>
-      {displayedInput && (
-        <div className="space-y-1">
-          {bashCommand && highlightedBash ? (
-            <ScrollArea variant="muted" className="max-h-32">
-              <pre
-                data-testid="permission-card-tool-input"
-                style={{
-                  '--permission-input-font-size': `${CODE_FONT_SIZE_PX[fontSize]}px`,
-                  '--permission-input-line-height': `${CODE_LINE_HEIGHT_PX[fontSize]}px`,
-                }}
-                className="hljs p-2 font-mono text-[length:var(--permission-input-font-size)] leading-[var(--permission-input-line-height)] break-all whitespace-pre-wrap"
-                dangerouslySetInnerHTML={{ __html: highlightedBash }}
-              />
-            </ScrollArea>
-          ) : (
-            <ScrollArea variant="muted" className="max-h-32">
-              <pre
-                data-testid="permission-card-tool-input"
-                style={{
-                  '--permission-input-font-size': `${CODE_FONT_SIZE_PX[fontSize]}px`,
-                  '--permission-input-line-height': `${CODE_LINE_HEIGHT_PX[fontSize]}px`,
-                }}
-                className="text-muted-foreground p-2 font-mono text-[length:var(--permission-input-font-size)] leading-[var(--permission-input-line-height)] break-all whitespace-pre-wrap"
+      </CardTitle>
+      <EventCardBody className="space-y-2">
+        <p className="text-foreground">{t('thread.permissionMessage', { tool: toolName })}</p>
+        {displayedInput && (
+          <div className="space-y-1">
+            {bashCommand && highlightedBash ? (
+              <ScrollArea variant="muted" className="max-h-32">
+                <pre
+                  data-testid="permission-card-tool-input"
+                  style={{
+                    '--permission-input-font-size': `${CODE_FONT_SIZE_PX[fontSize]}px`,
+                    '--permission-input-line-height': `${CODE_LINE_HEIGHT_PX[fontSize]}px`,
+                  }}
+                  className="hljs p-2 font-mono text-[length:var(--permission-input-font-size)] leading-[var(--permission-input-line-height)] break-all whitespace-pre-wrap"
+                  dangerouslySetInnerHTML={{ __html: highlightedBash }}
+                />
+              </ScrollArea>
+            ) : (
+              <ScrollArea variant="muted" className="max-h-32">
+                <pre
+                  data-testid="permission-card-tool-input"
+                  style={{
+                    '--permission-input-font-size': `${CODE_FONT_SIZE_PX[fontSize]}px`,
+                    '--permission-input-line-height': `${CODE_LINE_HEIGHT_PX[fontSize]}px`,
+                  }}
+                  className="text-muted-foreground p-2 font-mono text-[length:var(--permission-input-font-size)] leading-[var(--permission-input-line-height)] break-all whitespace-pre-wrap"
+                >
+                  {displayedInput}
+                </pre>
+              </ScrollArea>
+            )}
+            {isLongInput && (
+              <button
+                data-testid="permission-card-tool-input-toggle"
+                onClick={() => setShowFullInput((v) => !v)}
+                className="text-muted-foreground hover:text-foreground text-xs underline"
               >
-                {displayedInput}
-              </pre>
-            </ScrollArea>
-          )}
-          {isLongInput && (
-            <button
-              data-testid="permission-card-tool-input-toggle"
-              onClick={() => setShowFullInput((v) => !v)}
-              className="text-muted-foreground hover:text-foreground text-xs underline"
+                {showFullInput ? t('common.showLess') : t('common.showMore')}
+              </button>
+            )}
+          </div>
+        )}
+        <EventCardActions>
+          {onDeny && (
+            <Button
+              variant="ghost"
+              size="xs"
+              data-testid="permission-deny"
+              onClick={handleDeny}
+              disabled={!!loading}
+              loading={loading === 'deny'}
             >
-              {showFullInput ? t('common.showLess') : t('common.showMore')}
-            </button>
+              {t('thread.denyPermission')}
+            </Button>
           )}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          data-testid="permission-approve-once"
-          onClick={handleApprove}
-          disabled={!!loading}
-          className={cn(
-            'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors',
-            loading && 'opacity-50 pointer-events-none',
+          {onAlwaysAllow && (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="permission-approve-always"
+              onClick={handleAlwaysAllow}
+              disabled={!!loading}
+              loading={loading === 'always'}
+            >
+              {t('thread.alwaysAllow')}
+            </Button>
           )}
-        >
-          {loading === 'approve' ? <Spinner size="sm" /> : <Check className="icon-sm" />}
-          {t('thread.approveJustOnce')}
-        </button>
-        {onAlwaysAllow && (
-          <button
-            data-testid="permission-approve-always"
-            onClick={handleAlwaysAllow}
+          <Button
+            size="xs"
+            data-testid="permission-approve-once"
+            onClick={handleApprove}
             disabled={!!loading}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary/80 text-primary-foreground hover:bg-primary/70 transition-colors',
-              loading && 'opacity-50 pointer-events-none',
-            )}
+            loading={loading === 'approve'}
           >
-            {loading === 'always' ? <Spinner size="sm" /> : <ShieldCheck className="icon-sm" />}
-            {t('thread.alwaysAllow')}
-          </button>
-        )}
-        {onDeny && (
-          <button
-            data-testid="permission-deny"
-            onClick={handleDeny}
-            disabled={!!loading}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-border bg-muted text-muted-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 transition-colors',
-              loading && 'opacity-50 pointer-events-none',
-            )}
-          >
-            {loading === 'deny' ? <Spinner size="sm" /> : <X className="icon-sm" />}
-            {t('thread.denyPermission')}
-          </button>
-        )}
-      </div>
+            {t('thread.approveJustOnce')}
+          </Button>
+        </EventCardActions>
+      </EventCardBody>
     </EventCard>
   );
 }

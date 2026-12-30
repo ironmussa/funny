@@ -565,6 +565,8 @@
       "rebaseAndMerge": "Rebase and merge",
       "rebaseHint": "Rebase commits onto the base",
       "lastCommitBy": "Last commit by",
+      "commitsOn": "Commits on {{date}}",
+      "commitChecks": "{{passed}} of {{total}} checks passed",
       "mergeFailed": "Failed to merge pull request",
       "searchPlaceholder": "Search pull requests…",
       "timeline": {
@@ -606,6 +608,14 @@
       "mergeConflicts": "Merge conflicts",
       "ci": {
         "done": "CI {{done}}/{{total}}",
+        "checks": "Checks",
+        "notCompleted": "Some checks haven't completed yet",
+        "someFailed": "Some checks failed",
+        "allPassed": "All checks have passed",
+        "successful": "{{count}} successful",
+        "skipped": "{{count}} skipped",
+        "neutral": "{{count}} neutral",
+        "inProgress": "{{count}} in progress",
         "failed": "{{count}} failed",
         "running": "{{count}} running",
         "queued": "{{count}} queued",
@@ -640,8 +650,18 @@
       "rateLimitedHint": "GitHub API rate limit reached. Polling paused.",
       "openOnGithub": "Open PR on GitHub",
       "toggleChecks": "Show CI checks",
-      "startedJustNow": "started just now",
-      "startedAgo": "started {{time}} ago",
+      "startedJustNow": "Started just now",
+      "startedAgo": "Started {{time}} ago",
+      "outcome": {
+        "successIn": "Successful in {{time}}",
+        "failureAfter": "Failed after {{time}}",
+        "timedOutAfter": "Timed out after {{time}}",
+        "timedOut": "Timed out",
+        "cancelledAfter": "Cancelled after {{time}}",
+        "completedIn": "Completed in {{time}}",
+        "completed": "Completed",
+        "skippedAgo": "Skipped {{time}} ago"
+      },
       "state": {
         "queued": "Queued",
         "inProgress": "In progress",
@@ -1488,6 +1508,7 @@
     "openInEditor": "Open in {{editor}}: {{path}}",
     "copy": "Copy",
     "preview": "Preview",
+    "download": "Download",
     "viewSource": "View source",
     "viewChanges": "View changes",
     "other": "Other",
@@ -2004,6 +2025,17 @@
     "deleteQueuedMessage": "Delete",
     "saveQueuedMessage": "Save",
     "cancelQueuedEdit": "Cancel",
+    "moveQueuedMessage": "Drag to reorder, or use the arrow keys",
+    "sendQueuedNow": "Send now (interrupts the current turn)",
+    "queuePaused": "Paused",
+    "pauseQueue": "Pause the queue: nothing is sent until you resume it",
+    "resumeQueue": "Resume the queue",
+    "clearQueue": "Clear the queue",
+    "clearQueueTitle": "Clear the queue?",
+    "clearQueueDescription": "Its messages are deleted without being sent.",
+    "queuedByPerson": "Written by a person",
+    "queuedByThread": "From another thread",
+    "queuedByWake": "Automatic: a watcher or a task that ended",
     "checkoutBlocked": "Cannot switch to branch \"{{branch}}\" — you have uncommitted changes that would be overwritten. Current branch: {{currentBranch}}. Commit or stash your changes, or use worktree mode.",
     "compactConfirmTitle": "Compact conversation?",
     "compactConfirmBody": "This summarizes the current conversation to free up context. Earlier messages are condensed and the full detail is no longer available to the agent.",
@@ -3491,6 +3523,8 @@
     "emptyHint": "Automation results that need review will appear here.",
     "noMatch": "No runs match your filters",
     "runMissing": "This run is not in the inbox",
+    "error": "Error",
+    "notInFactory": "Not in factory",
     "noAgent": "No agent started in this run, so it has no conversation.",
     "runState": {
       "label": "State",
@@ -3574,7 +3608,8 @@
     "badge": {
       "declined": "Declined",
       "expired": "Expired",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "deleted": "Deleted"
     },
     "asking": "Asking for a secret…",
     "refused": "Secret request refused",
@@ -3595,7 +3630,12 @@
     "fileHelp": "It never appears in the chat. The agent reads it from a private file for 24 hours, and can see what its commands print.",
     "secretHelp": "It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.",
     "decline": "Decline",
-    "save": "Save securely"
+    "save": "Save securely",
+    "deleteLabel": "Delete secret",
+    "doneDeleted": "Deleted from the project.",
+    "deleteSharedHelp": "This secret is shared: every member of the project loses it. Its value cannot be recovered.",
+    "deletePersonalHelp": "This is your personal secret. Its value cannot be recovered.",
+    "delete": "Delete secret"
   },
   "spawnRequest": {
     "label": "New thread on another runner",

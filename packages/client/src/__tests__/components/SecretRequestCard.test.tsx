@@ -13,6 +13,7 @@ const mocks = {
   request: undefined as SecretRequestView | undefined,
   answer: vi.fn() as Mock<(...args: any[]) => any>,
   decline: vi.fn() as Mock<(...args: any[]) => any>,
+  approve: vi.fn() as Mock<(...args: any[]) => any>,
 };
 
 mock.module('@/data/secret-requests/hooks', () => ({
@@ -20,6 +21,7 @@ mock.module('@/data/secret-requests/hooks', () => ({
 }));
 mock.module('@/data/secret-requests/actions', () => ({
   answerSecretRequest: (...args: unknown[]) => mocks.answer(...args),
+  approveSecretDeletion: (...args: unknown[]) => mocks.approve(...args),
   declineSecretRequest: (...args: unknown[]) => mocks.decline(...args),
 }));
 mock.module('@/stores/thread-context', () => ({
@@ -75,6 +77,7 @@ const view = (overrides: Partial<SecretRequestView> = {}): SecretRequestView => 
   expiresAt: '2026-12-03T10:30:00.000Z',
   createdAt: '2026-12-03T10:00:00.000Z',
   answeredAt: null,
+  shared: false,
   canAnswer: true,
   canShare: false,
   sandbox: false,
@@ -146,6 +149,33 @@ describe('SecretRequestCard', () => {
     expect(screen.getByTestId('secret-request-outcome-req-1').textContent).toContain(
       "thread owner's answer",
     );
+  });
+
+  test('a deletion asks for no value, and deletes only when the owner approves', async () => {
+    mocks.request = view({ delivery: 'delete', shared: true });
+    mocks.approve = vi.fn(() => okAsync(view({ delivery: 'delete', state: 'delivered' })));
+    render(<SecretRequestCard output={OUTPUT} />);
+    expect(screen.queryByTestId('secret-request-value-req-1')).toBeNull();
+    expect(screen.getByTestId('secret-request-delete-help-req-1').textContent).toContain(
+      'every member of the project loses it',
+    );
+    expect(mocks.approve).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('secret-request-delete-req-1'));
+    await waitFor(() => expect(mocks.approve).toHaveBeenCalledWith('t1', 'req-1'));
+    expect(mocks.answer).not.toHaveBeenCalled();
+  });
+
+  test('a deletion can be declined, and a sharee sees no button', async () => {
+    mocks.request = view({ delivery: 'delete' });
+    const { unmount } = render(<SecretRequestCard output={OUTPUT} />);
+    fireEvent.click(screen.getByTestId('secret-request-decline-req-1'));
+    await waitFor(() => expect(mocks.decline).toHaveBeenCalledWith('t1', 'req-1'));
+    unmount();
+
+    mocks.request = view({ delivery: 'delete', canAnswer: false });
+    render(<SecretRequestCard output={OUTPUT} />);
+    expect(screen.queryByTestId('secret-request-delete-req-1')).toBeNull();
   });
 
   test('a refused request shows why', () => {

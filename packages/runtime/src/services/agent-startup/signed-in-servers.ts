@@ -7,20 +7,21 @@ import {
 } from '../mcp-relay/connections-client.js';
 import { relayedMcpServer } from '../mcp-relay/relay.js';
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
-import { runsInSandbox } from '../thread-context.js';
+import { isReadOnlyThread, runsInSandbox } from '../thread-context.js';
 import type { SignedInServers } from './load-mcp-servers.js';
 
 /**
  * The MCP servers the thread's owner signed in to (openspec
- * mcp-sign-in-for-every-agent). Undefined when there is none, for a sandbox
- * thread (the server refuses its runner), and when the server cannot answer:
- * the agent then starts without them.
+ * mcp-sign-in-for-every-agent). Undefined when there is none, for a sandbox or
+ * a read-only thread (the server refuses both, and a read-only agent gets no
+ * MCP server), and when the server cannot answer: the agent then starts
+ * without them.
  */
 export async function loadSignedInServers(
   thread: RuntimeThreadRecord | undefined,
   connections: Pick<McpConnectionsClient, 'list'> = mcpConnectionsClient,
 ): Promise<SignedInServers | undefined> {
-  if (!thread || runsInSandbox(thread)) return undefined;
+  if (!thread || runsInSandbox(thread) || isReadOnlyThread(thread)) return undefined;
   const { id: threadId, userId } = thread;
   try {
     const listed = await connections.list(threadId);

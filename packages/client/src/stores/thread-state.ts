@@ -205,7 +205,13 @@ export interface ThreadState {
   handleWSResult: (threadId: string, data: any) => void;
   handleWSQueueUpdate: (
     threadId: string,
-    data: { threadId: string; queuedCount: number; nextMessage?: string },
+    data: {
+      threadId: string;
+      queuedCount: number;
+      nextMessage?: string;
+      paused?: boolean;
+      reordered?: boolean;
+    },
   ) => void;
   handleWSCompactBoundary: (
     threadId: string,

@@ -120,6 +120,9 @@ export interface ThreadWithMessages extends Thread {
   total?: number;
   /** Number of messages before the loaded window. */
   windowStart?: number;
+  /** Opaque; the same as before when no tool call of the newest messages was
+   *  added or answered since. */
+  toolCallMark?: string;
   initInfo?: { tools: string[]; cwd: string; model: string; slashCommands?: string[] };
   /** Last user message — always included even when messages are paginated,
    *  so the UI can show the sticky prompt without loading all messages. */
@@ -132,6 +135,8 @@ export interface ThreadWithMessages extends Thread {
   queuedCount?: number;
   /** Preview/content of the next queued message. */
   queuedNextMessage?: string;
+  /** The owner paused the queue: its messages wait until it is resumed. */
+  queuePaused?: boolean;
   /** Waiting subtype reconstructed from persisted tool calls when status is waiting. */
   waitingReason?: WaitingReason;
   /** Pending tool approval reconstructed from persisted tool calls. */

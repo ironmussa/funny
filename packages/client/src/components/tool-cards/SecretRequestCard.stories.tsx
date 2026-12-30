@@ -64,6 +64,31 @@ export const FileDelivery: Story = {
     ),
 };
 
+/** The agent asks to delete the owner's personal secret (`funny_delete_secret`). */
+export const DeletePersonal: Story = {
+  render: () =>
+    render(
+      buildSecretRequest({
+        id: 'story-delete',
+        reason: 'You rotated the key; nothing uses this one',
+        delivery: 'delete',
+      }),
+    ),
+};
+
+/** Deleting a shared secret takes it from every member. */
+export const DeleteShared: Story = {
+  render: () =>
+    render(
+      buildSecretRequest({
+        id: 'story-delete-shared',
+        reason: 'The Stripe account was closed',
+        delivery: 'delete',
+        shared: true,
+      }),
+    ),
+};
+
 /** Someone the thread is shared with sees the request, with no input. */
 export const SeenBySharee: Story = {
   render: () => render(buildSecretRequest({ id: 'story-sharee', canAnswer: false })),

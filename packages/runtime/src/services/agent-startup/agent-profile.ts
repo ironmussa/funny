@@ -95,6 +95,8 @@ export async function withWatchMcpServer(
       // factory tools only (openspec agent-tool-policy).
       automationTools: canUseAutomationTools(thread) && offersAutomationTools(thread),
       secretRequests: secretRequestsSupported() && offersSecretRequests(thread),
+      // The automation tools' threads: its owner's own, with nobody else's text in it.
+      secretDeletion: canUseAutomationTools(thread) && offersSecretRequests(thread),
       commandTools:
         offersCommandTools(thread) && !deniesShell(start.disallowedTools, start.permissionMode),
       spawnTool: canSpawnThreads(thread, start.permissionMode),

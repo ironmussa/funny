@@ -189,7 +189,10 @@ export const WithQueue: Story = {
 };
 
 const LONG_QUEUE: QueuedMessage[] = [
-  { content: '**Review** the failures of the last `bun test` run, then push the branch again' },
+  {
+    content:
+      'I looked at the **CI failures** of PR #8 and pushed a fix (`f672538`):\n\n- **serve push** (12 failures): they were there before, see [the run](https://example.com).\n- **format/blame**: I cannot reproduce it.\n\n```bash\nbun test --isolate src/blame.test.ts\n```\n\n1. Merge the base\n2. Push the branch again',
+  },
   { content: 'Runs of PR #812 ended: **2 failed**, see `ci.yml`', origin: 'wake' as const },
   { content: '## Report\n\n- [x] merged\n- [ ] deployed', origin: 'factory' as const },
   { content: 'Please check [the plan](https://example.com) again', origin: 'thread' as const },

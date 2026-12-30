@@ -11,6 +11,7 @@ import { useQueueReorder } from '@/hooks/use-queue-reorder';
 import { queuedPreview } from '@/lib/queued-preview';
 import { cn } from '@/lib/utils';
 
+import { QueuedMessageCard } from './QueuedMessageCard';
 import { QueueIconButton } from './QueueIconButton';
 import { QueueOrigin } from './QueueOrigin';
 import type { QueueEditing } from './use-queue-editing';
@@ -201,22 +202,17 @@ function QueueItemView({
           onOpen={() => onOpenImages(message)}
         />
       ) : null}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            data-testid={`queue-text-${message.id}`}
-            onClick={() => editing.startEdit(message)}
-            disabled={disabled}
-            className="text-muted-foreground enabled:hover:text-foreground min-w-0 flex-1 cursor-pointer truncate text-left text-xs disabled:cursor-default"
-          >
-            {preview}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-[min(36rem,calc(100vw-2rem))]">
-          <span className="line-clamp-12 break-words whitespace-pre-line">{preview}</span>
-        </TooltipContent>
-      </Tooltip>
+      <QueuedMessageCard content={message.content}>
+        <button
+          type="button"
+          data-testid={`queue-text-${message.id}`}
+          onClick={() => editing.startEdit(message)}
+          disabled={disabled}
+          className="text-muted-foreground enabled:hover:text-foreground min-w-0 flex-1 cursor-pointer truncate text-left text-xs disabled:cursor-default"
+        >
+          {preview}
+        </button>
+      </QueuedMessageCard>
       <div className={ROW_ACTIONS}>
         <QueueIconButton
           testId={`queue-send-now-${message.id}`}

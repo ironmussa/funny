@@ -812,6 +812,18 @@ describe('PromptInput', () => {
       await waitFor(() => expect(screen.queryByTestId('queue-indicator')).not.toBeInTheDocument());
     });
 
+    test('shows the whole message with its Markdown while its row is pointed at', async () => {
+      const content = 'Fixed **two** things:\n\n- one\n- two';
+      act(() => {
+        seedQueues({ 'thread-1': { count: 1, messages: [{ ...queued[0], content }] } });
+      });
+      fireEvent.mouseEnter(screen.getByTestId('queue-text-q-uno'));
+      fireEvent.mouseMove(screen.getByTestId('queue-text-q-uno'));
+      const card = await screen.findByTestId('queue-message-card');
+      await waitFor(() => expect(card.querySelectorAll('li')).toHaveLength(2));
+      expect(card.querySelector('strong')).toHaveTextContent('two');
+    });
+
     test('edits over several lines: Enter is a new line, Ctrl+Enter saves', async () => {
       fireEvent.click(screen.getByTestId('queue-text-q-uno'));
       const field = screen.getByTestId('queue-edit-textarea-q-uno');

@@ -12,6 +12,7 @@ import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 import { keepLargeBlocksOutOfArenas, trimNativeHeap } from './native-memory.js';
 import { shutdownManager } from './shutdown-manager.js';
+import { projectIndexCount } from './symbol-index-service.js';
 
 /**
  * The runner's memory, sent to Abbacchio as `runner.memory.*` gauges, the
@@ -21,10 +22,10 @@ import { shutdownManager } from './shutdown-manager.js';
  *
  * Every minute: RSS split into anonymous memory (the JS heap and native
  * allocations, which only swap can take back) and file pages (mapped files,
- * which the kernel can drop), the bytes of mapped git packs, the JS heap and
- * the cached repository count. Every 5 minutes: the most numerous object types
- * of the JS heap, to see what grows. `kill -USR2` (heap-diagnostics.ts) gives
- * the full snapshot.
+ * which the kernel can drop), the bytes of mapped git packs, the JS heap, and
+ * the cached repository and symbol index counts. Every 5 minutes: the most
+ * numerous object types of the JS heap, to see what grows. `kill -USR2`
+ * (heap-diagnostics.ts) gives the full snapshot.
  */
 
 const SAMPLE_MS = 60_000;
@@ -92,6 +93,7 @@ async function sampleProcessMemory(): Promise<void> {
   gauge('heap_used_bytes', usage.heapUsed);
   gauge('heap_total_bytes', usage.heapTotal);
   gauge('external_bytes', usage.external);
+  gauge('symbol_indexes', projectIndexCount(), '{index}');
 }
 
 async function sampleNativeGit(): Promise<void> {

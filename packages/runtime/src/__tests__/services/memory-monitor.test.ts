@@ -19,6 +19,12 @@ describe('startMemoryMonitor', () => {
     for (const [, , options] of metric.mock.calls) {
       expect(options.attributes.pid).toBe(process.pid);
     }
+    // How many symbol indexes the runner keeps (#887): a count, naming no project.
+    expect(metric).toHaveBeenCalledWith('runner.memory.symbol_indexes', 0, {
+      type: 'gauge',
+      unit: '{index}',
+      attributes: { pid: process.pid },
+    });
   });
 });
 

@@ -318,13 +318,27 @@ async function extractSymbolsImpl(content: string, filePath: string): Promise<Sy
   }
 
   const P = await ensureParser();
+  // The parser and the tree live in WebAssembly memory, which garbage
+  // collection never frees: each one is deleted however the extraction ends.
   const parser = new P();
-  parser.setLanguage(language);
+  try {
+    parser.setLanguage(language);
+    const tree = parser.parse(content);
+    // web-tree-sitter >=0.25 returns Tree | null (e.g. on oversized input).
+    if (!tree) return [];
+    try {
+      return collectSymbols(tree.rootNode, defs);
+    } finally {
+      tree.delete();
+    }
+  } finally {
+    parser.delete();
+  }
+}
 
-  const tree = parser.parse(content);
+/** Walks a syntax tree. The result holds no node of it, so the tree can be freed after. */
+function collectSymbols(rootNode: any, defs: SymbolNodeDef[]): SymbolInfo[] {
   const symbols: SymbolInfo[] = [];
-  // web-tree-sitter >=0.25 returns Tree | null (e.g. on oversized input).
-  if (!tree) return symbols;
   const defMap = new Map(defs.map((d) => [d.nodeType, d]));
 
   function processNode(node: any, containerName?: string) {
@@ -403,8 +417,7 @@ async function extractSymbolsImpl(content: string, filePath: string): Promise<Sy
     }
   }
 
-  processNode(tree.rootNode);
-  parser.delete();
+  processNode(rootNode);
 
   return symbols;
 }

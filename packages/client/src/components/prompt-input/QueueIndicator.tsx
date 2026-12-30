@@ -123,7 +123,7 @@ function QueueList({ messages, controls, onOpenImages }: QueueListProps) {
     <div
       ref={listRef}
       data-testid="queue-list"
-      className="divide-border max-h-[12.25rem] divide-y overflow-y-auto overscroll-contain *:bg-transparent"
+      className="max-h-[9.625rem] overflow-y-auto overscroll-contain"
     >
       {messages.map((message) => (
         <QueueItem

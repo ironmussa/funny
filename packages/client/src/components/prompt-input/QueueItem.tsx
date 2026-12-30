@@ -86,7 +86,7 @@ function QueueItemEditor({ message, editing }: { message: QueuedMessage; editing
     }
   };
   return (
-    <div className="flex items-start gap-2">
+    <div className="flex items-start gap-2 py-1">
       <Textarea
         ref={focusAtEnd}
         size="xs"
@@ -257,10 +257,7 @@ export function QueueItem({ onMove, ...props }: QueueItemProps) {
     <div
       ref={rowRef}
       data-testid={`queue-item-${message.id}`}
-      className={cn(
-        'group/queue-item relative bg-transparent px-1 py-1 first:pt-0 last:pb-0',
-        isDragging && 'opacity-40',
-      )}
+      className={cn('group/queue-item relative px-1', isDragging && 'opacity-40')}
     >
       {edge && (
         <div

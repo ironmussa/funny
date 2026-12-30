@@ -17,6 +17,7 @@ import { buildThread, seedThreadIndex } from '@/data/threads/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
 import { api } from '@/lib/api';
 import { gitApi } from '@/lib/api/git';
+import { githubApi } from '@/lib/api/github';
 import { projectsApi } from '@/lib/api/projects';
 import { threadsApi } from '@/lib/api/threads';
 import { setActiveOrgSlug } from '@/lib/url-state';
@@ -66,6 +67,7 @@ beforeEach(() => {
     spyOn(api, 'listThreads').mockImplementation(notReachable),
     spyOn(threadsApi, 'getThread').mockImplementation(notReachable),
     spyOn(threadsApi, 'getThreadEvents').mockImplementation(notReachable),
+    spyOn(githubApi, 'githubItem').mockImplementation(notReachable),
     spyOn(gitApi, 'getGitStatuses').mockImplementation(notReachable),
     spyOn(projectsApi, 'listBranches').mockImplementation(notReachable),
   );
@@ -409,6 +411,31 @@ describe('AutomationInboxView — run list', () => {
     // A server from before the field says nothing of the factory: neither does the row.
     expect(groups('unknown')).toEqual(['#1']);
     expect(screen.queryByTestId('inbox-row-tags-plain')).toBeNull();
+  });
+
+  test('an issue shows whether it is open, asking GitHub only when its run did not merge', async () => {
+    const asked = spyOn(githubApi, 'githubItem').mockImplementation((_project, number) =>
+      okAsync({ kind: 'issue', state: number === 1 ? 'open' : 'closed', url: '' } as never),
+    );
+    spies.push(asked);
+    const issue = (number: number, state?: 'merged'): AutomationRunIssue => ({
+      number,
+      url: '',
+      findings: 1,
+      findingIds: [],
+      factory: state ? { state, reason: null, delivery: false } : null,
+    });
+    const item = inboxItem('run-1', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [{ ...item, run: { ...item.run, issues: [issue(1), issue(2), issue(3, 'merged')] } }],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+
+    expect(await screen.findByTestId('inbox-row-issue-1-icon-open')).toBeInTheDocument();
+    expect(await screen.findByTestId('inbox-row-issue-2-icon-closed')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-row-issue-3-icon-closed')).toBeInTheDocument();
+    expect(asked.mock.calls.map(([, number]) => number)).toEqual([1, 2]);
   });
 
   test('an issue of the row opens the issue, not the run', () => {

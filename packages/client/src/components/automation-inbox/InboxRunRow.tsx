@@ -1,4 +1,4 @@
-import type { InboxItem, RunTriageStatus } from '@funny/shared';
+import type { AutomationRunIssue, InboxItem, RunTriageStatus } from '@funny/shared';
 import { Check, RotateCcw, X } from 'lucide-react';
 import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { triageRun } from '@/data/automations/actions';
+import { useGitHubItem } from '@/data/pull-requests/hooks';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
@@ -132,6 +133,35 @@ function RunRest({
   );
 }
 
+/**
+ * An issue the run opened, as the chip every issue has. GitHub is asked whether
+ * it is open, except for one whose run merged: its pull request closed it.
+ */
+function RunIssueChip({
+  issue: { number, url, factory },
+  projectId,
+}: {
+  issue: AutomationRunIssue;
+  projectId: string;
+}) {
+  const merged = factory?.state === 'merged';
+  const item = useGitHubItem(projectId, number, !merged);
+  return (
+    // Over the row's button, which covers the row.
+    <span className="relative z-1 flex">
+      <IssueChip
+        projectId={projectId}
+        number={number}
+        closed={item ? item.state !== 'open' : merged}
+        githubUrl={url}
+        // No icon until its state is known.
+        showStateIcon={merged || !!item}
+        data-testid={`inbox-row-issue-${number}`}
+      />
+    </span>
+  );
+}
+
 /** That the run failed, and the issues it opened with where they are in the factory. */
 function RunTags({
   run: { id, issues },
@@ -154,19 +184,8 @@ function RunTags({
           className="flex min-w-0 flex-wrap items-center gap-1"
           data-testid={`inbox-row-issues-${id}`}
         >
-          {group.issues.map(({ number }) => (
-            // Over the row's button, which covers the row.
-            <span key={number} className="relative z-1 flex">
-              <IssueChip
-                projectId={projectId}
-                number={number}
-                // Its arrow would not fit beside the others; funny's issue view links to GitHub.
-                githubUrl={undefined}
-                // Whether it is open is not known here; its stage says how it goes.
-                showStateIcon={false}
-                data-testid={`inbox-row-issue-${number}`}
-              />
-            </span>
+          {group.issues.map((issue) => (
+            <RunIssueChip key={issue.number} issue={issue} projectId={projectId} />
           ))}
           {group.stage && <LabelBadge tone={group.stage.tone}>{group.stage.label}</LabelBadge>}
         </div>

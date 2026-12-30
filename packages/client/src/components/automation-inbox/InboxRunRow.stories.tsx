@@ -201,10 +201,10 @@ const openedIssue = (
   state?: AutomationIssueFactoryRun['state'],
 ): AutomationRunIssue => ({
   number,
-  url: '',
+  url: `https://github.com/o/r/issues/${number}`,
   findings: 1,
   findingIds: [],
-  ...(state && { factory: { state, reason: null, delivery: false } }),
+  factory: state ? { state, reason: null, delivery: false } : null,
 });
 
 const TAGGED = [
@@ -212,7 +212,8 @@ const TAGGED = [
   withIssues('working', 'Old duplicates', [
     openedIssue(871, 'working'),
     openedIssue(872, 'merged'),
-    openedIssue(873),
+    openedIssue(873, 'working'),
+    openedIssue(874),
   ]),
   withIssues('person', 'Outdated packages', [openedIssue(880, 'waiting_human')]),
   withIssues('unsent', 'Dead code', [openedIssue(864), openedIssue(865)]),

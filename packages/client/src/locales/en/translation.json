@@ -3512,8 +3512,6 @@
     "noMatch": "No runs match your filters",
     "runMissing": "This run is not in the inbox",
     "error": "Error",
-    "issueCount_one": "{{count}} issue",
-    "issueCount_other": "{{count}} issues",
     "notInFactory": "Not in factory",
     "noAgent": "No agent started in this run, so it has no conversation.",
     "runState": {

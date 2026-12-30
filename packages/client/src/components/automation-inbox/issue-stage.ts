@@ -2,7 +2,7 @@
  * Where the issues an automation run opened are in the factory, in the words
  * of the factory's board.
  */
-import type { AutomationRunIssue } from '@funny/shared';
+import type { AutomationIssueFactoryRun, AutomationRunIssue } from '@funny/shared';
 import { isFactoryRunEnded } from '@funny/shared/contracts/factory-run-vocabulary';
 import type { TFunction } from 'i18next';
 
@@ -14,7 +14,7 @@ import { factoryRunStateTone } from '@/components/factory-board/run-state-chip';
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
 import { factoryRunStateLabel } from '@/lib/factory-run-labels';
 
-export interface IssueStage {
+interface IssueStage {
   label: string;
   tone: LabelBadgeTone;
 }
@@ -39,19 +39,18 @@ const FIRST_TOLD: readonly Place[] = [
   'done',
 ];
 
-function placeOf({ factory }: AutomationRunIssue): Place {
+function placeOf(factory: AutomationIssueFactoryRun | null): Place {
   if (!factory) return 'not_in_factory';
   return factory.delivery ? 'delivery' : factoryRunColumn(factory);
 }
 
 /** Its board column, or how it ended: "Done" alone does not say it merged. */
-export function issueStage(
+function stageOf(
   t: TFunction,
   titles: Record<FactoryBoardColumnId, string>,
-  issue: AutomationRunIssue,
+  factory: AutomationIssueFactoryRun | null,
 ): IssueStage {
-  const { factory } = issue;
-  const place = placeOf(issue);
+  const place = placeOf(factory);
   if (!factory || place === 'not_in_factory') {
     return { label: t('automationInbox.notInFactory', 'Not in factory'), tone: 'neutral' };
   }
@@ -64,8 +63,27 @@ export function issueStage(
   };
 }
 
-/** The run's issues, the one to tell about first at the start. */
-export function issuesByRelevance(issues: readonly AutomationRunIssue[]): AutomationRunIssue[] {
-  const rank = (issue: AutomationRunIssue) => FIRST_TOLD.indexOf(placeOf(issue));
-  return issues.toSorted((a, b) => rank(a) - rank(b) || a.number - b.number);
+/** Issues at one stage; `stage` is null when the server did not say where they are. */
+interface IssueGroup {
+  stage: IssueStage | null;
+  issues: AutomationRunIssue[];
+}
+
+/** The run's issues by stage, the one to tell about first at the start. */
+export function issuesByStage(
+  t: TFunction,
+  titles: Record<FactoryBoardColumnId, string>,
+  issues: readonly AutomationRunIssue[],
+): IssueGroup[] {
+  const rank = ({ factory }: AutomationRunIssue) =>
+    factory === undefined ? FIRST_TOLD.length : FIRST_TOLD.indexOf(placeOf(factory));
+  const groups = new Map<string | null, IssueGroup>();
+  for (const issue of issues.toSorted((a, b) => rank(a) - rank(b) || a.number - b.number)) {
+    const stage = issue.factory === undefined ? null : stageOf(t, titles, issue.factory);
+    const key = stage?.label ?? null;
+    const group = groups.get(key) ?? { stage, issues: [] };
+    group.issues.push(issue);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }

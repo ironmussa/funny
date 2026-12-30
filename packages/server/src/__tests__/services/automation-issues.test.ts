@@ -356,7 +356,7 @@ describe('the issues of an automation', () => {
     for (const { issues } of [inbox[0]!.run, await lastRun()]) {
       expect(issues!.map(({ number, factory }) => [number, factory])).toEqual([
         [sent!, { state: 'waiting_human', reason: null, delivery: true }],
-        [unsent!, undefined],
+        [unsent!, null],
       ]);
     }
   });

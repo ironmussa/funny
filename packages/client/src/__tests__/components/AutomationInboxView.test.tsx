@@ -20,6 +20,7 @@ import { gitApi } from '@/lib/api/git';
 import { projectsApi } from '@/lib/api/projects';
 import { threadsApi } from '@/lib/api/threads';
 import { setActiveOrgSlug } from '@/lib/url-state';
+import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
 import { useInboxSortStore } from '@/stores/inbox-sort-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadReadStore } from '@/stores/thread-read-store';
@@ -359,7 +360,7 @@ describe('AutomationInboxView — run list', () => {
     );
   });
 
-  test('a failed run is tagged, and one that opened issues says where they are', async () => {
+  test('a failed run is tagged, and one that opened issues says where they are', () => {
     const issue = (
       number: number,
       state?: AutomationIssueFactoryRun['state'],
@@ -369,7 +370,7 @@ describe('AutomationInboxView — run list', () => {
       url: '',
       findings: 1,
       findingIds: [],
-      ...(state && { factory: { state, reason: null, delivery } }),
+      factory: state ? { state, reason: null, delivery } : null,
     });
     const withRun = (id: string, run: Partial<InboxItem['run']>): InboxItem => {
       const item = inboxItem(id, 'pending');
@@ -386,36 +387,54 @@ describe('AutomationInboxView — run list', () => {
             issue(3, 'working'),
             issue(4, 'waiting_human'),
             issue(5, 'waiting_human', true),
+            issue(6, 'working'),
           ],
         }),
-        withRun('working', { issues: [issue(1), issue(3, 'working')] }),
-        withRun('unsent', { issues: [issue(1), issue(2, 'merged')] }),
-        withRun('merged', { issues: [issue(2, 'merged')] }),
+        withRun('unknown', { issues: [{ ...issue(1), factory: undefined }] }),
         withRun('plain', {}),
       ],
     });
     renderAt('/projects/proj-1/threads/thread-other?left=inbox');
-    const tags = (id: string) =>
-      [...(screen.queryByTestId(`inbox-row-tags-${id}`)?.children ?? [])].map((e) => e.textContent);
+    const groups = (id: string) =>
+      screen.queryAllByTestId(`inbox-row-issues-${id}`).map((e) => e.textContent);
 
-    expect(tags('failed')).toEqual(['Error']);
-    expect(tags('mixed')).toEqual(['5 issues', 'Needs a person']);
-    expect(tags('working')).toEqual(['2 issues', 'Implementing']);
-    expect(tags('unsent')).toEqual(['2 issues', 'Not in factory']);
-    expect(tags('merged')).toEqual(['1 issue', 'Merged']);
-    expect(tags('plain')).toEqual([]);
-
-    const row = screen.getByTestId('inbox-row-open-mixed');
-    fireEvent.mouseEnter(row);
-    fireEvent.mouseMove(row);
-    await screen.findByText('#4 · Needs a person');
-    expect(screen.getAllByText(/^#\d · /).map((e) => e.textContent)).toEqual([
-      '#4 · Needs a person',
-      '#5 · Delivery',
-      '#3 · Implementing',
-      '#1 · Not in factory',
-      '#2 · Merged',
+    expect(screen.getByTestId('inbox-row-tags-failed').textContent).toBe('Error');
+    expect(groups('mixed')).toEqual([
+      '#4Needs a person',
+      '#5Delivery',
+      '#3#6Implementing',
+      '#1Not in factory',
+      '#2Merged',
     ]);
+    // A server from before the field says nothing of the factory: neither does the row.
+    expect(groups('unknown')).toEqual(['#1']);
+    expect(screen.queryByTestId('inbox-row-tags-plain')).toBeNull();
+  });
+
+  test('an issue of the row opens the issue, not the run', () => {
+    const item = inboxItem('run-1', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        {
+          ...item,
+          run: { ...item.run, issues: [{ number: 7, url: '', findings: 1, findingIds: [] }] },
+        },
+      ],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+    const before = screen.getByTestId('location').textContent;
+    try {
+      fireEvent.click(screen.getByTestId('inbox-row-issue-7'));
+      expect(useGitHubItemViewerStore.getState().target).toMatchObject({
+        kind: 'issue',
+        projectId: 'proj-1',
+        number: 7,
+      });
+      expect(screen.getByTestId('location').textContent).toBe(before);
+    } finally {
+      useGitHubItemViewerStore.getState().close();
+    }
   });
 
   test('a run that failed before its agent does not show its reason, and opens its own page', () => {

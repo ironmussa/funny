@@ -4,6 +4,7 @@ import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useFactoryBoardColumnTitles } from '@/components/factory-board/column-titles';
+import { IssueChip } from '@/components/IssueChip';
 import {
   ROW_END,
   ROW_MAIN,
@@ -24,7 +25,7 @@ import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
-import { issuesByRelevance, type IssueStage, issueStage } from './issue-stage';
+import { issuesByStage } from './issue-stage';
 import { runStateLabel } from './RunStateDot';
 import { type RunShownState, useRunShownState } from './use-run-state';
 
@@ -131,33 +132,46 @@ function RunRest({
   );
 }
 
-/** That the run failed, or the issues it opened and where they are in the factory. */
+/** That the run failed, and the issues it opened with where they are in the factory. */
 function RunTags({
-  runId,
+  run: { id, issues },
+  projectId,
   failed,
-  issueCount,
-  stage,
 }: {
-  runId: string;
+  run: InboxItem['run'];
+  projectId: string;
   failed: boolean;
-  issueCount: number;
-  /** Of the issue to tell about first. */
-  stage: IssueStage | undefined;
 }) {
   const { t } = useTranslation();
-  if (!failed && !stage) return null;
+  const titles = useFactoryBoardColumnTitles();
+  if (!failed && !issues) return null;
   return (
-    <span className="flex min-w-0 flex-wrap gap-1" data-testid={`inbox-row-tags-${runId}`}>
+    <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1" data-testid={`inbox-row-tags-${id}`}>
       {failed && <LabelBadge tone="danger">{t('automationInbox.error', 'Error')}</LabelBadge>}
-      {stage && (
-        <>
-          <LabelBadge tone="neutral">
-            {t('automationInbox.issueCount', { count: issueCount })}
-          </LabelBadge>
-          <LabelBadge tone={stage.tone}>{stage.label}</LabelBadge>
-        </>
-      )}
-    </span>
+      {issuesByStage(t, titles, issues ?? []).map((group) => (
+        <div
+          key={group.stage?.label ?? ''}
+          className="flex min-w-0 flex-wrap items-center gap-1"
+          data-testid={`inbox-row-issues-${id}`}
+        >
+          {group.issues.map(({ number }) => (
+            // Over the row's button, which covers the row.
+            <span key={number} className="relative z-1 flex">
+              <IssueChip
+                projectId={projectId}
+                number={number}
+                // Its arrow would not fit beside the others; funny's issue view links to GitHub.
+                githubUrl={undefined}
+                // Whether it is open is not known here; its stage says how it goes.
+                showStateIcon={false}
+                data-testid={`inbox-row-issue-${number}`}
+              />
+            </span>
+          ))}
+          {group.stage && <LabelBadge tone={group.stage.tone}>{group.stage.label}</LabelBadge>}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -180,49 +194,37 @@ function RowMain({
 }) {
   const { t, i18n } = useTranslation();
   const { run, automation } = item;
-  const titles = useFactoryBoardColumnTitles();
-  const issues = issuesByRelevance(run.issues ?? []).map((issue) => ({
-    number: issue.number,
-    stage: issueStage(t, titles, issue),
-  }));
   const when = run.completedAt ?? run.startedAt;
-  const name = (
-    <span className={cn('truncate', ROW_TITLE)}>
-      <HighlightText text={automation.name} query={search} />
-    </span>
-  );
   const details = [runStateLabel(t, state), when && formatArrival(when, i18n.language)]
     .filter(Boolean)
     .join(' · ');
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-describedby={describedBy}
-          data-testid={`inbox-row-open-${run.id}`}
-          onClick={() => onOpen(item)}
-          className={cn(ROW_MAIN, 'cursor-pointer')}
-        >
-          {name}
-          <RunTags
-            runId={run.id}
-            failed={state === 'failed'}
-            issueCount={issues.length}
-            stage={issues[0]?.stage}
-          />
-        </button>
-      </TooltipTrigger>
-      {/* Beside the row, as a thread row's card: it covers no other row. */}
-      <TooltipContent anchor={rowRef} side="right">
-        <p>{automation.name}</p>
-        <p>{details}</p>
-        {issues.map(({ number, stage }) => (
-          <p key={number}>{`#${number} · ${stage.label}`}</p>
-        ))}
-      </TooltipContent>
-    </Tooltip>
+    <div className={cn(ROW_MAIN, 'relative')}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-describedby={describedBy}
+            data-testid={`inbox-row-open-${run.id}`}
+            onClick={() => onOpen(item)}
+            // It covers the tags too: they cannot be inside it, since an issue is a button.
+            className={cn(
+              'cursor-pointer truncate text-left after:absolute after:inset-0',
+              ROW_TITLE,
+            )}
+          >
+            <HighlightText text={automation.name} query={search} />
+          </button>
+        </TooltipTrigger>
+        {/* Beside the row, as a thread row's card: it covers no other row. */}
+        <TooltipContent anchor={rowRef} side="right">
+          <p>{automation.name}</p>
+          <p>{details}</p>
+        </TooltipContent>
+      </Tooltip>
+      <RunTags run={run} projectId={automation.projectId} failed={state === 'failed'} />
+    </div>
   );
 }
 
@@ -230,8 +232,8 @@ function RowMain({
  * One automation run in the inbox, with the look of a thread row
  * (`sidebar/row-parts`): the automation's name and its status or how long ago it arrived,
  * which gives way to the triage actions on hover, over the tags of an error or
- * of the issues it opened. Its tooltip has the full name, the state, the exact
- * time and where each issue is. Clicking the row opens the run's thread,
+ * of the issues it opened. Its tooltip has the full name, the state and the
+ * exact time. An issue opens in funny's issue view. Clicking the row opens the run's thread,
  * or the run's own page when it started no agent (`InboxRunPage`).
  */
 export function InboxRunRow({

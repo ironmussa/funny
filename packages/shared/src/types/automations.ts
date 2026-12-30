@@ -62,8 +62,8 @@ export interface AutomationRunIssue {
   findings: number;
   /** The short ids its agent named those findings by. */
   findingIds: string[];
-  /** Absent: the issue was never sent to the factory. */
-  factory?: AutomationIssueFactoryRun;
+  /** Null: never sent to the factory. Absent: not known (a server from before this field). */
+  factory?: AutomationIssueFactoryRun | null;
 }
 
 export interface AutomationRun {

@@ -191,10 +191,10 @@ async function toAutomationRuns(
     ...run,
     ...decisions,
     ...(issues && {
-      issues: issues.map((issue) => {
-        const inFactory = factory.get(`${projectId}#${issue.number}`);
-        return inFactory ? { ...issue, factory: inFactory } : issue;
-      }),
+      issues: issues.map((issue) => ({
+        ...issue,
+        factory: factory.get(`${projectId}#${issue.number}`) ?? null,
+      })),
     }),
   }));
 }

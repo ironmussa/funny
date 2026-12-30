@@ -3475,8 +3475,6 @@
     "noMatch": "Nenhuma execução corresponde aos filtros",
     "runMissing": "Esta execução não está na caixa de entrada",
     "error": "Erro",
-    "issueCount_one": "{{count}} issue",
-    "issueCount_other": "{{count}} issues",
     "notInFactory": "Fora da factory",
     "noAgent": "Nenhum agente foi iniciado nesta execução, por isso não há conversa.",
     "runState": {

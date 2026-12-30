@@ -3,7 +3,6 @@ import HardBreak from '@tiptap/extension-hard-break';
 import History from '@tiptap/extension-history';
 import Mention from '@tiptap/extension-mention';
 import Paragraph from '@tiptap/extension-paragraph';
-import Placeholder from '@tiptap/extension-placeholder';
 import Text from '@tiptap/extension-text';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { forwardRef, useEffect, useLayoutEffect, useRef } from 'react';
@@ -20,6 +19,7 @@ import {
   scheduleCaretScroll,
 } from './editor-handlers';
 import { FileMention, ProjectMention, SymbolMention } from './extensions';
+import { promptPlaceholder, setPromptPlaceholder } from './prompt-placeholder';
 import { SuggestionPopup } from './SuggestionPopup';
 import type { PromptEditorHandle, PromptEditorProps } from './types';
 import { usePromptEditorHandle } from './use-prompt-editor-handle';
@@ -83,9 +83,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
         Text,
         HardBreak,
         History,
-        // Keep the hint visible while disabled (e.g. the prompt dock shown
-        // during thread preparation), not just while editable.
-        Placeholder.configure({ placeholder: placeholder ?? '', showOnlyWhenEditable: false }),
+        promptPlaceholder(placeholder ?? ''),
         // File (@) & project (@@) mentions
         FileMention.configure({
           HTMLAttributes: { class: 'file-mention' },
@@ -178,15 +176,8 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       [],
     );
 
-    // Update placeholder when it changes
     useEffect(() => {
-      if (!editor || editor.isDestroyed) return;
-      editor.extensionManager.extensions.forEach((ext) => {
-        if (ext.name === 'placeholder') {
-          ext.options.placeholder = placeholder ?? '';
-          editor.view.dispatch(editor.state.tr);
-        }
-      });
+      if (editor && !editor.isDestroyed) setPromptPlaceholder(editor, placeholder ?? '');
     }, [editor, placeholder]);
 
     // Update editable state

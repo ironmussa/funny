@@ -36,7 +36,7 @@ import * as schema from '../db/schema.js';
 import { audit } from '../lib/audit.js';
 import { log } from '../lib/logger.js';
 import { serverActivities, type ServerActivities } from './activities/server-activities.js';
-import { type CheckedAgentStart, startCheckedRun } from './automation-check-run.js';
+import { type CheckedAgentStart, startCheckedRun, startFailure } from './automation-check-run.js';
 import { storedCheck } from './automation-checks-stored.js';
 import { liveIssueDeps } from './automation-issues-live.js';
 import type { AutomationIssuesDeps } from './automation-issues.js';
@@ -206,6 +206,9 @@ export function unscheduleAutomation(id: string): void {
   jobs.get(id)?.job.stop();
   jobs.delete(id);
 }
+
+/** What opening issues uses, as the scheduler was given it. */
+export const automationIssueDeps = (): AutomationIssuesDeps => deps?.issues ?? liveIssueDeps;
 
 /** The runners as the scheduler reaches them; null before it starts. */
 export function automationRunnerPorts(): RunnerPorts | null {
@@ -387,6 +390,13 @@ function occurrenceClaimKey(stored: string | null, next: string): string {
   return `${stored ?? ''}>${next}`;
 }
 
+export interface RunInProgress {
+  id: string;
+  threadId: string | null;
+  status: string;
+  startedAt: string;
+}
+
 /**
  * Whether a scheduled tick would overlap the previous run: one whose check
  * runs and is in time, or one still `running` or `opening` its issues (its thread has not reported a
@@ -395,13 +405,16 @@ function occurrenceClaimKey(stored: string | null, next: string): string {
  * automation for good; the stale-run sweep marks those failed. Manual runs skip
  * this, unless the automation has a check.
  */
-export async function runInProgress(
-  automationId: string,
-): Promise<{ id: string; startedAt: string } | null> {
+export async function runInProgress(automationId: string): Promise<RunInProgress | null> {
   const since = new Date(now().getTime() - STALE_RUN_MS).toISOString();
-  const active = await dbAll<{ id: string; startedAt: string }>(
+  const active = await dbAll<RunInProgress>(
     db
-      .select({ id: schema.automationRuns.id, startedAt: schema.automationRuns.startedAt })
+      .select({
+        id: schema.automationRuns.id,
+        threadId: schema.automationRuns.threadId,
+        status: schema.automationRuns.status,
+        startedAt: schema.automationRuns.startedAt,
+      })
       .from(schema.automationRuns)
       .where(
         and(
@@ -411,8 +424,9 @@ export async function runInProgress(
               inArray(schema.automationRuns.status, ['running', 'opening']),
               gte(schema.automationRuns.startedAt, since),
             ),
+            // `opening`: a run of any day whose issues its owner asked for again.
             and(
-              eq(schema.automationRuns.status, 'checking'),
+              inArray(schema.automationRuns.status, ['checking', 'opening']),
               gte(schema.automationRuns.checkDeadlineAt, now().toISOString()),
             ),
           ),
@@ -609,12 +623,14 @@ export async function runAutomation(
   const check = storedCheck(automation.checkConfig);
   if (check.isErr()) {
     const message = `its check cannot be read (${check.error}): save it again`;
-    return err(await refuseRun(automation, runId, { kind: 'runner-error', status: 500, message }));
+    const error = { kind: 'runner-error', status: 500, message } as const;
+    return err(await refuseRun(automation, runId, error, 'settings'));
   }
   const skill = skillConfig(automation.skillConfig);
   if (skill.isErr()) {
     const message = `its skill cannot be read (${skill.error})`;
-    return err(await refuseRun(automation, runId, { kind: 'runner-error', status: 500, message }));
+    const error = { kind: 'runner-error', status: 500, message } as const;
+    return err(await refuseRun(automation, runId, error, 'settings'));
   }
   if (check.value) return runChecked(automation, check.value, skill.value, runId);
 
@@ -710,6 +726,7 @@ async function refuseRun(
   automation: Automation,
   runId: string,
   error: StartThreadError,
+  failure = startFailure(error),
 ): Promise<StartThreadError> {
   const at = now().toISOString();
   const summary = `Run could not start: ${error.message}`;
@@ -723,13 +740,21 @@ async function refuseRun(
     ...automationRepo.versionOfRun(automation),
     hasFindings: 0,
     summary,
+    failureCause: failure,
     completedAt: at,
   });
   await automationRepo.updateAutomationRow(automation.id, { lastRunAt: at });
   relayToUser(automation.userId, {
     type: 'automation:run_completed',
     threadId: '',
-    data: { automationId: automation.id, runId, status: 'failed', hasFindings: false, summary },
+    data: {
+      automationId: automation.id,
+      runId,
+      status: 'failed',
+      hasFindings: false,
+      summary,
+      failure,
+    },
   });
   log.warn('Automation run could not start', {
     namespace: 'automation',
@@ -813,7 +838,7 @@ async function failStaleRuns(): Promise<void> {
       automation,
       { id: run.id, threadId: lostCheck ? null : run.threadId },
       'failed',
-      { summary: lostCheck ? LOST_CHECK_SUMMARY : STALE_RUN_SUMMARY, at },
+      { summary: lostCheck ? LOST_CHECK_SUMMARY : STALE_RUN_SUMMARY, failure: 'lost', at },
     );
     if (ended) failed++;
   }

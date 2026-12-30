@@ -42,6 +42,7 @@ const api = (() => ({
   updateAutomation: vi.fn(),
   deleteAutomation: vi.fn(),
   triggerAutomation: vi.fn(),
+  getAutomationRun: vi.fn(),
   listAutomationRuns: vi.fn(),
   getAutomationInbox: vi.fn(),
   triageRun: vi.fn(),
@@ -200,6 +201,22 @@ describe('inbox', () => {
     });
     expect(getInboxData().getSynced('r9')?.run).toMatchObject({ status: 'completed' });
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
+  });
+
+  test('a failed run keeps its cause, and a later completed one solves the ones before it', () => {
+    const failed = { status: 'failed' as const, startedAt: '2020-01-01T07:00:00.000Z' };
+    seedAutomations({
+      automations: [automation('a1'), automation('a2')],
+      inbox: [item(run('r1', failed)), item(run('other', { ...failed, automationId: 'a2' }))],
+    });
+    seedProjectThreads({ p1: [thread] });
+    const ids = { automationId: 'a1', threadId: 't1', hasFindings: false };
+    handleRunCompleted({ ...ids, runId: 'r8', status: 'failed', failure: 'agent' });
+    expect(getInboxData().getSynced('r8')?.run.failure).toBe('agent');
+    expect(getInboxData().getSynced('r1')?.run.solvedBy).toBeUndefined();
+    handleRunCompleted({ ...ids, runId: 'r9', status: 'completed' });
+    expect(getInboxData().getSynced('r1')?.run.solvedBy?.runId).toBe('r9');
+    expect(getInboxData().getSynced('other')?.run.solvedBy).toBeUndefined();
   });
 
   test('a started run joins the inbox as running and does not count as pending', async () => {

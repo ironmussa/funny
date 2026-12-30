@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useDataLayer, useDataQueries, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { repoAutomationsQuery } from './repository';
+import { runItemQuery } from './run-item';
 import {
   compareAutomations,
   compareInbox,
@@ -89,15 +90,27 @@ export function useAutomationRuns(automationId: string | null | undefined): Auto
   }, [rows, data]);
 }
 
-/** The automation run that started a thread; `undefined` when none did, or the inbox is not loaded. */
-export function useThreadAutomationRun(threadId: string | undefined): AutomationRun | undefined {
+/** The inbox row of the run that started a thread; `undefined` when none did, or the inbox is not loaded. */
+export function useThreadAutomationItem(threadId: string | undefined): InboxRow | undefined {
   const data = getInboxData(useDataLayer());
   const id = threadId ?? '';
   const { data: rows } = useLiveQuery({
     queryKey: liveQueryKey('automations:useThreadAutomationRun', data.collection, id),
     query: (q) => q.from({ item: data.collection }).where(({ item }) => eq(item.run.threadId, id)),
   });
-  return rows?.[0] && data.fromRow(rows[0]).run;
+  return rows?.[0] && data.fromRow(rows[0]);
+}
+
+/** The automation run that started a thread, as `useThreadAutomationItem`. */
+export function useThreadAutomationRun(threadId: string | undefined): AutomationRun | undefined {
+  return useThreadAutomationItem(threadId)?.run;
+}
+
+/** One run: from the inbox, or asked for when the inbox does not list it. */
+export function useAutomationRunItem(runId: string) {
+  const listed = useAutomationInbox().inbox.find(({ run }) => run.id === runId);
+  const asked = useDataQuery({ ...runItemQuery(runId), enabled: !listed });
+  return { item: listed ?? asked.data, loading: !listed && asked.isPending };
 }
 
 /** The inbox, most recent first, and how many finished items await triage. */

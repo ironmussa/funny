@@ -1,6 +1,10 @@
+import type { InboxItem } from '@funny/shared';
 import { Check, LoaderCircle, X } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { RunRecoveryCard } from '@/components/automation-recovery/RunRecoveryCard';
+import { useOpenRun } from '@/components/automation-recovery/use-run-recovery';
 import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { AutomationOutcomeCard } from '@/components/thread/AutomationFailedCard';
 import {
@@ -10,23 +14,31 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useAutomationInbox } from '@/data/automations/hooks';
+import { useAutomationRunItem } from '@/data/automations/hooks';
 import { useProjectById } from '@/data/projects/hooks';
 import { cn } from '@/lib/utils';
 
 import { runStateLabel } from './RunStateDot';
 import { useRunShownState } from './use-run-state';
 
-type InboxRow = ReturnType<typeof useAutomationInbox>['inbox'][number];
-
 /**
  * A run that started no agent, in the place of its thread beside the inbox
  * (`/inbox?run=<id>`) and with a thread's look: it has no conversation, only
- * how it ended. The row in the inbox opens it.
+ * how it ended and how to solve a failure. The row in the inbox opens it, and so
+ * does running a failed run again while the new run's check works: once that
+ * one has an agent, its thread takes this page's place.
  */
 export function InboxRunPage({ runId }: { runId: string }) {
   const { t } = useTranslation();
-  const item = useAutomationInbox().inbox.find(({ run }) => run.id === runId);
+  const { item, loading } = useAutomationRunItem(runId);
+  const open = useOpenRun();
+  const thread = item?.run.status === 'running' ? item.thread : undefined;
+  const threadId = thread?.id;
+  const projectId = thread?.projectId;
+  useEffect(() => {
+    if (threadId && projectId) open({ runId, threadId }, projectId, true);
+  }, [runId, threadId, projectId, open]);
+  if (loading) return null;
   if (!item) {
     return (
       <EmptyState
@@ -38,8 +50,9 @@ export function InboxRunPage({ runId }: { runId: string }) {
   return <RunPage item={item} />;
 }
 
-function RunPage({ item: { run, automation, thread } }: { item: InboxRow }) {
+function RunPage({ item }: { item: InboxItem }) {
   const { t } = useTranslation();
+  const { run, automation, thread } = item;
   const project = useProjectById(automation.projectId)?.name;
   const state = useRunShownState(run, thread);
   const failed = state === 'failed';
@@ -85,6 +98,7 @@ function RunPage({ item: { run, automation, thread } }: { item: InboxRow }) {
             message={run.summary}
             testId={`inbox-run-outcome-${run.id}`}
           />
+          {failed && <RunRecoveryCard item={item} />}
           {ended && !thread && (
             <p className="text-muted-foreground text-xs">
               {t(

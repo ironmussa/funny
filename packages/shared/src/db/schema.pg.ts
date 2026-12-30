@@ -407,6 +407,8 @@ export const automationRuns = pgTable('automation_runs', {
   refusedReplyId: text('refused_reply_id'),
   // When the runner's shutdown cut its agent off: only such a failed run goes on.
   interruptedAt: text('interrupted_at'),
+  // Why it failed (AUTOMATION_RUN_FAILURES); null on a run from before the column.
+  failureCause: text('failure_cause'),
   // When the worktree or sandbox made for the run was removed: null while there may be one.
   workspaceClearedAt: text('workspace_cleared_at'),
   // The version of its repository definition that it follows.

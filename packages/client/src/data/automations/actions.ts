@@ -164,6 +164,47 @@ function writeTriage(
   });
 }
 
+/** The server marked it reviewed together with what the user asked for. */
+function keepReviewed(runId: string, layer: DataLayer): void {
+  const reviewed = <T extends { triageStatus: RunTriageStatus }>(run: T): T =>
+    run.triageStatus === 'pending' ? { ...run, triageStatus: 'reviewed' } : run;
+  getInboxData(layer).patch(runId, (row) => ({ ...row, run: reviewed(row.run) }));
+  getRunsData(layer).patch(runId, reviewed);
+}
+
+/**
+ * Run the automation of a failed run again; the failed one becomes reviewed.
+ * Answers the run to open: the new one, or the one already in progress.
+ */
+export function runAgain(
+  runId: string,
+  name: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<{ runId: string; threadId?: string; inProgress: boolean }, DomainError> {
+  return automationsApi
+    .runAgain(runId)
+    .map((started) => {
+      keepReviewed(runId, layer);
+      clientComposition.platform.effects.emit({
+        type: 'toast',
+        level: 'success',
+        message: i18n.t(
+          started.inProgress ? 'toast.automationInProgress' : 'toast.automationTriggered',
+          { name },
+        ),
+      });
+      return started;
+    })
+    .mapErr((error) => toastError('errors.automationTriggerFailed', error));
+}
+
+/** Open the issues a failed run could not open. Its end arrives as a run's event. */
+export function retryRunIssues(runId: string): ResultAsync<unknown, DomainError> {
+  return automationsApi
+    .retryRunIssues(runId)
+    .mapErr((error) => toastError('errors.automationRetryIssuesFailed', error));
+}
+
 /** Say what happened to the runs: a triaged run leaves the inbox's list. */
 function toastTriaged(triageStatus: RunTriageStatus, count: number): void {
   if (count === 0) return;

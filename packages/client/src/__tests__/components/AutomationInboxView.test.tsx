@@ -492,10 +492,41 @@ describe('AutomationInboxView — run list', () => {
     expect(Object.fromEntries(search)).toEqual({ projects: 'proj-1', run: 'run-5' });
     expect(row).toHaveAttribute('aria-current', 'true');
 
-    render(<InboxRunPage runId="run-5" />);
+    render(
+      <MemoryRouter initialEntries={['/inbox?run=run-5']}>
+        <InboxRunPage runId="run-5" />
+      </MemoryRouter>,
+    );
+    // A run from before its cause was stored can be run again too.
+    expect(screen.getByTestId('run-recovery-run-again')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-run-outcome-run-5')).toHaveTextContent(
       'The check exited with 2',
     );
+  });
+
+  test('a failed run is run again from its row: it is reviewed, and the new run opens', async () => {
+    const item = inboxItem('run-6', 'pending');
+    seedAutomations({
+      automations: [automation],
+      inbox: [{ ...item, run: { ...item.run, status: 'failed' } }, inboxItem('run-7', 'pending')],
+    });
+    const again = spyOn(automationsApi, 'runAgain').mockImplementation(() =>
+      okAsync({ runId: 'run-8', threadId: 'thread-run-8', inProgress: false }),
+    );
+    try {
+      renderAt('/inbox');
+      expect(screen.queryByTestId('inbox-row-again-run-7')).toBeNull();
+      fireEvent.click(screen.getByTestId('inbox-row-again-run-6'));
+      await waitFor(() =>
+        expect(screen.getByTestId('location').textContent).toBe(
+          '/projects/proj-1/threads/thread-run-8?left=inbox',
+        ),
+      );
+      expect(again.mock.calls).toEqual([['run-6']]);
+      expect(screen.queryByTestId('inbox-row-run-6')).toBeNull();
+    } finally {
+      again.mockRestore();
+    }
   });
 
   test('changes the status of every selected run at once', async () => {

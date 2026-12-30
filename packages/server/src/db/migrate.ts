@@ -4085,6 +4085,13 @@ const migrations: Migration[] = [
       await ctx().addColumn('message_queue', 'origin', 'TEXT');
     },
   },
+  {
+    // Why an automation run failed, which decides what its owner is offered.
+    name: '202612302235_automation_run_failure_cause',
+    async up() {
+      await ctx().addColumn('automation_runs', 'failure_cause', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

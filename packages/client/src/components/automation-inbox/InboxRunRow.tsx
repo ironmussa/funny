@@ -1,8 +1,9 @@
 import type { AutomationRunIssue, InboxItem, RunTriageStatus } from '@funny/shared';
-import { Check, RotateCcw, X } from 'lucide-react';
+import { Check, Play, RotateCcw, X } from 'lucide-react';
 import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useRunAgain } from '@/components/automation-recovery/use-run-recovery';
 import { useFactoryBoardColumnTitles } from '@/components/factory-board/column-titles';
 import { IssueChip } from '@/components/IssueChip';
 import {
@@ -44,15 +45,37 @@ function formatArrival(when: string, locale: string): string {
   return date.toLocaleString(locale, options);
 }
 
-/** The quick triage actions a run offers on hover, by its current status. */
-function RowActions({ runId, status }: { runId: string; status: RunTriageStatus }) {
+/** Run a failed run again, and open the run that answers it. */
+function RunAgainButton({ item: { run, automation } }: { item: InboxItem }) {
   const { t } = useTranslation();
+  const { starting, again } = useRunAgain();
+  return (
+    <TooltipIconButton
+      variant="muted"
+      tooltip={t('automationRecovery.runAgain')}
+      disabled={starting}
+      data-testid={`inbox-row-again-${run.id}`}
+      onClick={(e: MouseEvent) => {
+        e.stopPropagation();
+        void again(run.id, automation);
+      }}
+    >
+      <Play className="icon-sm" />
+    </TooltipIconButton>
+  );
+}
+
+/** The quick actions a run offers on hover: running a failed one again, and triage by its status. */
+function RowActions({ item }: { item: InboxItem }) {
+  const { t } = useTranslation();
+  const { id: runId, triageStatus: status } = item.run;
   const act = (next: RunTriageStatus) => (e: MouseEvent) => {
     e.stopPropagation();
     void triageRun(runId, next);
   };
   return (
     <>
+      {item.run.status === 'failed' && <RunAgainButton item={item} />}
       {status !== 'reviewed' && (
         <TooltipIconButton
           variant="muted"
@@ -326,7 +349,7 @@ export function InboxRunRow({
           rest
         ) : (
           <RowHoverActions rest={rest} selected={active}>
-            <RowActions runId={run.id} status={run.triageStatus} />
+            <RowActions item={item} />
           </RowHoverActions>
         )}
       </div>

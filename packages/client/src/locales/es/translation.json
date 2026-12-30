@@ -1507,6 +1507,7 @@
     "openInEditor": "Abrir en {{editor}}: {{path}}",
     "copy": "Copiar",
     "preview": "Vista previa",
+    "download": "Descargar",
     "viewSource": "Ver fuente",
     "viewChanges": "Ver cambios",
     "other": "Otra",

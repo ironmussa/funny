@@ -100,6 +100,13 @@ const claudeModels = {
     contextWindow: 200_000,
     i18nKey: 'haiku',
   },
+  'haiku-5.5': {
+    id: 'claude-haiku-5-5',
+    label: 'Haiku 5.5',
+    contextWindow: 1_000_000,
+    i18nKey: 'haiku55',
+    minClaudeCode: '2.1.293',
+  },
   sonnet: {
     id: 'claude-sonnet-4-5-20250929',
     label: 'Sonnet 4.5',
@@ -111,6 +118,13 @@ const claudeModels = {
     label: 'Sonnet 4.6',
     contextWindow: 1_000_000,
     i18nKey: 'sonnet46',
+  },
+  'sonnet-5.6': {
+    id: 'claude-sonnet-5-6',
+    label: 'Sonnet 5.6',
+    contextWindow: 1_000_000,
+    i18nKey: 'sonnet56',
+    minClaudeCode: '2.1.354',
   },
   opus: {
     id: 'claude-opus-4-6[1m]',

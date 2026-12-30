@@ -86,6 +86,13 @@ describe('centerContentOf', () => {
     expect(centerContentOf(kanban, false, true)).toBe('popup');
   });
 
+  test('a run with no thread takes the center beside the inbox', () => {
+    const leftView = { view: 'inbox', fillsWindow: false, runId: 'r1' } as const;
+    const inbox = view({ automationInboxOpen: true, leftView });
+    expect(boardOverlayOf(inbox, 'inbox').boardFillingWindow).toBeNull();
+    expect(centerContentOf(inbox, false, false, 'r1')).toBe('run');
+  });
+
   test('otherwise the center is the open thread', () => {
     expect(centerContentOf(view(), false)).toBe('thread');
   });

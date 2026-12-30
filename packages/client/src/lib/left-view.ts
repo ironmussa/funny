@@ -8,6 +8,7 @@ import { parseRoute } from '@/hooks/route-parser';
  * copied link all show the same thing:
  *
  * - `/kanban`, `/factory`, `/inbox`: the view fills the window, with no thread.
+ * - `/inbox?run=<id>`: a run that has no thread, open beside the inbox.
  * - any other route with `?left=<view>`: the thread was opened from the view,
  *   and shows in a popup over it (kanban, factory) or beside it (inbox).
  * - anything else: the thread list.
@@ -23,10 +24,15 @@ export interface LeftViewState {
   view: LeftView;
   /** The view takes the whole window (its own route), with no thread beside it. */
   fillsWindow: boolean;
+  /** The automation run with no thread that is open beside the inbox. */
+  runId?: string;
 }
 
 /** The query parameter that names the view shown beside a thread. */
 const LEFT_VIEW_PARAM = 'left';
+
+/** The query parameter of `/inbox` that names an open run with no thread. */
+const RUN_PARAM = 'run';
 
 /** The route on which each view fills the window. */
 export const LEFT_VIEW_ROUTES: Record<LeftViewColumn, string> = {
@@ -46,13 +52,22 @@ export function leftViewOf(pathname: string, search: string): LeftViewState {
   const route = parseRoute(pathname);
   if (route.kanban) return { view: 'kanban', fillsWindow: true };
   if (route.factory) return { view: 'factory', fillsWindow: true };
-  if (route.inbox) return { view: 'inbox', fillsWindow: true };
+  if (route.inbox) {
+    const runId = new URLSearchParams(search).get(RUN_PARAM);
+    return runId
+      ? { view: 'inbox', fillsWindow: false, runId }
+      : { view: 'inbox', fillsWindow: true };
+  }
   const beside = new URLSearchParams(search).get(LEFT_VIEW_PARAM);
   return isLeftViewColumn(beside) ? { view: beside, fillsWindow: false } : THREADS;
 }
 
+/** The path of a run with no thread, open beside the inbox. */
+export const inboxRunPath = (runId: string): string =>
+  `${LEFT_VIEW_ROUTES.inbox}?${RUN_PARAM}=${encodeURIComponent(runId)}`;
+
 /** The parameters of a board's URL that are not its filters. */
-const NOT_BOARD_FILTERS = [LEFT_VIEW_PARAM, 'projects', 'project', 'panel', 'run', 'highlight'];
+const NOT_BOARD_FILTERS = [LEFT_VIEW_PARAM, 'projects', 'project', 'panel', RUN_PARAM, 'highlight'];
 
 /**
  * `path` with the board filters of `search` (status, search text, layout…), so

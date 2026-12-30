@@ -260,8 +260,11 @@ function resolveBaseView(i: ViewInputs): ActiveView {
   for (const [match, id] of TOP_VIEW_RULES) {
     if (match(i)) return active(id);
   }
-  const { view, fillsWindow } = i.leftView;
-  if (i.automationInboxOpen || (view === 'inbox' && fillsWindow)) return active('inbox', true);
+  const { view, fillsWindow, runId } = i.leftView;
+  if (i.automationInboxOpen || (view === 'inbox' && fillsWindow)) {
+    // The flag is on over the whole `/inbox` route; a run named there is open beside it.
+    return active('inbox', !runId);
+  }
   for (const [match, id] of LOWER_VIEW_RULES) {
     if (match(i)) return active(id);
   }

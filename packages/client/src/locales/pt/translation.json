@@ -245,8 +245,10 @@
     },
     "model": {
       "haiku": "Haiku 4.5",
+      "haiku55": "Haiku 5.5",
       "sonnet": "Sonnet 4.5",
       "sonnet46": "Sonnet 4.6",
+      "sonnet56": "Sonnet 5.6",
       "opus": "Opus 4.6",
       "opus47": "Opus 4.7",
       "opus48": "Opus 4.8",
@@ -3451,6 +3453,8 @@
     "empty": "Nenhuma execução para revisar.",
     "emptyHint": "Os resultados de automações que precisam de revisão aparecerão aqui.",
     "noMatch": "Nenhuma execução corresponde aos filtros",
+    "runMissing": "Esta execução não está na caixa de entrada",
+    "noAgent": "Nenhum agente foi iniciado nesta execução, por isso não há conversa.",
     "runState": {
       "label": "Estado",
       "checking": "Verificando",

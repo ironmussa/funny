@@ -256,6 +256,16 @@ describe('getEffortLevels', () => {
     expect(getEffortLevels('gemini-2.5-pro', 'gemini')).toEqual([]);
   });
 
+  test.each(['sonnet-5.6', 'haiku-5.5'])('offers every effort level to %s', (model) => {
+    expect(getEffortLevels(model, 'claude').map((e) => e.value)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ]);
+  });
+
   test('gates claude xhigh and max by model support', () => {
     expect(getEffortLevels('sonnet', 'claude').map((e) => e.value)).toEqual([
       'low',

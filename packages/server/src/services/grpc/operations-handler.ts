@@ -396,21 +396,13 @@ export function createOperationsHandler(
           }
         } catch (error) {
           if (closed) return;
-          const deadlineExceeded = controller.signal.aborted && now() >= expiresAt;
-          const cancelled = controller.signal.aborted && !deadlineExceeded;
-          sendFailure(
-            deadlineExceeded
-              ? FailureCode.DEADLINE_EXCEEDED
-              : cancelled
-                ? FailureCode.CANCELLED
-                : FailureCode.INTERNAL,
-            deadlineExceeded
-              ? 'operation deadline exceeded'
-              : cancelled
-                ? 'operation cancelled'
-                : 'operation failed',
-            deadlineExceeded,
-          );
+          // A closed stream returned above, so only the timer can have aborted it.
+          // The clock is not asked again: a timer may fire just before `expiresAt`.
+          if (controller.signal.aborted) {
+            sendFailure(FailureCode.DEADLINE_EXCEEDED, 'operation deadline exceeded', true);
+          } else {
+            sendFailure(FailureCode.INTERNAL, 'operation failed');
+          }
           log.warn('Runner gRPC operation did not complete', {
             namespace: 'runner-grpc',
             runnerId: context.principal.runnerId,

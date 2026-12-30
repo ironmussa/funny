@@ -121,7 +121,7 @@ function InboxBesideThreads() {
           hasFilters={false}
           selection={selection}
           activeThreadId={open}
-          onOpen={(thread) => setOpen(thread.id)}
+          onOpen={({ run }) => setOpen(`thread-${run.id}`)}
         />
       </div>
       <div className="w-72 space-y-0.5" data-testid="story-threads">

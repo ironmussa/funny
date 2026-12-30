@@ -6,34 +6,67 @@
 
 import type { ThreadEvent } from '@funny/shared';
 import { parseAutomationFailedEventData } from '@funny/shared/contracts/automation-failed';
-import { X } from 'lucide-react';
+import { type LucideIcon, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
+import { cn } from '@/lib/utils';
 
 import { EventCard, EventCardBar, EventCardBody } from './EventCard';
 
-export function AutomationFailedCard({ event }: { event: ThreadEvent }) {
+/** How an automation run ended: in its thread, or in the page of a run that has none. */
+export function AutomationOutcomeCard({
+  icon: Icon,
+  tone,
+  title,
+  at,
+  message,
+  testId,
+}: {
+  icon: LucideIcon;
+  tone: 'default' | 'error';
+  title: string;
+  /** When it ended, or started. */
+  at: string;
+  message?: string;
+  testId: string;
+}) {
   const { t } = useTranslation();
   const now = useMinuteTick();
+  return (
+    <EventCard tone={tone} padding="none" data-testid={testId}>
+      <EventCardBar>
+        <span className={cn('shrink-0', tone === 'error' && 'text-destructive')}>
+          <Icon className="icon-sm" />
+        </span>
+        <span className="text-foreground font-medium">{title}</span>
+        <span className="thread-timestamp text-muted-foreground ml-auto">
+          {timeAgo(at, t, now)}
+        </span>
+      </EventCardBar>
+      {message && (
+        <EventCardBody className="text-foreground wrap-anywhere whitespace-pre-wrap">
+          {message}
+        </EventCardBody>
+      )}
+    </EventCard>
+  );
+}
+
+export function AutomationFailedCard({ event }: { event: ThreadEvent }) {
+  const { t } = useTranslation();
   const data = parseAutomationFailedEventData(event.data);
   if (!data) return null;
 
   return (
-    <EventCard tone="error" padding="none" data-testid={`automation-failed-card-${event.id}`}>
-      <EventCardBar>
-        <X className="text-destructive icon-sm shrink-0" />
-        <span className="text-foreground font-medium">
-          {t('thread.automationFailed', 'The automation run failed')}
-        </span>
-        <span className="thread-timestamp text-muted-foreground ml-auto">
-          {timeAgo(event.createdAt, t, now)}
-        </span>
-      </EventCardBar>
-      <EventCardBody className="text-foreground break-words whitespace-pre-wrap">
-        {data.message}
-      </EventCardBody>
-    </EventCard>
+    <AutomationOutcomeCard
+      icon={X}
+      tone="error"
+      title={t('thread.automationFailed', 'The automation run failed')}
+      at={event.createdAt}
+      message={data.message}
+      testId={`automation-failed-card-${event.id}`}
+    />
   );
 }

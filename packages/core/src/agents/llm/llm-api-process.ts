@@ -55,6 +55,25 @@ const LOOP_TOOL_NAMES = new Map([
   ['grep', 'Grep'],
 ]);
 
+/** Dollars per million tokens. */
+const DEFAULT_PRICE = { input: 3, output: 15 };
+
+/**
+ * The first entry whose name matches is the model's price, so a version goes
+ * before its family. A model comes as its short key (`sonnet-5.6`) or its full
+ * id (`claude-sonnet-5-6`).
+ */
+const MODEL_PRICES = [
+  { name: /sonnet-5[.-]6/, input: 2, output: 10 },
+  { name: /haiku-5[.-]5/, input: 0.1, output: 0.5 },
+  { name: /opus/, input: 15, output: 75 },
+  { name: /sonnet/, input: 3, output: 15 },
+  { name: /haiku/, input: 0.25, output: 1.25 },
+  { name: /gpt-4/, input: 10, output: 30 },
+  { name: /gpt-3\.5/, input: 0.5, output: 1.5 },
+  { name: /llama|mistral/, input: 0, output: 0 },
+];
+
 /** The role and context a prompt carries (or the defaults for a plain-text prompt). */
 interface PromptPayload {
   role: AgentRole;
@@ -284,14 +303,10 @@ export class LLMApiProcess extends BaseAgentProcess {
     const { input, output } = result.metadata.tokens_used;
     const model = result.metadata.model;
 
-    if (model.includes('opus')) return (input * 15 + output * 75) / 1_000_000;
-    if (model.includes('sonnet')) return (input * 3 + output * 15) / 1_000_000;
-    if (model.includes('haiku')) return (input * 0.25 + output * 1.25) / 1_000_000;
-    if (model.includes('gpt-4')) return (input * 10 + output * 30) / 1_000_000;
-    if (model.includes('gpt-3.5')) return (input * 0.5 + output * 1.5) / 1_000_000;
-    if (model.includes('llama') || model.includes('mistral')) return 0;
-
-    return (input * 3 + output * 15) / 1_000_000;
+    // Haiku 5.5 costs more for a prompt over 100K tokens. That price is not applied:
+    // only the run's summed tokens are known here, not the size of each prompt.
+    const price = MODEL_PRICES.find(({ name }) => name.test(model)) ?? DEFAULT_PRICE;
+    return (input * price.input + output * price.output) / 1_000_000;
   }
 }
 

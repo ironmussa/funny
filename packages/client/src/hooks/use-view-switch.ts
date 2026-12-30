@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import { parseRoute } from '@/hooks/route-parser';
 import { useActiveView } from '@/hooks/use-active-view';
+import { useLeftView } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { VIEW_SWITCH_STATE, switcherDestination } from '@/hooks/use-view-workspaces';
 import { LEFT_VIEW_ROUTES, withLeftView } from '@/lib/left-view';
@@ -128,7 +129,9 @@ export function useViewSwitch(): ViewSwitch {
         id === 'workflows'
       ? id
       : null;
-  const threadInUrl = activeView.def.kind === 'composed' && !activeView.boardFillsWindow;
+  const { runId } = useLeftView();
+  // A run with no thread is open on the inbox's own route: there is no thread to keep.
+  const threadInUrl = activeView.def.kind === 'composed' && !activeView.boardFillsWindow && !runId;
 
   const open = useCallback(
     (view: SwitchableView) => {

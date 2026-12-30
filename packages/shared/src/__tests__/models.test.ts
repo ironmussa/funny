@@ -77,6 +77,8 @@ describe('resolveModelId', () => {
     test.each([
       ['fable-5.2', 'claude-fable-5-2', 'Fable 5.2'],
       ['mythos-5.2', 'claude-mythos-5-2', 'Mythos 5.2'],
+      ['sonnet-5.6', 'claude-sonnet-5-6', 'Sonnet 5.6'],
+      ['haiku-5.5', 'claude-haiku-5-5', 'Haiku 5.5'],
     ] as const)('exposes %s through the registry and model selector', (model, id, label) => {
       expect(resolveModelId('claude', model)).toBe(id);
       expect(isModelForProvider('claude', model)).toBe(true);
@@ -243,7 +245,9 @@ describe('getProviderModels', () => {
     expect(models).toContain('fable-5.2');
     expect(models).toContain('mythos-5.2');
     expect(models).toContain('haiku');
-    expect(models).toHaveLength(13);
+    expect(models).toContain('sonnet-5.6');
+    expect(models).toContain('haiku-5.5');
+    expect(models).toHaveLength(15);
   });
 
   test('returns all codex models', () => {

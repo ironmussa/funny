@@ -1,4 +1,4 @@
-import type { InboxItem, InboxThread, RunTriageStatus } from '@funny/shared';
+import type { InboxItem, RunTriageStatus } from '@funny/shared';
 import { Check, RotateCcw, X } from 'lucide-react';
 import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -128,9 +128,9 @@ function RunRest({
   );
 }
 
-/** The row's name, which opens the run's thread, with the full details in its tooltip. */
+/** The row's name, which opens the run, with the full details in its tooltip. */
 function RowMain({
-  item: { run, automation, thread },
+  item,
   state,
   search,
   rowRef,
@@ -143,9 +143,10 @@ function RowMain({
   rowRef: RefObject<HTMLDivElement | null>;
   /** The element that says the row's status, when it shows one. */
   describedBy: string | undefined;
-  onOpen: (thread: InboxThread) => void;
+  onOpen: (item: InboxItem) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { run, automation } = item;
   const when = run.completedAt ?? run.startedAt;
   const name = (
     <span className={cn('truncate', ROW_TITLE)}>
@@ -159,30 +160,15 @@ function RowMain({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {thread ? (
-          <button
-            type="button"
-            aria-describedby={describedBy}
-            data-testid={`inbox-row-open-${run.id}`}
-            onClick={() => onOpen(thread)}
-            className={cn(ROW_MAIN, 'cursor-pointer')}
-          >
-            {name}
-          </button>
-        ) : (
-          // No agent ran: the reason is all there is to read, and nothing opens.
-          <div className={ROW_MAIN}>
-            {name}
-            {run.summary && (
-              <span
-                className="text-muted-foreground text-xs break-words"
-                data-testid={`inbox-row-summary-${run.id}`}
-              >
-                {run.summary}
-              </span>
-            )}
-          </div>
-        )}
+        <button
+          type="button"
+          aria-describedby={describedBy}
+          data-testid={`inbox-row-open-${run.id}`}
+          onClick={() => onOpen(item)}
+          className={cn(ROW_MAIN, 'cursor-pointer')}
+        >
+          {name}
+        </button>
       </TooltipTrigger>
       {/* Beside the row, as a thread row's card: it covers no other row. */}
       <TooltipContent anchor={rowRef} side="right">
@@ -197,8 +183,8 @@ function RowMain({
  * One automation run in the inbox, with the look of a thread row
  * (`sidebar/row-parts`): the automation's name and its status or how long ago it arrived,
  * which gives way to the triage actions on hover. Its tooltip has the full
- * name, the state and the exact time. Clicking the row opens the run's thread;
- * a run that started no agent has none.
+ * name, the state and the exact time. Clicking the row opens the run's thread,
+ * or the run's own page when it started no agent (`InboxRunPage`).
  */
 export function InboxRunRow({
   item,
@@ -214,13 +200,13 @@ export function InboxRunRow({
   checked: boolean;
   /** Some run is selected: every row shows its checkbox, not only the hovered one. */
   selecting: boolean;
-  /** Its thread is the one open beside the inbox. */
+  /** It is the run open beside the inbox. */
   active?: boolean;
   search: string;
   now: number;
   /** `shift`: extend the selection from the last checked row. */
   onCheck: (runId: string, shift: boolean) => void;
-  onOpen: (thread: InboxThread) => void;
+  onOpen: (item: InboxItem) => void;
 }) {
   const { t } = useTranslation();
   const { run, automation } = item;

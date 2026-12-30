@@ -56,19 +56,32 @@ export function childFindings(rows: readonly RepeatedChild[]): string[] {
     );
 }
 
-/** The requests to one route in one hour. */
-export interface RouteHour {
+/** The requests to one route. */
+export interface RouteUse {
   channel: string;
   method: string | null;
   route: string | null;
-  requests: number | string;
+  /** How many in each hour with any: `hour:requests`, with commas between them. */
+  by_hour: string;
   /** GitHub's answers "not modified". */
   unchanged: number | string;
 }
 
+/** The requests of each hour to routes that are one without their ids: an hour they share is one hour. */
+function requestsByHour(uses: readonly RouteUse[]): number[] {
+  const hours = new Map<string, number>();
+  for (const { by_hour } of uses) {
+    for (const entry of by_hour.split(',')) {
+      const [hour = '', requests] = entry.split(':');
+      hours.set(hour, (hours.get(hour) ?? 0) + Number(requests));
+    }
+  }
+  return [...hours.values()];
+}
+
 /** The findings for the routes, the busiest first. */
-export function routeFindings(hours: readonly RouteHour[]): string[] {
-  const routes = Map.groupBy(hours, ({ channel, method, route }) => {
+export function routeFindings(uses: readonly RouteUse[]): string[] {
+  const routes = Map.groupBy(uses, ({ channel, method, route }) => {
     const request = `${jsonText(method)} ${publicRoute(jsonText(route))}`;
     return channel === 'funny-client'
       ? `busy-request:${request}`
@@ -77,14 +90,15 @@ export function routeFindings(hours: readonly RouteHour[]): string[] {
   return routes
     .entries()
     .map(([id, all]) => {
-      const requests = all.reduce((sum, hour) => sum + Number(hour.requests), 0);
-      const unchanged = all.reduce((sum, hour) => sum + Number(hour.unchanged), 0);
+      const hours = requestsByHour(all);
+      const requests = hours.reduce((sum, count) => sum + count, 0);
+      const unchanged = all.reduce((sum, use) => sum + Number(use.unchanged), 0);
       return {
         id,
         requests,
-        activeHours: all.length,
-        busyHours: all.filter((hour) => Number(hour.requests) >= BUSY_PER_HOUR).length,
-        mostInAnHour: Math.max(...all.map((hour) => Number(hour.requests))),
+        activeHours: hours.length,
+        busyHours: hours.filter((count) => count >= BUSY_PER_HOUR).length,
+        mostInAnHour: Math.max(...hours),
         ...(id.startsWith('github-polling:') && {
           unchangedPercent: Math.round((100 * unchanged) / requests),
         }),
@@ -99,10 +113,35 @@ export function routeFindings(hours: readonly RouteHour[]): string[] {
     .map((finding) => JSON.stringify(finding));
 }
 
+/**
+ * The requests since a moment in epoch milliseconds, one row per route: a row
+ * per route and hour is more than one query may answer after a busy week.
+ */
+export function routesSql(since: number): string {
+  const field = (key: string) => jsonField('attributes', key);
+  return `SELECT channel, method, route, SUM(unchanged) AS unchanged,
+                 GROUP_CONCAT(CAST(clock_hour AS VARCHAR) || ':' || CAST(requests AS VARCHAR), ',') AS by_hour
+          FROM (
+            SELECT channel, method, route, clock_hour, SUM(requests) AS requests, SUM(unchanged) AS unchanged FROM (
+              SELECT channel, ${field('method')} AS method, COALESCE(${field('route')}, ${field('path')}) AS route,
+                     CAST(time_unix_nano / ${HOUR_NANOS} AS INTEGER) AS clock_hour, value AS requests,
+                     CASE WHEN CAST(${field('status')} AS VARCHAR) = '304' OR CAST(${field('outcome')} AS VARCHAR) LIKE '%revalidated%'
+                          THEN value ELSE 0 END AS unchanged
+              FROM metrics WHERE time_unix_nano >= ${since}000000
+                AND ((channel = 'funny-server' AND name = 'github.app_request')
+                  OR (channel = 'funny-runtime' AND name = 'github.api.calls'))
+              UNION ALL
+              SELECT channel, ${field('method')}, ${field('path')},
+                     CAST(time_unix_nano / ${HOUR_NANOS} AS INTEGER), 1, 0
+              FROM metrics WHERE time_unix_nano >= ${since}000000
+                AND channel = 'funny-client' AND name = 'http.client.duration') AS calls
+            GROUP BY channel, method, route, clock_hour) AS by_clock
+          GROUP BY channel, method, route`;
+}
+
 if (import.meta.main) {
   const since = daysAgo(WINDOW_DAYS);
-  const field = (key: string) => jsonField('attributes', key);
-  const [children, hours] = await Promise.all([
+  const [children, routes] = await Promise.all([
     queryAbbacchio<RepeatedChild>(
       `SELECT p.channel AS channel, p.name AS parent, c.name AS child, COUNT(*) AS parents,
               MAX(c.n) AS most, SUM(c.n) AS total, SUM(c.ms) AS total_ms, MAX(p.start_time_ms) AS last
@@ -112,23 +151,9 @@ if (import.meta.main) {
        JOIN traces p ON p.trace_id = c.trace_id AND p.span_id = c.parent_span_id
        GROUP BY p.channel, p.name, c.name`,
     ),
-    queryAbbacchio<RouteHour>(
-      `SELECT channel, method, route, SUM(requests) AS requests, SUM(unchanged) AS unchanged FROM (
-         SELECT channel, ${field('method')} AS method, COALESCE(${field('route')}, ${field('path')}) AS route,
-                CAST(time_unix_nano / ${HOUR_NANOS} AS INTEGER) AS clock_hour, value AS requests,
-                CASE WHEN CAST(${field('status')} AS VARCHAR) = '304' OR CAST(${field('outcome')} AS VARCHAR) LIKE '%revalidated%'
-                     THEN value ELSE 0 END AS unchanged
-         FROM metrics WHERE time_unix_nano >= ${since}000000
-           AND ((channel = 'funny-server' AND name = 'github.app_request')
-             OR (channel = 'funny-runtime' AND name = 'github.api.calls'))
-         UNION ALL
-         SELECT channel, ${field('method')}, ${field('path')},
-                CAST(time_unix_nano / ${HOUR_NANOS} AS INTEGER), 1, 0
-         FROM metrics WHERE time_unix_nano >= ${since}000000
-           AND channel = 'funny-client' AND name = 'http.client.duration') AS calls
-       GROUP BY channel, method, route, clock_hour`,
-    ),
+    queryAbbacchio<RouteUse>(routesSql(since)),
   ]);
-  if (hours.length === 0) throw new Error('Abbacchio holds no request of funny to look at');
-  for (const finding of [...childFindings(children), ...routeFindings(hours)]) console.log(finding);
+  if (routes.length === 0) throw new Error('Abbacchio holds no request of funny to look at');
+  for (const finding of [...childFindings(children), ...routeFindings(routes)])
+    console.log(finding);
 }

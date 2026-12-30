@@ -45,7 +45,9 @@ const ANTHROPIC_MODEL_ALIASES = new Map(
     'fable-5.2': 'claude-fable-5-2',
     'mythos-5.2': 'claude-mythos-5-2',
     sonnet: 'claude-sonnet-4-5-20250929',
+    'sonnet-5.6': 'claude-sonnet-5-6',
     haiku: 'claude-haiku-4-5-20251001',
+    'haiku-5.5': 'claude-haiku-5-5',
   }),
 );
 
@@ -66,7 +68,9 @@ const OPENAI_MODEL_ALIASES = new Map(
     'fable-5.2': 'claude-fable-5-2',
     'mythos-5.2': 'claude-mythos-5-2',
     sonnet: 'claude-sonnet-4-5-20250929',
+    'sonnet-5.6': 'claude-sonnet-5-6',
     haiku: 'claude-haiku-4-5-20251001',
+    'haiku-5.5': 'claude-haiku-5-5',
   }),
 );
 

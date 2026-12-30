@@ -61,11 +61,23 @@ system.readModel('CartView', { from: ['AddItem'], fields: {} });
 | `readModel({ from: ['...'] })`    | Each string must be an existing **event** |
 | `automation({ on: '...' })`       | Must be an existing **event**             |
 | `automation({ triggers: '...' })` | Must be an existing **command**           |
+| `aggregate({ handles: ['...'] })` | Must be an existing **command**           |
+| `aggregate({ emits: ['...'] })`   | Must be an existing **event**             |
+| `screen({ displays: ['...'] })`   | Must be an existing **readModel**         |
+| `screen({ triggers: '...' })`     | Must be an existing **command**           |
+| `external({ receives: ['...'] })` | Must be an existing **command**           |
+| `external({ emits: ['...'] })`    | Must be an existing **event**             |
+| `saga({ on: ['...'] })`           | Must be an existing **event**             |
+| `saga({ triggers: '...' })`       | Must be an existing **command**           |
 | `sequence('name', '... -> ...')`  | Each step must be a defined element       |
 | `slice({ commands: ['...'] })`    | Must be an existing **command**           |
 | `slice({ events: ['...'] })`      | Must be an existing **event**             |
 | `slice({ readModels: ['...'] })`  | Must be an existing **readModel**         |
 | `slice({ automations: ['...'] })` | Must be an existing **automation**        |
+| `slice({ aggregates: ['...'] })`  | Must be an existing **aggregate**         |
+| `slice({ screens: ['...'] })`     | Must be an existing **screen**            |
+| `slice({ externals: ['...'] })`   | Must be an existing **external**          |
+| `slice({ sagas: ['...'] })`       | Must be an existing **saga**              |
 
 ### Autocompletion
 

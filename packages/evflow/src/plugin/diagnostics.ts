@@ -14,12 +14,98 @@ import type { RegisteredElement } from './registry.js';
 
 const EVFLOW_ERROR_BASE = 20000;
 
+type ReadNames = (
+  ts: typeof import('typescript/lib/tsserverlibrary'),
+  opts: ts.ObjectLiteralExpression,
+  propName: string,
+) => ts.StringLiteral[];
+
+/** Reads `prop: 'X'` only. */
+const readString: ReadNames = (ts, opts, propName) => {
+  const str = getStringProperty(ts, opts, propName);
+  return str ? [str] : [];
+};
+
+/** Reads `prop: ['X', 'Y']` only. */
+const readArray: ReadNames = (ts, opts, propName) => {
+  const prop = getProperty(ts, opts, propName);
+  return prop ? getStringArrayElements(ts, prop.initializer) : [];
+};
+
+/** A property whose strings must name elements of one kind. */
+interface ReferenceCheck {
+  prop: string;
+  kind: string;
+  /** Severity of a name of another kind; an unknown name is always an error. */
+  wrongKind: 'Error' | 'Warning';
+  read: ReadNames;
+  /** What the unknown-name message calls the element, when it is not `kind`. */
+  unknownAs?: string;
+}
+
+function sliceList(prop: string, kind: string): ReferenceCheck {
+  return { prop, kind, wrongKind: 'Warning', read: readArray, unknownAs: 'element' };
+}
+
+const TRIGGERS: ReferenceCheck = {
+  prop: 'triggers',
+  kind: 'command',
+  wrongKind: 'Warning',
+  read: getStringOrArrayProperty,
+};
+
+/** The properties that name other elements, by builder method. */
+const REFERENCE_CHECKS = new Map<string, readonly ReferenceCheck[]>([
+  ['readModel', [{ prop: 'from', kind: 'event', wrongKind: 'Error', read: readArray }]],
+  ['automation', [{ prop: 'on', kind: 'event', wrongKind: 'Error', read: readString }, TRIGGERS]],
+  [
+    'aggregate',
+    [
+      { prop: 'handles', kind: 'command', wrongKind: 'Error', read: readArray },
+      { prop: 'emits', kind: 'event', wrongKind: 'Error', read: readArray },
+    ],
+  ],
+  [
+    'screen',
+    [
+      {
+        prop: 'displays',
+        kind: 'readModel',
+        wrongKind: 'Error',
+        read: readArray,
+        unknownAs: 'read model',
+      },
+      TRIGGERS,
+    ],
+  ],
+  [
+    'external',
+    [
+      { prop: 'receives', kind: 'command', wrongKind: 'Warning', read: readArray },
+      { prop: 'emits', kind: 'event', wrongKind: 'Warning', read: readArray },
+    ],
+  ],
+  ['saga', [{ prop: 'on', kind: 'event', wrongKind: 'Error', read: readArray }, TRIGGERS]],
+  [
+    'slice',
+    [
+      sliceList('commands', 'command'),
+      sliceList('events', 'event'),
+      sliceList('readModels', 'readModel'),
+      sliceList('automations', 'automation'),
+      sliceList('aggregates', 'aggregate'),
+      sliceList('screens', 'screen'),
+      sliceList('externals', 'external'),
+      sliceList('sagas', 'saga'),
+    ],
+  ],
+]);
+
 /**
  * Produce evflow-specific diagnostics for a source file.
  *
- * Validates that string references in readModel.from, automation.on,
- * automation.triggers, sequence strings, and slice arrays point to
- * elements that actually exist in the registry.
+ * Validates that the string references of `REFERENCE_CHECKS` and the steps of
+ * sequence strings point to elements that actually exist in the registry.
  */
 export function getEvflowDiagnostics(
   ts: typeof import('typescript/lib/tsserverlibrary'),
@@ -41,31 +127,11 @@ export function getEvflowDiagnostics(
       return;
     }
 
-    switch (method) {
-      case 'readModel':
-        checkReadModel(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'automation':
-        checkAutomation(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'aggregate':
-        checkAggregate(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'screen':
-        checkScreen(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'external':
-        checkExternal(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'saga':
-        checkSaga(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'sequence':
-        checkSequence(ts, call, sourceFile, registry, diagnostics);
-        break;
-      case 'slice':
-        checkSlice(ts, call, sourceFile, registry, diagnostics);
-        break;
+    if (method === 'sequence') {
+      checkSequence(ts, call, sourceFile, registry, diagnostics);
+    }
+    for (const check of REFERENCE_CHECKS.get(method) ?? []) {
+      checkReferences(ts, call, sourceFile, registry, diagnostics, check);
     }
 
     ts.forEachChild(node, visit);
@@ -75,99 +141,33 @@ export function getEvflowDiagnostics(
   return diagnostics;
 }
 
-/** Validate readModel({ from: ['EventName'] }) */
-function checkReadModel(
+/** Report each name in `check.prop` that is not a registered element of `check.kind`. */
+function checkReferences(
   ts: typeof import('typescript/lib/tsserverlibrary'),
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
   registry: Map<string, RegisteredElement>,
   diagnostics: ts.Diagnostic[],
+  check: ReferenceCheck,
 ): void {
   const opts = getOptionsArg(ts, call);
   if (!opts) return;
 
-  const fromProp = getProperty(ts, opts, 'from');
-  if (!fromProp) return;
-
-  const fromStrings = getStringArrayElements(ts, fromProp.initializer);
-  for (const str of fromStrings) {
+  for (const str of check.read(ts, opts, check.prop)) {
     const el = registry.get(str.text);
     if (!el) {
-      diagnostics.push(
-        makeDiag(ts, sourceFile, str, `Unknown event "${str.text}"`, ts.DiagnosticCategory.Error),
-      );
-    } else if (el.kind !== 'event') {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          str,
-          `"${str.text}" is a ${el.kind}, expected an event`,
-          ts.DiagnosticCategory.Error,
-        ),
-      );
+      const message = `Unknown ${check.unknownAs ?? check.kind} "${str.text}"`;
+      diagnostics.push(makeDiag(ts, sourceFile, str, message, ts.DiagnosticCategory.Error));
+    } else if (el.kind !== check.kind) {
+      const message = `"${str.text}" is a ${el.kind}, expected ${withArticle(check.kind)}`;
+      const category = ts.DiagnosticCategory[check.wrongKind];
+      diagnostics.push(makeDiag(ts, sourceFile, str, message, category));
     }
   }
 }
 
-/** Validate automation({ on: 'EventName', triggers: 'CommandName' }) */
-function checkAutomation(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  // Check 'on' — must be an existing event
-  const onStr = getStringProperty(ts, opts, 'on');
-  if (onStr) {
-    const el = registry.get(onStr.text);
-    if (!el) {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          onStr,
-          `Unknown event "${onStr.text}"`,
-          ts.DiagnosticCategory.Error,
-        ),
-      );
-    } else if (el.kind !== 'event') {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          onStr,
-          `"${onStr.text}" is a ${el.kind}, expected an event`,
-          ts.DiagnosticCategory.Error,
-        ),
-      );
-    }
-  }
-
-  // Check 'triggers' — must be existing command(s)
-  const triggersStrings = getStringOrArrayProperty(ts, opts, 'triggers');
-  for (const str of triggersStrings) {
-    const el = registry.get(str.text);
-    if (!el) {
-      diagnostics.push(
-        makeDiag(ts, sourceFile, str, `Unknown command "${str.text}"`, ts.DiagnosticCategory.Error),
-      );
-    } else if (el.kind !== 'command') {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          str,
-          `"${str.text}" is a ${el.kind}, expected a command`,
-          ts.DiagnosticCategory.Warning,
-        ),
-      );
-    }
-  }
+function withArticle(kind: string): string {
+  return `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`;
 }
 
 /** Validate sequence('name', 'A -> B -> C') */
@@ -193,304 +193,6 @@ function checkSequence(
         code: EVFLOW_ERROR_BASE + 4,
         source: 'evflow',
       });
-    }
-  }
-}
-
-/** Validate slice({ commands: ['X'], events: ['Y'], ... }) */
-function checkSlice(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  const checks: Array<{ prop: string; expectedKind?: string }> = [
-    { prop: 'commands', expectedKind: 'command' },
-    { prop: 'events', expectedKind: 'event' },
-    { prop: 'readModels', expectedKind: 'readModel' },
-    { prop: 'automations', expectedKind: 'automation' },
-    { prop: 'aggregates', expectedKind: 'aggregate' },
-    { prop: 'screens', expectedKind: 'screen' },
-    { prop: 'externals', expectedKind: 'external' },
-    { prop: 'sagas', expectedKind: 'saga' },
-  ];
-
-  for (const { prop, expectedKind } of checks) {
-    const propNode = getProperty(ts, opts, prop);
-    if (!propNode) continue;
-
-    const strings = getStringArrayElements(ts, propNode.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `Unknown element "${str.text}"`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      } else if (expectedKind && el.kind !== expectedKind) {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected a ${expectedKind}`,
-            ts.DiagnosticCategory.Warning,
-          ),
-        );
-      }
-    }
-  }
-}
-
-/** Validate aggregate({ handles: ['CmdName'], emits: ['EvtName'] }) */
-function checkAggregate(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  const handlesProp = getProperty(ts, opts, 'handles');
-  if (handlesProp) {
-    const strings = getStringArrayElements(ts, handlesProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `Unknown command "${str.text}"`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      } else if (el.kind !== 'command') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected a command`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      }
-    }
-  }
-
-  const emitsProp = getProperty(ts, opts, 'emits');
-  if (emitsProp) {
-    const strings = getStringArrayElements(ts, emitsProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(ts, sourceFile, str, `Unknown event "${str.text}"`, ts.DiagnosticCategory.Error),
-        );
-      } else if (el.kind !== 'event') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected an event`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      }
-    }
-  }
-}
-
-/** Validate screen({ displays: ['ReadModelName'], triggers: ['CommandName'] }) */
-function checkScreen(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  const displaysProp = getProperty(ts, opts, 'displays');
-  if (displaysProp) {
-    const strings = getStringArrayElements(ts, displaysProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `Unknown read model "${str.text}"`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      } else if (el.kind !== 'readModel') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected a readModel`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      }
-    }
-  }
-
-  const triggersProp = getStringOrArrayProperty(ts, opts, 'triggers');
-  for (const str of triggersProp) {
-    const el = registry.get(str.text);
-    if (!el) {
-      diagnostics.push(
-        makeDiag(ts, sourceFile, str, `Unknown command "${str.text}"`, ts.DiagnosticCategory.Error),
-      );
-    } else if (el.kind !== 'command') {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          str,
-          `"${str.text}" is a ${el.kind}, expected a command`,
-          ts.DiagnosticCategory.Warning,
-        ),
-      );
-    }
-  }
-}
-
-/** Validate external({ receives: ['CmdName'], emits: ['EvtName'] }) */
-function checkExternal(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  const receivesProp = getProperty(ts, opts, 'receives');
-  if (receivesProp) {
-    const strings = getStringArrayElements(ts, receivesProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `Unknown command "${str.text}"`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      } else if (el.kind !== 'command') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected a command`,
-            ts.DiagnosticCategory.Warning,
-          ),
-        );
-      }
-    }
-  }
-
-  const emitsProp = getProperty(ts, opts, 'emits');
-  if (emitsProp) {
-    const strings = getStringArrayElements(ts, emitsProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(ts, sourceFile, str, `Unknown event "${str.text}"`, ts.DiagnosticCategory.Error),
-        );
-      } else if (el.kind !== 'event') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected an event`,
-            ts.DiagnosticCategory.Warning,
-          ),
-        );
-      }
-    }
-  }
-}
-
-/** Validate saga({ on: ['EvtName'], triggers: 'CmdName' }) */
-function checkSaga(
-  ts: typeof import('typescript/lib/tsserverlibrary'),
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  registry: Map<string, RegisteredElement>,
-  diagnostics: ts.Diagnostic[],
-): void {
-  const opts = getOptionsArg(ts, call);
-  if (!opts) return;
-
-  const onProp = getProperty(ts, opts, 'on');
-  if (onProp) {
-    const strings = getStringArrayElements(ts, onProp.initializer);
-    for (const str of strings) {
-      const el = registry.get(str.text);
-      if (!el) {
-        diagnostics.push(
-          makeDiag(ts, sourceFile, str, `Unknown event "${str.text}"`, ts.DiagnosticCategory.Error),
-        );
-      } else if (el.kind !== 'event') {
-        diagnostics.push(
-          makeDiag(
-            ts,
-            sourceFile,
-            str,
-            `"${str.text}" is a ${el.kind}, expected an event`,
-            ts.DiagnosticCategory.Error,
-          ),
-        );
-      }
-    }
-  }
-
-  const triggersStrings = getStringOrArrayProperty(ts, opts, 'triggers');
-  for (const str of triggersStrings) {
-    const el = registry.get(str.text);
-    if (!el) {
-      diagnostics.push(
-        makeDiag(ts, sourceFile, str, `Unknown command "${str.text}"`, ts.DiagnosticCategory.Error),
-      );
-    } else if (el.kind !== 'command') {
-      diagnostics.push(
-        makeDiag(
-          ts,
-          sourceFile,
-          str,
-          `"${str.text}" is a ${el.kind}, expected a command`,
-          ts.DiagnosticCategory.Warning,
-        ),
-      );
     }
   }
 }

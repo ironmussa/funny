@@ -1,7 +1,6 @@
-import { cleanThreadTitle } from '@funny/shared/thread-title';
 import type { ReactElement } from 'react';
 
-import { MessageContent } from '@/components/thread/MessageContent';
+import { MessagePreview } from '@/components/thread/MessagePreview';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 
 interface QueuedMessageCardProps {
@@ -27,9 +26,7 @@ export function QueuedMessageCard({ content, children }: QueuedMessageCardProps)
         data-testid="queue-message-card"
         className="max-h-[min(24rem,var(--available-height))] w-max max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain"
       >
-        <div className="text-xs break-words [--code-font-size:1em]">
-          <MessageContent content={cleanThreadTitle(content).displayTitle || content} />
-        </div>
+        <MessagePreview content={content} />
       </HoverCardContent>
     </HoverCard>
   );

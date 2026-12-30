@@ -46,3 +46,17 @@ export const AllSizes: Story = {
 export const Plain: Story = {
   args: { branch: 'feature/add-auth', variant: 'plain' },
 };
+
+/** Less and less room: the name is cut, then only the icon is left (hover it for the name). */
+export const Narrow: Story = {
+  args: { branch: 'factory/issue-892-3569f1d4', size: 'xs' },
+  render: (args) => (
+    <div className="flex flex-col gap-2">
+      {['w-56', 'w-32', 'w-20', 'w-14', 'w-10', 'w-6'].map((width) => (
+        <div key={width} className={`flex ${width}`}>
+          <BranchBadge {...args} />
+        </div>
+      ))}
+    </div>
+  ),
+};

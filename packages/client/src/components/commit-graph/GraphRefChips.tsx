@@ -5,10 +5,11 @@ import {
   CloudDownload,
   FolderGit2,
   GitBranch,
+  type LucideProps,
   RefreshCw,
   Tag,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -18,8 +19,13 @@ import {
   BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { branchStateLabel } from '@/lib/branch-state';
+import {
+  COLLAPSIBLE_CHIP_CLASSES,
+  COLLAPSIBLE_NAME_CLASSES,
+  collapseBranchName,
+} from '@/lib/collapse-branch-name';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
@@ -224,34 +230,28 @@ function branchChipStatusMeta(
   }
 }
 
+/** The branch's state in its chip. What it means is in the chip's tooltip. */
 function BranchChipStatus({
-  gitRef,
-  summary,
+  name,
+  icon: StatusIcon,
 }: {
-  gitRef: FoldedRef;
-  summary: GraphBranchSummary | undefined;
+  name: string;
+  icon: ComponentType<LucideProps>;
 }) {
-  const { t } = useTranslation();
-  const status = branchChipStatusMeta(t, gitRef, summary);
-  if (!status) return null;
-
-  const StatusIcon = status.icon;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className="chip-text inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1 py-px leading-none font-semibold"
-          data-testid={`graph-branch-status-${gitRef.name}`}
-        >
-          <StatusIcon
-            className="icon-chip"
-            aria-hidden="true"
-            data-testid={`graph-branch-status-icon-${gitRef.name}`}
-          />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{status.tooltip}</TooltipContent>
-    </Tooltip>
+    <span
+      className={cn(
+        'chip-text inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1 py-px leading-none font-semibold',
+        COLLAPSIBLE_NAME_CLASSES,
+      )}
+      data-testid={`graph-branch-status-${name}`}
+    >
+      <StatusIcon
+        className="icon-chip"
+        aria-hidden="true"
+        data-testid={`graph-branch-status-icon-${name}`}
+      />
+    </span>
   );
 }
 
@@ -288,7 +288,9 @@ function RefChipName({
         // A branch or tag name is a literal identifier: monospace, like `BranchBadge`.
         'truncate font-mono chip-text leading-tight font-medium whitespace-nowrap',
         gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
+        COLLAPSIBLE_NAME_CLASSES,
       )}
+      data-chip-name=""
     >
       {hasSearchQuery ? (
         <HighlightText text={displayName} query={searchQuery} caseSensitive={searchCaseSensitive} />
@@ -328,9 +330,12 @@ function GraphRefChip({
   // "Focus branch"). A tag has no branch to focus.
   const focusTarget = onFocusBranch ? branchNameForRef(gitRef) : null;
   const refLabel = tooltipForRef(t, gitRef, summary);
+  const status = branchChipStatusMeta(t, gitRef, summary);
+  const displayName = displayNameForRef(gitRef);
 
   return (
     <div
+      ref={collapseBranchName}
       // A merged PR is told by its badge and tooltip, not by fading the chip:
       // opacity would also fade the name and let the row show through.
       className={cn(
@@ -338,6 +343,7 @@ function GraphRefChip({
         // split with the button inside, whose focus rings the whole chip.
         BRANCH_CHIP_CLASSES,
         BRANCH_CHIP_COLOR_CLASSES,
+        COLLAPSIBLE_CHIP_CLASSES,
         'max-w-full gap-0.5 px-1 transition-[filter] hover:brightness-90',
         // The thread's chip is black, or white on a dark theme.
         isThreadBranch && BRANCH_CHIP_HIGHLIGHT_CLASSES,
@@ -349,30 +355,36 @@ function GraphRefChip({
       data-merged={isMergedRef(gitRef) || undefined}
       data-thread-branch={isThreadBranch || undefined}
     >
-      <button
-        type="button"
-        className={cn(
-          'inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
-          focusTarget ? 'cursor-pointer' : 'cursor-default',
-        )}
-        data-chip-main=""
-        aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (focusTarget) onFocusBranch?.(focusTarget);
-        }}
-        data-testid={`graph-branch-info-${gitRef.name}`}
+      <WithTooltip
+        label={status ? `${displayName} · ${status.tooltip}` : displayName}
+        variant="mono"
+        side="top"
       >
-        {renderRefIcon(gitRef, summary, inWorktree)}
-        <RefChipName
-          gitRef={gitRef}
-          hasSearchQuery={hasSearchQuery}
-          searchQuery={searchQuery}
-          searchCaseSensitive={searchCaseSensitive}
-        />
-        <BranchChipStatus gitRef={gitRef} summary={summary} />
-      </button>
+        <button
+          type="button"
+          className={cn(
+            'inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
+            focusTarget ? 'cursor-pointer' : 'cursor-default',
+          )}
+          data-chip-main=""
+          aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (focusTarget) onFocusBranch?.(focusTarget);
+          }}
+          data-testid={`graph-branch-info-${gitRef.name}`}
+        >
+          {renderRefIcon(gitRef, summary, inWorktree)}
+          <RefChipName
+            gitRef={gitRef}
+            hasSearchQuery={hasSearchQuery}
+            searchQuery={searchQuery}
+            searchCaseSensitive={searchCaseSensitive}
+          />
+          {status && <BranchChipStatus name={gitRef.name} icon={status.icon} />}
+        </button>
+      </WithTooltip>
     </div>
   );
 }

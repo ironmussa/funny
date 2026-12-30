@@ -4,7 +4,7 @@ import { describe, expect, test, vi, setDefaultTimeout } from 'bun:test';
  * GraphRefChips — a branch whose PR is merged reads as merged, not as pending
  * work (after a squash merge its lane never joins the base branch).
  */
-import { act, fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 
 import {
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
@@ -122,19 +122,17 @@ describe('GraphRefChips', () => {
     expect(onFocusBranch).toHaveBeenCalledTimes(1);
   });
 
-  // The chip opened a card (state, changes, Publish) that covered the rows under
-  // it; the row and its ⋮ menu already have all of that.
-  test('hovering a branch chip opens no card', async () => {
+  // Only the name, whatever the chip's width: the card it once opened (state, changes,
+  // Publish) covered the rows under it, and the row and its ⋮ menu have all of that.
+  test('hovering a branch chip shows its full name and nothing else', async () => {
     renderChips({ kind: 'local', name: 'feat/quiet', isCurrent: false });
     const trigger = screen.getByTestId('graph-branch-info-feat/quiet');
 
     fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
-    fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
-    // Past the 300 ms the card took to open.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    fireEvent.mouseEnter(trigger);
+    fireEvent.mouseMove(trigger);
 
-    expect(screen.getAllByText('feat/quiet')).toHaveLength(1);
-    expect(trigger).not.toHaveAttribute('data-state');
+    expect((await screen.findByRole('tooltip')).textContent).toBe('feat/quiet');
   });
 
   test("each ref's trailing content (its PR) sits on that ref's own line", () => {

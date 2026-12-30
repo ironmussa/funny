@@ -3,6 +3,11 @@ import { FolderGit2, GitBranch, Tag } from 'lucide-react';
 import { badgeVariants } from '@/components/ui/badge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  COLLAPSIBLE_CHIP_CLASSES,
+  COLLAPSIBLE_NAME_CLASSES,
+  collapseBranchName,
+} from '@/lib/collapse-branch-name';
 import { branchColor } from '@/lib/graph-colors';
 import { cn, ICON_SIZE } from '@/lib/utils';
 
@@ -137,7 +142,8 @@ function BranchIcon({
 
 /**
  * The one way a git branch name is shown in the UI: branch icon, monospace
- * name truncated to the available width, full name in a tooltip.
+ * name truncated to the available width, full name in a tooltip. With room for
+ * only a few letters it is the icon alone (`collapseBranchName`).
  */
 export function BranchBadge({
   branch,
@@ -161,8 +167,12 @@ export function BranchBadge({
 
   const chip = (
     <span
+      // Another branch in the same place is measured again.
+      key={branch}
+      ref={collapseBranchName}
       className={cn(
         branchVariantClasses(variant, s),
+        COLLAPSIBLE_CHIP_CLASSES,
         // A branch name is a literal identifier: monospace.
         'font-mono',
         className,
@@ -175,12 +185,9 @@ export function BranchBadge({
       data-highlighted={highlighted || undefined}
     >
       <BranchIcon inWorktree={inWorktree} isTag={isTag} sizeClass={s.icon} />
-      <HighlightText
-        text={branch}
-        query={query}
-        caseSensitive={queryCaseSensitive}
-        className="truncate"
-      />
+      <span className={cn('truncate', COLLAPSIBLE_NAME_CLASSES)} data-chip-name="">
+        <HighlightText text={branch} query={query} caseSensitive={queryCaseSensitive} />
+      </span>
       {label && <span className="sr-only">{label}</span>}
     </span>
   );

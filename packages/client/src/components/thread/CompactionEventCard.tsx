@@ -8,7 +8,7 @@ import { Minimize2 } from 'lucide-react';
 import { useTimeAgo } from '@/hooks/use-time-ago';
 import type { CompactionEvent } from '@/stores/thread-store';
 
-import { EventCard, EventCardBar, EventCardIcon } from './EventCard';
+import { EventCard, EventCardBar, EventCardIcon, EventCardTitle } from './EventCard';
 
 export function CompactionEventCard({ event }: { event: CompactionEvent }) {
   const ago = useTimeAgo(event.timestamp);
@@ -18,7 +18,7 @@ export function CompactionEventCard({ event }: { event: CompactionEvent }) {
     <EventCard padding="none">
       <EventCardBar>
         <EventCardIcon icon={Minimize2} />
-        <span className="text-foreground shrink-0 font-medium">Context compacted</span>
+        <EventCardTitle className="shrink-0">Context compacted</EventCardTitle>
         <span className="text-muted-foreground">
           {tokenK}K tokens → summarized ({event.trigger})
         </span>

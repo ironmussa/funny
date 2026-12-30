@@ -9,7 +9,7 @@ import { useThreadAutomationRun } from '@/data/automations/hooks';
 import { useOptionalThreadId, useOptionalThreadProjectId } from '@/stores/thread-context';
 
 import { AnswerCardRow } from './AnswerCardRow';
-import { EventCard, EventCardBar } from './EventCard';
+import { EventCard, EventCardBar, EventCardTitle } from './EventCard';
 import { MarkdownGitHubRef } from './MarkdownGitHubRef';
 import { OpenedIssueActions } from './OpenedIssueActions';
 
@@ -117,9 +117,7 @@ export function IssueAnswerCard({
         ) : (
           <CircleDot className="icon-sm text-muted-foreground shrink-0" aria-hidden />
         )}
-        <span className="text-foreground font-medium">
-          {t('automationIssues.proposed', { count: issues.length })}
-        </span>
+        <EventCardTitle>{t('automationIssues.proposed', { count: issues.length })}</EventCardTitle>
       </EventCardBar>
       {issues.map((issue, index) => (
         <ProposedIssueRow

@@ -26,7 +26,7 @@ import { isGitTimelineEventType, type GitTimelineEventType } from '@/lib/git-tim
 import { parseThreadEventData } from '@/lib/thread-event-data';
 import { timeAgo } from '@/lib/thread-utils';
 
-import { EVENT_CARD_TOGGLE, EventCard } from './EventCard';
+import { EVENT_CARD_TOGGLE, EventCard, EventCardTitle } from './EventCard';
 
 const eventConfig: Record<GitTimelineEventType, { icon: typeof GitCommit; label: string }> = {
   'git:commit': { icon: GitCommit, label: 'Committed' },
@@ -67,7 +67,7 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
         className={EVENT_CARD_TOGGLE}
       >
         <KindIcon className="icon-sm text-muted-foreground shrink-0" />
-        <span className="text-foreground shrink-0 font-medium">{config.label}</span>
+        <EventCardTitle className="shrink-0">{config.label}</EventCardTitle>
         <ToolCardChevron expanded={expanded} />
         {metadata.message && (
           <span className="text-muted-foreground min-w-0 truncate font-mono">

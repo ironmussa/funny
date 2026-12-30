@@ -30,7 +30,7 @@ import { isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
 import { commitUrlOfPullRequest, pullRequestNumber } from '@/lib/pull-request-url';
 import { toastError } from '@/lib/toast-error';
 
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { FactoryRiskReasons } from './FactoryRiskReasons';
 import { FactoryRunText } from './FactoryRunText';
 
@@ -148,7 +148,7 @@ function CardFrame({
     >
       <EventCardBar>
         <OutcomeIcon outcome={outcome} />
-        <span className="text-foreground min-w-0 flex-1 font-medium break-words">{title}</span>
+        <EventCardTitle className="min-w-0 flex-1 break-words">{title}</EventCardTitle>
         {outcome === 'pending' && title && (
           <LabelBadge tone="danger">
             {t('factory.approvalRequest.highRisk', 'High risk')}

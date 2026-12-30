@@ -20,6 +20,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { answerSpawnRequest } from '@/data/spawn-requests/actions';
@@ -143,9 +144,9 @@ export function SpawnRequestCard({
           icon={MessageSquarePlus}
           tone={state === 'pending' ? 'warning' : 'default'}
         />
-        <span className="text-foreground shrink-0 font-medium">
+        <EventCardTitle className="shrink-0">
           {t('spawnRequest.label', 'New thread on another runner')}
-        </span>
+        </EventCardTitle>
         <EventCardEnd>
           {request?.startedThreadId && (
             <SpawnedThreadLink threadId={request.startedThreadId} otherProject />

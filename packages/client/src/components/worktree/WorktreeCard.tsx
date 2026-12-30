@@ -13,6 +13,7 @@ import {
   EventCard,
   EventCardBar,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,7 @@ export function WorktreeCardFrame({
     >
       <EventCardBar>
         <EventCardIcon icon={FolderGit2} tone={failed ? 'error' : 'default'} />
-        <span className="text-foreground min-w-0 flex-1 truncate font-medium">{title}</span>
+        <EventCardTitle className="min-w-0 flex-1 truncate">{title}</EventCardTitle>
         {displayTime && (
           <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
         )}
@@ -72,7 +73,7 @@ export function Milestone({
       <div className="min-w-0 flex-1">
         <span
           className={cn(
-            'text-xs font-medium',
+            'font-medium',
             status === 'pending' && 'text-muted-foreground',
             status === 'failed' && 'text-status-error',
           )}

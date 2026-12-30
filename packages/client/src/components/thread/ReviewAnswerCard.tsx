@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { useOptionalThreadId } from '@/stores/thread-context';
 
 import { AnswerCardRow } from './AnswerCardRow';
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { pathCode, ReviewFindingRow } from './ReviewFindingRow';
 
 /** Renders Markdown (passed in: the Markdown renderer renders this card). */
@@ -143,9 +143,9 @@ export function ReviewVerdictCard({
           className={cn('icon-sm shrink-0', passed ? 'text-status-success' : 'text-status-error')}
           aria-hidden
         />
-        <span className="text-foreground font-medium" data-testid="review-answer-verdict">
+        <EventCardTitle data-testid="review-answer-verdict">
           {passed ? t('reviewAnswer.passed') : t('reviewAnswer.failed')}
-        </span>
+        </EventCardTitle>
         {review.findings.length > 0 && (
           <span className="text-muted-foreground">
             {t('reviewAnswer.findings', { count: review.findings.length })}

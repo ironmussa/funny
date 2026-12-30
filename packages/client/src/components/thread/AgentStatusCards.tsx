@@ -6,7 +6,14 @@ import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { CopyThreadButton } from './CopyThreadButton';
-import { EventCard, EventCardBar, EventCardBody, EventCardEnd, EventCardIcon } from './EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
+  EventCardTitle,
+} from './EventCard';
 import { formatDuration } from './format-duration';
 
 /** Live runs report their duration; reloaded threads derive it from the turn bounds. */
@@ -155,12 +162,12 @@ export function AgentResultCard({
     <EventCard tone={failed ? 'error' : 'default'} padding="none" data-testid="agent-result-card">
       <EventCardBar className="flex-wrap">
         <EventCardIcon icon={failed ? X : Hand} tone={failed ? 'error' : 'interrupted'} />
-        <span className="text-foreground font-medium">{label}</span>
+        <EventCardTitle>{label}</EventCardTitle>
         <RunEnd {...meta} onContinue={onContinue} />
       </EventCardBar>
       {error && (
         <EventCardBody>
-          <pre className="text-foreground/80 overflow-x-auto font-mono whitespace-pre-wrap">
+          <pre className="text-foreground/80 overflow-x-auto font-mono text-xs whitespace-pre-wrap">
             {error}
           </pre>
         </EventCardBody>
@@ -185,7 +192,7 @@ function CutRunCard({
     <EventCard padding="none">
       <EventCardBar className="flex-wrap">
         <EventCardIcon icon={icon} tone="interrupted" />
-        <span className="text-foreground font-medium">{title}</span>
+        <EventCardTitle>{title}</EventCardTitle>
         <RunEnd showTime {...end} />
       </EventCardBar>
       <EventCardBody className="text-muted-foreground">{description}</EventCardBody>

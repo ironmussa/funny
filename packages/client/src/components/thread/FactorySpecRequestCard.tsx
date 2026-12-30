@@ -20,7 +20,7 @@ import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
 
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { FactoryRunText } from './FactoryRunText';
 import { MessageContent } from './MessageContent';
 import { SpecApprovalSections } from './SpecApprovalSections';
@@ -103,9 +103,9 @@ export function FactorySpecRequestCard({
     >
       <EventCardBar>
         <OutcomeIcon outcome={outcome} />
-        <span className="text-foreground min-w-0 flex-1 font-medium break-words">
+        <EventCardTitle className="min-w-0 flex-1 break-words">
           <FactoryRunText text={title} run={run} projectId={projectId} />
-        </span>
+        </EventCardTitle>
       </EventCardBar>
       {outcome === 'pending' && draft && (
         <>

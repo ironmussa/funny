@@ -18,6 +18,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { declinePhoneRequest } from '@/data/phone-requests/actions';
@@ -53,7 +54,7 @@ function Frame({
     >
       <EventCardBar>
         <EventCardIcon icon={TabletSmartphone} tone={state === 'pending' ? 'warning' : 'default'} />
-        <span className="text-foreground shrink-0 font-medium">{t('phoneRequest.label')}</span>
+        <EventCardTitle className="shrink-0">{t('phoneRequest.label')}</EventCardTitle>
         <EventCardEnd>
           {settled && (
             <EventCardBadge done={state === 'connected'}>
@@ -69,7 +70,7 @@ function Frame({
 }
 
 const Note = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground text-xs">{children}</p>
+  <p className="text-muted-foreground">{children}</p>
 );
 
 /** The owner's two answers. */
@@ -144,7 +145,7 @@ export function PhoneRequestCard({
     <Frame id={requestId} state={request?.state ?? 'unknown'} displayTime={displayTime}>
       {shownReason && (
         <p
-          className="text-foreground text-xs leading-relaxed break-words"
+          className="text-foreground leading-relaxed break-words"
           data-testid={`phone-request-reason-${requestId}`}
         >
           {shownReason}

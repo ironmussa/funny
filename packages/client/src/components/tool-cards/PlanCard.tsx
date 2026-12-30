@@ -8,6 +8,7 @@ import {
   EventCardBar,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { remarkPlugins } from '@/lib/markdown-components';
@@ -53,7 +54,7 @@ export function PlanCard({
       {!hideLabel && (
         <EventCardBar>
           <EventCardIcon icon={FileCode2} />
-          <span className="text-foreground font-medium">{t('tools.plan')}</span>
+          <EventCardTitle>{t('tools.plan')}</EventCardTitle>
           <EventCardEnd>
             {displayTime && <span className="tabular-nums">{displayTime}</span>}
             <TooltipIconButton

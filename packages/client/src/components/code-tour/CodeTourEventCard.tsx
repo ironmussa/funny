@@ -7,6 +7,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export function CodeTourEventCard({ data, threadId }: CodeTourEventCardProps) {
     <EventCard padding="none" data-testid="code-tour-event-card">
       <EventCardBar>
         <EventCardIcon icon={BookOpenCheck} />
-        <span className="text-foreground min-w-0 truncate font-medium">{data.title}</span>
+        <EventCardTitle className="min-w-0 truncate">{data.title}</EventCardTitle>
         <Badge variant="outline" size="xs">
           v{data.version}
         </Badge>

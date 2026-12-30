@@ -32,6 +32,9 @@ export const EVENT_CARD_TOGGLE =
  *   end (`EventCardEnd`) the time and what acts on the whole card;
  * - the body under a divider (`EventCardBody`), its answers at the bottom right
  *   (`EventCardActions`): `size="xs"` buttons without an icon, the main one last;
+ * - one size of text, the card's (`text-sm`, as the tool cards): the title
+ *   (`EventCardTitle`), its details, the rows and the body inherit it. Only buttons,
+ *   badges and raw output (a log, an error's text) are `text-xs`;
  * - the state colors the icon (`EventCardIcon`) and the background (`tone`), never
  *   the title;
  * - no margin of its own: the conversation spaces its cards.
@@ -48,7 +51,7 @@ export function EventCard({
   return (
     <div
       className={cn(
-        'border-border rounded-lg border text-xs',
+        'border-border rounded-lg border text-sm',
         TONE[tone],
         PADDING[padding],
         className,
@@ -95,6 +98,20 @@ export function EventCardIcon({
   );
 }
 
+/**
+ * The title of a title bar. Its size and weight are the same in every card, so
+ * `className` is for its layout only (`truncate`, `flex-1`, `shrink-0`).
+ */
+export function EventCardTitle({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      data-slot="event-card-title"
+      className={cn('text-foreground text-sm font-medium', className)}
+      {...props}
+    />
+  );
+}
+
 /** The end of a title bar: the time, a badge, a button for the whole card. */
 export function EventCardEnd({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
@@ -125,7 +142,7 @@ export function EventCardBadge({ done = true, children }: { done?: boolean; chil
   return (
     <span
       className={cn(
-        'shrink-0 rounded px-1.5 py-0.5 font-medium',
+        'shrink-0 rounded px-1.5 py-0.5 text-xs font-medium',
         done ? 'bg-status-success/10 text-status-success/80' : 'bg-muted text-muted-foreground',
       )}
     >

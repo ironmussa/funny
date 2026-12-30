@@ -11,6 +11,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { toast } from '@/components/ui/toast';
 import { answerWorkflowApproval } from '@/data/workflow-runs/actions';
@@ -51,9 +52,9 @@ export function WorkflowApprovalCard({
     <EventCard tone="warning" padding="none" data-testid={`workflow-approval-${approval.id}`}>
       <EventCardBar>
         <EventCardIcon icon={Workflow} tone="warning" />
-        <span className="text-foreground min-w-0 truncate font-medium">
+        <EventCardTitle className="min-w-0 truncate">
           {t('workflows.asks', { workflow: approval.workflowName })}
-        </span>
+        </EventCardTitle>
         <EventCardEnd>
           {asked}
           {runLink ? (

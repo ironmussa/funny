@@ -1,4 +1,4 @@
-import type { Automation, AutomationRun, ThreadEvent } from '@funny/shared';
+import type { Automation, AutomationRun, Thread, ThreadEvent } from '@funny/shared';
 import type { AutomationIssueAnswer } from '@funny/shared/contracts/automations';
 import type {
   FactoryReviewResult,
@@ -12,13 +12,28 @@ import type {
   ScorerOutput,
 } from '@funny/shared/contracts/factory-role-answers';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { onlineManager } from '@tanstack/query-core';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, within } from 'storybook/test';
 
 import '@/i18n/config';
 import { seedAutomations } from '@/data/automations/testing';
-import { buildFactorySpec } from '@/data/factory/testing';
+import { factoryRunsQuery } from '@/data/factory/queries';
+import {
+  buildFactoryRun,
+  buildFactorySpec,
+  seedFactoryRuns,
+  seedFactorySettings,
+} from '@/data/factory/testing';
+import { projectRemoteUrlQuery } from '@/data/git/remote';
+import { projectRoleQuery } from '@/data/projects/role';
+import { githubItemQuery } from '@/data/pull-requests/queries';
+import { getDataLayer } from '@/data/runtime';
+import { buildThread, seedThreadIndex } from '@/data/threads/testing';
+import type { FactoryRun, FactorySettings } from '@/lib/api/factory';
 import { ThreadProvider } from '@/stores/thread-context';
 
+import { factorySettings } from '../../__tests__/helpers/factory-settings';
 import { AutomationFailedCard } from './AutomationFailedCard';
 import { CardCase, CardGallery } from './CardGallery';
 import { MessageContent } from './MessageContent';
@@ -32,7 +47,15 @@ const meta = {
   title: 'Automations/Answer cards',
   parameters: { layout: 'fullscreen' },
   // Shared with "Thread/All cards".
-  excludeStories: ['seedAnswerCards', 'AllAnswerCards'],
+  excludeStories: ['ANSWER_THREADS', 'seedAnswerCards', 'AllAnswerCards'],
+  // The opened issues link to the factory's threads.
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <Story />
+      </MemoryRouter>
+    ),
+  ],
 } satisfies Meta;
 
 export default meta;
@@ -118,29 +141,86 @@ const runOf = (threadId: string, over: Partial<AutomationRun>): AutomationRun =>
   ...over,
 });
 
+/** The issues of `PROPOSALS`, as the run opened them. */
+const OPENED = [812, 813];
+const issueUrl = (number: number) => `https://github.com/acme/app/issues/${number}`;
+
+/** What the card reads about the issues a run opened: GitHub's state, and the factory's. */
+interface OpenedCase {
+  name: string;
+  state?: 'open' | 'closed';
+  /** Null without a factory. */
+  settings?: Partial<FactorySettings> | null;
+  /** `unread`: the request for them failed. */
+  runs?: Partial<FactoryRun>[] | 'unread';
+}
+
+/** Each on a project of its own, named by its key: the factory belongs to the project. */
+const OPENED_CASES = {
+  opened: { name: 'Issues opened, not in the factory' },
+  'opened-in-factory': {
+    name: 'Issues opened: one queued, one merging',
+    runs: [
+      { id: 'queued', issueNumber: 812, state: 'requested', queueOrder: 1 },
+      { id: 'merging', issueNumber: 813, state: 'merging', threadIds: ['implementer'] },
+    ],
+  },
+  'opened-closed': { name: 'Issues opened, closed since', state: 'closed' },
+  'opened-paused': { name: 'Issues opened, factory paused', settings: { enabled: false } },
+  'opened-no-factory': { name: 'Issues opened, no factory', settings: null },
+  'opened-unread': { name: "Issues opened, the factory's state not read", runs: 'unread' },
+} satisfies Record<string, OpenedCase>;
+
 const RUNS = [
   runOf('running', { status: 'running' }),
-  runOf('opened', {
-    issues: [
-      {
-        number: 812,
-        url: 'https://github.com/acme/app/issues/812',
+  ...Object.keys(OPENED_CASES).map((id) =>
+    runOf(id, {
+      issues: OPENED.map((number, index) => ({
+        number,
+        url: issueUrl(number),
         findings: 1,
-        findingIds: ['f1'],
-      },
-      {
-        number: 813,
-        url: 'https://github.com/acme/app/issues/813',
-        findings: 1,
-        findingIds: ['f2'],
-      },
-    ],
-    dismissed: [
-      { id: 'f3', finding: 'bench.test.ts: skipped', reason: PROPOSALS.dismissed[0].reason },
-    ],
-  }),
+        findingIds: PROPOSALS.issues[index].findings,
+      })),
+      dismissed: [
+        { id: 'f3', finding: 'bench.test.ts: skipped', reason: PROPOSALS.dismissed[0].reason },
+      ],
+    }),
+  ),
   runOf('not-opened', { status: 'failed' }),
 ];
+
+export const ANSWER_THREADS: Record<string, Thread> = Object.fromEntries(
+  Object.keys(OPENED_CASES).map((id) => [id, buildThread({ id, projectId: id, readOnly: true })]),
+);
+
+function seedOpenedCase(
+  projectId: string,
+  { state = 'open', settings = {}, runs = [] }: OpenedCase,
+) {
+  const { queryClient } = getDataLayer();
+  queryClient.setQueryData(projectRoleQuery(projectId).queryKey, 'owner');
+  queryClient.setQueryData(
+    projectRemoteUrlQuery(projectId).queryKey,
+    'https://github.com/acme/app.git',
+  );
+  OPENED.forEach((number, index) =>
+    queryClient.setQueryData(githubItemQuery(projectId, number).queryKey, {
+      kind: 'issue',
+      number,
+      title: PROPOSALS.issues[index].title,
+      state,
+      url: issueUrl(number),
+    }),
+  );
+  seedFactorySettings(projectId, settings && factorySettings({ projectId, ...settings }));
+  seedFactoryRuns(projectId, runs === 'unread' ? [] : runs.map(buildFactoryRun));
+  if (runs === 'unread') {
+    queryClient
+      .getQueryCache()
+      .find({ queryKey: factoryRunsQuery(projectId).queryKey })
+      ?.setState({ status: 'error', error: new Error('400') });
+  }
+}
 
 const FAILED: ThreadEvent = {
   id: 'event-1',
@@ -157,7 +237,9 @@ function AutomationCases() {
   return (
     <>
       <AnswerCase name="Run in progress" answer={PROPOSALS} threadId="running" />
-      <AnswerCase name="Issues opened" answer={PROPOSALS} threadId="opened" />
+      {Object.entries(OPENED_CASES).map(([id, { name }]) => (
+        <AnswerCase key={id} name={name} answer={PROPOSALS} threadId={id} />
+      ))}
       <AnswerCase name="Issues not opened" answer={PROPOSALS} threadId="not-opened" />
       <AnswerCase name="Everything dismissed" answer={{ ...PROPOSALS, issues: [] }} />
       <CardCase name="Run failed">
@@ -167,11 +249,17 @@ function AutomationCases() {
   );
 }
 
+/** Returns what undoes it, for the story's `beforeEach` to return. */
 export function seedAnswerCards() {
+  seedThreadIndex({ threadsById: ANSWER_THREADS });
+  for (const [id, opened] of Object.entries(OPENED_CASES)) seedOpenedCase(id, opened);
   seedAutomations({
     automations: [AUTOMATION],
     inbox: RUNS.map((run) => ({ run, automation: AUTOMATION })),
   });
+  // No server answers here: offline, the seeded state is not polled and lost.
+  onlineManager.setOnline(false);
+  return () => onlineManager.setOnline(true);
 }
 
 /** What an automation's thread ends with: its proposals, by what became of them, and a failure. */

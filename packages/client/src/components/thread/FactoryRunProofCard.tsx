@@ -21,7 +21,7 @@ import { isFactoryThread } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 
 import { AnswerCardRow } from './AnswerCardRow';
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { FactoryRunText } from './FactoryRunText';
 
 export function FactoryRunProofCard({ threadId }: { threadId?: string }) {
@@ -89,9 +89,7 @@ export function RegressionProofDetails({
     >
       <EventCardBar>
         <style.Icon className={cn('icon-sm shrink-0', style.tone)} />
-        <span className="text-foreground font-medium">
-          {t('factory.proof.title', 'Regression proof')}
-        </span>
+        <EventCardTitle>{t('factory.proof.title', 'Regression proof')}</EventCardTitle>
         <LabelBadge tone={style.badge} data-testid="factory-run-proof-verdict">
           {verdict}
         </LabelBadge>

@@ -7,7 +7,7 @@ import { factoryAnswerView, type AnswerSection, type FactoryAnswer } from '@/lib
 import { findingsBySeverity } from '@/lib/factory-run-labels';
 
 import { AnswerCardRow } from './AnswerCardRow';
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { ReviewFindingRow } from './ReviewFindingRow';
 
 /** The sections of an agent's answer, as rows of the card that shows it. */
@@ -64,7 +64,7 @@ export function FactoryAnswerCard({
         ) : (
           <ClipboardCheck className="icon-sm text-muted-foreground shrink-0" aria-hidden />
         )}
-        <span className="text-foreground min-w-0 font-medium break-words">{view.title}</span>
+        <EventCardTitle className="min-w-0 break-words">{view.title}</EventCardTitle>
         {view.chips.map((chip) => (
           <LabelBadge key={chip} tone="neutral">
             {chip}

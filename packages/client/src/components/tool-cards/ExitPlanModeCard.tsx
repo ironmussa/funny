@@ -23,6 +23,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -422,7 +423,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
     <EventCard tone={asking ? 'warning' : 'default'} padding="none">
       <EventCardBar>
         <EventCardIcon icon={FileCode2} tone={asking ? 'warning' : 'default'} />
-        <span className="text-foreground font-medium">{t('tools.plan')}</span>
+        <EventCardTitle>{t('tools.plan')}</EventCardTitle>
         {!submitted && (
           <span className="text-muted-foreground">{t('thread.planWaitingForResponse')}</span>
         )}

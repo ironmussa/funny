@@ -17,7 +17,7 @@ import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
 
-import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon, EventCardTitle } from './EventCard';
 
 interface SandboxErrorData {
   kind?: string;
@@ -89,9 +89,7 @@ export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { even
     <EventCard tone="error" padding="none" data-testid={`sandbox-error-card-${event.id}`}>
       <EventCardBar>
         <EventCardIcon icon={X} tone="error" />
-        <span className="text-foreground font-medium">
-          {TITLES[data.phase ?? 'setup'] ?? TITLES.setup}
-        </span>
+        <EventCardTitle>{TITLES[data.phase ?? 'setup'] ?? TITLES.setup}</EventCardTitle>
         {event.createdAt && (
           <span className="thread-timestamp text-muted-foreground ml-auto">
             {timeAgo(event.createdAt, t, now)}

@@ -8,7 +8,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CommitChip } from '@/components/CommitChip';
-import { EventCard, EventCardBar, EventCardBody } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardTitle,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { commitUrlOfPullRequest } from '@/lib/pull-request-url';
@@ -41,7 +46,7 @@ export function FactoryGateCard({
         ) : (
           <ClipboardCheck className="icon-sm text-muted-foreground shrink-0" aria-hidden />
         )}
-        <span className="text-foreground min-w-0 font-medium break-words">{gate.stepId}</span>
+        <EventCardTitle className="min-w-0 break-words">{gate.stepId}</EventCardTitle>
         {gate.headSha ? (
           <CommitChip
             sha={gate.headSha}

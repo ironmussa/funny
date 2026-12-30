@@ -58,7 +58,7 @@ export function FactoryRiskReasons({
   const { general, findings, more } = useMemo(() => groupRiskReasons(reasons), [reasons]);
   const prNumber = pullRequestNumber(prUrl);
   return (
-    <div className="text-foreground space-y-3 text-xs leading-snug" data-testid={testId}>
+    <div className="text-foreground space-y-3 leading-snug" data-testid={testId}>
       {general.length > 0 && (
         <ul className="marker:text-muted-foreground list-disc space-y-1 pl-4">
           {general.map((reason) => (

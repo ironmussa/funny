@@ -9,6 +9,7 @@ import {
   EventCardBar,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { stripAnsi } from '@/lib/ansi-to-html';
@@ -53,7 +54,7 @@ function RecoveryPrompt({ provider, projectId }: { provider: string; projectId: 
       <EventCard tone="warning" padding="none" role="status">
         <EventCardBar className="flex-wrap">
           <EventCardIcon icon={AlertTriangle} tone="warning" />
-          <p className="text-foreground font-medium">{t('thread.providerAuthExpired')}</p>
+          <EventCardTitle>{t('thread.providerAuthExpired')}</EventCardTitle>
           <EventCardEnd>
             <Button size="xs" onClick={() => setOpen(true)} data-testid="provider-auth-reconnect">
               {t('thread.reconnectProvider')}

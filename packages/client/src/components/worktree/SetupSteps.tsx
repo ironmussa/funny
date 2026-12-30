@@ -52,7 +52,6 @@ export function SetupSteps({
           <div className="min-w-0 flex-1">
             <span
               className={cn(
-                'text-compact',
                 step.status === 'completed' && 'text-muted-foreground',
                 step.status === 'running' && 'text-foreground',
                 step.status === 'failed' && 'text-status-error',
@@ -61,7 +60,7 @@ export function SetupSteps({
               {step.label}
             </span>
             {step.error && (
-              <pre className="bg-status-error/5 text-status-error/80 text-compact mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono wrap-break-word whitespace-pre-wrap">
+              <pre className="bg-status-error/5 text-status-error/80 mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono text-xs wrap-break-word whitespace-pre-wrap">
                 {stripAnsi(step.error)}
               </pre>
             )}

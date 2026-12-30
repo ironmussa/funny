@@ -96,7 +96,7 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
     <div className="mt-1 space-y-1" data-testid="worktree-move-changes">
       {result.carried.length > 0 && (
         <div data-testid="worktree-move-carried">
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground">
             {t('tools.worktreeMove.carried', 'Uncommitted changes moved with the thread:')}
           </p>
           <ul className="space-y-0.5">
@@ -104,7 +104,7 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
               <li key={file} className="flex min-w-0 items-center gap-1.5">
                 <Check className="icon-xs text-status-success shrink-0" />
                 <WithTooltip label={file} variant="mono">
-                  <span className="text-compact truncate font-mono">{file}</span>
+                  <span className="truncate font-mono">{file}</span>
                 </WithTooltip>
               </li>
             ))}
@@ -113,18 +113,16 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
       )}
       {result.left.length > 0 && (
         <div data-testid="worktree-move-left">
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground">
             {t('tools.worktreeMove.left', 'Still changed in the project checkout:')}
           </p>
           <ul className="space-y-0.5">
             {result.left.map((file) => (
               <li key={file.path} className="min-w-0">
                 <WithTooltip label={file.path} variant="mono">
-                  <span className="text-compact block truncate font-mono">{file.path}</span>
+                  <span className="block truncate font-mono">{file.path}</span>
                 </WithTooltip>
-                <span className="text-muted-foreground text-2xs block wrap-break-word">
-                  {file.reason}
-                </span>
+                <span className="text-muted-foreground block wrap-break-word">{file.reason}</span>
               </li>
             ))}
           </ul>
@@ -196,7 +194,7 @@ export function WorktreeMoveCard({
         {result?.ok && (
           <WithTooltip label={result.worktreePath} variant="mono">
             <span
-              className="text-muted-foreground block truncate font-mono text-xs"
+              className="text-muted-foreground block truncate font-mono"
               data-testid="worktree-move-path"
             >
               {result.worktreePath}
@@ -206,7 +204,7 @@ export function WorktreeMoveCard({
         <SetupSteps steps={steps} />
         {result && !result.ok && (
           <p
-            className="text-status-error mt-1 text-xs whitespace-pre-wrap"
+            className="text-status-error mt-1 whitespace-pre-wrap"
             data-testid="worktree-move-error"
           >
             {result.text}
@@ -226,7 +224,7 @@ export function WorktreeMoveCard({
           <div className="mt-0.5 space-y-1">
             <BranchBadge branch={result.branch!} size="xs" />
             <CarriedChanges result={result} />
-            <p className="text-muted-foreground text-xs">
+            <p className="text-muted-foreground">
               {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
             </p>
           </div>

@@ -28,7 +28,7 @@ import {
 import { useThreadById } from '@/lib/thread-selectors';
 import { isFactoryThread } from '@/lib/thread-variant';
 
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardTitle } from './EventCard';
 import { FactoryRiskReasons } from './FactoryRiskReasons';
 import { FactoryRunText } from './FactoryRunText';
 
@@ -116,7 +116,7 @@ function NoChangeFailureCard({
     <EventCard padding="none" data-testid="factory-run-no-change-card">
       <EventCardBar>
         <MessageSquareText className="text-muted-foreground icon-sm shrink-0" />
-        <span className="text-foreground font-medium">{noChangeTitle(t, run)}</span>
+        <EventCardTitle>{noChangeTitle(t, run)}</EventCardTitle>
         <span className="text-muted-foreground ml-auto">
           <FactoryRunText text={factoryRunBanner(t, run)} run={run} projectId={projectId} />
         </span>
@@ -181,7 +181,7 @@ export function FactoryRunFailure({
         ) : (
           <X className="text-status-error icon-sm shrink-0" />
         )}
-        <span className="text-foreground font-medium">{failureCardTitle(t, heldReason, step)}</span>
+        <EventCardTitle>{failureCardTitle(t, heldReason, step)}</EventCardTitle>
         <span className="text-muted-foreground ml-auto">
           <FactoryRunText text={factoryRunBanner(t, run)} run={run} projectId={projectId} />
         </span>

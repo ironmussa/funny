@@ -26,6 +26,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,11 +95,11 @@ function Frame({
             tone={state === 'pending' ? 'warning' : 'default'}
           />
         )}
-        <span className="text-foreground shrink-0 font-medium">
+        <EventCardTitle className="shrink-0">
           {deletion
             ? t('secretRequest.deleteLabel', 'Delete secret')
             : t('secretRequest.label', 'Secret')}
-        </span>
+        </EventCardTitle>
         {name && <span className="text-muted-foreground min-w-0 truncate font-mono">{name}</span>}
         <EventCardEnd>
           <StateBadge state={state} deletion={deletion} />
@@ -152,7 +153,7 @@ function SwitchRow({
   testId: string;
 }) {
   return (
-    <label className="text-muted-foreground flex items-center justify-between gap-3 text-xs">
+    <label className="text-muted-foreground flex items-center justify-between gap-3">
       {label}
       <Switch
         checked={checked}
@@ -252,10 +253,7 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
         />
       )}
       {request.replacesPersonal && !shared && (
-        <p
-          className="text-status-warning text-xs"
-          data-testid={`secret-request-replaces-${request.id}`}
-        >
+        <p className="text-status-warning" data-testid={`secret-request-replaces-${request.id}`}>
           {t(
             'secretRequest.replaces',
             'You already have a personal secret named {{name}}: saving replaces its value.',
@@ -263,7 +261,7 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
           )}
         </p>
       )}
-      <p className="text-muted-foreground text-xs leading-relaxed">
+      <p className="text-muted-foreground leading-relaxed">
         {request.delivery === 'file'
           ? t(
               'secretRequest.fileHelp',
@@ -311,7 +309,7 @@ function DeletionActions({ threadId, request }: { threadId: string; request: Sec
   return (
     <div className="space-y-2">
       <p
-        className="text-status-warning text-xs leading-relaxed"
+        className="text-status-warning leading-relaxed"
         data-testid={`secret-request-delete-help-${request.id}`}
       >
         {request.shared
@@ -371,26 +369,24 @@ export function SecretRequestCard({
   if (!output) {
     return (
       <Frame id="asking" state="waiting" displayTime={displayTime}>
-        <p className="text-muted-foreground text-xs">
-          {t('secretRequest.asking', 'Asking for a secret…')}
-        </p>
+        <p className="text-muted-foreground">{t('secretRequest.asking', 'Asking for a secret…')}</p>
       </Frame>
     );
   }
   if (!requestId) {
     return (
       <Frame id="refused" state="cancelled" displayTime={displayTime}>
-        <p className="text-foreground text-xs font-medium">
+        <p className="text-foreground font-medium">
           {t('secretRequest.refused', 'Secret request refused')}
         </p>
-        <p className="text-muted-foreground text-xs break-words">{refusalOf(output) ?? output}</p>
+        <p className="text-muted-foreground break-words">{refusalOf(output) ?? output}</p>
       </Frame>
     );
   }
   if (!request || !threadId) {
     return (
       <Frame id={requestId} state="waiting" displayTime={displayTime}>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground">
           {failed
             ? t('secretRequest.unreadable', 'This secret request could not be read.')
             : t('secretRequest.loading', 'Loading the secret request…')}
@@ -407,7 +403,7 @@ export function SecretRequestCard({
       displayTime={displayTime}
     >
       <p
-        className="text-foreground text-xs leading-relaxed break-words"
+        className="text-foreground leading-relaxed break-words"
         data-testid={`secret-request-reason-${request.id}`}
       >
         {request.reason}
@@ -415,10 +411,7 @@ export function SecretRequestCard({
       {request.canAnswer ? (
         <OwnerActions threadId={threadId} request={request} />
       ) : (
-        <p
-          className="text-muted-foreground text-xs"
-          data-testid={`secret-request-outcome-${request.id}`}
-        >
+        <p className="text-muted-foreground" data-testid={`secret-request-outcome-${request.id}`}>
           <OutcomeText request={request} />
         </p>
       )}

@@ -10,7 +10,12 @@ import { Check, FileText, MessageCircleQuestion } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { EventCard, EventCardBar, EventCardBody } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardTitle,
+} from '@/components/thread/EventCard';
 import { FactoryAnswerCard } from '@/components/thread/FactoryAnswerCard';
 import { SpecApprovalSections } from '@/components/thread/SpecApprovalSections';
 import { Button } from '@/components/ui/button';
@@ -66,9 +71,9 @@ function SpecCard({
     <EventCard tone={tone === 'attention' ? 'warning' : 'default'} padding="none">
       <EventCardBar>
         <SpecIcon tone={tone} />
-        <span className="text-foreground min-w-0 font-medium break-words" data-testid={testId}>
+        <EventCardTitle className="min-w-0 break-words" data-testid={testId}>
           {title}
-        </span>
+        </EventCardTitle>
         {aside && <div className="ml-auto shrink-0">{aside}</div>}
       </EventCardBar>
       {children}

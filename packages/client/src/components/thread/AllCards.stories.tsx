@@ -2,6 +2,7 @@ import {
   AUTO_CONTINUE_MESSAGE_AUTHOR,
   AUTO_RESUME_MESSAGE_AUTHOR,
   type Job,
+  type QueuedMessage,
   type ThreadEvent,
 } from '@funny/shared';
 import { FACTORY_AUTHOR } from '@funny/shared/contracts/thread-messages';
@@ -19,6 +20,7 @@ import {
 } from '@/components/factory-board/FactoryCards.stories';
 import { MarkdownImageCard } from '@/components/MarkdownImageCard';
 import { PipelineProgressBanner } from '@/components/PipelineProgressBanner';
+import { PromptQueue } from '@/components/prompt-input/QueueIndicator';
 import { ToolCallCard } from '@/components/ToolCallCard';
 import { ToolCallGroup } from '@/components/ToolCallGroup';
 import { WorkflowApprovalCard } from '@/components/workflows/WorkflowApprovalCard';
@@ -36,7 +38,7 @@ import { useThreadStore } from '@/stores/thread-store';
 
 import { AgentInterruptedCard, AgentResultCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator } from './AgentWorkingIndicator';
-import { AllAnswerCards, seedAnswerCards } from './AnswerCards.stories';
+import { ANSWER_THREADS, AllAnswerCards, seedAnswerCards } from './AnswerCards.stories';
 import { AutomationFailedCard } from './AutomationFailedCard';
 import { CardCases, CardGallery } from './CardGallery';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
@@ -71,9 +73,10 @@ const meta = {
   title: 'Thread/All cards',
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    seedAnswerCards();
+    const restore = seedAnswerCards();
     seedFactoryCards();
     seedThreadCards();
+    return restore;
   },
   decorators: [
     (Story) => (
@@ -124,8 +127,26 @@ const JOB: Job = {
 
 function seedThreadCards() {
   const sender = buildThread({ id: 'sender', title: 'Review the billing module' });
-  seedThreadIndex({ threadsById: { sender } });
+  // It replaces every thread: the answers' come along.
+  seedThreadIndex({ threadsById: { ...ANSWER_THREADS, sender } });
   seedSecretRequest(buildSecretRequest({ id: 'secret', threadId: THREAD }));
+  seedSecretRequest(
+    buildSecretRequest({
+      id: 'delete',
+      threadId: THREAD,
+      reason: 'You rotated the key; nothing uses this one',
+      delivery: 'delete',
+    }),
+  );
+  seedSecretRequest(
+    buildSecretRequest({
+      id: 'delete-shared',
+      threadId: THREAD,
+      reason: 'The Stripe account was closed',
+      delivery: 'delete',
+      shared: true,
+    }),
+  );
   seedSpawnRequest(buildSpawnRequest({ id: 'spawn', threadId: THREAD }));
   seedPhoneRequest(buildPhoneRequest({ id: 'phone', threadId: THREAD }));
   seedBackgroundActivity({ jobs: [JOB] });
@@ -320,6 +341,16 @@ const ASKS = {
     {},
     { output: mcpText('secret_request: secret') },
   ),
+  'Secret to delete': tool(
+    'mcp__funny__funny_delete_secret',
+    {},
+    { output: mcpText('secret_request: delete') },
+  ),
+  'Shared secret to delete': tool(
+    'mcp__funny__funny_delete_secret',
+    {},
+    { output: mcpText('secret_request: delete-shared') },
+  ),
   'Thread on another runner': tool(
     'mcp__funny__funny_spawn_thread',
     {},
@@ -469,7 +500,48 @@ const STATUS = {
 
 const LOGOUT = buildThread({ id: 'logout', mode: 'worktree', branch: 'funny/logout' });
 
+const queued = (id: string, over: Partial<QueuedMessage>): QueuedMessage => ({
+  id,
+  threadId: THREAD,
+  content: '',
+  sortOrder: 0,
+  createdAt: AT,
+  ...over,
+});
+
+const QUEUE = [
+  queued('q1', { content: 'Then write a test for the logout button', imageCount: 1 }),
+  queued('q2', {
+    content: 'Please run the tests again',
+    origin: 'thread',
+    fromThreadId: 'sender',
+    sortOrder: 1,
+  }),
+  queued('q3', { content: 'Run of #42 waits for you.', origin: 'factory', sortOrder: 2 }),
+];
+
+const QUEUE_CONTROLS = {
+  edit: noop,
+  remove: noop,
+  reorder: noop,
+  sendNow: noop,
+  setPaused: noop,
+  clear: noop,
+};
+
+const queue = (paused: boolean) => (
+  <PromptQueue
+    queuedCount={QUEUE.length}
+    queuedMessages={QUEUE}
+    queueLoading={false}
+    queuePaused={paused}
+    controls={QUEUE_CONTROLS}
+  />
+);
+
 const DOCK = {
+  'Messages in the queue': queue(false),
+  'Queue paused': queue(true),
   'Recap of what you missed': (
     <ThreadRecapCardView
       view={{ state: 'ready', key: 'k', recap: 'Added the button. The session test still fails.' }}
@@ -551,6 +623,9 @@ export const Together: StoryObj = {
     const cards = await within(canvasElement).findAllByTestId('card-case');
     const empty = cards.filter((card) => card.childElementCount < 2);
     await expect(empty.map((card) => card.textContent)).toEqual([]);
+    const titles = [...canvasElement.querySelectorAll('[data-slot="event-card-title"]')];
+    const sizes = new Set(titles.map((title) => getComputedStyle(title).fontSize));
+    await expect(sizes.size).toBe(1);
     // A waiting card takes the focus when it opens, which scrolls the page down to it.
     window.scrollTo(0, 0);
   },

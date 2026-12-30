@@ -107,7 +107,7 @@ const HooksEventCard = memo(function HooksEventCard({
         type="button"
         data-testid="workflow-hooks-toggle"
         className={cn(
-          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-xs',
+          'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5',
           hasError && 'cursor-pointer hover:bg-accent/30',
         )}
         onClick={() => hasError && setExpanded(!expanded)}
@@ -146,7 +146,7 @@ const HooksEventCard = memo(function HooksEventCard({
       {expanded && errorOutput && (
         <ScrollArea variant="muted-outline-faint" className="mx-3 my-2 max-h-60">
           <pre
-            className="text-compact text-foreground p-2 font-mono leading-relaxed break-all whitespace-pre-wrap"
+            className="text-foreground p-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
             dangerouslySetInnerHTML={{ __html: errorOutput }}
           />
         </ScrollArea>
@@ -351,7 +351,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
   return (
     <div
       data-testid={`workflow-event-${event.type}`}
-      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-xs transition-colors"
+      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 transition-colors"
     >
       {statusIcon || <KindIcon className={cn('icon-xs shrink-0 text-muted-foreground')} />}
       <span className="text-muted-foreground shrink-0 font-medium">{config.label}</span>

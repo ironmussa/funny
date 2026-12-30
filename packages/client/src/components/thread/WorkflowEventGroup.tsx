@@ -22,7 +22,7 @@ import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useCommitProgressStore } from '@/stores/commit-progress-store';
 
-import { EVENT_CARD_TOGGLE, EventCard, EventCardIcon } from './EventCard';
+import { EVENT_CARD_TOGGLE, EventCard, EventCardIcon, EventCardTitle } from './EventCard';
 import { WorkflowEventCard } from './WorkflowEventCard';
 
 /** Labels for workflow actions */
@@ -134,7 +134,7 @@ function StepStatusIcon({ status }: { status: string }) {
 /** Live progress step row — only rendered for non-pending steps */
 function LiveStepRow({ step }: { step: GitProgressStep }) {
   return (
-    <div className="flex w-full items-start gap-2 px-3 py-1 text-xs">
+    <div className="flex w-full items-start gap-2 px-3 py-1">
       <div className="mt-0.5 shrink-0">
         <StepStatusIcon status={step.status} />
       </div>
@@ -234,7 +234,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
         ) : (
           <EventCardIcon icon={status.icon} tone={status.tone} />
         )}
-        <span className="text-foreground shrink-0 font-medium">{status.action || 'Workflow'}</span>
+        <EventCardTitle className="shrink-0">{status.action || 'Workflow'}</EventCardTitle>
         <span
           className={cn(
             'font-medium',
@@ -284,7 +284,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
               {status.error && innerEvents.length === 0 && (
                 <div className="px-3 py-2">
                   <ScrollArea variant="destructive" className="max-h-40">
-                    <pre className="text-status-error/80 text-compact p-2 font-mono wrap-break-word whitespace-pre-wrap">
+                    <pre className="text-status-error/80 p-2 font-mono text-xs wrap-break-word whitespace-pre-wrap">
                       {status.error}
                     </pre>
                   </ScrollArea>

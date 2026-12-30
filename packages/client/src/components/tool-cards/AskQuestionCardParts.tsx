@@ -10,6 +10,7 @@ import {
   EventCardBar,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -41,7 +42,7 @@ export function QuestionBar({
       {!hideLabel && (
         <>
           <EventCardIcon icon={MessageCircleQuestion} tone={asking ? 'warning' : 'default'} />
-          <span className="text-foreground font-medium">{t('tools.question')}</span>
+          <EventCardTitle>{t('tools.question')}</EventCardTitle>
         </>
       )}
       <span className="text-muted-foreground">
@@ -141,7 +142,7 @@ function ChoiceText({ label, description }: { label: string; description?: strin
     <span className="min-w-0">
       <span className="text-foreground block text-sm font-medium">{label}</span>
       {description && (
-        <span className="text-muted-foreground block text-xs leading-snug">{description}</span>
+        <span className="text-muted-foreground block leading-snug">{description}</span>
       )}
     </span>
   );

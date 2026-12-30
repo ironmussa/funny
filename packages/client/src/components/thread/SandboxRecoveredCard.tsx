@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 
-import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon, EventCardTitle } from './EventCard';
 
 export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
   event,
@@ -32,11 +32,11 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
           icon={data.found ? History : TriangleAlert}
           tone={data.found ? 'default' : 'warning'}
         />
-        <span className="text-foreground font-medium">
+        <EventCardTitle>
           {data.found
             ? t('thread.sandboxRecovered.title', 'Work recovered in a new sandbox')
             : t('thread.sandboxRecovered.noCopyTitle', 'New sandbox, without the earlier work')}
-        </span>
+        </EventCardTitle>
         {event.createdAt && (
           <span className="thread-timestamp text-muted-foreground ml-auto">
             {timeAgo(event.createdAt, t, now)}

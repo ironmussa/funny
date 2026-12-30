@@ -35,7 +35,7 @@ export function ApprovalForm({
       <p className="text-foreground text-sm whitespace-pre-wrap">{message}</p>
       {captureResponse ? (
         <div className="space-y-1.5">
-          <label htmlFor={`${id}-comment`} className="text-foreground block text-xs font-medium">
+          <label htmlFor={`${id}-comment`} className="text-foreground block text-sm font-medium">
             {t('workflows.approval.comment')}
           </label>
           <Textarea
@@ -50,7 +50,7 @@ export function ApprovalForm({
         </div>
       ) : null}
       <div className="space-y-1.5">
-        <label htmlFor={`${id}-reason`} className="text-foreground block text-xs font-medium">
+        <label htmlFor={`${id}-reason`} className="text-foreground block text-sm font-medium">
           {t('workflows.approval.reason')}
         </label>
         <Textarea

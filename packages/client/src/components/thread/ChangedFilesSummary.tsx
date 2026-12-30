@@ -17,7 +17,7 @@ import { isMediaFile } from '@/lib/media-preview';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import { useCurrentProjectPath } from '../tool-cards/utils';
-import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon, EventCardTitle } from './EventCard';
 
 /** Rows shown at first, and added by each "Show more" click. */
 const CHANGED_FILES_PAGE_SIZE = 20;
@@ -182,12 +182,12 @@ export function ChangedFilesSummary({
           data-testid="changed-files-toggle"
         >
           <EventCardIcon icon={FileDiff} />
-          <span className="text-foreground font-medium">
+          <EventCardTitle>
             {t('thread.changedFilesCount', {
               count: files.length,
               defaultValue: '{{count}} files changed',
             })}
-          </span>
+          </EventCardTitle>
           <ToolCardChevron expanded={expanded} />
           <DiffStats linesAdded={totals.additions} linesDeleted={totals.deletions} />
         </button>

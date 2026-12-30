@@ -9,6 +9,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -86,7 +87,7 @@ function RecapShell({
         <EventCard padding="none" data-testid={testId}>
           <EventCardBar>
             <EventCardIcon icon={Sparkles} />
-            <p className="text-foreground font-medium">{t('thread.recap.title')}</p>
+            <EventCardTitle>{t('thread.recap.title')}</EventCardTitle>
             <EventCardEnd>
               <Button
                 variant="ghost"

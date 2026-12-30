@@ -9,7 +9,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RefText } from '@/components/RefText';
-import { EventCard, EventCardBar, EventCardBody } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardBody,
+  EventCardTitle,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { FileChip } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
@@ -47,9 +52,7 @@ export function FindingCard({
     <EventCard padding="none" data-testid={`factory-finding-${finding.id}`}>
       <EventCardBar>
         <LabelBadge tone={KIND_TONE[finding.kind]}>{finding.kind}</LabelBadge>
-        <span className="text-foreground min-w-0 flex-1 font-medium break-words">
-          {finding.title}
-        </span>
+        <EventCardTitle className="min-w-0 flex-1 break-words">{finding.title}</EventCardTitle>
       </EventCardBar>
       <EventCardBody className="space-y-2">
         {finding.detail ? (

@@ -151,7 +151,7 @@ export function WorktreeCreatedCard({
         {data?.worktreePath && (
           <WithTooltip label={data.worktreePath} variant="mono">
             <span
-              className="text-muted-foreground block truncate font-mono text-xs"
+              className="text-muted-foreground block truncate font-mono"
               data-testid="worktree-created-path"
             >
               {data.worktreePath}
@@ -161,7 +161,7 @@ export function WorktreeCreatedCard({
         <SetupSteps steps={steps} testId="worktree-created-steps" />
         {data?.error && !failedStepError && (
           <p
-            className="text-status-error mt-1 text-xs whitespace-pre-wrap"
+            className="text-status-error mt-1 whitespace-pre-wrap"
             data-testid="worktree-created-error"
           >
             {data.error}

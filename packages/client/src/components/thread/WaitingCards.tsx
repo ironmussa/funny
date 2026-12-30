@@ -17,6 +17,7 @@ import {
   EventCardBody,
   EventCardEnd,
   EventCardIcon,
+  EventCardTitle,
 } from './EventCard';
 
 function CardTitle({
@@ -31,7 +32,7 @@ function CardTitle({
   return (
     <EventCardBar>
       <EventCardIcon icon={icon} tone={tone} />
-      <span className="text-foreground min-w-0 font-medium">{children}</span>
+      <EventCardTitle className="min-w-0">{children}</EventCardTitle>
     </EventCardBar>
   );
 }
@@ -116,9 +117,9 @@ export function ProviderErrorCard({ onSend }: { onSend: (text: string) => void }
     <EventCard tone="error" padding="none" data-testid="provider-error-card">
       <EventCardBar className="flex-wrap">
         <EventCardIcon icon={X} tone="error" />
-        <span className="text-foreground min-w-0 font-medium">
+        <EventCardTitle className="min-w-0">
           {t('thread.providerErrorWaiting', 'The provider returned an error. Retry when ready.')}
-        </span>
+        </EventCardTitle>
         <EventCardEnd>
           <Button
             size="xs"

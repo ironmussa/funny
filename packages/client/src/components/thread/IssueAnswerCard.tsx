@@ -4,6 +4,7 @@ import { CircleDot, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FindingText } from '@/components/automation-settings/FindingText';
 import { useThreadAutomationRun } from '@/data/automations/hooks';
 import { useOptionalThreadId, useOptionalThreadProjectId } from '@/stores/thread-context';
 
@@ -141,11 +142,11 @@ export function IssueAnswerCard({
           }
           testId="issue-answer-dismissed"
         >
-          <ul className="space-y-2">
+          <ul className="space-y-4">
             {dismissed.map(({ finding, reason }) => (
-              <li key={finding} className="break-words">
-                <span className="font-mono">{contentOf(finding)}</span>
-                <p className="text-muted-foreground">{reason}</p>
+              <li key={finding} className="space-y-1 break-words">
+                <FindingText content={contentOf(finding)} />
+                {renderBody(reason)}
               </li>
             ))}
           </ul>

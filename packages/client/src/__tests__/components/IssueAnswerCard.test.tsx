@@ -23,7 +23,7 @@ const ANSWER = {
     { title: 'Skipped tests', body: 'Remove the **skip**.', findings: ['f1', 'f2'] },
     { title: 'Never run', body: 'Run it.', findings: ['f3'] },
   ],
-  dismissed: [{ finding: 'f4', reason: 'A measurement.' }],
+  dismissed: [{ finding: 'f4', reason: 'A `measurement`.' }],
 };
 const CONTENT = `Done.\n\n\`\`\`json\n${JSON.stringify(ANSWER, null, 2)}\n\`\`\``;
 
@@ -64,7 +64,9 @@ describe('IssueAnswerCard', () => {
     const url = 'https://github.com/o/r/issues/8';
     show({
       issues: [{ number: 8, url, findings: 1, findingIds: ['f3'] }],
-      dismissed: [{ id: 'f4', finding: 'bench.test.ts', reason: 'A measurement.' }],
+      dismissed: [
+        { id: 'f4', finding: '{"id":"bench.test.ts","runs":3}', reason: 'A measurement.' },
+      ],
     });
     const card = await screen.findByTestId('issue-answer-card');
     expect(card.textContent).not.toContain('"findings"');
@@ -77,6 +79,9 @@ describe('IssueAnswerCard', () => {
     await waitFor(() => expect(card.querySelector('strong')?.textContent).toBe('skip'));
     fireEvent.click(screen.getByTestId('issue-answer-dismissed'));
     expect(await screen.findByText('bench.test.ts')).toBeInTheDocument();
+    expect(screen.getByText('runs 3')).toBeInTheDocument();
+    expect(card.textContent).not.toContain('"id"');
+    await waitFor(() => expect(card.querySelector('code')?.textContent).toBe('measurement'));
   });
 
   describe('on an issue it opened', () => {

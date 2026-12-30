@@ -126,6 +126,9 @@ function SidebarPlaceholder() {
 const AutomationInboxView = lazy(() =>
   import('@/components/AutomationInboxView').then((m) => ({ default: m.AutomationInboxView })),
 );
+const InboxRunPage = lazy(() =>
+  import('@/components/automation-inbox/InboxRunPage').then((m) => ({ default: m.InboxRunPage })),
+);
 const KanbanSidebarView = lazy(() =>
   import('@/components/KanbanSidebarView').then((m) => ({ default: m.KanbanSidebarView })),
 );
@@ -405,17 +408,19 @@ function BoardThread({
   );
 }
 
-/** The center: a single view over it, else the grid, else the open thread. */
+/** The center: a single view over it, else the grid, else a run with no thread, else the open thread. */
 const CenterContent = memo(function CenterContent({
   center,
   displayThreadId,
   onPrimaryViewReady,
   boardCoversCenter,
+  runId,
 }: {
   center: CenterContentKind;
   displayThreadId: string | null;
   onPrimaryViewReady: () => void;
   boardCoversCenter: boolean;
+  runId: string | undefined;
 }) {
   const keepsGrid = useHasBeenTrue(center === 'grid');
   return (
@@ -429,6 +434,12 @@ const CenterContent = memo(function CenterContent({
             <div className="absolute inset-0 z-10 flex">
               <FullScreenViewContent />
             </div>
+          </Suspense>
+        )}
+
+        {center === 'run' && runId && (
+          <Suspense>
+            <InboxRunPage runId={runId} />
           </Suspense>
         )}
 
@@ -518,7 +529,7 @@ export function App() {
     leftView.view,
   );
   // What fills the center: a single view or the tests (which also hide the navigator) over it, else the grid, else the thread.
-  const center = centerContentOf(activeView, liveColumnsOpen, threadInPopup);
+  const center = centerContentOf(activeView, liveColumnsOpen, threadInPopup, leftView.runId);
   // Note: right-pane resize is now handled by dockview's panel splitters.
 
   // Browser annotator panel — now lives as a native dockview panel; resize
@@ -606,6 +617,7 @@ export function App() {
       displayThreadId={displayThreadId}
       onPrimaryViewReady={markPrimaryViewReady}
       boardCoversCenter={boardCoversCenter}
+      runId={leftView.runId}
     />
   );
 

@@ -3453,6 +3453,8 @@
     "empty": "Nenhuma execução para revisar.",
     "emptyHint": "Os resultados de automações que precisam de revisão aparecerão aqui.",
     "noMatch": "Nenhuma execução corresponde aos filtros",
+    "runMissing": "Esta execução não está na caixa de entrada",
+    "noAgent": "Nenhum agente foi iniciado nesta execução, por isso não há conversa.",
     "runState": {
       "label": "Estado",
       "checking": "Verificando",

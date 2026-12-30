@@ -44,6 +44,7 @@ automationsApi.triageRun = (runId, status) => {
 };
 
 const { AutomationInboxView } = await import('@/components/AutomationInboxView');
+const { InboxRunPage } = await import('@/components/automation-inbox/InboxRunPage');
 
 // Opening a run's thread beside the inbox loads that thread; keep it off the network.
 const notReachable = () =>
@@ -352,7 +353,7 @@ describe('AutomationInboxView — run list', () => {
     );
   });
 
-  test('a run that failed before its agent shows why, and opens nothing', () => {
+  test('a run that failed before its agent is one line, and opens its own page', () => {
     const { run } = inboxItem('run-5', 'pending');
     seedAutomations({
       automations: [automation],
@@ -370,10 +371,20 @@ describe('AutomationInboxView — run list', () => {
     });
     renderAt('/inbox?projects=proj-1');
 
-    expect(screen.getByTestId('inbox-row-summary-run-5')).toHaveTextContent(
+    const row = screen.getByTestId('inbox-row-run-5');
+    expect(row).not.toHaveTextContent('The check exited with 2');
+
+    fireEvent.click(screen.getByTestId('inbox-row-open-run-5'));
+    const search = new URLSearchParams(
+      screen.getByTestId('location').textContent?.replace('/inbox', ''),
+    );
+    expect(Object.fromEntries(search)).toEqual({ projects: 'proj-1', run: 'run-5' });
+    expect(row).toHaveAttribute('aria-current', 'true');
+
+    render(<InboxRunPage runId="run-5" />);
+    expect(screen.getByTestId('inbox-run-outcome-run-5')).toHaveTextContent(
       'The check exited with 2',
     );
-    expect(screen.queryByTestId('inbox-row-open-run-5')).toBeNull();
   });
 
   test('changes the status of every selected run at once', async () => {

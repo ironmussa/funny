@@ -173,6 +173,11 @@ describe('planViewEntry', () => {
     expect(link.openTools).toEqual(['changes', 'terminal']);
   });
 
+  test('a run that was open beside the inbox does not come back: the inbox opens', () => {
+    const saved = { location: '/inbox?run=r1', tools: [] };
+    expect(restoredLocation(viewDef('inbox'), saved, '/inbox', [])).toBeNull();
+  });
+
   test('a single view changes nothing', () => {
     expect(planViewEntry(entry({ to: viewDef('analytics'), open: ['changes'] }))).toEqual({
       openTools: [],

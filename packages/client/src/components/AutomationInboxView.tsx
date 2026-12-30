@@ -1,4 +1,4 @@
-import type { InboxThread } from '@funny/shared';
+import type { InboxItem } from '@funny/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -6,8 +6,9 @@ import { useAutomationInbox } from '@/data/automations/hooks';
 import { loadInbox } from '@/data/automations/loaders';
 import { parseRoute } from '@/hooks/route-parser';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
-import { useLeftViewPath } from '@/hooks/use-left-view';
+import { useLeftView, useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
+import { inboxRunPath } from '@/lib/left-view';
 import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { goToThread } from '@/navigation/go-to-thread';
@@ -25,6 +26,7 @@ export function AutomationInboxView() {
   // A thread opened from the inbox keeps the inbox beside it (`?left=inbox`).
   const besideInbox = useLeftViewPath();
   const activeThreadId = useFocusedThreadId();
+  const { runId: activeRunId } = useLeftView();
   const navigate = useNavigate();
 
   const { inbox } = useAutomationInbox();
@@ -69,7 +71,11 @@ export function AutomationInboxView() {
   // Only navigate: the route sync closes the inbox in the same render
   // as the URL change. Closing it first showed the new-thread input
   // for a frame, since the URL (still /inbox) had no thread yet.
-  const openRun = (thread: InboxThread) => goToThread(navigate, thread, { mapPath: besideInbox });
+  // A run that started no agent has no thread: its own page opens in that place.
+  const openRun = ({ run, thread }: InboxItem) => {
+    if (thread) goToThread(navigate, thread, { mapPath: besideInbox });
+    else navigate(buildPath(scopedViewPath(inboxRunPath(run.id), projectIds)));
+  };
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
@@ -83,6 +89,7 @@ export function AutomationInboxView() {
           hasFilters={filters.narrowed || scope.projectIds.length > 0}
           selection={selection}
           activeThreadId={activeThreadId}
+          activeRunId={activeRunId}
           onOpen={openRun}
         />
       </div>

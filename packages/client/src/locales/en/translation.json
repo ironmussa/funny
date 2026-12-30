@@ -3490,6 +3490,8 @@
     "empty": "No automation runs to review.",
     "emptyHint": "Automation results that need review will appear here.",
     "noMatch": "No runs match your filters",
+    "runMissing": "This run is not in the inbox",
+    "noAgent": "No agent started in this run, so it has no conversation.",
     "runState": {
       "label": "State",
       "checking": "Checking",

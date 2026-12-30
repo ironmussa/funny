@@ -79,6 +79,10 @@ interface OperationsResponseWire {
 export interface OperationExecution {
   /** The request, checked against its operation's input schema. */
   request: CheckedDataRequest;
+  /**
+   * Aborted when the stream closes and, for a read, at its deadline. The deadline
+   * of a persistent mutation does not abort it: a write is not stopped halfway.
+   */
   signal: AbortSignal;
   /** Whether the session that accepted the operation is still the runner's active one. */
   sessionCurrent: () => boolean;
@@ -319,12 +323,21 @@ export function createOperationsHandler(
         pending += 1;
         const controller = new AbortController();
         active.add(controller);
+        const deadline = new AbortController();
         const remainingMs = Math.max(1, expiresAt - now());
-        const timer = setTimeout(
-          () => controller.abort('operation deadline exceeded'),
-          remainingMs,
-        );
+        const timer = setTimeout(() => {
+          deadline.abort('operation deadline exceeded');
+          if (!persistentMutation) controller.abort('operation deadline exceeded');
+        }, remainingMs);
         timer.unref();
+        // Ends the wait for the work, not the work itself.
+        const waitSignal = AbortSignal.any([controller.signal, deadline.signal]);
+        let workSettled: Promise<void> | undefined;
+        const track = <T>(work: Promise<T>): Promise<T> => {
+          const settled = () => undefined;
+          workSettled = work.then(settled, settled);
+          return work;
+        };
         try {
           let operationResult: OperationOutcome;
           if (persistentMutation) {
@@ -342,7 +355,7 @@ export function createOperationsHandler(
                   sessionCurrent,
                 }),
             );
-            const result = await runAsync(() => execution, { signal: controller.signal });
+            const result = await runAsync(() => track(execution), { signal: waitSignal });
             if (closed) return;
             if (result.kind === 'conflict') {
               sendFailure(
@@ -362,7 +375,7 @@ export function createOperationsHandler(
               signal: controller.signal,
               sessionCurrent,
             });
-            operationResult = await runAsync(() => execution, { signal: controller.signal });
+            operationResult = await runAsync(() => track(execution), { signal: waitSignal });
             if (closed) return;
           }
           // SAFETY: names only the two fields read below; optional chaining yields undefined for
@@ -398,7 +411,7 @@ export function createOperationsHandler(
           if (closed) return;
           // A closed stream returned above, so only the timer can have aborted it.
           // The clock is not asked again: a timer may fire just before `expiresAt`.
-          if (controller.signal.aborted) {
+          if (deadline.signal.aborted) {
             sendFailure(FailureCode.DEADLINE_EXCEEDED, 'operation deadline exceeded', true);
           } else {
             sendFailure(FailureCode.INTERNAL, 'operation failed');
@@ -412,6 +425,9 @@ export function createOperationsHandler(
           });
         } finally {
           clearTimeout(timer);
+          // The slot counts running work, so an answered deadline does not free it.
+          // An operation that was not aborted has already settled.
+          if (waitSignal.aborted) await workSettled;
           active.delete(controller);
           pending -= 1;
         }

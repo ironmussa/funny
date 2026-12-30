@@ -47,7 +47,7 @@ export interface PRBadgeProps {
 }
 
 /** The PR's state icon and `#number` in the state color, laid out as a git stat chip. */
-const PR_TEXT_CLASS = 'focus-ring-outset rounded-sm hover:underline';
+const PR_TEXT_CLASS = 'chip-control hover:underline';
 
 /**
  * The one PR chip: state icon, monospace `#number` and the GitHub arrow, in
@@ -98,7 +98,7 @@ function PRBadgeBody({
       onOpened?.();
     };
     return (
-      <span className={cn('inline-flex shrink-0 items-center gap-0.5', className)}>
+      <span className={cn('inline-flex shrink-0 items-center gap-0.5 self-stretch', className)}>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -106,6 +106,7 @@ function PRBadgeBody({
               onClick={openInFunny}
               onKeyDown={keepKeysInside}
               className={cn(GIT_STAT_CHIP_CLASS, PR_TEXT_CLASS, stateText)}
+              data-chip-main=""
               data-testid={testId}
               aria-label={tooltipLabel}
             >
@@ -153,6 +154,7 @@ function PRBadgeBody({
             onClick={(e) => e.stopPropagation()}
             onKeyDown={keepKeysInside}
             className={badgeClassName}
+            data-chip-main=""
             data-testid={testId}
             aria-label={tooltipLabel}
           >

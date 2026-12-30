@@ -40,7 +40,8 @@ export function CommitChip({
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={keepKeysInside}
-          className={cn(GIT_STAT_CHIP_CLASS, 'rounded-sm hover:underline')}
+          className={cn(GIT_STAT_CHIP_CLASS, 'chip-control hover:underline')}
+          data-chip-main=""
           data-testid={testId}
         >
           {body}

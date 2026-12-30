@@ -95,7 +95,8 @@ function SquashChip({
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="focus-ring-outset shrink-0 rounded-sm"
+            className="chip-control inline-flex shrink-0 items-center"
+            data-chip-main=""
             // Open the pull request without selecting the row.
             onClick={(e) => e.stopPropagation()}
             onKeyDown={keepKeysInside}

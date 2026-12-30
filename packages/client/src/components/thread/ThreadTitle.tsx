@@ -121,7 +121,7 @@ export function ThreadTitle({ thread, variant = 'row', search, fallback = '' }: 
         <span
           className={cn(
             'flex min-w-0 flex-1 gap-1.5',
-            look.multiline ? 'flex-wrap items-start' : 'items-center overflow-hidden',
+            look.multiline ? 'flex-wrap items-start' : 'items-center overflow-clip-ring',
           )}
         >
           {titleParts.map((part, index) => (

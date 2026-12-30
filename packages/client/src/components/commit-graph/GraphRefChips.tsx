@@ -338,7 +338,7 @@ function GraphRefChip({
       // opacity would also fade the name and let the row show through.
       className={cn(
         // `BranchBadge`'s chip (the chip size every chip shares); its padding is
-        // split with the button inside, which carries the focus ring.
+        // split with the button inside, whose focus rings the whole chip.
         BRANCH_CHIP_CLASSES,
         BRANCH_CHIP_COLOR_CLASSES,
         'max-w-full gap-0.5 px-1 transition-[filter] hover:brightness-90',
@@ -356,9 +356,10 @@ function GraphRefChip({
       <button
         type="button"
         className={cn(
-          'focus-ring-outset inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
+          'inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left',
           focusTarget ? 'cursor-pointer' : 'cursor-default',
         )}
+        data-chip-main=""
         aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => {

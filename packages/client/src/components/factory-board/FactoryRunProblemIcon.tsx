@@ -52,6 +52,7 @@ function ProblemIcon({
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
+            data-chip-main=""
             role="img"
             aria-label={problem.title}
             className={cn(GIT_STAT_CHIP_CLASS, TONE_TEXT[tone])}

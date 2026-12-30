@@ -831,7 +831,7 @@ function GraphCommitRefsLine({
       // the thread-branch marker (absolute, left of its chip) isn't cut.
       // -mr-14: reach over the row's time column (w-12 + the row's gap-2), where
       // each line's ⋮ sits under the commit's own.
-      className="-mr-14 mb-1.5 -ml-3 flex h-[var(--graph-refs-line-height)] min-w-0 shrink-0 cursor-default items-center overflow-hidden pl-3"
+      className="overflow-clip-ring -mr-14 mb-1.5 -ml-3 flex h-[var(--graph-refs-line-height)] min-w-0 shrink-0 cursor-default items-center pl-3"
       style={{
         '--graph-refs-line-height': `${
           foldedRefs.length * GRAPH_REF_CHIP_HEIGHT_PX +

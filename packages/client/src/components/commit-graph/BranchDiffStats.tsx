@@ -36,9 +36,10 @@ export function BranchUncommittedDiffStats({
           type="button"
           className={cn(
             GIT_STAT_CHIP_CLASS,
-            'focus-ring-outset rounded-sm',
+            'chip-control',
             clickable ? 'cursor-pointer' : 'cursor-default',
           )}
+          data-chip-main=""
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();

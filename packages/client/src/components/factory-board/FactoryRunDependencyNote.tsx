@@ -258,6 +258,7 @@ export function FactoryRunDependencyIcon(props: Props) {
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
+            data-chip-main=""
             role="img"
             aria-label={label}
             className={cn(

@@ -328,6 +328,11 @@
    write their own `focus-visible:ring-*` (`fitness:client-styling`). They only
    - move it out with `focus-ring-outset`: a filled control or an inline chip,
      where an inset ring would merge with the fill or cover the text;
+   - draw it around a whole chip with `focus-ring-chip` (every badge has it) when
+     the control inside marked `data-chip-main` is focused. The chip clips what it
+     holds, so its other controls (the GitHub arrow), and every control of a chip
+     that groups several stats, keep the inset ring, at the chip's full height
+     (`chip-control`);
    - draw it on a compound field with `focus-ring-within`, whose text field has
      `outline-hidden`;
    - drop it with `outline-hidden` where focus shows another way (menu items, a
@@ -357,6 +362,33 @@
   &:focus-visible {
     outline-offset: 1px;
   }
+}
+
+@utility focus-ring-chip {
+  &:focus-visible,
+  &:not(:has([role='separator'])):has([data-chip-main]:focus-visible) {
+    outline: var(--focus-ring-width) solid hsl(var(--ring));
+    outline-offset: 1px;
+  }
+  &:not(:has([role='separator'])) [data-chip-main]:focus-visible {
+    outline: none;
+  }
+}
+
+/* A control inside a chip: as tall as the chip, with room at its sides, so its
+   inset ring goes around the text and not over it. It takes no more width. */
+@utility chip-control {
+  align-self: stretch;
+  margin-inline: -2px;
+  padding-inline: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Cuts what does not fit, as `overflow-hidden`, but leaves room for the ring of a
+   chip that is as tall as the line. */
+@utility overflow-clip-ring {
+  overflow: clip;
+  overflow-clip-margin: 2px;
 }
 
 @utility focus-ring-within {

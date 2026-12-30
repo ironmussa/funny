@@ -32,6 +32,7 @@ export function FactoryRunInfoChip({ projectName, stepTime, diff, testId }: Prop
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
+            data-chip-main=""
             role="img"
             aria-label={t('factoryBoard.info', 'Run details')}
             className={cn(GIT_STAT_CHIP_CLASS, 'text-muted-foreground')}

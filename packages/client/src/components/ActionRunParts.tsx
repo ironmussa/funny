@@ -44,7 +44,8 @@ export function RunNumberBadge({ run }: { run: ActionRun }) {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={keepKeysInside}
           aria-label={label}
-          className={cn(GIT_STAT_CHIP_CLASS, 'rounded-sm hover:underline')}
+          className={cn(GIT_STAT_CHIP_CLASS, 'chip-control hover:underline')}
+          data-chip-main=""
           data-testid={`actions-run-number-${run.id}`}
         >
           <PlayCircle className={GIT_STAT_ICON_CLASS} aria-hidden="true" />

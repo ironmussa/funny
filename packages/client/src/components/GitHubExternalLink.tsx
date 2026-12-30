@@ -37,7 +37,7 @@ export function GitHubExternalLink({
           onClick={(event) => event.stopPropagation()}
           onKeyDown={keepKeysInside}
           className={cn(
-            'inline-flex shrink-0 items-center focus-ring-outset rounded-sm text-current opacity-70 hover:opacity-100',
+            'inline-flex shrink-0 items-center chip-control text-current opacity-70 hover:opacity-100',
             className,
           )}
           aria-label={label}

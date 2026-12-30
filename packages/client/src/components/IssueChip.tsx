@@ -20,7 +20,7 @@ import { openGitHubItem } from '@/stores/github-item-viewer-store';
  */
 const ISSUE_CHIP_COLOR_CLASS = 'text-muted-foreground';
 
-const ISSUE_BUTTON_CLASS = cn(GIT_STAT_CHIP_CLASS, 'focus-ring-outset rounded-sm hover:underline');
+const ISSUE_BUTTON_CLASS = cn(GIT_STAT_CHIP_CLASS, 'chip-control hover:underline');
 
 /** The state icon's color; on an inverted surface it takes the chip's text color. */
 function stateIconColor(closed: boolean, inverse: boolean): string {
@@ -87,6 +87,7 @@ export function IssueChip({
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={keepKeysInside}
                 className={buttonClass}
+                data-chip-main=""
                 data-testid={testId}
                 aria-label={label}
               >
@@ -120,6 +121,7 @@ export function IssueChip({
             onClick={openInFunny}
             onKeyDown={keepKeysInside}
             className={buttonClass}
+            data-chip-main=""
             data-testid={testId}
             aria-label={label}
           >

@@ -3482,6 +3482,8 @@
     "empty": "No hay ejecuciones por revisar.",
     "emptyHint": "Aquí aparecerán los resultados de automatizaciones que necesiten revisión.",
     "noMatch": "Ninguna ejecución coincide con los filtros",
+    "runMissing": "Esta ejecución no está en la bandeja",
+    "noAgent": "En esta ejecución no arrancó ningún agente, así que no hay conversación.",
     "runState": {
       "label": "Estado",
       "checking": "Comprobando",

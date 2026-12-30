@@ -36,6 +36,14 @@ describe('leftViewOf', () => {
     expect(leftViewOf('/projects/p1/threads/t1', '?left=constructor').view).toBe('threads');
   });
 
+  test('a run with no thread is open beside the inbox, which does not fill the window', () => {
+    expect(leftViewOf('/inbox', '?projects=p1&run=r1')).toEqual({
+      view: 'inbox',
+      fillsWindow: false,
+      runId: 'r1',
+    });
+  });
+
   test('a view on its own route ignores `?left=`', () => {
     expect(leftViewOf('/factory', '?left=kanban')).toEqual({ view: 'factory', fillsWindow: true });
   });

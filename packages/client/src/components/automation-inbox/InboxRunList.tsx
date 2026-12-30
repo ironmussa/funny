@@ -1,4 +1,4 @@
-import type { InboxItem, InboxThread } from '@funny/shared';
+import type { InboxItem } from '@funny/shared';
 import { Inbox } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ export function InboxRunList({
   hasFilters,
   selection,
   activeThreadId,
+  activeRunId,
   onOpen,
 }: {
   items: InboxItem[];
@@ -26,14 +27,16 @@ export function InboxRunList({
   selection: InboxSelection;
   /** The thread open beside the inbox, whose run is highlighted and kept in sight. */
   activeThreadId?: string | null;
-  onOpen: (thread: InboxThread) => void;
+  /** The same for a run open with no thread. */
+  activeRunId?: string;
+  onOpen: (item: InboxItem) => void;
 }) {
   const now = useMinuteTick();
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!activeThreadId) return;
+    if (!activeThreadId && !activeRunId) return;
     listRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [activeThreadId]);
+  }, [activeThreadId, activeRunId]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -52,7 +55,10 @@ export function InboxRunList({
                 item={item}
                 selecting={selection.checked.size > 0}
                 checked={selection.checked.has(item.run.id)}
-                active={!!activeThreadId && item.thread?.id === activeThreadId}
+                active={
+                  item.run.id === activeRunId ||
+                  (!!activeThreadId && item.thread?.id === activeThreadId)
+                }
                 search={search}
                 now={now}
                 onCheck={selection.toggle}

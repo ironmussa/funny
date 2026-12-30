@@ -1,4 +1,5 @@
 import { parseRoute } from '@/hooks/route-parser';
+import { leftViewOf } from '@/lib/left-view';
 import {
   pickLeavesOutPage,
   projectsOf,
@@ -143,13 +144,14 @@ function keepsProjectScope(saved: string, current: string): boolean {
 
 /**
  * Whether `saved` may be restored as the location of `view`. A board view
- * (kanban, factory, inbox) opens on its board: a thread that was open beside
+ * (kanban, factory, inbox) opens on its board: a thread (or a run) that was open beside
  * it is not brought back, or choosing the board would show that thread and
  * the user would have to choose the board again.
  */
 function restoresLocation(view: ViewDef, saved: string): boolean {
   if (view.kind !== 'composed' || !view.board) return true;
-  return !parseRoute(saved.split('?')[0] ?? saved).threadId;
+  const [path = '', query = ''] = saved.split('?');
+  return !parseRoute(path).threadId && !leftViewOf(path, query).runId;
 }
 
 /**

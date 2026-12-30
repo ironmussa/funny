@@ -55,17 +55,20 @@ export function boardOverlayOf(view: ActiveView, leftView: LeftView): BoardOverl
 
 /**
  * What fills the center: a single view (or the tests) over it, else the grid,
- * else the open thread, unless that is drawn in a popup over a board (`popup`:
+ * else the run with no thread open beside the inbox (`run`), else the open
+ * thread, unless that is drawn in a popup over a board (`popup`:
  * the center is empty).
  */
-export type CenterContentKind = 'overlay' | 'grid' | 'thread' | 'popup';
+export type CenterContentKind = 'overlay' | 'grid' | 'run' | 'thread' | 'popup';
 
 export function centerContentOf(
   view: ActiveView,
   gridOpen: boolean,
   threadInPopup = false,
+  runId?: string,
 ): CenterContentKind {
   if (threadInPopup) return 'popup';
   if (view.def.kind === 'single' || view.testsInCenter) return 'overlay';
+  if (runId && view.def.id === 'inbox') return 'run';
   return gridOpen ? 'grid' : 'thread';
 }

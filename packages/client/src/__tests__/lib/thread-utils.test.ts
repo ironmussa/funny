@@ -387,6 +387,11 @@ describe('resolveModelLabel', () => {
     expect(resolveModelLabel('claude-mythos-5-2', t)).toContain('thread.model.mythos52');
   });
 
+  test('resolves Sonnet 5.6 and Haiku 5.5 SDK model IDs to their translation keys', () => {
+    expect(resolveModelLabel('claude-sonnet-5-6', t)).toContain('thread.model.sonnet56');
+    expect(resolveModelLabel('claude-haiku-5-5', t)).toContain('thread.model.haiku55');
+  });
+
   test('maps known model IDs to translation keys', () => {
     expect(resolveModelLabel('claude-sonnet-4-6', t)).toContain('thread.model.sonnet46');
     expect(resolveModelLabel('claude-haiku-4-5-20251001', t)).toContain('thread.model.haiku');

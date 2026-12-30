@@ -23,6 +23,7 @@ import type {
   FactoryOutcomesResponse,
   FactoryOutcomesSelection,
 } from '@funny/shared/contracts/factory-outcomes';
+import { applyFactoryRunsChanges } from '@funny/shared/contracts/factory-runs-version';
 
 import { factoryApi } from '@/lib/api/factory';
 import { createClientLogger } from '@/lib/client-logger';
@@ -104,7 +105,11 @@ function runListVersionsOf(layer: DataLayer): Map<string, string> {
   return versions;
 }
 
-/** Read a project's runs, reusing the cached list when the server says it did not change. */
+/**
+ * Read a project's runs, reusing those of the cached list the server says did
+ * not change. A list whose runs all stayed keeps its reference, and a changed
+ * one the references of its other runs.
+ */
 async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<FactoryRun[]> {
   const versions = runListVersionsOf(layer);
   const cached = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
@@ -113,7 +118,13 @@ async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<Fac
   if (answer.runs === null) {
     // Read again: a write may have replaced the cached list while the request ran.
     const current = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
-    if (current && versions.get(projectId) === answer.version) return current;
+    if (current && held && versions.get(projectId) === held) {
+      const runs = answer.changes ? applyFactoryRunsChanges(current, answer.changes) : current;
+      if (runs) {
+        versions.set(projectId, answer.version);
+        return runs;
+      }
+    }
     versions.delete(projectId);
     return unwrapResult(factoryApi.listRuns(projectId));
   }

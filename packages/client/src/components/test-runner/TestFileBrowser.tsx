@@ -135,7 +135,7 @@ function SpecItem({
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="font-mono-explorer flex-1 truncate text-xs">{spec.title}</span>
+            <span className="flex-1 truncate font-mono text-xs">{spec.title}</span>
           </TooltipTrigger>
           <TooltipContent className="max-w-[min(36rem,calc(100vw-2rem))] break-words">
             {spec.title}
@@ -175,7 +175,7 @@ function SpecItem({
             style={{ '--test-tree-indent': `${8 + (depth + 1) * INDENT_PX}px` }}
           >
             <StatusDot status={fileStatus} />
-            <span className="font-mono-explorer flex-1 truncate text-xs">{project}</span>
+            <span className="flex-1 truncate font-mono text-xs">{project}</span>
             <TooltipIconButton
               data-testid={`test-spec-play-${spec.file}-${spec.line}-${project}`}
               size="icon-3xs"
@@ -258,9 +258,7 @@ function SuiteItem({
         <StatusDot status={fileStatus} />
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="font-mono-explorer flex-1 truncate text-xs font-medium">
-              {suite.title}
-            </span>
+            <span className="flex-1 truncate font-mono text-xs font-medium">{suite.title}</span>
           </TooltipTrigger>
           <TooltipContent className="max-w-[min(36rem,calc(100vw-2rem))] break-words">
             {suite.title}
@@ -373,7 +371,7 @@ function TreeItem({
           ) : (
             <FolderIcon className="icon-base text-muted-foreground/70 shrink-0" />
           )}
-          <span className="font-mono-explorer flex-1 truncate text-xs">{node.name}</span>
+          <span className="flex-1 truncate font-mono text-xs">{node.name}</span>
         </button>
         {isExpanded &&
           node.children.map((child) => (
@@ -447,7 +445,7 @@ function TreeItem({
             filePath={node.path}
             className="text-muted-foreground/80 size-4 shrink-0"
           />
-          <span className="font-mono-explorer flex-1 truncate text-xs">{node.name}</span>
+          <span className="flex-1 truncate font-mono text-xs">{node.name}</span>
           <StatusDot status={status} />
         </button>
         {status === 'running' ? (

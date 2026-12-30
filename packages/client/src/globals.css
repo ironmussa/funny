@@ -34,7 +34,6 @@
 @theme inline {
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
-  --font-mono-explorer: var(--font-mono-explorer);
 
   /* Small text steps in rem, so they follow the font size setting (Settings > Appearance
      sets the root font size). Use these instead of pixel sizes (8px / 9px / 10px / 11px):
@@ -642,11 +641,46 @@ mark.md-search-match[data-active='true'] {
 }
 
 @layer base {
+  /* An x-height, not a font-size: a size of its own (text-xs, chip-text) still
+     applies, and code inside code is not reduced twice. */
+  :where(
+    .font-mono,
+    code,
+    kbd,
+    samp,
+    pre,
+    .file-mention,
+    .project-mention,
+    .slash-command,
+    .symbol-mention
+  ) {
+    font-size-adjust: var(--mono-size-adjust);
+  }
+
+  :where(.font-sans) {
+    font-size-adjust: none;
+  }
+
+  /* Code with a size scale of its own (EDITOR_FONT_SIZE_PX), which the diff and
+     xterm also measure on a canvas, where font-size-adjust does not exist. */
+  :where(.mono-own-scale, .monaco-editor, .xterm) {
+    --mono-size-adjust: none;
+    font-size-adjust: none;
+  }
+
   :root {
     --scrollbar-size: 6px;
-    --font-sans: 'Geist Sans', 'Geist Sans Fallback', sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-    --font-mono-explorer: 'Geist Mono', ui-monospace, monospace;
+    /* A theme names two fonts: the interface's and the monospace one, for all code.
+       --font-sans and --font-mono are the ones in use: the theme's, or the user's
+       choice in Settings > Appearance (set on <html>). */
+    --theme-font-sans: 'Geist Sans', 'Geist Sans Fallback', sans-serif;
+    --theme-font-mono: 'Geist Mono', ui-monospace, monospace;
+    --font-sans: var(--theme-font-sans);
+    --font-mono: var(--theme-font-mono);
+    /* The x-height all monospace text is drawn at: about 90% of the interface
+       fonts' (0.52 to 0.55), whatever the monospace font. At the same size its
+       wide letters look larger than the text beside them. */
+    --mono-size-adjust: 0.48;
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
@@ -1145,8 +1179,8 @@ mark.md-search-match[data-active='true'] {
   /* Minimal starts from these surfaces; its overrides follow this block. */
   .theme-monochrome-dark,
   .theme-minimal {
-    --font-sans: 'Noto Sans', sans-serif;
-    --font-mono-explorer: 'Noto Sans Mono', ui-monospace, monospace;
+    --theme-font-sans: 'Noto Sans', sans-serif;
+    --theme-font-mono: 'Noto Sans Mono', ui-monospace, monospace;
     --background: 0 0% 4%;
     --foreground: 0 0% 93%;
     --card: 0 0% 3%;

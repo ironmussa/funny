@@ -98,13 +98,16 @@ plus a code ligatures switch. The split follows the boundary above:
   `theme`, `system`, `inherit`, a catalog id, or `family:<name>` for a font installed on this
   computer. `parseFontChoice` / `sanitizeFontFamilyName` keep a stored or typed name from ending
   or extending the CSS value. It knows no catalog: an unknown id falls back in the renderer.
-- **Catalog (`lib/font-catalog.ts`):** the bundled fonts. The theme fonts (Geist, Noto, JetBrains
-  Mono) are imported in `main.tsx` because themes name them in `globals.css`; every other entry has
+- **Catalog (`lib/font-catalog.ts`):** the bundled fonts. The theme fonts (Geist, Noto and
+  their monospace pairs) are imported in `main.tsx` because themes name them in `globals.css`; every other entry has
   a `load()` that fetches its own chunk only when a slot uses it.
 - **Resolution (`lib/font-families.ts`):** one place turns the four choices into the CSS variables
-  (`--font-sans`, `--font-mono`, `--font-reading`) and into family strings for canvas renderers
-  (`editorFontFamily` for Monaco, `terminalFontFamily` for xterm). A named family is always followed
-  by the slot's default, so a font missing on this computer falls back by itself.
+  (`--font-sans`, `--font-mono`, `--font-reading`). A named family is always followed
+  by the theme's font, so a font missing on this computer falls back by itself.
+- **Theme fonts (`globals.css`):** a theme names two, `--theme-font-sans` and `--theme-font-mono`;
+  all code uses the second one, file names included. What cannot read CSS (Monaco, xterm, the text
+  measurements) takes the font in use from the variables with `useActiveFont` / `activeFontStack`
+  (`platform/web/active-fonts.ts`): do not name a font in code outside the catalog.
 - **Web effects:** `settings-store` loads the fonts in use (`loadWebFonts`) before it writes the
   variables (`platform/web/font-family-effects.ts`), keeping only the latest change. Monaco calls
   `remeasureFonts()` on every `document.fonts` `loadingdone` (`lib/monaco-setup.ts`); terminals use

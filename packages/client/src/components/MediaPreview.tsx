@@ -288,7 +288,7 @@ function TextPreview({
   return (
     <pre
       data-testid="media-preview-text"
-      className="text-foreground m-0 max-h-[70vh] overflow-auto p-4 font-mono text-[length:var(--media-preview-text-font-size)] wrap-break-word whitespace-pre-wrap"
+      className="mono-own-scale text-foreground m-0 max-h-[70vh] overflow-auto p-4 font-mono text-[length:var(--media-preview-text-font-size)] wrap-break-word whitespace-pre-wrap"
       style={{ '--media-preview-text-font-size': `${EDITOR_FONT_SIZE_PX[fontSize]}px` }}
     >
       {content}

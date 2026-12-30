@@ -88,7 +88,8 @@ const FONT_SIZE_VALUES: Record<FontSize, string> = {
 /**
  * Monospace code font size (px) in chat (`WaitingCards`, prose code blocks) and
  * the `--code-font-size` var. It equals the message text, `text-sm` (0.875 of the
- * root size), so blocks, inline code and prose are one size. NOT used by the
+ * root size), so blocks and inline code are one size; `--mono-size-adjust` in
+ * `globals.css` draws them at about 90% of it, as all monospace text. NOT used by the
  * diff — the diff aligns with the editor via `DIFF_FONT_SIZE_PX`.
  */
 export const CODE_FONT_SIZE_PX: Record<FontSize, number> = {
@@ -106,12 +107,15 @@ export const CODE_LINE_HEIGHT_PX: Record<FontSize, number> = {
   'extra-large': 25.6,
 };
 
-/** Monaco editor font size (px) — also exposed as `--editor-font-size`. */
+/**
+ * Monaco editor font size (px) — also exposed as `--editor-font-size`. About the
+ * size of a panel's text (`text-xs`): monospace letters are wide, and look larger.
+ */
 export const EDITOR_FONT_SIZE_PX: Record<FontSize, number> = {
-  small: 11,
-  default: 12,
-  large: 13,
-  'extra-large': 15,
+  small: 10,
+  default: 11,
+  large: 12,
+  'extra-large': 14,
 };
 
 /** Terminal font size (px): the editor's. Used for xterm and exposed as `--terminal-font-size`. */
@@ -152,23 +156,23 @@ export const PROSE_LINE_HEIGHT_PX: Record<FontSize, number> = {
  * the Monaco editor (`EDITOR_FONT_SIZE_PX`).
  */
 export const DIFF_FONT_SIZE_PX: Record<FontSize, number> = {
-  small: 11,
-  default: 12,
-  large: 13,
-  'extra-large': 15,
+  small: 10,
+  default: 11,
+  large: 12,
+  'extra-large': 14,
 };
 
 /**
  * Diff row/line height (px) — Monaco-style leading. Monaco derives its line
  * height as `round(GOLDEN_LINE_HEIGHT_RATIO × fontSize)`, where the ratio is 1.5
  * on Linux (the funny runner platform). These values mirror that for the diff
- * font sizes (11→17, 12→18, 13→20, 15→23) so diff rows stay balanced and legible.
+ * font sizes (10→15, 11→17, 12→18, 14→21) so diff rows stay balanced and legible.
  */
 export const DIFF_ROW_HEIGHT_PX: Record<FontSize, number> = {
-  small: 17,
-  default: 18,
-  large: 20,
-  'extra-large': 23,
+  small: 15,
+  default: 17,
+  large: 18,
+  'extra-large': 21,
 };
 
 /**

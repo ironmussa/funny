@@ -29,8 +29,9 @@ import {
 } from '@/components/virtual-diff/use-diff-environment';
 import { useHorizontalScroll } from '@/components/virtual-diff/use-horizontal-scroll';
 import { useStickyHunk } from '@/components/virtual-diff/use-sticky-hunk';
+import { useActiveFont } from '@/hooks/use-active-font';
 import { ensureHighlight, filePathToHljsLang, HIGHLIGHT_MAX_LINES } from '@/hooks/use-highlight';
-import { isPretextReady, makeMonoFont } from '@/hooks/use-pretext';
+import { canvasFont, isPretextReady } from '@/hooks/use-pretext';
 import { getConflictMarkerDisplayText } from '@/lib/diff/conflict-colors';
 import { highlightCache } from '@/lib/diff/highlight';
 import { buildSections } from '@/lib/diff/layout';
@@ -97,7 +98,7 @@ export const VirtualDiff = memo(function VirtualDiff({
   const fontSize = useSettingsStore((s) => s.fontSize);
   const rowHeight = DIFF_ROW_HEIGHT_PX[fontSize];
   const diffFontPx = DIFF_FONT_SIZE_PX[fontSize];
-  const monoFont = useMemo(() => makeMonoFont(diffFontPx), [diffFontPx]);
+  const monoFont = canvasFont(diffFontPx, useActiveFont('--font-mono'));
   const monoLineHeight = rowHeight;
   const scrollAreaId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);

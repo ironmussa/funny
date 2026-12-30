@@ -1,9 +1,11 @@
 import { useEffect, type RefObject } from 'react';
 
+import { useActiveFont } from '@/hooks/use-active-font';
 import { isAppShortcutKey } from '@/lib/app-shortcut-keys';
 import { createClientLogger } from '@/lib/client-logger';
 import { terminalFontFamily } from '@/lib/font-families';
 import { metric } from '@/lib/telemetry';
+import { activeFontStack } from '@/platform/web/active-fonts';
 import { useSettingsStore } from '@/stores/settings-store';
 
 const log = createClientLogger('terminal/webgl');
@@ -262,8 +264,8 @@ export function useThemeSync(termRef: RefObject<{ terminal: any } | null>) {
 
 /** The terminal font family the settings name now (read once, e.g. at mount). */
 function currentTerminalFontFamily(): string {
-  const settings = useSettingsStore.getState();
-  return terminalFontFamily(settings.terminalFont, settings.monoFont);
+  const { terminalFont } = useSettingsStore.getState();
+  return terminalFontFamily(terminalFont, activeFontStack('--font-mono'));
 }
 
 interface FontTarget {
@@ -305,8 +307,8 @@ export function useTerminalFontFamily(
   termRef: RefObject<{ terminal: any; fitAddon: any } | null>,
 ): void {
   const terminalFont = useSettingsStore((s) => s.terminalFont);
-  const codeFont = useSettingsStore((s) => s.monoFont);
-  const family = terminalFontFamily(terminalFont, codeFont);
+  const codeStack = useActiveFont('--font-mono');
+  const family = terminalFontFamily(terminalFont, codeStack);
   useEffect(() => {
     const current = termRef.current;
     if (current) applyTerminalFontFamily(current.terminal, current.fitAddon, family);

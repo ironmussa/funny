@@ -89,7 +89,7 @@ export function ChangesFolderRow({
         <HighlightText
           text={row.label}
           query={fileSearch}
-          className="font-mono-explorer flex-1 truncate text-xs"
+          className="flex-1 truncate font-mono text-xs"
         />
         <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} />
         {/* Spacer to align with file rows' status letter */}

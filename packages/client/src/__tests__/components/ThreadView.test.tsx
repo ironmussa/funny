@@ -65,8 +65,7 @@ mock.module('@/hooks/use-pretext', () => ({
   isPretextReady: () => false,
   layoutSync: () => ({ height: 0 }),
   prepareBatch: () => {},
-  makeProseFont: () => '14px sans-serif',
-  makeMonoFont: () => '14px monospace',
+  canvasFont: () => '14px sans-serif',
   preloadPretext: () => {},
   ensurePretextLoaded: () => new Promise(() => {}),
 }));

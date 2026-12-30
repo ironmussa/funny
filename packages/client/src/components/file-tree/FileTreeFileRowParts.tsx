@@ -137,7 +137,7 @@ export function FileRowLabel({
         path={f.path}
         query={searchQuery}
         preserveExtension={!isSubmodule}
-        font="explorer"
+        font="mono"
         className={cn(
           // oxlint-disable-next-line shadcn/require-static-classes -- fontSize is a Tailwind class prop
           fontSize,

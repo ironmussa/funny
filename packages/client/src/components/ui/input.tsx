@@ -24,8 +24,6 @@ const inputVariants = cva(
       mono: {
         true: 'font-mono',
         false: '',
-        // The file explorer's monospace font.
-        explorer: 'font-mono-explorer',
       },
       // Room on the left for a search (or other) icon drawn over the field.
       inset: {

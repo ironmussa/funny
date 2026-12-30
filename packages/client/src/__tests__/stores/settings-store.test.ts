@@ -18,6 +18,9 @@ mock.module('@/lib/api/profile', async () => {
 import {
   ALL_STANDARD_TOOLS,
   CODE_FONT_SIZE_PX,
+  DIFF_FONT_SIZE_PX,
+  DIFF_ROW_HEIGHT_PX,
+  EDITOR_FONT_SIZE_PX,
   TOOL_LABELS,
   editorLabels,
   useSettingsStore,
@@ -73,6 +76,19 @@ describe('SettingsStore', () => {
       const textSm = parseFloat(root.fontSize) * 0.875;
       expect(CODE_FONT_SIZE_PX[size]).toBe(textSm);
       expect(root.getPropertyValue('--code-font-size')).toBe(`${textSm}px`);
+    }
+    useSettingsStore.getState().setFontSize('default');
+  });
+
+  // Regression: the diff was larger than the panel's text around it (text-xs), and
+  // monospace letters look larger than that already.
+  test('the editor and the diff share a size close to the panel text (text-xs)', () => {
+    for (const size of FONT_SIZES) {
+      useSettingsStore.getState().setFontSize(size);
+      const textXs = parseFloat(document.documentElement.style.fontSize) * 0.75;
+      expect(DIFF_FONT_SIZE_PX[size]).toBe(EDITOR_FONT_SIZE_PX[size]);
+      expect(DIFF_ROW_HEIGHT_PX[size]).toBe(Math.round(DIFF_FONT_SIZE_PX[size] * 1.5));
+      expect(Math.abs(EDITOR_FONT_SIZE_PX[size] - textXs)).toBeLessThanOrEqual(0.5);
     }
     useSettingsStore.getState().setFontSize('default');
   });

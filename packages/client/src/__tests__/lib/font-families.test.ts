@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test';
 import { FONT_CATALOG } from '@/lib/font-catalog';
 import {
   catalogFontsToLoad,
-  editorFontFamily,
   fontCssValues,
   primaryFamilies,
   terminalFontFamily,
@@ -15,8 +14,9 @@ const DEFAULTS: SlotFonts = { ui: 'theme', reading: 'inherit', code: 'theme', te
 describe('font slots', () => {
   test('the defaults set no variable and keep the theme fonts', () => {
     expect(fontCssValues(DEFAULTS)).toEqual({ sans: null, mono: null, reading: null });
-    expect(editorFontFamily('theme')).toBe("'JetBrains Mono', ui-monospace, monospace");
-    expect(terminalFontFamily('inherit', 'theme')).toBe(editorFontFamily('theme'));
+    expect(terminalFontFamily('inherit', "'Geist Mono', monospace")).toBe(
+      "'Geist Mono', monospace",
+    );
   });
 
   test('the ids saved before this change keep their font', () => {
@@ -26,9 +26,9 @@ describe('font slots', () => {
     expect(fontCssValues({ ...DEFAULTS, ui: 'system' }).sans).toStartWith('system-ui');
   });
 
-  test('an installed family falls back to the slot default', () => {
+  test('an installed family falls back to the font of the theme', () => {
     expect(fontCssValues({ ...DEFAULTS, code: 'family:Berkeley Mono' }).mono).toBe(
-      '"Berkeley Mono", \'JetBrains Mono\', ui-monospace, monospace',
+      '"Berkeley Mono", var(--theme-font-mono)',
     );
     // The reading font falls back to the interface font.
     expect(fontCssValues({ ...DEFAULTS, reading: 'family:Charter' }).reading).toBe(
@@ -37,10 +37,9 @@ describe('font slots', () => {
   });
 
   test('the terminal follows the code font until it is set, then falls back to it', () => {
-    expect(terminalFontFamily('inherit', 'fira-code')).toBe(editorFontFamily('fira-code'));
-    expect(terminalFontFamily('family:MesloLGS NF', 'fira-code')).toBe(
-      `"MesloLGS NF", ${editorFontFamily('fira-code')}`,
-    );
+    const code = "'Fira Code Variable', monospace";
+    expect(terminalFontFamily('inherit', code)).toBe(code);
+    expect(terminalFontFamily('family:MesloLGS NF', code)).toBe(`"MesloLGS NF", ${code}`);
   });
 
   test('a catalog font a slot does not offer is ignored', () => {
@@ -71,7 +70,7 @@ describe('font slots', () => {
     };
     expect(catalogFontsToLoad(fonts).map((font) => font.id)).toEqual(['inter', 'fira-code']);
     // Theme fonts are always bundled.
-    expect(catalogFontsToLoad({ ...DEFAULTS, ui: 'geist', code: 'jetbrains-mono' })).toEqual([]);
+    expect(catalogFontsToLoad({ ...DEFAULTS, ui: 'geist', code: 'geist-mono' })).toEqual([]);
     expect(primaryFamilies({ ...fonts, terminal: 'family:MesloLGS NF' })).toEqual([
       'Inter Variable',
       'Fira Code Variable',
@@ -82,7 +81,7 @@ describe('font slots', () => {
   test('every catalog id is unique and every non-theme font has a loader', () => {
     const ids = FONT_CATALOG.map((font) => font.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const themeFonts = ['geist', 'noto', 'jetbrains-mono', 'geist-mono', 'noto-sans-mono'];
+    const themeFonts = ['geist', 'noto', 'geist-mono', 'noto-sans-mono'];
     for (const font of FONT_CATALOG) {
       expect(Boolean(font.load)).toBe(!themeFonts.includes(font.id));
     }

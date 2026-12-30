@@ -277,7 +277,7 @@ export function DiffScrollBody({
 }: DiffScrollBodyProps) {
   return (
     <div
-      className={cn('flex flex-col', showMinimap ? 'flex-1 min-w-0' : className)}
+      className={cn('mono-own-scale flex flex-col', showMinimap ? 'flex-1 min-w-0' : className)}
       data-testid={testId}
     >
       <div

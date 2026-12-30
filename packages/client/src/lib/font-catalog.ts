@@ -1,6 +1,6 @@
 /**
  * The bundled fonts offered in Settings > Appearance. The theme fonts (Geist,
- * Noto, JetBrains Mono) are imported in `main.tsx` because themes name them in
+ * Noto and their monospace pairs) are imported in `main.tsx` because themes name them in
  * `globals.css`; every other catalog font is its own chunk, fetched by `load`
  * only when a slot uses it.
  */
@@ -56,7 +56,15 @@ export const FONT_CATALOG: readonly CatalogFont[] = [
       await import('@fontsource-variable/literata/index.css');
     },
   },
-  { id: 'jetbrains-mono', label: 'JetBrains Mono', category: 'mono', family: 'JetBrains Mono' },
+  {
+    id: 'jetbrains-mono',
+    label: 'JetBrains Mono',
+    category: 'mono',
+    family: 'JetBrains Mono',
+    load: async () => {
+      await import('@fontsource/jetbrains-mono/latin.css');
+    },
+  },
   { id: 'geist-mono', label: 'Geist Mono', category: 'mono', family: 'Geist Mono' },
   {
     id: 'fira-code',

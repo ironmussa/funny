@@ -1,4 +1,4 @@
-import { editorFontFamily } from '@/lib/font-families';
+import { useActiveFont } from '@/hooks/use-active-font';
 import { useSettingsStore } from '@/stores/settings-store';
 
 /** Monaco's font options from Settings > Appearance. */
@@ -7,9 +7,9 @@ export interface EditorFontOptions {
   fontLigatures: boolean;
 }
 
-/** Monaco's font options from Settings > Appearance: the code font and ligatures. */
+/** Monaco's font options: the code font in use (the theme's or the user's) and ligatures. */
 export function useEditorFont(): EditorFontOptions {
-  const codeFont = useSettingsStore((s) => s.monoFont);
+  const fontFamily = useActiveFont('--font-mono');
   const fontLigatures = useSettingsStore((s) => s.codeLigatures);
-  return { fontFamily: editorFontFamily(codeFont), fontLigatures };
+  return { fontFamily, fontLigatures };
 }

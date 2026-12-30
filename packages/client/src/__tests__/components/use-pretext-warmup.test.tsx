@@ -23,8 +23,7 @@ mock.module('@/hooks/use-pretext', () => ({
     batchCalls.push({ texts, signal: options?.signal });
     return preparedPerBatch(texts);
   },
-  makeProseFont: () => '14px sans-serif',
-  makeMonoFont: () => '14px monospace',
+  canvasFont: () => '14px sans-serif',
   preloadPretext: () => {},
   ensurePretextLoaded: () => Promise.resolve({}),
 }));

@@ -67,7 +67,7 @@ export function DirectoryListing({
           className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
         >
           <FolderIcon className="icon-sm text-status-info shrink-0" />
-          <span className="font-mono-explorer truncate">{dir.name}</span>
+          <span className="truncate font-mono">{dir.name}</span>
           <ChevronRight className="icon-xs ml-auto shrink-0 opacity-40" />
         </button>
       ))}

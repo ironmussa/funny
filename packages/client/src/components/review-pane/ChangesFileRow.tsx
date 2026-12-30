@@ -260,7 +260,7 @@ function FileRowSummary({ file: f, fileSearch }: { file: FileDiffSummary; fileSe
         path={f.path}
         query={fileSearch}
         preserveExtension={!isSubmodule}
-        font="explorer"
+        font="mono"
         textSize="xs"
       />
       {isSubmodule && (

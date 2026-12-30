@@ -1,6 +1,7 @@
 import type { LayoutResult, PreparedText, PrepareOptions } from '@chenglou/pretext';
 
 import { CharBudgetLru } from '@/lib/char-budget-lru';
+import { activeFontStack } from '@/platform/web/active-fonts';
 
 /* ── Module-level singleton state ── */
 
@@ -20,19 +21,11 @@ const prepareCache = new CharBudgetLru<PreparedText>(500, 4_000_000);
 const fontReadySet = new Set<string>();
 const fontReadyPromises = new Map<string, Promise<boolean>>();
 
-/* ── Font strings (must match CSS exactly) ── */
+/* ── Font strings ── */
 
-/** Sans-serif font used for prose / chat messages (text-sm = 14px) */
-const PROSE_FONT = '14px "Geist Sans", sans-serif';
-
-/** Build a monospace canvas-font string for a given pixel size. */
-export function makeMonoFont(sizePx: number): string {
-  return `${sizePx}px "JetBrains Mono", ui-monospace, monospace`;
-}
-
-/** Build a prose canvas-font string for a given pixel size. */
-export function makeProseFont(sizePx: number): string {
-  return `${sizePx}px "Geist Sans", sans-serif`;
+/** A canvas-font string: a size and the font stack in use (`useActiveFont`). */
+export function canvasFont(sizePx: number, stack: string): string {
+  return `${sizePx}px ${stack}`;
 }
 
 /* ── Cache key ── */
@@ -60,7 +53,10 @@ export async function ensurePretextLoaded(): Promise<PretextModule> {
  * first thread can use cached layout preparation immediately.
  */
 export async function preloadPretext(): Promise<void> {
-  await Promise.all([ensurePretextLoaded(), ensureFontReady(PROSE_FONT)]);
+  await Promise.all([
+    ensurePretextLoaded(),
+    ensureFontReady(canvasFont(14, activeFontStack('--font-reading'))),
+  ]);
 }
 
 /* ── Font readiness ── */

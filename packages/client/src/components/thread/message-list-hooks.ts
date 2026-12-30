@@ -2,11 +2,12 @@ import type { ThreadEvent } from '@funny/shared';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
+import { useActiveFont } from '@/hooks/use-active-font';
 import { useFactoryTimelineCards } from '@/hooks/use-factory-timeline-cards';
 import {
+  canvasFont,
   ensurePretextLoaded,
   getCachedPrepared,
-  makeProseFont,
   prepareBatch,
 } from '@/hooks/use-pretext';
 import { useStableCallback } from '@/hooks/use-stable-callback';
@@ -33,13 +34,14 @@ interface ListFontConfig {
 /** The user's font size and the fonts a message list measures text with. */
 export function useListFontConfig(): ListFontConfig {
   const fontSize = useSettingsStore((s) => s.fontSize);
+  const readingStack = useActiveFont('--font-reading');
   const fontConfig = useMemo<FontConfig>(
     () => ({
-      proseFont: makeProseFont(PROSE_FONT_SIZE_PX[fontSize]),
+      proseFont: canvasFont(PROSE_FONT_SIZE_PX[fontSize], readingStack),
       proseLineHeight: PROSE_LINE_HEIGHT_PX[fontSize],
       codeLineHeight: CODE_LINE_HEIGHT_PX[fontSize],
     }),
-    [fontSize],
+    [fontSize, readingStack],
   );
   return { fontSize, fontConfig };
 }

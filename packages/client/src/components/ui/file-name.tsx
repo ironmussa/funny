@@ -39,8 +39,8 @@ export function FileName({
   query?: string;
   className?: string;
   preserveExtension?: boolean;
-  /** `explorer`: the file explorer's monospace font. */
-  font?: 'default' | 'explorer';
+  /** `mono`: the code font, as in the file explorer. */
+  font?: 'default' | 'mono';
   textSize?: 'default' | 'xs';
 }) {
   const split = extensionStart(name, preserveExtension);
@@ -58,7 +58,7 @@ export function FileName({
         <span
           className={cn(
             'flex min-w-0 flex-1 items-baseline',
-            font === 'explorer' && 'font-mono-explorer',
+            font === 'mono' && 'font-mono',
             textSize === 'xs' && 'text-xs',
             className,
           )}

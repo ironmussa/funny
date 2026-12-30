@@ -37,7 +37,7 @@ export function NewFolderRow({
           if (e.key === 'Escape') onCancel();
         }}
         placeholder={t('folderPicker.newFolderPlaceholder')}
-        mono="explorer"
+        mono
         className="flex-1"
         data-testid="folder-picker-new-folder-input"
       />

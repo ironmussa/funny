@@ -571,9 +571,10 @@ All UI text — including code in diffs, terminals, Monaco editors, and chat mes
 
 - **Diff panels**: use `DIFF_FONT_SIZE_PX[fontSize]` and `DIFF_ROW_HEIGHT_PX[fontSize]` from `@/stores/settings-store`. These are **aligned with the Monaco editor** (`DIFF_FONT_SIZE_PX === EDITOR_FONT_SIZE_PX`, row height ≈ `round(1.5 × fontSize)`) so the diff and the code editor share one baseline — do NOT point the diff back at `CODE_*`.
 - **Terminals and Monaco editors**: use `EDITOR_FONT_SIZE_PX[fontSize]` (`TERMINAL_FONT_SIZE_PX` is the same scale) from `@/stores/settings-store`.
+- **Monospace text** is drawn at about 90% of its font size everywhere, by one rule in `globals.css` (`--mono-size-adjust`, a `font-size-adjust` on `font-mono` and the code elements), because its wide letters look larger than the text beside them. Do not make it smaller at a call site. Diffs, Monaco and terminals have their own scale instead (`mono-own-scale` turns the rule off). A theme names two fonts, `--theme-font-sans` and `--theme-font-mono`; never name a font in a component: read the one in use with `useActiveFont`.
 - **Code in chat** (the size of the message text, `text-sm` — `WaitingCards`, prose code blocks, the `--code-font-size` var): use `CODE_FONT_SIZE_PX[fontSize]` and `CODE_LINE_HEIGHT_PX[fontSize]`. The diff no longer uses this.
 - **Diff panel rendering**: use the CSS variables `--diff-font-size` and `--diff-row-height` (e.g., `text-[length:var(--diff-font-size)]`).
-- **Prose / chat messages**: use `PROSE_FONT_SIZE_PX[fontSize]` and `PROSE_LINE_HEIGHT_PX[fontSize]` with the `makeProseFont()` / `makeMonoFont()` helpers from `@/hooks/use-pretext` for pretext layout measurements.
+- **Prose / chat messages**: use `PROSE_FONT_SIZE_PX[fontSize]` and `PROSE_LINE_HEIGHT_PX[fontSize]` with `canvasFont(px, useActiveFont('--font-reading'))` (`@/hooks/use-pretext`, `@/hooks/use-active-font`) for pretext layout measurements.
 - **Terminals (xterm.js)**: read font size from the store at creation and add a reactive `useEffect` to sync `terminal.options.fontSize` + `fitAddon.fit()` when the setting changes.
 
 - **Small UI text**: use the rem steps `text-4xs` (8px) / `text-3xs` (9px) / `text-2xs` (10px) / `text-compact` (11px) from `globals.css`, never `text-[Npx]`.

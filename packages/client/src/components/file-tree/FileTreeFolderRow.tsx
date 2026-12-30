@@ -74,15 +74,13 @@ export function FileTreeFolderRow({
             text={row.label}
             query={searchQuery}
             className={cn(
-              'min-w-0 flex-1 truncate font-mono-explorer',
+              'min-w-0 flex-1 truncate font-mono',
               // oxlint-disable-next-line shadcn/require-static-classes -- fontSize is a Tailwind class prop
               fontSize,
             )}
           />
         ) : (
-          <span className={cn('min-w-0 flex-1 truncate font-mono-explorer', fontSize)}>
-            {row.label}
-          </span>
+          <span className={cn('min-w-0 flex-1 truncate font-mono', fontSize)}>{row.label}</span>
         )}
         {!hideDiffStats && <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} />}
         {!hideStatus && <span className={cn('invisible shrink-0 font-medium', fontSize)}>M</span>}

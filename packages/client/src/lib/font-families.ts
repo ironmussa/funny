@@ -33,9 +33,9 @@ const SYSTEM_SANS =
   "system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif";
 const SYSTEM_MONO =
   "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
-/** The default theme's stacks (`globals.css`), used after a named family. */
-const DEFAULT_SANS = "'Geist Sans', 'Geist Sans Fallback', sans-serif";
-const DEFAULT_MONO = "'JetBrains Mono', ui-monospace, monospace";
+/** The active theme's two fonts (`globals.css`), used after a named family. */
+const THEME_SANS = 'var(--theme-font-sans)';
+const THEME_MONO = 'var(--theme-font-mono)';
 
 /**
  * The catalog font a choice names, if it suits the slot. A catalog id the slot
@@ -73,25 +73,18 @@ export interface FontCssValues {
 
 export function fontCssValues(fonts: SlotFonts): FontCssValues {
   return {
-    sans: stackOf(fonts.ui, 'ui', DEFAULT_SANS),
-    mono: stackOf(fonts.code, 'code', DEFAULT_MONO),
+    sans: stackOf(fonts.ui, 'ui', THEME_SANS),
+    mono: stackOf(fonts.code, 'code', THEME_MONO),
     reading: stackOf(fonts.reading, 'reading', 'var(--font-sans)'),
   };
 }
 
 /**
- * The code font for canvas renderers (Monaco) that take a family string
- * instead of reading CSS. No theme overrides `--font-mono`, so `theme`
- * resolves to its JetBrains Mono default.
+ * The terminal font for xterm: its own choice, else the code font in use
+ * (`activeFontStack('--font-mono')`: xterm draws on a canvas and cannot read CSS).
  */
-export function editorFontFamily(code: FontChoice): string {
-  return stackOf(code, 'code', DEFAULT_MONO) ?? DEFAULT_MONO;
-}
-
-/** The terminal font for xterm: its own choice, else the code font. */
-export function terminalFontFamily(terminal: FontChoice, code: FontChoice): string {
-  const codeFamily = editorFontFamily(code);
-  return stackOf(terminal, 'terminal', codeFamily) ?? codeFamily;
+export function terminalFontFamily(terminal: FontChoice, codeStack: string): string {
+  return stackOf(terminal, 'terminal', codeStack) ?? codeStack;
 }
 
 /** The catalog fonts the choices use that still have to be fetched. */

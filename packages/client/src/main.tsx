@@ -55,7 +55,6 @@ import '@fontsource/geist-sans/latin.css';
 import '@fontsource/geist-mono/latin.css';
 import '@fontsource/noto-sans/latin.css';
 import '@fontsource/noto-sans-mono/latin.css';
-import '@fontsource/jetbrains-mono/latin.css';
 
 import './globals.css';
 import './i18n/config';

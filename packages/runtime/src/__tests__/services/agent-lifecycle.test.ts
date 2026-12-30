@@ -46,7 +46,6 @@ const mocks = (() => ({
     isRunning: vi.fn(() => false),
     cleanupThread: vi.fn(),
     adoptProcess: vi.fn(),
-    extractActiveAgents: vi.fn(() => new Map()),
     extractActiveAgentSnapshot: vi.fn(() => ({
       agents: new Map<string, IAgentProcess>(),
       resultReceived: new Set<string>(),
@@ -1012,21 +1011,8 @@ describe('AgentLifecycleManager', () => {
     });
   });
 
-  describe('extractActiveAgents', () => {
+  describe('extractActiveAgentSnapshot', () => {
     test('delegates to orchestrator', () => {
-      const active = new Map([['t-1', new FakeAgentProcess('t-1')]]);
-      mocks.orchestrator.extractActiveAgentSnapshot.mockReturnValue({
-        agents: active,
-        resultReceived: new Set<string>(),
-        lastActivityAt: new Map<string, number>(),
-        lastOptions: new Map<string, ProcessOptionsSnapshot>(),
-      });
-
-      const manager = createManager();
-      expect(manager.extractActiveAgents()).toBe(active);
-    });
-
-    test('extractActiveAgentSnapshot delegates to orchestrator', () => {
       const snapshot = {
         agents: new Map([['t-1', new FakeAgentProcess('t-1')]]),
         resultReceived: new Set(['t-1']),

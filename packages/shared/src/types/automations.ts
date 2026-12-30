@@ -96,9 +96,15 @@ export type InboxThread = Pick<
   'id' | 'projectId' | 'title' | 'status' | 'isScratch' | 'completedAt'
 >;
 
+/**
+ * The automation fields an inbox item carries. Its prompt stays out: every run
+ * repeats its automation, and prompts were almost half of the inbox's size.
+ */
+export type InboxAutomation = Pick<Automation, 'id' | 'projectId' | 'name' | 'issues'>;
+
 export interface InboxItem {
   run: AutomationRun;
-  automation: Automation;
+  automation: InboxAutomation;
   /** Absent for a run that failed before it had a thread. */
   thread?: InboxThread;
 }

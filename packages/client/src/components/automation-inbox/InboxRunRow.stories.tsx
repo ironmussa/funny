@@ -30,23 +30,7 @@ function makeItem(
   threadStatus: Thread['status'] = 'completed',
 ): InboxItem {
   return {
-    automation: {
-      id: 'auto-1',
-      projectId: 'proj-1',
-      userId: 'user-1',
-      name: TITLE,
-      prompt: '',
-      schedule: '0 9 * * *',
-      provider: 'claude',
-      model: 'sonnet',
-      mode: 'local',
-      permissionMode: 'autoEdit',
-      runsIn: 'worktree',
-      enabled: true,
-      maxRunHistory: 20,
-      createdAt: hoursAgo(900),
-      updatedAt: hoursAgo(900),
-    },
+    automation: { id: 'auto-1', projectId: 'proj-1', name: TITLE },
     run: {
       id,
       automationId: 'auto-1',

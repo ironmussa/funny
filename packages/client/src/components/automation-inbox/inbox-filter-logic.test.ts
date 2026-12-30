@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { AutomationRun, InboxItem, RunTriageStatus } from '@funny/shared';
-import { DEFAULT_PROVIDER, getDefaultModel } from '@funny/shared/models';
 
 import {
   countBy,
@@ -36,19 +35,7 @@ function item(overrides: {
     automation: {
       id: automationId,
       projectId: 'p1',
-      userId: 'u1',
       name: overrides.automationName ?? 'Nightly audit',
-      prompt: 'Audit the repository',
-      schedule: '0 * * * *',
-      provider: DEFAULT_PROVIDER,
-      model: getDefaultModel(DEFAULT_PROVIDER),
-      mode: 'local',
-      permissionMode: 'autoEdit',
-      enabled: true,
-      maxRunHistory: 10,
-      runsIn: 'worktree',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
     },
     thread: {
       id: 't1',

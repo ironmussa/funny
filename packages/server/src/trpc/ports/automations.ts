@@ -18,6 +18,7 @@ import type {
   AutomationRunIssue,
   AutomationSource,
   EffortLevel,
+  InboxAutomation,
   InboxThread,
   PermissionMode,
   ThreadMode,
@@ -82,6 +83,10 @@ type AutomationRow = typeof automations.$inferSelect;
 type AutomationRunRow = typeof automationRuns.$inferSelect;
 type ThreadRow = typeof threads.$inferSelect;
 
+function automationIssuesOf(row: AutomationRow): Automation['issues'] {
+  return storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined;
+}
+
 function toAutomation(row: AutomationRow): Automation {
   return {
     id: row.id,
@@ -103,7 +108,7 @@ function toAutomation(row: AutomationRow): Automation {
     permissionMode: row.permissionMode as PermissionMode,
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
-    issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
+    issues: automationIssuesOf(row),
     runsIn: automationPlace.catch(DEFAULT_AUTOMATION_PLACE).parse(row.runsIn),
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
@@ -213,6 +218,15 @@ function toAutomationRun(row: AutomationRunRow): AutomationRun {
     summary: row.summary ?? undefined,
     startedAt: row.startedAt,
     completedAt: row.completedAt ?? undefined,
+  };
+}
+
+function toInboxAutomation(row: AutomationRow): InboxAutomation {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    issues: automationIssuesOf(row),
   };
 }
 
@@ -401,7 +415,7 @@ export const automationsPort: AutomationsPort = {
     return ok(
       items.map((item, index) => ({
         run: runs[index]!,
-        automation: toAutomation(item.automation),
+        automation: toInboxAutomation(item.automation),
         thread: item.thread ? toInboxThread(item.thread) : undefined,
       })),
     );

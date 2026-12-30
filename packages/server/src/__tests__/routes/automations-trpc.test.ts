@@ -350,6 +350,8 @@ describe('automations tRPC procedures', () => {
       expect(run).not.toHaveProperty('summary');
 
       const [item] = (await query('user-1', 'inbox')).body.result.data;
+      // Every run repeats its automation: the long fields (its prompt) stay out.
+      expect(item.automation).toEqual({ id: 'a1', projectId: 'p1', name: automation.name });
       expect(item.thread).toEqual({
         id: 't1',
         projectId: 'p1',

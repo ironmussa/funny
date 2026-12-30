@@ -331,6 +331,7 @@ export type {
   CreateAutomationRequest,
   UpdateAutomationRequest,
   InboxItem,
+  InboxAutomation,
   InboxThread,
 } from './types/automations.js';
 

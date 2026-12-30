@@ -30,6 +30,7 @@ const NO_GROUP = new Set([
   'AskUserQuestion',
   'ExitPlanMode',
   'mcp__funny__funny_request_secret',
+  'mcp__funny__funny_delete_secret',
   'mcp__funny__funny_spawn_thread',
   'mcp__funny_browser__browser_request_takeover',
   'mcp__funny_device__device_connect_phone',

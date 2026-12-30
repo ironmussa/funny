@@ -124,6 +124,23 @@ describe('operations handler legacy request mapping', () => {
     ).toEqual({ type: 'data:set_thread_stage', threadId: 't1', target: 'b1', stage: 'done' });
   });
 
+  test('a secret deletion request carries the asking thread, the secret and the reason, and no user', async () => {
+    expect(
+      await mapKind('requestSecretDeletion', {
+        threadId: 't1',
+        name: 'API_KEY',
+        scope: 'user',
+        reason: 'old',
+      }),
+    ).toEqual({
+      type: 'data:request_secret_deletion',
+      threadId: 't1',
+      name: 'API_KEY',
+      scope: 'user',
+      reason: 'old',
+    });
+  });
+
   test('a settings read carries the asking thread, and no user', async () => {
     expect(await mapKind('getSettings', { threadId: 't1' })).toEqual({
       type: 'data:get_settings',

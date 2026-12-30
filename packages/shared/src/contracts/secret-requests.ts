@@ -12,6 +12,13 @@ import { secretValue } from './project-secrets.js';
 export const SECRET_REQUEST_DELIVERIES = ['secret', 'file'] as const;
 export type SecretRequestDelivery = (typeof SECRET_REQUEST_DELIVERIES)[number];
 
+/**
+ * The stored `delivery` of a request to DELETE a project secret
+ * (`funny_delete_secret`). It asks for no value: the owner approves or declines.
+ * Not one of the deliveries an agent may name when it asks for a secret.
+ */
+export const SECRET_DELETION = 'delete';
+
 export const SECRET_REQUEST_STATES = [
   'pending',
   'saved',
@@ -56,17 +63,22 @@ export type AnswerSecretRequestInput = z.input<typeof answerSecretRequestInput>;
 
 export const declineSecretRequestInput = z.object({ id: threadId, requestId }).strict();
 
+/** The owner approves deleting the secret the request names. */
+export const approveSecretDeletionInput = z.object({ id: threadId, requestId }).strict();
+
 /** A request as its card shows it: never a value. */
 export interface SecretRequestView {
   id: string;
   threadId: string;
   name: string;
   reason: string;
-  delivery: SecretRequestDelivery;
+  delivery: SecretRequestDelivery | typeof SECRET_DELETION;
   state: SecretRequestState;
   expiresAt: string;
   createdAt: string;
   answeredAt: string | null;
+  /** A deletion of the project's shared secret, or an answer saved as one. */
+  shared: boolean;
   /** The viewer is the thread's owner: only they may answer. */
   canAnswer: boolean;
   /** The viewer may save the answer as a shared secret (`manage` on the project). */

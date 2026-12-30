@@ -8,6 +8,7 @@ import {
 } from '@/lib/api/secret-requests';
 
 import type { DataLayer } from '../data-layer';
+import { refreshAllProjectSecrets } from '../project-secrets/queries';
 import { getDataLayer } from '../runtime';
 import { storeSecretRequest } from './queries';
 
@@ -22,6 +23,19 @@ export function answerSecretRequest(
 ): ResultAsync<SecretRequestView, DomainError> {
   return secretRequestsApi.answer(input).map((view) => {
     storeSecretRequest(view, layer);
+    return view;
+  });
+}
+
+/** Approve deleting the secret a request names. Not optimistic: the server may refuse it. */
+export function approveSecretDeletion(
+  threadId: string,
+  requestId: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<SecretRequestView, DomainError> {
+  return secretRequestsApi.approveDeletion(threadId, requestId).map((view) => {
+    storeSecretRequest(view, layer);
+    refreshAllProjectSecrets(layer);
     return view;
   });
 }

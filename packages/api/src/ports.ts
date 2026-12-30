@@ -977,6 +977,12 @@ export interface SecretRequestsPort {
       allowInSandbox?: boolean;
     },
   ): PortResult<SecretRequestView>;
+  /** Delete the secret a deletion request names. 409 when it takes no answer any more. */
+  approveDeletion(
+    userId: string,
+    threadId: string,
+    requestId: string,
+  ): PortResult<SecretRequestView>;
   decline(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
 }
 

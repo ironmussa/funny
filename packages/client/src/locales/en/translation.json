@@ -3597,7 +3597,8 @@
     "badge": {
       "declined": "Declined",
       "expired": "Expired",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "deleted": "Deleted"
     },
     "asking": "Asking for a secret…",
     "refused": "Secret request refused",
@@ -3618,7 +3619,12 @@
     "fileHelp": "It never appears in the chat. The agent reads it from a private file for 24 hours, and can see what its commands print.",
     "secretHelp": "It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.",
     "decline": "Decline",
-    "save": "Save securely"
+    "save": "Save securely",
+    "deleteLabel": "Delete secret",
+    "doneDeleted": "Deleted from the project.",
+    "deleteSharedHelp": "This secret is shared: every member of the project loses it. Its value cannot be recovered.",
+    "deletePersonalHelp": "This is your personal secret. Its value cannot be recovered.",
+    "delete": "Delete secret"
   },
   "spawnRequest": {
     "label": "New thread on another runner",

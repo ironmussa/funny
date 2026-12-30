@@ -3591,7 +3591,8 @@
     "badge": {
       "declined": "Rechazada",
       "expired": "Caducada",
-      "cancelled": "Cancelada"
+      "cancelled": "Cancelada",
+      "deleted": "Borrado"
     },
     "asking": "Pidiendo un secreto…",
     "refused": "Solicitud de secreto rechazada",
@@ -3612,7 +3613,12 @@
     "fileHelp": "Nunca aparece en el chat. El agente lo lee de un archivo privado durante 24 horas, y puede ver lo que imprimen sus comandos.",
     "secretHelp": "Nunca aparece en el chat. El agente lo recibe como variable de entorno, y puede ver lo que imprimen sus comandos.",
     "decline": "Rechazar",
-    "save": "Guardar de forma segura"
+    "save": "Guardar de forma segura",
+    "deleteLabel": "Borrar secreto",
+    "doneDeleted": "Borrado del proyecto.",
+    "deleteSharedHelp": "Este secreto es compartido: lo pierden todos los miembros del proyecto. Su valor no se puede recuperar.",
+    "deletePersonalHelp": "Es tu secreto personal. Su valor no se puede recuperar.",
+    "delete": "Borrar secreto"
   },
   "spawnRequest": {
     "label": "Nuevo thread en otro runner",

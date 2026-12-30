@@ -17,7 +17,7 @@ import { eq } from 'drizzle-orm';
 
 import { projectSecrets, secretRequests } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
-import { createProjectSecretsService } from '../../services/project-secrets.js';
+import { createProjectSecretsService, removeNamedSecret } from '../../services/project-secrets.js';
 import { nextSecretRequestState } from '../../services/secret-requests/machine.js';
 import {
   createSecretRequestsService,
@@ -56,6 +56,7 @@ function service() {
     crypto: fakeCrypto,
     sandboxThreadOfRunner: async (runnerId) => sandboxRunners[runnerId] ?? null,
     setProjectSecret: (userId, input) => secrets.set(userId, input),
+    removeProjectSecret: (userId, target) => removeNamedSecret(secrets, userId, target),
     canManageProject: async (userId) => userId === 'alice',
     postFollowUp: async (ownerId, threadId, content) => {
       followUps.push({ ownerId, threadId, content });

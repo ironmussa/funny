@@ -2192,6 +2192,23 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:request_secret_deletion': {
+    kind: 'requestSecretDeletion',
+    cases: [
+      {
+        body: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        value: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        received: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        request: {
+          type: 'data:request_secret_deletion',
+          threadId: 't1',
+          name: 'STRIPE_KEY',
+          scope: 'user',
+          reason: 'rotated',
+        },
+      },
+    ],
+  },
   'data:secret_files_take': {
     kind: 'secretFilesTake',
     cases: [

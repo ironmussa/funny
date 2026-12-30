@@ -137,6 +137,7 @@ describe('the Orchestrator policy', () => {
     'mcp__funny__funny_run_checks',
     'mcp__funny__funny_move_to_worktree',
     'mcp__funny__funny_request_secret',
+    'mcp__funny__funny_delete_secret',
     'mcp__funny__funny_automation_create',
     'SomeToolTheSdkAddsTomorrow',
   ])('refuses %s and says where the work goes', (tool) => {

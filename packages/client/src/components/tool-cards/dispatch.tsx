@@ -171,6 +171,11 @@ const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
     'funny_request_secret',
     ({ output, displayTime }) => <SecretRequestCard output={output} displayTime={displayTime} />,
   ],
+  // The same request row, asking to delete: the card reads which one it is.
+  [
+    'funny_delete_secret',
+    ({ output, displayTime }) => <SecretRequestCard output={output} displayTime={displayTime} />,
+  ],
   [
     'funny_move_to_worktree',
     ({ output, displayTime }) => <WorktreeMoveCard output={output} displayTime={displayTime} />,

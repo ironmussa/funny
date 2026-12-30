@@ -11,11 +11,16 @@
  * answer becomes one of the owner's project secrets; a `file` answer is kept
  * encrypted until the thread's runner takes it (`takeFiles`), then wiped.
  *
+ * An agent may also ask to DELETE a project secret (`askDeletion`): a request
+ * whose `delivery` is `SECRET_DELETION` and whose `shared` names the scope. Only
+ * the owner's `approveDeletion` deletes it, with the owner's access at that time.
+ *
  * No method returns a value except `takeFiles`, which answers only the
  * thread's own runner (the owner's, or the thread's sandbox), once per value.
  */
 import type { ProjectSecretSummary } from '@funny/shared/contracts/project-secrets';
 import {
+  SECRET_DELETION,
   SECRET_FILE_TTL_MS,
   SECRET_REQUEST_DELIVERIES,
   SECRET_REQUEST_MAX_PENDING_PER_THREAD,
@@ -71,6 +76,11 @@ export interface SecretRequestsDeps {
     userId: string,
     input: SetProjectSecret,
   ) => ResultAsync<ProjectSecretSummary, ProjectSecretError>;
+  /** Deletes a project secret with the same checks as the settings screen. */
+  removeProjectSecret: (
+    userId: string,
+    target: { projectId: string; scope: 'project' | 'user'; name: string; threadId: string },
+  ) => ResultAsync<void, ProjectSecretError>;
   /** Whether `userId` may change the project's shared secrets. */
   canManageProject: (userId: string, projectId: string) => Promise<boolean>;
   /** Sends `content` to the thread as a follow-up, signed as its owner. */
@@ -109,6 +119,7 @@ export function outcomeFollowUp(
   row: Pick<Row, 'id' | 'name' | 'delivery' | 'shared'>,
   outcome: 'delivered' | 'declined' | 'expired',
 ): string {
+  if (row.delivery === SECRET_DELETION) return deletionFollowUp(row, outcome);
   const head = `[funny] Your secret request for ${row.name}`;
   if (outcome === 'declined') {
     return (
@@ -135,6 +146,20 @@ export function outcomeFollowUp(
     `${head} was answered and saved as ${scope}. It is in your environment as $${row.name} ` +
     'from this message on. Use it by name; never print it.'
   );
+}
+
+function deletionFollowUp(
+  row: Pick<Row, 'name' | 'shared'>,
+  outcome: 'delivered' | 'declined' | 'expired',
+): string {
+  const head = `[funny] Your request to delete the ${row.shared ? 'shared' : 'personal'} project secret ${row.name}`;
+  if (outcome === 'declined') {
+    return `${head} was declined by the user: it was not deleted. Do not ask again.`;
+  }
+  if (outcome === 'expired') {
+    return `${head} expired unanswered: it was not deleted. Ask again only if the user still wants it.`;
+  }
+  return `${head} was approved: it is deleted.`;
 }
 
 /** The reason as the card and the secret's description keep it: one line, bounded. */
@@ -282,6 +307,10 @@ function checkLimits(ctx: Context, thread: ThreadFacts): ResultAsync<void, Secre
     );
 }
 
+function viewDelivery(stored: string): SecretRequestView['delivery'] {
+  return stored === 'file' || stored === SECRET_DELETION ? stored : 'secret';
+}
+
 /** A request as `viewerId` sees it on the card. */
 function view(ctx: Context, row: Row, viewerId: string, thread: ThreadFacts) {
   const isOwner = viewerId === row.userId;
@@ -300,11 +329,12 @@ function view(ctx: Context, row: Row, viewerId: string, thread: ThreadFacts) {
       threadId: row.threadId,
       name: row.name,
       reason: row.reason,
-      delivery: row.delivery === 'file' ? 'file' : 'secret',
+      delivery: viewDelivery(row.delivery),
       state: storedState(row.state),
       expiresAt: row.expiresAt,
       createdAt: row.createdAt,
       answeredAt: row.answeredAt,
+      shared: row.shared === 1,
       canAnswer: isOwner && pending,
       canShare,
       sandbox: thread.runtime === 'sandbox',
@@ -375,6 +405,12 @@ function answer(ctx: Context, userId: string, input: SecretAnswer) {
   return expireDue(ctx, input.threadId)
     .andThen(() => ownedRequest(ctx, userId, input.threadId, input.requestId))
     .andThen(({ row, thread }) => {
+      if (row.delivery === SECRET_DELETION) {
+        return fail<SecretRequestView>({
+          kind: 'invalid',
+          message: 'This request asks to delete a secret: it takes no value.',
+        });
+      }
       const asSecret = row.delivery === 'secret';
       const shared = asSecret && !!input.shared;
       return ctx.store
@@ -411,6 +447,59 @@ function answer(ctx: Context, userId: string, input: SecretAnswer) {
         .andThen((done) => {
           followUp(ctx, done, 'delivered');
           return view(ctx, done, userId, thread);
+        });
+    });
+}
+
+/** The owner approves a deletion: claim the request, delete the secret, close it. */
+function approveDeletion(ctx: Context, userId: string, threadId: string, requestId: string) {
+  const over: SecretRequestError = {
+    kind: 'conflict',
+    message: 'This request takes no answer any more.',
+  };
+  const answeredAt = ctx.deps.now().toISOString();
+  return expireDue(ctx, threadId)
+    .andThen(() => ownedRequest(ctx, userId, threadId, requestId))
+    .andThen(({ row, thread }) => {
+      const { projectId } = row;
+      if (row.delivery !== SECRET_DELETION || !projectId) {
+        return fail<SecretRequestView>({
+          kind: 'invalid',
+          message: 'This request does not ask to delete a secret.',
+        });
+      }
+      return ctx.store
+        .transition(row.id, 'answer', { answeredAt })
+        .mapErr((e): SecretRequestError => e)
+        .andThen((claimed) =>
+          claimed ? okAsync<Row, SecretRequestError>(claimed) : fail<Row>(over),
+        )
+        .andThen((claimed) =>
+          ctx.deps
+            .removeProjectSecret(userId, {
+              projectId,
+              scope: claimed.shared === 1 ? 'project' : 'user',
+              name: claimed.name,
+              threadId,
+            })
+            .orElse((error) =>
+              // Nothing was deleted: the owner can approve again, or decline.
+              ctx.store
+                .transition(claimed.id, 'reopen', { answeredAt: null })
+                .mapErr((e): SecretRequestError => e)
+                .andThen(() => fail<void>({ kind: error.kind, message: error.message })),
+            ),
+        )
+        .andThen(() =>
+          ctx.store
+            .transition(row.id, 'deliver', { deliveredAt: ctx.deps.now().toISOString() })
+            .mapErr((e): SecretRequestError => e),
+        )
+        .andThen((done) => {
+          // Archiving the thread meanwhile may have closed the row: the secret is deleted all the same.
+          const ended: Row = done ?? { ...row, state: 'cancelled', answeredAt };
+          if (done) followUp(ctx, done, 'delivered');
+          return view(ctx, ended, userId, thread);
         });
     });
 }
@@ -470,6 +559,40 @@ function create(
     );
 }
 
+interface DeletionAsk {
+  /** A thread `agent-secret-deletion.ts` authorized. */
+  threadId: string;
+  name: string;
+  scope: 'project' | 'user';
+  reason: string;
+}
+
+/** The agent asks to delete a project secret: a pending request, asked again or new. */
+function askDeletion(ctx: Context, ask: DeletionAsk): ResultAsync<Row, SecretRequestError> {
+  if (!cleanReason(ask.reason)) {
+    return fail<Row>({
+      kind: 'invalid',
+      message: 'Say why the secret should be deleted: the user reads it.',
+    });
+  }
+  const input = { ...ask, delivery: SECRET_DELETION, shared: ask.scope === 'project' ? 1 : 0 };
+  return ctx.store
+    .thread(ask.threadId)
+    .mapErr((e): SecretRequestError => e)
+    .andThen((thread) =>
+      thread && thread.archived !== 1
+        ? okAsync<ThreadFacts, SecretRequestError>(thread)
+        : fail<ThreadFacts>({ kind: 'refused', message: 'This thread is archived.' }),
+    )
+    .andThen((thread) =>
+      reaskPending(ctx, thread, input).andThen((reused) =>
+        reused
+          ? okAsync<Row, SecretRequestError>(reused)
+          : insertNew(ctx, thread, input).andThen((row) => cancelSiblings(ctx, row).map(() => row)),
+      ),
+    );
+}
+
 /**
  * Whether `create` answered with a `file` the owner already gave (its row is
  * `saved` or `delivered`) instead of a request waiting on a card (`pending`).
@@ -520,12 +643,15 @@ function liveFile(
 function reaskPending(
   ctx: Context,
   thread: ThreadFacts,
-  input: { name: string; reason: string; delivery: string },
+  input: { name: string; reason: string; delivery: string; shared?: number },
 ): ResultAsync<Row | null, SecretRequestError> {
   return expireDue(ctx, thread.id)
     .andThen(() => ctx.store.pendingNamed(thread.id, input.name, input.delivery))
     .andThen((pending) => {
-      if (!pending) return okAsync<Row | null, SecretRequestError>(null);
+      // A deletion names a scope: the card the owner reads never changes to the other one.
+      if (!pending || pending.shared !== (input.shared ?? 0)) {
+        return okAsync<Row | null, SecretRequestError>(null);
+      }
       const expiresAt = new Date(ctx.deps.now().getTime() + SECRET_REQUEST_TTL_MS).toISOString();
       return ctx.store
         .renew(pending.id, { reason: cleanReason(input.reason), expiresAt })
@@ -547,7 +673,7 @@ function reaskPending(
 function insertNew(
   ctx: Context,
   thread: ThreadFacts,
-  input: RunnerAsk & { name: string; reason: string; delivery: string },
+  input: { threadId: string; name: string; reason: string; delivery: string; shared?: number },
 ) {
   return checkLimits(ctx, thread).andThen(() => {
     const now = ctx.deps.now();
@@ -562,7 +688,7 @@ function insertNew(
         delivery: input.delivery,
         state: 'pending',
         ciphertext: null,
-        shared: 0,
+        shared: input.shared ?? 0,
         allowInSandbox: 0,
         expiresAt: new Date(now.getTime() + SECRET_REQUEST_TTL_MS).toISOString(),
         createdAt: now.toISOString(),
@@ -625,8 +751,8 @@ export function createSecretRequestsService(deps: SecretRequestsDeps) {
   // the name's siblings: two parallel asks for one name would cancel each
   // other, and parallel asks would pass the limits. Asks run one at a time.
   let createTail: Promise<unknown> = Promise.resolve();
-  const oneCreateAtATime = (input: Parameters<typeof create>[1]) => {
-    const run = createTail.then(() => create(ctx, input));
+  const oneAskAtATime = (ask: () => ResultAsync<Row, SecretRequestError>) => {
+    const run = createTail.then(ask);
     createTail = run.catch(() => undefined);
     return new ResultAsync(run);
   };
@@ -634,7 +760,9 @@ export function createSecretRequestsService(deps: SecretRequestsDeps) {
     expireDue: (threadId?: string) => expireDue(ctx, threadId),
     wipeUntaken: () => ctx.store.wipeUntaken().mapErr((e): SecretRequestError => e),
     /** An agent asks (through its runner) for a secret. */
-    create: oneCreateAtATime,
+    create: (input: Parameters<typeof create>[1]) => oneAskAtATime(() => create(ctx, input)),
+    /** An agent asks to delete a project secret; the caller authorized its thread. */
+    askDeletion: (ask: DeletionAsk) => oneAskAtATime(() => askDeletion(ctx, ask)),
     /** One request as `viewerId` sees it on the card (the procedure authorized the thread). */
     get: (viewerId: string, threadId: string, requestId: string) =>
       expireDue(ctx, threadId)
@@ -649,6 +777,9 @@ export function createSecretRequestsService(deps: SecretRequestsDeps) {
         ),
     /** The thread owner answers. The value is stored encrypted or saved as a project secret. */
     answer: (userId: string, input: SecretAnswer) => answer(ctx, userId, input),
+    /** The thread owner approves deleting the secret a request names. */
+    approveDeletion: (userId: string, threadId: string, requestId: string) =>
+      approveDeletion(ctx, userId, threadId, requestId),
     /** The thread owner declines. */
     decline: (userId: string, threadId: string, requestId: string) =>
       decline(ctx, userId, threadId, requestId),

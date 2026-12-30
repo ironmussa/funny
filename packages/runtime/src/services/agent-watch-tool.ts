@@ -46,6 +46,7 @@ import type {
 import { runWakeToolDefinitions } from './agent-run-wake-tools.js';
 import {
   SECRET_TOOL_INSTRUCTIONS,
+  deleteSecretToolDefinition,
   listSecretsToolDefinition,
   secretToolDefinition,
 } from './agent-secret-tools.js';
@@ -624,6 +625,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     // Names only, never a value: listed also where the thread may not ask for a
     // secret (an orchestrator names in a brief the ones a task needs).
     listSecretsToolDefinition(ctx),
+    ...(ctx.secretDeletion === false ? [] : [deleteSecretToolDefinition(ctx)]),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // Left out where the server would refuse them (scratch, sandbox, read-only,

@@ -3,7 +3,13 @@ import { useLiveQuery } from '@tanstack/react-db';
 
 import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
-import { getQueueStore, queueListQuery, queueNeedsLoad, type QueueRow } from './store';
+import {
+  getQueueStore,
+  queueListQuery,
+  queueNeedsLoad,
+  queueWillRun,
+  type QueueRow,
+} from './store';
 
 /** A thread's queue row (summary + loaded list); re-renders only when that row changes. */
 function useQueueRow(threadId: string | undefined): QueueRow | undefined {
@@ -20,6 +26,11 @@ function useQueueRow(threadId: string | undefined): QueueRow | undefined {
 /** Number of follow-ups queued for a thread. */
 export function useQueuedCount(threadId: string | undefined): number {
   return useQueueRow(threadId)?.count ?? 0;
+}
+
+/** Whether the thread's queue starts its agent again by itself (`queueWillRun`). */
+export function useQueueWillRun(threadId: string | undefined): boolean {
+  return queueWillRun(useQueueRow(threadId));
 }
 
 /** What `useLoadedQueue` returns. */

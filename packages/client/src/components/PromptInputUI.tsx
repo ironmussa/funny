@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { ContextUsageRing } from '@/components/thread/ContextUsageRing';
 import { useCodexCommands } from '@/hooks/use-codex-commands';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
+import type { QueueControls } from '@/hooks/use-prompt-queue';
 import { toLightboxImages } from '@/lib/image-attachment-url';
 import { useThreadById } from '@/lib/thread-selectors';
 
@@ -61,8 +62,8 @@ export interface PromptInputUIProps {
   followUpMode?: FollowUpMode;
   queuedMessages?: QueuedMessage[];
   queueLoading?: boolean;
-  onQueueEditSave?: (messageId: string, content: string) => void;
-  onQueueDelete?: (messageId: string) => void;
+  queuePaused?: boolean;
+  queueControls?: QueueControls;
 
   // ── Mode / Model selectors ──
   unifiedModel: string;
@@ -224,6 +225,7 @@ const PROP_DEFAULTS = {
   followUpMode: DEFAULT_FOLLOW_UP_MODE,
   queuedMessages: EMPTY_QUEUED_MESSAGES,
   queueLoading: false,
+  queuePaused: false,
   isNewThread: false,
   isScratch: false,
   createWorktree: false,
@@ -414,8 +416,8 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
         queuedCount={props.queuedCount}
         queuedMessages={props.queuedMessages}
         queueLoading={props.queueLoading}
-        onQueueEditSave={props.onQueueEditSave}
-        onQueueDelete={props.onQueueDelete}
+        queuePaused={props.queuePaused}
+        controls={props.queueControls}
       />
 
       <PromptContextBar

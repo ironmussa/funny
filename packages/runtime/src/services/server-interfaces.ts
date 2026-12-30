@@ -442,6 +442,11 @@ export interface EnqueueMessageInput {
   fileReferences?: string;
   /** A message from another thread (`ThreadMessageDelivery` JSON), thread-to-thread-messages. */
   threadMessage?: string;
+  /** `wake`: funny queues it for the agent (a watcher, a finished setup). */
+  origin?: 'wake';
+  /** The place and mark of a message put back after its start failed. */
+  sortOrder?: number;
+  sendNow?: number;
 }
 
 export interface IMessageQueueService {

@@ -766,7 +766,12 @@ async function broadcastQueueUpdate(threadId: string, userId: string | undefined
   const queueEvent = {
     type: 'thread:queue_update' as const,
     threadId,
-    data: { threadId, queuedCount: qCount, nextMessage: nextMsg?.content?.slice(0, 100) },
+    data: {
+      threadId,
+      queuedCount: qCount,
+      nextMessage: nextMsg?.content?.slice(0, 100),
+      paused: nextMsg?.queuePaused,
+    },
   } satisfies WSEvent;
   if (userId) {
     wsBroker.emitToUser(userId, queueEvent);
@@ -797,6 +802,8 @@ async function enqueueFollowUp(
     disallowedTools: jsonOrUndefined(params.disallowedTools),
     fileReferences: jsonOrUndefined(params.fileReferences),
     threadMessage: jsonOrUndefined(params.threadMessage),
+    // Only funny's own wakes set it (`deliverWhileJobRuns`), never a request body.
+    origin: params.deliverWhileJobRuns ? 'wake' : undefined,
   });
 
   const qCount = await broadcastQueueUpdate(params.threadId, thread.userId);
@@ -953,6 +960,35 @@ async function stopThreadImpl(threadId: string): Promise<void> {
 }
 
 // ── Queue Operations ────────────────────────────────────────────
+
+/**
+ * Send the queue on, after the server resumed it, or its first message now,
+ * after the server marked it: an open turn is then cut, as Stop does, and a
+ * question the agent waits on is left unanswered.
+ */
+export function runQueue(
+  threadId: string,
+  request: { sendNow: boolean },
+): ResultAsync<void, ThreadServiceError> {
+  return ResultAsync.fromPromise(runQueueImpl(threadId, request), toThreadServiceError);
+}
+
+async function runQueueImpl(threadId: string, { sendNow }: { sendNow: boolean }): Promise<void> {
+  invalidateThreadCache(threadId);
+  const thread = await tm.getThread(threadId);
+  if (!thread) throw new ThreadServiceError('Thread not found', 404);
+  if (sendNow) {
+    // The turn that just ended may have taken the message: the one now open is
+    // then its own, and must not be cut.
+    const next = await getServices().messageQueue.peek(threadId);
+    if (next?.sendNow !== 1) return;
+    if (isTurnOpen(threadId) || thread.status === 'waiting') {
+      const stopped = await stopAgent(threadId);
+      if (stopped.isErr()) throw new ThreadServiceError(stopped.error.message, 500);
+    }
+  }
+  threadEventBus.emit('thread:queue-run', { threadId, sendNow });
+}
 
 export function cancelQueuedMessage(
   threadId: string,

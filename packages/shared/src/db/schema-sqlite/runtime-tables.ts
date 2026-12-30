@@ -119,6 +119,8 @@ export const threads = sqliteTable('threads', {
   fileCheckpointingEnabled: integer('file_checkpointing_enabled').notNull().default(0),
   /** The owner lets messages from other threads reach the agent without holding them (migration 153). */
   acceptsThreadMessages: integer('accepts_thread_messages').notNull().default(0),
+  /** The owner paused the follow-up queue: only a message sent now leaves it. Cleared when it empties. */
+  queuePaused: integer('queue_paused').notNull().default(0),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   completedAt: text('completed_at'),
@@ -610,7 +612,11 @@ export const messageQueue = sqliteTable('message_queue', {
   fileReferences: text('file_references'),
   /** A message from another thread (`ThreadMessageDelivery` JSON), thread-to-thread-messages. */
   threadMessage: text('thread_message'),
+  /** `wake`: funny queued it for the agent (a watcher, a finished setup). Null: a person's, or `threadMessage`'s. */
+  origin: text('origin'),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** The owner sends it now: it leaves first, even while the queue is paused. */
+  sendNow: integer('send_now').notNull().default(0),
   createdAt: text('created_at').notNull(),
 });
 

@@ -23,7 +23,7 @@ import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { openTool } from '@/components/workbench/workbench-controller';
 import { ThreadWorkflowApprovals } from '@/components/workflows/WorkflowApprovalCard';
 import { useEventsWithLiveWorktreeCard } from '@/components/worktree/WorktreeCreatedCard';
-import { useQueuedCount } from '@/data/queue/hooks';
+import { useQueueWillRun } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useFollowOpenCheckout } from '@/hooks/use-follow-open-checkout';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -152,7 +152,7 @@ export function ThreadConversation({
     () => (gitCapable ? sessionChangesFromEvents(stableThreadEvents) : undefined),
     [gitCapable, stableThreadEvents],
   );
-  const uiQueuedCount = useQueuedCount(activeThread?.id);
+  const queueWillRun = useQueueWillRun(activeThread?.id);
   const runningJobs = useRunningThreadJobs(activeThread?.id);
   const followUpMode = useFollowUpMode(activeThread);
   const activeThreadId = activeThread?.id;
@@ -187,7 +187,7 @@ export function ThreadConversation({
   // waiting on is still delivered (openspec `job-check-ins`).
   // The runner stores a thread held by a command as `running`.
   const holdsForJob = activeThread.status === 'running' && runningJobs.length > 0;
-  const isRunning = activeThread.status === 'running' || uiQueuedCount > 0 || holdsForJob;
+  const isRunning = activeThread.status === 'running' || queueWillRun || holdsForJob;
   // Until the server confirms a thread being created, the prompt stays in place but inert.
   const unconfirmed = isUnconfirmedThread(activeThread);
   const gitOps = canDoGitOps(activeThread);

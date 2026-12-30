@@ -40,6 +40,8 @@ const RUNNER_IMMUTABLE_THREAD_FIELDS = new Set([
   'toolPolicy',
   'stageEnvironment',
   'acceptsThreadMessages',
+  // The owner's pause of the follow-up queue.
+  'queuePaused',
 ]);
 
 /**

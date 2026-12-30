@@ -204,12 +204,12 @@ function publishSelectedSnapshot(
   prevActive: ThreadWithMessages | null,
 ): void {
   // The queue summary lives in the data layer (`data/queue`), not in the payload.
-  const { queuedCount, queuedNextMessage, ...thread } = snapshot.thread;
+  const { queuedCount, queuedNextMessage, queuePaused, ...thread } = snapshot.thread;
   const messageCount = thread.messages?.length ?? 0;
   const hydrated = timeThreadApply('hydrate', 'select', messageCount, () =>
     hydrateThreadSnapshot(get, threadId, thread, snapshot.events),
   );
-  seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
+  seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage, queuePaused);
 
   // Hydrating the full thread payload mounts the heavy message list. When
   // switching from an existing thread, defer that React commit so the

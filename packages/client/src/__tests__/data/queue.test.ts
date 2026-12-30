@@ -10,17 +10,20 @@ mock.module('@/lib/api/threads', () => ({
     listQueue: vi.fn(),
     updateQueuedMessage: vi.fn(),
     cancelQueuedMessage: vi.fn(),
+    reorderQueue: vi.fn(),
   },
 }));
 
-import { cancelQueuedMessage, editQueuedMessage } from '@/data/queue/actions';
+import { cancelQueuedMessage, editQueuedMessage, reorderQueue } from '@/data/queue/actions';
 import {
   applyQueueCount,
+  applyQueuePaused,
   applyQueueSummary,
   getQueueStore,
   queueListQuery,
   queueNeedsLoad,
   readQueuedCount,
+  readQueueWillRun,
   removeQueuedMessage,
   seedQueueSummary,
 } from '@/data/queue/store';
@@ -188,4 +191,40 @@ test('a new session starts without queues', () => {
   applyQueueSummary('t1', 1, 'first');
   installTestDataLayer('user-2');
   expect(row()).toBeUndefined();
+});
+
+describe('a paused queue', () => {
+  test('holds messages without being work to come, until it empties', () => {
+    applyQueueSummary('t1', 1, 'first');
+    expect(readQueueWillRun('t1')).toBe(true);
+
+    applyQueuePaused('t1', true);
+    expect(readQueueWillRun('t1')).toBe(false);
+    // The runner's events do not always say it: the pause stays.
+    applyQueueSummary('t1', 2, 'first');
+    expect(readQueueWillRun('t1')).toBe(false);
+
+    applyQueueSummary('t1', 0, undefined);
+    applyQueueSummary('t1', 1, 'later');
+    expect(readQueueWillRun('t1')).toBe(true);
+  });
+
+  test('is seeded from the thread detail', () => {
+    seedQueueSummary('t2', 1, 'first', true);
+    expect(readQueueWillRun('t2')).toBe(false);
+  });
+});
+
+test('a new order shows at once, and a refused one is read again from the server', async () => {
+  applyQueueSummary('t1', 2, 'a');
+  mockApi.listQueue.mockReturnValue(okAsync([msg('q1', 'a'), msg('q2', 'b', 1)]));
+  await loadList();
+  mockApi.reorderQueue.mockReturnValue(
+    errAsync({ type: 'INTERNAL', message: 'no' } satisfies DomainError),
+  );
+
+  const refused = reorderQueue('t1', ['q2', 'q1']);
+  expect(row()!.messages!.map((m) => m.content)).toEqual(['b', 'a']);
+  expect((await refused).isErr()).toBe(true);
+  expect(queueNeedsLoad(row())).toBe(true);
 });

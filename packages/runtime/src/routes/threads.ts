@@ -11,6 +11,7 @@
  */
 
 import { ClaudeCodeStartError } from '@funny/core/agents/claude-executable';
+import { threadBodies } from '@funny/shared/contracts/threads';
 import type { DomainError } from '@funny/shared/errors';
 import { badRequest, conflict, forbidden, internal, notFound } from '@funny/shared/errors';
 import { isJsonObject, type JsonValue } from '@funny/shared/json';
@@ -37,6 +38,7 @@ import {
   approveToolCall,
   respondPermissionRequest,
   cancelQueuedMessage,
+  runQueue,
   updateQueuedMessage as updateQueuedMessageService,
 } from '../services/thread-service/messaging.js';
 import { preparationStatus } from '../services/thread-service/preparation-status.js';
@@ -504,6 +506,18 @@ threadRoutes.get('/:id/setup-status', (c) =>
 threadRoutes.get('/:id/queue', (c) =>
   withThread(c, async ({ id }) => {
     return c.json(await getServices().messageQueue.listQueue(id));
+  }),
+);
+
+// POST /api/threads/:id/queue/run — the server resumed the queue, or marked
+// `messageId` to be sent now, before it sent the request here.
+threadRoutes.post('/:id/queue/run', (c) =>
+  withThread(c, async ({ id }) => {
+    const parsed = await readBody(c, threadBodies.runQueue);
+    if (parsed.isErr()) return resultToResponse(c, parsed);
+    const result = await runQueue(id, { sendNow: parsed.value.messageId !== undefined });
+    if (result.isErr()) return handleServiceError(c, result.error);
+    return c.json({ ok: true });
   }),
 );
 

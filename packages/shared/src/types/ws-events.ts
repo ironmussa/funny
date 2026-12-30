@@ -336,6 +336,10 @@ export interface WSQueueUpdateData {
   dequeuedMessage?: string;
   /** Images attached to the dequeued message */
   dequeuedImages?: ImageAttachment[];
+  /** Whether the owner paused the queue; absent when the sender does not know. */
+  paused?: boolean;
+  /** The order changed, so a list already loaded is behind whatever the count says. */
+  reordered?: boolean;
 }
 
 export interface WSWorkflowStepData {

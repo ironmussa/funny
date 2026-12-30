@@ -48,6 +48,8 @@ grouped weekly PR.
 - **`typescript-eslint-typescript`** (the runtime's promise lint) stays on the
   TypeScript range `typescript-eslint` declares as its peer; TypeScript 7 is
   outside it.
+- **`typescript-classic`** (the tests of evflow's editor plugin) stays below
+  TypeScript 7, which has no in-process language service (`lib/tsserverlibrary`).
 - **`@agentclientprotocol/sdk` stays at 2.15.0** (exact, in the root and
   `packages/core`). 2.16.0 removes `usage` from `PromptResponse` and its parser
   drops the field, so the context usage of an ACP agent that sends only `usage`

@@ -2,11 +2,11 @@ import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
 import { GRAPH_NODE_RADIUS, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import {
   GRAPH_REF_CHIP_GAP_PX,
-  GRAPH_REF_CHIP_HEIGHT_PX,
   THREAD_BRANCH_MARKER_GAP_PX,
   THREAD_BRANCH_MARKER_WIDTH_PX,
   isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
+import { useChipHeight } from '@/hooks/use-chip-height';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import type { FoldedRef } from '@/lib/graph-refs';
@@ -44,6 +44,7 @@ export function RefLeaderLine({
   y: number;
   color: string;
 }) {
+  const chipHeight = useChipHeight();
   if (!graphRow || refs.length === 0) return null;
   // The open thread's branch is on this leader line: draw it thicker.
   const threadRefIndex = refs.findIndex((ref) => isThreadBranchRef(ref, threadBranch));
@@ -67,7 +68,7 @@ export function RefLeaderLine({
   const x2 = emphasized ? arrowBaseX : leaderLine.x2;
   if (x2 <= leaderLine.x1) return null;
   const elbowX = chipLeftX - GUTTER_TO_CHIP_PX;
-  const threadChipY = y + threadRefIndex * (GRAPH_REF_CHIP_HEIGHT_PX + GRAPH_REF_CHIP_GAP_PX);
+  const threadChipY = y + threadRefIndex * (chipHeight + GRAPH_REF_CHIP_GAP_PX);
   return (
     <svg
       className={cn(

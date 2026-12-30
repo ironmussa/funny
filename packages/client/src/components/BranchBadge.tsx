@@ -45,24 +45,16 @@ interface BranchBadgeProps {
 }
 
 /**
- * Height of the `xs` chip, in px (not rem). It is the History graph's ref chip
- * height too (`GRAPH_REF_CHIP_HEIGHT_PX`): the graph places each node at the
- * chip's center with px arithmetic, so it must be a whole number of pixels.
- * 15px is every chip's height (`h-chip`, `CHIP_SIZE_PX` in settings-store).
- */
-export const BRANCH_CHIP_HEIGHT_PX = 15;
-
-/**
  * The `xs` branch chip: the shadcn badge (rounded pill, `font-medium`, `gap-1`,
  * `px-1.5`, its icon size) at the dense lists' text size, like `LabelBadge`.
  * Shared with the History graph's ref chips (`GraphRefChips`), so a branch
  * looks the same in every list. The chip shrinks and truncates its name,
- * unlike a plain badge (`w-fit shrink-0`). Set `--branch-chip-height`.
+ * unlike a plain badge (`w-fit shrink-0`).
  */
 export const BRANCH_CHIP_CLASSES = cn(
   badgeVariants({ variant: 'outline', size: 'xs' }),
-  // No border: the chip is its fill alone, at the exact height the graph needs.
-  'h-[var(--branch-chip-height)] w-auto min-w-0 shrink justify-start border-0 chip-text',
+  // No border: the chip is its fill alone, at every chip's height, which the graph counts on.
+  'h-chip w-auto min-w-0 shrink justify-start border-0 chip-text',
 );
 
 const sizeStyles = {
@@ -109,14 +101,6 @@ export const BRANCH_HIGHLIGHT_TEXT_CLASSES = 'text-white light-theme:text-black'
 /** The chip's colors, with a fill of its own when it is the highlighted one. */
 function branchChipColors(highlighted: boolean) {
   return [BRANCH_CHIP_COLOR_CLASSES, highlighted && BRANCH_CHIP_HIGHLIGHT_CLASSES];
-}
-
-/** The values of the CSS variables the classes read: the `xs` chip's height and, for a chip, its branch's color. */
-function branchVars(size: keyof typeof sizeStyles, chipBranch: string | null) {
-  return {
-    height: size === 'xs' ? `${BRANCH_CHIP_HEIGHT_PX}px` : undefined,
-    color: chipBranch === null ? undefined : branchColor(chipBranch),
-  };
 }
 
 /** The classes of one variant: the bare inline row, or the chip of that size. */
@@ -172,7 +156,6 @@ export function BranchBadge({
 }: BranchBadgeProps) {
   const s = sizeStyles[size];
   const isChip = variant === 'badge';
-  const vars = branchVars(size, isChip ? branch : null);
   // What the highlight means, for screen readers and the tooltip.
   const label = (highlighted && highlightLabel) || null;
 
@@ -187,7 +170,7 @@ export function BranchBadge({
         // (it used to be an inline style).
         isChip && branchChipColors(highlighted),
       )}
-      style={{ '--branch-chip-height': vars.height, '--branch-color': color ?? vars.color }}
+      style={{ '--branch-color': color ?? (isChip ? branchColor(branch) : undefined) }}
       data-testid={testId}
       data-highlighted={highlighted || undefined}
     >

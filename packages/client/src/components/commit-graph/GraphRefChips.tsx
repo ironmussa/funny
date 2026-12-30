@@ -14,7 +14,6 @@ import { useTranslation } from 'react-i18next';
 import {
   BRANCH_CHIP_CLASSES,
   BRANCH_CHIP_COLOR_CLASSES,
-  BRANCH_CHIP_HEIGHT_PX,
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
   BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
@@ -26,14 +25,12 @@ import type { FoldedRef, GraphBranchSummary } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
 
 /**
- * Height of one ref chip and the gap between stacked chips, in px (not rem).
- * The commit graph places the node and its leader line at the first chip's
- * center with px arithmetic (`CommitGraphTab`'s row heights and `nodeYForRow`),
- * so the chips must have exactly these sizes. Rem sizes shrink with the root
- * font size and the vertically centered stack drifts below the node, by more
- * with every extra chip.
+ * Gap between stacked ref chips, in px (not rem). The commit graph places the
+ * node and its leader line at the first chip's center with px arithmetic
+ * (`graphRowHeight`, `nodeYForRow`), from this gap and the chips' height at the
+ * font size setting (`useChipHeight`, the `h-chip` the chips and lines render
+ * at). A rem size would drift from it, by more with every extra chip.
  */
-export const GRAPH_REF_CHIP_HEIGHT_PX = BRANCH_CHIP_HEIGHT_PX;
 export const GRAPH_REF_CHIP_GAP_PX = 4;
 
 /**
@@ -346,7 +343,6 @@ function GraphRefChip({
         isThreadBranch && BRANCH_CHIP_HIGHLIGHT_CLASSES,
       )}
       style={{
-        '--branch-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
         '--branch-color': color,
       }}
       data-testid={`graph-ref-chip-${gitRef.kind}:${gitRef.name}`}
@@ -443,8 +439,7 @@ export function GraphRefChips({
           <div
             key={`${gitRef.kind}:${gitRef.name}`}
             // group/ref-line: its branch ⋮ menu shows on hover of this line only.
-            className="group/ref-line data-own-click:hover:bg-accent/50 relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 rounded-full transition-colors data-own-click:cursor-pointer [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
-            style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
+            className="group/ref-line data-own-click:hover:bg-accent/50 h-chip [&_[data-slot=badge]]:h-chip relative flex max-w-full min-w-0 items-center gap-1 rounded-full transition-colors data-own-click:cursor-pointer"
             data-own-click={hasOwnClick?.(gitRef) || undefined}
             data-testid={`graph-ref-line-${gitRef.name}`}
             onClick={onRefLineClick && (() => onRefLineClick(gitRef))}

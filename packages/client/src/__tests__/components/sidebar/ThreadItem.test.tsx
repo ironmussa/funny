@@ -904,7 +904,7 @@ describe('ThreadItem', () => {
     });
   });
   describe('background activity', () => {
-    test('a running job and a pending watcher each show their own icon in the same chip, in the row below the title', () => {
+    test('a running job and a pending watcher each show their own icon with no border, in the row below the title', () => {
       seedBackgroundActivity({
         jobs: [buildJob({ id: 'j1', threadId: 'scratch-1', status: 'running' })],
         watchers: [buildWatcher({ id: 'w1', threadId: 'scratch-1', status: 'pending' })],
@@ -930,9 +930,11 @@ describe('ThreadItem', () => {
       expect(job.querySelector('svg')?.getAttribute('class')).not.toBe(
         watcher.querySelector('svg')?.getAttribute('class'),
       );
-      // Both are the same chip widget: the watcher looks like the jobs chip.
-      expect(job).toHaveClass('border-border', 'bg-transparent');
-      expect(watcher).toHaveClass('border-border', 'bg-transparent');
+      // Bare icons, not outlined chips, at the size of the row's other icons.
+      for (const icon of [job, watcher]) {
+        expect(icon).not.toHaveClass('border');
+        expect(icon.querySelector('svg')).toHaveClass('icon-sm');
+      }
       act(() => seedBackgroundActivity({}));
     });
 

@@ -1,6 +1,5 @@
 import type { ReactNode, SyntheticEvent } from 'react';
 
-import { badgeVariants } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useTooltipsOff } from '@/components/ui/tooltip';
 import { keepKeysInside } from '@/lib/keep-keys-inside';
@@ -10,11 +9,20 @@ import { cn } from '@/lib/utils';
 const stopRowEvent = (e: SyntheticEvent) => e.stopPropagation();
 
 /**
- * What a thread has running (commands, GitHub Actions runs) as an outlined chip
- * (the git stats chip's look): an icon, plus `×n` when more than one runs. A
- * click (not a hover) opens the details, above the chip for every kind; the
- * click never reaches the row, so it does not open the thread. In a row whose
- * card tells the details (`TooltipsOff`) it is only an indicator.
+ * What a thread has going on (commands, Actions runs, watchers): a bare icon, plus
+ * `×n`, with no pill. Only a chip that holds text or numbers has a border, so an
+ * icon alone is larger and takes less of the row. Its icon is `icon-sm`, as the
+ * row's other icons.
+ */
+export const ACTIVITY_ICON_CLASS =
+  'focus-ring-chip h-chip chip-text inline-flex shrink-0 items-center gap-0.5 rounded-sm leading-none font-medium';
+
+/**
+ * What a thread has running (commands, GitHub Actions runs): an icon, plus `×n`
+ * when more than one runs. A click (not a hover) opens the details, above the
+ * icon for every kind; the click never reaches the row, so it does not open the
+ * thread. In a row whose card tells the details (`TooltipsOff`) it is only an
+ * indicator.
  */
 export function ActivityChipPopover({
   icon,
@@ -35,7 +43,7 @@ export function ActivityChipPopover({
   children: ReactNode;
 }) {
   const indicatorOnly = useTooltipsOff();
-  const chipClass = cn(badgeVariants({ variant: 'chip', size: 'stat-group' }), 'text-status-info');
+  const chipClass = cn(ACTIVITY_ICON_CLASS, 'text-status-info');
   const content = (
     <>
       {icon}
@@ -63,7 +71,7 @@ export function ActivityChipPopover({
           aria-label={label}
           onClick={stopRowEvent}
           onKeyDown={keepKeysInside}
-          className={cn(chipClass, 'hover:bg-chip/80 cursor-pointer')}
+          className={cn(chipClass, 'hover:bg-chip/80 -mx-0.5 cursor-pointer px-0.5')}
         >
           {content}
         </button>

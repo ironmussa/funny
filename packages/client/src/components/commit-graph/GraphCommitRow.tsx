@@ -27,7 +27,6 @@ import { GRAPH_NODE_RADIUS, GraphGutter, LANE_WIDTH } from '@/components/commit-
 import { GraphNodeTooltipContent } from '@/components/commit-graph/GraphNodeTooltip';
 import {
   GRAPH_REF_CHIP_GAP_PX,
-  GRAPH_REF_CHIP_HEIGHT_PX,
   GraphRefChips,
   isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
@@ -37,6 +36,7 @@ import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useChipHeight } from '@/hooks/use-chip-height';
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
@@ -373,7 +373,7 @@ export function GraphCommitRow({
   // When the row carries a branch/tag powerline, raise the node to the chip's
   // vertical center so the leader line is a straight horizontal that exits the
   // side of the avatar (instead of an L from the row-centered node). The chip
-  // sits in a GRAPH_REF_CHIP_HEIGHT_PX line above a 6px gap and the title; since the info
+  // sits in a line of its height (`h-chip`) above a 6px gap and the title; since the info
   // column is centered, derive its center from the same constants the row-height
   // math uses, so it scales with the font-size setting.
   // The chip line and title line get EXPLICIT heights below so this arithmetic
@@ -381,7 +381,8 @@ export function GraphCommitRow({
   // leaves the leader line a couple px off the chip's true center.
   const hasRefs = foldedRefs.length > 0;
   const titleLineH = Math.round(TITLE_PX * 1.5);
-  const chipCenterY = nodeYForRow(entry, rowHeight);
+  const chipHeight = useChipHeight();
+  const chipCenterY = nodeYForRow(entry, rowHeight, chipHeight);
   const nodeYFrac = hasRefs ? chipCenterY / rowHeight : 0.5;
 
   return (
@@ -418,7 +419,7 @@ export function GraphCommitRow({
       >
         {hasRefs && (
           <CommitLineHighlight
-            top={titleYForRow(entry, rowHeight) - titleLineH / 2 - 3}
+            top={titleYForRow(entry, rowHeight, chipHeight) - titleLineH / 2 - 3}
             selected={selected}
           />
         )}
@@ -572,6 +573,7 @@ function GraphCommitRowActions({
     [entry.committedAt],
   );
   const titleLineH = Math.round(TITLE_PX * 1.5);
+  const chipHeight = useChipHeight();
   return (
     // Aligned with the title line, not the row's middle: in a row with
     // branch/tag chips the middle is the chip line.
@@ -579,7 +581,7 @@ function GraphCommitRowActions({
       className="mt-[var(--graph-time-margin-top)] flex h-[var(--graph-time-line-height)] min-w-12 shrink-0 items-center self-start"
       style={{
         '--graph-time-line-height': `${titleLineH}px`,
-        '--graph-time-margin-top': `${titleYForRow(entry, rowHeight) - titleLineH / 2}px`,
+        '--graph-time-margin-top': `${titleYForRow(entry, rowHeight, chipHeight) - titleLineH / 2}px`,
       }}
     >
       <HoverTimeMenu time={commitTime} timeTone="subtle" open={menuOpen} className="min-w-12">
@@ -825,6 +827,7 @@ function GraphCommitRefsLine({
   syncStats,
   controlsMounted,
 }: GraphCommitRefsLineProps) {
+  const chipHeight = useChipHeight();
   return (
     <div
       // -ml-3/pl-3: widen the clip box into the gap left of the chips so
@@ -834,8 +837,7 @@ function GraphCommitRefsLine({
       className="overflow-clip-ring -mr-14 mb-1.5 -ml-3 flex h-[var(--graph-refs-line-height)] min-w-0 shrink-0 cursor-default items-center pl-3"
       style={{
         '--graph-refs-line-height': `${
-          foldedRefs.length * GRAPH_REF_CHIP_HEIGHT_PX +
-          (foldedRefs.length - 1) * GRAPH_REF_CHIP_GAP_PX
+          foldedRefs.length * chipHeight + (foldedRefs.length - 1) * GRAPH_REF_CHIP_GAP_PX
         }px`,
       }}
       data-ref-lines=""

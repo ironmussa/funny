@@ -49,7 +49,7 @@ function CreatedByIcon({ createdBy }: { createdBy?: string | null }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Bot className="icon-xs text-muted-foreground shrink-0" />
+        <Bot className="icon-sm text-muted-foreground shrink-0" />
       </TooltipTrigger>
       <TooltipContent side="top">{t('thread.createdBy', { creator: createdBy })}</TooltipContent>
     </Tooltip>
@@ -65,7 +65,7 @@ function FactoryThreadIcon({ thread }: { thread: Thread }) {
       <TooltipTrigger asChild>
         <Factory
           data-testid={`thread-item-factory-icon-${thread.id}`}
-          className="icon-xs text-muted-foreground shrink-0"
+          className="icon-sm text-muted-foreground shrink-0"
         />
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -213,7 +213,7 @@ function ScratchBadge({ threadId, iconOnly }: { threadId: string; iconOnly?: boo
             !iconOnly && 'bg-muted/60 chip-text h-chip gap-1 rounded px-1.5 font-medium',
           )}
         >
-          <NotebookPen className={cn('shrink-0', iconOnly ? 'icon-xs' : 'icon-chip')} />
+          <NotebookPen className={cn('shrink-0', iconOnly ? 'icon-sm' : 'icon-chip')} />
           <span className={cn(iconOnly && 'sr-only')}>
             {t('thread.scratchBadge', { defaultValue: 'Scratch' })}
           </span>
@@ -238,7 +238,7 @@ function MissingWorktreeIcon({ threadId }: { threadId: string }) {
           data-testid={`thread-worktree-missing-${threadId}`}
           className="text-muted-foreground flex shrink-0 items-center leading-none"
         >
-          <FolderX className="icon-xs" aria-label={t('missingWorktree.chip')} />
+          <FolderX className="icon-sm" aria-label={t('missingWorktree.chip')} />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">{t('missingWorktree.rowTooltip')}</TooltipContent>
@@ -268,7 +268,7 @@ function LiveBrowserIcon({ threadId }: { threadId: string }) {
           }}
           className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
         >
-          <Globe className="icon-xs" />
+          <Globe className="icon-sm" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -296,7 +296,7 @@ function DesktopInUseIcon({ threadId }: { threadId: string }) {
           }}
           className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
         >
-          <Monitor className="icon-xs" />
+          <Monitor className="icon-sm" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -326,7 +326,7 @@ function DeviceInUseIcon({ threadId }: { threadId: string }) {
           }}
           className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
         >
-          <Smartphone className="icon-xs" />
+          <Smartphone className="icon-sm" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">

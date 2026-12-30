@@ -645,7 +645,7 @@ describe('RebaseCopyLinksOverlay', () => {
 
 describe('titleYForRow', () => {
   test('a row without refs centers the title (and the time) on the row', () => {
-    expect(titleYForRow({ refs: [], headBranch: null }, 22)).toBe(11);
+    expect(titleYForRow({ refs: [], headBranch: null }, 22, 15)).toBe(11);
   });
 
   test('a row with a branch chip puts the title line below the chip, not at the row middle', () => {
@@ -654,7 +654,7 @@ describe('titleYForRow', () => {
     const entry = { refs: [{ name: 'master', kind: 'local' as const }], headBranch: null };
     const rowHeight = 43;
     const titleLineH = 16;
-    const y = titleYForRow(entry, rowHeight);
+    const y = titleYForRow(entry, rowHeight, 15);
     expect(y).toBeGreaterThan(rowHeight / 2);
     expect(y + titleLineH / 2).toBeLessThanOrEqual(rowHeight);
   });

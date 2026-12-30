@@ -7,6 +7,7 @@ import {
   rebaseLinkNodeEdgeX,
 } from '@/components/commit-graph/graph-entry';
 import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
+import { useChipHeight } from '@/hooks/use-chip-height';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import type { RebaseCopyLink } from '@/lib/rebase-events';
 import {
@@ -44,6 +45,7 @@ function layoutRebaseLinkRows(
   entries: GraphEntry[],
   layoutRows: GraphRow[],
   rowHeightFor: (entry: GraphEntry) => number,
+  chipHeight: number,
 ): RebaseLinkLayout {
   let totalHeight = 0;
   const rowsByHash = new Map<string, RebaseLinkRow>();
@@ -55,7 +57,7 @@ function layoutRebaseLinkRows(
       rowsByHash.set(entry.hash, {
         index,
         top: totalHeight,
-        nodeY: nodeYForRow(entry, height),
+        nodeY: nodeYForRow(entry, height, chipHeight),
         lane: row.commitLane,
       });
     }
@@ -112,9 +114,15 @@ export function RebaseCopyLinksOverlay({
   rowHeightFor: (entry: GraphEntry) => number;
 }) {
   const markerId = useId();
+  const chipHeight = useChipHeight();
   if (links.length === 0 || !renderedRange) return null;
 
-  const { rowsByHash, totalHeight } = layoutRebaseLinkRows(entries, layoutRows, rowHeightFor);
+  const { rowsByHash, totalHeight } = layoutRebaseLinkRows(
+    entries,
+    layoutRows,
+    rowHeightFor,
+    chipHeight,
+  );
   const visibleLinks = rebaseLinksInRange(links, rowsByHash, renderedRange);
   if (visibleLinks.length === 0) return null;
 

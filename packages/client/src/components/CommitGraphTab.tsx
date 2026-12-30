@@ -1,8 +1,9 @@
-import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-  GRAPH_REFS_ROW_H,
+  type GraphEntry,
+  graphRefsRowHeight,
   graphRowHeight,
   pagesAtListEnd,
 } from '@/components/commit-graph/graph-entry';
@@ -37,6 +38,7 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useProjectDefaultBranch } from '@/data/projects/hooks';
+import { useChipHeight } from '@/hooks/use-chip-height';
 import { useRenderCause } from '@/hooks/use-render-cause';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
@@ -265,12 +267,17 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
     updateGraphScrollLeft,
   } = useGraphHorizontalScroll(rootRef, gutterWidth);
 
+  const chipHeight = useChipHeight();
+  const rowHeightFor = useCallback(
+    (entry: GraphEntry) => graphRowHeight(entry, chipHeight),
+    [chipHeight],
+  );
   const { scrollRef, virtualizer, virtualItems, totalSize } = useGraphVirtualizer({
     displayEntries,
     loadedCount: entries.length,
     pageOnScroll: !!visible && hasMore && pagesAtListEnd(isFiltering, entries.length),
-    refsRowH: GRAPH_REFS_ROW_H,
-    rowHeightFor: graphRowHeight,
+    refsRowH: graphRefsRowHeight(chipHeight),
+    rowHeightFor,
     loadMore,
   });
 
@@ -399,7 +406,7 @@ export const CommitGraphTab = memo(function CommitGraphTab({ visible }: CommitGr
             virtualItems={virtualItems}
             view={view}
             rowProps={rowProps}
-            rowHeightFor={graphRowHeight}
+            rowHeightFor={rowHeightFor}
             selectedHash={selectedHash}
             onSelectHash={setSelectedHash}
             githubAvatarBySha={githubAvatarBySha}

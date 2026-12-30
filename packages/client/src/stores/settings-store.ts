@@ -119,15 +119,16 @@ export const TERMINAL_FONT_SIZE_PX = EDITOR_FONT_SIZE_PX;
 
 /**
  * The chips (branch, label, PR, git stats, powerline chips, everywhere: sidebars,
- * kanban, factory): text, icon and height in px. They grow much less than the
- * root size, so a Large setting keeps them compact, and every chip shares them.
- * 15px is the History graph's ref chip height (`BRANCH_CHIP_HEIGHT_PX`).
+ * kanban, factory): text, icon and height in px. They grow with the root size but
+ * less than it, so a Large setting keeps them compact, and every chip shares them.
+ * The heights are whole pixels: the History graph places each commit's node at its
+ * chip's center with px arithmetic (`useChipHeight`).
  */
 export const CHIP_SIZE_PX: Record<FontSize, { font: number; icon: number; height: number }> = {
   small: { font: 10, icon: 10, height: 15 },
   default: { font: 11, icon: 11, height: 15 },
-  large: { font: 11, icon: 11, height: 15 },
-  'extra-large': { font: 11, icon: 11, height: 15 },
+  large: { font: 12, icon: 12, height: 17 },
+  'extra-large': { font: 13, icon: 13, height: 19 },
 };
 
 /** Prose font size (px) — used for chat messages. */

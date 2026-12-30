@@ -2,10 +2,9 @@ import type { Job, Watcher } from '@funny/shared';
 import { AlarmClock, SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
+import { ACTIVITY_ICON_CLASS, ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
 import { ActivityLine } from '@/components/thread/ActivityLine';
 import { formatElapsed } from '@/components/thread/ThreadActionRunsIndicator';
-import { badgeVariants } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useThreadJobsById, useThreadWatchersById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
@@ -25,10 +24,10 @@ import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
  * row and right of the title on kanban cards and the virtual
  * thread list:
  *
- * - a terminal chip while a background job is RUNNING (funny_run_command), `×n` when
+ * - a terminal icon while a background job is RUNNING (funny_run_command), `×n` when
  *   several run; a click opens the list of jobs, and a click on a job opens its
  *   output in the terminal panel;
- * - an alarm clock chip, styled like the jobs chip, while a watcher is PENDING
+ * - an alarm clock, styled like the terminal, while a watcher is PENDING
  *   (funny_watch snooze), `×n` when several wait, with the countdown to its next
  *   wake in the tooltip.
  *
@@ -48,7 +47,7 @@ export function ThreadWatcherIndicator({
   if (watchers.length === 0 && jobs.length === 0) return null;
 
   return (
-    <span className={cn('flex shrink-0 items-center gap-1', className)}>
+    <span className={cn('flex shrink-0 items-center gap-1.5', className)}>
       {jobs.length > 0 && <JobsChip threadId={threadId} jobs={jobs} />}
       {watchers.length > 0 && (
         <WatcherIcon threadId={threadId} count={watchers.length} nextWakeAt={nextWake(watchers)} />
@@ -172,7 +171,7 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
 
   return (
     <ActivityChipPopover
-      icon={<SquareTerminal className="icon-xs" aria-hidden="true" />}
+      icon={<SquareTerminal className="icon-sm" aria-hidden="true" />}
       label={label}
       count={jobs.length}
       testIds={{
@@ -224,7 +223,7 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
 }
 
 /**
- * The pending watchers as a chip with the jobs chip's look: the alarm clock,
+ * The pending watchers with the running jobs' look: the alarm clock,
  * plus `×n` when more than one waits. Its tooltip counts down to the next wake.
  */
 function WatcherIcon({
@@ -240,13 +239,10 @@ function WatcherIcon({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className={cn(
-            badgeVariants({ variant: 'chip', size: 'stat-group' }),
-            'text-status-warning',
-          )}
+          className={cn(ACTIVITY_ICON_CLASS, 'text-status-warning')}
           data-testid={`thread-watcher-indicator-${threadId}`}
         >
-          <AlarmClock className="icon-xs" aria-hidden="true" />
+          <AlarmClock className="icon-sm" aria-hidden="true" />
           {count > 1 && (
             <span className="font-mono" data-testid={`thread-watcher-count-${threadId}`}>
               ×{count}

@@ -1,9 +1,5 @@
 import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
-import {
-  GRAPH_REF_CHIP_GAP_PX,
-  GRAPH_REF_CHIP_HEIGHT_PX,
-  isThreadBranchRef,
-} from '@/components/commit-graph/GraphRefChips';
+import { GRAPH_REF_CHIP_GAP_PX, isThreadBranchRef } from '@/components/commit-graph/GraphRefChips';
 import type { GraphRefDTO } from '@/lib/api/git';
 import { foldGraphRefs } from '@/lib/graph-refs';
 
@@ -53,7 +49,8 @@ export const MAX_PAGE_SIZE = 200;
 // list (`text-xs` + `text-2xs`) so the font is identical across every
 // Review-pane tab. This px value is only used to *estimate* row heights for
 // the virtualizer — `text-xs` resolves to ~10.5px at the app's 14px rem base.
-// Ref chip lines use GRAPH_REF_CHIP_HEIGHT_PX, which the chips render at.
+// Ref chip lines use the chips' height at the font size setting (`chipHeight`,
+// from `useChipHeight`), which the chips render at.
 export const TITLE_PX = 10.5;
 export const REBASE_LINK_RAIL_WIDTH = LANE_WIDTH;
 export const PARENT_BRANCH_LABEL_MAX_CHARS = 40;
@@ -81,13 +78,18 @@ export function pagesAtListEnd(isFiltering: boolean, loadedCount: number): boole
 const GRAPH_BASE_ROW_H = Math.round(TITLE_PX * 1.5) + 6;
 // Rows with ref chips get an extra line for the powerline plus a little more
 // breathing room so the chips don't crowd the commit title below them.
-export const GRAPH_REFS_ROW_H = GRAPH_BASE_ROW_H + GRAPH_REF_CHIP_HEIGHT_PX + 6;
+export function graphRefsRowHeight(chipHeight: number): number {
+  return GRAPH_BASE_ROW_H + chipHeight + 6;
+}
 
 /** Height of one commit row: one line, plus one per branch/tag chip. */
-export function graphRowHeight(entry: Pick<GraphEntry, 'refs' | 'headBranch'>): number {
+export function graphRowHeight(
+  entry: Pick<GraphEntry, 'refs' | 'headBranch'>,
+  chipHeight: number,
+): number {
   const count = foldGraphRefs(entry.refs, entry.headBranch).length;
   return count > 0
-    ? GRAPH_REFS_ROW_H + (count - 1) * (GRAPH_REF_CHIP_HEIGHT_PX + GRAPH_REF_CHIP_GAP_PX)
+    ? graphRefsRowHeight(chipHeight) + (count - 1) * (chipHeight + GRAPH_REF_CHIP_GAP_PX)
     : GRAPH_BASE_ROW_H;
 }
 
@@ -110,18 +112,22 @@ export function findThreadBranchRowIndex(
   );
 }
 
-function refsContentHeight(entry: Pick<GraphEntry, 'refs' | 'headBranch'>): number {
+function refsContentHeight(
+  entry: Pick<GraphEntry, 'refs' | 'headBranch'>,
+  chipHeight: number,
+): number {
   const titleLineH = Math.round(TITLE_PX * 1.5);
   const count = foldGraphRefs(entry.refs, entry.headBranch).length;
-  return count * GRAPH_REF_CHIP_HEIGHT_PX + (count - 1) * GRAPH_REF_CHIP_GAP_PX + 6 + titleLineH;
+  return count * chipHeight + (count - 1) * GRAPH_REF_CHIP_GAP_PX + 6 + titleLineH;
 }
 
 export function nodeYForRow(
   entry: Pick<GraphEntry, 'refs' | 'headBranch'>,
   rowHeight: number,
+  chipHeight: number,
 ): number {
   if (entry.refs.length === 0) return rowHeight / 2;
-  return (rowHeight - refsContentHeight(entry)) / 2 + GRAPH_REF_CHIP_HEIGHT_PX / 2;
+  return (rowHeight - refsContentHeight(entry, chipHeight)) / 2 + chipHeight / 2;
 }
 
 /**
@@ -131,8 +137,9 @@ export function nodeYForRow(
 export function titleYForRow(
   entry: Pick<GraphEntry, 'refs' | 'headBranch'>,
   rowHeight: number,
+  chipHeight: number,
 ): number {
   if (entry.refs.length === 0) return rowHeight / 2;
   const titleLineH = Math.round(TITLE_PX * 1.5);
-  return (rowHeight + refsContentHeight(entry)) / 2 - titleLineH / 2;
+  return (rowHeight + refsContentHeight(entry, chipHeight)) / 2 - titleLineH / 2;
 }

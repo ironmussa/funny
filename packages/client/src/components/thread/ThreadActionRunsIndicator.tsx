@@ -46,7 +46,7 @@ export function ActionRunsChip({
   const label = runsLabel(runs.length);
   return (
     <ActivityChipPopover
-      icon={<PlayCircle className="icon-xs animate-pulse" aria-hidden="true" />}
+      icon={<PlayCircle className="icon-sm animate-pulse" aria-hidden="true" />}
       label={label}
       count={runs.length}
       testIds={{

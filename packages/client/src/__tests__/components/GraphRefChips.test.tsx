@@ -10,11 +10,7 @@ import {
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
   BRANCH_HIGHLIGHT_TEXT_CLASSES,
 } from '@/components/BranchBadge';
-import {
-  GRAPH_REF_CHIP_GAP_PX,
-  GRAPH_REF_CHIP_HEIGHT_PX,
-  GraphRefChips,
-} from '@/components/commit-graph/GraphRefChips';
+import { GRAPH_REF_CHIP_GAP_PX, GraphRefChips } from '@/components/commit-graph/GraphRefChips';
 import { findThreadBranchRowIndex } from '@/components/CommitGraphTab';
 import { branchColor } from '@/lib/graph-colors';
 import type { FoldedRef } from '@/lib/graph-refs';
@@ -170,9 +166,7 @@ describe('GraphRefChips', () => {
     const lines = screen.getByTestId('graph-ref-chips').children;
     expect(lines).toHaveLength(3);
     for (const line of lines) {
-      expect((line as HTMLElement).style.getPropertyValue('--graph-ref-chip-height')).toBe(
-        `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
-      );
+      expect(line).toHaveClass('h-chip');
     }
   });
 
@@ -188,9 +182,7 @@ describe('GraphRefChips', () => {
         trailing={() => <span data-slot="badge" data-testid="stat" />}
       />,
     );
-    expect(screen.getByTestId('stat').parentElement).toHaveClass(
-      '[&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]',
-    );
+    expect(screen.getByTestId('stat').parentElement).toHaveClass('[&_[data-slot=badge]]:h-chip');
   });
 
   test('points an arrow at the branch the open thread works on', () => {
@@ -263,10 +255,7 @@ describe('GraphRefChips', () => {
     for (const name of ['a', 'b', 'c']) {
       const chip = screen.getByTestId(`graph-ref-chip-local:${name}`);
       // The chip is BranchBadge's chip, at the height the graph places its node with.
-      expect(chip.style.getPropertyValue('--branch-chip-height')).toBe(
-        `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
-      );
-      expect(chip).toHaveClass('h-[var(--branch-chip-height)]');
+      expect(chip).toHaveClass('h-chip');
     }
   });
 

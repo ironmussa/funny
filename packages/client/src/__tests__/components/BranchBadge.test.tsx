@@ -8,11 +8,9 @@ import { screen } from '@testing-library/react';
 
 import {
   BRANCH_CHIP_COLOR_CLASSES,
-  BRANCH_CHIP_HEIGHT_PX,
   BRANCH_CHIP_HIGHLIGHT_CLASSES,
   BranchBadge,
 } from '@/components/BranchBadge';
-import { GRAPH_REF_CHIP_HEIGHT_PX } from '@/components/commit-graph/GraphRefChips';
 import { computeGraphRows } from '@/lib/git-graph-lanes';
 import { branchColor, graphColorKey, graphLanePastel } from '@/lib/graph-colors';
 
@@ -67,13 +65,8 @@ describe('BranchBadge color', () => {
 
 describe('BranchBadge xs chip', () => {
   test('is the shadcn badge at the chip size, the same chip as the History graph', () => {
-    expect(BRANCH_CHIP_HEIGHT_PX).toBe(GRAPH_REF_CHIP_HEIGHT_PX);
-
     renderWithProviders(<BranchBadge branch="feat/x" size="xs" highlighted data-testid="badge" />);
     const badge = screen.getByTestId('badge');
-    expect(badge.style.getPropertyValue('--branch-chip-height')).toBe(
-      `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
-    );
     expect(badge).toHaveClass(
       // shadcn badge shape and proportions
       'rounded-full',
@@ -81,7 +74,7 @@ describe('BranchBadge xs chip', () => {
       'gap-1',
       'px-1.5',
       'chip-text',
-      'h-[var(--branch-chip-height)]',
+      'h-chip',
       // a branch chip shrinks and truncates, unlike a plain badge
       'min-w-0',
       'shrink',

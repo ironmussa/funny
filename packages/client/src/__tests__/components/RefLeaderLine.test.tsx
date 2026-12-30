@@ -3,12 +3,10 @@ import { describe, expect, test } from 'bun:test';
 import { render, screen } from '@testing-library/react';
 
 import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
-import {
-  GRAPH_REF_CHIP_GAP_PX,
-  GRAPH_REF_CHIP_HEIGHT_PX,
-} from '@/components/commit-graph/GraphRefChips';
+import { GRAPH_REF_CHIP_GAP_PX } from '@/components/commit-graph/GraphRefChips';
 import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
 import type { FoldedRef } from '@/lib/graph-refs';
+import { CHIP_SIZE_PX } from '@/stores/settings-store';
 
 const refs: FoldedRef[] = ['master', 'feat/a', 'feat/b'].map((name) => ({
   kind: 'local',
@@ -38,7 +36,7 @@ describe('RefLeaderLine', () => {
     const { container } = renderLine(branch);
 
     const elbow = screen.getByTestId('graph-thread-branch-elbow');
-    const chipY = 12 + index * (GRAPH_REF_CHIP_HEIGHT_PX + GRAPH_REF_CHIP_GAP_PX);
+    const chipY = 12 + index * (CHIP_SIZE_PX.default.height + GRAPH_REF_CHIP_GAP_PX);
     // From the first chip's line, down to the thread's chip, ending at the arrowhead's base.
     expect(elbow.getAttribute('d')).toBe(`M76 12 V${chipY - 3} Q76 ${chipY} 79 ${chipY} H80`);
     // The arrow is one piece: its elbow has the arrowhead's color.

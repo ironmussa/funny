@@ -26,6 +26,9 @@ const prDetailQuery = (workflowFields: string) => `
         isDraft
         merged
         mergeable
+        mergeStateStatus
+        reviewDecision
+        reviewRequests(first: 1) { totalCount }
         url
         additions
         deletions
@@ -88,6 +91,11 @@ interface PRDetailNode {
   isDraft: boolean;
   merged: boolean;
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
+  /** `CLEAN`, `HAS_HOOKS`, `BLOCKED`, `BEHIND`, `UNSTABLE`, `DIRTY`, `DRAFT` or `UNKNOWN`. */
+  mergeStateStatus: string;
+  /** Null where no rule of the repository requires a review. */
+  reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+  reviewRequests: { totalCount: number } | null;
   url: string;
   additions: number;
   deletions: number;
@@ -119,10 +127,8 @@ export interface PRDetailData {
   repository: { pullRequest: PRDetailNode | null } | null;
 }
 
-/** Latest decisive review per author, then ranked; any review at all means "review required". */
-export function deriveReviewDecision(
-  reviews: Array<{ state: string; login: string }>,
-): ReviewDecision {
+/** Latest decisive review per author, then ranked. A comment alone decides nothing. */
+function decisionFromReviews(reviews: Array<{ state: string; login: string }>): ReviewDecision {
   const latestByAuthor = new Map<string, string>();
   for (const r of reviews) {
     if (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED') {
@@ -131,8 +137,21 @@ export function deriveReviewDecision(
   }
   const states = [...latestByAuthor.values()];
   if (states.includes('CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
-  if (states.includes('APPROVED')) return 'APPROVED';
-  return reviews.length > 0 ? 'REVIEW_REQUIRED' : null;
+  return states.includes('APPROVED') ? 'APPROVED' : null;
+}
+
+/**
+ * GitHub's own decision, which it only gives where the repository's rules require a review;
+ * elsewhere the one its reviews add up to. A review still asked for outranks an approval.
+ */
+function reviewDecision(pr: PRDetailNode): ReviewDecision {
+  const decision =
+    pr.reviewDecision ??
+    decisionFromReviews(
+      (pr.reviews?.nodes ?? []).map((r) => ({ state: r.state, login: r.author?.login ?? '' })),
+    );
+  if (decision === 'CHANGES_REQUESTED' || decision === 'REVIEW_REQUIRED') return decision;
+  return (pr.reviewRequests?.totalCount ?? 0) > 0 ? 'REVIEW_REQUESTED' : decision;
 }
 
 /** GraphQL check status → the REST values the client reads (waiting/pending count as queued). */
@@ -179,10 +198,23 @@ function tallyChecks(checks: CICheck[]) {
   return tally;
 }
 
-function mergeableState(mergeable: PRDetailNode['mergeable']): MergeableState {
-  if (mergeable === 'MERGEABLE') return 'mergeable';
-  if (mergeable === 'CONFLICTING') return 'conflicting';
-  return 'unknown';
+/** `mergeStateStatus`es in which GitHub finds nothing missing, checks included. */
+const CLEAN_MERGE_STATES = new Set(['CLEAN', 'HAS_HOOKS']);
+
+/** `mergeable` alone only says the branches do not conflict, so it does not make a PR ready. */
+function mergeableState(
+  pr: PRDetailNode,
+  review: ReviewDecision,
+  pendingChecks: number,
+): MergeableState {
+  if (pr.mergeable === 'CONFLICTING') return 'conflicting';
+  if (pr.mergeable !== 'MERGEABLE' || pr.mergeStateStatus === 'UNKNOWN') return 'unknown';
+  const ready =
+    CLEAN_MERGE_STATES.has(pr.mergeStateStatus) &&
+    !pr.isDraft &&
+    pendingChecks === 0 &&
+    (review === null || review === 'APPROVED');
+  return ready ? 'mergeable' : 'blocked';
 }
 
 /** Maps the GraphQL PR to the REST-era `PRDetail` the client reads; `null` when it does not exist. */
@@ -194,6 +226,7 @@ export function mapPRDetail(data: PRDetailData): PRDetail | null {
     (suite.checkRuns?.nodes ?? []).map((run) => mapCheckRun(run, suite)),
   );
   const tally = tallyChecks(checks);
+  const review = reviewDecision(pr);
   const lastCommit: PRCommit | null = head
     ? {
         sha: head.oid,
@@ -213,7 +246,7 @@ export function mapPRDetail(data: PRDetailData): PRDetail | null {
     state: pr.state === 'OPEN' ? 'open' : 'closed',
     draft: pr.isDraft,
     merged: pr.merged,
-    mergeable_state: mergeableState(pr.mergeable),
+    mergeable_state: mergeableState(pr, review, tally.pending),
     html_url: pr.url,
     additions: pr.additions,
     deletions: pr.deletions,
@@ -222,9 +255,7 @@ export function mapPRDetail(data: PRDetailData): PRDetail | null {
     head: { ref: pr.headRefName, sha: pr.headRefOid },
     base: { ref: pr.baseRefName },
     user: pr.author ? { login: pr.author.login, avatar_url: pr.author.avatarUrl } : null,
-    review_decision: deriveReviewDecision(
-      (pr.reviews?.nodes ?? []).map((r) => ({ state: r.state, login: r.author?.login ?? '' })),
-    ),
+    review_decision: review,
     checks,
     checks_passed: tally.passed,
     checks_failed: tally.failed,

@@ -174,8 +174,18 @@ export interface CICheck {
   title?: string | null;
 }
 
-export type MergeableState = 'mergeable' | 'conflicting' | 'unknown';
-export type ReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+/**
+ * `mergeable` means nothing is left to do before the merge. `blocked` has no conflicts, but
+ * waits for something: a check, a review, the repository's rules, or it is a draft.
+ */
+export type MergeableState = 'mergeable' | 'blocked' | 'conflicting' | 'unknown';
+/** `REVIEW_REQUIRED`: the repository's rules ask for it. `REVIEW_REQUESTED`: only a person did. */
+export type ReviewDecision =
+  | 'APPROVED'
+  | 'CHANGES_REQUESTED'
+  | 'REVIEW_REQUIRED'
+  | 'REVIEW_REQUESTED'
+  | null;
 
 export interface PRDetail {
   number: number;

@@ -117,6 +117,7 @@ const REVIEW_NOTES = new Map<string, StatusNote>([
     },
   ],
   ['REVIEW_REQUIRED', { key: 'review.pullRequests.reviewRequired', text: 'Review required' }],
+  ['REVIEW_REQUESTED', { key: 'review.pullRequests.reviewRequested', text: 'Review requested' }],
 ]);
 
 const MERGE_NOTES = new Map<string, StatusNote>([

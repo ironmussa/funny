@@ -5,11 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import {
-  deriveReviewDecision,
-  mapPRDetail,
-  type PRDetailData,
-} from '../../routes/github/pr-detail-graphql.js';
+import { mapPRDetail, type PRDetailData } from '../../routes/github/pr-detail-graphql.js';
 
 type PRNode = NonNullable<NonNullable<PRDetailData['repository']>['pullRequest']>;
 
@@ -34,6 +30,9 @@ function prNode(overrides: Partial<PRNode> = {}): PRNode {
     isDraft: false,
     merged: false,
     mergeable: 'CONFLICTING',
+    mergeStateStatus: 'DIRTY',
+    reviewDecision: null,
+    reviewRequests: { totalCount: 0 },
     url: 'https://github.com/acme/widget/pull/12',
     additions: 10,
     deletions: 2,
@@ -179,25 +178,75 @@ describe('mapPRDetail', () => {
   });
 });
 
-describe('deriveReviewDecision', () => {
+const reviews = (...list: Array<[state: string, login: string]>) => ({
+  nodes: list.map(([state, login]) => ({ state, author: { login } })),
+});
+
+describe('review decision', () => {
+  const decision = (overrides: Partial<PRNode>) => detail(prNode(overrides))!.review_decision;
+
   test('the latest decisive review per author wins; changes requested outranks approval', () => {
     expect(
-      deriveReviewDecision([
-        { state: 'CHANGES_REQUESTED', login: 'a' },
-        { state: 'APPROVED', login: 'a' },
-        { state: 'APPROVED', login: 'b' },
-      ]),
+      decision({
+        reviews: reviews(['CHANGES_REQUESTED', 'a'], ['APPROVED', 'a'], ['APPROVED', 'b']),
+      }),
     ).toBe('APPROVED');
-    expect(
-      deriveReviewDecision([
-        { state: 'APPROVED', login: 'a' },
-        { state: 'CHANGES_REQUESTED', login: 'b' },
-      ]),
-    ).toBe('CHANGES_REQUESTED');
+    expect(decision({ reviews: reviews(['APPROVED', 'a'], ['CHANGES_REQUESTED', 'b']) })).toBe(
+      'CHANGES_REQUESTED',
+    );
   });
 
-  test('only comments means review required; no reviews means none', () => {
-    expect(deriveReviewDecision([{ state: 'COMMENTED', login: 'a' }])).toBe('REVIEW_REQUIRED');
-    expect(deriveReviewDecision([])).toBeNull();
+  test('a comment alone decides nothing', () => {
+    expect(decision({ reviews: reviews(['COMMENTED', 'a']) })).toBeNull();
+    expect(decision({ reviews: reviews() })).toBeNull();
+  });
+
+  test('a review still asked for shows, before and after another approval', () => {
+    const reviewRequests = { totalCount: 1 };
+    expect(decision({ reviews: reviews(), reviewRequests })).toBe('REVIEW_REQUESTED');
+    expect(decision({ reviews: reviews(['APPROVED', 'a']), reviewRequests })).toBe(
+      'REVIEW_REQUESTED',
+    );
+    expect(decision({ reviews: reviews(['CHANGES_REQUESTED', 'a']), reviewRequests })).toBe(
+      'CHANGES_REQUESTED',
+    );
+  });
+
+  test("the decision of the repository's rules wins over the reviews", () => {
+    expect(decision({ reviewDecision: 'REVIEW_REQUIRED', reviewRequests: { totalCount: 1 } })).toBe(
+      'REVIEW_REQUIRED',
+    );
+  });
+});
+
+describe('merge state', () => {
+  const clean: Partial<PRNode> = {
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: 'CLEAN',
+    reviews: reviews(),
+    commits: { totalCount: 0, nodes: [] },
+  };
+  const state = (overrides: Partial<PRNode>) =>
+    detail(prNode({ ...clean, ...overrides }))!.mergeable_state;
+
+  test('ready when GitHub finds nothing missing', () => {
+    expect(state({})).toBe('mergeable');
+    expect(state({ mergeStateStatus: 'HAS_HOOKS' })).toBe('mergeable');
+    expect(state({ reviewDecision: 'APPROVED' })).toBe('mergeable');
+  });
+
+  test('without conflicts but with something left to do, it is not ready', () => {
+    expect(state({ reviewRequests: { totalCount: 1 } })).toBe('blocked');
+    expect(state({ reviews: reviews(['CHANGES_REQUESTED', 'a']) })).toBe('blocked');
+    // The default node's head commit has checks still running.
+    expect(state({ commits: prNode().commits })).toBe('blocked');
+    expect(state({ isDraft: true })).toBe('blocked');
+    for (const mergeStateStatus of ['BLOCKED', 'BEHIND', 'UNSTABLE'])
+      expect(state({ mergeStateStatus })).toBe('blocked');
+  });
+
+  test('unknown while GitHub still computes it', () => {
+    expect(state({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })).toBe('unknown');
+    expect(state({ mergeStateStatus: 'UNKNOWN' })).toBe('unknown');
   });
 });

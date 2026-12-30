@@ -280,6 +280,19 @@ describe('PRDetailDialog', () => {
     expect(screen.getByTestId('pr-detail-merge-line').nextElementSibling).toBe(status);
   });
 
+  test('a review someone asked for shows instead of ready to merge', async () => {
+    githubApiMock.githubPRDetail.mockReturnValue(
+      okAsync(makeDetail({ mergeable_state: 'blocked', review_decision: 'REVIEW_REQUESTED' })),
+    );
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('pr-detail-status')).toHaveTextContent('Review requested'),
+    );
+    expect(screen.getByTestId('pr-detail-status')).not.toHaveTextContent('Ready to merge');
+  });
+
   test('shows no CI bar for a pull request without checks', async () => {
     renderWithProviders(
       <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />,

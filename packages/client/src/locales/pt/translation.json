@@ -597,6 +597,7 @@
       "approved": "Aprovado",
       "changesRequested": "Alterações pedidas",
       "reviewRequired": "Revisão necessária",
+      "reviewRequested": "Revisão solicitada",
       "readyToMerge": "Pronto para merge",
       "mergeConflicts": "Conflitos de merge",
       "ci": {

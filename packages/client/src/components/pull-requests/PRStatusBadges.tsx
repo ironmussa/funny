@@ -36,6 +36,13 @@ export function ReviewDecisionBadge({ decision }: { decision: string | null }) {
           Review required
         </LabelBadge>
       );
+    case 'REVIEW_REQUESTED':
+      return (
+        <LabelBadge tone="warning">
+          <Clock className="size-2.5" />
+          Review requested
+        </LabelBadge>
+      );
     default:
       return null;
   }

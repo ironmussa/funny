@@ -604,6 +604,7 @@
       "approved": "Approved",
       "changesRequested": "Changes requested",
       "reviewRequired": "Review required",
+      "reviewRequested": "Review requested",
       "readyToMerge": "Ready to merge",
       "mergeConflicts": "Merge conflicts",
       "ci": {

@@ -603,6 +603,7 @@
       "approved": "Aprobado",
       "changesRequested": "Cambios pedidos",
       "reviewRequired": "Falta revisión",
+      "reviewRequested": "Revisión solicitada",
       "readyToMerge": "Listo para mergear",
       "mergeConflicts": "Conflictos de merge",
       "ci": {

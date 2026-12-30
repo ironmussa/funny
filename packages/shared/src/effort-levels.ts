@@ -33,6 +33,8 @@ const CLAUDE_MODELS_WITH_XHIGH = new Set([
   'opus-5',
   'opus-5.5',
   'opus-5.6',
+  'sonnet-5.6',
+  'haiku-5.5',
 ]);
 const CLAUDE_MODELS_WITH_MAX = new Set([
   'opus-4.7',
@@ -40,6 +42,8 @@ const CLAUDE_MODELS_WITH_MAX = new Set([
   'opus-5',
   'opus-5.5',
   'opus-5.6',
+  'sonnet-5.6',
+  'haiku-5.5',
   'opus',
   'sonnet-4.6',
 ]);

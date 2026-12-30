@@ -144,6 +144,38 @@ export async function countThreadMessages(deps: RepoDeps, threadId: string): Pro
   return Number(row?.count ?? 0);
 }
 
+/** Newest messages whose tool calls the mark covers: the largest page a client loads. */
+const TOOL_CALL_MARK_MESSAGES = 200;
+
+/**
+ * A mark of the tool calls of a thread's newest messages: how many there are,
+ * how many have an output, and the size of those outputs. It changes when one
+ * is added or answered under any of those messages, which a message count does
+ * not show. `octet_length` exists in SQLite and Postgres and does not read the
+ * text.
+ */
+export async function toolCallMark(deps: RepoDeps, threadId: string): Promise<string> {
+  const { db, schema, dbGet } = deps;
+  const { toolCalls, messages } = schema;
+  const newest = db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(eq(messages.threadId, threadId))
+    .orderBy(desc(messages.timestamp))
+    .limit(TOOL_CALL_MARK_MESSAGES);
+  const row = await dbGet(
+    db
+      .select({
+        calls: sql<number>`count(*)`,
+        answered: sql<number>`count(${toolCalls.output})`,
+        size: sql<number>`coalesce(sum(octet_length(${toolCalls.output})), 0)`,
+      })
+      .from(toolCalls)
+      .where(inArray(toolCalls.messageId, newest)),
+  );
+  return `${row?.calls ?? 0}:${row?.answered ?? 0}:${row?.size ?? 0}`;
+}
+
 export async function countMessagesBefore(
   deps: RepoDeps,
   threadId: string,

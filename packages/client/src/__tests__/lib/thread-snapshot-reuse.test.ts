@@ -231,6 +231,14 @@ describe('fetchThreadForOpen', () => {
     expect(mockGetThread.mock.calls[2][1]).toBe(200);
   });
 
+  test('focusing an unchanged running thread again does not download it', async () => {
+    const running = { status: 'waiting', toolCallMark: '4:3:900' } as const;
+    const first = threadWithLast('t1', 200, 300, running);
+    const thread = await reopen(first, threadWithLast('t1', 1, 300, running));
+    expect(mockGetThread).toHaveBeenCalledTimes(2);
+    expect(thread.messages).toBe(first.messages);
+  });
+
   test('a snapshot kept while the thread ran is never extended', async () => {
     await reopen(
       threadWithLast('t1', 200, 300, { status: 'running' }),
@@ -293,7 +301,24 @@ describe('canReuseMessages', () => {
     expect(canReuseMessages(kept, threadWithLast('t1', 1, 3), undefined)).toBe(true);
   });
 
-  test('never reuses a thread that is or was running', () => {
+  test('reuses a running thread whose tool calls did not change', () => {
+    const running = { status: 'running', toolCallMark: '4:3:900' } as const;
+    expect(
+      canReuseMessages({ ...kept, ...running }, threadWithLast('t1', 1, 3, running), undefined),
+    ).toBe(true);
+  });
+
+  test('notices a tool call added or answered under an older message', () => {
+    const before = { ...kept, status: 'running', toolCallMark: '4:3:900' } as const;
+    for (const toolCallMark of ['5:3:900', '4:4:950']) {
+      const probe = threadWithLast('t1', 1, 3, { status: 'running', toolCallMark });
+      expect(canReuseMessages(before, probe, undefined)).toBe(false);
+      const ended = threadWithLast('t1', 1, 3, { toolCallMark });
+      expect(canReuseMessages(before, ended, undefined)).toBe(false);
+    }
+  });
+
+  test('without a mark, never reuses a thread that is or was running', () => {
     expect(
       canReuseMessages(kept, threadWithLast('t1', 1, 3, { status: 'running' }), undefined),
     ).toBe(false);

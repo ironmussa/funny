@@ -13,6 +13,7 @@ import {
   fetchToolCallsForMessages,
   findLeadingUserMessage,
   type MessageRow,
+  toolCallMark,
   type ToolCallRow,
 } from './rows.js';
 import { findPendingWaitState } from './wait-state.js';
@@ -29,6 +30,8 @@ export interface ThreadWindowOptions {
 export interface ThreadWithMessagesOptions extends ThreadWindowOptions {
   /** Cut long tool-call outputs to a head and a tail (thread views; `@funny/shared/tool-output`). */
   truncateToolOutputs?: boolean;
+  /** Answer `toolCallMark` too, so the client can tell an unchanged thread. */
+  markToolCalls?: boolean;
 }
 
 interface MessageWindow {
@@ -214,6 +217,9 @@ export async function getThreadWithMessages(
   const thread = await dbGet(db.select().from(schema.threads).where(eq(schema.threads.id, id)));
   if (!thread) return null;
 
+  // Read before the messages: a tool call written in between makes the mark
+  // older than them, which costs a reload and never hides the call.
+  const mark = opts.markToolCalls ? await toolCallMark(deps, id) : undefined;
   const window = await loadMessageWindow(deps, id, messageLimit, opts);
   const { messages, hasMore, hasMoreAfter, windowStart, total } = window;
 
@@ -261,6 +267,7 @@ export async function getThreadWithMessages(
     // When fully loaded (no messageLimit) the loaded window IS the total.
     total: total ?? enrichedMessages.length,
     windowStart,
+    toolCallMark: mark,
     lastUserMessage: enrichedLastUser,
     leadingUserMessage: enrichedLeadingUser,
     initInfo: parseInitInfo(thread),

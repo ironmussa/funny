@@ -1,5 +1,3 @@
-import { homedir } from 'node:os';
-
 import { query } from '@anthropic-ai/claude-agent-sdk';
 /**
  * SDKClaudeProcess — adapter that wraps @anthropic-ai/claude-agent-sdk query()
@@ -8,18 +6,8 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
  * Drop-in replacement for the former ClaudeProcess (CLI subprocess).
  * AgentRunner and AgentMessageHandler work unchanged.
  */
-import type {
-  McpServerConfig,
-  SDKMessage,
-  SDKUserMessage,
-  Options,
-  PermissionMode,
-  Query,
-} from '@anthropic-ai/claude-agent-sdk';
+import type { SDKMessage, SDKUserMessage, Query } from '@anthropic-ai/claude-agent-sdk';
 import { consumeAsync } from '@funny/shared/async';
-import type { JsonObject } from '@funny/shared/json';
-import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
-import { isRestrictingToolPolicy } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
 import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
@@ -28,22 +16,11 @@ import { BaseAgentProcess } from './base-process.js';
 import { claudeExecutableForStart } from './claude-executable.js';
 import { ClaudeToolGate } from './claude-tool-gate.js';
 import { toContextBreakdown } from './context-breakdown.js';
-import { gitMetadataDirectories } from './git-metadata.js';
 import type { IAgentProcess } from './interfaces.js';
 import { createActivityTracker } from './live-activity.js';
-import { resolveWritableNetworkSandbox } from './network-policy.js';
 import {
-  detectReadOnlySandboxMode,
-  providerLoginPaths,
-  readOnlySandboxSettings,
-  withSettingsHooksOff,
-} from './read-only.js';
-import {
-  claudeSpawnEnv,
   continuesSession,
-  isEffortLevel,
   isEmptySuccessResult,
-  isObjectOrNull,
   isSessionIdle,
   nullAfter,
   requireWorkingDirectory,
@@ -51,6 +28,8 @@ import {
   toUserMessage,
   type ResultMessage,
 } from './sdk-claude-helpers.js';
+import { claudeSdkOptions } from './sdk-claude-options.js';
+import { createClaudeSpawn, readClaudeStderr } from './sdk-claude-spawn.js';
 import { createStartupTracker } from './startup-progress.js';
 import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './types.js';
 
@@ -63,28 +42,6 @@ import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './typ
  */
 
 const dlog = createDebugLogger('sdk');
-
-/**
- * Tools the Claude CLI advertises but that are INERT inside funny's runtime,
- * so we always disallow them to stop the model from silently relying on them.
- *
- * `ScheduleWakeup`: its firing is driven by the interactive CLI's outer loop,
- * which does not exist in SDK/headless mode — funny's query() ends after the
- * turn and the process exits, so the scheduled wake never re-invokes the
- * thread (it just becomes a silent no-op). funny's durable equivalent is the
- * `funny_watch` MCP tool, whose due-time scanner in `agent-watcher-manager.ts`
- * actually wakes the thread via sendMessage(). Disallowing ScheduleWakeup
- * steers the model to funny_watch instead of a wake that never fires.
- */
-export const FUNNY_DEAD_CLAUDE_TOOLS = ['ScheduleWakeup'] as const;
-
-/**
- * Merge the always-disallow dead tools with any caller-supplied disallow list,
- * deduped. The dead tools are always present regardless of the caller input.
- */
-export function mergeDisallowedTools(callerDisallowed?: string[]): string[] {
-  return [...new Set([...FUNNY_DEAD_CLAUDE_TOOLS, ...(callerDisallowed ?? [])])];
-}
 
 /**
  * Detect the Anthropic 400 that fires when a resumed/continued conversation
@@ -117,6 +74,12 @@ export const EMPTY_RESUME_RESULT_HOLD_MS = 10_000;
 /** How many stderr chunks are kept to word a failed query's error. */
 export const STDERR_TAIL_CHUNKS = 50;
 
+/** How much of the end of stderr a failed query's error shows, in characters. */
+const STDERR_TAIL_CHARS = 2_000;
+
+/** Bound on the wait for a failed child's stderr to close. */
+const STDERR_CLOSE_TIMEOUT_MS = 1_000;
+
 /**
  * Append a stderr chunk, keeping only the last {@link STDERR_TAIL_CHUNKS}.
  * Only the tail is read (to word a failed query's error), and a long-lived
@@ -127,14 +90,28 @@ export function appendStderrTail(buffer: string[], chunk: string): void {
   if (buffer.length > STDERR_TAIL_CHUNKS) buffer.splice(0, buffer.length - STDERR_TAIL_CHUNKS);
 }
 
-/** An agent held to a policy (its tools, its network) gets no MCP server but the ones funny passes. */
-function getsOnlyFunnysServers(options: ClaudeProcessOptions): boolean {
-  return isRestrictingToolPolicy(options.toolPolicy ?? 'default') || !!options.networkPolicy;
+/** The last {@link STDERR_TAIL_CHARS} of a text, from the start of a line when it has one. */
+function tailOf(text: string): string {
+  if (text.length <= STDERR_TAIL_CHARS) return text;
+  // The runtime redacts whole secret values: half of one would get past it.
+  const tail = text.slice(-STDERR_TAIL_CHARS);
+  return `…${tail.slice(tail.indexOf('\n') + 1)}`;
+}
+
+/**
+ * A failed query's error with the end of what Claude Code printed on stderr.
+ * Added to the failure, never in its place: it may be only an earlier notice.
+ */
+function withStderrTail(failure: string, chunks: readonly string[]): string {
+  const stderr = chunks.join('').trim();
+  return stderr ? `${failure}\n\n**Provider stderr:** ${tailOf(stderr)}` : failure;
 }
 
 export class SDKClaudeProcess extends BaseAgentProcess {
   private activeQuery: Query | null = null;
   private stderrBuffer: string[] = [];
+  /** Settles once the child's stderr is closed; at once when funny reads none. */
+  private childStderr: Promise<null> = Promise.resolve(null);
 
   // ── Input channel (stdin to the CLI) ──────────────────────────
   // Every query runs in streaming-input mode fed by this channel. The SDK
@@ -266,47 +243,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
 
   // ── Provider-specific run loop ─────────────────────────────────
 
-  /** Put a writable agent's commands in the sandbox its network policy asks for, when it has one. */
-  private async holdToNetworkPolicy(sdkOptions: Options): Promise<void> {
-    const { networkPolicy, cwd } = this.options;
-    if (!networkPolicy) return;
-    const { mode, sandbox } = await resolveWritableNetworkSandbox(cwd, networkPolicy);
-    sdkOptions.sandbox = sandbox;
-    // The checkout's settings could name commands to run outside the sandbox
-    // or more hosts, and its hooks run on the host; the agent writes there.
-    sdkOptions.settingSources = ['user'];
-    sdkOptions.settings = withSettingsHooksOff(sdkOptions.settings);
-    dlog.info('Writable agent network sandbox', { mode, cwd });
-  }
-
   protected async runProcess(): Promise<void> {
     const promptInput = this.buildPromptInput();
-
-    // Increase API_TIMEOUT_MS so interactive hooks (AskUserQuestion, ExitPlanMode)
-    // don't get killed by the default 600s HTTP timeout while waiting for user input.
-    // 4 hours = 14_400_000ms — enough for any realistic user response time.
-    // Strip CLAUDECODE to prevent "nested session" detection when the runner
-    // itself runs inside a Claude Code terminal or after a previous query()
-    // mutated process.env. Use both delete and empty-string assignment because
-    // Bun's process.env Proxy doesn't always propagate `delete` to the real
-    // OS environ inherited by child processes.
-    process.env.CLAUDECODE = '';
-    delete process.env.CLAUDECODE;
-    const {
-      CLAUDECODE: _cc,
-      CLAUDE_CODE_ENTRY_POINT: _ep,
-      ...cleanEnv
-    } = scrubSensitiveEnv(process.env);
-    const sdkEnv = {
-      ...cleanEnv,
-      ...this.options.env,
-      CLAUDECODE: undefined,
-      CLAUDE_CODE_ENTRY_POINT: undefined,
-      API_TIMEOUT_MS: process.env.API_TIMEOUT_MS ?? '14400000',
-      // Emit `session_state_changed` so trackInputLifetime() sees the
-      // authoritative idle signal once background work is done.
-      CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
-    };
 
     dlog.info('runProcess options check', {
       hasSystemPrefix: !!this.options.systemPrefix,
@@ -325,197 +263,23 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       readOnly: this.options.readOnly,
     });
     if (cli.isErr()) throw cli.error;
-    const sdkOptions: Options = {
-      pathToClaudeCodeExecutable: cli.value.path,
-      model: this.options.model,
-      cwd: this.options.cwd,
-      maxTurns: this.options.maxTurns,
+    const sdkOptions = await claudeSdkOptions(this.options, {
+      executablePath: cli.value.path,
       abortController: this.abortController,
-      allowedTools: this.gate.preapprovedTools(),
-      // Always-disallow the inert CLI tools (e.g. ScheduleWakeup) merged with
-      // any caller-supplied disallow list, deduped.
-      disallowedTools: mergeDisallowedTools(this.options.disallowedTools),
-      // A legacy install is a script (`cli.js`) and runs under Node; a native
-      // executable is exec'd directly.
-      executable: /\.[cm]?js$/.test(cli.value.path) ? ('node' as const) : undefined,
-      env: sdkEnv,
-      systemPrompt: this.options.systemPrefix
-        ? {
-            type: 'preset' as const,
-            preset: 'claude_code' as const,
-            append: this.options.systemPrefix,
-          }
-        : { type: 'preset' as const, preset: 'claude_code' as const },
-      tools: { type: 'preset', preset: 'claude_code' },
-      settingSources: ['user', 'project'],
-      includeHookEvents: true, // UserPromptSubmit start hooks too (createStartupTracker)
-      includePartialMessages: true, // reduced to agent:activity by createActivityTracker
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: '.*',
-            hooks: [this.preToolUseHook.bind(this)],
-            // Long timeout so the SDK doesn't auto-deny interactive tools
-            // (AskUserQuestion, ExitPlanMode) while waiting for user input.
-            // Without this, the SDK's default hook timeout (~3s) fires,
-            // generates a deny tool_result, and the model retries — causing
-            // duplicate questions in the UI.
-            timeout: 14400, // 4 hours, matches API_TIMEOUT_MS
-          },
-        ],
-      },
-      // Declaring a permission prompt is what makes the CLI offer
-      // AskUserQuestion and ExitPlanMode to the model at all: a
-      // non-interactive CLI with no prompt tool drops them from its tool list.
-      canUseTool: (toolName, input, context) =>
-        // SAFETY: a tool's input comes off the CLI's JSON stream.
-        this.gate.answerPrompt(toolName, input as JsonObject, context),
-      // Where the auto mode check is missing, ask with a card instead of refusing.
-      askWhenAutoModeCannotCheck: this.gate.classifierDecides,
-      stderr: (data: string) => {
+      gate: this.gate,
+      preToolUse: this.preToolUseHook.bind(this),
+      spawn: createClaudeSpawn(this.options.env, (stderr) => {
+        this.childStderr = readClaudeStderr(stderr, (text) =>
+          appendStderrTail(this.stderrBuffer, text),
+        );
+      }),
+      onSdkStderr: (data) => {
         const trimmed = data.trimEnd();
         // Notices too, not only failures: a failed query logs its own error below.
         dlog.warn('process stderr', { output: trimmed });
         appendStderrTail(this.stderrBuffer, trimmed);
       },
-    };
-
-    if (this.options.sessionId) {
-      sdkOptions.resume = this.options.sessionId;
-      dlog.info('SDK query will resume session', { sessionId: this.options.sessionId });
-    } else {
-      dlog.info('SDK query starting fresh (no session to resume)');
-    }
-
-    if (this.options.permissionMode) {
-      // SAFETY: `resolvePermissionMode` (orchestrator) maps funny's modes onto
-      // the Claude SDK's own; any other value is passed through for the SDK to
-      // refuse, as it always was.
-      sdkOptions.permissionMode = this.options.permissionMode as PermissionMode;
-      if (this.options.permissionMode === 'bypassPermissions') {
-        sdkOptions.allowDangerouslySkipPermissions = true;
-      }
-    }
-
-    // Pass custom spawn function for sandboxed execution (e.g., Podman)
-    // When sandboxed, bypass all permission checks — the container IS the sandbox
-    if (this.options.spawnClaudeCodeProcess) {
-      sdkOptions.spawnClaudeCodeProcess = this.options.spawnClaudeCodeProcess;
-      sdkOptions.permissionMode = 'bypassPermissions';
-      sdkOptions.allowDangerouslySkipPermissions = true;
-    }
-
-    // A policy that refuses tools (an orchestrator) gets the servers funny
-    // passes and no other: not the user's, a plugin's or the checkout's.
-    // The same for an agent held to a network policy: such a server has the network.
-    if (getsOnlyFunnysServers(this.options)) {
-      sdkOptions.strictMcpConfig = true;
-    }
-
-    // Read-only (see read-only.ts): the OS sandbox holds Bash to reading, the
-    // hook denies every other tool, and the checkout's settings are not loaded.
-    if (this.options.readOnly) {
-      sdkOptions.permissionMode = 'default';
-      delete sdkOptions.allowDangerouslySkipPermissions;
-      sdkOptions.settingSources = ['user'];
-      // Hooks from the settings files and plugins run outside the sandbox, on
-      // the host, at every tool call (a command-rewriting one, like RTK's,
-      // also turned `ls` into `rtk ls`, which prints nothing in the sandbox).
-      // funny's own pre-tool hook is an SDK callback and keeps running.
-      sdkOptions.settings = withSettingsHooksOff(sdkOptions.settings);
-      const mode = await detectReadOnlySandboxMode();
-      sdkOptions.sandbox = readOnlySandboxSettings(
-        this.options.cwd,
-        homedir(),
-        mode,
-        process.getuid?.() ?? 0,
-        [
-          ...(this.options.readOnlyHiddenPaths ?? []),
-          ...providerLoginPaths({ ...process.env, ...this.options.env }),
-        ],
-        await gitMetadataDirectories(this.options.cwd),
-      );
-      dlog.info('Read-only agent sandbox', { mode, cwd: this.options.cwd });
-    } else {
-      await this.holdToNetworkPolicy(sdkOptions);
-    }
-
-    // Custom spawn wrapper to:
-    // 1. Strip CLAUDECODE from the child env at spawn-time (prevents "nested
-    //    session" detection even if the SDK or Bun re-injects it into the env).
-    // 2. On Windows, use 'pipe' stdio to avoid inheriting the server socket.
-    if (!sdkOptions.spawnClaudeCodeProcess) {
-      const { spawn } = await import('child_process');
-      sdkOptions.spawnClaudeCodeProcess = (options: {
-        command: string;
-        args: string[];
-        cwd?: string;
-        env: Record<string, string | undefined>;
-        signal: AbortSignal;
-      }) => {
-        // Final CLAUDECODE strip and re-scrub (security M8) in case the SDK
-        // re-merged process.env; what funny delivered on purpose is kept.
-        const spawnEnv = claudeSpawnEnv(options.env, this.options.env);
-        const child = spawn(options.command, options.args, {
-          stdio: ['pipe', 'pipe', 'pipe'],
-          cwd: options.cwd,
-          env: spawnEnv,
-          windowsHide: true,
-        });
-        child.stderr?.on('data', (data: Buffer) => {
-          // stderr carries notices too: a non-zero exit fails the query, logged there.
-          dlog.warn('child stderr', { data: data.toString().trimEnd() });
-        });
-        if (process.platform === 'win32') {
-          // On Windows, child.kill('SIGTERM') only kills the immediate process,
-          // not the subprocess tree. Use taskkill /F /T to kill the entire tree.
-          const killTree = () => {
-            if (child.pid != null) {
-              try {
-                Bun.spawnSync(['taskkill', '/F', '/T', '/PID', String(child.pid)]);
-              } catch {
-                // Best-effort: process may have already exited
-              }
-            }
-          };
-          if (options.signal.aborted) {
-            killTree();
-          } else {
-            const onAbort = () => killTree();
-            options.signal.addEventListener('abort', onAbort, { once: true });
-            child.once('exit', () => options.signal.removeEventListener('abort', onAbort));
-          }
-        }
-        return child;
-      };
-    }
-
-    // Pass effort level to control thinking depth (Claude SDK specific).
-    // Supported values: 'low' | 'medium' | 'high' | 'xhigh' | 'max'. The SDK
-    // rejects unsupported levels per model at runtime; coerce unknown values
-    // to 'high' defensively for un-validated callers.
-    if (this.options.effort) {
-      sdkOptions.effort = isEffortLevel(this.options.effort) ? this.options.effort : 'high';
-    }
-
-    // Fast mode (speed): enabled via the inline `settings` layer, which sits
-    // above user/project settings. `fastModePerSessionOptIn` keeps it scoped to
-    // this run instead of persisting to the user's settings file.
-    if (this.options.fastMode) {
-      sdkOptions.settings = Object.assign(
-        {},
-        isObjectOrNull(sdkOptions.settings) ? sdkOptions.settings : undefined,
-        { fastMode: true, fastModePerSessionOptIn: true },
-      );
-    }
-
-    // Pass MCP servers (e.g., CDP browser tools) if provided
-    if (this.options.mcpServers) {
-      // SAFETY: runtime hands Claude its servers Claude-shaped (an SDK config, or a
-      // project server converted by `toSdkEntry`); `McpServerMap` keeps only the
-      // fields the other agents' converters read.
-      sdkOptions.mcpServers = this.options.mcpServers as Record<string, McpServerConfig>;
-    }
+    });
 
     dlog.info('Starting SDK query', {
       executable: sdkOptions.executable,
@@ -582,24 +346,29 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         { signal: this.abortController.signal },
       );
       dlog.info('SDK query loop finished', { msgCount, aborted: this.isAborted });
-    } catch (err: any) {
-      if (this.isAborted || err?.name === 'AbortError') {
-        dlog.debug('Query cancelled (AbortError)', { aborted: this.isAborted });
-      } else {
-        // Use captured stderr for a more specific error message when the process
-        // exits with a generic error like "Claude Code process exited with code 1"
-        const stderrText = this.stderrBuffer.join('\n').trim();
-        const parsed = stderrText ? this.parseStderrError(stderrText) : null;
-        const errorMsg = parsed ?? String(err);
-        dlog.error('Query error', { error: errorMsg.slice(0, 300) });
-        this.emit('error', new Error(errorMsg));
-      }
+    } catch (err) {
+      await this.reportQueryError(String(err), err instanceof Error && err.name === 'AbortError');
     } finally {
       this.activeQuery = null;
       // Nothing followed a held empty resume result: it was the real end.
       this.releaseResumeResult();
       this.finalize();
     }
+  }
+
+  /** Emits the failure that ended the query, unless the user stopped it (`cancelled`: the SDK says so). */
+  private async reportQueryError(failure: string, cancelled: boolean): Promise<void> {
+    const wasStopped = () => cancelled || this.isAborted;
+    // The SDK fails the query at the child's exit, which can come before the
+    // last of its stderr. Bounded: a process it left behind can hold the stream.
+    if (!wasStopped()) await nullAfter(this.childStderr, STDERR_CLOSE_TIMEOUT_MS);
+    if (wasStopped()) {
+      dlog.debug('Query cancelled (AbortError)', { aborted: this.isAborted });
+      return;
+    }
+    const errorMsg = withStderrTail(failure, this.stderrBuffer);
+    dlog.error('Query error', { error: errorMsg.slice(0, 300) });
+    this.emit('error', new Error(errorMsg));
   }
 
   /**

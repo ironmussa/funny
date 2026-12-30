@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 
-import { FUNNY_DEAD_CLAUDE_TOOLS, mergeDisallowedTools } from '../agents/sdk-claude.js';
+import { FUNNY_DEAD_CLAUDE_TOOLS, mergeDisallowedTools } from '../agents/sdk-claude-options.js';
 import { mcpAutoAllowWildcards } from '../agents/tool-approval.js';
 
 // Regression: ScheduleWakeup is a no-op inside funny's SDK/headless runtime —

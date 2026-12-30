@@ -270,6 +270,31 @@ describe('FrozenMessageStream infinite scroll', () => {
       expect(content.style.marginTop).toBe('0px');
     });
 
+    // Regression: the prompt moved by a pixel when the scroll reached the bottom.
+    test('ends the scroll on a whole pixel also while the user is scrolled up', () => {
+      const { viewport, grow } = renderWithViewport();
+      grow(5000);
+      act(() => {
+        viewport.dispatchEvent(new Event('wheel'));
+        viewport.scrollTop = 1000;
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+      const content = expectInstance(viewport.querySelector('.max-w-3xl'), HTMLDivElement);
+      const dock = viewport.lastElementChild;
+      const spacer = expectInstance(dock?.previousElementSibling, HTMLDivElement);
+      act(() =>
+        resizeCallbacks.forEach((cb) =>
+          cb([
+            { target: content, borderBoxSize: [{ blockSize: 5000.25 }] },
+            { target: dock, borderBoxSize: [{ blockSize: 150.25 }] },
+          ]),
+        ),
+      );
+      expect(content.style.marginTop).toBe('0px');
+      expect(spacer.style.minHeight).toBe('0.5px');
+      expect(viewport.scrollTop).toBe(1000);
+    });
+
     test('leaves the position alone once the user scrolled up', () => {
       const { viewport, grow } = renderWithViewport();
       grow(5000);

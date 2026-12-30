@@ -6,7 +6,6 @@ import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread
 import { UNSEEN_DIVIDER_KEY } from './message-list-rows';
 import type { MessageListHandle } from './message-list-types';
 import {
-  devicePixelGap,
   getDistanceFromBottom,
   LOAD_MORE_THRESHOLD_PX,
   resolveScrolledUp,
@@ -14,6 +13,7 @@ import {
   USER_SCROLL_INTENT_MS,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
+import { useFollowBottom } from './use-follow-bottom';
 import { useUnseenItems } from './use-unseen-items';
 import { useVisibleMessageObserver } from './use-visible-message-observer';
 
@@ -56,6 +56,8 @@ export function useFrozenScroll({
 }: UseFrozenScrollOptions) {
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   const contentStackRef = useRef<HTMLDivElement>(null);
+  const dockSpacerRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const scrollDownRef = useRef<HTMLDivElement>(null);
   const messageListRef = useRef<MessageListHandle>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -279,29 +281,15 @@ export function useFrozenScroll({
     };
   }, [saveScrollPosition, updateScrollDownButton]);
 
-  // ── Sticky-bottom: follow the content's growth unless the user scrolled up ──
-  // Observing the content's size covers every way it grows (streamed text, a
-  // tool call's output, an image that loads, the status tail), which a
-  // fingerprint of the last message did not, and runs after the browser's own
-  // layout instead of forcing one on every streamed chunk.
-  useEffect(() => {
-    const viewport = scrollViewportRef.current;
-    const content = contentStackRef.current;
-    if (!viewport || !content || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      if (!userHasScrolledUpRef.current) {
-        // A margin is outside the observed box, so this does not run the observer again.
-        const height = entries?.[0]?.borderBoxSize?.[0]?.blockSize ?? 0;
-        const overflows = viewport.scrollHeight > viewport.clientHeight;
-        const gap = overflows ? devicePixelGap(height, window.devicePixelRatio) : 0;
-        content.style.marginTop = `${gap}px`;
-        pinToBottom(viewport);
-      }
-      updateScrollDownButton(viewport);
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [pinToBottom, updateScrollDownButton]);
+  useFollowBottom({
+    scrollViewportRef,
+    contentStackRef,
+    dockSpacerRef,
+    dockRef,
+    userHasScrolledUpRef,
+    pinToBottom,
+    updateScrollDownButton,
+  });
 
   // ── Bidirectional infinite scroll via IntersectionObserver (§6.3) ───────
   useEffect(() => {
@@ -345,6 +333,8 @@ export function useFrozenScroll({
     scrollViewportRef,
     unseenIds,
     contentStackRef,
+    dockSpacerRef,
+    dockRef,
     scrollDownRef,
     messageListRef,
     topSentinelRef,

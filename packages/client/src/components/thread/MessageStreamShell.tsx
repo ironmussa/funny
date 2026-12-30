@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { ArrowDown } from 'lucide-react';
-import { type ReactNode, type RefObject, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { REVEAL_SCROLLER_ATTR } from '@/components/live-columns/use-grid-offscreen-columns';
 import { LoadingMoreBar } from '@/components/LoadingMoreBar';
@@ -19,6 +19,9 @@ interface MessageStreamShellProps {
   t: TFunction;
   scrollViewportRef: RefObject<HTMLDivElement | null>;
   contentStackRef: RefObject<HTMLDivElement | null>;
+  /** The space between the conversation and the dock. */
+  dockSpacerRef: RefObject<HTMLDivElement | null>;
+  dockRef: RefObject<HTMLDivElement | null>;
   scrollDownRef: RefObject<HTMLDivElement | null>;
   scrollToBottom: () => void;
   promptPinSpacerHeight: number;
@@ -67,6 +70,8 @@ export function MessageStreamShell({
   t,
   scrollViewportRef,
   contentStackRef,
+  dockSpacerRef,
+  dockRef,
   scrollDownRef,
   scrollToBottom,
   promptPinSpacerHeight,
@@ -99,7 +104,6 @@ export function MessageStreamShell({
   onPermissionDecision,
   footer,
 }: MessageStreamShellProps) {
-  const dockRef = useRef<HTMLDivElement>(null);
   useTurnEndHover(contentStackRef);
   useReportOpenFit({
     threadId: copyThreadId,
@@ -179,7 +183,7 @@ export function MessageStreamShell({
       </TooltipCoverScope>
 
       {/* Spacer keeps the conversation top-aligned and the dock at the bottom */}
-      <div className="grow" aria-hidden="true" />
+      <div ref={dockSpacerRef} className="grow" aria-hidden="true" />
 
       {/* Sticky bottom dock: scroll-to-bottom button + footer (PromptInput) */}
       <div ref={dockRef} className="bg-background sticky bottom-0 z-30">

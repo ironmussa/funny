@@ -39,6 +39,8 @@ export function FrozenMessageStream(props: MessageStreamProps) {
 
   const {
     contentStackRef,
+    dockRef,
+    dockSpacerRef,
     messageListRef,
     promptPinSpacerHeight,
     scrollDownRef,
@@ -71,6 +73,8 @@ export function FrozenMessageStream(props: MessageStreamProps) {
       t={t}
       scrollViewportRef={scrollViewportRef}
       contentStackRef={contentStackRef}
+      dockSpacerRef={dockSpacerRef}
+      dockRef={dockRef}
       scrollDownRef={scrollDownRef}
       scrollToBottom={scrollToBottom}
       promptPinSpacerHeight={promptPinSpacerHeight}

@@ -62,3 +62,41 @@ export function devicePixelGap(height: number, devicePixelRatio: number): number
   const missing = Math.ceil(pixels - 1 / 128) - pixels;
   return Math.max(0, missing) / ratio;
 }
+
+interface PixelGaps {
+  content: number;
+  dock: number;
+}
+
+/**
+ * The space to add above the content and above the dock, so that the scroll
+ * ends on a whole device pixel.
+ *
+ * The content's own gap keeps the text still while the view is pinned. The
+ * dock's covers the rest: the browser rounds the last scroll offset, so with a
+ * fractional total the sticky dock left its place by up to a pixel each time
+ * the view reached the bottom.
+ */
+export function pixelGaps({
+  content,
+  dock,
+  viewport,
+  overflows,
+  contentGap,
+  devicePixelRatio,
+}: {
+  content: number;
+  dock: number;
+  viewport: number;
+  overflows: boolean;
+  /** The gap the content has and must keep, or `null` to work it out. */
+  contentGap: number | null;
+  devicePixelRatio: number;
+}): PixelGaps {
+  if (!overflows) return { content: contentGap ?? 0, dock: 0 };
+  const above = contentGap ?? devicePixelGap(content, devicePixelRatio);
+  return {
+    content: above,
+    dock: devicePixelGap(above + content + dock - viewport, devicePixelRatio),
+  };
+}

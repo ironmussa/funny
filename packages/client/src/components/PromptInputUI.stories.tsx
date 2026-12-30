@@ -1,6 +1,8 @@
+import type { QueuedMessage } from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Send, Mic } from 'lucide-react';
 import { type ComponentProps, useRef, useState, useCallback, useEffect } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { fn } from 'storybook/test';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
@@ -41,6 +43,15 @@ const defaultModelGroups = [
 /*  Meta                                                               */
 /* ------------------------------------------------------------------ */
 
+const QUEUE_CONTROLS = {
+  edit: fn(),
+  remove: fn(),
+  reorder: fn(),
+  sendNow: fn(),
+  setPaused: fn(),
+  clear: fn(),
+};
+
 const meta: Meta<typeof PromptInputUI> = {
   title: 'Components/PromptInput',
   component: PromptInputUI,
@@ -60,9 +71,11 @@ const meta: Meta<typeof PromptInputUI> = {
   },
   decorators: [
     (Story) => (
-      <div className="mx-auto max-w-3xl">
-        <Story />
-      </div>
+      <MemoryRouter>
+        <div className="mx-auto max-w-3xl">
+          <Story />
+        </div>
+      </MemoryRouter>
     ),
   ],
 };
@@ -171,8 +184,43 @@ export const WithQueue: Story = {
         createdAt: '2026-03-13T10:02:00Z',
       },
     ],
-    onQueueEditSave: fn(),
-    onQueueDelete: fn(),
+    queueControls: QUEUE_CONTROLS,
+  },
+};
+
+const LONG_QUEUE: QueuedMessage[] = [
+  { content: '**Review** the failures of the last `bun test` run, then push the branch again' },
+  { content: 'Runs of PR #812 ended: **2 failed**, see `ci.yml`', origin: 'wake' as const },
+  { content: '## Report\n\n- [x] merged\n- [ ] deployed', origin: 'factory' as const },
+  { content: 'Please check [the plan](https://example.com) again', origin: 'thread' as const },
+  { content: 'Look at this capture and tell me what is wrong with it', imageCount: 2 },
+  { content: 'Then update the docs' },
+  { content: 'And write the changelog' },
+  { content: 'Last: open the pull request' },
+].map((message, index) => ({
+  id: `q${index + 1}`,
+  threadId: 't1',
+  sortOrder: index,
+  createdAt: '2026-03-13T10:00:00Z',
+  ...message,
+}));
+
+/** A long queue: the list scrolls after five messages. */
+export const WithLongQueue: Story = {
+  args: {
+    running: true,
+    followUpMode: 'queue',
+    queuedMessages: LONG_QUEUE,
+    queueControls: QUEUE_CONTROLS,
+  },
+};
+
+/** The owner paused the queue: the agent can be talked to while its messages wait. */
+export const WithPausedQueue: Story = {
+  args: {
+    queuedMessages: LONG_QUEUE.slice(0, 3),
+    queuePaused: true,
+    queueControls: QUEUE_CONTROLS,
   },
 };
 

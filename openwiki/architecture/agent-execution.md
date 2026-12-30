@@ -77,6 +77,16 @@ A turn that ends successfully while a command of its thread still runs (`funny_r
 - **Not held:** a queued follow-up (the turn ends `completed` with `continuesAutomatically`, and the queue starts the agent) and a pending `funny_watch` (the factory's wait covers it, `awaitsWake`).
 - **Older runners** store `completed` with `continuesAutomatically` while a command runs; the client's `isThreadHeldByJob` / `getDisplayThreadStatus(…, heldByJob)` and the factory's `awaitsWake` still show and treat such a thread as working.
 
+## The follow-up queue and its owner's controls
+
+Follow-ups sent while the agent works wait in `message_queue`, and the runner takes one at each run's end (`agent-completed-queue-handler.ts`, `data:dequeue_message`). The rules are the server's (`server/services/message-queue-repository.ts`), so every tab and a restarted runner see the same queue.
+
+- **Pause.** `threads.queue_paused`: `dequeue` gives nothing while it is set, in the same statement that takes the row. A paused queue is not work to come: the turn ends as an ordinary one (`queuedFollowUpIsNext`), the thread is idle, and the owner can talk to the agent meanwhile. A follow-up sent while the agent works still joins the queue. The pause ends by itself when the queue empties, and a runner can never write it (`runner-thread-updates.ts`).
+- **Send now.** `message_queue.send_now` makes a message leave first, even from a paused queue, and interrupts the open turn. The others keep their order and the pause.
+- **Where each control runs.** Pause, reorder and clear only change rows: `threads.pauseQueue`, `reorderQueue`, `clearQueue` (tRPC). Resume and send now start the agent: `POST /api/threads/:id/queue/run` writes the row on the server, then asks the thread's own runner (`runQueue` in `thread-service/messaging.ts`, the `thread:queue-run` bus event). All are the owner's only, never a steer sharee's.
+- **Who queued it.** `origin` on the queued message (`thread`, `factory`, `wake`, or absent for a person) picks the icon. The title of a sending thread is not told.
+- **Client.** `data/queue/` holds count, list and `paused`; ask `queueWillRun`, not the count, whether the agent starts again by itself. `thread:queue_update` carries `paused`, and `reordered` when the list must be read again.
+
 ## Thread ids chosen by the client
 
 A create request (`POST /api/threads`, `POST /api/threads/idle`; project, scratch and sandbox threads) may carry the new thread's `id` (openspec `optimistic-thread-create`). The grid uses it so a cell shows the thread's column from the moment the user sends, under its final id, with no intermediate screen and no remount:

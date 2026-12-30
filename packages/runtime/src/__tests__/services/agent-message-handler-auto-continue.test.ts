@@ -61,12 +61,12 @@ type RunningJob = { threadId: string; kind?: 'command' | 'service' | 'agent_task
 
 function withRunningJobs(
   jobs: RunningJob[] | (() => Promise<RunningJob[]>),
-  queuedFollowUps = 0,
+  nextQueued: { queuePaused: boolean; sendNow: number } | null = null,
 ): void {
   const list = typeof jobs === 'function' ? jobs : async () => jobs;
   setServices(
     createServiceProviderFake({
-      messageQueue: { queueCount: vi.fn(async () => queuedFollowUps) },
+      messageQueue: { peek: vi.fn(async () => nextQueued) },
       jobs: {
         listRunningJobs: vi.fn(async () =>
           (await list()).map((job, i) => ({ id: `job-${i}`, status: 'running', ...job })),
@@ -224,12 +224,21 @@ describe('AgentMessageHandler: a turn that ends while a command of the thread ru
 
 describe('AgentMessageHandler: a turn after which a queued follow-up is next', () => {
   test('marks the result so clients do not announce the run as finished', async () => {
-    withRunningJobs([], 1);
+    withRunningJobs([], { queuePaused: false, sendNow: 0 });
     const { handler, result } = makeHandler();
 
     await handler.handle(THREAD_ID, successResult);
 
     expect(result()?.data.status).toBe('completed');
     expect(result()?.data.continuesAutomatically).toBe(true);
+  });
+
+  test('a paused queue is not next: the run is over', async () => {
+    withRunningJobs([], { queuePaused: true, sendNow: 0 });
+    const { handler, result } = makeHandler();
+
+    await handler.handle(THREAD_ID, successResult);
+
+    expect(result()?.data.continuesAutomatically).toBeUndefined();
   });
 });

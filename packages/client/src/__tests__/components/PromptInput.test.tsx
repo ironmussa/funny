@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
 import { mocked } from '@funny/test-kit';
-import { act, screen, fireEvent, waitFor, type RenderResult } from '@testing-library/react';
+import { within, act, screen, fireEvent, waitFor, type RenderResult } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { MOBILE_QUERY } from '@/hooks/use-mobile';
@@ -93,6 +93,10 @@ const apiMock = {
   browseFiles: vi.fn().mockReturnValue(okAsync({ entries: [] })),
   getProfile: vi.fn().mockReturnValue(okAsync({ hasAssemblyaiKey: false })),
   listQueue: vi.fn().mockReturnValue(okAsync([])),
+  pauseQueue: vi.fn(() => okAsync({ queuedCount: 2, paused: true })),
+  runQueue: vi.fn(() => okAsync({ ok: true })),
+  clearQueue: vi.fn(() => okAsync({ queuedCount: 0, paused: false })),
+  reorderQueue: vi.fn(() => okAsync({ queuedCount: 2, paused: false })),
   updateQueuedMessage: vi
     .fn()
     .mockImplementation((_threadId: string, messageId: string, content: string) =>
@@ -747,6 +751,75 @@ describe('PromptInput', () => {
     await waitFor(() => {
       expect(api.updateQueuedMessage).toHaveBeenCalledWith('thread-1', 'q1', 'Texto actualizado');
       expect(screen.getByText('Texto actualizado')).toBeInTheDocument();
+    });
+  });
+
+  test('a click on the text of a queued message edits it', async () => {
+    mocked(api.listQueue).mockReturnValueOnce(
+      okAsync([
+        { id: 'q1', threadId: 'thread-1', content: 'Texto original', sortOrder: 0, createdAt: '' },
+      ]),
+    );
+    seedQueues({ 'thread-1': { count: 1 } });
+
+    await renderPrompt(<PromptInput onSubmit={vi.fn()} />, { threadId: 'thread-1' });
+
+    fireEvent.click(await screen.findByText('Texto original'));
+    expect(screen.getByTestId('queue-edit-textarea-q1')).toHaveValue('Texto original');
+  });
+
+  describe('the queue controls', () => {
+    const queued = ['uno', 'dos'].map((content, sortOrder) => ({
+      id: `q-${content}`,
+      threadId: 'thread-1',
+      content,
+      sortOrder,
+      createdAt: '',
+    }));
+    const shown = () => screen.getAllByTestId(/^queue-text-/).map((element) => element.textContent);
+
+    beforeEach(async () => {
+      seedQueues({ 'thread-1': { count: 2, messages: queued } });
+      await renderPrompt(<PromptInput onSubmit={vi.fn()} />, { threadId: 'thread-1' });
+    });
+
+    test('pauses the queue, then lets it go on', async () => {
+      fireEvent.click(screen.getByTestId('queue-toggle-pause'));
+      expect(await screen.findByTestId('queue-paused')).toBeInTheDocument();
+      expect(api.pauseQueue).toHaveBeenCalledWith('thread-1');
+
+      fireEvent.click(screen.getByTestId('queue-toggle-pause'));
+      await waitFor(() => expect(screen.queryByTestId('queue-paused')).not.toBeInTheDocument());
+      expect(api.runQueue).toHaveBeenCalledWith('thread-1');
+    });
+
+    test('sends one message now', () => {
+      fireEvent.click(screen.getByTestId('queue-send-now-q-dos'));
+      expect(api.runQueue).toHaveBeenCalledWith('thread-1', 'q-dos');
+    });
+
+    test('moves a message with the arrow keys', async () => {
+      fireEvent.keyDown(screen.getByTestId('queue-move-q-dos'), { key: 'ArrowUp' });
+      await waitFor(() => expect(shown()).toEqual(['dos', 'uno']));
+      expect(api.reorderQueue).toHaveBeenCalledWith('thread-1', ['q-dos', 'q-uno']);
+    });
+
+    test('clears it only once confirmed', async () => {
+      fireEvent.click(screen.getByTestId('queue-clear'));
+      expect(api.clearQueue).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole('alertdialog');
+      fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+      await waitFor(() => expect(screen.queryByTestId('queue-indicator')).not.toBeInTheDocument());
+    });
+
+    test('edits over several lines: Enter is a new line, Ctrl+Enter saves', async () => {
+      fireEvent.click(screen.getByTestId('queue-text-q-uno'));
+      const field = screen.getByTestId('queue-edit-textarea-q-uno');
+      fireEvent.change(field, { target: { value: 'uno\ny medio' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(api.updateQueuedMessage).not.toHaveBeenCalled();
+      fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+      expect(api.updateQueuedMessage).toHaveBeenCalledWith('thread-1', 'q-uno', 'uno\ny medio');
     });
   });
 

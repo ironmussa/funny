@@ -96,4 +96,15 @@ export const threadsRouter = router({
     .mutation(async ({ ctx }) =>
       unwrap(await ctx.ports.threads.settleIntegrated(ctx.userId, ctx.thread)),
     ),
+  pauseQueue: threadProcedure('owner')
+    .input(z.object({ id }))
+    .mutation(async ({ ctx }) => unwrap(await ctx.ports.threads.pauseQueue(ctx.thread.id))),
+  reorderQueue: threadProcedure('owner')
+    .input(threadBodies.reorderQueue.extend({ id }))
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.threads.reorderQueue(ctx.thread.id, input.messageIds)),
+    ),
+  clearQueue: threadProcedure('owner')
+    .input(z.object({ id }))
+    .mutation(async ({ ctx }) => unwrap(await ctx.ports.threads.clearQueue(ctx.thread.id))),
 });

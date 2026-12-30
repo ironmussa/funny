@@ -110,7 +110,7 @@ async function settleIfNoLongerHeld(threadId: string): Promise<void> {
 
 /**
  * Whether funny starts the agent again on its own once this turn ends: a
- * queued follow-up (drained on `agent:completed`). Then the turn that just
+ * queued follow-up (drained on `agent:completed`) the owner did not pause. Then the turn that just
  * ended is not the end of the run, and its result is marked
  * `continuesAutomatically`. A failed lookup answers false: the result is then
  * announced as before. (A running command is not this case: its thread stays
@@ -118,7 +118,8 @@ async function settleIfNoLongerHeld(threadId: string): Promise<void> {
  */
 export async function queuedFollowUpIsNext(threadId: string): Promise<boolean> {
   try {
-    return (await getServices().messageQueue.queueCount(threadId)) > 0;
+    const next = await getServices().messageQueue.peek(threadId);
+    return !!next && (!next.queuePaused || next.sendNow === 1);
   } catch (err) {
     log.warn('Automatic continuation lookup failed', {
       namespace: NS,

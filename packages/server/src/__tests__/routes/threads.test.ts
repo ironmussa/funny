@@ -726,6 +726,67 @@ describe('Thread Routes (Integration)', () => {
     });
   });
 
+  describe('the owner controls the queue', () => {
+    const contents = async () =>
+      (await (await t.requestAs('user-1').get('/api/threads/t1/queue')).json()).map(
+        (message: { content: string }) => message.content,
+      );
+
+    beforeEach(() => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
+      ['a', 'b', 'c'].forEach((content, sortOrder) =>
+        seedMessageQueue(t.db, { id: `q-${content}`, threadId: 't1', content, sortOrder }),
+      );
+    });
+
+    test('pauses, reorders and clears it, telling every viewer', async () => {
+      const paused = await threads('user-1').mutate('pauseQueue', { id: 't1' });
+      expect(paused.data).toEqual({ queuedCount: 3, paused: true });
+      expect((await threads('user-1').query('get', { id: 't1' })).data.queuePaused).toBe(true);
+
+      await threads('user-1').mutate('reorderQueue', { id: 't1', messageIds: ['q-c', 'q-a'] });
+      expect(await contents()).toEqual(['c', 'a', 'b']);
+      expect(threadViewerCalls.at(-1)?.event).toMatchObject({
+        type: 'thread:queue_update',
+        data: { queuedCount: 3, paused: true, nextMessage: 'c', reordered: true },
+      });
+
+      const cleared = await threads('user-1').mutate('clearQueue', { id: 't1' });
+      expect(cleared.data).toEqual({ queuedCount: 0, paused: false });
+    });
+
+    test('resumes it, and marks a message to send now', async () => {
+      await threads('user-1').mutate('pauseQueue', { id: 't1' });
+      // No runner is connected in this test, so the start itself answers 502.
+      const now = await t
+        .requestAs('user-1')
+        .post('/api/threads/t1/queue/run', { messageId: 'q-c' });
+      expect(now.status).toBe(502);
+      expect(await contents()).toEqual(['c', 'a', 'b']);
+      expect(threadViewerCalls.at(-1)?.event).toMatchObject({ data: { paused: true } });
+
+      await t.requestAs('user-1').post('/api/threads/t1/queue/run', {});
+      expect(threadViewerCalls.at(-1)?.event).toMatchObject({ data: { paused: false } });
+
+      const gone = await t
+        .requestAs('user-1')
+        .post('/api/threads/t1/queue/run', { messageId: 'missing' });
+      expect(gone.status).toBe(404);
+    });
+
+    test('nobody else can', async () => {
+      const other = threads('user-2');
+      expect((await other.mutate('pauseQueue', { id: 't1' })).status).toBe(404);
+      expect((await other.mutate('clearQueue', { id: 't1' })).status).toBe(404);
+      expect((await other.mutate('reorderQueue', { id: 't1', messageIds: ['q-c'] })).status).toBe(
+        404,
+      );
+      expect((await t.requestAs('user-2').post('/api/threads/t1/queue/run', {})).status).toBe(404);
+      expect(await contents()).toEqual(['a', 'b', 'c']);
+    });
+  });
+
   describe('DELETE /api/threads/:id/queue/:messageId', () => {
     test('cancels a queued message', async () => {
       seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });

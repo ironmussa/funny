@@ -135,6 +135,8 @@ export interface ThreadWithMessages extends Thread {
   queuedCount?: number;
   /** Preview/content of the next queued message. */
   queuedNextMessage?: string;
+  /** The owner paused the queue: its messages wait until it is resumed. */
+  queuePaused?: boolean;
   /** Waiting subtype reconstructed from persisted tool calls when status is waiting. */
   waitingReason?: WaitingReason;
   /** Pending tool approval reconstructed from persisted tool calls. */

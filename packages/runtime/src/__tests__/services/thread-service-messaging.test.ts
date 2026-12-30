@@ -171,6 +171,7 @@ import {
   approveToolCall,
   respondPermissionRequest,
   cancelQueuedMessage,
+  runQueue,
   updateQueuedMessage,
   deleteComment,
 } from '../../services/thread-service/messaging.js';
@@ -2603,6 +2604,46 @@ describe('queue operations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.tm.getThread.mockResolvedValue({ id: 't-1', userId: 'u-1' });
+  });
+
+  describe('runQueue', () => {
+    const runs: { threadId: string; sendNow: boolean }[] = [];
+    const onRun = (event: { threadId: string; sendNow: boolean }) => void runs.push(event);
+    beforeEach(() => {
+      runs.length = 0;
+      threadEventBus.on('thread:queue-run', onRun);
+    });
+    afterEach(() => {
+      threadEventBus.off('thread:queue-run', onRun);
+      mocked(isTurnOpen).mockReturnValue(false);
+    });
+
+    test('sending a message now cuts the open turn first', async () => {
+      mocks.messageQueue.peek.mockResolvedValue({ id: 'q-1', sendNow: 1 });
+      mocked(isTurnOpen).mockReturnValue(true);
+
+      expect((await runQueue('t-1', { sendNow: true })).isOk()).toBe(true);
+
+      expect(stopAgent).toHaveBeenCalledWith('t-1');
+      expect(runs).toEqual([{ threadId: 't-1', sendNow: true }]);
+    });
+
+    test('a message the ended turn already took does not have its own turn cut', async () => {
+      mocks.messageQueue.peek.mockResolvedValue({ id: 'q-2', sendNow: 0 });
+      mocked(isTurnOpen).mockReturnValue(true);
+
+      expect((await runQueue('t-1', { sendNow: true })).isOk()).toBe(true);
+
+      expect(stopAgent).not.toHaveBeenCalled();
+      expect(runs).toEqual([]);
+    });
+
+    test('resuming never cuts a turn', async () => {
+      mocked(isTurnOpen).mockReturnValue(true);
+      expect((await runQueue('t-1', { sendNow: false })).isOk()).toBe(true);
+      expect(stopAgent).not.toHaveBeenCalled();
+      expect(runs).toEqual([{ threadId: 't-1', sendNow: false }]);
+    });
   });
 
   test('cancelQueuedMessage returns 404 when message is not queued', async () => {

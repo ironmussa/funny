@@ -382,6 +382,7 @@ const DETAIL_PAYLOAD_KEYS = new Set([
   'leadingUserMessage',
   'queuedCount',
   'queuedNextMessage',
+  'queuePaused',
   'waitingReason',
   'pendingPermission',
   'pendingPermissionRequest',

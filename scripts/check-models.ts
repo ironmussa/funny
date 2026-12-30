@@ -521,7 +521,7 @@ const MODELS: readonly ModelSpec[] = [
     codeRefs: [
       {
         file: 'packages/server/src/services/secret-requests/service.ts',
-        symbols: ['oneCreateAtATime', 'reaskPending', 'cancelSiblings'],
+        symbols: ['oneAskAtATime', 'reaskPending', 'cancelSiblings'],
       },
     ],
   },

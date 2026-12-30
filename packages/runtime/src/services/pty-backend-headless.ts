@@ -39,6 +39,20 @@ interface HeadlessSession extends SerializationCache {
   serialize: SerializeAddon;
 }
 
+interface NewSession {
+  id: string;
+  /** Empty or absent: the runner's own folder. */
+  cwd: string | undefined;
+  /** 0 takes the default size, 80x24. */
+  cols: number;
+  rows: number;
+  command: ShellCommand;
+  /** The shell's whole environment, already without the runner's secrets. */
+  env: Record<string, string | undefined>;
+  /** The screen of the terminal this one restores, shown before its shell starts. */
+  restoredState?: string;
+}
+
 const SCROLLBACK_LINES = 2000;
 
 /**
@@ -90,7 +104,7 @@ function accountWrite(byteLen: number): void {
   }
 }
 
-import { resolveShell } from './pty-shell.js';
+import { resolveShell, type ShellCommand } from './pty-shell.js';
 
 export class HeadlessPtyBackend implements PtyBackend {
   readonly name = 'headless-xterm';
@@ -119,65 +133,24 @@ export class HeadlessPtyBackend implements PtyBackend {
     if (this.sessions.has(id)) return;
     if (!this.callbacks) return;
 
-    const { exe, args } = resolveShell(shell, 'headless');
-    const effectiveCols = cols || 80;
-    const effectiveRows = rows || 24;
-
+    const command = resolveShell(shell, 'headless');
     try {
-      const callbacks = this.callbacks;
-      const sessions = this.sessions;
-
-      // Create headless xterm.js instance to track terminal state
-      const headless = new HeadlessTerminal({
-        cols: effectiveCols,
-        rows: effectiveRows,
-        scrollback: SCROLLBACK_LINES,
-        allowProposedApi: true,
-      });
-      const serialize = new SerializeAddon();
-      headless.loadAddon(serialize);
-
-      const proc = Bun.spawn([exe, ...args], {
-        cwd: cwd || process.cwd(),
+      this.startSession(this.callbacks, {
+        id,
+        cwd,
+        cols,
+        rows,
+        command,
         // pty-manager already builds `env` from buildChildEnv(); scrub again as
         // defense in depth so no caller can reintroduce runner secrets (M8).
         // The scrub drops port variables: the worktree's own go back.
         env: { ...scrubSensitiveEnv(env), ...worktreePortEnv(cwd) },
-        terminal: {
-          cols: effectiveCols,
-          rows: effectiveRows,
-          data(_terminal, data) {
-            const str = data.toString();
-            // Write to headless terminal to track state
-            headless.write(str);
-            accountWrite(str.length);
-            const s = sessions.get(id);
-            if (s) forgetSerialization(s);
-            // Forward to client
-            callbacks.onData(id, str);
-          },
-          exit(_terminal, exitCode) {
-            callbacks.onExit(id, exitCode);
-            // Cleanup headless terminal
-            const session = sessions.get(id);
-            if (session) {
-              forgetSerialization(session);
-              session.headless.dispose();
-              sessions.delete(id);
-            }
-          },
-        },
       });
-
-      this.sessions.set(id, {
-        proc,
-        headless,
-        serialize,
-        cachedSerialization: null,
-        dirty: true,
-        cacheTimer: null,
+      log.info('Headless PTY spawned', {
+        namespace: 'pty-headless',
+        ptyId: id,
+        shell: command.exe,
       });
-      log.info('Headless PTY spawned', { namespace: 'pty-headless', ptyId: id, shell: exe });
     } catch (err: any) {
       log.error('Failed to spawn headless PTY', {
         namespace: 'pty-headless',
@@ -186,6 +159,64 @@ export class HeadlessPtyBackend implements PtyBackend {
       });
       this.callbacks.onError(id, err?.message ?? 'Failed to spawn terminal');
     }
+  }
+
+  /** Start a shell with its headless terminal and keep both as the session `id`. */
+  private startSession(callbacks: PtyBackendCallbacks, session: NewSession): void {
+    const { id, cwd, command, env, restoredState } = session;
+    const cols = session.cols || 80;
+    const rows = session.rows || 24;
+    const sessions = this.sessions;
+
+    // Create headless xterm.js instance to track terminal state
+    const headless = new HeadlessTerminal({
+      cols,
+      rows,
+      scrollback: SCROLLBACK_LINES,
+      allowProposedApi: true,
+    });
+    const serialize = new SerializeAddon();
+    headless.loadAddon(serialize);
+    // Not output of the shell, so not counted by accountWrite
+    if (restoredState) headless.write(restoredState);
+
+    const proc = Bun.spawn([command.exe, ...command.args], {
+      cwd: cwd || process.cwd(),
+      env,
+      terminal: {
+        cols,
+        rows,
+        data(_terminal, data) {
+          const str = data.toString();
+          // Write to headless terminal to track state
+          headless.write(str);
+          accountWrite(str.length);
+          const s = sessions.get(id);
+          if (s) forgetSerialization(s);
+          // Forward to client
+          callbacks.onData(id, str);
+        },
+        exit(_terminal, exitCode) {
+          callbacks.onExit(id, exitCode);
+          // Cleanup headless terminal
+          const s = sessions.get(id);
+          if (s) {
+            forgetSerialization(s);
+            s.headless.dispose();
+            sessions.delete(id);
+          }
+        },
+      },
+    });
+
+    sessions.set(id, {
+      proc,
+      headless,
+      serialize,
+      cachedSerialization: null,
+      dirty: true,
+      cacheTimer: null,
+    });
   }
 
   write(id: string, data: string): void {
@@ -366,67 +397,21 @@ export class HeadlessPtyBackend implements PtyBackend {
     if (this.sessions.has(id)) return;
     if (!this.callbacks) return;
 
-    const { exe, args } = resolveShell(shell, 'headless');
-    const effectiveCols = cols || 80;
-    const effectiveRows = rows || 24;
-
+    const command = resolveShell(shell, 'headless');
     try {
-      const callbacks = this.callbacks;
-      const sessions = this.sessions;
-
-      // Create headless terminal and restore state
-      const headless = new HeadlessTerminal({
-        cols: effectiveCols,
-        rows: effectiveRows,
-        scrollback: SCROLLBACK_LINES,
-        allowProposedApi: true,
-      });
-      const serialize = new SerializeAddon();
-      headless.loadAddon(serialize);
-
-      // Write saved terminal state to headless instance
-      if (restoredState) {
-        headless.write(restoredState);
-      }
-
-      // Spawn a fresh PTY process
-      const proc = Bun.spawn([exe, ...args], {
-        cwd: cwd || process.cwd(),
+      this.startSession(this.callbacks, {
+        id,
+        cwd,
+        cols,
+        rows,
+        command,
         env: buildChildEnv(cwd ? worktreePortEnv(cwd) : undefined),
-        terminal: {
-          cols: effectiveCols,
-          rows: effectiveRows,
-          data(_terminal, data) {
-            const str = data.toString();
-            headless.write(str);
-            const s = sessions.get(id);
-            if (s) forgetSerialization(s);
-            callbacks.onData(id, str);
-          },
-          exit(_terminal, exitCode) {
-            callbacks.onExit(id, exitCode);
-            const session = sessions.get(id);
-            if (session) {
-              forgetSerialization(session);
-              session.headless.dispose();
-              sessions.delete(id);
-            }
-          },
-        },
-      });
-
-      this.sessions.set(id, {
-        proc,
-        headless,
-        serialize,
-        cachedSerialization: null,
-        dirty: true,
-        cacheTimer: null,
+        restoredState,
       });
       log.info('Headless PTY restored', {
         namespace: 'pty-headless',
         ptyId: id,
-        shell: exe,
+        shell: command.exe,
         hasState: !!restoredState,
       });
     } catch (err: any) {

@@ -36,6 +36,16 @@ export function releaseRun(progressPath: string): void {
   rmSync(ownerPathFor(progressPath), { force: true });
 }
 
+/**
+ * Ends a run this process still owns as failed: one that never started (it was
+ * cancelled in the queue, or its job ended before it took the run over).
+ */
+export function abandonRun(progressPath: string): void {
+  if (readOwner(ownerPathFor(progressPath)) !== process.pid) return;
+  endRun(progressPath, Date.now());
+  releaseRun(progressPath);
+}
+
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);

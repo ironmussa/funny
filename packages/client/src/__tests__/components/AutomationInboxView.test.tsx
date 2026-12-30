@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, mock } from 'bun:test';
 
-import type { Automation, InboxItem, InboxThread } from '@funny/shared';
+import type {
+  Automation,
+  AutomationIssueFactoryRun,
+  AutomationRunIssue,
+  InboxItem,
+  InboxThread,
+} from '@funny/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -353,7 +359,66 @@ describe('AutomationInboxView — run list', () => {
     );
   });
 
-  test('a run that failed before its agent is one line, and opens its own page', () => {
+  test('a failed run is tagged, and one that opened issues says where they are', async () => {
+    const issue = (
+      number: number,
+      state?: AutomationIssueFactoryRun['state'],
+      delivery = false,
+    ): AutomationRunIssue => ({
+      number,
+      url: '',
+      findings: 1,
+      findingIds: [],
+      ...(state && { factory: { state, reason: null, delivery } }),
+    });
+    const withRun = (id: string, run: Partial<InboxItem['run']>): InboxItem => {
+      const item = inboxItem(id, 'pending');
+      return { ...item, run: { ...item.run, ...run } };
+    };
+    seedAutomations({
+      automations: [automation],
+      inbox: [
+        withRun('failed', { status: 'failed' }),
+        withRun('mixed', {
+          issues: [
+            issue(1),
+            issue(2, 'merged'),
+            issue(3, 'working'),
+            issue(4, 'waiting_human'),
+            issue(5, 'waiting_human', true),
+          ],
+        }),
+        withRun('working', { issues: [issue(1), issue(3, 'working')] }),
+        withRun('unsent', { issues: [issue(1), issue(2, 'merged')] }),
+        withRun('merged', { issues: [issue(2, 'merged')] }),
+        withRun('plain', {}),
+      ],
+    });
+    renderAt('/projects/proj-1/threads/thread-other?left=inbox');
+    const tags = (id: string) =>
+      [...(screen.queryByTestId(`inbox-row-tags-${id}`)?.children ?? [])].map((e) => e.textContent);
+
+    expect(tags('failed')).toEqual(['Error']);
+    expect(tags('mixed')).toEqual(['5 issues', 'Needs a person']);
+    expect(tags('working')).toEqual(['2 issues', 'Implementing']);
+    expect(tags('unsent')).toEqual(['2 issues', 'Not in factory']);
+    expect(tags('merged')).toEqual(['1 issue', 'Merged']);
+    expect(tags('plain')).toEqual([]);
+
+    const row = screen.getByTestId('inbox-row-open-mixed');
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseMove(row);
+    await screen.findByText('#4 · Needs a person');
+    expect(screen.getAllByText(/^#\d · /).map((e) => e.textContent)).toEqual([
+      '#4 · Needs a person',
+      '#5 · Delivery',
+      '#3 · Implementing',
+      '#1 · Not in factory',
+      '#2 · Merged',
+    ]);
+  });
+
+  test('a run that failed before its agent does not show its reason, and opens its own page', () => {
     const { run } = inboxItem('run-5', 'pending');
     seedAutomations({
       automations: [automation],

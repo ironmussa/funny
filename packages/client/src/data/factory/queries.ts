@@ -27,6 +27,7 @@ import type {
 import { factoryApi } from '@/lib/api/factory';
 import { createClientLogger } from '@/lib/client-logger';
 
+import { refreshInboxIssues } from '../automations/inbox-issues';
 import type { DataLayer } from '../data-layer';
 import { unwrapResult, type QueryStatusView } from '../query-client';
 import { getDataLayer } from '../runtime';
@@ -637,6 +638,7 @@ export function applyFactoryChanged(
 
   if (kinds.has('run')) {
     refreshFactoryRuns(projectId, layer);
+    refreshInboxIssues(projectId, layer);
     runsInvalidated = true;
   }
   if (kinds.has('gate')) {

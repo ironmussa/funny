@@ -3505,6 +3505,10 @@
     "emptyHint": "Aquí aparecerán los resultados de automatizaciones que necesiten revisión.",
     "noMatch": "Ninguna ejecución coincide con los filtros",
     "runMissing": "Esta ejecución no está en la bandeja",
+    "error": "Error",
+    "issueCount_one": "{{count}} issue",
+    "issueCount_other": "{{count}} issues",
+    "notInFactory": "Sin enviar al factory",
     "noAgent": "En esta ejecución no arrancó ningún agente, así que no hay conversación.",
     "runState": {
       "label": "Estado",

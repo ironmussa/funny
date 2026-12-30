@@ -7,7 +7,7 @@
  * The factory runs repository's reads (split out of `factory-runs.ts`).
  */
 import { and, desc, eq, gte, inArray, isNotNull, like, notInArray, or, sql } from 'drizzle-orm';
-import { ResultAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns, factorySettings, threads } from '../../../db/schema.js';
@@ -24,9 +24,16 @@ import {
   awaitsPullRequest,
   NO_ISSUE,
   type FactoryRunsError,
+  type FactoryRunState,
   type FactoryRunView,
 } from './factory-runs-model.js';
 import { withStepTimings } from './factory-step-timings.js';
+
+/** An issue's newest run, with what says where it is. */
+type IssueRunRow = Pick<FactoryRunView, 'state' | 'failureReason' | 'prUrl'> & {
+  projectId: string;
+  issueNumber: number;
+};
 
 /** Runs holding a concurrency slot: non-terminal, not parked for a person nor on hold. */
 export const inFlight = (factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> =>
@@ -85,6 +92,49 @@ function endedWithWorktrees(
     })(),
     storage,
   );
+}
+
+/**
+ * The newest run of each of these issues in `userId`'s factories, in any
+ * state. An issue with no run is not in the answer.
+ */
+function latestOfIssues(
+  userId: string,
+  projectIds: readonly string[],
+  issueNumbers: readonly number[],
+): ResultAsync<IssueRunRow[], FactoryRunsError> {
+  if (projectIds.length === 0 || issueNumbers.length === 0) return okAsync([]);
+  return ResultAsync.fromPromise(
+    db
+      .select({
+        projectId: factorySettings.projectId,
+        issueNumber: factoryRuns.issueNumber,
+        state: factoryRuns.state,
+        failureReason: factoryRuns.failureReason,
+        prUrl: factoryRuns.prUrl,
+      })
+      .from(factoryRuns)
+      .innerJoin(factorySettings, eq(factorySettings.id, factoryRuns.factoryId))
+      .where(
+        and(
+          eq(factorySettings.userId, userId),
+          inArray(factorySettings.projectId, [...projectIds]),
+          inArray(factoryRuns.issueNumber, [...issueNumbers]),
+        ),
+      )
+      .orderBy(desc(factoryRuns.startedAt)),
+    storage,
+  ).map((rows) => {
+    const newest = new Map<string, IssueRunRow>();
+    for (const row of rows) {
+      const key = `${row.projectId}#${row.issueNumber}`;
+      if (newest.has(key)) continue;
+      // SAFETY: factory_runs.state only holds FactoryRunState values (as `toView` reads it).
+      const state = row.state as FactoryRunState;
+      newest.set(key, { ...row, state });
+    }
+    return [...newest.values()];
+  });
 }
 
 /** The repository's reads of runs: lists, lookups and counts. */
@@ -261,6 +311,8 @@ export function runReadOperations() {
         storage,
       ).map(([latest]) => (latest?.state === 'stopped' ? (latest.completedAt ?? null) : null));
     },
+
+    latestOfIssues,
 
     /** How many times an issue's run has failed — the retry cap. */
     failedCount(factoryId: string, issueNumber: number): ResultAsync<number, FactoryRunsError> {

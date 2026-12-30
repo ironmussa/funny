@@ -3,6 +3,7 @@ import { Check, RotateCcw, X } from 'lucide-react';
 import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useFactoryBoardColumnTitles } from '@/components/factory-board/column-titles';
 import {
   ROW_END,
   ROW_MAIN,
@@ -14,6 +15,7 @@ import {
 } from '@/components/sidebar/row-parts';
 import { RowStatusDot } from '@/components/thread/ThreadStatusPin';
 import { HighlightText } from '@/components/ui/highlight-text';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
@@ -22,6 +24,7 @@ import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
+import { issuesByRelevance, type IssueStage, issueStage } from './issue-stage';
 import { runStateLabel } from './RunStateDot';
 import { type RunShownState, useRunShownState } from './use-run-state';
 
@@ -128,6 +131,36 @@ function RunRest({
   );
 }
 
+/** That the run failed, or the issues it opened and where they are in the factory. */
+function RunTags({
+  runId,
+  failed,
+  issueCount,
+  stage,
+}: {
+  runId: string;
+  failed: boolean;
+  issueCount: number;
+  /** Of the issue to tell about first. */
+  stage: IssueStage | undefined;
+}) {
+  const { t } = useTranslation();
+  if (!failed && !stage) return null;
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1" data-testid={`inbox-row-tags-${runId}`}>
+      {failed && <LabelBadge tone="danger">{t('automationInbox.error', 'Error')}</LabelBadge>}
+      {stage && (
+        <>
+          <LabelBadge tone="neutral">
+            {t('automationInbox.issueCount', { count: issueCount })}
+          </LabelBadge>
+          <LabelBadge tone={stage.tone}>{stage.label}</LabelBadge>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** The row's name, which opens the run, with the full details in its tooltip. */
 function RowMain({
   item,
@@ -147,6 +180,11 @@ function RowMain({
 }) {
   const { t, i18n } = useTranslation();
   const { run, automation } = item;
+  const titles = useFactoryBoardColumnTitles();
+  const issues = issuesByRelevance(run.issues ?? []).map((issue) => ({
+    number: issue.number,
+    stage: issueStage(t, titles, issue),
+  }));
   const when = run.completedAt ?? run.startedAt;
   const name = (
     <span className={cn('truncate', ROW_TITLE)}>
@@ -168,12 +206,21 @@ function RowMain({
           className={cn(ROW_MAIN, 'cursor-pointer')}
         >
           {name}
+          <RunTags
+            runId={run.id}
+            failed={state === 'failed'}
+            issueCount={issues.length}
+            stage={issues[0]?.stage}
+          />
         </button>
       </TooltipTrigger>
       {/* Beside the row, as a thread row's card: it covers no other row. */}
       <TooltipContent anchor={rowRef} side="right">
         <p>{automation.name}</p>
         <p>{details}</p>
+        {issues.map(({ number, stage }) => (
+          <p key={number}>{`#${number} · ${stage.label}`}</p>
+        ))}
       </TooltipContent>
     </Tooltip>
   );
@@ -182,8 +229,9 @@ function RowMain({
 /**
  * One automation run in the inbox, with the look of a thread row
  * (`sidebar/row-parts`): the automation's name and its status or how long ago it arrived,
- * which gives way to the triage actions on hover. Its tooltip has the full
- * name, the state and the exact time. Clicking the row opens the run's thread,
+ * which gives way to the triage actions on hover, over the tags of an error or
+ * of the issues it opened. Its tooltip has the full name, the state, the exact
+ * time and where each issue is. Clicking the row opens the run's thread,
  * or the run's own page when it started no agent (`InboxRunPage`).
  */
 export function InboxRunRow({

@@ -38,6 +38,8 @@ const TONE_OF = {
 
 const TONES: ReadonlyMap<string, LabelBadgeTone> = new Map(Object.entries(TONE_OF));
 
+export const factoryRunStateTone = (state: string): LabelBadgeTone => TONES.get(state) ?? 'neutral';
+
 export interface FactoryRunStateChip {
   label: string;
   tone: LabelBadgeTone;
@@ -246,7 +248,7 @@ export function factoryRunStateChip(
   }
   return {
     label: factoryRunStateLabel(t, run.state) ?? run.state,
-    tone: TONES.get(run.state) ?? 'neutral',
+    tone: factoryRunStateTone(run.state),
   };
 }
 

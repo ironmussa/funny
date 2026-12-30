@@ -326,6 +326,7 @@ export type {
   RunTriageStatus,
   Automation,
   AutomationRun,
+  AutomationIssueFactoryRun,
   AutomationRunIssue,
   CreateAutomationRequest,
   UpdateAutomationRequest,

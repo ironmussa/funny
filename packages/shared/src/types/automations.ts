@@ -3,6 +3,7 @@ import type {
   AutomationIssues,
   AutomationPlace,
 } from '../contracts/automations.js';
+import type { FactoryRunReason, FactoryRunState } from '../contracts/factory-run-vocabulary.js';
 import type { AgentModel } from '../models.js';
 import type { AgentProvider, EffortLevel, PermissionMode, ThreadMode } from '../primitives.js';
 import type { AutomationSource } from './funny-config.js';
@@ -46,12 +47,23 @@ export interface Automation {
   updatedAt: string;
 }
 
+/** Where an issue is in its owner's factory: its newest run there. */
+export interface AutomationIssueFactoryRun {
+  state: FactoryRunState;
+  /** Why it stopped or waits, or null. */
+  reason: FactoryRunReason | null;
+  /** Whether it waits on its open pull request (`isFactoryRunInDelivery`). */
+  delivery: boolean;
+}
+
 export interface AutomationRunIssue {
   number: number;
   url: string;
   findings: number;
   /** The short ids its agent named those findings by. */
   findingIds: string[];
+  /** Absent: the issue was never sent to the factory. */
+  factory?: AutomationIssueFactoryRun;
 }
 
 export interface AutomationRun {

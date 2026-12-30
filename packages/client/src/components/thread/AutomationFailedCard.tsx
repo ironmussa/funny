@@ -11,13 +11,12 @@ import { useTranslation } from 'react-i18next';
 
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
 
-import { EventCard, EventCardBar, EventCardBody } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
 
 /** How an automation run ended: in its thread, or in the page of a run that has none. */
 export function AutomationOutcomeCard({
-  icon: Icon,
+  icon,
   tone,
   title,
   at,
@@ -37,9 +36,7 @@ export function AutomationOutcomeCard({
   return (
     <EventCard tone={tone} padding="none" data-testid={testId}>
       <EventCardBar>
-        <span className={cn('shrink-0', tone === 'error' && 'text-destructive')}>
-          <Icon className="icon-sm" />
-        </span>
+        <EventCardIcon icon={icon} tone={tone} />
         <span className="text-foreground font-medium">{title}</span>
         <span className="thread-timestamp text-muted-foreground ml-auto">
           {timeAgo(at, t, now)}

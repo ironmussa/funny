@@ -39,7 +39,7 @@ import {
 } from '@/stores/factory-view-store';
 
 import { FACTORY_BOARD_COLUMNS } from './board-columns';
-import { useFactoryBoardColumnTitles } from './FactoryBoard';
+import { useFactoryBoardColumnTitles } from './column-titles';
 
 /** Shows or hides the board's columns; the choice is kept across visits. */
 export function FactoryBoardColumnsMenu() {

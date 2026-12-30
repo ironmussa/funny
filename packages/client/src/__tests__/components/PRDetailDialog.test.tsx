@@ -176,4 +176,117 @@ describe('PRDetailDialog', () => {
     expect(screen.queryByTestId('pinned-pr-link-51')).toBeNull();
     expect(await screen.findByText('Can we verify this path?')).toBeInTheDocument();
   });
+
+  test('Escape closes it while a link of its header has the focus', async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={onOpenChange} projectId="project-1" pr={makePR()} />,
+    );
+    const badge = screen.getByTestId('pr-detail-badge');
+    // The dialog opens with the focus on its first link: the number chip.
+    await waitFor(() => expect(document.activeElement === badge).toBe(true));
+
+    fireEvent.keyDown(badge, { key: 'Escape' });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
+  });
+
+  test('the file list is resized by dragging its edge, and keeps its width', async () => {
+    localStorage.clear();
+    const dialog = (
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />
+    );
+    const width = () =>
+      screen.getByTestId('pr-detail-file-tree').style.getPropertyValue('--file-sidebar-width');
+    const { unmount } = renderWithProviders(dialog);
+    const handle = await screen.findByTestId('pr-detail-sidebar-resize');
+    handle.setPointerCapture = vi.fn();
+    handle.releasePointerCapture = vi.fn();
+    expect(width()).toBe('280px');
+
+    fireEvent.pointerDown(handle, { clientX: 280, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 400, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 400, pointerId: 1 });
+    expect(width()).toBe('400px');
+
+    unmount();
+    renderWithProviders(dialog);
+    await screen.findByTestId('pr-detail-sidebar-resize');
+    expect(width()).toBe('400px');
+  });
+
+  test('says the state of the CI, and opens the list of its checks', async () => {
+    const check = (id: number, over: Partial<PRDetail['checks'][number]>) => ({
+      id,
+      name: `check-${id}`,
+      status: 'completed' as const,
+      conclusion: 'success' as const,
+      html_url: null,
+      started_at: null,
+      completed_at: null,
+      app_name: null,
+      ...over,
+    });
+    githubApiMock.githubPRDetail.mockReturnValue(
+      okAsync(
+        makeDetail({
+          checks: [
+            check(1, {}),
+            check(2, {}),
+            check(3, { conclusion: 'skipped' }),
+            check(4, {
+              status: 'in_progress',
+              conclusion: null,
+              app_name: 'GitHub Actions',
+              workflow_name: 'CI',
+              event: 'pull_request',
+            }),
+          ],
+        }),
+      ),
+    );
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />,
+    );
+
+    const bar = await screen.findByTestId('pr-detail-checks-bar');
+    expect(bar).toHaveTextContent("Some checks haven't completed yet");
+    const segments = within(bar).getAllByTestId(/^pr-detail-checks-bar-segment-/);
+    expect(
+      segments.map((s) => [
+        s.dataset.testid?.split('-').at(-1),
+        s.style.getPropertyValue('--checks'),
+      ]),
+    ).toEqual([
+      ['successful', '2'],
+      ['skipped', '1'],
+      ['running', '1'],
+    ]);
+    expect(screen.getByTestId('pr-detail-tab-checks')).toHaveTextContent('4');
+
+    fireEvent.click(bar);
+    const list = await screen.findByTestId('pr-checks-list');
+    // What is not done comes before what passed; the row says its state, not the app's name.
+    expect(within(list).getAllByTestId(/^ci-check-\d+$/)[0]).toHaveTextContent(
+      'CI / check-4 (pull_request)In progress',
+    );
+  });
+
+  test('shows the diff stats and the status on the line of the branches', async () => {
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />,
+    );
+    const status = await screen.findByTestId('pr-detail-status');
+    expect(screen.getByTestId('pr-detail-merge-line').nextElementSibling).toBe(status);
+  });
+
+  test('shows no CI bar for a pull request without checks', async () => {
+    renderWithProviders(
+      <PRDetailDialog open onOpenChange={vi.fn()} projectId="project-1" pr={makePR()} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('pr-detail-status')).toHaveTextContent('Ready to merge'),
+    );
+    expect(screen.queryByTestId('pr-detail-checks-bar')).toBeNull();
+  });
 });

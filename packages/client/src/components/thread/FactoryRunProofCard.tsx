@@ -50,7 +50,7 @@ const ENDED_UNMERGED: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_UNM
 
 const VERDICT_STYLE = {
   pass: { Icon: ShieldCheck, tone: 'text-status-success', badge: 'success' },
-  fail: { Icon: ShieldX, tone: 'text-destructive', badge: 'danger' },
+  fail: { Icon: ShieldX, tone: 'text-status-error', badge: 'danger' },
   skipped: { Icon: ShieldMinus, tone: 'text-muted-foreground', badge: 'neutral' },
 } as const;
 

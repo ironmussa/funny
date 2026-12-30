@@ -3,7 +3,12 @@ import { Check, Copy, FileCode2 } from 'lucide-react';
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { EventCard, EventCardBar } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardEnd,
+  EventCardIcon,
+} from '@/components/thread/EventCard';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { remarkPlugins } from '@/lib/markdown-components';
 
@@ -46,26 +51,24 @@ export function PlanCard({
     <EventCard padding="none">
       {/* Header */}
       {!hideLabel && (
-        <EventCardBar className="justify-between">
-          <div className="flex items-center gap-2">
-            <FileCode2 className="icon-sm text-muted-foreground shrink-0" />
-            <span className="text-foreground font-medium">{t('tools.plan')}</span>
-            {displayTime && (
-              <span className="text-muted-foreground tabular-nums">{displayTime}</span>
-            )}
-          </div>
-          <TooltipIconButton
-            size="icon-3xs"
-            onClick={handleCopy}
-            data-testid="plan-copy-button"
-            tooltip={copied ? t('common.copied') : t('common.copy')}
-          >
-            {copied ? (
-              <Check className="icon-xs text-status-success" />
-            ) : (
-              <Copy className="icon-xs text-muted-foreground" />
-            )}
-          </TooltipIconButton>
+        <EventCardBar>
+          <EventCardIcon icon={FileCode2} />
+          <span className="text-foreground font-medium">{t('tools.plan')}</span>
+          <EventCardEnd>
+            {displayTime && <span className="tabular-nums">{displayTime}</span>}
+            <TooltipIconButton
+              size="icon-3xs"
+              onClick={handleCopy}
+              data-testid="plan-copy-button"
+              tooltip={copied ? t('common.copied') : t('common.copy')}
+            >
+              {copied ? (
+                <Check className="icon-xs text-status-success" />
+              ) : (
+                <Copy className="icon-xs text-muted-foreground" />
+              )}
+            </TooltipIconButton>
+          </EventCardEnd>
         </EventCardBar>
       )}
 

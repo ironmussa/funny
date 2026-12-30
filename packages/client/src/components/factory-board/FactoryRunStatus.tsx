@@ -15,6 +15,7 @@ import type { LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { ENDED_FACTORY_STATES } from '@/lib/factory-run-labels';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 import { factoryBoardColumn } from './board-columns';
@@ -128,7 +129,7 @@ export function FactoryRunStatus({
           aria-label={t('factoryBoard.selection.select', 'Select run')}
           data-testid={`factory-board-select-${run.id}`}
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={keepKeysInside}
           onCheckedChange={() => onToggleSelected(run.id)}
         />
       </span>

@@ -227,7 +227,7 @@ describe('FrozenMessageList', () => {
     expect(line.parentElement).toHaveClass('-mt-1');
     expect(line).not.toHaveClass('py-1');
     // The height of the user line's icon buttons (`icon-xs`).
-    expect(line.firstElementChild).toHaveClass('min-h-7');
+    expect(line).toHaveClass('min-h-7');
   });
 
   test('enables browser offscreen skipping from the initial in-flow render', () => {

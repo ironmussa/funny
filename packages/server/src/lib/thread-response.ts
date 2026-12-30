@@ -98,6 +98,7 @@ type ThreadDetailRow = ThreadRow &
     | 'hasMoreAfter'
     | 'total'
     | 'windowStart'
+    | 'toolCallMark'
     | 'initInfo'
     | 'waitingReason'
     | 'pendingPermission'
@@ -118,6 +119,7 @@ export function toThreadDetail(
     hasMoreAfter: row.hasMoreAfter,
     total: row.total,
     windowStart: row.windowStart,
+    toolCallMark: row.toolCallMark,
     lastUserMessage: toOptionalMessage(row.lastUserMessage, options),
     leadingUserMessage: toOptionalMessage(row.leadingUserMessage, options),
     initInfo: row.initInfo,

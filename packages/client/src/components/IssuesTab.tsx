@@ -146,16 +146,14 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         onCaseSensitiveChange={setCaseSensitive}
         shown={issues.shown.length}
         loaded={list.items.length}
-        trailing={
-          <>
-            <TabToolbarRefresh
-              loading={list.loading}
-              onRefresh={list.refresh}
-              data-testid="issues-refresh"
-            />
-            <IssuesGitHubLink repoInfo={list.repoInfo} />
-          </>
+        leading={
+          <TabToolbarRefresh
+            loading={list.loading}
+            onRefresh={list.refresh}
+            data-testid="issues-refresh"
+          />
         }
+        trailing={<IssuesGitHubLink repoInfo={list.repoInfo} />}
       />
       <ListControls
         selected={selection.selected.length}
@@ -428,6 +426,7 @@ function IssuesSearchRow({
   onCaseSensitiveChange,
   shown,
   loaded,
+  leading,
   trailing,
 }: {
   text: string;
@@ -440,7 +439,9 @@ function IssuesSearchRow({
   onCaseSensitiveChange: (value: boolean) => void;
   shown: number;
   loaded: number;
-  /** Refresh and "Open on GitHub", at the right edge after the search. */
+  /** Refresh, at the left edge before the search. */
+  leading: ReactNode;
+  /** "Open on GitHub", at the right edge after the search. */
   trailing: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -450,6 +451,7 @@ function IssuesSearchRow({
   };
   return (
     <TabSearchRow
+      leading={leading}
       trailing={trailing}
       query={text}
       onQueryChange={onTextChange}

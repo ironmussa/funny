@@ -13,10 +13,12 @@ import type {
   AgentModel,
   AgentProvider,
   Automation,
+  AutomationIssueFactoryRun,
   AutomationRun,
   AutomationRunIssue,
   AutomationSource,
   EffortLevel,
+  InboxAutomation,
   InboxThread,
   PermissionMode,
   ThreadMode,
@@ -27,6 +29,10 @@ import {
   DEFAULT_AUTOMATION_PLACE,
   type UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
+import {
+  decodeFactoryRunReason,
+  isFactoryRunInDelivery,
+} from '@funny/shared/contracts/factory-run-vocabulary';
 import {
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
@@ -57,6 +63,7 @@ import {
   runAutomation,
   unscheduleAutomation,
 } from '../../services/automation-scheduler.js';
+import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
 import {
   repoAutomationsOf,
   saveToRepository,
@@ -75,6 +82,10 @@ import { requireSteerableProject, requireVisibleProject } from './project-gate.j
 type AutomationRow = typeof automations.$inferSelect;
 type AutomationRunRow = typeof automationRuns.$inferSelect;
 type ThreadRow = typeof threads.$inferSelect;
+
+function automationIssuesOf(row: AutomationRow): Automation['issues'] {
+  return storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined;
+}
 
 function toAutomation(row: AutomationRow): Automation {
   return {
@@ -97,7 +108,7 @@ function toAutomation(row: AutomationRow): Automation {
     permissionMode: row.permissionMode as PermissionMode,
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
-    issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
+    issues: automationIssuesOf(row),
     runsIn: automationPlace.catch(DEFAULT_AUTOMATION_PLACE).parse(row.runsIn),
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
@@ -137,13 +148,60 @@ function decisionsOf(
   };
 }
 
-/** Runs with what was decided about their findings. */
-async function toAutomationRuns(rows: readonly AutomationRunRow[]): Promise<AutomationRun[]> {
+/** Where each issue is in `userId`'s factory of its project, by `<projectId>#<number>`. */
+async function factoryRunsOf(
+  userId: string,
+  issues: ReadonlyArray<{ projectId: string; number: number }>,
+): Promise<Map<string, AutomationIssueFactoryRun>> {
+  const latest = await createFactoryRunsRepository().latestOfIssues(
+    userId,
+    [...new Set(issues.map(({ projectId }) => projectId))],
+    [...new Set(issues.map(({ number }) => number))],
+  );
+  // Without the answer every issue would read as not in the factory.
+  if (latest.isErr()) throw new Error(latest.error.message);
+  return new Map(
+    latest.value.map((run) => [
+      `${run.projectId}#${run.issueNumber}`,
+      {
+        state: run.state,
+        reason: decodeFactoryRunReason(run.failureReason),
+        delivery: isFactoryRunInDelivery(run),
+      },
+    ]),
+  );
+}
+
+/** `userId`'s runs, each with its automation's project and what was decided about its findings. */
+async function toAutomationRuns(
+  userId: string,
+  rows: ReadonlyArray<{ run: AutomationRunRow; projectId: string }>,
+): Promise<AutomationRun[]> {
   const byRun = new Map<string | null, DecidedFinding[]>();
-  for (const finding of await decidedFindings(rows.map(({ id }) => id))) {
+  for (const finding of await decidedFindings(rows.map(({ run }) => run.id))) {
     byRun.set(finding.runId, [...(byRun.get(finding.runId) ?? []), finding]);
   }
-  return rows.map((row) => ({ ...toAutomationRun(row), ...decisionsOf(byRun.get(row.id) ?? []) }));
+  const decided = rows.map(({ run, projectId }) => ({
+    run: toAutomationRun(run),
+    projectId,
+    decisions: decisionsOf(byRun.get(run.id) ?? []),
+  }));
+  const factory = await factoryRunsOf(
+    userId,
+    decided.flatMap(({ projectId, decisions }) =>
+      (decisions.issues ?? []).map(({ number }) => ({ projectId, number })),
+    ),
+  );
+  return decided.map(({ run, projectId, decisions: { issues, ...decisions } }) => ({
+    ...run,
+    ...decisions,
+    ...(issues && {
+      issues: issues.map((issue) => ({
+        ...issue,
+        factory: factory.get(`${projectId}#${issue.number}`) ?? null,
+      })),
+    }),
+  }));
 }
 
 function toAutomationRun(row: AutomationRunRow): AutomationRun {
@@ -160,6 +218,15 @@ function toAutomationRun(row: AutomationRunRow): AutomationRun {
     summary: row.summary ?? undefined,
     startedAt: row.startedAt,
     completedAt: row.completedAt ?? undefined,
+  };
+}
+
+function toInboxAutomation(row: AutomationRow): InboxAutomation {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    issues: automationIssuesOf(row),
   };
 }
 
@@ -341,11 +408,14 @@ export const automationsPort: AutomationsPort = {
       .where(and(...conditions))
       .orderBy(desc(sql`coalesce(${automationRuns.completedAt}, ${automationRuns.startedAt})`));
 
-    const runs = await toAutomationRuns(items.map((item) => item.run));
+    const runs = await toAutomationRuns(
+      userId,
+      items.map(({ run, automation }) => ({ run, projectId: automation.projectId })),
+    );
     return ok(
       items.map((item, index) => ({
         run: runs[index]!,
-        automation: toAutomation(item.automation),
+        automation: toInboxAutomation(item.automation),
         thread: item.thread ? toInboxThread(item.thread) : undefined,
       })),
     );
@@ -481,7 +551,8 @@ export const automationsPort: AutomationsPort = {
   },
 
   async runs(userId, id) {
-    if (!(await findOwnedAutomation(id, userId))) return notFound();
+    const automation = await findOwnedAutomation(id, userId);
+    if (!automation) return notFound();
     const rows = await db
       .select({ run: automationRuns, threadOwner: threads.userId })
       .from(automationRuns)
@@ -489,10 +560,11 @@ export const automationsPort: AutomationsPort = {
       .where(eq(automationRuns.automationId, id))
       .orderBy(desc(automationRuns.startedAt));
     // A run of a previous owner is history here, without its thread.
-    const runs = rows.map(({ run, threadOwner }) =>
-      threadOwner === userId ? run : { ...run, threadId: null },
-    );
-    return ok(await toAutomationRuns(runs));
+    const runs = rows.map(({ run, threadOwner }) => ({
+      run: threadOwner === userId ? run : { ...run, threadId: null },
+      projectId: automation.projectId,
+    }));
+    return ok(await toAutomationRuns(userId, runs));
   },
 
   async triageRun(userId, runId, triageStatus) {

@@ -14,15 +14,17 @@ import { useTranslation } from 'react-i18next';
 
 import {
   EventCard,
+  EventCardActions,
   EventCardBadge,
   EventCardBar,
   EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { answerSpawnRequest } from '@/data/spawn-requests/actions';
 import { useSpawnRequest } from '@/data/spawn-requests/hooks';
 import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useThreadId } from '@/stores/thread-context';
 
@@ -66,7 +68,7 @@ function AnswerButtons({ request }: { request: SpawnRequestView }) {
   };
 
   return (
-    <div className="flex items-center justify-end gap-1 pt-1">
+    <EventCardActions>
       <Button
         size="xs"
         variant="ghost"
@@ -85,7 +87,7 @@ function AnswerButtons({ request }: { request: SpawnRequestView }) {
       >
         {t('spawnRequest.approve', 'Start thread')}
       </Button>
-    </div>
+    </EventCardActions>
   );
 }
 
@@ -130,21 +132,21 @@ export function SpawnRequestCard({
   const state = request?.state;
 
   return (
-    <EventCard padding="none" data-testid={`spawn-request-card-${requestId}`} data-state={state}>
+    <EventCard
+      tone={state === 'pending' ? 'warning' : 'default'}
+      padding="none"
+      data-testid={`spawn-request-card-${requestId}`}
+      data-state={state}
+    >
       <EventCardBar>
-        <MessageSquarePlus
-          className={cn(
-            'icon-sm shrink-0',
-            state === 'pending' ? 'text-status-warning' : 'text-muted-foreground',
-          )}
+        <EventCardIcon
+          icon={MessageSquarePlus}
+          tone={state === 'pending' ? 'warning' : 'default'}
         />
         <span className="text-foreground shrink-0 font-medium">
           {t('spawnRequest.label', 'New thread on another runner')}
         </span>
-        {displayTime && (
-          <span className="text-muted-foreground shrink-0 tabular-nums">{displayTime}</span>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
+        <EventCardEnd>
           {request?.startedThreadId && (
             <SpawnedThreadLink threadId={request.startedThreadId} otherProject />
           )}
@@ -153,7 +155,8 @@ export function SpawnRequestCard({
               {t(`spawnRequest.state.${state}`, STATE_TEXT[state])}
             </EventCardBadge>
           )}
-        </span>
+          {displayTime && <span className="tabular-nums">{displayTime}</span>}
+        </EventCardEnd>
       </EventCardBar>
       <EventCardBody className="space-y-2">
         {request ? (

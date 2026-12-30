@@ -1,4 +1,4 @@
-import type { ActionJob, ActionRun, ActionStep, CICheck, PRDetail } from '@funny/shared';
+import type { ActionJob, ActionRun, ActionStep, PRDetail } from '@funny/shared';
 import {
   ChevronRight,
   CircleDashed,
@@ -14,6 +14,7 @@ import { RunCommitBadge, RunNumberBadge, RunTiming } from '@/components/ActionRu
 import { ActionsFilters } from '@/components/ActionsFilters';
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
+import { CICheckRow } from '@/components/CICheckRow';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
 import { PRBadge } from '@/components/PRBadge';
@@ -47,7 +48,6 @@ import {
   actionRunTrigger,
   canDeleteRun,
   canRerunFailed,
-  checkTiming,
   EMPTY_ACTION_RUN_FILTERS,
   filterActionRuns,
   hasActiveActionRunFilters,
@@ -59,7 +59,6 @@ import {
   runPullRequestUrl,
 } from '@/lib/github-actions';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
-import { elapsedMinutesLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 
@@ -334,7 +333,7 @@ function PRChecksSection({
           {open && (
             <div className="flex flex-col pb-1" data-testid="ci-checks-list">
               {checks.map((check) => (
-                <CICheckRow key={check.id} check={check} />
+                <CICheckRow key={check.id} check={check} className="pr-3 pl-9" />
               ))}
             </div>
           )}
@@ -370,61 +369,6 @@ function CISummaryCounts({ detail, total }: { detail: PRDetail; total: number })
           {t('review.ci.pendingCount', '{{count}} pending', { count: detail.checks_pending })}
         </span>
       )}
-    </span>
-  );
-}
-
-function CICheckRow({ check }: { check: CICheck }) {
-  return (
-    <div
-      className="flex items-center gap-2 py-1 pr-3 pl-9 text-xs"
-      data-testid={`ci-check-${check.id}`}
-    >
-      <CheckIcon check={check} />
-      <span className="truncate">{check.name}</span>
-      {check.app_name && <span className="text-muted-foreground shrink-0">({check.app_name})</span>}
-      <div className="min-w-0 flex-1" />
-      <CICheckTime check={check} />
-      {check.html_url && (
-        <a
-          href={check.html_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open ${check.name} check details`}
-          className="text-muted-foreground hover:text-foreground shrink-0"
-          data-testid={`ci-check-link-${check.id}`}
-        >
-          <ExternalLink className="size-3" />
-        </a>
-      )}
-    </div>
-  );
-}
-
-/** "started 5m ago" while a check runs, its duration once it finished. */
-function CICheckTime({ check }: { check: CICheck }) {
-  const { t } = useTranslation();
-  const timing = checkTiming(check);
-  if (!timing) return null;
-  let label: string;
-  if (timing.kind === 'took') {
-    label = formatActionDuration(timing.durationMs);
-  } else {
-    const minutes = Math.floor(timing.elapsedMs / 60_000);
-    label =
-      minutes < 1
-        ? t('review.ci.startedJustNow', 'started just now')
-        : t('review.ci.startedAgo', {
-            time: elapsedMinutesLabel(minutes, t),
-            defaultValue: 'started {{time}} ago',
-          });
-  }
-  return (
-    <span
-      className="text-muted-foreground shrink-0 tabular-nums"
-      data-testid={`ci-check-time-${check.id}`}
-    >
-      {label}
     </span>
   );
 }

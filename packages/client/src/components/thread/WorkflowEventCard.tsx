@@ -186,17 +186,17 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       statusIcon = isPassed ? (
         <Check className="icon-xs text-muted-foreground" />
       ) : (
-        <X className="icon-xs text-destructive" />
+        <X className="icon-xs text-status-error" />
       );
       detail = (
         <>
           <span
-            className={cn('font-medium', isPassed ? 'text-muted-foreground' : 'text-destructive')}
+            className={cn('font-medium', isPassed ? 'text-muted-foreground' : 'text-status-error')}
           >
             {isPassed ? 'completed' : 'failed'}
           </span>
           {!isPassed && metadata.error && (
-            <span className="text-destructive/80 min-w-0 truncate font-mono">
+            <span className="text-status-error/80 min-w-0 truncate font-mono">
               : {metadata.error}
             </span>
           )}

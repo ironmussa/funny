@@ -34,7 +34,8 @@ import { threadCwd } from '../thread-cwd.js';
 import { wsBroker } from '../ws-broker.js';
 import { recordCheckRun } from './check-run-metric.js';
 import { acquireChecksPlace, type ChecksPlace } from './checks-queue.js';
-import { runCheck } from './runner.js';
+import { abandonRun } from './run-owner.js';
+import { openQueuedRun, runCheck } from './runner.js';
 import { summarizeCheckRun } from './summary.js';
 import { planCheck, type CheckPlan, type CheckRequest } from './toolchain.js';
 
@@ -142,7 +143,7 @@ async function startInBackground(
   spec: string,
   projectPath: string | null,
 ): Promise<AgentToolResult> {
-  if (!projectPath) return spawnBackgroundJob(threadId, userId, plan, progressPath, spec);
+  if (!projectPath) return spawnHolding(threadId, userId, plan, progressPath, spec, () => {});
   // The job runs in another process: the runner holds its `checks` place from
   // spawn to the job's end, and spawns it only once it has one.
   let place: number | null = null;
@@ -171,7 +172,11 @@ async function startInBackground(
   );
 }
 
-/** Spawn the background job and give its `checks` place back when it ends. */
+/**
+ * Spawn the background job and give its `checks` place back when it ends. The
+ * job takes the run over when it starts; one that never got there leaves it to
+ * this process, which ends it.
+ */
 async function spawnHolding(
   threadId: string,
   userId: string,
@@ -182,11 +187,15 @@ async function spawnHolding(
 ): Promise<AgentToolResult> {
   try {
     const result = await spawnBackgroundJob(threadId, userId, plan, progressPath, spec, (jobId) => {
-      void whenJobEndsLazy(jobId).then(release);
+      void whenJobEndsLazy(jobId).then(() => {
+        release();
+        abandonRun(progressPath);
+      });
     });
     return result;
   } catch (error) {
     release();
+    abandonRun(progressPath);
     throw error;
   }
 }
@@ -202,7 +211,7 @@ async function spawnBackgroundJob(
   plan: CheckPlan,
   progressPath: string,
   spec: string,
-  onSpawned?: (jobId: string) => void,
+  onSpawned: (jobId: string) => void,
 ): Promise<AgentToolResult> {
   const { spawnJob } = await import('../agent-job-manager.js');
   const job = await spawnJob({
@@ -214,7 +223,7 @@ async function spawnBackgroundJob(
     // `run-cli` prints only the summary, at the end: there is no output to report meanwhile.
     checkIn: false,
   });
-  onSpawned?.(job.id);
+  onSpawned(job.id);
   return text(
     `Started ${plan.kind} in the background (job ${job.id}): ` +
       `${plan.steps.map((step) => step.command).join(' ; ')}\n` +
@@ -247,6 +256,7 @@ async function runChecks(
   const progressFile = progressPathFor(userId, runId);
   if (progressFile.isErr()) return text(progressFile.error, true);
   const progressPath = progressFile.value;
+  openQueuedRun(plan, progressPath);
   const inputKey = checkInputKey(args);
   announce(userId, threadId, {
     runId,
@@ -272,6 +282,7 @@ async function runChecks(
     try {
       place = await acquireChecksPlace(projectPath, { signal });
     } catch {
+      abandonRun(progressPath);
       return text(
         `${plan.kind} was cancelled while it waited for a place in the checks queue.`,
         true,

@@ -1,6 +1,6 @@
 import { AVATAR_ORIGINS } from '@funny/shared/avatar-policy';
 import { FRAME_SRC, frameAncestorsFor } from '@funny/shared/frame-policy';
-import type { Context, Hono } from 'hono';
+import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { logger as honoLogger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
@@ -58,6 +58,20 @@ export function buildSecureHeadersConfig() {
   };
 }
 
+const SIGNED_MEDIA_PATH = '/api/files/raw-signed';
+
+/**
+ * A signed media URL exists to be loaded by the app from another origin (the
+ * server's, or Vite's in development), which `secureHeaders()`'s default
+ * `Cross-Origin-Resource-Policy: same-origin` makes the browser refuse. The
+ * signature is what authorizes the read. Mount it BEFORE `secureHeaders()`,
+ * which writes its headers over the route's own once the route answered.
+ */
+const allowCrossOriginEmbedding: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.res.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+};
+
 interface Options {
   /** Client dev server port for CORS (default: 5173) */
   clientPort: number;
@@ -74,6 +88,7 @@ export function setupMiddleware(app: Hono<HonoEnv>, { clientPort, corsOrigin }: 
   app.onError(handleError);
 
   app.use('*', honoLogger());
+  app.use(SIGNED_MEDIA_PATH, allowCrossOriginEmbedding);
   app.use('*', secureHeaders(buildSecureHeadersConfig()));
   app.use(
     '*',

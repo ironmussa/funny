@@ -3,6 +3,7 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+import { useCloseAroundTooltip } from './escape-scope';
 import { usePortalContainer } from './portal-container';
 import { useTooltipCoverRef } from './tooltip-cover';
 
@@ -54,14 +55,20 @@ function TooltipProvider({
 function Tooltip({
   disableHoverablePopup,
   disabled,
+  onOpenChange,
   ...props
 }: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
   const disableFromProvider = React.useContext(TooltipHoverableContext);
   const tooltipsOff = useTooltipsOff();
+  const closeAround = useCloseAroundTooltip();
   return (
     <TooltipPrimitive.Root
       disableHoverablePopup={disableHoverablePopup ?? disableFromProvider}
       disabled={disabled || tooltipsOff}
+      onOpenChange={(open, details) => {
+        onOpenChange?.(open, details);
+        if (!open && details.reason === 'escape-key') closeAround(details.event);
+      }}
       {...props}
     />
   );

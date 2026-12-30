@@ -2,7 +2,6 @@ import type { JsonObject } from '@funny/shared/json';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PreviewModeToggle } from '@/components/PreviewModeToggle';
 import { MessageContent } from '@/components/thread/MessageContent';
 import { Button } from '@/components/ui/button';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
@@ -15,7 +14,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 
 import { showsCallSummary } from './call-summary';
 import { EditFilePathLink } from './EditFileCardParts';
-import { FileCopyButton } from './FileCopyButton';
+import { FileContentActions } from './FileContentActions';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
@@ -189,23 +188,20 @@ export function WriteFileCard({
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
           <div className="border-border/30 bg-background sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-3 py-1 backdrop-blur-xs">
             <span className="text-muted-foreground truncate text-xs font-medium">{fileName}</span>
-            <div className="flex shrink-0 items-center gap-1">
-              {ext && (
-                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-xs">
-                  {ext}
-                </span>
-              )}
-              {isMarkdown && (
-                <PreviewModeToggle
-                  previewing={renderMarkdown}
-                  onToggle={() => setRenderMarkdown((value) => !value)}
-                  size="icon-xs"
-                  tooltipSide="left"
-                  testId="write-file-toggle-markdown"
-                />
-              )}
-              <FileCopyButton content={content} testId="write-file-copy" />
-            </div>
+            <FileContentActions
+              ext={ext}
+              content={content}
+              markdown={
+                isMarkdown
+                  ? {
+                      rendered: renderMarkdown,
+                      onToggle: () => setRenderMarkdown((value) => !value),
+                    }
+                  : undefined
+              }
+              downloadName={fileName}
+              testIdPrefix="write-file"
+            />
           </div>
           <div>
             <WriteFileText

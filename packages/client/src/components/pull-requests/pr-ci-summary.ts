@@ -17,6 +17,10 @@ export interface PRCiSummary {
   /** Checks that finished, passed or not. */
   done: number;
   passed: number;
+  /** Of the passed ones, those that did not run (skipped). */
+  skipped: number;
+  /** Of the passed ones, those whose app gave no verdict (neutral). */
+  neutral: number;
   failed: number;
   running: number;
   queued: number;
@@ -29,6 +33,10 @@ function checkState(check: CICheck): PRCiCheckState {
   if (check.status === 'in_progress') return 'running';
   if (check.status === 'queued') return 'queued';
   return PASSING.has(check.conclusion) ? 'passed' : 'failed';
+}
+
+function countConcluded(checks: readonly CICheck[], conclusion: CICheck['conclusion']): number {
+  return checks.filter((c) => c.status === 'completed' && c.conclusion === conclusion).length;
 }
 
 /** The CI summary, or null when the pull request reports no checks. */
@@ -47,6 +55,8 @@ export function prCiSummary(detail: Pick<PRDetail, 'checks'>): PRCiSummary | nul
     total: checks.length,
     done: counts.passed + counts.failed,
     passed: counts.passed,
+    skipped: countConcluded(detail.checks, 'skipped'),
+    neutral: countConcluded(detail.checks, 'neutral'),
     failed: counts.failed,
     running: counts.running,
     queued: counts.queued,

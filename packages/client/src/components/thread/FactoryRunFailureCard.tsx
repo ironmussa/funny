@@ -179,7 +179,7 @@ export function FactoryRunFailure({
         {held ? (
           <ShieldAlert className="text-status-warning icon-sm shrink-0" />
         ) : (
-          <X className="text-destructive icon-sm shrink-0" />
+          <X className="text-status-error icon-sm shrink-0" />
         )}
         <span className="text-foreground font-medium">{failureCardTitle(t, heldReason, step)}</span>
         <span className="text-muted-foreground ml-auto">

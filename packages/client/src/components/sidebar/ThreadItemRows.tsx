@@ -87,6 +87,22 @@ function RuntimeBadge({ thread }: { thread: Thread }) {
   return null;
 }
 
+/**
+ * The width the title's line gives up to the hover actions that reach past the
+ * time, so its icons stay visible and clickable. Only what those buttons take
+ * (Done is there when the row has a `data-done-action`): with none, nothing moves.
+ */
+const ACTIONS_ROOM = cn(
+  // The pin beside the ⋮.
+  'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-4 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-4',
+  // And Done.
+  'group-hover/thread:group-has-[[data-done-action]]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:group-has-[[data-done-action]]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
+);
+
+/** A pinned row's pin and ⋮ have their place at rest too: only Done comes in over the title. */
+const PINNED_ACTIONS_ROOM =
+  'group-hover/thread:group-has-[[data-done-action]]/thread:has-[[data-row-indicators]:not(:empty)]:pr-7 group-has-[:focus-visible]/thread:group-has-[[data-done-action]]/thread:has-[[data-row-indicators]:not(:empty)]:pr-7';
+
 export function ThreadItemTitleRow({
   thread,
   search,
@@ -109,10 +125,7 @@ export function ThreadItemTitleRow({
         'flex min-w-0 items-center gap-1.5',
         // One line high whatever the icons: a row does not grow when one appears.
         compact && TITLE_LINE_HEIGHT,
-        // The hover actions reach past the time, over the end of this line: the
-        // title gives up that width, so the icons stay visible and clickable.
-        compact &&
-          'group-hover/thread:has-[[data-row-indicators]:not(:empty)]:pr-12 group-has-[:focus-visible]/thread:has-[[data-row-indicators]:not(:empty)]:pr-12',
+        compact && (thread.pinned ? PINNED_ACTIONS_ROOM : ACTIONS_ROOM),
       )}
     >
       {title}

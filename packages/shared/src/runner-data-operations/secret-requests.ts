@@ -59,6 +59,43 @@ export const SECRET_REQUEST_OPERATIONS = [
       delivery: value.delivery,
     }),
   }),
+  // An agent asks its owner to delete a project secret (`funny_delete_secret`):
+  // nothing is deleted until the owner approves the card. The service takes the
+  // owner and the project from the thread's row; an unknown name or scope is
+  // refused with an answer the agent reads. Never from a sandbox: what runs
+  // there is readable and steerable by others.
+  defineDataOperation({
+    name: 'data:request_secret_deletion',
+    kind: 'requestSecretDeletion',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({ threadId: id, name: text, scope: text, reason: text }),
+    output: returns<
+      AgentToolAnswer<
+        'data:request_secret_deletion_response',
+        {
+          id: string;
+          name: string;
+          scope: 'user' | 'project';
+          /** The other scope has a secret of this name too, which stays. */
+          otherScopeRemains: boolean;
+        }
+      >
+    >(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      name: input.name,
+      scope: input.scope,
+      reason: input.reason,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      name: value.name,
+      scope: value.scope,
+      reason: value.reason,
+    }),
+  }),
   // The handler adds the owner check `refs` does not make, as for project secrets.
   defineDataOperation({
     name: 'data:secret_files_take',

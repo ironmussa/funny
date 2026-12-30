@@ -1,5 +1,5 @@
 // secret-requests/service.ts create() after the fix of #666: the whole ask (reaskPending ->
-// insertNew -> cancelSiblings) is one turn of a queue in the process (oneCreateAtATime), so
+// insertNew -> cancelSiblings) is one turn of a queue in the process (oneAskAtATime), so
 // the second ask for a name finds the first one's pending row and reuses it.
 //
 // One server process: the queue does not order the asks of two of them.

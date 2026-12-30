@@ -71,6 +71,11 @@ export function factoryBoardColumn(state: string): FactoryBoardColumnId {
   return COLUMN_BY_STATE.get(state) ?? 'needs_person';
 }
 
+/** The run's column from its own state: one stopped after a failure waits for a person. */
+export function factoryRunColumn(run: Pick<FactoryRun, 'state' | 'reason'>): FactoryBoardColumnId {
+  return isFactoryRunStoppedAfterFailure(run) ? 'needs_person' : factoryBoardColumn(run.state);
+}
+
 type PlacedRun = Pick<
   FactoryRun,
   'id' | 'factoryId' | 'issueNumber' | 'state' | 'reason' | 'startedAt' | 'triage' | 'lane'
@@ -158,9 +163,7 @@ export function placeFactoryRuns<R extends PlacedRun>(
       placed.set(run.id, 'delivery');
       continue;
     }
-    const column = isFactoryRunStoppedAfterFailure(run)
-      ? 'needs_person'
-      : factoryBoardColumn(run.state);
+    const column = factoryRunColumn(run);
     const ended = run.state === 'failed' || run.state === 'stopped' || run.state === 'no_change';
     placed.set(run.id, ended && superseded.has(run.id) ? 'done' : column);
   }

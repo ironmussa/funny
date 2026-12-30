@@ -242,6 +242,56 @@ async function runStep(
 }
 
 /** The run's in-memory progress, written to the file unless the command writes it. */
+/** A run whose steps have not started. */
+function queuedProgress(plan: CheckPlan, startedAt: number): CheckProgress {
+  const head = { status: 'running' as const, startedAt, updatedAt: startedAt };
+  if (plan.progress === 'test') {
+    const suites = plan.steps.map((step) => ({
+      name: step.name,
+      related: false,
+      status: 'queued' as const,
+      passed: 0,
+      failed: 0,
+      skipped: 0,
+      running: [],
+      slow: [],
+      failures: [],
+      files: [],
+    }));
+    return { kind: 'test', progress: { version: TEST_PROGRESS_VERSION, ...head, suites } };
+  }
+  const steps = plan.steps.map((step) => ({
+    id: step.command,
+    name: step.name,
+    status: 'queued' as const,
+    errors: 0,
+    warnings: 0,
+    tail: [],
+  }));
+  return {
+    kind: 'task',
+    progress: { version: TASK_PROGRESS_VERSION, title: plan.kind, ...head, steps, issues: [] },
+  };
+}
+
+function writeProgress(path: string, progress: CheckProgress['progress']): void {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(progress));
+  renameSync(tmp, path);
+}
+
+/**
+ * Writes a run's progress file with every step queued, owned by this process.
+ * Call it before the run is announced: a card reads the file at once, and gives
+ * up on one that stays missing while the run waits in the checks queue. A run
+ * that then never starts must be ended with `abandonRun`.
+ */
+export function openQueuedRun(plan: CheckPlan, progressPath: string): void {
+  // Before the file says `running`, as in `runCheck`.
+  claimRun(progressPath);
+  writeProgress(progressPath, queuedProgress(plan, Date.now()).progress);
+}
+
 class RunProgress {
   /** Set by `close`: a step still winding down must not touch the run. */
   private closed = false;
@@ -250,44 +300,9 @@ class RunProgress {
   private readonly task: TaskProgress | null;
 
   constructor(plan: CheckPlan, path: string, now: () => number) {
-    const startedAt = now();
-    const head = { status: 'running' as const, startedAt, updatedAt: startedAt };
-    this.test =
-      plan.progress === 'test'
-        ? {
-            version: TEST_PROGRESS_VERSION,
-            ...head,
-            suites: plan.steps.map((step) => ({
-              name: step.name,
-              related: false,
-              status: 'queued' as const,
-              passed: 0,
-              failed: 0,
-              skipped: 0,
-              running: [],
-              slow: [],
-              failures: [],
-              files: [],
-            })),
-          }
-        : null;
-    this.task =
-      plan.progress === 'task'
-        ? {
-            version: TASK_PROGRESS_VERSION,
-            title: plan.kind,
-            ...head,
-            steps: plan.steps.map((step) => ({
-              id: step.command,
-              name: step.name,
-              status: 'queued' as const,
-              errors: 0,
-              warnings: 0,
-              tail: [],
-            })),
-            issues: [],
-          }
-        : null;
+    const queued = queuedProgress(plan, now());
+    this.test = queued.kind === 'test' ? queued.progress : null;
+    this.task = queued.kind === 'task' ? queued.progress : null;
     const value = (this.test ?? this.task)!;
     this.file = plan.progressEnv
       ? null
@@ -358,14 +373,25 @@ class RunProgress {
   }
 }
 
-/** The progress file a self-reporting command wrote, if it is valid. */
-function readOwnProgress(plan: CheckPlan, path: string): CheckProgress | null {
-  let raw: string;
+function readIfPresent(path: string): string | null {
   try {
-    raw = readFileSync(path, 'utf8');
+    return readFileSync(path, 'utf8');
   } catch {
     return null;
   }
+}
+
+/**
+ * The progress file a self-reporting command wrote, if it is valid. `queued`
+ * is what the file held before the command ran: unchanged, it wrote nothing.
+ */
+function readOwnProgress(
+  plan: CheckPlan,
+  path: string,
+  queued: string | null,
+): CheckProgress | null {
+  const raw = readIfPresent(path);
+  if (raw === null || raw === queued) return null;
   if (plan.progress === 'test') {
     const parsed = parseTestProgress(raw);
     return parsed.ok ? { kind: 'test', progress: parsed.value } : null;
@@ -381,9 +407,7 @@ function readOwnProgress(plan: CheckPlan, path: string): CheckProgress | null {
 function finalizeOwnProgress(found: CheckProgress, path: string, at: number): void {
   if (found.progress.status !== 'running') return;
   Object.assign(found.progress, { status: 'failed', finishedAt: at, updatedAt: at });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(found.progress));
-  renameSync(tmp, path);
+  writeProgress(path, found.progress);
 }
 
 /** tsc with `--diagnostics`, so the widget can say how many files and lines it checked. */
@@ -462,6 +486,7 @@ async function followRun(
   now: () => number,
   started: number,
 ): Promise<CheckRunResult> {
+  const queued = plan.progressEnv ? readIfPresent(options.progressPath) : null;
   const run = new RunProgress(plan, options.progressPath, now);
   let stopped: CheckRunResult['stopped'];
   let outcome: StepsOutcome = { exitCode: 1, tail: [] };
@@ -491,8 +516,10 @@ async function followRun(
   }
   const failed = outcome.exitCode !== 0;
   const own = run.close(failed, now());
-  const reported = plan.progressEnv ? readOwnProgress(plan, options.progressPath) : null;
+  const reported = plan.progressEnv ? readOwnProgress(plan, options.progressPath, queued) : null;
   if (reported) finalizeOwnProgress(reported, options.progressPath, now());
+  // The command never reported: end the queued file, or it stays `running`.
+  else if (queued !== null) writeProgress(options.progressPath, own.progress);
   const progress = reported ?? own;
   return {
     exitCode: outcome.exitCode,

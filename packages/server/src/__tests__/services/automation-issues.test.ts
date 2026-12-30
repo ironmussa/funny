@@ -322,6 +322,45 @@ describe('the issues of an automation', () => {
     });
   });
 
+  test("an issue says where its newest run is in the owner's factory of the project", async () => {
+    await check('a', 'b');
+    await answer(reply({ issues: [issue('A', 'a'), issue('B', 'b')] }));
+    const [sent, unsent] = (await lastRun()).issues!.map(({ number }) => number);
+    seedUser(t.db, 'bob');
+    seedProject(t.db, { id: 'p2', userId: 'alice', path: '/other' });
+    const factory = (id: string, projectId: string, userId: string) =>
+      t.db
+        .insert(schema.factorySettings)
+        .values({ id, projectId, userId, enabled: 1, createdAt: '2030', updatedAt: '2030' })
+        .run();
+    factory('own', 'p1', 'alice');
+    factory('elsewhere', 'p2', 'alice');
+    factory('bobs', 'p1', 'bob');
+    const factoryRun = (
+      id: string,
+      factoryId: string,
+      issueNumber: number,
+      state: string,
+      startedAt: string,
+    ) =>
+      t.db
+        .insert(schema.factoryRuns)
+        .values({ id, factoryId, issueNumber, state, startedAt, prUrl: 'https://pr' })
+        .run();
+    factoryRun('old', 'own', sent!, 'failed', '2030-01-01');
+    factoryRun('new', 'own', sent!, 'waiting_human', '2030-01-02');
+    factoryRun('other-project', 'elsewhere', unsent!, 'merged', '2030-01-03');
+    factoryRun('other-user', 'bobs', unsent!, 'merged', '2030-01-03');
+
+    const inbox = (await automationsPort.inbox('alice', {}))._unsafeUnwrap();
+    for (const { issues } of [inbox[0]!.run, await lastRun()]) {
+      expect(issues!.map(({ number, factory }) => [number, factory])).toEqual([
+        [sent!, { state: 'waiting_human', reason: null, delivery: true }],
+        [unsent!, null],
+      ]);
+    }
+  });
+
   test('several findings with one fix are one issue, under the permanent one', async () => {
     await check('a', 'b', 'c', 'd');
     const { content: prompt, roleInputs } = runner.starts[0]!;

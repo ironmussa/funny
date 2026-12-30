@@ -8,7 +8,21 @@ import * as React from 'react';
 import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
-const Sheet = SheetPrimitive.Root;
+import { EscapeContent, EscapeRoot, useEscapeRoot } from './escape-scope';
+
+function Sheet({
+  children,
+  ...props
+}: Omit<React.ComponentPropsWithoutRef<typeof SheetPrimitive.Root>, 'children' | 'actionsRef'> & {
+  children?: React.ReactNode;
+}) {
+  const { actionsRef, close } = useEscapeRoot();
+  return (
+    <SheetPrimitive.Root actionsRef={actionsRef} {...props}>
+      <EscapeRoot close={close}>{children}</EscapeRoot>
+    </SheetPrimitive.Root>
+  );
+}
 
 const SheetPortal = SheetPrimitive.Portal;
 
@@ -89,7 +103,7 @@ function SheetContent({
         className={cn(sheetVariants({ side }), className)}
         {...props}
       >
-        {children}
+        <EscapeContent>{children}</EscapeContent>
         <SheetPrimitive.Close className="data-open:bg-secondary absolute top-4 right-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none">
           <X className="icon-base" />
           <span className="sr-only">Close</span>

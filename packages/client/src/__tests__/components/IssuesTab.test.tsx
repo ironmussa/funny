@@ -788,6 +788,13 @@ describe('IssuesTab and the issue factory', () => {
     expect(controls).toContainElement(selectAll);
     expect(selectAll.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(controls).not.toContainElement(screen.getByTestId('issues-refresh'));
+    // Refresh comes first on the search line, before the search box.
+    expect(
+      screen
+        .getByTestId('issues-refresh')
+        .compareDocumentPosition(screen.getByTestId('issues-search-input')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     // The count sits beside the search box, not on that line.
     const count = screen.getByTestId('issues-search-count');

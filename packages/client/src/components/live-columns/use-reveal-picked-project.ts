@@ -5,12 +5,12 @@ import { useProjectScope } from '@/hooks/use-project-scope';
 import { createClientLogger } from '@/lib/client-logger';
 import { pickWithCreatedThread } from '@/lib/project-scope';
 
-const log = createClientLogger('LiveColumnsView');
+const log = createClientLogger('project-scope');
 
 /**
- * Adds a project picked for a grid column to the project scope, so the column
- * the user just placed shows: the scope hides a column whose project it leaves
- * out. The other picked projects stay. A scratch pick changes nothing (a
+ * Adds a project picked for a new thread (a grid column, a kanban card) to the
+ * project scope, so what the user just placed shows: the scope hides the threads
+ * of a project it leaves out. The other picked projects stay. A scratch pick changes nothing (a
  * scratch column always shows).
  */
 export function useRevealPickedProject(): (projectId: string) => void {

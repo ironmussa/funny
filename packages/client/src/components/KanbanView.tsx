@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { KanbanColumn } from '@/components/kanban/KanbanColumn';
 import type { KanbanColumnPages } from '@/components/kanban/use-column-pages';
+import { useRevealPickedProject } from '@/components/live-columns/use-reveal-picked-project';
 import { SlideUpPrompt } from '@/components/SlideUpPrompt';
 import { toast } from '@/components/ui/toast';
 import { readThreadGitStatus } from '@/data/git/read';
@@ -190,7 +191,8 @@ function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) 
   // Kanban forces idle for backlog/planning columns; in_progress runs normally.
   // Local/worktree comes from the caller's runtime row (project-runtime-settings).
   const defaultThreadMode = useProjectThreadMode(projectId);
-  const { creating, createThread: handlePromptSubmit } = useThreadCreation({
+  const revealPickedProject = useRevealPickedProject();
+  const { creating, createThread } = useThreadCreation({
     projectId: projectId ?? null,
     defaultThreadMode,
     forceIdle: stage === 'backlog' || stage === 'planning',
@@ -200,6 +202,14 @@ function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) 
       toast.success(t('toast.threadCreated', { title: threadDisplayTitle(thread?.title) }));
     },
   });
+
+  // The column's button offers every project: one the filter leaves out is added
+  // to it, or the new card would not show. At the send, not when the server
+  // answers: by then the user may have left the board, and this would bring it back.
+  const handlePromptSubmit: typeof createThread = (...args) => {
+    if (projectId) revealPickedProject(projectId);
+    return createThread(...args);
+  };
 
   const close = useCallback(() => setOpen(false), []);
   return { open, close, projectId, handleAddThread, handlePromptSubmit, creating };

@@ -4,7 +4,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
-import { EventCard, EventCardHeader } from '@/components/thread/EventCard';
+import {
+  EventCard,
+  EventCardBar,
+  EventCardEnd,
+  EventCardIcon,
+} from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { useThreadViewById } from '@/stores/thread-context';
@@ -45,17 +50,16 @@ function RecoveryPrompt({ provider, projectId }: { provider: string; projectId: 
   const [open, setOpen] = useState(true);
   return (
     <>
-      <EventCard
-        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
-        role="status"
-      >
-        <EventCardHeader className="min-w-48 flex-1">
-          <AlertTriangle className="icon-sm text-status-warning shrink-0" />
+      <EventCard tone="warning" padding="none" role="status">
+        <EventCardBar className="flex-wrap">
+          <EventCardIcon icon={AlertTriangle} tone="warning" />
           <p className="text-foreground font-medium">{t('thread.providerAuthExpired')}</p>
-        </EventCardHeader>
-        <Button variant="outline" size="xs" onClick={() => setOpen(true)}>
-          {t('thread.reconnectProvider')}
-        </Button>
+          <EventCardEnd>
+            <Button size="xs" onClick={() => setOpen(true)} data-testid="provider-auth-reconnect">
+              {t('thread.reconnectProvider')}
+            </Button>
+          </EventCardEnd>
+        </EventCardBar>
       </EventCard>
       {open && (
         <ProviderSetupDialog

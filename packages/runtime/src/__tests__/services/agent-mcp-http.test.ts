@@ -120,6 +120,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_automation_list',
       'funny_automation_trigger',
       'funny_automation_update',
+      'funny_delete_secret',
       'funny_factory_control',
       'funny_factory_dismiss_finding',
       'funny_factory_request_approval',
@@ -167,6 +168,7 @@ describe('funny MCP servers over HTTP', () => {
     );
     expect(ownerTools).toEqual([]);
     expect(tools).not.toContain('funny_settings_get');
+    expect(tools).not.toContain('funny_delete_secret');
     // Only the thread the factory started to implement a run reports findings.
     expect(tools.includes('funny_factory_report_finding')).toBe(name === 'a factory thread');
     expect(tools).toContain('funny_run_checks');
@@ -207,6 +209,7 @@ describe('funny MCP servers over HTTP', () => {
     const tools = await listTools(expectHttpMcpEntry(servers.funny));
     expect(tools).toContain('funny_factory_runs');
     expect(tools.filter((tool) => tool.startsWith('funny_automation_'))).toEqual([]);
+    expect(tools).not.toContain('funny_delete_secret');
   });
 
   test('the instructions a thread gets name only the tools it is listed', async () => {

@@ -355,6 +355,7 @@ export function createThreadsPort(
               // A thread view holds long tool outputs as a head and a tail;
               // `toolCallOutput` reads one whole on demand.
               truncateToolOutputs: true,
+              markToolCalls: true,
             })
             .finally(() => fetchSpan.end('ok')),
           messageQueueRepo.queueCount(id).finally(() => queueCountSpan.end('ok')),

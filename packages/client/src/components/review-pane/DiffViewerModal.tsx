@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FileTree } from '@/components/FileTree';
+import { ResizableFileSidebar } from '@/components/ResizableFileSidebar';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SearchBar } from '@/components/ui/search-bar';
@@ -121,10 +122,7 @@ export function DiffViewerModal({
         {expandedFile && (
           <div className="flex min-h-0 flex-1">
             {/* File tree sidebar */}
-            <div
-              className="border-border flex w-[280px] shrink-0 flex-col border-r"
-              data-testid="expanded-diff-file-tree"
-            >
+            <ResizableFileSidebar testIdPrefix="expanded-diff">
               <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
                 <SearchBar
                   query={fileSearch}
@@ -156,7 +154,7 @@ export function DiffViewerModal({
                   virtualize
                 />
               </div>
-            </div>
+            </ResizableFileSidebar>
 
             {/* Diff viewer */}
             <div className="flex min-w-0 flex-1 flex-col">

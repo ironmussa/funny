@@ -88,6 +88,8 @@ export type {
   PRReactionContent,
   PRFile,
   PRCommit,
+  PRCommitAuthor,
+  PRCommitChecks,
   CloneRepoRequest,
   ActionStatus,
   ActionRun,
@@ -324,10 +326,12 @@ export type {
   RunTriageStatus,
   Automation,
   AutomationRun,
+  AutomationIssueFactoryRun,
   AutomationRunIssue,
   CreateAutomationRequest,
   UpdateAutomationRequest,
   InboxItem,
+  InboxAutomation,
   InboxThread,
 } from './types/automations.js';
 

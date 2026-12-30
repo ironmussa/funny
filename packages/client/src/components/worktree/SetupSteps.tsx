@@ -25,7 +25,7 @@ export function StepIcon({
 }) {
   if (status === 'completed') return <Check className={cn(size, 'text-status-success')} />;
   if (status === 'running') return <Spinner size={STEP_SPINNER_SIZE[size]} tone="primary" />;
-  if (status === 'failed') return <X className={cn(size, 'text-destructive')} />;
+  if (status === 'failed') return <X className={cn(size, 'text-status-error')} />;
   return (
     <span
       className={cn(size, 'border-muted-foreground/40 inline-block rounded-full border')}
@@ -55,13 +55,13 @@ export function SetupSteps({
                 'text-compact',
                 step.status === 'completed' && 'text-muted-foreground',
                 step.status === 'running' && 'text-foreground',
-                step.status === 'failed' && 'text-destructive',
+                step.status === 'failed' && 'text-status-error',
               )}
             >
               {step.label}
             </span>
             {step.error && (
-              <pre className="bg-destructive/5 text-destructive/80 text-compact mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono wrap-break-word whitespace-pre-wrap">
+              <pre className="bg-status-error/5 text-status-error/80 text-compact mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono wrap-break-word whitespace-pre-wrap">
                 {stripAnsi(step.error)}
               </pre>
             )}

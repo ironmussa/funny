@@ -175,6 +175,11 @@ describe('the sign-ins of a start', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  test('a read-only thread asks for nothing, so its start logs no refusal', async () => {
+    expect(await loadSignedInServers(thread({ readOnly: 1 }))).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   test('a server that cannot answer (an older one refuses) starts the agent without them', async () => {
     request.mockResolvedValue({ type: 'data:ack', success: false, error: 'not allowed' });
     expect(await loadSignedInServers(thread())).toBeUndefined();

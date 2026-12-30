@@ -1024,6 +1024,30 @@ describe('AgentLifecycleManager', () => {
       const manager = createManager();
       expect(manager.extractActiveAgentSnapshot()).toBe(snapshot);
     });
+
+    // Unlike stopAllAgents: the next instance adopts these agents, so their
+    // processes stay alive and their threads are not marked interrupted.
+    test('hands the agents over without stopping them or interrupting their threads', async () => {
+      const agent = new FakeAgentProcess('t-1');
+      const kill = vi.spyOn(agent, 'kill');
+      mocks.orchestrator.extractActiveAgentSnapshot.mockReturnValue({
+        agents: new Map([['t-1', agent]]),
+        resultReceived: new Set<string>(),
+        lastActivityAt: new Map<string, number>(),
+        lastOptions: new Map<string, ProcessOptionsSnapshot>(),
+      });
+
+      const { agents } = createManager().extractActiveAgentSnapshot();
+      // A stop runs in the background: let one that was started get to its calls.
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(agents.get('t-1')).toBe(agent);
+      expect(kill).not.toHaveBeenCalled();
+      expect(mocks.orchestrator.stopAgent).not.toHaveBeenCalled();
+      expect(mocks.orchestrator.stopAll).not.toHaveBeenCalled();
+      expect(mocks.eventRouter.interruptForShutdown).not.toHaveBeenCalled();
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalled();
+    });
   });
 
   // A Stop pressed while the start is still preparing (seconds: workspace,

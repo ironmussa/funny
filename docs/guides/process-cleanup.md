@@ -47,25 +47,25 @@ When the server hot-reloads (file change), the old worker process dies but its c
 
 ### Layer 1 (Root Cause Fix): Prevent socket inheritance in agent processes
 
-**File:** `packages/core/src/agents/sdk-claude.ts:72-102`
+**File:** `packages/core/src/agents/sdk-claude-spawn.ts` (`createClaudeSpawn`)
 
-The Claude Agent SDK has a `spawnClaudeCodeProcess` hook that controls how it spawns its subprocess. On Windows, we provide a custom spawn function that uses `stdio: ['pipe', 'pipe', 'pipe']` — this triggers `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` in Node.js/libuv, which restricts handle inheritance to only the pipe handles. The server socket is NOT inherited.
+The Claude Agent SDK has a `spawnClaudeCodeProcess` hook that controls how it spawns its subprocess. funny always gives it a spawn function that uses `stdio: ['pipe', 'pipe', 'pipe']`: on Windows this triggers `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` in Node.js/libuv, which restricts handle inheritance to only the pipe handles. The server socket is NOT inherited.
 
 ```typescript
-if (process.platform === 'win32' && !sdkOptions.spawnClaudeCodeProcess) {
-  const { spawn } = await import('child_process');
-  sdkOptions.spawnClaudeCodeProcess = (options) => {
-    const child = spawn(options.command, options.args, {
-      stdio: ['pipe', 'pipe', 'pipe'], // ← triggers HANDLE_LIST restriction
-      cwd: options.cwd,
-      env: options.env,
-      windowsHide: true,
-    });
-    // wire abort signal...
-    return child;
-  };
-}
+return (options) => {
+  const child = spawn(options.command, options.args, {
+    stdio: ['pipe', 'pipe', 'pipe'], // ← triggers HANDLE_LIST restriction
+    cwd: options.cwd,
+    env: claudeSpawnEnv(options.env, delivered),
+    windowsHide: true,
+  });
+  if (child.stderr) onStderr(child.stderr);
+  if (process.platform === 'win32') killWindowsTreeOnAbort(child, options.signal);
+  return child;
+};
 ```
+
+The SDK reads a child's stderr only when it spawns the child itself, so `createClaudeSpawn` also hands that stream over: `sdk-claude.ts` logs it and adds its end to the error of a run that fails. A spawn function given by the caller (`ClaudeProcessOptions.spawnClaudeCodeProcess`) goes to the SDK unchanged; funny does not read that process's stderr, and its failure keeps the SDK's generic error.
 
 Same pattern already used by:
 
@@ -195,7 +195,7 @@ tail -f ~/.funny/logs/server-2026-02-22.log
 
 | File                                                  | Role                                               |
 | ----------------------------------------------------- | -------------------------------------------------- |
-| `packages/core/src/agents/sdk-claude.ts`              | Root cause fix: custom spawn with handle isolation |
+| `packages/core/src/agents/sdk-claude-spawn.ts`        | Root cause fix: custom spawn with handle isolation |
 | `packages/runtime/src/services/shutdown-manager.ts`   | Centralized shutdown registry                      |
 | `packages/runtime/src/kill-port.ts`                   | Pre-startup ghost socket cleanup                   |
 | `packages/runtime/src/kill-port-pids.ts`              | Which PIDs kill-port may kill                      |

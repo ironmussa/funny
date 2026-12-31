@@ -64,8 +64,9 @@ its spawn parent) SHALL NOT be held, in either direction: the owner already let 
 that child with its prompt. A thread that only names another as its parent for another reason (a
 fork, a pipeline's fix thread) SHALL NOT count.
 
-Every thread in the owner's thread list that has a held message SHALL show it at the row's status
-glyph, so the owner sees what waits for them without opening the thread.
+Every thread in the owner's thread list that has a held message SHALL show it with an icon
+beside the row's other activity icons (background commands, watchers), so the owner sees what waits
+for them without opening the thread. The row SHALL keep showing the thread's own status or time.
 
 #### Scenario: Held by default
 
@@ -102,8 +103,8 @@ glyph, so the owner sees what waits for them without opening the thread.
 #### Scenario: Held message in the thread list
 
 - **WHEN** thread B has a held message
-- **THEN** B's row in the thread list shows a held-message glyph in place of its status glyph until
-  the owner sends or discards every held message
+- **THEN** B's row in the thread list shows a held-message icon beside its activity icons, also while
+  the row is hovered, until the owner sends or discards every held message
 
 ### Requirement: A delivered message is a follow-up attributed to its sender
 

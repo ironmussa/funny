@@ -588,7 +588,8 @@ function useThreadItemState({
   const createBranchDialog = useCreateBranchDialog(thread.id, thread.projectId);
   const effectiveGitStatus = useStickyGitStatus(gitStatus);
 
-  const { status, activity } = useThreadRowStatus(thread);
+  // A held message is one of the row's icons, beside its commands and watchers.
+  const { status, activity } = useThreadRowStatus(thread, { heldApart: true });
   const descriptionId = useId();
   const rowRef = useRef<HTMLDivElement>(null);
   const displayTime = timeValue ?? timeAgo(thread.createdAt, t, now);

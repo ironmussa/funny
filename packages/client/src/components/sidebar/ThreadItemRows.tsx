@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { PlaceIcon } from '@/components/PlaceIcon';
 import { ThreadActionRunsIndicator } from '@/components/thread/ThreadActionRunsIndicator';
+import { HeldMessageGlyph } from '@/components/thread/ThreadStatusPin';
 import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import {
   ThreadWatcherIndicator,
@@ -26,6 +27,7 @@ import { HighlightText } from '@/components/ui/highlight-text';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openTool } from '@/components/workbench/workbench-controller';
+import { useThreadHasHeldMessage } from '@/data/thread-messages/hooks';
 import {
   isFactoryThread,
   isScratch,
@@ -362,8 +364,11 @@ function ThreadActivityIcons({
   gitStatus?: GitStatusInfo;
   surfaces: LiveSurfaces;
 }) {
+  const hasHeldMessage = useThreadHasHeldMessage(thread.id);
   return (
     <>
+      {/* Another thread's message waits for the user to send or discard it */}
+      {hasHeldMessage && <HeldMessageGlyph threadId={thread.id} withTooltip />}
       {/* Background jobs (funny_run_command) / watchers (funny_watch) */}
       <ThreadWatcherIndicator threadId={thread.id} />
       {/* GitHub Actions runs working on the thread's branch */}
@@ -488,7 +493,7 @@ function hasMetaContent(
 
 function resolveMetaRow(
   props: ThreadItemMetaRowProps,
-  /** The thread shows a live browser or desktop icon, or a background job / watcher. */
+  /** The thread shows a live browser or desktop icon, a held message, or a background job / watcher. */
   liveSurface: boolean,
 ) {
   const { thread, subtitle, contentSnippet, search, showLastMessage = false } = props;
@@ -582,8 +587,9 @@ function MetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const surfaces = useLiveSurfaces(thread);
   const hasBackground = useThreadHasBackgroundActivity(thread.id);
+  const hasHeldMessage = useThreadHasHeldMessage(thread.id);
   const liveSurface = surfaces.browser || surfaces.desktop || surfaces.device;
-  const row = resolveMetaRow(props, liveSurface || hasBackground);
+  const row = resolveMetaRow(props, liveSurface || hasBackground || hasHeldMessage);
   if (!row.visible) return null;
 
   return (

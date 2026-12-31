@@ -46,10 +46,14 @@ export interface ThreadStatusRest {
   activity: ThreadActivityView;
 }
 
-/** The one decision of what a thread's status shows, for the status pin and the thread rows. */
+/**
+ * The one decision of what a thread's status shows, for the status pin and the thread rows.
+ * `heldApart`: the caller shows a held message with an icon of its own, so the
+ * status stays the thread's.
+ */
 export function useThreadStatusRest(
   thread: Thread,
-  { canPin }: { canPin: boolean },
+  { canPin, heldApart = false }: { canPin: boolean; heldApart?: boolean },
 ): ThreadStatusRest {
   const runnerStatus = useRunnerStatusStore((s) => s.status);
   const displayStatus = getDisplayThreadStatus(thread.status, runnerStatus);
@@ -63,7 +67,11 @@ export function useThreadStatusRest(
   // "something new" and the failure showed after the thread was opened.
   const showUnreadDot = isUnread && !isBusy && displayStatus !== 'failed';
   const hasHeldMessage = useThreadHasHeldMessage(thread.id);
-  return { rest: statusRest(hasHeldMessage, showPin, showUnreadDot), displayStatus, activity };
+  return {
+    rest: statusRest(hasHeldMessage && !heldApart, showPin, showUnreadDot),
+    displayStatus,
+    activity,
+  };
 }
 
 /** The words for a thread's own status. */
@@ -92,9 +100,12 @@ interface ThreadRowState {
  * The status a thread row shows in place of its time, or null when it has none
  * to show: a thread at rest, or one that ended and was read.
  */
-export function useThreadRowStatus(thread: Thread): ThreadRowState {
+export function useThreadRowStatus(
+  thread: Thread,
+  { heldApart = false }: { heldApart?: boolean } = {},
+): ThreadRowState {
   const { t } = useTranslation();
-  const shown = useThreadStatusRest(thread, { canPin: false });
+  const shown = useThreadStatusRest(thread, { canPin: false, heldApart });
   const { rest, displayStatus, activity } = shown;
   const withLabel = (label: string) => ({ status: { ...shown, label }, activity });
   if (rest === 'held') return withLabel(t('threadMessages.heldIndicator'));

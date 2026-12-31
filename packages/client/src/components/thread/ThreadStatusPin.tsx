@@ -212,7 +212,7 @@ function ThreadPinRest({
 }
 
 /** Another thread's message waits for the owner to send it to the agent or discard it. */
-function HeldMessageGlyph({
+export function HeldMessageGlyph({
   threadId,
   withTooltip,
   size = 'default',
@@ -224,7 +224,7 @@ function HeldMessageGlyph({
   const { t } = useTranslation();
   const glyph = (
     <Mail
-      className={cn('text-status-warning', ICON_CLASS[size])}
+      className={cn('text-status-warning shrink-0', ICON_CLASS[size])}
       data-testid={`thread-held-message-${threadId}`}
       aria-label={t('threadMessages.heldIndicator')}
     />

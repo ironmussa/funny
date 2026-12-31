@@ -5,6 +5,7 @@ import {
   FolderX,
   Globe,
   type LucideIcon,
+  Mail,
   Monitor,
   NotebookPen,
   Smartphone,
@@ -25,6 +26,7 @@ import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { ThreadBackgroundList } from '@/components/thread/ThreadWatcherIndicator';
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card';
 import { TooltipsOff } from '@/components/ui/tooltip';
+import { useThreadHasHeldMessage } from '@/data/thread-messages/hooks';
 import { visibleGitStats } from '@/lib/git-stats';
 import { useThreadById } from '@/lib/thread-selectors';
 import {
@@ -122,9 +124,25 @@ export function ThreadRowCardContent({
         <ThreadRowCardBody thread={thread} details={details} gitStatus={gitStatus} />
         {gitStatus && <ThreadPrSummary thread={thread} gitStatus={gitStatus} onOpened={onOpened} />}
         <ThreadActionRunsList thread={thread} gitStatus={gitStatus} />
+        <HeldMessageLine threadId={thread.id} />
         <ThreadBackgroundList threadId={thread.id} onOpened={onOpened} />
         {status && <div data-testid={`thread-row-status-${thread.id}`}>{status}</div>}
       </div>
+    </div>
+  );
+}
+
+/** What the row's envelope says; nothing without a held message. */
+function HeldMessageLine({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  if (!useThreadHasHeldMessage(threadId)) return null;
+  return (
+    <div
+      className="flex max-w-sm items-start gap-1.5 text-xs"
+      data-testid={`thread-row-held-${threadId}`}
+    >
+      <Mail className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      {t('threadMessages.heldIndicator')}
     </div>
   );
 }

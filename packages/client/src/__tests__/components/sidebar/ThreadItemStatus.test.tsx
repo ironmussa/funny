@@ -8,6 +8,7 @@ import type { Thread } from '@funny/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 
 import { ThreadItem, type ThreadItemProps } from '@/components/sidebar/ThreadItem';
+import { seedHeldThreadIds } from '@/data/thread-messages/testing';
 import { buildThread } from '@/data/threads/testing';
 import { useThreadReadStore } from '@/stores/thread-read-store';
 
@@ -46,7 +47,10 @@ function renderRow(
 const row = () => screen.getByTestId('thread-item-t1');
 const slot = () => screen.getByTestId('thread-rest-t1');
 
-afterEach(() => useThreadReadStore.setState({ readAt: {} }));
+afterEach(() => {
+  useThreadReadStore.setState({ readAt: {} });
+  seedHeldThreadIds([]);
+});
 
 describe('the status of a thread row', () => {
   test.each([
@@ -154,6 +158,23 @@ describe('the status of a thread row', () => {
     for (const id of ['thread-pin-toggle-t1', 'thread-item-done-t1', 'thread-item-more-t1']) {
       expect(actions).toContainElement(screen.getByTestId(id));
     }
+  });
+
+  test.each([
+    ['compact', 'without-project' as const],
+    ['full', undefined],
+  ])('regression: the held-message icon of a %s row is among its icons', async (_, compact) => {
+    seedHeldThreadIds(['t1']);
+    renderRow({ status: 'failed', completedAt: DONE_AT }, { compact });
+    // Beside the commands and watchers, not in the slot the hover actions cover.
+    const envelope = screen.getByTestId('thread-held-message-t1');
+    expect(row()).toContainElement(envelope);
+    expect(slot()).not.toContainElement(envelope);
+    // The slot keeps the thread's own status.
+    expect(slot().querySelector('svg')).not.toBeNull();
+    fireEvent.mouseEnter(row());
+    fireEvent.mouseMove(row());
+    expect(await screen.findByTestId('thread-row-held-t1')).toBeInTheDocument();
   });
 
   test('a row without actions (mobile) shows the status in the same slot', () => {

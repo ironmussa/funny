@@ -77,6 +77,15 @@ async function preparationError(thread: ThreadRow): Promise<string> {
   return sandbox.unwrapOr(null)?.error || 'its sandbox could not be prepared';
 }
 
+/** Why a failed thread never had its workspace; null when it had one. */
+export async function workspaceFailure(threadId: string): Promise<string | null> {
+  const thread = await threadRow(threadId);
+  if (!thread) return null;
+  if (!inSandbox(thread)) return (await preparationOf(threadId)).error || null;
+  const sandbox = (await sqlThreadSandboxStore.get(threadId)).unwrapOr(null);
+  return sandbox?.state === 'failed' ? sandbox.error || null : null;
+}
+
 export interface WorkspaceWait {
   now: () => Date;
   /** Stops waiting: the server stops. */

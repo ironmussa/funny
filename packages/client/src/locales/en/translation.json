@@ -1939,6 +1939,7 @@
     "worktreeDeleteFailed": "Failed to delete worktree: {{message}}",
     "threadMoved": "\"{{title}}\" moved from {{from}} to {{to}}",
     "convertToWorktreeStarted": "Converting to worktree...",
+    "automationInProgress": "\"{{name}}\" already has a run in progress",
     "automationTriggered": "Automation \"{{name}}\" started",
     "automationRunsTriaged": {
       "reviewed_one": "Run marked as reviewed",
@@ -2464,6 +2465,7 @@
     "automationSaveFailed": "The automation could not be saved to the repository.",
     "automationUpdateFailed": "Couldn't update the automation. Your change was undone.",
     "automationCreateFailed": "Couldn't create the automation.",
+    "automationRetryIssuesFailed": "Couldn't open the issues again.",
     "automationTriggerFailed": "Couldn't start the automation run.",
     "commentDeleteFailed": "Couldn't delete the comment.",
     "approvalRespondFailed": "Couldn't send your answer. The approval is still waiting.",
@@ -3480,6 +3482,28 @@
     "dismissed_one": "{{count}} dismissed",
     "dismissed_other": "{{count}} dismissed",
     "badge": "Opens issues"
+  },
+  "automationRecovery": {
+    "title": "How to solve it",
+    "runAgain": "Run again",
+    "retryIssues": "Open the pending issues",
+    "edit": "Edit automation",
+    "seeRun": "See that run",
+    "withAgent": "Solve with an agent",
+    "hint": {
+      "solved": "Already solved: a later run of this automation ended well on {{date}}.",
+      "runner": "The runner was not connected. Once it is, run the automation again.",
+      "workspace": "The place where the run works could not be prepared. If it was a passing problem, running it again is enough.",
+      "settings": "The automation’s settings cannot be read. Save them again, then run it.",
+      "check": "The check command did not work. Review it in the automation, then run it again.",
+      "agent": "The agent did not finish its work. Run the automation again.",
+      "interrupted": "The runner stopped while the agent worked. If you continue the conversation, the run ends with it.",
+      "answer": "The agent’s answer could not be used. Run the automation again: it gets the same findings.",
+      "issues": "The agent did its work, but its issues could not be opened. Only the ones still pending are opened.",
+      "issuesAgain": "The issues could not be opened. Run the automation again: it gets the findings that still need one.",
+      "lost": "Nobody reported how the run ended. Run the automation again.",
+      "unknown": "Run the automation again to try once more."
+    }
   },
   "automationInbox": {
     "title": "Automation Inbox",

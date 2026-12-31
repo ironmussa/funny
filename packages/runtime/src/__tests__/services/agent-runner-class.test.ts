@@ -1271,9 +1271,9 @@ describe('AgentRunner class', () => {
     });
   });
 
-  // ── stopAllAgents / extractActiveAgents ─────────────────────
+  // ── stopAllAgents / extractActiveAgentSnapshot ──────────────
 
-  describe('stopAllAgents and extractActiveAgents', () => {
+  describe('stopAllAgents and extractActiveAgentSnapshot', () => {
     test('stopAllAgents stops every running thread', async () => {
       seedRunnerThread(tmMock, 't1');
       seedRunnerThread(tmMock, 't2');
@@ -1290,11 +1290,11 @@ describe('AgentRunner class', () => {
       expect(runner.isAgentRunning('t2')).toBe(false);
     });
 
-    test('extractActiveAgents returns running thread entries', async () => {
+    test('extractActiveAgentSnapshot returns running thread entries', async () => {
       seedRunnerThread(tmMock, 't1');
       await runner.startAgent('t1', 'test', '/tmp');
 
-      const active = runner.extractActiveAgents();
+      const active = runner.extractActiveAgentSnapshot().agents;
 
       expect(active.size).toBeGreaterThan(0);
       expect(active.has('t1')).toBe(true);

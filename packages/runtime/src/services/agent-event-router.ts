@@ -18,6 +18,7 @@ import { log } from '../lib/logger.js';
 import { metric, type startSpan } from '../lib/telemetry.js';
 import { countRefusedClaudeStart } from '../utils/claude-executable.js';
 import type { AgentMessageHandler } from './agent-message-handler.js';
+import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { endAgentTaskJobs } from './agent-task-jobs.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
@@ -197,7 +198,9 @@ export class AgentEventRouter {
 
     this.orchestrator.on('agent:error', (threadId: string, err: Error) => {
       countRefusedClaudeStart(err);
-      void this.handleAgentFailure(threadId, err.message).catch((innerErr) => {
+      // The error can quote what the agent's process printed (its stderr).
+      const message = redactDeep(err.message, this.state.secretRedactors.get(threadId));
+      void this.handleAgentFailure(threadId, message).catch((innerErr) => {
         log.error('Unhandled error in agent:error handler', {
           namespace: 'agent',
           threadId,

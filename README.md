@@ -325,23 +325,24 @@ Full guide — installing, managing, and **creating** plugins (the `@funny/plugi
 
 ## Agent Providers
 
-funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, and ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. Bundled ACP providers include Codex, Gemini, Pi, Cursor, opencode, and Grok; third-party providers can be installed without touching the core. Claude is always available.
+funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, Codex through its app server, and Pi through its SDK; these three are always available. ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. The bundled ACP providers are Gemini, Cursor, opencode, Antigravity, and Grok, and each can be turned on or off; third-party providers can be installed without touching the core.
 
 Manage everything from **Settings → Providers** (gear icon at the bottom of the sidebar → **Providers**, or open `/preferences/providers` directly):
 
-- **Built-in providers** — toggle each bundled ACP provider (Codex / Gemini / Pi / Cursor / opencode / Grok) on or off with **Enable / Disable**. The change is live (no restart) and updates the model picker immediately. It's **session-scoped** — see `FUNNY_PROVIDERS` below to make a lean set the default.
+- **Built-in providers** — toggle each bundled ACP provider (Gemini / Cursor / opencode / Antigravity / Grok) on or off with its switch. The change is live (no restart) and updates the model picker immediately. Your selection is **saved** and restored when the runner restarts. See `FUNNY_PROVIDERS` below to change the default used when there is no saved selection.
 - **Installed providers** — install a third-party provider from a git repo or a local path on the runner, or remove one. On install, funny discloses the exact binary the provider will launch.
 - **Provider keys** — store per-user keys such as GitHub, OpenAI, Gemini, Cursor, and xAI so runners can inject the right environment for the selected provider.
 
 ```bash
 # On the RUNNER, choose which built-in ACP providers are active by default.
-# Comma-separated ids; Claude is always on. Unset = all built-ins (no change).
-FUNNY_PROVIDERS=codex,pi   # only Codex and Pi appear in the picker alongside Claude
+# Comma-separated ids: gemini, cursor, opencode, antigravity, grok. Unset = all of them.
+# Claude, Codex and Pi are always on, whatever this says.
+FUNNY_PROVIDERS=gemini,opencode   # Cursor, Antigravity and Grok start turned off
 ```
 
-Where it shows: the **model picker** (in the New Thread dialog and the prompt input) lists only the active providers. Disable a provider — or leave it out of `FUNNY_PROVIDERS` — and it disappears from the picker. Re-enable it from Settings → Providers and it comes back, no restart.
+Where it shows: the **model picker** (in the New Thread dialog and the prompt input) lists only the active providers. Disable a bundled ACP provider — or leave it out of `FUNNY_PROVIDERS` — and it disappears from the picker. Re-enable it from Settings → Providers and it comes back, no restart.
 
-> **Runner-owned & full trust** — providers live on your runner and let funny spawn the binary they declare. Install only providers you trust. Built-in toggles are session-scoped; set `FUNNY_PROVIDERS` on the runner to persist a lean default across restarts.
+> **Runner-owned & full trust** — providers live on your runner and let funny spawn the binary they declare. Install only providers you trust. The built-in toggles are saved and restored when the runner restarts, and a saved selection wins over `FUNNY_PROVIDERS`.
 
 ## Claude Execution Profiles
 
@@ -430,21 +431,28 @@ run `bun run dev` as usual, or prefix any command with `PORTLESS=0`.
 
 ### Monorepo Structure
 
-- **`packages/shared`** — Shared TypeScript types and runner protocol definitions
-- **`packages/core`** — Reusable agent orchestration and git logic
-- **`packages/runtime`** — Runner-side Hono HTTP server that starts local agent providers, browser sessions, terminals, and git operations (port 3001)
+The main packages:
+
+- **`packages/server`** — The app's entry point: serves the UI, handles auth, owns the database, and sends agent, git and file work to runners (port 3001 by default, 3002 for `funny-server`)
+- **`packages/runtime`** — The runner: a stateless process that runs agents, git operations, terminals and browser sessions, and connects to the server over gRPC (port 3003 by default)
 - **`packages/client`** — React 19 + Vite SPA (port 5173 in dev)
-- **`packages/server`** — Team coordination server (users, projects, memberships, runner management)
-- **`packages/runner`** — Runner module for connecting to the central server
+- **`packages/core`** — Agent processes and git logic
+- **`packages/shared`** — Shared types, database schema and repositories, and runner protocol
+- **`packages/desktop`** — Electron desktop app
+- **`packages/sandbox`** — Sandbox providers
 
 ### Tech Stack
 
 **Server:**
 
 - Hono (HTTP framework)
-- Claude Agent SDK and ACP provider processes
-- Drizzle ORM + SQLite
-- WebSocket (real-time updates)
+- Drizzle ORM + SQLite, or PostgreSQL with `DATABASE_URL`
+- Socket.IO (real-time updates to the browser)
+- gRPC (connection with the runners)
+
+**Runner:**
+
+- Claude Agent SDK, Codex app server, Pi SDK, and ACP provider processes
 
 **Client:**
 

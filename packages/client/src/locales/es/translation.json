@@ -1935,6 +1935,7 @@
     "worktreeDeleteFailed": "Error al eliminar worktree: {{message}}",
     "threadMoved": "\"{{title}}\" movido de {{from}} a {{to}}",
     "convertToWorktreeStarted": "Convirtiendo a worktree...",
+    "automationInProgress": "«{{name}}» ya tiene una ejecución en curso",
     "automationTriggered": "Automatización \"{{name}}\" iniciada",
     "automationRunsTriaged": {
       "reviewed_one": "Ejecución marcada como revisada",
@@ -2458,6 +2459,7 @@
     "automationSaveFailed": "No se pudo guardar la automatización en el repositorio.",
     "automationUpdateFailed": "No se pudo actualizar la automatización. Se deshizo tu cambio.",
     "automationCreateFailed": "No se pudo crear la automatización.",
+    "automationRetryIssuesFailed": "No se pudieron abrir los issues de nuevo.",
     "automationTriggerFailed": "No se pudo iniciar la ejecución de la automatización.",
     "commentDeleteFailed": "No se pudo eliminar el comentario.",
     "approvalRespondFailed": "No se pudo enviar tu respuesta. La aprobación sigue pendiente.",
@@ -3474,6 +3476,28 @@
     "dismissed_one": "{{count}} descartado",
     "dismissed_other": "{{count}} descartados",
     "badge": "Abre issues"
+  },
+  "automationRecovery": {
+    "title": "Cómo resolverlo",
+    "runAgain": "Ejecutar de nuevo",
+    "retryIssues": "Abrir los issues pendientes",
+    "edit": "Editar la automatización",
+    "seeRun": "Ver esa ejecución",
+    "withAgent": "Resolver con un agente",
+    "hint": {
+      "solved": "Ya se resolvió: una ejecución posterior de esta automatización terminó bien el {{date}}.",
+      "runner": "El runner no estaba conectado. Cuando lo esté, ejecuta la automatización de nuevo.",
+      "workspace": "No se pudo preparar el lugar donde trabaja la ejecución. Si fue un problema pasajero, basta con ejecutarla de nuevo.",
+      "settings": "No se puede leer la configuración de la automatización. Guárdala otra vez y ejecútala.",
+      "check": "El comando de comprobación no funcionó. Revísalo en la automatización y ejecútala de nuevo.",
+      "agent": "El agente no terminó su trabajo. Ejecuta la automatización de nuevo.",
+      "interrupted": "El runner se detuvo mientras el agente trabajaba. Si continúas la conversación, la ejecución termina con ella.",
+      "answer": "No se pudo usar la respuesta del agente. Ejecuta la automatización de nuevo: recibe los mismos hallazgos.",
+      "issues": "El agente hizo su trabajo, pero no se pudieron abrir sus issues. Solo se abren los que siguen pendientes.",
+      "issuesAgain": "No se pudieron abrir los issues. Ejecuta la automatización de nuevo: recibe los hallazgos que aún necesitan uno.",
+      "lost": "Nadie informó de cómo terminó la ejecución. Ejecuta la automatización de nuevo.",
+      "unknown": "Ejecuta la automatización de nuevo para volver a intentarlo."
+    }
   },
   "automationInbox": {
     "title": "Bandeja de automatizaciones",

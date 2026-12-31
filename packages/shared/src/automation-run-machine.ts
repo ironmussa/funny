@@ -4,7 +4,16 @@ import { statusWriteGuards } from './status-transitions.js';
 
 /** The events the machine accepts. */
 interface AutomationRunMachineTypes {
-  events: { type: 'AGENT_STARTED' | 'OPEN_ISSUES' | 'ASK_AGAIN' | 'COMPLETE' | 'FAIL' | 'RESUME' };
+  events: {
+    type:
+      | 'AGENT_STARTED'
+      | 'OPEN_ISSUES'
+      | 'ASK_AGAIN'
+      | 'COMPLETE'
+      | 'FAIL'
+      | 'RESUME'
+      | 'RETRY_ISSUES';
+  };
 }
 
 export type AutomationRunState = 'checking' | 'running' | 'opening' | 'completed' | 'failed';
@@ -23,6 +32,7 @@ export type AutomationRunState = 'checking' | 'running' | 'opening' | 'completed
  *   opening ──COMPLETE──▶ completed
  *   opening ──FAIL──▶ failed
  *   failed ──RESUME──▶ running          (its agent was interrupted, and completed when its owner went on)
+ *   failed ──RETRY_ISSUES──▶ opening    (its issues could not be opened, and its owner asks again)
  *
  * A run of an automation without a check starts as `running`; one that could
  * not start at all is inserted as `failed`.
@@ -38,7 +48,7 @@ const automationRunMachine = setup({
     running: { on: { OPEN_ISSUES: 'opening', COMPLETE: 'completed', FAIL: 'failed' } },
     opening: { on: { ASK_AGAIN: 'running', COMPLETE: 'completed', FAIL: 'failed' } },
     completed: { type: 'final' },
-    failed: { on: { RESUME: 'running' } },
+    failed: { on: { RESUME: 'running', RETRY_ISSUES: 'opening' } },
   },
 });
 

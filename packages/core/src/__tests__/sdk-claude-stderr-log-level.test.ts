@@ -110,6 +110,7 @@ describe('the log level of what Claude Code prints on stderr', () => {
     expect(errorLines().map((line) => line.message)).toEqual(['Query error']);
     expect(errors).toHaveLength(1);
     expect(errors[0].message).toContain('Claude Code process exited with code 1');
+    expect(errors[0].message).toContain('fatal: broken');
   });
 
   test('a run the user stopped logs no error', async () => {

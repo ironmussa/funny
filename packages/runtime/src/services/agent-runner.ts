@@ -162,10 +162,6 @@ export class AgentRunner {
     return this.lifecycle.stopAllAgents();
   }
 
-  extractActiveAgents(): Map<string, any> {
-    return this.lifecycle.extractActiveAgents();
-  }
-
   extractActiveAgentSnapshot(): ReturnType<AgentLifecycleManager['extractActiveAgentSnapshot']> {
     return this.lifecycle.extractActiveAgentSnapshot();
   }
@@ -230,7 +226,6 @@ registerAgentRunnerControl({
   isStarting: defaultRunner.isStarting.bind(defaultRunner),
   activeCwds: defaultRunner.activeCwds.bind(defaultRunner),
   extractActiveAgentSnapshot: defaultRunner.extractActiveAgentSnapshot.bind(defaultRunner),
-  extractActiveAgents: defaultRunner.extractActiveAgents.bind(defaultRunner),
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),
   respondToPermission: defaultRunner.respondToPermission.bind(defaultRunner),
   getPendingPermission: defaultRunner.getPendingPermission.bind(defaultRunner),

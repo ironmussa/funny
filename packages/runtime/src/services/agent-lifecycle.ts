@@ -1006,10 +1006,6 @@ export class AgentLifecycleManager {
     return this.orchestrator.extractActiveAgentSnapshot();
   }
 
-  extractActiveAgents(): Map<string, any> {
-    return this.extractActiveAgentSnapshot().agents;
-  }
-
   // ── Helpers ────────────────────────────────────────────────────
 
   private pickStartEvent(currentStatus: ThreadStatus): ThreadEvent {

@@ -37,6 +37,7 @@
     "@oxlint/plugins",
     "tla-ts"
   ],
+  "ignoreExportsUsedInFile": { "type": true, "interface": true },
   "usedClassMembers": [
     {
       "implements": "PtyBackend",

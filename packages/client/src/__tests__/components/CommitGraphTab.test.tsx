@@ -600,24 +600,22 @@ describe('RebaseCopyLinksOverlay', () => {
   const entries = ['head', 'copy-1', 'mid', 'orig-1', 'tail'].map(
     (hash) => ({ hash, refs: [], headBranch: null }) as any,
   );
-  const layoutRows = entries.map(() => ({ commitLane: 0 }) as any);
-  const links = [
+  const rails = [
     {
-      event: null,
-      sourceHash: 'orig-1',
-      sourceShortHash: 'orig1',
-      targetHash: 'copy-1',
-      targetShortHash: 'copy1',
-      subject: 'feature',
+      key: 'copy',
+      railLane: 1,
+      nodes: [
+        { hash: 'copy-1', index: 1, lane: 0, isCopy: true },
+        { hash: 'orig-1', index: 3, lane: 0, isCopy: false },
+      ],
     },
   ];
   const renderOverlay = (renderedRange: { start: number; end: number } | null) =>
     renderWithProviders(
       <RebaseCopyLinksOverlay
         renderedRange={renderedRange}
-        links={links}
+        rails={rails}
         entries={entries}
-        layoutRows={layoutRows}
         gutterWidth={40}
         graphViewportWidth={40}
         graphScrollLeft={0}

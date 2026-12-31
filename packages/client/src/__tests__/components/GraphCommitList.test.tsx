@@ -54,7 +54,7 @@ const entries = Array.from({ length: 20 }, (_, i) => entry(i));
 const view: GraphCommitListView = {
   displayEntries: entries,
   layout: { rows: [], laneCount: 1 },
-  rebaseCopyLinks: [],
+  rebaseRails: [],
   rebaseEventsByHash: new Map(),
   forkedFromRefLabelByHash: new Map(),
   rebaseParentRefLabelByHash: new Map(),

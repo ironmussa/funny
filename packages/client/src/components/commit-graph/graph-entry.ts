@@ -1,4 +1,4 @@
-import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
+import { GRAPH_NODE_RADIUS, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import { GRAPH_REF_CHIP_GAP_PX, isThreadBranchRef } from '@/components/commit-graph/GraphRefChips';
 import type { GraphRefDTO } from '@/lib/api/git';
 import { foldGraphRefs } from '@/lib/graph-refs';
@@ -52,7 +52,6 @@ export const MAX_PAGE_SIZE = 200;
 // Ref chip lines use the chips' height at the font size setting (`chipHeight`,
 // from `useChipHeight`), which the chips render at.
 export const TITLE_PX = 10.5;
-export const REBASE_LINK_RAIL_WIDTH = LANE_WIDTH;
 export const PARENT_BRANCH_LABEL_MAX_CHARS = 40;
 // Upper bound on how many commits the active-filter background pager will pull
 // in, so filtering a huge repo can't page the entire history into memory.
@@ -93,12 +92,13 @@ export function graphRowHeight(
     : GRAPH_BASE_ROW_H;
 }
 
-function graphNodeX(lane: number): number {
+export function graphNodeX(lane: number): number {
   return 12 + lane * LANE_WIDTH + LANE_WIDTH / 2;
 }
 
+/** Where a rebase link meets a node: just outside its ring, never over the avatar. */
 export function rebaseLinkNodeEdgeX(lane: number): number {
-  return graphNodeX(lane) + LANE_WIDTH / 2 + 2;
+  return graphNodeX(lane) + GRAPH_NODE_RADIUS + 2;
 }
 
 /** Index of the row whose chips include the local branch `branch`, or -1. */

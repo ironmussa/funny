@@ -88,7 +88,7 @@ export type GraphCommitListView = Pick<
   GraphView,
   | 'displayEntries'
   | 'layout'
-  | 'rebaseCopyLinks'
+  | 'rebaseRails'
   | 'rebaseEventsByHash'
   | 'forkedFromRefLabelByHash'
   | 'rebaseParentRefLabelByHash'
@@ -145,9 +145,8 @@ export function GraphCommitList({
     >
       <RebaseCopyLinksOverlay
         renderedRange={renderedRangeOf(virtualItems)}
-        links={view.rebaseCopyLinks}
+        rails={view.rebaseRails}
         entries={displayEntries}
-        layoutRows={layout.rows}
         gutterWidth={rowProps.gutterWidth}
         graphViewportWidth={rowProps.graphViewportWidth}
         graphScrollLeft={rowProps.graphScrollLeft}

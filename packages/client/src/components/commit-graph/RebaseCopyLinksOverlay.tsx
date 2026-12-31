@@ -2,17 +2,14 @@ import { useId } from 'react';
 
 import {
   type GraphEntry,
+  graphNodeX,
   nodeYForRow,
-  REBASE_LINK_RAIL_WIDTH,
   rebaseLinkNodeEdgeX,
 } from '@/components/commit-graph/graph-entry';
-import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import { useChipHeight } from '@/hooks/use-chip-height';
-import type { GraphRow } from '@/lib/git-graph-lanes';
-import type { RebaseCopyLink } from '@/lib/rebase-events';
 import {
-  rebaseCopyLinkRailLane,
-  rebaseCopyLinkRailX,
+  type RebaseRail,
+  type RebaseRailNode,
   roundedRebaseCopyLinkPath,
 } from '@/lib/rebase-link-path';
 
@@ -21,78 +18,90 @@ export interface RowRange {
   end: number;
 }
 
-interface RebaseLinkRow {
-  index: number;
-  top: number;
-  nodeY: number;
-  lane: number;
-}
-
 /** First and last row index the virtualizer rendered, or null before it has rendered any. */
 export function renderedRangeOf(virtualItems: ReadonlyArray<{ index: number }>): RowRange | null {
   if (virtualItems.length === 0) return null;
   return { start: virtualItems[0].index, end: virtualItems[virtualItems.length - 1].index };
 }
 
-/** Each laid-out row's position, by commit hash, and the height of the whole list. */
-interface RebaseLinkLayout {
-  rowsByHash: Map<string, RebaseLinkRow>;
+interface NodeLayout {
+  /** The center of each row's node, by row index. */
+  nodeYs: number[];
+  /** The height of the whole list. */
   totalHeight: number;
 }
 
-/** Each laid-out row's position, by commit hash, and the height of the whole list. */
-function layoutRebaseLinkRows(
+function layoutNodeYs(
   entries: GraphEntry[],
-  layoutRows: GraphRow[],
   rowHeightFor: (entry: GraphEntry) => number,
   chipHeight: number,
-): RebaseLinkLayout {
+): NodeLayout {
   let totalHeight = 0;
-  const rowsByHash = new Map<string, RebaseLinkRow>();
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    const row = layoutRows[index];
+  const nodeYs = entries.map((entry) => {
     const height = rowHeightFor(entry);
-    if (row) {
-      rowsByHash.set(entry.hash, {
-        index,
-        top: totalHeight,
-        nodeY: nodeYForRow(entry, height, chipHeight),
-        lane: row.commitLane,
-      });
-    }
+    const y = totalHeight + nodeYForRow(entry, height, chipHeight);
     totalHeight += height;
-  }
-  return { rowsByHash, totalHeight };
+    return y;
+  });
+  return { nodeYs, totalHeight };
 }
 
-/**
- * The links whose rows are both laid out and that cross a rendered row: one
- * between two off-screen rows would be drawn with nothing around it.
- */
-function rebaseLinksInRange(
-  links: RebaseCopyLink[],
-  rowsByHash: Map<string, RebaseLinkRow>,
-  range: RowRange,
-): Array<{ link: RebaseCopyLink; source: RebaseLinkRow; target: RebaseLinkRow }> {
-  const visible: Array<{ link: RebaseCopyLink; source: RebaseLinkRow; target: RebaseLinkRow }> = [];
-  for (const link of links) {
-    const source = rowsByHash.get(link.sourceHash);
-    const target = rowsByHash.get(link.targetHash);
-    if (!source || !target) continue;
-    const first = Math.min(source.index, target.index);
-    const last = Math.max(source.index, target.index);
-    if (last < range.start || first > range.end) continue;
-    visible.push({ link, source, target });
-  }
-  return visible;
+/** One rebase: a dashed rail with a branch to each commit, and an arrowhead on each copy. */
+function RebaseRailLines({
+  rail: { railLane, nodes },
+  nodeYs,
+  range,
+  arrow,
+}: {
+  rail: RebaseRail;
+  nodeYs: number[];
+  range: RowRange;
+  /** The arrowhead marker, as an SVG `url(#…)`. */
+  arrow: string;
+}) {
+  const railX = graphNodeX(railLane);
+  const top = nodes[0];
+  const bottom = nodes[nodes.length - 1];
+  const markerOf = (node: RebaseRailNode) => (node.isCopy ? arrow : undefined);
+  const inner = nodes
+    .slice(1, -1)
+    .filter((node) => node.index >= range.start && node.index <= range.end);
+  // Lines start at the nodes, so the dashes of two rebases of one commit coincide.
+  return (
+    <g
+      fill="none"
+      stroke="var(--terminal-yellow)"
+      strokeWidth={1.4}
+      strokeDasharray="3 3"
+      strokeLinejoin="round"
+      data-testid="graph-rebase-rail"
+    >
+      <path
+        d={roundedRebaseCopyLinkPath({
+          sourceX: rebaseLinkNodeEdgeX(bottom.lane),
+          sourceY: nodeYs[bottom.index],
+          targetX: rebaseLinkNodeEdgeX(top.lane),
+          targetY: nodeYs[top.index],
+          railX,
+        })}
+        markerStart={markerOf(bottom)}
+        markerEnd={markerOf(top)}
+      />
+      {inner.map((node) => (
+        <path
+          key={node.hash}
+          d={`M ${rebaseLinkNodeEdgeX(node.lane)} ${nodeYs[node.index]} H ${railX}`}
+          markerStart={markerOf(node)}
+        />
+      ))}
+    </g>
+  );
 }
 
 export function RebaseCopyLinksOverlay({
   renderedRange,
-  links,
+  rails,
   entries,
-  layoutRows,
   gutterWidth,
   graphViewportWidth,
   graphScrollLeft,
@@ -105,9 +114,8 @@ export function RebaseCopyLinksOverlay({
    * paint on an otherwise empty list until the rows arrive a frame later.
    */
   renderedRange: RowRange | null;
-  links: RebaseCopyLink[];
+  rails: RebaseRail[];
   entries: GraphEntry[];
-  layoutRows: GraphRow[];
   gutterWidth: number;
   graphViewportWidth: number;
   graphScrollLeft: number;
@@ -115,29 +123,16 @@ export function RebaseCopyLinksOverlay({
 }) {
   const markerId = useId();
   const chipHeight = useChipHeight();
-  if (links.length === 0 || !renderedRange) return null;
+  if (!renderedRange) return null;
 
-  const { rowsByHash, totalHeight } = layoutRebaseLinkRows(
-    entries,
-    layoutRows,
-    rowHeightFor,
-    chipHeight,
+  const visibleRails = rails.filter(
+    ({ nodes }) =>
+      nodes[0].index <= renderedRange.end && nodes[nodes.length - 1].index >= renderedRange.start,
   );
-  const visibleLinks = rebaseLinksInRange(links, rowsByHash, renderedRange);
-  if (visibleLinks.length === 0) return null;
+  if (visibleRails.length === 0) return null;
 
-  const maxRailLane = visibleLinks.reduce((maxLane, { source, target }) => {
-    const railLane = rebaseCopyLinkRailLane({
-      sourceLane: source.lane,
-      targetLane: target.lane,
-    });
-    return Math.max(maxLane, railLane);
-  }, 0);
-  const maxRailX = rebaseCopyLinkRailX({
-    laneGutterWidth: maxRailLane * LANE_WIDTH,
-    railWidth: REBASE_LINK_RAIL_WIDTH,
-  });
-  const width = Math.max(gutterWidth + 12, maxRailX + 12, LANE_WIDTH * 4);
+  const { nodeYs, totalHeight } = layoutNodeYs(entries, rowHeightFor, chipHeight);
+  const width = gutterWidth + 12;
 
   return (
     <div
@@ -161,51 +156,25 @@ export function RebaseCopyLinksOverlay({
         <defs>
           <marker
             id={markerId}
-            markerWidth="6"
+            markerWidth="5"
             markerHeight="6"
             refX="5"
             refY="3"
-            orient="auto"
-            markerUnits="strokeWidth"
+            orient="auto-start-reverse"
+            markerUnits="userSpaceOnUse"
           >
-            <path d="M 0 0 L 6 3 L 0 6 z" fill="var(--terminal-yellow)" />
+            <path d="M 0 0 L 5 3 L 0 6 z" stroke="none" fill="var(--terminal-yellow)" />
           </marker>
         </defs>
-        {visibleLinks.map(({ link, source, target }) => {
-          const railLane = rebaseCopyLinkRailLane({
-            sourceLane: source.lane,
-            targetLane: target.lane,
-          });
-          const railX = rebaseCopyLinkRailX({
-            laneGutterWidth: railLane * LANE_WIDTH,
-            railWidth: REBASE_LINK_RAIL_WIDTH,
-          });
-          const y2 = target.top + target.nodeY;
-          const x1 = rebaseLinkNodeEdgeX(source.lane);
-          const y1 = source.top + source.nodeY;
-          const x2 = rebaseLinkNodeEdgeX(target.lane);
-          return (
-            <g key={`${link.event?.id ?? 'copy'}:${link.sourceHash}:${link.targetHash}`}>
-              <path
-                d={roundedRebaseCopyLinkPath({
-                  sourceX: x1,
-                  sourceY: y1,
-                  targetX: x2,
-                  targetY: y2,
-                  railX,
-                })}
-                fill="none"
-                stroke="var(--terminal-yellow)"
-                strokeWidth={1.4}
-                strokeDasharray="3 3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                markerEnd={`url(#${markerId})`}
-                opacity={0.9}
-              />
-            </g>
-          );
-        })}
+        {visibleRails.map((rail) => (
+          <RebaseRailLines
+            key={rail.key}
+            rail={rail}
+            nodeYs={nodeYs}
+            range={renderedRange}
+            arrow={`url(#${markerId})`}
+          />
+        ))}
       </svg>
     </div>
   );

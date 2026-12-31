@@ -267,7 +267,7 @@ describe('run wakes', () => {
   test('a failed delivery puts the claim back, and the next tick delivers', async () => {
     await subscribe();
     runs = runs.map((r) => ({ ...r, state: 'merged' as const }));
-    const offline = phase({ deliver: async () => err('runner offline') });
+    const offline = phase({ deliver: async () => err({ message: 'runner offline' }) });
     expect((await offline.run()).failed).toBe(1);
     expect((await wakes.get('t-orch'))._unsafeUnwrap()).toMatchObject({
       cursor: T0,
@@ -276,6 +276,32 @@ describe('run wakes', () => {
     const online = phase();
     await online.run();
     expect(online.delivered).toHaveLength(1);
+  });
+
+  test('a thread whose worktree is gone is not asked again', async () => {
+    await subscribe();
+    runs = runs.map((r) => ({ ...r, state: 'merged' as const }));
+    let asked = 0;
+    const { run: tick } = phase({
+      deliver: async () => {
+        asked++;
+        return err({ message: 'the runner answered 409', code: 'worktree-missing' });
+      },
+    });
+    expect(await tick()).toMatchObject({ ended: 1, failed: 0, delivered: 0 });
+    expect((await wakes.get('t-orch'))._unsafeUnwrap()).toBeNull();
+    await tick();
+    expect(asked).toBe(1);
+  });
+
+  test('a subscription past its lifetime ends even when its last wake cannot be delivered', async () => {
+    await subscribe();
+    const { run: tick } = phase({
+      deliver: async () => err({ message: 'runner offline' }),
+      now: () => Date.parse('2999-01-02T00:00:00.000Z'),
+    });
+    expect(await tick()).toMatchObject({ ended: 1, failed: 0 });
+    expect((await wakes.get('t-orch'))._unsafeUnwrap()).toBeNull();
   });
 
   test('a subscription past its lifetime wakes once more, says it ended, and is gone', async () => {

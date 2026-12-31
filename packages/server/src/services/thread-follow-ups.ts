@@ -22,6 +22,8 @@ export interface FollowUpError {
   message: string;
   /** The runner received the follow-up and refused it (as opposed to not being reached). */
   answered: boolean;
+  /** The runner's machine-readable reason for refusing it (`worktree-missing`), when it gave one. */
+  code?: string;
 }
 
 /** A follow-up the thread's runner took, or the sandbox keeps until it is up. */
@@ -70,11 +72,12 @@ export async function postThreadFollowUpForReceipt<Body extends { content: strin
       .mapErr((e) => ({
         message: e.message,
         answered: e.answered,
+        code: e.code,
         sandboxAsleep: e.sandboxAsleep,
       }));
   const sent = await post();
   if (sent.isOk() || !sent.error.sandboxAsleep) {
-    return sent.mapErr(({ message, answered }) => ({ message, answered }));
+    return sent.mapErr(({ message, answered, code }) => ({ message, answered, code }));
   }
   if (!waker) return err({ message: sent.error.message, answered: false });
   const woken = await waker.wake(threadId, userId, { fromPerson: false });
@@ -93,5 +96,5 @@ export async function postThreadFollowUpForReceipt<Body extends { content: strin
       answered: false,
     });
   }
-  return (await post()).mapErr(({ message, answered }) => ({ message, answered }));
+  return (await post()).mapErr(({ message, answered, code }) => ({ message, answered, code }));
 }

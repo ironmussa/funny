@@ -98,3 +98,8 @@ like any other start.
 
 - **WHEN** a covered run ends while the owner's runner is offline
 - **THEN** the wake waits and is delivered when the runner is back, never through another runner
+
+#### Scenario: No later delivery can work
+
+- **WHEN** a wake cannot be delivered and the subscription is past its lifetime, or the runner answers that the thread's worktree is gone
+- **THEN** the subscription ends without that wake, and the delivery is not tried again

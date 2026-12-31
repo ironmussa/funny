@@ -19,9 +19,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The merge queue pushes to master the very commit it tested, and that push
+  # starts this workflow again. This job looks for the queue's successful run of
+  # the commit; when there is one, only test-impact-map runs. A direct push has
+  # none, so everything runs, as it does whenever the lookup fails.
+  queue-result:
+    if: github.event_name == 'push'
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.lookup.outputs.passed }}
+
+    steps:
+      - name: Look for the merge queue's run of this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=merge_group&status=success"
+          count="$(gh api "$runs" --jq .total_count)" || count=0
+          if [ "${count:-0}" -gt 0 ]; then
+            echo "The merge queue already tested $GITHUB_SHA."
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No successful merge queue run of $GITHUB_SHA: running everything."
+          fi
+
   lint:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -57,6 +87,8 @@ jobs:
   fallow:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -101,6 +133,8 @@ jobs:
     name: test (${{ matrix.shard }})
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -183,21 +217,6 @@ jobs:
         if: matrix.shard == 'server'
         run: bun run --cwd packages/server test:coverage:gate
 
-      # Records which sources each server test file executes, for the pre-push
-      # hook's test selection (`bun scripts/test-impact.ts fetch` downloads it).
-      # Only on master: a map from a branch would describe code master lacks.
-      - name: Build test-impact map (server)
-        if: matrix.shard == 'server' && github.event_name == 'push'
-        run: bun scripts/test-impact.ts build packages/server --out test-impact/server.json --jobs 2
-
-      - name: Upload test-impact maps
-        if: matrix.shard == 'server' && github.event_name == 'push'
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-impact-maps
-          path: test-impact/*.json
-          retention-days: 30
-
       # Same suite as `test`, plus coverage: one run instead of two.
       - name: Run tests with coverage (client)
         if: matrix.shard == 'client'
@@ -213,10 +232,51 @@ jobs:
         if: matrix.shard == 'client'
         run: bun run --cwd packages/client-core test
 
+  # Records which sources each server test file executes, for the pre-push hook's
+  # test selection (`bun scripts/test-impact.ts fetch` downloads it from the
+  # latest successful push run, so every push to master must build it).
+  # Only on master: a map from a branch would describe code master lacks.
+  test-impact-map:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 10
+    needs: [queue-result, test]
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.queue-result.outputs.passed == 'true' || needs.test.result == 'success') }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.5.0
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build test-impact map (server)
+        run: bun scripts/test-impact.ts build packages/server --out test-impact/server.json --jobs 2
+
+      - name: Upload test-impact maps
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-impact-maps
+          path: test-impact/*.json
+          retention-days: 30
+
   # CI did not type-check at all: only the pre-commit hook did.
   typecheck:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -243,6 +303,8 @@ jobs:
   models:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -275,6 +337,8 @@ jobs:
   build:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -302,6 +366,8 @@ jobs:
   storybook:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
+    needs: queue-result
+    if: ${{ !cancelled() && needs.queue-result.outputs.passed != 'true' }}
 
     steps:
       - name: Checkout
@@ -328,6 +394,8 @@ jobs:
   chrome-extension:
     runs-on: blacksmith-4vcpu-ubuntu-2604
     needs: build
+    # Without this, the skipped queue-result behind build would skip this job too.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     timeout-minutes: 10
 
     steps:

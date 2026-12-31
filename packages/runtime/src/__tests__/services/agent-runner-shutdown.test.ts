@@ -7,7 +7,6 @@ import { clearGlobal, readGlobal } from '../helpers/builders.js';
 
 const lifecycleMock = (() => ({
   stopAllAgents: vi.fn(async () => undefined),
-  extractActiveAgents: vi.fn(() => new Map<string, unknown>()),
   extractActiveAgentSnapshot: vi.fn(() => ({
     agents: new Map<string, unknown>(),
     resultReceived: new Set<string>(),
@@ -128,7 +127,12 @@ describe('AgentRunner shutdown handler', () => {
   });
 
   test('hard shutdown always stops all agents', async () => {
-    lifecycleMock.extractActiveAgents.mockReturnValue(new Map([['t-1', {}]]));
+    lifecycleMock.extractActiveAgentSnapshot.mockReturnValue({
+      agents: new Map([['t-1', {}]]),
+      resultReceived: new Set(),
+      lastActivityAt: new Map(),
+      lastOptions: new Map(),
+    });
 
     await shutdownCapture.handler!('hard');
 

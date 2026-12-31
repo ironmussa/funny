@@ -36,7 +36,6 @@ export interface AgentRunnerControl {
   /** The working directories of the agents running (a warm process included) or starting. */
   activeCwds: () => string[];
   extractActiveAgentSnapshot: () => ActiveAgentSnapshot;
-  extractActiveAgents: () => Map<string, unknown>;
   getSupportedSlashCommands: (threadId: string) => Set<string> | undefined;
   respondToPermission: (
     threadId: string,

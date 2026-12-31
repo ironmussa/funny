@@ -158,6 +158,27 @@ export function findingsOfRun(automationId: string, runId: string): Promise<Give
   );
 }
 
+/** Which of these runs gave their agent findings that nothing was decided about yet. */
+export async function runsWithUndecidedFindings(runIds: readonly string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const ids of chunksOf(runIds)) {
+    const rows = await dbAll<{ runId: string | null }>(
+      db
+        .selectDistinct({ runId: findings.runId })
+        .from(findings)
+        .where(
+          and(
+            inArray(findings.runId, ids),
+            isNull(findings.handledAt),
+            isNull(findings.issueNumber),
+          ),
+        ),
+    );
+    for (const { runId } of rows) if (runId) found.add(runId);
+  }
+  return found;
+}
+
 /** The findings whose issue was asked for and whose answer was never stored. */
 export function findingsWithoutAnswer(automationId: string): Promise<GivenFinding[]> {
   return dbAll<GivenFinding>(

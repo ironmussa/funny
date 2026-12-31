@@ -13,7 +13,11 @@
  * @domain layer: application
  */
 
-import { type AutomationIssues, openIssueLimit } from '@funny/shared/contracts/automations';
+import {
+  type AutomationIssues,
+  type AutomationRunFailure,
+  openIssueLimit,
+} from '@funny/shared/contracts/automations';
 import { err, ok, type Result } from 'neverthrow';
 
 import type * as schema from '../db/schema.js';
@@ -26,6 +30,7 @@ import {
   findingsWithoutAnswer,
   type GivenFinding,
   issueNumbersOf,
+  listFindings,
 } from './automation-findings-store.js';
 import {
   findingId,
@@ -352,6 +357,8 @@ export interface RunIssuesOutcome {
   summary: string;
   /** What is wrong with the agent's answer, when that is why nothing was opened. */
   invalidAnswer?: string;
+  /** Why it failed, when it is not its answer nor opening its issues. */
+  failure?: AutomationRunFailure;
 }
 
 const numbersOf = (findings: readonly GivenFinding[]): number[] =>
@@ -406,18 +413,22 @@ async function openProposed(
 
 /**
  * Turn the agent's last reply into issues. An answer that is not valid opens
- * nothing. Safe to repeat for the same run: what was decided stays.
+ * nothing. Safe to repeat for the same run: what was decided stays. For a
+ * `retried` run, a finding a later run took since is left to that one.
  */
 export async function openRunIssues(
   deps: AutomationIssuesDeps,
   automation: Automation,
   issues: AutomationIssues,
-  run: { id: string; threadId: string },
+  run: { id: string; threadId: string; retried?: boolean },
   reply: string | null,
 ): Promise<RunIssuesOutcome> {
   const given = await findingsOfRun(automation.id, run.id);
   const keyOf = new Map(given.map(({ key }) => [findingId(key), key]));
-  const answer = parseIssueAnswer(reply, new Set(keyOf.keys()));
+  const known = run.retried
+    ? (await listFindings(automation.id)).map(({ key }) => findingId(key))
+    : keyOf.keys();
+  const answer = parseIssueAnswer(reply, new Set(known));
   if (answer.isErr()) {
     const summary = `No issue was opened: the agent's answer is not valid (${answer.error}).`;
     return { status: 'failed', summary, invalidAnswer: answer.error };

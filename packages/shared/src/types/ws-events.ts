@@ -1,4 +1,5 @@
 // WebSocket event payloads and the `WSEvent` union (re-exported from `../types.js`).
+import type { AutomationRunFailure } from '../contracts/automations.js';
 import type { JsonObject } from '../json.js';
 import type {
   AgentProvider,
@@ -299,6 +300,8 @@ export interface WSAutomationRunCompletedData {
   status: 'completed' | 'failed';
   hasFindings: boolean;
   summary?: string;
+  /** Why it failed. */
+  failure?: AutomationRunFailure;
 }
 
 export interface WSPtyDataData {

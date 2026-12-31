@@ -19,6 +19,7 @@ import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-s
 import { useTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
+import { ThreadRunRecovery, useRecoveryContinues } from '../automation-recovery/RunRecoveryCard';
 import { TOOL_CARD_TONE } from '../tool-cards/ToolCardHeaderParts';
 import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
@@ -160,6 +161,7 @@ function EndedStatus({
   waitsForJob,
   sendContinue,
 }: EndedStatusProps) {
+  const recoveryContinues = useRecoveryContinues(copyThreadId);
   return (
     <>
       {resultInfo &&
@@ -189,7 +191,7 @@ function EndedStatus({
       {status === 'interrupted' && (
         <StatusBlock>
           <AgentInterruptedCard
-            onContinue={sendContinue}
+            onContinue={recoveryContinues ? undefined : sendContinue}
             startedAt={turnStartedAt}
             completedAt={completedAt}
             copyThreadId={copyThreadId}
@@ -279,6 +281,13 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
       {status === 'waiting' && <WaitingStatus {...props} />}
 
       <EndedStatus {...props} waitsForJob={waitsForJob} sendContinue={sendContinue} />
+
+      {!isRunning && !waitsForJob && status !== 'waiting' && (
+        <ThreadRunRecovery
+          threadId={copyThreadId}
+          onContinue={status === 'interrupted' ? sendContinue : undefined}
+        />
+      )}
     </>
   );
 }

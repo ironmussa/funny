@@ -91,6 +91,38 @@ describe('onAutomationThreadTerminal', () => {
     },
   );
 
+  test.each([
+    ['failed', 'agent'],
+    ['stopped', 'agent'],
+    ['interrupted', 'interrupted'],
+  ])('a thread that ended %s stores the cause %s', async (status, cause) => {
+    seedRun('r1', 't1');
+    await onAutomationThreadTerminal('t1', status);
+    expect(run('r1').failureCause).toBe(cause);
+  });
+
+  test('a worktree that could not be prepared is the cause, with its reason', async () => {
+    seedRun('r1', 't1');
+    t.db
+      .insert(schema.threadEvents)
+      .values({
+        id: 'e1',
+        threadId: 't1',
+        eventType: 'worktree:created',
+        data: JSON.stringify({ ok: false, error: 'the repository could not be fetched: timeout' }),
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+
+    await onAutomationThreadTerminal('t1', 'failed');
+
+    expect(run('r1')).toMatchObject({
+      status: 'failed',
+      failureCause: 'workspace',
+      summary: 'Its workspace could not be prepared: the repository could not be fetched: timeout',
+    });
+  });
+
   test('an interrupted run completes when its owner continues the thread', async () => {
     seedRun('r1', 't1');
     await onAutomationThreadTerminal('t1', 'interrupted');
@@ -104,6 +136,7 @@ describe('onAutomationThreadTerminal', () => {
       status: 'completed',
       summary: 'Done after all',
       interruptedAt: null,
+      failureCause: null,
     });
   });
 

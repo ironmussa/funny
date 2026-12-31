@@ -2,6 +2,7 @@ import type {
   AutomationCheck,
   AutomationIssues,
   AutomationPlace,
+  AutomationRunFailure,
 } from '../contracts/automations.js';
 import type { FactoryRunReason, FactoryRunState } from '../contracts/factory-run-vocabulary.js';
 import type { AgentModel } from '../models.js';
@@ -76,6 +77,12 @@ export interface AutomationRun {
   triageStatus: RunTriageStatus;
   hasFindings?: boolean;
   summary?: string;
+  /** Why it failed; absent also for a run that failed before this was stored. */
+  failure?: AutomationRunFailure;
+  /** It failed to open its issues, and some of its findings still wait for one. */
+  canRetryIssues?: boolean;
+  /** For a failed run: the newest later run of its automation that completed. */
+  solvedBy?: { runId: string; completedAt: string };
   /** The issues opened for its findings, with how many each one covers. */
   issues?: AutomationRunIssue[];
   /** The findings its agent said need nothing, and why. */

@@ -85,6 +85,7 @@ export {
   listBranches,
   listBranchesDetailed,
   fetchRemote,
+  fetchRemoteOrFail,
   getDefaultBranch,
   getRemoteUrl,
   extractRepoName,

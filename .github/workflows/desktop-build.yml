@@ -15,19 +15,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
+          - platform: blacksmith-4vcpu-windows-2025
             artifact_name: funny-desktop-windows-x64
             bun_target: bun-windows-x64
             builder_args: --win nsis --x64
-          - platform: ubuntu-22.04
+          - platform: blacksmith-4vcpu-ubuntu-2404
             artifact_name: funny-desktop-linux-x64
             bun_target: bun-linux-x64
             builder_args: --linux deb rpm AppImage --x64
-          - platform: macos-latest
+          - platform: blacksmith-6vcpu-macos-26
             artifact_name: funny-desktop-macos-arm64
             bun_target: bun-darwin-arm64
             builder_args: --mac dmg --arm64
-          - platform: macos-15-intel
+          - platform: blacksmith-6vcpu-macos-15
             artifact_name: funny-desktop-macos-x64
             bun_target: bun-darwin-x64
             builder_args: --mac dmg --x64
@@ -92,7 +92,7 @@ jobs:
   publish-draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     # Only this job writes, and it runs nothing from the repository or its packages.
     permissions:
       contents: write

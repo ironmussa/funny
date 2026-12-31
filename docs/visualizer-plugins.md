@@ -113,7 +113,7 @@ test run next to it, with `.tests.json`, for a `test-progress` block):
 FUNNY_TASK_PROGRESS="$FUNNY_ASSETS_DIR/verify.json" bun run steps verify
 ```
 
-It reads oxlint, tsc and cargo issues, the typecheck baseline check's
+It reads oxlint, tsc, cargo and blood issues, the typecheck baseline check's
 per-project lines and the test runner's per-suite lines. The shape is
 `TaskProgress` in
 [`packages/shared/src/task-progress.ts`](../packages/shared/src/task-progress.ts),

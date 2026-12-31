@@ -196,6 +196,70 @@ describe('createStepParser formats', () => {
     ]);
   });
 
+  test('blood check: every rejected definition, without its summary', () => {
+    const { report, issues } = feed(
+      [
+        '[check] rejected type_mismatch: expected `i64`, found `str` (app.a) at src/app.blood:3:5 (expr 0)',
+        ' --> src/app.blood:3:5',
+        '  |',
+        '3 |     "x"',
+        '[check] rejected type_mismatch: expected `i64`, found `bool` (app.b) at src/app.blood:6:5 (expr 0)',
+        ' --> src/app.blood:6:5',
+        '  |',
+        '6 |     true',
+        'error: 2 definition(s) refused',
+      ].join('\n'),
+    );
+    expect(report).toMatchObject({ errors: 2, warnings: 0 });
+    expect(report.clean).toBeUndefined();
+    expect(issues).toEqual([
+      {
+        step: 'lint',
+        severity: 'error',
+        file: 'src/app.blood',
+        line: 3,
+        column: 5,
+        message: 'type_mismatch: expected `i64`, found `str` (app.a)',
+      },
+      {
+        step: 'lint',
+        severity: 'error',
+        file: 'src/app.blood',
+        line: 6,
+        column: 5,
+        message: 'type_mismatch: expected `i64`, found `bool` (app.b)',
+      },
+    ]);
+  });
+
+  test('blood check: a load error with a second location is one issue', () => {
+    const { issues } = feed(
+      [
+        '[load] rejected duplicate_definition: app.a (first declared at src/app.blood:2:1, duplicate at src/app.blood:3:1) (src/app.blood) at src/app.blood:3:1',
+        ' --> src/app.blood:3:1',
+        '  |',
+        '3 | fn a() -> i64 { 2 }',
+        ' at src/app.blood:2:1: first declared here',
+        ' --> src/app.blood:2:1',
+      ].join('\n'),
+    );
+    expect(issues).toEqual([
+      {
+        step: 'lint',
+        severity: 'error',
+        file: 'src/app.blood',
+        line: 3,
+        column: 1,
+        message:
+          'duplicate_definition: app.a (first declared at src/app.blood:2:1, duplicate at src/app.blood:3:1)',
+      },
+    ]);
+  });
+
+  test('blood check: ok is clean', () => {
+    expect(feed('ok: check').report).toMatchObject({ errors: 0, clean: true });
+  });
+
   test('tsc -b --diagnostics: the projects add up', () => {
     const { report } = feed('Files: 10\nLines: 100\nFiles: 5\nLines: 50');
     expect(report).toMatchObject({ files: 15, lines: 150 });

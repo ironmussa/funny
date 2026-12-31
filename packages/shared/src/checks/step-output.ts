@@ -8,7 +8,8 @@
 // message`, or `file:line:col - error TS…` with --pretty), mypy (`file:line:
 // error: message`), ruff (`file:line:col: F401 message`, or `F401 message`
 // then `--> file:line:col`), prettier --check (`[warn] file`), cargo
-// (`error[E…]: message` then `--> file:line:col`), funny's typecheck baseline check (`Running bun check
+// (`error[E…]: message` then `--> file:line:col`), blood (`[check] rejected rule: message at
+// file:line:col (expr 0)`), funny's typecheck baseline check (`Running bun check
 // against 15 projects…`, then one line per project, then `  file: TS…: message` per new error) and the test runner
 // (`▶ suite` / `✓ suite 1.2s` / `✗ suite`). Any other line only becomes the
 // step's `current` line, and the last few are kept for a step that fails
@@ -52,6 +53,12 @@ const TSC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+: .+)$/;
 const TSC_PRETTY = /^(.+?):(\d+):(\d+) - (error|warning) (TS\d+: .+)$/;
 const MYPY = /^(.+?\.pyi?):(\d+)(?::(\d+))?: (error|warning): (.+)$/;
 const RUFF = /^(.+?\.pyi?):(\d+):(\d+): ([A-Z]+\d+ .+)$/;
+/**
+ * blood: `[check] rejected rule: message (definition) at file:line:col (expr 0)`. A `[load]` error
+ * names the file where the definition goes, and one without a location ends at its message.
+ */
+const BLOOD = /^\[\w+\] rejected (\w+: .+)$/;
+const BLOOD_AT = /^(.+) at (.+?\.blood):(\d+):(\d+)(?: \(expr \d+\))?$/;
 const PRETTIER = /^\[warn\] (\S+\.\w+)$/;
 /** funny's typecheck baseline check: `  file.ts: TS2769: message` (no line number). */
 const TS_BASELINE = /^\s+(\S+\.[cm]?[jt]sx?): (TS\d+: .+)$/;
@@ -66,10 +73,10 @@ const CARGO_AT = /^\s*--> (.+?):(\d+):(\d+)$/;
 const OXLINT_AT = /^\s*╭─\[(.+?):(\d+):(\d+)\]$/;
 /** What tools print when they found nothing to report. */
 const CLEAN =
-  /^(All checks passed!|Success: no issues found|All matched files use Prettier code style!|Found 0 warnings and 0 errors\.?|Checked \d+ files? in .+\. No fixes (?:applied|needed)\.?)/;
-/** cargo's own summaries, not issues. */
+  /^(All checks passed!|Success: no issues found|ok: check$|All matched files use Prettier code style!|Found 0 warnings and 0 errors\.?|Checked \d+ files? in .+\. No fixes (?:applied|needed)\.?)/;
+/** cargo's and blood's own summaries, not issues. */
 const CARGO_SUMMARY =
-  /^(error: (could not compile|aborting due to)|warning: .+ generated \d+ warnings?)/;
+  /^(error: (could not compile|aborting due to|\d+ definition\(s\) refused$)|warning: .+ generated \d+ warnings?)/;
 /** oxlint's `Finished in 26ms on 812 files with 96 rules using 20 threads.` */
 const OXLINT_DONE = /^Finished in \S+ on (\d+) files? with (\d+) rules/;
 /** `tsc --diagnostics`: `Files: 1238`, `Lines: 498796` (or `Lines of Library: …`), timings. */
@@ -96,7 +103,24 @@ const located = (m: RegExpExecArray, at = 1): Issue => ({
   message: m[at + 4],
 });
 
-/** The issue on a self-contained line (oxlint, tsc, mypy, ruff, prettier), or null. */
+/** The issue on a line of `blood check`, or null. */
+function bloodIssue(line: string): Issue | null {
+  const rejected = BLOOD.exec(line);
+  if (!rejected) return null;
+  const at = BLOOD_AT.exec(rejected[1]);
+  if (!at) return { severity: 'error', message: rejected[1] };
+  const [, message, file, row, column] = at;
+  const repeated = ` (${file})`;
+  return {
+    severity: 'error',
+    file,
+    line: Number(row),
+    column: Number(column),
+    message: message.endsWith(repeated) ? message.slice(0, -repeated.length) : message,
+  };
+}
+
+/** The issue on a self-contained line (oxlint, tsc, mypy, ruff, blood, prettier), or null. */
 function lineIssue(line: string): Issue | null {
   const m = LOCATED.exec(line) ?? TSC.exec(line) ?? TSC_PRETTY.exec(line);
   if (m) return located(m);
@@ -120,6 +144,8 @@ function lineIssue(line: string): Issue | null {
       message: ruff[4],
     };
   }
+  const blood = bloodIssue(line);
+  if (blood) return blood;
   const baseline = TS_BASELINE.exec(line);
   if (baseline) return { severity: 'error', file: baseline[1], message: baseline[2] };
   const prettier = PRETTIER.exec(line);

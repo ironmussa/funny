@@ -54,6 +54,16 @@ describe('WriteFileCard', () => {
     expect(screen.queryByTestId('write-file-show-all')).not.toBeInTheDocument();
   });
 
+  test('draws the code at the size of the other tool cards, not of the message text', async () => {
+    const { container } = renderWithProviders(
+      <WriteFileCard parsed={{ file_path: 'src/small.ts', content: fileOf(5) }} />,
+    );
+    // Before and after the highlighter is ready.
+    expect(container.querySelector('pre')).toHaveClass('font-mono', 'text-xs');
+    await flushAsyncUpdates();
+    expect(container.querySelector('pre')).toHaveClass('font-mono', 'text-xs');
+  });
+
   test('downloads the whole file under its own name, also while the card shows part of it', async () => {
     const content = fileOf(WRITE_FILE_PREVIEW_LINES + 10);
     renderWithProviders(<WriteFileCard parsed={{ file_path: '/docs/report.ts', content }} />);

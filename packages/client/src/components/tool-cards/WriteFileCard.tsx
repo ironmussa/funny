@@ -109,7 +109,7 @@ function WriteFileText({
   }
   if (highlighted) {
     return (
-      <pre className="code-viewer text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
+      <pre className="code-viewer text-foreground/80 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
         <code
           className={`hljs language-${hljsLang}`}
           dangerouslySetInnerHTML={{ __html: highlighted }}
@@ -118,7 +118,7 @@ function WriteFileText({
     );
   }
   return (
-    <pre className="text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
+    <pre className="text-foreground/80 px-3 py-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
       {shownContent}
     </pre>
   );

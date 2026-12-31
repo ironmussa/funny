@@ -159,6 +159,8 @@ export interface SpawnArgs {
    * it never holds its thread, and it does not report its silence unless asked.
    */
   kind?: JobKind;
+  /** Added to the job's environment: only what funny's own command needs, such as a check's secrets. */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** Whether one of the thread's running jobs keeps it working (`jobHoldsThread`). */
@@ -247,7 +249,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
 
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
-    env: jobEnv(args.threadId, args.userId, args.cwd),
+    env: { ...args.env, ...jobEnv(args.threadId, args.userId, args.cwd) },
     detached: true,
     stdio: 'ignore',
   });

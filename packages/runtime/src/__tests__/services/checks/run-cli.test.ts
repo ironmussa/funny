@@ -55,6 +55,26 @@ test('a background run prints only the summary and exits with the check code', (
   expect(progress.ok && progress.value.status).toBe('failed');
 });
 
+test.skipIf(process.platform === 'win32')(
+  'hands its steps the secrets the plan names, redacted',
+  () => {
+    const plan: CheckPlan = {
+      kind: 'test',
+      cwd: dir,
+      progress: 'test',
+      notes: [],
+      steps: [{ name: 'x', command: 'echo "got $CLOUD_KEY"; exit 1', tool: 'declared' }],
+      secrets: ['CLOUD_KEY'],
+    };
+    const spec = join(dir, 'spec.json');
+    writeFileSync(spec, JSON.stringify({ plan, progressPath: join(dir, 'progress.json') }));
+    const env = { ...process.env, CLOUD_KEY: 'cloud-value-1' };
+    const run = spawnSync('bun', [CLI, spec], { encoding: 'utf8', env });
+    expect(run.stdout).toContain('got [secret:CLOUD_KEY]');
+    expect(run.stdout).not.toContain('cloud-value-1');
+  },
+);
+
 test('a bad spec exits 2 without running anything', () => {
   const spec = join(dir, 'spec.json');
   writeFileSync(spec, '{"plan": 1}');

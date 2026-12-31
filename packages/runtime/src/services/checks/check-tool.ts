@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { ordinal } from '@funny/core/ports';
 import type { WSEvent } from '@funny/shared';
 import { CHECK_KINDS, checkInputKey } from '@funny/shared/checks';
+import type { SecretValue } from '@funny/shared/project-secrets';
 import { nanoid } from 'nanoid';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
@@ -33,6 +34,7 @@ import { tmpAssetsPathFor } from '../thread-context.js';
 import { threadCwd } from '../thread-cwd.js';
 import { wsBroker } from '../ws-broker.js';
 import { recordCheckRun } from './check-run-metric.js';
+import { checkSecrets } from './check-secrets.js';
 import { acquireChecksPlace, type ChecksPlace } from './checks-queue.js';
 import { abandonRun } from './run-owner.js';
 import { openQueuedRun, runCheck } from './runner.js';
@@ -141,8 +143,10 @@ async function startInBackground(
   progressPath: string,
   spec: string,
   projectPath: string | null,
+  secrets: readonly SecretValue[],
 ): Promise<AgentToolResult> {
-  if (!projectPath) return spawnHolding(threadId, userId, plan, progressPath, spec, () => {});
+  if (!projectPath)
+    return spawnHolding(threadId, userId, plan, progressPath, spec, secrets, () => {});
   // The job runs in another process: the runner holds its `checks` place from
   // spawn to the job's end, and spawns it only once it has one.
   let place: number | null = null;
@@ -153,10 +157,10 @@ async function startInBackground(
   // place means it got one at once.
   if (place === null) {
     const { release } = await granted;
-    return spawnHolding(threadId, userId, plan, progressPath, spec, release);
+    return spawnHolding(threadId, userId, plan, progressPath, spec, secrets, release);
   }
   void granted.then(({ release }) =>
-    spawnHolding(threadId, userId, plan, progressPath, spec, release).catch((error) => {
+    spawnHolding(threadId, userId, plan, progressPath, spec, secrets, release).catch((error) => {
       log.warn('Queued background check could not start', {
         namespace: NS,
         threadId,
@@ -182,15 +186,24 @@ async function spawnHolding(
   plan: CheckPlan,
   progressPath: string,
   spec: string,
+  secrets: readonly SecretValue[],
   release: () => void,
 ): Promise<AgentToolResult> {
   try {
-    const result = await spawnBackgroundJob(threadId, userId, plan, progressPath, spec, (jobId) => {
-      void whenJobEndsLazy(jobId).then(() => {
-        release();
-        abandonRun(progressPath);
-      });
-    });
+    const result = await spawnBackgroundJob(
+      threadId,
+      userId,
+      plan,
+      progressPath,
+      spec,
+      secrets,
+      (jobId) => {
+        void whenJobEndsLazy(jobId).then(() => {
+          release();
+          abandonRun(progressPath);
+        });
+      },
+    );
     return result;
   } catch (error) {
     release();
@@ -210,6 +223,7 @@ async function spawnBackgroundJob(
   plan: CheckPlan,
   progressPath: string,
   spec: string,
+  secrets: readonly SecretValue[],
   onSpawned: (jobId: string) => void,
 ): Promise<AgentToolResult> {
   const { spawnJob } = await import('../agent-job-manager.js');
@@ -221,6 +235,8 @@ async function spawnBackgroundJob(
     label: `check ${plan.kind}`,
     // `run-cli` prints only the summary, at the end: there is no output to report meanwhile.
     checkIn: false,
+    // In its environment, never in the spec: that is a file.
+    env: Object.fromEntries(secrets.map(({ name, value }) => [name, value])),
   });
   onSpawned(job.id);
   return text(
@@ -249,7 +265,8 @@ async function runChecks(
   };
   const planned = planCheck(cwd, request);
   if (planned.isErr()) return text(planned.error.message, true);
-  const plan = planned.value;
+  const secrets = await checkSecrets(threadId, planned.value);
+  const plan = { ...planned.value, notes: [...planned.value.notes, ...secrets.notes] };
   /** Whose `checks` queue the run waits in; null when it waits in none. */
   const queueOf = plan.unqueued ? null : where.projectPath;
 
@@ -276,7 +293,7 @@ async function runChecks(
 
   if (args.background) {
     const spec = writeCheckSpec(runId, plan, progressPath);
-    return startInBackground(threadId, userId, plan, progressPath, spec, queueOf);
+    return startInBackground(threadId, userId, plan, progressPath, spec, queueOf, secrets.values);
   }
   let place: ChecksPlace | null = null;
   if (queueOf) {
@@ -292,7 +309,12 @@ async function runChecks(
   }
   let result: Awaited<ReturnType<typeof runCheck>>;
   try {
-    result = await runCheck(plan, { progressPath, signal, timeoutMs: SYNC_TIMEOUT_MS });
+    result = await runCheck(plan, {
+      progressPath,
+      signal,
+      timeoutMs: SYNC_TIMEOUT_MS,
+      secrets: secrets.values,
+    });
   } finally {
     place?.release();
   }

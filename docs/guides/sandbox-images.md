@@ -9,7 +9,7 @@ funny keeps two kinds of machine image in a sandbox provider's account. They loo
 | **Made by**         | The server, by itself                                       | `scripts/remote-test.ts`, by itself                           |
 | **Code in it**      | funny at the server's commit, cloned from GitHub            | funny as it is in your checkout, uncommitted changes included |
 | **Providers**       | Those that can build templates (InstaBox, Railway)          | InstaBox only                                                 |
-| **Credential**      | The sandbox connection saved in Preferences                 | `INSTABOX_API_KEY`, or `.env.instabox.local`                  |
+| **Credential**      | The sandbox connection saved in Preferences                 | The project secret `INSTABOX_API_KEY`                         |
 | **Old ones**        | Its own are deleted by the server when a new one is ready   | Deleted by the script when a new one is ready                 |
 | **Source**          | `packages/sandbox/`, `server/src/services/thread-sandboxes` | `scripts/remote-test.ts`, `scripts/lib/instabox.ts`           |
 
@@ -62,13 +62,13 @@ These stay on your computer:
 
 The suites that run here still take turns, one test run at a time on the whole computer.
 
-**The key:** the `INSTABOX_API_KEY` variable, else the file `.env.instabox.local` of the main checkout, which every worktree finds and git ignores:
+**The key:** the project secret `INSTABOX_API_KEY` (**Project settings > Secrets**), stored encrypted on the server. Who gets it:
 
-```bash
-INSTABOX_API_KEY=...
-```
+- **Agents** have it in their environment, so a `git push` they run sends the suites away.
+- **`funny_run_checks`** gets it because `.funny.json` names it (`checks.test.secrets`).
+- **Your own terminal, `funny_run_command` and a push from funny's interface** get no project secret, so their suites run on your computer. In a terminal, export `INSTABOX_API_KEY` to change that.
 
-Protect it with `chmod 600`. The agents of a project with that secret have the variable. A push from your terminal, `funny_run_command` and `funny_run_checks` do not, so without the file their suites run on your computer.
+It is a separate entry from the sandbox connection of Preferences, whose credential never leaves the server. Both can hold the same key.
 
 ### The image
 

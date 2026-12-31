@@ -90,6 +90,8 @@ export interface CheckPlan {
   unrecognised?: boolean;
   /** The command takes no place in the project's `checks` queue (`.funny.json` `queue: false`). */
   unqueued?: boolean;
+  /** Names of the project secrets the command gets (`.funny.json` `secrets`). Never a value: the plan is written to disk. */
+  secrets?: string[];
   /** Notes for the agent, e.g. a filter the tool cannot apply. */
   notes: string[];
 }
@@ -589,7 +591,9 @@ function declaredPlan(
   const extra: Partial<CheckPlan> = { ...toolExtra(step.tool), notes };
   const progressEnv = selfReporting(kind, command);
   if (progressEnv) extra.progressEnv = progressEnv;
-  if (project.declared[kind]?.queue === false) extra.unqueued = true;
+  const declared = project.declared[kind];
+  if (declared?.queue === false) extra.unqueued = true;
+  if (declared?.secrets) extra.secrets = declared.secrets;
   return plan(project, kind, [step], extra);
 }
 

@@ -36,6 +36,7 @@ import {
   type ThrottledJsonFile,
 } from '@funny/shared/checks/progress-file';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
+import { createSecretRedactor, type SecretValue } from '@funny/shared/project-secrets';
 import {
   parseTaskProgress,
   TASK_ISSUE_LIMIT,
@@ -93,6 +94,8 @@ export interface RunCheckOptions {
   progressPath: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** The project secrets the plan names: in the steps' environment, and taken out of what is shown. */
+  secrets?: readonly SecretValue[];
   /** Clock, for tests. */
   now?: () => number;
 }
@@ -193,6 +196,7 @@ async function runStep(
   env: Record<string, string | undefined>,
   signal: AbortSignal,
   onLine: (line: string) => void,
+  redact: (text: string) => string,
 ): Promise<StepOutcome> {
   // cmd.exe does not read the backslash-escaped quotes Node writes for other
   // programs: hand it the command verbatim, as `spawn(command, { shell: true })` does.
@@ -210,7 +214,8 @@ async function runStep(
     },
   );
   const tail: string[] = [];
-  const read = (line: string) => {
+  const read = (raw: string) => {
+    const line = redact(raw);
     onLine(line);
     // The tail reaches the card and the agent's summary as text: no color escapes.
     const clean = cleanLine(line);
@@ -463,6 +468,9 @@ async function runSteps(
   signal: AbortSignal,
 ): Promise<StepsOutcome> {
   const now = options.now ?? Date.now;
+  const secrets = options.secrets ?? [];
+  const secretEnv = Object.fromEntries(secrets.map(({ name, value }) => [name, value]));
+  const redact = createSecretRedactor(secrets);
   let exitCode = 0;
   let tail: string[] = [];
   for (const [index, step] of plan.steps.entries()) {
@@ -471,9 +479,10 @@ async function runSteps(
     const outcome = await runStep(
       stepCommand(plan, step),
       plan.cwd,
-      stepEnv(plan, step, options.progressPath),
+      { ...secretEnv, ...worktreePortEnv(plan.cwd), ...stepEnv(plan, step, options.progressPath) },
       signal,
       run.follow(index, now),
+      redact,
     );
     run.finishStep(index, outcome, now() - started);
     if (outcome.exitCode !== 0 || !tail.length) tail = outcome.tail;

@@ -123,6 +123,12 @@ const checkEntry = (what: string) =>
           .describe(
             'Whether the run waits for a place in the `checks` queue (default true). Use false only for a command that runs on another machine or limits itself.',
           ),
+        secrets: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Names of the project secrets (Project settings > Secrets) the command gets as environment variables. Names only, never values.',
+          ),
       }),
     ])
     .optional()

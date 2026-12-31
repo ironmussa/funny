@@ -7,7 +7,7 @@
 //   bun scripts/run-tests.ts [--filter <name>] --scope <paths…>
 //                                                  # packages, folders or test files
 //
-// With a key of InstaBox on this computer, the heavy suites that run whole go to
+// With a key of InstaBox (INSTABOX_API_KEY), the heavy suites that run whole go to
 // machines there (scripts/remote-suites.ts), all at once. The others run here, one
 // test run at a time on the machine; so does a suite InstaBox could not run.
 //
@@ -649,7 +649,7 @@ if (import.meta.main) {
   lowerTestPriority();
   process.exit(
     await runTests(selected, ROOT, undefined, undefined, undefined, {
-      remote: remoteSuites(ROOT),
+      remote: remoteSuites(),
       whenFree: withTestQueue,
     }),
   );

@@ -254,7 +254,7 @@ function McpToolCardMeta({
     <span className={TOOL_CARD_HEADER_END}>
       {isError && (
         <CircleAlert
-          className="icon-sm text-destructive"
+          className="icon-sm text-status-error"
           aria-label={t('tools.mcpError')}
           data-testid="mcp-tool-card-error"
         />
@@ -326,7 +326,7 @@ function McpToolCardHeader({
         <OutputPreviewLine
           text={preview}
           onClick={onToggle}
-          className={isError ? 'text-destructive/80' : 'text-muted-foreground/70'}
+          className={isError ? 'text-status-error/80' : 'text-muted-foreground/70'}
         />
       )}
     </div>
@@ -394,7 +394,7 @@ function Section({
         <div
           className={cn(
             'text-xs font-semibold uppercase',
-            tone === 'error' ? 'text-destructive' : 'text-muted-foreground',
+            tone === 'error' ? 'text-status-error' : 'text-muted-foreground',
           )}
         >
           {label}

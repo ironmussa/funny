@@ -23,8 +23,28 @@ const ANSWER = {
       findings: ['oq-Lpp7Rqhtn'],
     },
   ],
-  dismissed: [{ finding: 'jOz-8dH4RTNS', reason: 'A measurement, not a behavior test.' }],
+  dismissed: [
+    {
+      finding: 'jOz-8dH4RTNS',
+      reason:
+        "The copies must stay apart: `factory/host/types.ts` holds the **factory**'s own types.",
+    },
+  ],
 };
+
+const FINDING = JSON.stringify({
+  id: 'duplicate:packages/core/src/github-app/pull-requests.ts + packages/server/src/services/factory/host/types.ts',
+  copies: 1,
+  largest: [
+    {
+      lines: 40,
+      places: [
+        'packages/core/src/github-app/pull-requests.ts:21-60',
+        'packages/server/src/services/factory/host/types.ts:28-65',
+      ],
+    },
+  ],
+});
 
 const AUTOMATION: Automation = {
   id: 'a1',
@@ -94,6 +114,7 @@ export const Opened: StoryObj<typeof meta> = {
                 findingIds: ['oq-Lpp7Rqhtn'],
               },
             ],
+            dismissed: [{ id: 'jOz-8dH4RTNS', finding: FINDING, reason: '' }],
           },
           automation: AUTOMATION,
         },

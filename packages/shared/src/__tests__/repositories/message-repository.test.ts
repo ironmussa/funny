@@ -986,3 +986,38 @@ describe('getThreadMessages (pagination)', () => {
     expect(result.total).toBe(2);
   });
 });
+
+describe('toolCallMark', () => {
+  const mark = async (limit = 1) =>
+    (await repo.getThreadWithMessages('t1', limit, { markToolCalls: true }))!.toolCallMark;
+
+  test('is the same for a page and a probe, and only sent when asked for', async () => {
+    seedMessage(deps.db, { id: 'm1', timestamp: ts(1) });
+    seedMessage(deps.db, { id: 'm2', timestamp: ts(2) });
+    seedToolCall(deps.db, { id: 'tc1', messageId: 'm1', output: 'done' });
+    expect(await mark(200)).toBe(await mark(1));
+    expect((await repo.getThreadWithMessages('t1', 1))!.toolCallMark).toBeUndefined();
+  });
+
+  test('changes when an older message gains or answers a tool call', async () => {
+    seedMessage(deps.db, { id: 'm1', timestamp: ts(1) });
+    seedMessage(deps.db, { id: 'm2', timestamp: ts(2) });
+    const none = await mark();
+    seedToolCall(deps.db, { id: 'tc1', messageId: 'm1', output: null });
+    const asked = await mark();
+    deps.db.run(sql`UPDATE tool_calls SET output = '' WHERE id = 'tc1'`);
+    const answered = await mark();
+    deps.db.run(sql`UPDATE tool_calls SET output = 'more' WHERE id = 'tc1'`);
+    const grown = await mark();
+    expect(new Set([none, asked, answered, grown]).size).toBe(4);
+  });
+
+  test('covers the newest page of messages only', async () => {
+    for (let i = 0; i < 201; i++) seedMessage(deps.db, { id: `m${i}`, timestamp: ts(i) });
+    const before = await mark();
+    seedToolCall(deps.db, { id: 'tc0', messageId: 'm0', output: 'x' });
+    expect(await mark()).toBe(before);
+    seedToolCall(deps.db, { id: 'tc1', messageId: 'm1', output: 'x' });
+    expect(await mark()).not.toBe(before);
+  });
+});

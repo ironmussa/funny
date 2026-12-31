@@ -2124,6 +2124,22 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:remove_queued_message': {
+    kind: 'removeQueuedMessage',
+    cases: [
+      {
+        body: { threadId: 't1', target: 'https://funny.local/threads/t2', messageId: 'q1' },
+        value: { threadId: 't1', target: 'https://funny.local/threads/t2', messageId: 'q1' },
+        received: { threadId: 't1', target: 'https://funny.local/threads/t2', messageId: 'q1' },
+        request: {
+          type: 'data:remove_queued_message',
+          threadId: 't1',
+          target: 'https://funny.local/threads/t2',
+          messageId: 'q1',
+        },
+      },
+    ],
+  },
   'data:get_settings': {
     kind: 'getSettings',
     cases: [
@@ -2188,6 +2204,23 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           name: 'STRIPE_KEY',
           reason: 'billing tests',
           delivery: 'file',
+        },
+      },
+    ],
+  },
+  'data:request_secret_deletion': {
+    kind: 'requestSecretDeletion',
+    cases: [
+      {
+        body: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        value: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        received: { threadId: 't1', name: 'STRIPE_KEY', scope: 'user', reason: 'rotated' },
+        request: {
+          type: 'data:request_secret_deletion',
+          threadId: 't1',
+          name: 'STRIPE_KEY',
+          scope: 'user',
+          reason: 'rotated',
         },
       },
     ],

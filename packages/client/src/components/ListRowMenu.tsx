@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Spinner } from '@/components/ui/spinner';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { listRowActionBusyClassName, listRowActionClassName } from '@/lib/list-row-styles';
 import { cn } from '@/lib/utils';
 
@@ -48,7 +49,7 @@ export function ListRowMenu({ testId, time, busy = false, children }: ListRowMen
           size="icon-xs"
           aria-label={t('review.moreActions', 'More actions')}
           onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
+          onKeyDown={keepKeysInside}
           // oxlint-disable shadcn/require-static-classes -- listRowActionClassName and listRowActionBusyClassName are static constants from list-row-styles
           className={
             swaps ? 'shrink-0' : cn(listRowActionClassName, busy && listRowActionBusyClassName)
@@ -63,7 +64,7 @@ export function ListRowMenu({ testId, time, busy = false, children }: ListRowMen
         align="end"
         className="min-w-48"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={keepKeysInside}
       >
         {children}
       </DropdownMenuContent>

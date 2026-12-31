@@ -13,7 +13,7 @@ import { useFollowUpMode } from '@/components/thread/use-follow-up-mode';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
 import { fetchForThread } from '@/data/git/actions';
-import { useQueuedCount } from '@/data/queue/hooks';
+import { useQueueWillRun } from '@/data/queue/hooks';
 import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useBackClosesLayer } from '@/hooks/use-back-closes-layer';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -138,8 +138,8 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
   const snapshotMap = useTodoSnapshotIndex();
 
   const isExternal = activeThread?.provider === 'external';
-  const queuedCount = useQueuedCount(activeThread?.id);
-  const isRunning = activeThread?.status === 'running' || queuedCount > 0;
+  const queueWillRun = useQueueWillRun(activeThread?.id);
+  const isRunning = activeThread?.status === 'running' || queueWillRun;
   const hasMore = activeThread?.hasMore ?? false;
   const loadingMore = activeThread?.loadingMore ?? false;
   const totalMessages = activeThread?.totalMessages ?? 0;

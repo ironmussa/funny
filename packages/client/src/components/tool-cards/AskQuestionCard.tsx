@@ -1,5 +1,4 @@
 import type { JsonObject } from '@funny/shared/json';
-import { MessageCircleQuestion } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import {
   useState,
@@ -16,12 +15,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
-import {
-  EVENT_CARD_DIVIDER,
-  EventCard,
-  EventCardBadge,
-  EventCardBar,
-} from '@/components/thread/EventCard';
+import { EVENT_CARD_DIVIDER, EventCard } from '@/components/thread/EventCard';
 import { reduceQuestionTab } from '@/components/tool-cards/question-tab-state';
 import { useEditorDictation } from '@/hooks/use-editor-dictation';
 import { useSlashSkills } from '@/hooks/use-slash-skills';
@@ -31,6 +25,7 @@ import {
   OtherAnswerEditor,
   OtherAnswerText,
   QuestionActions,
+  QuestionBar,
   QuestionChoice,
   QuestionChoices,
   QuestionSizer,
@@ -370,23 +365,17 @@ export const AskQuestionCard = memo(function AskQuestionCard({
 
   if (!hasQuestions) return null;
 
+  const asking = !!onRespond && !submitted;
+
   return (
-    <EventCard padding="none">
-      {/* Header */}
-      <EventCardBar>
-        {!hideLabel && <MessageCircleQuestion className="icon-sm text-muted-foreground shrink-0" />}
-        {!hideLabel && <span className="text-foreground font-medium">{t('tools.question')}</span>}
-        <span className="text-muted-foreground">
-          {questions.length}{' '}
-          {questions.length > 1 ? t('tools.questionsPlural') : t('tools.questions')}
-        </span>
-        {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
-        {submitted && (
-          <span className="ml-auto flex shrink-0">
-            <EventCardBadge>{t('tools.answered')}</EventCardBadge>
-          </span>
-        )}
-      </EventCardBar>
+    <EventCard tone={asking ? 'warning' : 'default'} padding="none">
+      <QuestionBar
+        count={questions.length}
+        asking={asking}
+        submitted={submitted}
+        hideLabel={hideLabel}
+        displayTime={displayTime}
+      />
 
       {/* Tabs */}
       <div className={EVENT_CARD_DIVIDER}>

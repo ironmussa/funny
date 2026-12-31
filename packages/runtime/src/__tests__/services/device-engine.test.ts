@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { waitFor } from '@funny/test-kit';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import type { DeviceToolError } from '../../services/device-automation/device-adb.js';
@@ -113,7 +114,8 @@ describe('the device engine', () => {
     expect(statSync(join(folder, 'state')).mode & 0o777).toBe(0o700);
     expect(() => process.kill(pids[0], 0)).not.toThrow();
     await engine.stop();
-    expect(() => process.kill(pids[0], 0)).toThrow();
+    // It ended, but its pid answers until its parent collects it.
+    await waitFor(() => expect(() => process.kill(pids[0], 0)).toThrow(), 5_000);
   }, 30_000);
 });
 

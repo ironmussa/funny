@@ -4,17 +4,13 @@ import { useCallback, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
 
-interface UseQueueEditingParams {
-  t: TFunction;
-  onQueueEditSave?: (messageId: string, content: string) => void;
-  onQueueDelete?: (messageId: string) => void;
-}
-
-/** Inline edit / delete state for the queued-messages list. */
-export function useQueueEditing({ t, onQueueEditSave, onQueueDelete }: UseQueueEditingParams) {
+/** Which queued message is being edited, and the text typed so far. */
+export function useQueueEditing(
+  t: TFunction,
+  onSave: ((messageId: string, content: string) => void) | undefined,
+) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
 
   const startEdit = useCallback((message: QueuedMessage) => {
     setEditingId(message.id);
@@ -28,43 +24,17 @@ export function useQueueEditing({ t, onQueueEditSave, onQueueDelete }: UseQueueE
 
   const saveEdit = useCallback(
     (messageId: string) => {
-      const nextContent = editingContent.trim();
-      if (!nextContent) {
+      if (!editingContent.trim()) {
         toast.warning(t('prompt.emptyPrompt', 'Please enter a prompt before sending'));
         return;
       }
-      setBusyId(messageId);
-      onQueueEditSave?.(messageId, editingContent);
-      setEditingId(null);
-      setEditingContent('');
-      setBusyId((current) => (current === messageId ? null : current));
+      onSave?.(messageId, editingContent);
+      cancelEdit();
     },
-    [editingContent, onQueueEditSave, t],
+    [editingContent, onSave, cancelEdit, t],
   );
 
-  const deleteMessage = useCallback(
-    (messageId: string) => {
-      setBusyId(messageId);
-      onQueueDelete?.(messageId);
-      if (editingId === messageId) {
-        setEditingId(null);
-        setEditingContent('');
-      }
-      setBusyId((current) => (current === messageId ? null : current));
-    },
-    [editingId, onQueueDelete],
-  );
-
-  return {
-    editingId,
-    editingContent,
-    setEditingContent,
-    busyId,
-    startEdit,
-    cancelEdit,
-    saveEdit,
-    deleteMessage,
-  };
+  return { editingId, editingContent, setEditingContent, startEdit, cancelEdit, saveEdit };
 }
 
 export type QueueEditing = ReturnType<typeof useQueueEditing>;

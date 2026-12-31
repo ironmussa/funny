@@ -1,6 +1,10 @@
 import type { AutomationRun } from '@funny/shared';
 import { useTranslation } from 'react-i18next';
 
+import { MessageContent } from '@/components/thread/MessageContent';
+
+import { FindingText } from './FindingText';
+
 /** What became of a run's findings: links to its issues, and the dismissed ones with why. */
 export function RunDecisions({ run }: { run: AutomationRun }) {
   const { t } = useTranslation();
@@ -30,11 +34,11 @@ export function RunDecisions({ run }: { run: AutomationRun }) {
           <summary className="text-muted-foreground cursor-pointer">
             {t('automationIssues.dismissed', { count: dismissed.length })}
           </summary>
-          <ul className="space-y-1 pt-1">
+          <ul className="space-y-3 pt-1">
             {dismissed.map(({ finding, reason }) => (
               <li key={finding} className="break-words">
-                <span className="font-mono">{finding}</span>
-                <span className="text-muted-foreground"> — {reason}</span>
+                <FindingText content={finding} />
+                <MessageContent content={reason} />
               </li>
             ))}
           </ul>

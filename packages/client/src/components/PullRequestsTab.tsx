@@ -545,17 +545,17 @@ function PullRequestsSearchRow({
   const { t } = useTranslation();
   return (
     <TabSearchRow
+      leading={
+        <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
+      }
       trailing={
-        <>
-          <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
-          {repoInfo ? (
-            <TabToolbarExternalLink
-              href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
-              label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
-              data-testid="prs-open-github"
-            />
-          ) : null}
-        </>
+        repoInfo ? (
+          <TabToolbarExternalLink
+            href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
+            label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
+            data-testid="prs-open-github"
+          />
+        ) : null
       }
       query={search}
       onQueryChange={onSearchChange}

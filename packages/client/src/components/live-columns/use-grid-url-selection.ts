@@ -59,8 +59,12 @@ export function useGridUrlSelection(selected: string | null): void {
     }
     lastSynced.current = decision.threadId;
     pendingWrite.current = decision.threadId;
+    // From the address bar, not `search`: the router shows a navigation later than
+    // the selection changes, so `search` may still name the filter from before a
+    // project was added to it, and writing it back would undo that.
+    const liveSearch = window.location.search;
     navigate(
-      { pathname, search: withGridThread(search, decision.threadId), hash },
+      { pathname, search: withGridThread(liveSearch, decision.threadId), hash },
       { replace: true, state },
     );
   }, [selected, inUrl, pathname, search, hash, state, navigate]);

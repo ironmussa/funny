@@ -374,6 +374,16 @@ export const threadsApi = {
     request<{ ok: boolean; queuedCount: number }>(`/threads/${threadId}/queue/${messageId}`, {
       method: 'DELETE',
     }),
+  pauseQueue: (threadId: string) => trpcCall(() => procedures.pauseQueue.mutate({ id: threadId })),
+  reorderQueue: (threadId: string, messageIds: string[]) =>
+    trpcCall(() => procedures.reorderQueue.mutate({ id: threadId, messageIds })),
+  clearQueue: (threadId: string) => trpcCall(() => procedures.clearQueue.mutate({ id: threadId })),
+  /** Let the queue go on, or send one of its messages now: the thread's runner starts the agent. */
+  runQueue: (threadId: string, messageId?: string) =>
+    request<{ ok: boolean }>(`/threads/${threadId}/queue/run`, {
+      method: 'POST',
+      body: JSON.stringify({ messageId }),
+    }),
   archiveThread: (threadId: string, archived: boolean) =>
     trpcCall(() => procedures.update.mutate({ id: threadId, data: { archived } })),
   pinThread: (threadId: string, pinned: boolean) =>

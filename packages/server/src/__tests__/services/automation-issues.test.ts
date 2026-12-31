@@ -322,6 +322,45 @@ describe('the issues of an automation', () => {
     });
   });
 
+  test("an issue says where its newest run is in the owner's factory of the project", async () => {
+    await check('a', 'b');
+    await answer(reply({ issues: [issue('A', 'a'), issue('B', 'b')] }));
+    const [sent, unsent] = (await lastRun()).issues!.map(({ number }) => number);
+    seedUser(t.db, 'bob');
+    seedProject(t.db, { id: 'p2', userId: 'alice', path: '/other' });
+    const factory = (id: string, projectId: string, userId: string) =>
+      t.db
+        .insert(schema.factorySettings)
+        .values({ id, projectId, userId, enabled: 1, createdAt: '2030', updatedAt: '2030' })
+        .run();
+    factory('own', 'p1', 'alice');
+    factory('elsewhere', 'p2', 'alice');
+    factory('bobs', 'p1', 'bob');
+    const factoryRun = (
+      id: string,
+      factoryId: string,
+      issueNumber: number,
+      state: string,
+      startedAt: string,
+    ) =>
+      t.db
+        .insert(schema.factoryRuns)
+        .values({ id, factoryId, issueNumber, state, startedAt, prUrl: 'https://pr' })
+        .run();
+    factoryRun('old', 'own', sent!, 'failed', '2030-01-01');
+    factoryRun('new', 'own', sent!, 'waiting_human', '2030-01-02');
+    factoryRun('other-project', 'elsewhere', unsent!, 'merged', '2030-01-03');
+    factoryRun('other-user', 'bobs', unsent!, 'merged', '2030-01-03');
+
+    const inbox = (await automationsPort.inbox('alice', {}))._unsafeUnwrap();
+    for (const { issues } of [inbox[0]!.run, await lastRun()]) {
+      expect(issues!.map(({ number, factory }) => [number, factory])).toEqual([
+        [sent!, { state: 'waiting_human', reason: null, delivery: true }],
+        [unsent!, null],
+      ]);
+    }
+  });
+
   test('several findings with one fix are one issue, under the permanent one', async () => {
     await check('a', 'b', 'c', 'd');
     const { content: prompt, roleInputs } = runner.starts[0]!;
@@ -917,6 +956,86 @@ describe('the issues of an automation', () => {
     expect(await lastRun()).toMatchObject({ status: 'failed' });
     expect((await lastRun()).summary).toContain('Resource not accessible');
     expect(await check('a')).toBe(true);
+  });
+
+  describe('opening the issues of a failed run again', () => {
+    const { retryIssues } = automationsPort;
+    const settled = async () => {
+      while ((await lastRun()).status === 'running') await Bun.sleep(1);
+    };
+    const forbidden: HostCallError = { kind: 'forbidden', message: 'no' };
+
+    test('opens only what is still pending, and the run completes', async () => {
+      configure({ mode: 'separate' });
+      await check('a', 'b', 'c');
+      // The first issue is opened and the second one is refused.
+      tracker.afterCreate = () => (tracker.createFails = forbidden);
+      await answer(
+        reply({
+          issues: [issue('A', 'a'), issue('B', 'b')],
+          dismissed: [{ finding: id('c'), reason: 'fine' }],
+        }),
+      );
+      const failed = await lastRun();
+      expect(failed).toMatchObject({ status: 'failed', failure: 'issues', canRetryIssues: true });
+      expect(tracker.titles()).toEqual(['A']);
+
+      tracker.afterCreate = null;
+      tracker.createFails = null;
+      expect((await retryIssues('alice', failed.id)).isOk()).toBe(true);
+      await settled();
+
+      expect(tracker.titles()).toEqual(['A', 'B']);
+      const done = await lastRun();
+      expect(done).toMatchObject({ status: 'completed', summary: expect.stringContaining('#2') });
+      expect(done.failure).toBeUndefined();
+      expect(asked).toEqual([]);
+      expect((await retryIssues('alice', failed.id)).isErr()).toBe(true);
+    });
+
+    test('is asked twice at once: each issue is opened once', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      tracker.createFails = null;
+      const { id: runId } = await lastRun();
+      await Promise.all([retryIssues('alice', runId), retryIssues('alice', runId)]);
+      await settled();
+      expect(tracker.titles()).toEqual(['A']);
+    });
+
+    test('leaves the findings a later run was given to that run', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      tracker.createFails = null;
+      const failed = await lastRun();
+
+      await check('a');
+      const during = await retryIssues('alice', failed.id);
+      expect(during._unsafeUnwrapErr().message).toContain('still in progress');
+      runner.finish('t-2', 'failed');
+      await onAutomationThreadTerminal('t-2', 'failed', deps);
+
+      const again = (await runs()).find(({ id: runId }) => runId === failed.id)!;
+      expect(again.canRetryIssues).toBeUndefined();
+      const after = await retryIssues('alice', failed.id);
+      expect(after._unsafeUnwrapErr().message).toContain('a later run has them');
+      expect(tracker.titles()).toEqual([]);
+    });
+
+    test('fails again with the same way out when GitHub still refuses', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      const { id: runId } = await lastRun();
+      await retryIssues('alice', runId);
+      await settled();
+      expect(await lastRun()).toMatchObject({ failure: 'issues', canRetryIssues: true });
+    });
   });
 
   test('an owner who lost the project opens nothing', async () => {

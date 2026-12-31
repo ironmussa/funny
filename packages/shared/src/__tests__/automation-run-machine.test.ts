@@ -10,7 +10,7 @@ describe('automation run machine', () => {
   const table: [to: AutomationRunState, from: AutomationRunState[]][] = [
     ['checking', []],
     ['running', ['checking', 'failed', 'opening']],
-    ['opening', ['running']],
+    ['opening', ['failed', 'running']],
     ['completed', ['checking', 'opening', 'running']],
     ['failed', ['checking', 'opening', 'running']],
   ];

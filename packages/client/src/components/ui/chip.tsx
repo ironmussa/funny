@@ -13,6 +13,7 @@ import type { ComponentType, MouseEvent, ReactNode } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipCode, type TooltipCodeProps } from '@/components/ui/tooltip-code';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 export type ChipVariant = 'default' | 'inverse';
@@ -105,7 +106,7 @@ export function Chip({
           e.stopPropagation();
           onClick?.(e);
         }}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={keepKeysInside}
         aria-label={ariaLabel}
         data-testid={props['data-testid']}
         // Keeps the chip's own colors inside a message (globals.css `.prose a`).

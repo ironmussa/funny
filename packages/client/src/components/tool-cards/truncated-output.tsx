@@ -49,7 +49,7 @@ export function TruncatedOutputNotice({ className }: { className?: string }) {
         className,
       )}
     >
-      <span className={cn(failed && 'text-destructive')}>
+      <span className={cn(failed && 'text-status-error')}>
         {failed
           ? t('tools.loadFullOutputFailed')
           : t('tools.outputTruncatedNotice', { size: omittedSize })}

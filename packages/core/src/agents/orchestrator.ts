@@ -778,10 +778,6 @@ export class AgentOrchestrator extends EventEmitter {
     return { agents, resultReceived, lastActivityAt, lastOptions };
   }
 
-  extractActiveAgents(): Map<string, IAgentProcess> {
-    return this.extractActiveAgentSnapshot().agents;
-  }
-
   /**
    * Adopt a surviving agent process (from a previous module evaluation).
    * Wires fresh event handlers so messages flow to the new DB + WebSocket.

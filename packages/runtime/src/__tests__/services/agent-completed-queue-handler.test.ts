@@ -20,6 +20,7 @@ import {
   agentCompletedQueueHandler,
   followUpQueuedHandler,
   jobsSettledQueueHandler,
+  queueRunHandler,
 } from '../../services/handlers/agent-completed-queue-handler.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import { scratchPathFor } from '../../services/thread-context.js';
@@ -387,6 +388,8 @@ describe('agentCompletedQueueHandler', () => {
       allowedTools: '["Read"]',
       disallowedTools: '["Bash"]',
       fileReferences: '["file.ts"]',
+      // It goes back to the place it had, not to the end.
+      sortOrder: 0,
     });
   });
 
@@ -551,4 +554,42 @@ describe('a follow-up queued after its turn ended', () => {
       expect(ctx.startAgent).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('the owner resumes the queue or sends a message now', () => {
+  const threadIn = (status: string) =>
+    vi.fn(async () => ({ id: 't-1', projectId: 'p-1', userId: 'u-1', worktreePath: null, status }));
+  const queued = (overrides: Partial<HandlerServiceContext> = {}) =>
+    makeCtx({
+      getThread: threadIn('stopped'),
+      dequeueMessage: vi.fn(async () => makeQueueEntry()),
+      ...overrides,
+    });
+
+  test('a resumed queue starts an agent that has ended', async () => {
+    const ctx = queued();
+    await queueRunHandler.action({ threadId: 't-1', sendNow: false }, ctx);
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
+  });
+
+  test('a resumed queue waits for the answer to a question', async () => {
+    const ctx = queued({ getThread: threadIn('waiting') });
+    await queueRunHandler.action({ threadId: 't-1', sendNow: false }, ctx);
+    expect(ctx.dequeueMessage).not.toHaveBeenCalled();
+  });
+
+  test('a message sent now does not wait for a background command', async () => {
+    const ctx = queued({
+      hasRunningJob: vi.fn(async () => true),
+      peekMessage: vi.fn(async () => makeQueueEntry({ sendNow: 1, queuePaused: true })),
+    });
+    await queueRunHandler.action({ threadId: 't-1', sendNow: true }, ctx);
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
+  });
+
+  test('one the stopped turn already sent does not send the next message too', async () => {
+    const ctx = queued({ peekMessage: vi.fn(async () => makeQueueEntry({ sendNow: 0 })) });
+    await queueRunHandler.action({ threadId: 't-1', sendNow: true }, ctx);
+    expect(ctx.dequeueMessage).not.toHaveBeenCalled();
+  });
 });

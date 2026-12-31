@@ -108,19 +108,23 @@ export function tabCountLabel(
 /**
  * The search line of a review-pane tab (Changes, History, Stash, Worktrees,
  * PRs, Actions, Issues): the search bar with its result count and a clear
- * button, then the tab's buttons (`trailing`) at the right edge: "open on
- * GitHub" on GitHub tabs, and refresh where this line comes first (History,
- * Issues, PRs). It never takes the focus on its own.
+ * button. Refresh comes first (`leading`) where this is the tab's first line
+ * (History, Issues, PRs), as it does in `TabToolbar`, and "open on GitHub" is at
+ * the right edge (`trailing`) on GitHub tabs. It never takes the focus on its own.
  */
 export function TabSearchRow({
+  leading,
   trailing,
   ...props
 }: SearchBarProps & {
-  /** Shown at the right edge, after the search bar: refresh, "open on GitHub". */
+  /** Shown at the left edge, before the search bar: refresh. */
+  leading?: ReactNode;
+  /** Shown at the right edge, after the search bar: "open on GitHub". */
   trailing?: ReactNode;
 }) {
   return (
     <div className="border-sidebar-border bg-background flex shrink-0 items-center gap-1 border-b px-2 py-1">
+      {leading}
       <div className="min-w-0 flex-1">
         <SearchBar autoFocus={false} {...props} />
       </div>

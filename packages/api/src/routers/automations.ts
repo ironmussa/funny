@@ -78,6 +78,11 @@ export const automationsRouter = router({
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.automations.runs(ctx.userId, input.id)),
     ),
+  run: protectedProcedure
+    .input(byId)
+    .query(async ({ ctx, input }) => unwrap(await ctx.ports.automations.run(ctx.userId, input.id))),
+  runAgain: idMutation((ports, userId, id) => ports.automations.runAgain(userId, id)),
+  retryIssues: idMutation((ports, userId, id) => ports.automations.retryIssues(userId, id)),
   triageRun: protectedProcedure
     .input(z.object({ runId: z.string().min(1), triageStatus: runTriageStatus }))
     .mutation(async ({ ctx, input }) =>

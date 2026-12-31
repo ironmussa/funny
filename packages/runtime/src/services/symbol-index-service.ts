@@ -59,6 +59,7 @@ export async function indexProject(projectPath: string): Promise<void> {
     const allFiles = await resolveGitFiles(projectPath);
     const supportedFiles = allFiles.filter((f) => isSupportedFile(f));
 
+    let parseFailedCount = 0;
     const limit = createConcurrencyLimiter(CONCURRENCY);
     const tasks = supportedFiles.map((relPath) =>
       limit(async () => {
@@ -74,7 +75,10 @@ export async function indexProject(projectPath: string): Promise<void> {
 
           const content = await readFile(fullPath, 'utf-8');
           const symbolsResult = await extractSymbols(content, relPath);
-          if (symbolsResult.isErr()) return; // parse error — skip silently
+          if (symbolsResult.isErr()) {
+            parseFailedCount++; // skipped, and reported once for the whole run
+            return;
+          }
 
           index!.files.set(relPath, { path: relPath, symbols: symbolsResult.value, mtime });
         } catch {
@@ -90,6 +94,7 @@ export async function indexProject(projectPath: string): Promise<void> {
       projectPath,
       fileCount: index.files.size,
       symbolCount: Array.from(index.files.values()).reduce((n, f) => n + f.symbols.length, 0),
+      parseFailedCount,
     });
   } catch (err) {
     log.error('Symbol indexing failed', {
@@ -197,7 +202,7 @@ export function forgetProjectIndex(projectPath: string): boolean {
   return projectIndexes.delete(projectPath);
 }
 
-/** Number of retained indexes (for tests and diagnostics). */
+/** Number of retained indexes (the memory monitor's gauge, and tests). */
 export function projectIndexCount(): number {
   return projectIndexes.size;
 }

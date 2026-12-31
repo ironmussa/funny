@@ -58,7 +58,7 @@ export function MarkdownImageCard({
 
   if (failed) {
     return (
-      <div className="my-2">
+      <div className="my-2 first:mt-0 last:mb-0">
         <MediaLoadError probeUrl={src} path={originalSrc} />
       </div>
     );
@@ -68,7 +68,7 @@ export function MarkdownImageCard({
 
   return (
     <div
-      className="group border-border bg-card relative my-2 overflow-hidden rounded border"
+      className="group border-border bg-card relative my-2 overflow-hidden rounded border first:mt-0 last:mb-0"
       data-testid="markdown-image-card"
     >
       <ImageLightbox

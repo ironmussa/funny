@@ -4076,6 +4076,22 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The owner's control of a thread's follow-up queue: paused, and a message sent now.
+    name: '202612301012_message_queue_control',
+    async up() {
+      await ctx().addColumn('threads', 'queue_paused', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'send_now', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'origin', 'TEXT');
+    },
+  },
+  {
+    // Why an automation run failed, which decides what its owner is offered.
+    name: '202612302235_automation_run_failure_cause',
+    async up() {
+      await ctx().addColumn('automation_runs', 'failure_cause', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

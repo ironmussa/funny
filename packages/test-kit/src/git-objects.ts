@@ -15,3 +15,10 @@ export function writeFilesOverGcThreshold(directory: string): void {
     if (hash.startsWith('17')) writeFileSync(join(directory, `${files++}.txt`), content);
   }
 }
+
+/**
+ * Options of the `git` that commits those files. A commit starts git's
+ * automatic maintenance, detached, with thresholds other than `gc.auto`: git
+ * 2.55.0 packs these few files, while the test already runs.
+ */
+export const WITHOUT_MAINTENANCE: readonly string[] = ['-c', 'maintenance.auto=false'];

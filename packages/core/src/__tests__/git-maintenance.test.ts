@@ -14,7 +14,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { waitFor } from '@funny/test-kit';
-import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
+import { WITHOUT_MAINTENANCE, writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 
 import { cleanUpRepository, gitCommonDir } from '../git/maintenance.js';
 import { executeSync } from '../git/process.js';
@@ -32,7 +32,17 @@ const packs = () =>
 function commitLooseObjects(): void {
   writeFilesOverGcThreshold(repo);
   git(['add', '-A']);
-  git(['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'files']);
+  git([
+    ...WITHOUT_MAINTENANCE,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-q',
+    '-m',
+    'files',
+  ]);
 }
 
 beforeEach(() => {

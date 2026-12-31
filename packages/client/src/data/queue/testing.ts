@@ -11,6 +11,7 @@ interface SeededQueue {
   messages?: QueuedMessage[];
   /** The list is behind the summary: the composer refetches it. */
   stale?: boolean;
+  paused?: boolean;
 }
 
 /** Make `queues` the session's queue rows (tests and stories). */
@@ -19,11 +20,12 @@ export function seedQueues(
   layer: DataLayer = getDataLayer(),
 ): void {
   getQueueStore(layer).replaceAll(
-    Object.entries(queues).map(([id, { count, next, messages, stale }]) => ({
+    Object.entries(queues).map(([id, { count, next, messages, stale, paused }]) => ({
       id,
       count,
       next: next ?? messages?.[0]?.content,
       messages,
+      paused,
       rev: 1,
       loadedRev: messages && !stale ? 1 : 0,
     })),

@@ -57,6 +57,7 @@ export function RowRestSlot({
   text,
   descriptionId,
   time,
+  narrow = false,
   testId,
 }: {
   /** The status's dot or icon, in place of the time; none for a row at rest. */
@@ -66,12 +67,18 @@ export function RowRestSlot({
   /** The id of those words, which describe the row's button. */
   descriptionId?: string;
   time: string;
+  /** Only as wide as the ⋮ that takes its place, so what is before it stays beside the ⋮. */
+  narrow?: boolean;
   testId: string;
 }) {
   return (
     // `status-glyph-dots`: statuses show as dots here instead of icons.
     <span
-      className={cn('status-glyph-dots flex min-w-10 items-center justify-end', TITLE_LINE_HEIGHT)}
+      className={cn(
+        'status-glyph-dots flex items-center justify-end',
+        narrow ? 'min-w-7' : 'min-w-10',
+        TITLE_LINE_HEIGHT,
+      )}
       data-testid={testId}
     >
       {glyph ? (
@@ -96,15 +103,12 @@ export function RowHoverActions({
   rest,
   selected,
   open,
-  reserveActions = false,
   children,
 }: {
-  /** What the end of the row shows at rest: its time or status. */
+  /** What the end of the row shows at rest: its time or status; null for nothing. */
   rest: ReactNode;
   selected: boolean;
   open?: boolean;
-  /** Keep room for two actions at rest too, so they do not cover what is left of them. */
-  reserveActions?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -115,7 +119,7 @@ export function RowHoverActions({
       layout="overlay"
       // One title line high (`TITLE_LINE_HEIGHT`): the time and the hover icons
       // sit centered on the title, also in a row with a second line.
-      className={cn(TITLE_LINE_HEIGHT, reserveActions && 'min-w-16')}
+      className={TITLE_LINE_HEIGHT}
       // They cover the end of the title: an opaque background of the row's color
       // (the hovered row's `bg-accent/50` laid on the sidebar, or the selected row's).
       menuSurface={selected ? 'selected' : 'sidebar'}

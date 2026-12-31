@@ -25,6 +25,8 @@ export interface QueueRow {
   count: number;
   /** Content of the next queued message, when known. */
   next?: string;
+  /** The owner paused the queue: nothing leaves it until they resume it. */
+  paused?: boolean;
   /** The full queue, as of `loadedRev`. Absent until first fetched. */
   messages?: QueuedMessage[];
   rev: number;
@@ -87,10 +89,46 @@ export function seedQueueSummary(
   threadId: string,
   count: number,
   next: string | undefined,
+  paused = false,
   layer: DataLayer = getDataLayer(),
 ): void {
   if (getQueueStore(layer).getSynced(threadId)) return;
   applyQueueSummary(threadId, count, next, layer);
+  applyQueuePaused(threadId, paused, layer);
+}
+
+/** Record whether the owner paused the queue. An empty queue is never paused. */
+export function applyQueuePaused(
+  threadId: string,
+  paused: boolean,
+  layer: DataLayer = getDataLayer(),
+): void {
+  getQueueStore(layer).patch(threadId, (row) => {
+    const next = paused && row.count > 0;
+    return (row.paused ?? false) === next ? row : { ...row, paused: next };
+  });
+}
+
+/** The order changed on the server: fetch the list again, whatever the summary says. */
+export function markQueueListStale(threadId: string, layer: DataLayer = getDataLayer()): void {
+  getQueueStore(layer).patch(threadId, (row) => ({ ...row, rev: row.rev + 1 }));
+}
+
+/** Show the loaded list in the order the user gave it. */
+export function orderQueuedMessages(
+  threadId: string,
+  messageIds: readonly string[],
+  layer: DataLayer = getDataLayer(),
+): void {
+  getQueueStore(layer).patch(threadId, (row) => {
+    if (!row.messages) return row;
+    const placeOf = (id: string) => {
+      const place = messageIds.indexOf(id);
+      return place === -1 ? messageIds.length : place;
+    };
+    const messages = row.messages.toSorted((a, b) => placeOf(a.id) - placeOf(b.id));
+    return { ...row, messages, next: messages[0]?.content };
+  });
 }
 
 /** The full-list request for a row at `rev`. Writes the result unless the summary moved on. */
@@ -163,4 +201,14 @@ export function removeQueuedMessage(
 /** The queue length of a thread, for imperative code. */
 export function readQueuedCount(threadId: string, layer: DataLayer = getDataLayer()): number {
   return getQueueStore(layer).getSynced(threadId)?.count ?? 0;
+}
+
+/** Whether a queue starts the agent again by itself: it holds messages and is not paused. */
+export function queueWillRun(row: QueueRow | undefined): boolean {
+  return !!row && row.count > 0 && !row.paused;
+}
+
+/** `queueWillRun` of a thread, for imperative code. */
+export function readQueueWillRun(threadId: string, layer: DataLayer = getDataLayer()): boolean {
+  return queueWillRun(getQueueStore(layer).getSynced(threadId));
 }

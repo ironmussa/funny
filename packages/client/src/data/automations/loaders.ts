@@ -14,6 +14,7 @@ const log = createClientLogger('automations');
 
 /** Inbox loads closer together than this share one request (WS bursts, poll + mount). */
 const INBOX_COALESCE_MS = 2_000;
+export const INBOX_QUERY_KEY = ['automation-inbox'] as const;
 
 function fetchInto<T>(
   layer: DataLayer,
@@ -90,7 +91,7 @@ export function loadInbox(
   if (!layer.userId) return okAsync(null);
   const data = getInboxData(layer);
   return fetchInto(layer, 'inbox', {
-    queryKey: ['automation-inbox'],
+    queryKey: INBOX_QUERY_KEY,
     staleTime: INBOX_COALESCE_MS,
     queryFn: async () => {
       const rows = (await unwrapResult(automationsApi.getAutomationInbox())).map(toInboxRow);

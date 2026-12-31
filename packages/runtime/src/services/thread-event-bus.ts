@@ -82,6 +82,15 @@ export interface FollowUpQueuedEvent {
   threadId: string;
 }
 
+/**
+ * The owner lets a paused queue go on, or sends one queued message now
+ * (`sendNow`; the server marked it, so it is the queue's first).
+ */
+export interface QueueRunEvent {
+  threadId: string;
+  sendNow: boolean;
+}
+
 export interface GitChangedEvent extends Partial<ThreadLifecycleContext> {
   threadId: string;
   projectId: string;
@@ -216,6 +225,7 @@ export interface ThreadEventMap {
   'agent:turn-ended': (event: AgentTurnEndedEvent) => void;
   'thread:jobs-settled': (event: JobsSettledEvent) => void;
   'thread:follow-up-queued': (event: FollowUpQueuedEvent) => void;
+  'thread:queue-run': (event: QueueRunEvent) => void;
   'git:changed': (event: GitChangedEvent) => void;
   'git:committed': (event: GitCommittedEvent) => void;
   'git:pushed': (event: GitPushedEvent) => void;

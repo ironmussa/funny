@@ -15,7 +15,9 @@
  * queue waits: the thread stays `running` until the command ends and its agent
  * has read the result (openspec `job-check-ins`,
  * `thread-running-while-command-holds`). The command's end wakes the agent, and
- * that turn's completion drains the queue.
+ * that turn's completion drains the queue. A message the owner sends now does
+ * not wait for it, and leaves even a paused queue: the server decides what a
+ * dequeue gives (`message-queue-repository.ts`).
  */
 
 import { deliveryAuthor } from '@funny/shared/contracts/thread-messages';
@@ -28,6 +30,7 @@ import type {
   AgentCompletedEvent,
   FollowUpQueuedEvent,
   JobsSettledEvent,
+  QueueRunEvent,
 } from '../thread-event-bus.js';
 import {
   queuedThreadMessage,
@@ -138,13 +141,15 @@ async function emitDequeued(
   ctx: Ctx,
 ): Promise<void> {
   const threadId = thread.id;
+  const following = await ctx.peekMessage(threadId);
   const queueEvent = {
     type: 'thread:queue_update' as const,
     threadId,
     data: {
       threadId,
       queuedCount: await ctx.queueCount(threadId),
-      nextMessage: (await ctx.peekMessage(threadId))?.content?.slice(0, 100),
+      nextMessage: following?.content?.slice(0, 100),
+      paused: following?.queuePaused,
       dequeuedMessage: next.content,
       dequeuedImages: next.images ? JSON.parse(next.images) : undefined,
       dequeuedAuthor: author,
@@ -156,8 +161,8 @@ async function emitDequeued(
 
 /**
  * Put a message that could not be started back on the queue, so it is not
- * lost: the user still sees it in the queue widget and it is retried on the
- * next completion.
+ * lost: the user still sees it in the queue widget, in the place it had, and
+ * it is retried on the next completion.
  */
 async function reEnqueue(threadId: string, next: Queued, ctx: Ctx): Promise<void> {
   try {
@@ -171,6 +176,9 @@ async function reEnqueue(threadId: string, next: Queued, ctx: Ctx): Promise<void
       disallowedTools: next.disallowedTools ?? undefined,
       fileReferences: next.fileReferences ?? undefined,
       threadMessage: next.threadMessage ?? undefined,
+      origin: next.origin === 'wake' ? 'wake' : undefined,
+      sortOrder: next.sortOrder,
+      sendNow: next.sendNow,
     });
     ctx.log(`Re-enqueued message ${next.id} after failed auto-send`);
   } catch (reEnqueueErr: any) {
@@ -195,10 +203,15 @@ async function drainQueue(threadId: string, ctx: Ctx): Promise<void> {
   }
 }
 
+/** Whether the queue's first message is one the owner sends now. */
+async function sendsNow(threadId: string, ctx: Ctx): Promise<boolean> {
+  return (await ctx.peekMessage(threadId))?.sendNow === 1;
+}
+
 async function drainQueueOnce(threadId: string, ctx: Ctx): Promise<void> {
   const thread = await ctx.getThread(threadId);
   if (!thread) return;
-  if (await ctx.hasRunningJob(threadId)) {
+  if ((await ctx.hasRunningJob(threadId)) && !(await sendsNow(threadId, ctx))) {
     ctx.log(`Not draining queue for thread ${threadId}: a background command is still running`);
     return;
   }
@@ -261,5 +274,28 @@ export const followUpQueuedHandler: EventHandler<'thread:follow-up-queued'> = {
     const thread = await ctx.getThread(event.threadId);
     if (!thread?.status || !ENDED_STATUSES.has(thread.status)) return;
     await drainQueue(event.threadId, ctx);
+  },
+};
+
+/**
+ * The owner resumed the queue, or sends one of its messages now. An open turn
+ * drains it when it ends. A resumed queue waits for the answer of a thread that
+ * asked something, as every follow-up does; a message sent now does not, but
+ * only while it is still queued: the stop that cut the turn may have sent it.
+ */
+export const queueRunHandler: EventHandler<'thread:queue-run'> = {
+  name: 'drain-message-queue-on-owner-request',
+  event: 'thread:queue-run',
+  filter: (event) => !isTurnOpen(event.threadId),
+
+  async action(event: QueueRunEvent, ctx) {
+    const { threadId } = event;
+    if (event.sendNow) {
+      if (await sendsNow(threadId, ctx)) await drainQueue(threadId, ctx);
+      return;
+    }
+    const thread = await ctx.getThread(threadId);
+    if (!thread?.status || !ENDED_STATUSES.has(thread.status)) return;
+    await drainQueue(threadId, ctx);
   },
 };

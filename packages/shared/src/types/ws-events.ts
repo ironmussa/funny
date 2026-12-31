@@ -1,4 +1,5 @@
 // WebSocket event payloads and the `WSEvent` union (re-exported from `../types.js`).
+import type { AutomationRunFailure } from '../contracts/automations.js';
 import type { JsonObject } from '../json.js';
 import type {
   AgentProvider,
@@ -299,6 +300,8 @@ export interface WSAutomationRunCompletedData {
   status: 'completed' | 'failed';
   hasFindings: boolean;
   summary?: string;
+  /** Why it failed. */
+  failure?: AutomationRunFailure;
 }
 
 export interface WSPtyDataData {
@@ -336,6 +339,10 @@ export interface WSQueueUpdateData {
   dequeuedMessage?: string;
   /** Images attached to the dequeued message */
   dequeuedImages?: ImageAttachment[];
+  /** Whether the owner paused the queue; absent when the sender does not know. */
+  paused?: boolean;
+  /** The order changed, so a list already loaded is behind whatever the count says. */
+  reordered?: boolean;
 }
 
 export interface WSWorkflowStepData {

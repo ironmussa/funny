@@ -176,6 +176,7 @@ import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import type {
   ArchivedThreadsResponse,
   MessageSearchResult,
+  QueueSummary,
   ThreadContentSearchResult,
   ThreadPatchRequest,
   ThreadQuery,
@@ -232,6 +233,18 @@ export interface AutomationsPort {
   tryCheck(userId: string, data: TryCheckRequest): PortResult<{ jobId: string }>;
   checkTrial(userId: string, trial: CheckTrialRef): PortResult<CheckTrial>;
   runs(userId: string, id: string): PortResult<AutomationRun[]>;
+  /** One run of the caller's, whatever its state; its thread only when they own it. */
+  run(userId: string, runId: string): PortResult<InboxItem>;
+  /**
+   * Run a failed run's automation again, or answer the run already in progress
+   * (`inProgress`). The failed one becomes reviewed.
+   */
+  runAgain(
+    userId: string,
+    runId: string,
+  ): PortResult<{ runId: string; threadId?: string; inProgress: boolean }>;
+  /** Open the issues a failed run could not open; its end is told as a run's event. */
+  retryIssues(userId: string, runId: string): PortResult<Ok>;
   triageRun(userId: string, runId: string, triageStatus: RunTriageStatus): PortResult<Ok>;
 }
 
@@ -299,6 +312,11 @@ export interface ThreadsPort {
    * through `setStage`, unless `shouldSettleIntegrated` says no.
    */
   settleIntegrated(userId: string, thread: Thread): PortResult<{ moved: boolean; thread: Thread }>;
+  /** Hold the follow-up queue. Resuming needs the thread's runner: `POST /threads/:id/queue/run`. */
+  pauseQueue(threadId: string): PortResult<QueueSummary>;
+  /** Put the queue in this order; messages it does not name stay after them. */
+  reorderQueue(threadId: string, messageIds: string[]): PortResult<QueueSummary>;
+  clearQueue(threadId: string): PortResult<QueueSummary>;
 }
 
 export type ThreadAccessLevel = 'view' | 'owner' | 'steer';
@@ -976,6 +994,12 @@ export interface SecretRequestsPort {
       shared?: boolean;
       allowInSandbox?: boolean;
     },
+  ): PortResult<SecretRequestView>;
+  /** Delete the secret a deletion request names. 409 when it takes no answer any more. */
+  approveDeletion(
+    userId: string,
+    threadId: string,
+    requestId: string,
   ): PortResult<SecretRequestView>;
   decline(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
 }

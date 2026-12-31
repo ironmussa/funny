@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAutomationInbox } from '@/data/automations/hooks';
+import { watchInboxIssues } from '@/data/automations/inbox-issues';
 import { loadInbox } from '@/data/automations/loaders';
 import { parseRoute } from '@/hooks/route-parser';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
@@ -61,6 +62,7 @@ export function AutomationInboxView() {
   // Every run, reviewed and dismissed too: the search looks through them.
   useEffect(() => {
     void loadInbox();
+    return watchInboxIssues();
   }, []);
 
   const closeAutomations = () => {

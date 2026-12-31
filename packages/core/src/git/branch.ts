@@ -6,7 +6,7 @@ import { resolve } from 'path';
 
 import type { DomainError } from '@funny/shared/errors';
 import { processError, internal } from '@funny/shared/errors';
-import { ResultAsync } from 'neverthrow';
+import { err, ok, ResultAsync } from 'neverthrow';
 
 import { git, gitOptional, type GitIdentityOptions, gitRemote } from './base.js';
 import { getNativeGit } from './native.js';
@@ -180,6 +180,31 @@ export function listBranchesDetailed(cwd: string): ResultAsync<BranchInfo[], Dom
 }
 
 /**
+ * Fetch the remote, failing with what git said when it could not.
+ */
+export function fetchRemoteOrFail(
+  cwd: string,
+  identity?: GitIdentityOptions,
+): ResultAsync<void, DomainError> {
+  if (identity?.githubToken) {
+    return gitRemote(['fetch', '--prune', '--quiet'], cwd, identity).map(() => undefined);
+  }
+  return ResultAsync.fromPromise(
+    // `fetch --quiet` prints nothing, so judge success by the exit code
+    // (gitOptional would read empty output as a failure).
+    gitNetwork(['fetch', '--prune', '--quiet'], {
+      cwd,
+      reject: false,
+      env: { GIT_TERMINAL_PROMPT: '0' },
+      timeout: 120_000,
+    }),
+    (error) => internal(String(error)),
+  ).andThen(({ exitCode, stderr }) =>
+    exitCode === 0 ? ok(undefined) : err(processError('git fetch failed', exitCode, stderr)),
+  );
+}
+
+/**
  * Fetch remote refs so branch listings are up-to-date.
  * Non-blocking: returns ok(true) on success, ok(false) if fetch fails (e.g. no remote).
  * When called without identity, falls back to unauthenticated fetch (public repos only).
@@ -188,23 +213,12 @@ export function fetchRemote(
   cwd: string,
   identity?: GitIdentityOptions,
 ): ResultAsync<boolean, DomainError> {
-  if (identity?.githubToken) {
-    return gitRemote(['fetch', '--prune', '--quiet'], cwd, identity).map(() => true);
-  }
-  return ResultAsync.fromPromise(
-    (async () => {
-      // `fetch --quiet` prints nothing, so judge success by the exit code
-      // (gitOptional would read empty output as a failure).
-      const result = await gitNetwork(['fetch', '--prune', '--quiet'], {
-        cwd,
-        reject: false,
-        env: { GIT_TERMINAL_PROMPT: '0' },
-        timeout: 120_000,
-      });
-      return result.exitCode === 0;
-    })(),
-    (error) => internal(String(error)),
-  );
+  return fetchRemoteOrFail(cwd, identity)
+    .map(() => true)
+    .orElse((error) =>
+      // Without a token, git's refusal is an answer: many remotes need one.
+      !identity?.githubToken && error.type === 'PROCESS_ERROR' ? ok(false) : err(error),
+    );
 }
 
 /**

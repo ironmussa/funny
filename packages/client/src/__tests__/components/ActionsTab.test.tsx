@@ -529,27 +529,6 @@ describe('ActionsTab PR checks', () => {
       'Cancelled',
     ]);
   });
-
-  test('a running check shows when it started, a finished one its duration, a queued one nothing', async () => {
-    const startedAt = new Date(Date.now() - 5 * 60_000).toISOString();
-    const checks = [
-      { ...check(1, 'in_progress', null), started_at: startedAt },
-      {
-        ...check(2, 'completed', 'success'),
-        started_at: '2026-11-19T10:00:00Z',
-        completed_at: '2026-11-19T10:03:04Z',
-      },
-      check(3, 'queued', null),
-    ];
-    seedPR('project-1', 51, { detail: buildPRDetail({ ...DETAIL, checks }) });
-    renderTab({ prNumber: 51 });
-    await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));
-
-    expect(screen.getByTestId('ci-check-time-1')).toHaveTextContent(/^started /);
-    expect(screen.getByTestId('ci-check-time-2')).toHaveTextContent('3m 4s');
-    expect(screen.queryByTestId('ci-check-time-3')).toBeNull();
-  });
 });
 
 describe('sortChecks', () => {

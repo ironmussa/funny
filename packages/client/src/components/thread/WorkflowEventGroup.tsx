@@ -22,7 +22,7 @@ import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useCommitProgressStore } from '@/stores/commit-progress-store';
 
-import { EVENT_CARD_TOGGLE, EventCard } from './EventCard';
+import { EVENT_CARD_TOGGLE, EventCard, EventCardIcon } from './EventCard';
 import { WorkflowEventCard } from './WorkflowEventCard';
 
 /** Labels for workflow actions */
@@ -45,6 +45,8 @@ interface WorkflowStatus {
   action: string;
   icon: typeof GitCommit;
   running: boolean;
+  /** The color of its card. */
+  tone: 'default' | 'error';
   error?: string;
 }
 
@@ -60,20 +62,27 @@ function getWorkflowStatus(events: ThreadEvent[]): WorkflowStatus {
   if (completedEvent) {
     const metadata = parseThreadEventData(completedEvent.data);
     if (metadata.status === 'completed') {
-      return { label: 'completed', action: actionLabel, icon: Check, running: false };
+      return {
+        label: 'completed',
+        action: actionLabel,
+        icon: Check,
+        running: false,
+        tone: 'default',
+      };
     }
     return {
       label: 'failed',
       action: actionLabel,
       icon: X,
       running: false,
+      tone: 'error',
       // SAFETY: the runtime's git-workflow-service writes workflow:completed with
       // `error` set from a string (result.error or String(err)) or left out.
       error: metadata.error as string | undefined,
     };
   }
 
-  return { label: 'running', action: actionLabel, icon: GitCommit, running: true };
+  return { label: 'running', action: actionLabel, icon: GitCommit, running: true, tone: 'default' };
 }
 
 /** Progress of a workflow with no active entry in the store. */
@@ -116,7 +125,7 @@ function StepStatusIcon({ status }: { status: string }) {
     case 'completed':
       return <Check className="icon-xs text-muted-foreground" />;
     case 'failed':
-      return <X className="icon-xs text-destructive" />;
+      return <X className="icon-xs text-status-error" />;
     default:
       return null;
   }
@@ -142,7 +151,7 @@ function LiveStepRow({ step }: { step: GitProgressStep }) {
           <SubItemsList subItems={step.subItems} parentStatus={step.status} />
         )}
         {step.error && !(step.subItems && step.subItems.length > 0) && (
-          <div className="text-destructive min-w-0 truncate">{stripAnsi(step.error)}</div>
+          <div className="text-status-error min-w-0 truncate">{stripAnsi(step.error)}</div>
         )}
       </div>
     </div>
@@ -183,7 +192,6 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
   const now = useMinuteTick();
   const status = getWorkflowStatus(events);
   const [expanded, setExpanded] = useState(status.running || !!status.error);
-  const StatusIcon = status.icon;
 
   // Extract workflowId from the started event
   const startedEvent = events.find((e) => e.type === 'workflow:started');
@@ -213,7 +221,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
   const badgeCount = innerEvents.length + uncoveredSteps.length;
 
   return (
-    <EventCard data-testid="workflow-event-group" padding="none">
+    <EventCard tone={status.tone} data-testid="workflow-event-group" padding="none">
       {/* Header row — clickable to expand/collapse */}
       <button
         type="button"
@@ -224,13 +232,13 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
         {status.running ? (
           <Spinner size="sm" tone="muted" />
         ) : (
-          <StatusIcon className="icon-sm text-muted-foreground shrink-0" />
+          <EventCardIcon icon={status.icon} tone={status.tone} />
         )}
         <span className="text-foreground shrink-0 font-medium">{status.action || 'Workflow'}</span>
         <span
           className={cn(
             'font-medium',
-            status.label === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+            status.tone === 'error' ? 'text-status-error' : 'text-muted-foreground',
           )}
         >
           {status.label}
@@ -276,7 +284,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
               {status.error && innerEvents.length === 0 && (
                 <div className="px-3 py-2">
                   <ScrollArea variant="destructive" className="max-h-40">
-                    <pre className="text-destructive/80 text-compact p-2 font-mono wrap-break-word whitespace-pre-wrap">
+                    <pre className="text-status-error/80 text-compact p-2 font-mono wrap-break-word whitespace-pre-wrap">
                       {status.error}
                     </pre>
                   </ScrollArea>

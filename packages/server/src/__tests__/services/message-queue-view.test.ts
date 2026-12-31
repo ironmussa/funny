@@ -4,6 +4,8 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import type { QueuedMessage } from '@funny/shared';
+
 import {
   enqueue,
   queueCount,
@@ -25,6 +27,8 @@ const entry = (over: Partial<QueueEntry> = {}): QueueEntry => ({
   disallowedTools: null,
   fileReferences: null,
   threadMessage: null,
+  origin: null,
+  sendNow: 0,
   sortOrder: 2,
   createdAt: '2026-12-28T00:00:00.000Z',
   ...over,
@@ -68,6 +72,26 @@ describe('toQueuedMessage', () => {
     for (const images of ['[]', '{"not":"a list"}', 'not json']) {
       expect(toQueuedMessage(entry({ images }))).toStrictEqual(PLAIN);
     }
+  });
+});
+
+describe('who queued a message', () => {
+  const from = (source?: 'factory') =>
+    JSON.stringify({
+      id: 'm1',
+      fromThreadId: 't9',
+      fromTitle: 'Secret plan',
+      chainDepth: 1,
+      source,
+    });
+
+  test.each([
+    ['another thread', { threadMessage: from() }, { origin: 'thread', fromThreadId: 't9' }],
+    ['the factory', { threadMessage: from('factory') }, { origin: 'factory' }],
+    ['funny itself', { origin: 'wake' }, { origin: 'wake' }],
+  ])('%s', (_who, stored, shown) => {
+    // The sending thread's title stays out: a sharee may not see that thread.
+    expect(toQueuedMessage(entry(stored))).toStrictEqual({ ...PLAIN, ...shown } as QueuedMessage);
   });
 });
 

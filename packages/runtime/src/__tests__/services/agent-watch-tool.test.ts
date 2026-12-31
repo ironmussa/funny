@@ -413,6 +413,7 @@ describe('the funny server instructions', () => {
       commandTools: false,
       automationTools: false,
       secretRequests: false,
+      secretDeletion: false,
     };
 
     test('lists the thread, watcher and factory tools, and nothing the policy refuses', () => {
@@ -425,6 +426,7 @@ describe('the funny server instructions', () => {
           'funny_search_threads',
           'funny_send_to_thread',
           'funny_thread_set_stage',
+          'funny_remove_queued_message',
           'funny_watch',
           'funny_factory_runs',
           'funny_list_secrets',
@@ -442,6 +444,7 @@ describe('the funny server instructions', () => {
         'funny_run_checks',
         'funny_move_to_worktree',
         'funny_request_secret',
+        'funny_delete_secret',
         'funny_automation_create',
       ]) {
         expect(names).not.toContain(refused);

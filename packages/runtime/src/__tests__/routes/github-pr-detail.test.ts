@@ -193,6 +193,17 @@ describe('GET /pr-detail', () => {
     expect(await res.json()).toEqual({ error: 'GitHub GraphQL error: 500' });
   });
 
+  test('a token that cannot read Actions still gets the PR, asked without the workflows', async () => {
+    answer(PR_NODE);
+    mocks.githubGraphQL.mockRejectedValueOnce(
+      new Error('Resource not accessible by personal access token'),
+    );
+    const res = await get();
+    expect(res.status).toBe(200);
+    const queries = mocks.githubGraphQL.mock.calls.map(([query]) => String(query));
+    expect(queries.map((query) => query.includes('workflowRun'))).toEqual([true, false]);
+  });
+
   test('answers the PR with its head checks, last commit and review decision', async () => {
     answer(PR_NODE);
     const res = await get();
@@ -223,6 +234,10 @@ describe('GET /pr-detail', () => {
         started_at: 's',
         completed_at: 'e',
         app_name: 'ci',
+        app_logo_url: null,
+        workflow_name: null,
+        event: null,
+        title: null,
       })),
       checks_passed: 3,
       checks_failed: 1,

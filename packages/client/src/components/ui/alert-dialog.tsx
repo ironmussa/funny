@@ -6,7 +6,24 @@ import { buttonVariants } from '@/components/ui/button';
 import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
-const AlertDialog = AlertDialogPrimitive.Root;
+import { EscapeContent, EscapeRoot, useEscapeRoot } from './escape-scope';
+
+function AlertDialog({
+  children,
+  ...props
+}: Omit<
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Root>,
+  'children' | 'actionsRef'
+> & {
+  children?: React.ReactNode;
+}) {
+  const { actionsRef, close } = useEscapeRoot();
+  return (
+    <AlertDialogPrimitive.Root actionsRef={actionsRef} {...props}>
+      <EscapeRoot close={close}>{children}</EscapeRoot>
+    </AlertDialogPrimitive.Root>
+  );
+}
 
 const AlertDialogPortal = AlertDialogPrimitive.Portal;
 
@@ -31,6 +48,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   ref,
   ...props
 }: React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Popup> & {
@@ -47,7 +65,9 @@ function AlertDialogContent({
           className,
         )}
         {...props}
-      />
+      >
+        <EscapeContent>{children}</EscapeContent>
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   );
 }

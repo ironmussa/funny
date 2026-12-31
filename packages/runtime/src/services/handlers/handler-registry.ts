@@ -17,6 +17,7 @@ import {
   agentCompletedQueueHandler,
   followUpQueuedHandler,
   jobsSettledQueueHandler,
+  queueRunHandler,
 } from './agent-completed-queue-handler.js';
 import {
   browserSessionThreadArchivedHandler,
@@ -95,6 +96,7 @@ const allHandlers: EventHandler<any>[] = [
   agentCompletedQueueHandler,
   followUpQueuedHandler,
   jobsSettledQueueHandler,
+  queueRunHandler,
   stageTransitionOnAgentStartHandler,
   threadDeletedWsHandler,
   threadStageChangedWsHandler,

@@ -11,9 +11,10 @@ const log = createClientLogger('progress-file');
 export const PROGRESS_POLL_MS = 1_000;
 
 /**
- * Reads of a file that has never existed before the hook gives up. The runner
- * announces a run's file before its first write, so a live run can answer 404
- * for a moment; a file still missing after this many reads was cleaned up.
+ * Reads of a file that has never existed before the hook gives up. A runner
+ * writes a run's file before it announces it (one from before 2026-12-29 did
+ * not, so its live run can answer 404 for a moment); a file still missing after
+ * this many reads was cleaned up.
  */
 export const MAX_MISSING_READS = 10;
 

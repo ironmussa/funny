@@ -8,7 +8,7 @@ import {
   resetContextUsage,
   restoreContextUsage,
 } from '@/data/context-usage/store';
-import { applyQueueSummary } from '@/data/queue/store';
+import { applyQueuePaused, applyQueueSummary, markQueueListStale } from '@/data/queue/store';
 import { saveAgentAccounts } from '@/lib/agent-account-storage';
 import { loadContextUsage, saveContextUsage } from '@/lib/context-usage-storage';
 
@@ -34,6 +34,8 @@ export function handleWSQueueUpdate(
     dequeuedMessage?: string;
     dequeuedImages?: ImageAttachment[];
     dequeuedAuthor?: string;
+    paused?: boolean;
+    reordered?: boolean;
   },
 ): void {
   // Buffer dequeued message — will be injected on next agent:message to ensure
@@ -52,6 +54,8 @@ export function handleWSQueueUpdate(
 
   // The queue lives in the data layer for every thread, loaded or not.
   applyQueueSummary(threadId, data.queuedCount, data.nextMessage);
+  if (data.paused !== undefined) applyQueuePaused(threadId, data.paused);
+  if (data.reordered) markQueueListStale(threadId);
   if (!dequeuedMsg) return;
 
   set((state) =>

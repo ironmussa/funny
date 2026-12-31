@@ -179,6 +179,20 @@ function rowToSave(
   };
 }
 
+function auditDeletion(userId: string, row: Row, byThreadId: string | undefined): void {
+  audit({
+    action: 'secret.delete',
+    actorId: userId,
+    detail: `Project secret ${row.name} deleted`,
+    meta: {
+      projectId: row.projectId,
+      secretName: row.name,
+      scope: row.scope,
+      ...(byThreadId !== undefined && { threadId: byThreadId }),
+    },
+  });
+}
+
 export function createProjectSecretsService(overrides: Partial<ProjectSecretsDeps> = {}) {
   const deps: ProjectSecretsDeps = {
     newId: () => crypto.randomUUID(),
@@ -331,8 +345,16 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
         });
     },
 
-    /** Delete a secret. A personal one must be the caller's own. */
-    remove(userId: string, projectId: string, id: string): ResultAsync<void, ProjectSecretError> {
+    /**
+     * Delete a secret. A personal one must be the caller's own. `byThreadId`:
+     * the thread whose agent asked for it (`funny_delete_secret`), for the audit.
+     */
+    remove(
+      userId: string,
+      projectId: string,
+      id: string,
+      byThreadId?: string,
+    ): ResultAsync<void, ProjectSecretError> {
       const missing: ProjectSecretError = { kind: 'not-found', message: 'Secret not found' };
       return requireProjectAccess(
         userId,
@@ -356,12 +378,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
             db.delete(projectSecrets).where(eq(projectSecrets.id, row.id)),
             storage,
           ).map(() => {
-            audit({
-              action: 'secret.delete',
-              actorId: userId,
-              detail: `Project secret ${row.name} deleted`,
-              meta: { projectId, secretName: row.name, scope: row.scope },
-            });
+            auditDeletion(userId, row, byThreadId);
           }),
         );
     },
@@ -464,6 +481,26 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
 }
 
 export type ProjectSecretsService = ReturnType<typeof createProjectSecretsService>;
+
+/**
+ * Delete the secret with this name and scope, with the same access checks as
+ * `remove`. `threadId`: the thread whose agent asked for it.
+ */
+export function removeNamedSecret(
+  service: Pick<ProjectSecretsService, 'list' | 'remove'>,
+  userId: string,
+  target: { projectId: string; scope: ProjectSecretScope; name: string; threadId: string },
+): ResultAsync<void, ProjectSecretError> {
+  return service.list(userId, target.projectId).andThen((secrets) => {
+    const secret = secrets.find((s) => s.name === target.name && s.scope === target.scope);
+    return secret
+      ? service.remove(userId, target.projectId, secret.id, target.threadId)
+      : errAsync<void, ProjectSecretError>({
+          kind: 'not-found',
+          message: `The secret ${target.name} does not exist any more.`,
+        });
+  });
+}
 
 let shared: ProjectSecretsService | undefined;
 

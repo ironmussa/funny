@@ -9,7 +9,11 @@
 
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { CommentAuthor, CommentSource, Thread, ThreadComment } from '@funny/shared';
-import { threadCommentsQuery, threadDeleteQuery } from '@funny/shared/contracts/threads';
+import {
+  threadBodies,
+  threadCommentsQuery,
+  threadDeleteQuery,
+} from '@funny/shared/contracts/threads';
 import { isJsonObject } from '@funny/shared/json';
 import { THREAD_COMMENT_EVENT, THREAD_COMMENT_DELETED_EVENT } from '@funny/shared/socket-events';
 import { isThreadId } from '@funny/shared/thread-id';
@@ -51,6 +55,7 @@ import {
   type RunnerJson,
 } from '../modules/threads/index.js';
 import { noteOwnerFollowUp } from '../services/factory/engine/index.js';
+import { announceQueue } from '../services/message-queue-events.js';
 import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
 import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-thread.js';
@@ -737,6 +742,23 @@ threadRoutes.get('/:id/queue', requireThreadView, async (c) => {
 
 // One image of a queued message, for the composer's image viewer.
 threadRoutes.get('/:id/queue/:messageId/images/:index', requireThreadView, serveQueuedImage);
+
+// POST /api/threads/:id/queue/run — let the queue go on (no body), or send one
+// message now (`messageId`), which leaves first even while the queue is paused.
+// The server records it; the thread's runner then starts the agent. Owner-only:
+// it can cut the open turn.
+threadRoutes.post('/:id/queue/run', requireThreadOwner, async (c) => {
+  const id = c.req.param('id');
+  const parsed = await parseJsonBody(c, threadBodies.runQueue);
+  if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
+  const { messageId } = parsed.value;
+  if (messageId === undefined) await messageQueueRepo.resume(id);
+  else if (!(await messageQueueRepo.markSendNow(messageId, id))) {
+    return c.json({ error: 'Queued message not found' }, 404);
+  }
+  await announceQueue(c.env?.browserEvents, id, { reordered: messageId !== undefined });
+  return proxyToRunner(c);
+});
 
 // DELETE /api/threads/:id/queue/:messageId — cancel a queued message
 threadRoutes.delete('/:id/queue/:messageId', requireThreadOwner, async (c) => {

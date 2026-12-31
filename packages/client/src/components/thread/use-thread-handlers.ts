@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { MessageStreamHandle } from '@/components/thread/MessageStream';
 import { toast } from '@/components/ui/toast';
 import { readProject } from '@/data/projects/read';
-import { applyQueueCount, readQueuedCount } from '@/data/queue/store';
+import { applyQueueCount, readQueueWillRun } from '@/data/queue/store';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { buildSendMessagePayload, type SendMessageOpts } from '@/lib/send-message-payload';
@@ -81,8 +81,7 @@ export function useThreadHandlers(refs: Refs) {
         );
       }
       dismissUnseen(thread.id);
-      const queuedCount = readQueuedCount(thread.id);
-      const threadIsRunning = thread.status === 'running' || queuedCount > 0;
+      const threadIsRunning = thread.status === 'running' || readQueueWillRun(thread.id);
       const currentProject = readProject(thread.projectId);
       const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
 

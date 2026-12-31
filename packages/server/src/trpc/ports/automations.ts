@@ -13,20 +13,28 @@ import type {
   AgentModel,
   AgentProvider,
   Automation,
+  AutomationIssueFactoryRun,
   AutomationRun,
   AutomationRunIssue,
   AutomationSource,
   EffortLevel,
+  InboxAutomation,
+  InboxItem,
   InboxThread,
   PermissionMode,
   ThreadMode,
 } from '@funny/shared';
 import {
+  AUTOMATION_RUN_FAILURES,
   automationCheck,
   automationPlace,
   DEFAULT_AUTOMATION_PLACE,
   type UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
+import {
+  decodeFactoryRunReason,
+  isFactoryRunInDelivery,
+} from '@funny/shared/contracts/factory-run-vocabulary';
 import {
   DEFAULT_MODEL,
   DEFAULT_PROVIDER,
@@ -45,10 +53,15 @@ import {
   type DecidedFinding,
   decidedFindings,
   forgetFindings,
+  runsWithUndecidedFindings,
 } from '../../services/automation-findings-store.js';
 import { findingsOf } from '../../services/automation-findings.js';
 import { findingId, storedIssues } from '../../services/automation-issue-answer.js';
-import type { AutomationRowUpdate } from '../../services/automation-repository.js';
+import { retryIssues, runAgain } from '../../services/automation-recovery.js';
+import {
+  type AutomationRowUpdate,
+  latestCompletedRuns,
+} from '../../services/automation-repository.js';
 import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
 import { type PlacedAutomation, sandboxRefusal } from '../../services/automation-sandbox.js';
 import {
@@ -57,6 +70,7 @@ import {
   runAutomation,
   unscheduleAutomation,
 } from '../../services/automation-scheduler.js';
+import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
 import {
   repoAutomationsOf,
   saveToRepository,
@@ -75,6 +89,10 @@ import { requireSteerableProject, requireVisibleProject } from './project-gate.j
 type AutomationRow = typeof automations.$inferSelect;
 type AutomationRunRow = typeof automationRuns.$inferSelect;
 type ThreadRow = typeof threads.$inferSelect;
+
+function automationIssuesOf(row: AutomationRow): Automation['issues'] {
+  return storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined;
+}
 
 function toAutomation(row: AutomationRow): Automation {
   return {
@@ -97,7 +115,7 @@ function toAutomation(row: AutomationRow): Automation {
     permissionMode: row.permissionMode as PermissionMode,
     baseBranch: row.baseBranch ?? undefined,
     check: storedCheck(row.checkConfig).unwrapOr(null) ?? undefined,
-    issues: storedIssues(row.issuesConfig).unwrapOr(null) ?? undefined,
+    issues: automationIssuesOf(row),
     runsIn: automationPlace.catch(DEFAULT_AUTOMATION_PLACE).parse(row.runsIn),
     enabled: row.enabled === 1,
     maxRunHistory: row.maxRunHistory,
@@ -137,13 +155,88 @@ function decisionsOf(
   };
 }
 
-/** Runs with what was decided about their findings. */
-async function toAutomationRuns(rows: readonly AutomationRunRow[]): Promise<AutomationRun[]> {
+/** Where each issue is in `userId`'s factory of its project, by `<projectId>#<number>`. */
+async function factoryRunsOf(
+  userId: string,
+  issues: ReadonlyArray<{ projectId: string; number: number }>,
+): Promise<Map<string, AutomationIssueFactoryRun>> {
+  const latest = await createFactoryRunsRepository().latestOfIssues(
+    userId,
+    [...new Set(issues.map(({ projectId }) => projectId))],
+    [...new Set(issues.map(({ number }) => number))],
+  );
+  // Without the answer every issue would read as not in the factory.
+  if (latest.isErr()) throw new Error(latest.error.message);
+  return new Map(
+    latest.value.map((run) => [
+      `${run.projectId}#${run.issueNumber}`,
+      {
+        state: run.state,
+        reason: decodeFactoryRunReason(run.failureReason),
+        delivery: isFactoryRunInDelivery(run),
+      },
+    ]),
+  );
+}
+
+/** What a failed run's owner can be offered besides running it again. */
+async function recoveryOf(
+  rows: readonly AutomationRunRow[],
+): Promise<(run: AutomationRunRow) => Pick<AutomationRun, 'canRetryIssues' | 'solvedBy'>> {
+  const failed = rows.filter(({ status }) => status === 'failed');
+  const undecided = await runsWithUndecidedFindings(
+    failed.flatMap(({ id, failureCause }) => (failureCause === 'issues' ? [id] : [])),
+  );
+  const completed = new Map(
+    (await latestCompletedRuns([...new Set(failed.map((run) => run.automationId))])).map((run) => [
+      run.automationId,
+      run,
+    ]),
+  );
+  return (run) => {
+    if (run.status !== 'failed') return {};
+    const later = completed.get(run.automationId);
+    return {
+      ...(run.threadId !== null && undecided.has(run.id) && { canRetryIssues: true }),
+      ...(later &&
+        later.startedAt > run.startedAt && {
+          solvedBy: { runId: later.id, completedAt: later.completedAt ?? later.startedAt },
+        }),
+    };
+  };
+}
+
+/** `userId`'s runs, each with its automation's project and what was decided about its findings. */
+async function toAutomationRuns(
+  userId: string,
+  rows: ReadonlyArray<{ run: AutomationRunRow; projectId: string }>,
+): Promise<AutomationRun[]> {
   const byRun = new Map<string | null, DecidedFinding[]>();
-  for (const finding of await decidedFindings(rows.map(({ id }) => id))) {
+  for (const finding of await decidedFindings(rows.map(({ run }) => run.id))) {
     byRun.set(finding.runId, [...(byRun.get(finding.runId) ?? []), finding]);
   }
-  return rows.map((row) => ({ ...toAutomationRun(row), ...decisionsOf(byRun.get(row.id) ?? []) }));
+  const recovery = await recoveryOf(rows.map(({ run }) => run));
+  const decided = rows.map(({ run, projectId }) => ({
+    run: { ...toAutomationRun(run), ...recovery(run) },
+    projectId,
+    decisions: decisionsOf(byRun.get(run.id) ?? []),
+  }));
+  const factory = await factoryRunsOf(
+    userId,
+    decided.flatMap(({ projectId, decisions }) =>
+      (decisions.issues ?? []).map(({ number }) => ({ projectId, number })),
+    ),
+  );
+  return decided.map(({ run, projectId, decisions: { issues, ...decisions } }) => ({
+    ...run,
+    ...decisions,
+    ...(issues && {
+      issues: issues.map((issue) => ({
+        ...issue,
+        factory: factory.get(`${projectId}#${issue.number}`) ?? null,
+      })),
+    }),
+  }));
 }
 
 function toAutomationRun(row: AutomationRunRow): AutomationRun {
@@ -158,8 +251,18 @@ function toAutomationRun(row: AutomationRunRow): AutomationRun {
     triageStatus: row.triageStatus as AutomationRun['triageStatus'],
     hasFindings: row.hasFindings === null ? undefined : row.hasFindings === 1,
     summary: row.summary ?? undefined,
+    failure: AUTOMATION_RUN_FAILURES.find((cause) => cause === row.failureCause),
     startedAt: row.startedAt,
     completedAt: row.completedAt ?? undefined,
+  };
+}
+
+function toInboxAutomation(row: AutomationRow): InboxAutomation {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    issues: automationIssuesOf(row),
   };
 }
 
@@ -173,6 +276,41 @@ function toInboxThread(row: ThreadRow): InboxThread {
     isScratch: row.isScratch === 1,
     completedAt: row.completedAt ?? undefined,
   };
+}
+
+interface RunWithOwner {
+  run: AutomationRunRow;
+  automation: AutomationRow;
+  thread: ThreadRow | null;
+}
+
+/** Runs as the inbox shows them. */
+async function toInboxItems(userId: string, rows: readonly RunWithOwner[]): Promise<InboxItem[]> {
+  const runs = await toAutomationRuns(
+    userId,
+    rows.map(({ run, automation }) => ({ run, projectId: automation.projectId })),
+  );
+  return rows.map(({ automation, thread }, index) => ({
+    run: runs[index]!,
+    automation: toInboxAutomation(automation),
+    thread: thread ? toInboxThread(thread) : undefined,
+  }));
+}
+
+/**
+ * A run of one of `userId`'s automations. Its thread is left out when it is a
+ * previous owner's, and while its check runs, since it may go with it.
+ */
+async function findOwnedRun(runId: string, userId: string): Promise<RunWithOwner | undefined> {
+  const [found] = await db
+    .select({ run: automationRuns, automation: automations, thread: threads })
+    .from(automationRuns)
+    .innerJoin(automations, eq(automationRuns.automationId, automations.id))
+    .leftJoin(threads, eq(automationRuns.threadId, threads.id))
+    .where(and(eq(automationRuns.id, runId), eq(automations.userId, userId)));
+  if (!found) return undefined;
+  if (found.thread?.userId === userId && found.run.status !== 'checking') return found;
+  return { ...found, run: { ...found.run, threadId: null }, thread: null };
 }
 
 async function readAutomation(id: string): Promise<Automation> {
@@ -341,14 +479,7 @@ export const automationsPort: AutomationsPort = {
       .where(and(...conditions))
       .orderBy(desc(sql`coalesce(${automationRuns.completedAt}, ${automationRuns.startedAt})`));
 
-    const runs = await toAutomationRuns(items.map((item) => item.run));
-    return ok(
-      items.map((item, index) => ({
-        run: runs[index]!,
-        automation: toAutomation(item.automation),
-        thread: item.thread ? toInboxThread(item.thread) : undefined,
-      })),
-    );
+    return ok(await toInboxItems(userId, items));
   },
 
   async list(userId, query) {
@@ -481,7 +612,8 @@ export const automationsPort: AutomationsPort = {
   },
 
   async runs(userId, id) {
-    if (!(await findOwnedAutomation(id, userId))) return notFound();
+    const automation = await findOwnedAutomation(id, userId);
+    if (!automation) return notFound();
     const rows = await db
       .select({ run: automationRuns, threadOwner: threads.userId })
       .from(automationRuns)
@@ -489,10 +621,37 @@ export const automationsPort: AutomationsPort = {
       .where(eq(automationRuns.automationId, id))
       .orderBy(desc(automationRuns.startedAt));
     // A run of a previous owner is history here, without its thread.
-    const runs = rows.map(({ run, threadOwner }) =>
-      threadOwner === userId ? run : { ...run, threadId: null },
-    );
-    return ok(await toAutomationRuns(runs));
+    const runs = rows.map(({ run, threadOwner }) => ({
+      run: threadOwner === userId ? run : { ...run, threadId: null },
+      projectId: automation.projectId,
+    }));
+    return ok(await toAutomationRuns(userId, runs));
+  },
+
+  async run(userId, runId) {
+    const found = await findOwnedRun(runId, userId);
+    if (!found) return notFound();
+    const [item] = await toInboxItems(userId, [found]);
+    return ok(item!);
+  },
+
+  async runAgain(userId, runId) {
+    const found = await findOwnedRun(runId, userId);
+    if (!found) return notFound();
+    const started = await runAgain(found.automation, found.run);
+    return started.mapErr(({ status, message }) => failure(status, message, message));
+  },
+
+  async retryIssues(userId, runId) {
+    const found = await findOwnedRun(runId, userId);
+    if (!found) return notFound();
+    const { threadId } = found.run;
+    // Its answer is in its thread, which must be the caller's.
+    if (threadId === null) return notFound();
+    const retried = await retryIssues(found.automation, { ...found.run, threadId });
+    return retried
+      .map(() => ({ ok: true as const }))
+      .mapErr(({ status, message }) => failure(status, message, message));
   },
 
   async triageRun(userId, runId, triageStatus) {

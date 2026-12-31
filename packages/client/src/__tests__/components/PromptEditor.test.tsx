@@ -627,3 +627,12 @@ describe('buildProjectSuggestionItems and projectMention serialization', () => {
     expect(serialized.text).toBe('Compare auth with backend-api (/work/backend-api)');
   });
 });
+
+test('regression: a new placeholder shows in the empty editor', () => {
+  const shown = () =>
+    document.querySelector<HTMLElement>('[data-placeholder]')?.dataset.placeholder;
+  const { rerender } = render(<PromptEditor placeholder="Queue a message" onSubmit={vi.fn()} />);
+  expect(shown()).toBe('Queue a message');
+  rerender(<PromptEditor placeholder="Describe the task" onSubmit={vi.fn()} />);
+  expect(shown()).toBe('Describe the task');
+});

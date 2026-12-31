@@ -1,8 +1,11 @@
-import type { InboxItem, RunTriageStatus } from '@funny/shared';
-import { Check, RotateCcw, X } from 'lucide-react';
+import type { AutomationRunIssue, InboxItem, RunTriageStatus } from '@funny/shared';
+import { Check, Play, RotateCcw, X } from 'lucide-react';
 import { type MouseEvent, type RefObject, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useRunAgain } from '@/components/automation-recovery/use-run-recovery';
+import { useFactoryBoardColumnTitles } from '@/components/factory-board/column-titles';
+import { IssueChip } from '@/components/IssueChip';
 import {
   ROW_END,
   ROW_MAIN,
@@ -14,14 +17,17 @@ import {
 } from '@/components/sidebar/row-parts';
 import { RowStatusDot } from '@/components/thread/ThreadStatusPin';
 import { HighlightText } from '@/components/ui/highlight-text';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { triageRun } from '@/data/automations/actions';
+import { useGitHubItem } from '@/data/pull-requests/hooks';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
+import { issuesByStage } from './issue-stage';
 import { runStateLabel } from './RunStateDot';
 import { type RunShownState, useRunShownState } from './use-run-state';
 
@@ -39,15 +45,37 @@ function formatArrival(when: string, locale: string): string {
   return date.toLocaleString(locale, options);
 }
 
-/** The quick triage actions a run offers on hover, by its current status. */
-function RowActions({ runId, status }: { runId: string; status: RunTriageStatus }) {
+/** Run a failed run again, and open the run that answers it. */
+function RunAgainButton({ item: { run, automation } }: { item: InboxItem }) {
   const { t } = useTranslation();
+  const { starting, again } = useRunAgain();
+  return (
+    <TooltipIconButton
+      variant="muted"
+      tooltip={t('automationRecovery.runAgain')}
+      disabled={starting}
+      data-testid={`inbox-row-again-${run.id}`}
+      onClick={(e: MouseEvent) => {
+        e.stopPropagation();
+        void again(run.id, automation);
+      }}
+    >
+      <Play className="icon-sm" />
+    </TooltipIconButton>
+  );
+}
+
+/** The quick actions a run offers on hover: running a failed one again, and triage by its status. */
+function RowActions({ item }: { item: InboxItem }) {
+  const { t } = useTranslation();
+  const { id: runId, triageStatus: status } = item.run;
   const act = (next: RunTriageStatus) => (e: MouseEvent) => {
     e.stopPropagation();
     void triageRun(runId, next);
   };
   return (
     <>
+      {item.run.status === 'failed' && <RunAgainButton item={item} />}
       {status !== 'reviewed' && (
         <TooltipIconButton
           variant="muted"
@@ -128,6 +156,67 @@ function RunRest({
   );
 }
 
+/**
+ * An issue the run opened, as the chip every issue has. GitHub is asked whether
+ * it is open, except for one whose run merged: its pull request closed it.
+ */
+function RunIssueChip({
+  issue: { number, url, factory },
+  projectId,
+}: {
+  issue: AutomationRunIssue;
+  projectId: string;
+}) {
+  const merged = factory?.state === 'merged';
+  const item = useGitHubItem(projectId, number, !merged);
+  return (
+    // Over the row's button, which covers the row.
+    <span className="relative z-1 flex">
+      <IssueChip
+        projectId={projectId}
+        number={number}
+        closed={item ? item.state !== 'open' : merged}
+        githubUrl={url}
+        // No icon until its state is known.
+        showStateIcon={merged || !!item}
+        data-testid={`inbox-row-issue-${number}`}
+      />
+    </span>
+  );
+}
+
+/** That the run failed, and the issues it opened with where they are in the factory. */
+function RunTags({
+  run: { id, issues },
+  projectId,
+  failed,
+}: {
+  run: InboxItem['run'];
+  projectId: string;
+  failed: boolean;
+}) {
+  const { t } = useTranslation();
+  const titles = useFactoryBoardColumnTitles();
+  if (!failed && !issues) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1" data-testid={`inbox-row-tags-${id}`}>
+      {failed && <LabelBadge tone="danger">{t('automationInbox.error', 'Error')}</LabelBadge>}
+      {issuesByStage(t, titles, issues ?? []).map((group) => (
+        <div
+          key={group.stage?.label ?? ''}
+          className="flex min-w-0 flex-wrap items-center gap-1"
+          data-testid={`inbox-row-issues-${id}`}
+        >
+          {group.issues.map((issue) => (
+            <RunIssueChip key={issue.number} issue={issue} projectId={projectId} />
+          ))}
+          {group.stage && <LabelBadge tone={group.stage.tone}>{group.stage.label}</LabelBadge>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The row's name, which opens the run, with the full details in its tooltip. */
 function RowMain({
   item,
@@ -148,42 +237,45 @@ function RowMain({
   const { t, i18n } = useTranslation();
   const { run, automation } = item;
   const when = run.completedAt ?? run.startedAt;
-  const name = (
-    <span className={cn('truncate', ROW_TITLE)}>
-      <HighlightText text={automation.name} query={search} />
-    </span>
-  );
   const details = [runStateLabel(t, state), when && formatArrival(when, i18n.language)]
     .filter(Boolean)
     .join(' · ');
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-describedby={describedBy}
-          data-testid={`inbox-row-open-${run.id}`}
-          onClick={() => onOpen(item)}
-          className={cn(ROW_MAIN, 'cursor-pointer')}
-        >
-          {name}
-        </button>
-      </TooltipTrigger>
-      {/* Beside the row, as a thread row's card: it covers no other row. */}
-      <TooltipContent anchor={rowRef} side="right">
-        <p>{automation.name}</p>
-        <p>{details}</p>
-      </TooltipContent>
-    </Tooltip>
+    <div className={cn(ROW_MAIN, 'relative')}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-describedby={describedBy}
+            data-testid={`inbox-row-open-${run.id}`}
+            onClick={() => onOpen(item)}
+            // It covers the tags too: they cannot be inside it, since an issue is a button.
+            className={cn(
+              'cursor-pointer truncate text-left after:absolute after:inset-0',
+              ROW_TITLE,
+            )}
+          >
+            <HighlightText text={automation.name} query={search} />
+          </button>
+        </TooltipTrigger>
+        {/* Beside the row, as a thread row's card: it covers no other row. */}
+        <TooltipContent anchor={rowRef} side="right">
+          <p>{automation.name}</p>
+          <p>{details}</p>
+        </TooltipContent>
+      </Tooltip>
+      <RunTags run={run} projectId={automation.projectId} failed={state === 'failed'} />
+    </div>
   );
 }
 
 /**
  * One automation run in the inbox, with the look of a thread row
  * (`sidebar/row-parts`): the automation's name and its status or how long ago it arrived,
- * which gives way to the triage actions on hover. Its tooltip has the full
- * name, the state and the exact time. Clicking the row opens the run's thread,
+ * which gives way to the triage actions on hover, over the tags of an error or
+ * of the issues it opened. Its tooltip has the full name, the state and the
+ * exact time. An issue opens in funny's issue view. Clicking the row opens the run's thread,
  * or the run's own page when it started no agent (`InboxRunPage`).
  */
 export function InboxRunRow({
@@ -257,7 +349,7 @@ export function InboxRunRow({
           rest
         ) : (
           <RowHoverActions rest={rest} selected={active}>
-            <RowActions runId={run.id} status={run.triageStatus} />
+            <RowActions item={item} />
           </RowHoverActions>
         )}
       </div>

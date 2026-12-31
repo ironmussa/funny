@@ -2,6 +2,7 @@ import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@fun
 import { filterByPath } from '@funny/shared/file-filter';
 import { BookOpenCheck, FileCode, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -11,8 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
-import { usePRDetail } from '@/data/pull-requests/hooks';
-import { fetchPRDetail } from '@/data/pull-requests/queries';
+import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
 import { useViewSwitch } from '@/hooks/use-view-switch';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
@@ -23,8 +23,10 @@ import { requestCodeTourFromAgent } from './code-tour/code-tour-prompt';
 import { DiffStats } from './DiffStats';
 import { FileTree } from './FileTree';
 import { PinnedPRCard } from './PinnedPRCard';
+import { PRChecksBar, PRChecksList } from './pull-requests/PRChecks';
 import { PRCommitSelect } from './pull-requests/PRCommitSelect';
 import { PRCompactIdentity } from './pull-requests/PRCompactIdentity';
+import { ResizableFileSidebar } from './ResizableFileSidebar';
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
 
 const log = createClientLogger('pr-detail-dialog');
@@ -79,6 +81,8 @@ function PRDetailCodeTourButton({ pr, onClose }: { pr: GitHubPR; onClose: () => 
 }
 
 // ── Component ──
+
+type PRDetailTab = 'info' | 'conversation' | 'checks';
 
 interface PRDetailDialogProps {
   open: boolean;
@@ -161,10 +165,7 @@ function PRDetailInfoTab({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <div
-            className="border-border flex w-[280px] shrink-0 flex-col border-r"
-            data-testid="pr-detail-file-tree"
-          >
+          <ResizableFileSidebar testIdPrefix="pr-detail">
             {displayedFiles.length > 0 && (
               <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
                 <SearchBar
@@ -203,7 +204,7 @@ function PRDetailInfoTab({
                 />
               )}
             </div>
-          </div>
+          </ResizableFileSidebar>
 
           <div className="flex min-w-0 flex-1 flex-col" data-testid="pr-detail-diff-pane">
             {!selectedFile ? (
@@ -309,6 +310,40 @@ function PRDetailHeader({
   );
 }
 
+function PRDetailTabsList({
+  checkCount,
+  onSelect,
+}: {
+  checkCount: number;
+  onSelect: (tab: PRDetailTab) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TabsList size="sm" corners="md" data-testid="pr-detail-tabs">
+      <TabsTrigger value="info" onClick={() => onSelect('info')} data-testid="pr-detail-tab-info">
+        Info
+      </TabsTrigger>
+      <TabsTrigger
+        value="conversation"
+        onClick={() => onSelect('conversation')}
+        data-testid="pr-detail-tab-conversation"
+      >
+        Conversation
+      </TabsTrigger>
+      <TabsTrigger
+        value="checks"
+        onClick={() => onSelect('checks')}
+        data-testid="pr-detail-tab-checks"
+      >
+        {t('review.pullRequests.ci.checks', 'Checks')}
+        {checkCount > 0 ? (
+          <span className="text-muted-foreground ml-1.5 tabular-nums">{checkCount}</span>
+        ) : null}
+      </TabsTrigger>
+    </TabsList>
+  );
+}
+
 export function PRDetailDialog({
   open,
   onOpenChange,
@@ -317,7 +352,9 @@ export function PRDetailDialog({
   currentUserLogin,
 }: PRDetailDialogProps) {
   const prNumber = pr.number;
-  const { detail } = usePRDetail(projectId, prNumber);
+  const { detail, loadingDetail } = usePRDetail(projectId, prNumber);
+  // The CI goes on while the dialog is open.
+  usePRPolling(projectId, prNumber, open);
   // Data state
   const [files, setFiles] = useState<PRFile[]>([]);
   const [commits, setCommits] = useState<PRCommit[]>([]);
@@ -332,7 +369,7 @@ export function PRDetailDialog({
   const [loadingCommitFiles, setLoadingCommitFiles] = useState(false);
   const [fileSearch, setFileSearch] = useState('');
   const [fileSearchCaseSensitive, setFileSearchCaseSensitive] = useState(false);
-  const [activeTab, setActiveTab] = useState<'info' | 'conversation'>('info');
+  const [activeTab, setActiveTab] = useState<PRDetailTab>('info');
 
   // Reset the view (and show the loaders) each time the dialog opens on a pull request.
   const openKey = open ? `${projectId}:${prNumber}` : null;
@@ -363,7 +400,6 @@ export function PRDetailDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void fetchPRDetail(projectId, prNumber);
 
     const loadData = async () => {
       return withCleanup(
@@ -519,29 +555,20 @@ export function PRDetailDialog({
           onClose={() => onOpenChange(false)}
         />
 
+        <PRChecksBar
+          detail={detail}
+          onOpen={() => setActiveTab('checks')}
+          data-testid="pr-detail-checks-bar"
+        />
+
         <Tabs
           value={activeTab}
-          // SAFETY: the only TabsTrigger values below are 'info' and 'conversation'.
-          onValueChange={(value) => setActiveTab(value as 'info' | 'conversation')}
+          // SAFETY: the TabsTrigger values below are the PRDetailTab values.
+          onValueChange={(value) => setActiveTab(value as PRDetailTab)}
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
-            <TabsList size="sm" corners="md" data-testid="pr-detail-tabs">
-              <TabsTrigger
-                value="info"
-                onClick={() => setActiveTab('info')}
-                data-testid="pr-detail-tab-info"
-              >
-                Info
-              </TabsTrigger>
-              <TabsTrigger
-                value="conversation"
-                onClick={() => setActiveTab('conversation')}
-                data-testid="pr-detail-tab-conversation"
-              >
-                Conversation
-              </TabsTrigger>
-            </TabsList>
+            <PRDetailTabsList checkCount={detail?.checks.length ?? 0} onSelect={setActiveTab} />
             <PRDetailCodeTourButton pr={pr} onClose={() => onOpenChange(false)} />
           </div>
 
@@ -581,6 +608,10 @@ export function PRDetailDialog({
                 ) : null}
               </div>
             </ScrollArea>
+          </TabsContent>
+
+          <TabsContent value="checks" className="mt-0 min-h-0 flex-1">
+            <PRChecksList detail={detail} loading={loadingDetail} />
           </TabsContent>
         </Tabs>
       </DialogContent>

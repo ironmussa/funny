@@ -558,6 +558,8 @@
       "rebaseAndMerge": "Rebase e merge",
       "rebaseHint": "Rebasear os commits sobre a base",
       "lastCommitBy": "Último commit por",
+      "commitsOn": "Commits de {{date}}",
+      "commitChecks": "{{passed}} de {{total}} checks passaram",
       "mergeFailed": "Falha ao mesclar o pull request",
       "searchPlaceholder": "Buscar pull requests…",
       "timeline": {
@@ -599,6 +601,14 @@
       "mergeConflicts": "Conflitos de merge",
       "ci": {
         "done": "CI {{done}}/{{total}}",
+        "checks": "Checks",
+        "notCompleted": "Alguns checks ainda não terminaram",
+        "someFailed": "Alguns checks falharam",
+        "allPassed": "Todos os checks passaram",
+        "successful": "{{count}} com sucesso",
+        "skipped": "{{count}} ignorados",
+        "neutral": "{{count}} neutros",
+        "inProgress": "{{count}} em andamento",
         "failed": "{{count}} falharam",
         "running": "{{count}} rodando",
         "queued": "{{count}} na fila",
@@ -633,8 +643,18 @@
       "rateLimitedHint": "Limite da API do GitHub atingido. Polling pausado.",
       "openOnGithub": "Abrir PR no GitHub",
       "toggleChecks": "Mostrar checks de CI",
-      "startedJustNow": "iniciado agora mesmo",
-      "startedAgo": "iniciado há {{time}}",
+      "startedJustNow": "Iniciado agora mesmo",
+      "startedAgo": "Iniciado há {{time}}",
+      "outcome": {
+        "successIn": "Bem-sucedido em {{time}}",
+        "failureAfter": "Falhou após {{time}}",
+        "timedOutAfter": "Tempo esgotado após {{time}}",
+        "timedOut": "Tempo esgotado",
+        "cancelledAfter": "Cancelado após {{time}}",
+        "completedIn": "Concluído em {{time}}",
+        "completed": "Concluído",
+        "skippedAgo": "Ignorado há {{time}}"
+      },
       "state": {
         "queued": "Na fila",
         "inProgress": "Em andamento",
@@ -1479,6 +1499,7 @@
     "openInEditor": "Abrir no {{editor}}: {{path}}",
     "copy": "Copiar",
     "preview": "Visualizar",
+    "download": "Baixar",
     "viewSource": "Ver fonte",
     "viewChanges": "Ver alterações",
     "other": "Outra",
@@ -1898,6 +1919,7 @@
     "projectReopened": "Projeto \"{{name}}\" reaberto",
     "threadMoved": "\"{{title}}\" movido de {{from}} para {{to}}",
     "convertToWorktreeStarted": "Convertendo para worktree...",
+    "automationInProgress": "“{{name}}” já tem uma execução em andamento",
     "automationTriggered": "Automação \"{{name}}\" iniciada",
     "automationRunsTriaged": {
       "reviewed_one": "Execução marcada como revisada",
@@ -1967,6 +1989,17 @@
     "deleteQueuedMessage": "Excluir",
     "saveQueuedMessage": "Salvar",
     "cancelQueuedEdit": "Cancelar",
+    "moveQueuedMessage": "Arraste para reordenar, ou use as setas",
+    "sendQueuedNow": "Enviar agora (interrompe o turno atual)",
+    "queuePaused": "Em pausa",
+    "pauseQueue": "Pausar a fila: nada é enviado até você retomar",
+    "resumeQueue": "Retomar a fila",
+    "clearQueue": "Esvaziar a fila",
+    "clearQueueTitle": "Esvaziar a fila?",
+    "clearQueueDescription": "As mensagens são excluídas sem serem enviadas.",
+    "queuedByPerson": "Escrita por uma pessoa",
+    "queuedByThread": "De outra thread",
+    "queuedByWake": "Automática: um watcher ou uma tarefa que terminou",
     "checkoutBlocked": "Não é possível mudar para a branch \"{{branch}}\" — você tem alterações não commitadas que seriam sobrescritas. Branch atual: {{currentBranch}}. Faça commit ou stash das suas alterações, ou use o modo worktree.",
     "compactConfirmTitle": "Compactar a conversa?",
     "compactConfirmBody": "Isto resume a conversa atual para liberar contexto. As mensagens anteriores são condensadas e o detalhe completo deixa de estar disponível para o agente.",
@@ -2395,6 +2428,7 @@
     "automationSaveFailed": "Não foi possível salvar a automação no repositório.",
     "automationUpdateFailed": "Não foi possível atualizar a automação. Sua alteração foi desfeita.",
     "automationCreateFailed": "Não foi possível criar a automação.",
+    "automationRetryIssuesFailed": "Não foi possível abrir as issues novamente.",
     "automationTriggerFailed": "Não foi possível iniciar a execução da automação.",
     "commentDeleteFailed": "Não foi possível excluir o comentário.",
     "approvalRespondFailed": "Não foi possível enviar sua resposta. A aprovação continua pendente.",
@@ -3412,6 +3446,28 @@
     "dismissed_other": "{{count}} descartados",
     "badge": "Abre issues"
   },
+  "automationRecovery": {
+    "title": "Como resolver",
+    "runAgain": "Executar novamente",
+    "retryIssues": "Abrir as issues pendentes",
+    "edit": "Editar a automação",
+    "seeRun": "Ver essa execução",
+    "withAgent": "Resolver com um agente",
+    "hint": {
+      "solved": "Já foi resolvido: uma execução posterior desta automação terminou bem em {{date}}.",
+      "runner": "O runner não estava conectado. Quando estiver, execute a automação novamente.",
+      "workspace": "Não foi possível preparar o lugar onde a execução trabalha. Se foi um problema passageiro, basta executá-la novamente.",
+      "settings": "Não é possível ler as configurações da automação. Salve-as novamente e execute-a.",
+      "check": "O comando de verificação não funcionou. Revise-o na automação e execute-a novamente.",
+      "agent": "O agente não terminou o trabalho. Execute a automação novamente.",
+      "interrupted": "O runner parou enquanto o agente trabalhava. Se você continuar a conversa, a execução termina com ela.",
+      "answer": "Não foi possível usar a resposta do agente. Execute a automação novamente: ela recebe os mesmos achados.",
+      "issues": "O agente fez o trabalho, mas não foi possível abrir as issues. Só são abertas as que continuam pendentes.",
+      "issuesAgain": "Não foi possível abrir as issues. Execute a automação novamente: ela recebe os achados que ainda precisam de uma.",
+      "lost": "Ninguém informou como a execução terminou. Execute a automação novamente.",
+      "unknown": "Execute a automação novamente para tentar outra vez."
+    }
+  },
   "automationInbox": {
     "title": "Caixa de automações",
     "pendingCount_one": "{{count}} pendente",
@@ -3454,6 +3510,8 @@
     "emptyHint": "Os resultados de automações que precisam de revisão aparecerão aqui.",
     "noMatch": "Nenhuma execução corresponde aos filtros",
     "runMissing": "Esta execução não está na caixa de entrada",
+    "error": "Erro",
+    "notInFactory": "Fora da factory",
     "noAgent": "Nenhum agente foi iniciado nesta execução, por isso não há conversa.",
     "runState": {
       "label": "Estado",
@@ -3537,7 +3595,8 @@
     "badge": {
       "declined": "Recusado",
       "expired": "Expirado",
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "deleted": "Excluído"
     },
     "asking": "Pedindo um segredo…",
     "refused": "Pedido de segredo recusado",
@@ -3558,7 +3617,12 @@
     "fileHelp": "Nunca aparece no chat. O agente lê de um arquivo privado por 24 horas, e pode ver o que seus comandos imprimem.",
     "secretHelp": "Nunca aparece no chat. O agente recebe como variável de ambiente, e pode ver o que seus comandos imprimem.",
     "decline": "Recusar",
-    "save": "Salvar com segurança"
+    "save": "Salvar com segurança",
+    "deleteLabel": "Excluir segredo",
+    "doneDeleted": "Excluído do projeto.",
+    "deleteSharedHelp": "Este segredo é compartilhado: todos os membros do projeto o perdem. O valor não pode ser recuperado.",
+    "deletePersonalHelp": "Este é o seu segredo pessoal. O valor não pode ser recuperado.",
+    "delete": "Excluir segredo"
   },
   "spawnRequest": {
     "label": "Novo thread em outro runner",

@@ -1,10 +1,13 @@
-import type { GitHubPR, PRCommit, PRFile } from '@funny/shared';
+import type { CICheck, GitHubPR, PRCommit, PRDetail, PRFile } from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { okAsync, ResultAsync } from 'neverthrow';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
+import { seedPR } from '@/data/pull-requests/queries';
 import { api } from '@/lib/api';
+import { ThreadProvider } from '@/stores/thread-context';
 
 import { PRDetailDialog } from './PRDetailDialog';
 
@@ -238,6 +241,67 @@ const MOCK_PR_DRAFT: GitHubPR = {
   labels: [],
 };
 
+const mockChecks = (
+  count: number,
+  name: string,
+  status: CICheck['status'],
+  conclusion: CICheck['conclusion'],
+): CICheck[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: name.length * 1000 + i,
+    name: `${name} (${i + 1})`,
+    status,
+    conclusion,
+    html_url: 'https://github.com/acme/app/actions',
+    started_at: status === 'queued' ? null : '2026-04-09T09:00:00Z',
+    completed_at: status === 'completed' ? '2026-04-09T09:02:10Z' : null,
+    app_name: 'GitHub Actions',
+    app_logo_url: 'https://avatars.githubusercontent.com/in/15368?s=40&v=4',
+    workflow_name: 'CI',
+    event: 'pull_request',
+  }));
+
+const MOCK_DETAIL_CI_RUNNING: PRDetail = {
+  number: MOCK_PR.number,
+  title: MOCK_PR.title,
+  body: '',
+  state: 'open',
+  draft: false,
+  merged: false,
+  mergeable_state: 'mergeable',
+  html_url: MOCK_PR.html_url,
+  additions: 53,
+  deletions: 19,
+  changed_files: 5,
+  commits: 4,
+  head: { ref: MOCK_PR.head.ref, sha: 'jkl0123456789' },
+  base: { ref: MOCK_PR.base.ref },
+  user: { login: 'octocat', avatar_url: 'https://github.com/octocat.png' },
+  review_decision: null,
+  checks: [
+    ...mockChecks(26, 'unit tests', 'completed', 'success'),
+    ...mockChecks(2, 'deploy', 'completed', 'skipped'),
+    ...mockChecks(14, 'e2e', 'in_progress', null),
+    {
+      id: 1,
+      name: 'CodeRabbit',
+      status: 'completed',
+      conclusion: 'neutral',
+      html_url: 'https://github.com/acme/app/runs/1',
+      started_at: '2026-04-09T09:00:00Z',
+      completed_at: '2026-04-09T09:00:05Z',
+      app_name: 'coderabbitai',
+      app_logo_url: 'https://avatars.githubusercontent.com/in/347564?s=40&v=4',
+      title: 'Review rate limited',
+    },
+  ],
+  checks_passed: 29,
+  checks_failed: 0,
+  checks_pending: 14,
+  created_at: MOCK_PR.created_at,
+  updated_at: MOCK_PR.updated_at,
+};
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function mockApi(files: PRFile[] = MOCK_FILES, commits: PRCommit[] = MOCK_COMMITS) {
@@ -288,6 +352,15 @@ const meta = {
   component: PRDetailDialog,
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <ThreadProvider threadId={null}>
+          <Story />
+        </ThreadProvider>
+      </MemoryRouter>
+    ),
+  ],
 } satisfies Meta<typeof PRDetailDialog>;
 
 export default meta;
@@ -307,6 +380,22 @@ export const Default: Story = {
   args: DUMMY_ARGS,
   render: () => (
     <PRDetailDialogTrigger pr={MOCK_PR} projectId="proj-1" setupMocks={() => mockApi()} />
+  ),
+};
+
+/** CI in flight, as GitHub's merge box shows it: the bar in the header and the Checks tab. */
+export const ChecksRunning: Story = {
+  args: DUMMY_ARGS,
+  render: () => (
+    <PRDetailDialogTrigger
+      pr={MOCK_PR}
+      projectId="proj-1"
+      label="Open PR (CI running)"
+      setupMocks={() => {
+        mockApi();
+        seedPR('proj-1', MOCK_PR.number, { detail: MOCK_DETAIL_CI_RUNNING });
+      }}
+    />
   ),
 };
 

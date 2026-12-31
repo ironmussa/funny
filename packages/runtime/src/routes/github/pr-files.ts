@@ -3,6 +3,7 @@ import type { PRFile, PRCommit } from '@funny/shared';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
+import { log } from '../../lib/logger.js';
 import { isString } from '../../lib/value-guards.js';
 import { recordedGithubWrite } from '../../services/github-write-activity.js';
 import type { HonoEnv } from '../../types/hono-env.js';
@@ -16,6 +17,8 @@ import {
   requireAccessibleProject,
   resolveGithubToken,
 } from './helpers.js';
+import { fetchPRCommitExtras } from './pr-commits-graphql.js';
+import { mapCommitToPRCommit } from './prs.js';
 import { positiveIntParam, readPaging } from './query.js';
 
 export const prFileRoutes = new Hono<HonoEnv>();
@@ -78,13 +81,22 @@ prFileRoutes.get('/pr-commits', async (c) => {
   const { owner, repo, token, prNumber } = access;
 
   try {
-    const pages = await fetchAllPages(`/repos/${owner}/${repo}/pulls/${prNumber}/commits`, token);
+    const [pages, extras] = await Promise.all([
+      fetchAllPages(`/repos/${owner}/${repo}/pulls/${prNumber}/commits`, token),
+      // The list is still useful without them (a token that cannot read checks).
+      fetchPRCommitExtras(owner, repo, prNumber, token).catch((error: Error) => {
+        log.warn('pull request commit authors and checks failed', {
+          namespace: 'github-prs',
+          repo: `${owner}/${repo}`,
+          error: error.message,
+        });
+        return null;
+      }),
+    ]);
     if (!pages.ok) return c.json({ error: `GitHub API error: ${pages.status}` }, 502);
     const commits: PRCommit[] = pages.items.map((cm) => ({
-      sha: cm.sha ?? '',
-      message: cm.commit?.message ?? '',
-      author: cm.author ? { login: cm.author.login, avatar_url: cm.author.avatar_url } : null,
-      date: cm.commit?.committer?.date ?? cm.commit?.author?.date ?? '',
+      ...mapCommitToPRCommit(cm),
+      ...extras?.get(cm.sha),
     }));
     return c.json({ commits });
   } catch (error: any) {

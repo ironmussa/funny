@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import type { Automation, AutomationRun, InboxItem } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
+import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -25,9 +26,11 @@ import {
   useProjectAutomations,
   useRepoAutomations,
 } from '@/data/automations/hooks';
+import { INBOX_ISSUES_REFRESH_MS, watchInboxIssues } from '@/data/automations/inbox-issues';
 import { loadAutomations, loadInbox } from '@/data/automations/loaders';
 import { getAutomationsData, getInboxData, getRunsData } from '@/data/automations/store';
 import { seedAutomations } from '@/data/automations/testing';
+import { applyFactoryChanged } from '@/data/factory/queries';
 import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 
 import { buildAutomation } from '../helpers/builders-lib';
@@ -39,6 +42,7 @@ const api = (() => ({
   updateAutomation: vi.fn(),
   deleteAutomation: vi.fn(),
   triggerAutomation: vi.fn(),
+  getAutomationRun: vi.fn(),
   listAutomationRuns: vi.fn(),
   getAutomationInbox: vi.fn(),
   triageRun: vi.fn(),
@@ -199,6 +203,22 @@ describe('inbox', () => {
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });
 
+  test('a failed run keeps its cause, and a later completed one solves the ones before it', () => {
+    const failed = { status: 'failed' as const, startedAt: '2020-01-01T07:00:00.000Z' };
+    seedAutomations({
+      automations: [automation('a1'), automation('a2')],
+      inbox: [item(run('r1', failed)), item(run('other', { ...failed, automationId: 'a2' }))],
+    });
+    seedProjectThreads({ p1: [thread] });
+    const ids = { automationId: 'a1', threadId: 't1', hasFindings: false };
+    handleRunCompleted({ ...ids, runId: 'r8', status: 'failed', failure: 'agent' });
+    expect(getInboxData().getSynced('r8')?.run.failure).toBe('agent');
+    expect(getInboxData().getSynced('r1')?.run.solvedBy).toBeUndefined();
+    handleRunCompleted({ ...ids, runId: 'r9', status: 'completed' });
+    expect(getInboxData().getSynced('r1')?.run.solvedBy?.runId).toBe('r9');
+    expect(getInboxData().getSynced('other')?.run.solvedBy).toBeUndefined();
+  });
+
   test('a started run joins the inbox as running and does not count as pending', async () => {
     seedAutomations({ automations: [automation('a1')], inbox: [item(run('r1'))] });
     seedProjectThreads({ p1: [thread] });
@@ -247,6 +267,42 @@ describe('inbox', () => {
       hasFindings: false,
     });
     expect(api.getAutomationInbox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('where the issues of the inbox are in the factory', () => {
+  const issue = { number: 7, url: '', findings: 1, findingIds: [] };
+  const changed = (projectId: string) => applyFactoryChanged({ projectId, kinds: ['run'] });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    api.getAutomationInbox.mockReturnValue(okAsync([item(run('r1', { issues: [issue] }))]));
+    seedAutomations({ inbox: [item(run('r1', { issues: [issue] }))] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test('a burst of changes reads the shown inbox once, also right after another read', async () => {
+    const stop = watchInboxIssues();
+    changed('p1');
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS - 500);
+    await loadInbox();
+    changed('p1');
+    await advanceTimersByTimeAsync(500);
+    expect(api.getAutomationInbox).toHaveBeenCalledTimes(2);
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    expect(api.getAutomationInbox).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  test('a hidden inbox, or a project with no issues in it, reads nothing', async () => {
+    changed('p1');
+    const stop = watchInboxIssues();
+    changed('p2');
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    changed('p1');
+    stop();
+    await advanceTimersByTimeAsync(INBOX_ISSUES_REFRESH_MS);
+    expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });
 });
 

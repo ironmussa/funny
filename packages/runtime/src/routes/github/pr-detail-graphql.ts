@@ -12,7 +12,10 @@ import type { CICheck, MergeableState, PRCommit, PRDetail, ReviewDecision } from
 
 import { githubGraphQL } from './helpers.js';
 
-const PR_DETAIL_QUERY = `
+/** The workflow of an Actions check. It needs access to the repository's Actions. */
+const WORKFLOW_FIELDS = 'workflowRun { event workflow { name } }';
+
+const prDetailQuery = (workflowFields: string) => `
   query PullRequestDetail($owner: String!, $repo: String!, $number: Int!) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
@@ -44,9 +47,10 @@ const PR_DETAIL_QUERY = `
               author { name user { login avatarUrl } }
               checkSuites(first: 50) {
                 nodes {
-                  app { name }
+                  app { name logoUrl(size: 40) }
+                  ${workflowFields}
                   checkRuns(first: 100) {
-                    nodes { databaseId name status conclusion url startedAt completedAt }
+                    nodes { databaseId name title status conclusion url startedAt completedAt }
                   }
                 }
               }
@@ -61,11 +65,19 @@ const PR_DETAIL_QUERY = `
 interface CheckRunNode {
   databaseId: number;
   name: string;
+  title?: string | null;
   status: string;
   conclusion: string | null;
   url: string | null;
   startedAt: string | null;
   completedAt: string | null;
+}
+
+interface CheckSuiteNode {
+  app: { name: string; logoUrl?: string } | null;
+  /** Absent for an app other than Actions, or when the token cannot read Actions. */
+  workflowRun?: { event: string; workflow: { name: string } } | null;
+  checkRuns: { nodes: CheckRunNode[] } | null;
 }
 
 interface PRDetailNode {
@@ -96,10 +108,7 @@ interface PRDetailNode {
         committedDate: string;
         author: { name: string | null; user: { login: string; avatarUrl: string } | null } | null;
         checkSuites: {
-          nodes: Array<{
-            app: { name: string } | null;
-            checkRuns: { nodes: CheckRunNode[] } | null;
-          }>;
+          nodes: CheckSuiteNode[];
         } | null;
       };
     }>;
@@ -133,7 +142,12 @@ function checkStatus(status: string): CICheck['status'] {
   return 'queued';
 }
 
-function mapCheckRun(run: CheckRunNode, appName: string | null): CICheck {
+/** An App without its own logo has a path of github.com's, which funny's pages cannot load. */
+function appLogoUrl(url: string | undefined): string | null {
+  return url?.startsWith('https://') ? url : null;
+}
+
+function mapCheckRun(run: CheckRunNode, suite: CheckSuiteNode): CICheck {
   return {
     id: run.databaseId,
     name: run.name,
@@ -145,7 +159,11 @@ function mapCheckRun(run: CheckRunNode, appName: string | null): CICheck {
     html_url: run.url,
     started_at: run.startedAt,
     completed_at: run.completedAt,
-    app_name: appName,
+    app_name: suite.app?.name ?? null,
+    app_logo_url: appLogoUrl(suite.app?.logoUrl),
+    workflow_name: suite.workflowRun?.workflow.name ?? null,
+    event: suite.workflowRun?.event ?? null,
+    title: run.title || null,
   };
 }
 
@@ -173,7 +191,7 @@ export function mapPRDetail(data: PRDetailData): PRDetail | null {
   if (!pr) return null;
   const head = pr.commits.nodes[0]?.commit;
   const checks = (head?.checkSuites?.nodes ?? []).flatMap((suite) =>
-    (suite.checkRuns?.nodes ?? []).map((run) => mapCheckRun(run, suite.app?.name ?? null)),
+    (suite.checkRuns?.nodes ?? []).map((run) => mapCheckRun(run, suite)),
   );
   const tally = tallyChecks(checks);
   const lastCommit: PRCommit | null = head
@@ -223,6 +241,14 @@ export async function fetchPRDetail(
   number: number,
   token: string,
 ): Promise<PRDetail | null> {
-  const data = await githubGraphQL<PRDetailData>(PR_DETAIL_QUERY, { owner, repo, number }, token);
-  return mapPRDetail(data);
+  const read = (workflowFields: string) =>
+    githubGraphQL<PRDetailData>(prDetailQuery(workflowFields), { owner, repo, number }, token);
+  try {
+    return mapPRDetail(await read(WORKFLOW_FIELDS));
+  } catch (error) {
+    // One field the token may not read fails the whole request: a token without access to
+    // Actions still gets the pull request, without the workflows' names.
+    if (!(error instanceof Error) || !/not accessible/i.test(error.message)) throw error;
+    return mapPRDetail(await read(''));
+  }
 }

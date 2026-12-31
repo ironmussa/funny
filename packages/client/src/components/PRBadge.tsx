@@ -11,6 +11,7 @@ import { usePrLook } from '@/components/git/use-pr-look';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { PRState } from '@/lib/git-icons';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 import { openGitHubItem } from '@/stores/github-item-viewer-store';
 
@@ -103,7 +104,7 @@ function PRBadgeBody({
             <button
               type="button"
               onClick={openInFunny}
-              onKeyDown={(e) => e.stopPropagation()}
+              onKeyDown={keepKeysInside}
               className={cn(GIT_STAT_CHIP_CLASS, PR_TEXT_CLASS, stateText)}
               data-testid={testId}
               aria-label={tooltipLabel}
@@ -150,7 +151,7 @@ function PRBadgeBody({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={keepKeysInside}
             className={badgeClassName}
             data-testid={testId}
             aria-label={tooltipLabel}

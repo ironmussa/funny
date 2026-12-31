@@ -21,6 +21,8 @@ import {
   EventCardBadge,
   EventCardBar,
   EventCardBody,
+  EventCardEnd,
+  EventCardIcon,
 } from '@/components/thread/EventCard';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -413,19 +415,20 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
     setSubmitted(true);
   }, [onRespond, planComments, submitted]);
 
+  const asking = !!onRespond && !submitted;
   const responseLabels = createPlanResponseLabels(t, planComments.length);
 
   return (
-    <EventCard padding="none">
+    <EventCard tone={asking ? 'warning' : 'default'} padding="none">
       <EventCardBar>
-        <FileCode2 className="icon-sm text-muted-foreground shrink-0" />
+        <EventCardIcon icon={FileCode2} tone={asking ? 'warning' : 'default'} />
         <span className="text-foreground font-medium">{t('tools.plan')}</span>
         {!submitted && (
           <span className="text-muted-foreground">{t('thread.planWaitingForResponse')}</span>
         )}
-        {displayTime && <span className="text-muted-foreground tabular-nums">{displayTime}</span>}
-        <span className="ml-auto flex items-center gap-1.5">
+        <EventCardEnd>
           {submitted && <EventCardBadge>{t('tools.answered')}</EventCardBadge>}
+          {displayTime && <span className="tabular-nums">{displayTime}</span>}
           {plan && (
             <>
               <Tooltip>
@@ -455,7 +458,7 @@ export const ExitPlanModeCard = memo(function ExitPlanModeCard({
               </Button>
             </>
           )}
-        </span>
+        </EventCardEnd>
       </EventCardBar>
 
       {plan && (

@@ -26,6 +26,7 @@ import {
 import { authorizer } from '../../lib/server-authorizer.js';
 import { startSpan } from '../../lib/telemetry.js';
 import { toThread, toThreadDetail } from '../../lib/thread-response.js';
+import { announceQueue } from '../../services/message-queue-events.js';
 import * as messageQueueRepo from '../../services/message-queue-repository.js';
 import type { BrowserEventSink } from '../../services/runner-ports.js';
 import type { RunnerPorts } from '../../services/runner-thread-launcher.js';
@@ -257,6 +258,48 @@ const listProjectThreadLists: ThreadsPort['projectLists'] = async (
   }
 };
 
+/** Stores a stage move made by a patch, and tells the user's tabs. */
+async function recordPatchedStage(
+  browserEvents: BrowserEventSink | undefined,
+  userId: string,
+  thread: Parameters<typeof stageTransition>[0] & { id: string; projectId: string | null },
+  { from, to }: NonNullable<ReturnType<typeof stageTransition>>,
+): Promise<void> {
+  const { id: threadId, projectId } = thread;
+  await stageHistoryRepo.recordStageChange(threadId, from, to);
+  browserEvents?.toUser(userId, {
+    type: 'thread:stage-changed',
+    threadId,
+    data: { fromStage: from, toStage: to, projectId },
+  });
+  log.info('Thread stage transition recorded via PATCH', {
+    namespace: 'threads',
+    threadId,
+    fromStage: from,
+    toStage: to,
+  });
+}
+
+/** The owner's control of the follow-up queue; every change is told to the thread's viewers. */
+function queuePort(
+  browserEvents: BrowserEventSink | undefined,
+): Pick<ThreadsPort, 'pauseQueue' | 'reorderQueue' | 'clearQueue'> {
+  return {
+    async pauseQueue(threadId) {
+      await messageQueueRepo.pause(threadId);
+      return ok(await announceQueue(browserEvents, threadId));
+    },
+    async reorderQueue(threadId, messageIds) {
+      await messageQueueRepo.reorder(threadId, messageIds);
+      return ok(await announceQueue(browserEvents, threadId, { reordered: true }));
+    },
+    async clearQueue(threadId) {
+      await messageQueueRepo.clear(threadId);
+      return ok(await announceQueue(browserEvents, threadId));
+    },
+  };
+}
+
 export function createThreadsPort(
   browserEvents: BrowserEventSink | undefined,
   options: ThreadsPortOptions = {},
@@ -355,6 +398,7 @@ export function createThreadsPort(
               // A thread view holds long tool outputs as a head and a tail;
               // `toolCallOutput` reads one whole on demand.
               truncateToolOutputs: true,
+              markToolCalls: true,
             })
             .finally(() => fetchSpan.end('ok')),
           messageQueueRepo.queueCount(id).finally(() => queueCountSpan.end('ok')),
@@ -380,6 +424,7 @@ export function createThreadsPort(
           ...toThreadDetail(result, imageOptions(result.status, query)),
           queuedCount,
           queuedNextMessage: queuedNext?.content,
+          queuePaused: queuedNext?.queuePaused ?? false,
           ...permissionFields(result.provider, pendingPermissionRequest),
           viewerShareLevel,
         });
@@ -483,21 +528,7 @@ export function createThreadsPort(
       // thread:stage-changed event so every tab's board updates live — the same
       // contract setStage (used by pipelines) already honors.
       const transition = stageTransition(thread, data);
-      if (transition) {
-        const { from, to } = transition;
-        await stageHistoryRepo.recordStageChange(id, from, to);
-        browserEvents?.toUser(userId, {
-          type: 'thread:stage-changed',
-          threadId: id,
-          data: { fromStage: from, toStage: to, projectId: thread.projectId },
-        });
-        log.info('Thread stage transition recorded via PATCH', {
-          namespace: 'threads',
-          threadId: id,
-          fromStage: from,
-          toStage: to,
-        });
-      }
+      if (transition) await recordPatchedStage(browserEvents, userId, thread, transition);
       return currentThread(id);
     },
 
@@ -551,6 +582,8 @@ export function createThreadsPort(
       });
       return currentThread(id);
     },
+
+    ...queuePort(browserEvents),
 
     async settleIntegrated(userId, thread) {
       const enteredDone = await stageHistoryRepo.hasEnteredStage(thread.id, 'done');

@@ -1,4 +1,10 @@
-import type { AutomationRun, InboxItem, Thread } from '@funny/shared';
+import type {
+  AutomationIssueFactoryRun,
+  AutomationRun,
+  AutomationRunIssue,
+  InboxItem,
+  Thread,
+} from '@funny/shared';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -24,23 +30,7 @@ function makeItem(
   threadStatus: Thread['status'] = 'completed',
 ): InboxItem {
   return {
-    automation: {
-      id: 'auto-1',
-      projectId: 'proj-1',
-      userId: 'user-1',
-      name: TITLE,
-      prompt: '',
-      schedule: '0 9 * * *',
-      provider: 'claude',
-      model: 'sonnet',
-      mode: 'local',
-      permissionMode: 'autoEdit',
-      runsIn: 'worktree',
-      enabled: true,
-      maxRunHistory: 20,
-      createdAt: hoursAgo(900),
-      updatedAt: hoursAgo(900),
-    },
+    automation: { id: 'auto-1', projectId: 'proj-1', name: TITLE },
     run: {
       id,
       automationId: 'auto-1',
@@ -181,5 +171,55 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const BesideThreadRows: Story = {};
+
+const withIssues = (id: string, name: string, issues: AutomationRun['issues']): InboxItem => {
+  const item = makeItem(id, 3);
+  return {
+    ...item,
+    automation: { ...item.automation, name },
+    run: { ...item.run, issues },
+  };
+};
+const openedIssue = (
+  number: number,
+  state?: AutomationIssueFactoryRun['state'],
+): AutomationRunIssue => ({
+  number,
+  url: `https://github.com/o/r/issues/${number}`,
+  findings: 1,
+  findingIds: [],
+  factory: state ? { state, reason: null, delivery: false } : null,
+});
+
+const TAGGED = [
+  makeItem('failed', 1, 'failed'),
+  withIssues('working', 'Old duplicates', [
+    openedIssue(871, 'working'),
+    openedIssue(872, 'merged'),
+    openedIssue(873, 'working'),
+    openedIssue(874),
+  ]),
+  withIssues('person', 'Outdated packages', [openedIssue(880, 'waiting_human')]),
+  withIssues('unsent', 'Dead code', [openedIssue(864), openedIssue(865)]),
+  withIssues('merged', 'Factory runs that fail for one cause', [openedIssue(850, 'merged')]),
+  makeItem('plain', 74),
+];
+
+function TaggedRuns() {
+  return (
+    <div className="bg-sidebar w-72 p-3">
+      <InboxRunList
+        items={TAGGED}
+        search=""
+        hasFilters={false}
+        selection={useInboxSelection(TAGGED)}
+        onOpen={noop}
+      />
+    </div>
+  );
+}
+
+/** An error, and the issues a run opened with where they are in the factory. */
+export const Tags: Story = { render: () => <TaggedRuns /> };
 
 export const Search: Story = { render: () => <SearchOverRuns /> };

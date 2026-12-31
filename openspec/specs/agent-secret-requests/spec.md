@@ -142,3 +142,22 @@ The system SHALL record an audit entry when a secret request is made, answered, 
 
 - **WHEN** the owner answers a request with delivery `file`
 - **THEN** audit entries record the answer and the delivery to the runner, with the name and no value
+
+### Requirement: An agent can ask to delete a project secret
+
+An agent SHALL be able to ask its thread's owner to delete a project secret, by name and scope, with a reason. Nothing SHALL be deleted until the owner approves it from a browser session, with the access the settings screen asks for at that time (`steer` for their personal secret, `manage` for a shared one). The scope SHALL default to the personal one, and the card SHALL say when the secret is shared. The request SHALL expire like a request for a secret, and the agent SHALL learn the outcome from a follow-up. A sandbox, read-only, scratch, factory or automation thread, and one shared for steering, SHALL be refused.
+
+#### Scenario: Owner approves
+
+- **WHEN** an agent asks to delete `STRIPE_KEY`, the owner has a personal and a shared secret of that name, and the owner approves
+- **THEN** only the personal one is deleted, and the agent is told it was deleted
+
+#### Scenario: Owner declines or does not answer
+
+- **WHEN** the owner declines the request, or it expires
+- **THEN** the secret stays, and the agent is told it was not deleted
+
+#### Scenario: Only a shared secret exists
+
+- **WHEN** an agent asks to delete `STRIPE_KEY` without naming the shared scope and only a shared one exists
+- **THEN** no card appears and the answer says a shared one exists

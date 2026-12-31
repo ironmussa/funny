@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
 import { fireEvent, screen } from '@testing-library/react';
 
@@ -52,5 +52,33 @@ describe('WriteFileCard', () => {
 
     expect(container.querySelector('pre')!.textContent).toContain('line5 ');
     expect(screen.queryByTestId('write-file-show-all')).not.toBeInTheDocument();
+  });
+
+  test('downloads the whole file under its own name, also while the card shows part of it', async () => {
+    const content = fileOf(WRITE_FILE_PREVIEW_LINES + 10);
+    renderWithProviders(<WriteFileCard parsed={{ file_path: '/docs/report.ts', content }} />);
+    await flushAsyncUpdates();
+
+    let saved: Blob | undefined;
+    let name = '';
+    const createUrl = spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      if (blob instanceof Blob) saved = blob;
+      return 'blob:file';
+    });
+    const revokeUrl = spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      name = this.download;
+    });
+    try {
+      fireEvent.click(screen.getByTestId('write-file-download'));
+      expect(name).toBe('report.ts');
+      expect(await saved?.text()).toBe(content);
+    } finally {
+      createUrl.mockRestore();
+      revokeUrl.mockRestore();
+      click.mockRestore();
+    }
   });
 });

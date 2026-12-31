@@ -460,6 +460,13 @@ describe('PullRequestsTab', () => {
       selectAll.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(controls).not.toContainElement(screen.getByTestId('prs-refresh'));
+    // Refresh comes first on the search line, before the search box.
+    expect(
+      screen
+        .getByTestId('prs-refresh')
+        .compareDocumentPosition(screen.getByTestId('prs-search-input')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByTestId('prs-open-github')).toHaveAttribute(
         'href',

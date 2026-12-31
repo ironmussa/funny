@@ -249,3 +249,103 @@ function secretFileLines(files: SecretFileEntry[]): string[] {
     ),
   ];
 }
+
+// ── funny_delete_secret ──────────────────────────────────────────
+
+const deleteRefusalSchema = z.object({ error: z.string(), message: z.string() });
+const deletionAskedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  scope: z.enum(['user', 'project']),
+  otherScopeRemains: z.boolean(),
+});
+
+/**
+ * `funny_delete_secret`: asks the owner, on a card like `funny_request_secret`'s,
+ * to delete a project secret. Only their browser session approves it; the
+ * outcome comes back as a follow-up.
+ */
+export function deleteSecretToolDefinition(
+  ctx: AgentToolContext,
+  request: RemoteDataRequest = sendRemoteData,
+): AgentToolDefinition {
+  return {
+    name: 'funny_delete_secret',
+    description:
+      "Ask the user to delete one of this project's secrets by name. A card in this thread " +
+      'shows it, and nothing is deleted until they approve; the outcome arrives later as a ' +
+      'message. Only when the user asked for it: the value cannot be recovered. ' +
+      '`scope: "user"` (the default) is their personal secret; `"project"` is the one every ' +
+      'member shares, and needs admin access. It does not revoke the credential where it was ' +
+      'issued, nor delete a secret file (those go after 24 hours).',
+    schema: {
+      name: z
+        .string()
+        .min(1)
+        .max(128)
+        .describe('The secret name, as funny_list_secrets prints it, e.g. STRIPE_API_KEY.'),
+      scope: z
+        .enum(['user', 'project'])
+        .default('user')
+        .describe('"user": the owner\'s personal secret. "project": the shared one.'),
+      reason: z
+        .string()
+        .min(1)
+        .max(SECRET_REQUEST_REASON_MAX_LENGTH)
+        .describe('One line the user reads on the card: why it should be deleted.'),
+    },
+    run: async (args) => {
+      const failed = (message: string) => {
+        log.warn('funny_delete_secret failed', {
+          namespace: 'agent-secret-tools',
+          threadId: ctx.threadId,
+          error: message,
+        });
+        return result(
+          message === OLD_SERVER_REFUSAL
+            ? 'This funny server does not take deletion requests yet. The user can do it in the project settings.'
+            : 'Could not ask the user to delete the secret.',
+          true,
+        );
+      };
+      let response: unknown;
+      try {
+        response = await request('data:request_secret_deletion', {
+          threadId: ctx.threadId,
+          name: args.name,
+          scope: args.scope ?? 'user',
+          reason: args.reason,
+        });
+      } catch (error) {
+        return failed(error instanceof Error ? error.message : String(error));
+      }
+      const refusal = deleteRefusalSchema.safeParse(response);
+      log.info('funny_delete_secret', {
+        namespace: 'agent-secret-tools',
+        threadId: ctx.threadId,
+        secretName: args.name,
+        refused: refusal.success,
+      });
+      if (refusal.success) return result(refusal.data.message, true);
+      const asked = deletionAskedSchema.safeParse(response);
+      return asked.success ? result(deletionAskedText(asked.data)) : failed('unreadable answer');
+    },
+  };
+}
+
+function deletionAskedText(asked: z.infer<typeof deletionAskedSchema>): string {
+  const { id, name, scope, otherScopeRemains } = asked;
+  const lines = [
+    `${SECRET_REQUEST_LINE} ${id}`,
+    `Asked the user to approve deleting the ${scope === 'user' ? 'personal' : 'shared'} project ` +
+      `secret ${name}, on a card in this thread. Nothing is deleted yet: you will get a message ` +
+      'when they approve, decline, or the request expires in 30 minutes. Do not say it is deleted ' +
+      'before that.',
+  ];
+  if (otherScopeRemains) {
+    lines.push(
+      `There is also a ${scope === 'user' ? 'shared' : 'personal'} secret named ${name}, which stays.`,
+    );
+  }
+  return lines.join('\n');
+}

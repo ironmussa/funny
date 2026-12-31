@@ -8,9 +8,12 @@
  *
  * The last snapshots fetched (at most `RETAINED_SNAPSHOTS`) are kept here. A
  * reopen first asks for the thread with one message (a few KB) and reuses the
- * kept messages when nothing they hold can have changed: the thread was and
- * still is settled, has as many messages, ends with the same message and that
- * message is the same. Every other field comes from the probe, so status,
+ * kept messages when nothing they hold can have changed: the thread has as many
+ * messages, ends with the same message, that message is the same (an edited one
+ * moves to the end), and no tool call was added or answered (`toolCallMark`).
+ * That holds while the agent runs too: a long step used to download the whole
+ * thread at every focus of the tab. A server that sends no mark is trusted only
+ * for a thread that was and still is settled. Every other field comes from the probe, so status,
  * title, cost, queue and pending approval are always current.
  *
  * A thread that changed since it settled is brought up to date with one page of
@@ -19,7 +22,7 @@
  * earlier. The page is joined only when the message counts line up exactly, so
  * a rewind, or a message slipped in earlier, is noticed. A snapshot kept while
  * the thread ran is never extended: its agent could still add a tool call to an
- * older message, which no count shows. Whatever cannot be confirmed loads the
+ * older message, and the mark does not say which. Whatever cannot be confirmed loads the
  * thread in full.
  */
 import type { Message, ThreadStatus, ThreadWithMessages, ToolCall } from '@funny/shared';
@@ -101,6 +104,14 @@ function coversOpenPosition(kept: ThreadWithMessages, anchorId: string | undefin
   return !kept.hasMoreAfter && (!anchorId || kept.messages.some((m) => m.id === anchorId));
 }
 
+/** Whether no tool call of the kept messages can have been added or answered since. */
+function sameToolCalls(kept: ThreadWithMessages, probe: ThreadWithMessages): boolean {
+  if (kept.toolCallMark !== undefined && probe.toolCallMark !== undefined) {
+    return kept.toolCallMark === probe.toolCallMark;
+  }
+  return SETTLED_STATUSES.has(kept.status) && SETTLED_STATUSES.has(probe.status);
+}
+
 /**
  * Whether `kept`'s messages are still those the server would answer with,
  * judged from `probe` (the same thread fetched with one message).
@@ -110,7 +121,7 @@ export function canReuseMessages(
   probe: ThreadWithMessages,
   anchorId: string | undefined,
 ): boolean {
-  if (!SETTLED_STATUSES.has(kept.status) || !SETTLED_STATUSES.has(probe.status)) return false;
+  if (!sameToolCalls(kept, probe)) return false;
   if (!coversOpenPosition(kept, anchorId)) return false;
   if (kept.total === undefined || kept.total !== probe.total) return false;
   const keptLast = kept.messages.at(-1);

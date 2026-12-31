@@ -251,10 +251,19 @@ message SendToThread { string thread_id = 1; string target = 2; string content =
 // kanban stage. The server takes the sender and the owner from the thread's
 // row; `target` is a thread id or a funny link, resolved on the server.
 message SetThreadStage { string thread_id = 1; string target = 2; string stage = 3; }
+// funny_remove_queued_message: an agent removes one message from the follow-up
+// queue of a thread of its owner. The server takes the sender and the owner
+// from the thread's row; `target` is a thread id or a funny link.
+message RemoveQueuedMessage { string thread_id = 1; string target = 2; string message_id = 3; }
 // funny_settings_get: an agent reads its owner's funny settings for the
 // thread's project. The server takes the owner and the project from the
 // thread's row and answers an allowlist: credentials only as configured or not.
 message GetSettings { string thread_id = 1; }
+// funny_delete_secret: an agent asks its owner to delete a project secret. The
+// server takes the owner and the project from the thread's row; `scope` is
+// `user` (the owner's personal one) or `project` (shared by the project).
+// Nothing is deleted until the owner approves it from their browser session.
+message RequestSecretDeletion { string thread_id = 1; string name = 2; string scope = 3; string reason = 4; }
 // mcp-sign-in-for-every-agent: the thread owner's active sign-ins to the MCP
 // servers of the thread's project. The answer names them and carries no token.
 message ListMcpConnections { string thread_id = 1; }
@@ -455,6 +464,8 @@ message OperationsRequest {
     GetMcpToken get_mcp_token = 126;
     SettleMcpRenewal settle_mcp_renewal = 127;
     SaveMcpConnection save_mcp_connection = 128;
+    RequestSecretDeletion request_secret_deletion = 129;
+    RemoveQueuedMessage remove_queued_message = 130;
   }
   reserved 118, 119, 120;
 }

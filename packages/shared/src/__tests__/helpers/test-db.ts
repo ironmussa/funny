@@ -65,6 +65,7 @@ export function createTestDb() {
       is_scratch INTEGER NOT NULL DEFAULT 0,
       read_only INTEGER NOT NULL DEFAULT 0,
       tool_policy TEXT,
+      queue_paused INTEGER NOT NULL DEFAULT 0,
       stage_environment TEXT,
       created_by TEXT,
       title TEXT NOT NULL,

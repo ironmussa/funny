@@ -5,6 +5,7 @@ import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { GIT_STAT_CHIP_CLASS } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { githubPullRequestUrl } from '@/lib/github-url';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 /** Squashed commits listed in the tooltip before it says how many more there are. */
@@ -97,7 +98,7 @@ function SquashChip({
             className="focus-ring-outset shrink-0 rounded-sm"
             // Open the pull request without selecting the row.
             onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={keepKeysInside}
             data-testid={`graph-commit-squash-link-${shortHash}`}
           >
             {chip}

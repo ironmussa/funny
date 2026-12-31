@@ -3,7 +3,16 @@
 // the real leases; only the outgoing events are observed. Skipped without the
 // native module, so it never passes as a no-op.
 
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  spyOn,
+  test,
+} from 'bun:test';
 import { execFileSync } from 'child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -15,6 +24,7 @@ import {
   nativeCheckoutFilesMonitorCount,
   nativeRepositoryMonitorCount,
 } from '@funny/core/git';
+import { waitFor } from '@funny/test-kit';
 
 import { MAX_WATCHED_CHECKOUTS } from '../../services/checkout-file-watches.js';
 import { forgetThread, startWatching, stopWatching } from '../../services/git-watcher-service.js';
@@ -28,6 +38,8 @@ import { resetServices, setServices } from '../../services/service-registry.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
 import { wsBroker } from '../../services/ws-broker.js';
 import { buildThreadRecord, createServiceProviderFake } from '../helpers/builders.js';
+
+setDefaultTimeout(20_000);
 
 const native = getNativeGit();
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'funny-git-scenarios-')));
@@ -67,18 +79,32 @@ function newThread(): { threadId: string; cwd: string } {
   return { threadId, cwd };
 }
 
-const open = ({ threadId, cwd }: { threadId: string; cwd: string }, viewer = VIEWER) =>
-  openCheckout(
+// A new monitor reports once on its own, and the first report always tells the
+// thread, since there is no earlier state to compare with. On a busy machine it
+// comes late, so what a test counts starts after it.
+const followed = new Set<string>();
+const toldOnce = new Set<string>();
+const noteTold = (event: { threadId: string }) => toldOnce.add(event.threadId);
+const watchesSettled = () =>
+  waitFor(() => expect([...followed].filter((id) => !toldOnce.has(id))).toEqual([]), 10_000);
+
+const open = ({ threadId, cwd }: { threadId: string; cwd: string }, viewer = VIEWER) => {
+  followed.add(threadId);
+  return openCheckout(
     { projectId: PROJECT, projectPath: MAIN, threadId, userId: 'u1', worktreePath: cwd },
     viewer,
   );
+};
 
-const runAgent = ({ threadId, cwd }: { threadId: string; cwd: string }) =>
-  startWatching(PROJECT, MAIN, threadId, 'u1', cwd);
+const runAgent = ({ threadId, cwd }: { threadId: string; cwd: string }) => {
+  followed.add(threadId);
+  return startWatching(PROJECT, MAIN, threadId, 'u1', cwd);
+};
 
 /** What the runner says while `action` runs and settles. */
 async function toldDuring(action: () => void) {
-  await wait(700); // the watches just started
+  await watchesSettled();
+  await wait(700); // a report on its way is not the action's
   const statusOf = new Set<string>();
   const listener = (event: { threadId: string }) => statusOf.add(event.threadId);
   threadEventBus.on('git:changed', listener);
@@ -100,6 +126,7 @@ async function toldDuring(action: () => void) {
 
 describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () => {
   beforeAll(() => {
+    threadEventBus.on('git:changed', noteTold);
     monitorsBefore = nativeRepositoryMonitorCount();
     fileMonitorsBefore = nativeCheckoutFilesMonitorCount();
     mkdirSync(MAIN);
@@ -119,6 +146,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
   });
 
   afterEach(async () => {
+    followed.clear();
     sweepLeases(Date.now() + LEASE_MS + 1);
     for (let i = 1; i <= worktrees; i++) forgetThread(PROJECT, `t${i}`);
     expect(nativeRepositoryMonitorCount()).toBe(monitorsBefore);
@@ -126,6 +154,7 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
   });
 
   afterAll(() => {
+    threadEventBus.off('git:changed', noteTold);
     resetServices();
     rmSync(TMP, { recursive: true, force: true });
   });
@@ -216,11 +245,14 @@ describe.skipIf(!native?.monitorCheckoutFiles)('changes made outside funny', () 
   test('constant writes are told, but not each one', async () => {
     const thread = newThread();
     await open(thread);
-    await wait(700);
+    await watchesSettled();
     let told = 0;
     const listener = () => (told += 1);
     threadEventBus.on('git:changed', listener);
-    for (let i = 0; i < 20; i++) {
+    // By the clock, not by a number of writes: a slow machine would write past
+    // the 3 s between two reports, and a second one would be right.
+    const end = Date.now() + 2_000;
+    for (let i = 0; Date.now() < end; i++) {
       writeFileSync(join(thread.cwd, 'a.txt'), `write ${i}`);
       await wait(100);
     }

@@ -2,6 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { cn } from '@/lib/utils';
 
 const ARROW_VIEW_SIZE = 14;
@@ -34,7 +35,7 @@ export function GitHubExternalLink({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={keepKeysInside}
           className={cn(
             'inline-flex shrink-0 items-center focus-ring-outset rounded-sm text-current opacity-70 hover:opacity-100',
             className,

@@ -59,6 +59,9 @@ export const automationPlace = z.enum(['worktree', 'sandbox']);
 export type AutomationPlace = z.output<typeof automationPlace>;
 export const DEFAULT_AUTOMATION_PLACE: AutomationPlace = 'worktree';
 
+/** A line of a check that is JSON: the finding's id and whatever else the check measures. */
+export const automationFindingLine = z.object({ id: z.string().min(1) }).catchall(z.json());
+
 const shortFindingId = z.string().min(1).max(100);
 
 /**
@@ -256,3 +259,30 @@ export type CheckTrial =
 
 export type CreateAutomationRequest = z.input<typeof createAutomationBody>;
 export type UpdateAutomationRequest = z.input<typeof updateAutomationBody>;
+
+/**
+ * Why a run failed, which decides what its owner is offered to solve it. A run
+ * from before this was stored has none.
+ */
+export const AUTOMATION_RUN_FAILURES = [
+  /** The runner did not answer, so nothing started. */
+  'runner',
+  /** The place the run works in (its thread, worktree or sandbox) could not be prepared. */
+  'workspace',
+  /** Its stored check, skill or issue settings cannot be read. */
+  'settings',
+  /** The check command did not work. */
+  'check',
+  /** The agent did not start, stopped or ended with an error. */
+  'agent',
+  /** The runner stopped while the agent worked: the run goes on when its thread does. */
+  'interrupted',
+  /** The agent's answer is not valid. */
+  'answer',
+  /** The agent answered, and its issues could not be opened. */
+  'issues',
+  /** Nobody said how it ended. */
+  'lost',
+] as const;
+
+export type AutomationRunFailure = (typeof AUTOMATION_RUN_FAILURES)[number];

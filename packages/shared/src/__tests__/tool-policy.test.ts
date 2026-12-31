@@ -112,6 +112,7 @@ describe('the Orchestrator policy', () => {
     'mcp__funny__funny_search_threads',
     'mcp__funny__funny_send_to_thread',
     'mcp__funny__funny_thread_set_stage',
+    'mcp__funny__funny_remove_queued_message',
     'mcp__funny__funny_settings_get',
     'mcp__funny__funny_watch',
     'mcp__funny__funny_factory_runs',
@@ -137,6 +138,7 @@ describe('the Orchestrator policy', () => {
     'mcp__funny__funny_run_checks',
     'mcp__funny__funny_move_to_worktree',
     'mcp__funny__funny_request_secret',
+    'mcp__funny__funny_delete_secret',
     'mcp__funny__funny_automation_create',
     'SomeToolTheSdkAddsTomorrow',
   ])('refuses %s and says where the work goes', (tool) => {

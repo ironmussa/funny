@@ -2,7 +2,6 @@ import type { JsonObject } from '@funny/shared/json';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PreviewModeToggle } from '@/components/PreviewModeToggle';
 import { MessageContent } from '@/components/thread/MessageContent';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ensureHighlight, filePathToHljsLang, highlightLine } from '@/hooks/use-highlight';
@@ -14,7 +13,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 
 import { readRange } from './call-details';
 import { showsCallSummary } from './call-summary';
-import { FileCopyButton } from './FileCopyButton';
+import { FileContentActions } from './FileContentActions';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import { TOOL_CARD_TONE, ToolCardTime, ToolCardTitle } from './ToolCardHeaderParts';
@@ -286,23 +285,19 @@ export function ReadFileCard({
             ) : (
               <PathUnavailableLabel className="text-xs" />
             )}
-            <div className="flex shrink-0 items-center gap-1">
-              {ext && (
-                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-xs">
-                  {ext}
-                </span>
-              )}
-              {isMarkdown && (
-                <PreviewModeToggle
-                  previewing={renderMarkdown}
-                  onToggle={() => setRenderMarkdown((value) => !value)}
-                  size="icon-xs"
-                  tooltipSide="left"
-                  testId="read-file-toggle-markdown"
-                />
-              )}
-              <FileCopyButton content={cleanContent} testId="read-file-copy" stopPropagation />
-            </div>
+            <FileContentActions
+              ext={ext}
+              content={cleanContent}
+              markdown={
+                isMarkdown
+                  ? {
+                      rendered: renderMarkdown,
+                      onToggle: () => setRenderMarkdown((value) => !value),
+                    }
+                  : undefined
+              }
+              testIdPrefix="read-file"
+            />
           </div>
           <TruncatedOutputNotice className="px-3" />
           <div>

@@ -4,6 +4,7 @@ import { CircleDot, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FindingText } from '@/components/automation-settings/FindingText';
 import { useThreadAutomationRun } from '@/data/automations/hooks';
 import { useOptionalThreadId, useOptionalThreadProjectId } from '@/stores/thread-context';
 
@@ -107,12 +108,12 @@ export function IssueAnswerCard({
     <EventCard
       tone={failed ? 'error' : 'default'}
       padding="none"
-      className="my-2"
+      className="my-2 first:mt-0 last:mb-0"
       data-testid="issue-answer-card"
     >
       <EventCardBar>
         {failed ? (
-          <X className="icon-sm text-destructive shrink-0" aria-hidden />
+          <X className="icon-sm text-status-error shrink-0" aria-hidden />
         ) : (
           <CircleDot className="icon-sm text-muted-foreground shrink-0" aria-hidden />
         )}
@@ -141,11 +142,11 @@ export function IssueAnswerCard({
           }
           testId="issue-answer-dismissed"
         >
-          <ul className="space-y-2">
+          <ul className="space-y-4">
             {dismissed.map(({ finding, reason }) => (
-              <li key={finding} className="break-words">
-                <span className="font-mono">{contentOf(finding)}</span>
-                <p className="text-muted-foreground">{reason}</p>
+              <li key={finding} className="space-y-1 break-words">
+                <FindingText content={contentOf(finding)} />
+                {renderBody(reason)}
               </li>
             ))}
           </ul>

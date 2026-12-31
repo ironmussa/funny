@@ -43,6 +43,7 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useTimeAgo } from '@/hooks/use-time-ago';
 import { claudeMessagePresentation } from '@/lib/claude-message-presentation';
 import { imageAttachmentKey, toLightboxImages } from '@/lib/image-attachment-url';
+import { keepKeysInside } from '@/lib/keep-keys-inside';
 import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
@@ -666,10 +667,7 @@ function PresentedUserContent({
   return (
     <>
       {automaticContext ? (
-        <details
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
+        <details onClick={(event) => event.stopPropagation()} onKeyDown={keepKeysInside}>
           <summary className="cursor-pointer text-xs font-medium">
             {t('thread.claudeContext', 'Claude Code · Automatic context')}
           </summary>

@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 
-import { EventCard, EventCardHeader } from './EventCard';
+import { EventCard, EventCardBar, EventCardBody, EventCardIcon } from './EventCard';
 
 export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
   event,
@@ -26,13 +26,12 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
   if (!data) return null;
 
   return (
-    <EventCard className="space-y-1" data-testid={`sandbox-recovered-card-${event.id}`}>
-      <EventCardHeader>
-        {data.found ? (
-          <History className="text-muted-foreground icon-sm shrink-0" />
-        ) : (
-          <TriangleAlert className="text-status-warning icon-sm shrink-0" />
-        )}
+    <EventCard padding="none" data-testid={`sandbox-recovered-card-${event.id}`}>
+      <EventCardBar>
+        <EventCardIcon
+          icon={data.found ? History : TriangleAlert}
+          tone={data.found ? 'default' : 'warning'}
+        />
         <span className="text-foreground font-medium">
           {data.found
             ? t('thread.sandboxRecovered.title', 'Work recovered in a new sandbox')
@@ -43,8 +42,8 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
             {timeAgo(event.createdAt, t, now)}
           </span>
         )}
-      </EventCardHeader>
-      <p className="text-muted-foreground">
+      </EventCardBar>
+      <EventCardBody className="text-muted-foreground">
         {data.found
           ? t('thread.sandboxRecovered.from', {
               defaultValue:
@@ -55,7 +54,7 @@ export const SandboxRecoveredCard = memo(function SandboxRecoveredCard({
               'thread.sandboxRecovered.noCopy',
               'The previous sandbox was lost and GitHub has no copy of its work. This one starts from the repository.',
             )}
-      </p>
+      </EventCardBody>
     </EventCard>
   );
 });

@@ -56,7 +56,7 @@ bun run db:studio
 ### Monorepo Structure (Bun workspaces)
 
 - **`packages/shared`** — Cross-package kernel. Hosts (a) types and error definitions (`src/types.ts`, `src/types/*.ts`, `src/errors.ts`, `src/models.ts`), (b) the shared DB layer used by `server` (`src/db/schema.ts`, `src/db/schema.{sqlite,pg}.ts`, `src/db/adapters/{sqlite,pg}.ts`, `src/db/migrate.ts`, `src/db/connection.ts`), (c) factory-pattern repositories (`src/repositories/*.ts` — `createMessageRepository(db)`, `createThreadRepository(db)`, etc.) consumed by the server with a caller-supplied DB connection, (d) the runner↔server protocol (`src/runner-protocol.ts`), (e) auth signing helpers (`src/auth/forwarded-identity.ts`), (f) the thread state machine (`src/thread-machine.ts`), and (g) HTTP contracts (`src/contracts/*.ts`, see Key Patterns). `runtime` does NOT import the repositories — it proxies all persistence to the server via `RuntimeServiceProvider` (see Server Architecture). `client` imports types and browser-safe modules (contracts, zod schemas, `async`) through subpath exports, never the DB layer or repositories.
-- **`packages/core`** — Pure logic shared across server and runtime. Contains git operations (`git/`), agent process management (`agents/`), and port allocation (`ports/`). No HTTP or database code.
+- **`packages/core`** — Pure logic shared across server and runtime. Contains git operations (`git/`), agent process management (`agents/`), port allocation (`ports/`), and the GitHub gateway and App client (`github-api/`, `github-app/`). No HTTP server or database code.
 - **`packages/sandbox`** (`@funny/sandbox`) — The sandbox provider layer shared by the server and the issue factory: the provider contract, the registry and production catalog (`productionSandboxProviders`), the Boat / Instabox / Railway / fake providers, the runner install script, the runner build resolver and the template manager. It has no server dependency: logging and metrics are injected (`SandboxObservability`), and a create request names its sandbox by an `ownerKey` (the server passes the thread id). Hosts reach providers only through the catalog; `@funny/sandbox/providers/fake` and `@funny/sandbox/testing` (the provider contract suite) are for tests. The thread sandbox lifecycle, store, reverse link and routes stay in `packages/server/src/services/thread-sandboxes/`.
 - **`packages/runtime`** — Hono HTTP routes and services for agent execution. Manages agent runners, PTY sessions, worktrees, pipelines, and WebSocket broadcasting. Acts as the "runner" in the server+runner architecture.
 - **`packages/server`** — Entry point for the application. Handles authentication (Better Auth), database (Drizzle + SQLite/PostgreSQL), user management, and proxies requests to remote runners. Owns all persistent state.
@@ -94,11 +94,12 @@ bun run db:studio
 
 **Core modules (`packages/core/src/`):**
 
-- `git/process.ts` — Cross-platform process execution with concurrency pools (`gitRead`, `gitWrite`, `execute`). All git and shell commands go through this.
-- `git/git.ts` — High-level git operations (diff, stage, commit, push, branch management).
+- `git/process.ts` — Cross-platform process execution with concurrency pools (`gitRead`, `gitWrite`, `gitNetwork` for push/pull/fetch, `execute`). Run git commands and one-shot commands through it.
+- `git/` — One file per git operation (`status.ts`, `diff.ts`, `log.ts`, `stage.ts`, `commit.ts`, `branch.ts`, `stash.ts`, `remote.ts` for push/pull/merge, …), exported from `git/index.ts` (`@funny/core/git`).
+- `git/native.ts` — Loads the optional in-process git module (`packages/native-git`). Callers fall back to the git command when it is missing.
 - `git/worktree.ts` — Git worktree create/list/remove operations.
-- `git/github.ts` — GitHub CLI (`gh`) integration for PRs and repo operations.
-- `agents/` — Agent process factories and providers (Claude SDK, Codex, Gemini ACP, LLM API).
+- `git/github.ts` — GitHub CLI (`gh`) wrappers for PRs and repo operations. PR lookups with a token are in `git/github-pr-api.ts`, through the gateway in `github-api/` (see "GitHub API gateway").
+- `agents/` — Agent process factories and providers: Claude (SDK), Codex (app server), Pi (SDK), LLM API, and the ACP ones (Gemini, Cursor, opencode, Antigravity, Grok). The registry is `agents/process-factory.ts`.
 
 **Route groups:**
 

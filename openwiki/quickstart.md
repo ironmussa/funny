@@ -4,7 +4,7 @@ funny (`@ironmussa/funny`) is a local-first and team workspace for running multi
 
 It ships as a Bun workspaces monorepo with **19 packages** under `packages/*`, a CLI entrypoint (`bin/funny.js`), and an optional Electron desktop app (`packages/desktop`).
 
-> **Note on the repo's own `CLAUDE.md`:** the top-level [`CLAUDE.md`](../CLAUDE.md) describes an older, 5-package architecture (`shared`, `core`, `runtime`, `server`, `client`) and predates 13 of the packages that exist today (`agent`, `chrome-extension`, `design-client`, `evflow`, `harness`, `memory`, `native-git`, `pipelines`, `plugin-sdk`, `reviewbot`, `scheduler`, `sdk`, `workflows`). Its description of the core client/server/runtime split and the `neverthrow` / runner-isolation / scratch-thread rules is still accurate and is the basis for several pages below — but treat its package inventory as stale. This wiki calls out every other place source code has moved on from what `CLAUDE.md` says.
+> **The rules for changing the code are in `CLAUDE.md`, not here:** the top-level [`CLAUDE.md`](../CLAUDE.md) holds what every task needs and a "Before you change X, read Y" table that leads to the `CLAUDE.md` of each area (`packages/client`, `server`, `runtime`, `core`, `api`, `sandbox` and the issue factory). This wiki explains how things work.
 
 ## Where to go next
 
@@ -20,7 +20,7 @@ It ships as a Bun workspaces monorepo with **19 packages** under `packages/*`, a
 | [domain/threads-and-worktrees.md](./domain/threads-and-worktrees.md)                       | Thread modes (local/worktree), scratch threads, team sharing levels and the steer-delegation exception                                    |
 | [integrations/extensions-and-services.md](./integrations/extensions-and-services.md)       | Multi-provider agents, visualizer plugins, MCP, native-git, and the standalone services (`agent`, `reviewbot`, `memory`, `design-client`) |
 | [integrations/agent-browser.md](./integrations/agent-browser.md)                           | Agent browser tools over the shared browser session: agent-browser, embedded or headless, refs, profile, permissions, kill switch         |
-| [operations/deployment-and-auth.md](./operations/deployment-and-auth.md)                   | Local vs. team deployment, auth/admin bootstrap (and a stale-doc fix), per-user git identity, trust boundaries, desktop packaging         |
+| [operations/deployment-and-auth.md](./operations/deployment-and-auth.md)                   | Local vs. team deployment, auth/admin bootstrap, per-user git identity, trust boundaries, desktop packaging                               |
 | [operations/runner-grpc-runbook.md](./operations/runner-grpc-runbook.md)                   | Runner gRPC ownership boundaries, configuration, test layers, rollout checks, and incident diagnosis                                      |
 | [operations/client-memory-diagnostics.md](./operations/client-memory-diagnostics.md)       | Development-only browser memory profiler, controlled experiments, JSONL export, and heap-vs-native-memory interpretation                  |
 | [workflows/development.md](./workflows/development.md)                                     | Dev commands, TypeScript/lint/format tooling, fitness/architecture guardrails, testing, CI                                                |

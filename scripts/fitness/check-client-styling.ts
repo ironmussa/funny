@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: client UI follows the font size setting and the theme
- * (CLAUDE.md, "Respect the global font size setting and theme"; issue #229).
+ * (packages/client/CLAUDE.md, "Respect the global font size setting and theme"; issue #229).
  *
  * Fails, in `packages/client/src` (tests and stories exempt), on:
  * - `text-[Npx]`: a pixel font size ignores Settings > Appearance. Use the rem
@@ -22,7 +22,7 @@
  *   `focus-ring-outset`, `focus-ring-within` or `outline-hidden` (see there).
  * - A height class (`h-8`, `size-6`, `h-[30px]`) on a control (a field, a button,
  *   a toggle group, a tab list): its height comes from `size` / `variant`, 32px in a form and
- *   28px in a toolbar (CLAUDE.md, "Control heights"). A `bare` input has no frame
+ *   28px in a toolbar (packages/client/CLAUDE.md, "Control heights"). A `bare` input has no frame
  *   of its own, so the control around it sets the height.
  *
  * A deliberate exception carries `ui-rules-allow: <reason>` in a comment on

@@ -24,6 +24,10 @@ bun --check packages/runtime/src/index.ts   # type-check a single file
 
 Production start: `bun start` (runs `bin/funny.js` against built `dist/` output). Database: `bun run db:push` / `bun run db:studio` (Drizzle, proxied to `packages/runtime`).
 
+An end user needs no checkout: `bunx funny` runs it without installing, `bun install -g funny` installs the `funny` command, `funny --port 8080` picks the port and `funny --help` lists every option.
+
+To see a change running, an agent starts an isolated instance (`bun run dev:instance`, see "Agent Safety Rules" in the root `CLAUDE.md`), never the commands above.
+
 ## TypeScript
 
 Workspace typecheck and client build scripts use Bun 1.5.0 or newer. Type checks use `bun check`, and client builds run it before Vite. The exception is `typecheck:proofs`, which stays on `tsc` and checks the proof type tests and then the whole server. TypeScript remains a development dependency of `evflow` for its `tsserverlibrary` editor plugin, and the runtime retains the TypeScript 5 alias required by its ESLint tooling. `bun check` (1.4.4 to 1.4.6 canary) reports seven unused `@ts-expect-error` directives in the proof tests: it lets a name from one generic callback stand for a name from another call, so a proof used outside its scope would type-check. That is why `typecheck:proofs` runs `tsc`, on the server code too. The canonical repository check is:
@@ -82,7 +86,7 @@ All of these are baseline-diff style (compare against `.fitness/*-baseline.txt`)
 
 ## UI conventions (packages/client only)
 
-All UI work must use shadcn/ui + Tailwind (Radix primitives) — never hand-roll buttons/dialogs/dropdowns that shadcn already provides, and never pull in another component library. Compose classes with the `cn()` helper (`@/lib/utils`), never raw string concatenation. Text sizing must scale with the user's Settings > Appearance font-size setting via the `*_FONT_SIZE_PX` maps in `@/stores/settings-store` (diffs/editor share one scale, prose/chat and inline code use denser scales) — never hardcode pixel font sizes. Components must use theme CSS variables (`hsl(var(--foreground))`, `bg-card`, etc.), never hardcoded colors, so light/dark both work. See the in-repo `CLAUDE.md` "UI Rules" section for the full list of installed shadcn components and the `data-testid` naming convention.
+All UI work must use shadcn/ui + Tailwind (Radix primitives) — never hand-roll buttons/dialogs/dropdowns that shadcn already provides, and never pull in another component library. Compose classes with the `cn()` helper (`@/lib/utils`), never raw string concatenation. Text sizing must scale with the user's Settings > Appearance font-size setting via the `*_FONT_SIZE_PX` maps in `@/stores/settings-store` (diffs/editor share one scale, prose/chat and inline code use denser scales) — never hardcode pixel font sizes. Components must use theme CSS variables (`hsl(var(--foreground))`, `bg-card`, etc.), never hardcoded colors, so light/dark both work. See "UI Rules" in `packages/client/CLAUDE.md` for the rest, the `data-testid` naming convention included.
 
 ## Project search
 

@@ -8,7 +8,7 @@
  * 36px while a `Select size="sm"` was 32px), which is why rows of mixed
  * controls never lined up.
  *
- * A control has one of two heights, by where it is (CLAUDE.md, "Control heights"):
+ * A control has one of two heights, by where it is (packages/client/CLAUDE.md, "Control heights"):
  * `sm` (32px, the default) in a form, a settings page or a dialog, and `xs`
  * (28px) in a toolbar, a panel or edited in place inside a row. `md` and `lg`
  * are for touch targets and hero CTAs, not for desktop controls.

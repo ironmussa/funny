@@ -10,7 +10,7 @@ import { isWorktreeRemoved } from '@funny/shared/worktree-state';
  * `if (thread.isScratch)` checks elsewhere. When you discover a new axis of
  * divergence, add the predicate here so the rule stays discoverable.
  *
- * See: CLAUDE.md → "Scratch threads" section.
+ * See: packages/client/CLAUDE.md → "Scratch threads" section.
  */
 
 type ThreadLike = Pick<Thread, 'isScratch'> | null | undefined;

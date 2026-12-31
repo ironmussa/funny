@@ -15,7 +15,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-/** The two heights of a control and where each goes (CLAUDE.md, "Control heights"). */
+/** The two heights of a control and where each goes (packages/client/CLAUDE.md, "Control heights"). */
 const meta = { title: 'UI/Control heights' } satisfies Meta;
 
 export default meta;

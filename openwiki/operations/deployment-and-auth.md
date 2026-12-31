@@ -44,19 +44,17 @@ Configure the policy on both the server and its filesystem-owning runner;
 clients cannot select it in a request. This policy does not sandbox agent
 processes or replace project authorization.
 
-## Authentication and the admin bootstrap — a stale-doc fix
+## Authentication and the admin bootstrap
 
 The app always uses [Better Auth](https://www.better-auth.com/) with cookie-based sessions (`packages/runtime/src/lib/auth.ts`, initialized by the server at startup).
 
-**The in-repo `CLAUDE.md` says:** _"On first startup, a default admin account is created automatically: Username: `admin`, Password: `admin`."_
-
-**That is now stale.** Current behavior, confirmed in `packages/server/src/index.ts` (around the `PORT`/`HOST` setup) and matching [README.md](../../README.md) / [INSTALL.md](../../INSTALL.md):
+There is no static default password. Confirmed in `packages/server/src/index.ts` (around the `PORT`/`HOST` setup) and matching [README.md](../../README.md) / [INSTALL.md](../../INSTALL.md):
 
 - On first startup, funny still creates a `admin` user, but the password is **auto-generated per install** and written to `~/.funny/admin-password.txt` (file mode `0600`) — not the static string `admin`.
 - The code comment explains why (labeled "Security CR-7"): the auto-generated credentials file is written _after_ the server starts listening, so if the server bound to all interfaces by default, there would be a window where a guessable stock `admin`/`admin` password would be reachable from the LAN/internet. The server now defaults to binding `127.0.0.1` (`resolveHost()` in `packages/server/src/lib/host-default.ts`); operators who want remote exposure must set `HOST=0.0.0.0` explicitly.
 - Operators can pick the initial password themselves by setting `ADMIN_PASSWORD` before first startup; it's validated by `packages/server/src/lib/password-policy.ts` (at least 10 characters, with uppercase, lowercase, and numeric characters).
 
-**Takeaway for anyone reading `CLAUDE.md`:** don't assume `admin`/`admin` works out of the box — check `~/.funny/admin-password.txt` (or your `ADMIN_PASSWORD` env var) after first startup. This is worth fixing in `CLAUDE.md` itself next time someone touches that file.
+**Takeaway:** don't assume `admin`/`admin` works out of the box — check `~/.funny/admin-password.txt` (or your `ADMIN_PASSWORD` env var) after first startup.
 
 Other auth facts that are still accurate:
 
@@ -91,7 +89,14 @@ thread's repository, valid for one hour, with permissions capped by the owner's
 own access to the repository (read with the owner's GitHub connection or PAT, server-side only). The
 sandbox runner writes it where `gh` reads it and points git at
 `gh auth git-credential`, so `git`, `gh` and any mix of them work unchanged; it
-renews the token every 45 minutes.
+renews the token 5 minutes before it expires.
+
+What the code shares, and the exact times:
+
+- **Shared module:** the App JWT, the repository-scoped installation token issuer, the in-workspace token writer and the pull request follow-up (`createPullRequestCi` over `createRepoGithub`: CI state, mark ready, auto-merge / merge when clean, comment, branch deletion, with a caller-supplied repository token) are in `@funny/core/github-app`, shared with the issue factory. The server adds the owner-access cap in `packages/server/src/services/github-app/` (`token-issuer.ts`, `sandbox-tokens.ts`).
+- **The writer:** `packages/runtime/src/services/sandbox-github-auth.ts` feeds it. It writes the token to gh's `hosts.yml`, points git at `gh auth git-credential`, and renews the token 5 minutes before it expires, which is inside the server's 10-minute reuse margin (`GITHUB_APP_TOKEN_RENEW_BEFORE_EXPIRY_MS` and `GITHUB_APP_TOKEN_REUSE_MARGIN_MS` in `@funny/shared/github-app-token`).
+- **Outside a sandbox:** the writer also takes a caller-chosen gh config directory and git config file, so a worktree run can leave the user's own gh login and git credentials alone.
+- **Who may ask:** only the thread's own sandbox runner (`data:get_github_app_token`, declared `sandbox: 'only'` in the data operation catalog, from which `SANDBOX_ONLY_TYPES` is derived).
 
 Setup, once per deployment:
 

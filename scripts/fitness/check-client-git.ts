@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: Git is asked through one place on each side (openspec
- * `git-repository-per-checkout`, D8): `data/git/` in the client (CLAUDE.md →
- * "Data layer"), the checkout scan in the runner.
+ * `git-repository-per-checkout`, D8): `data/git/` in the client
+ * (packages/client/CLAUDE.md → "Git state"), the checkout scan in the runner.
  *
  * What is uncommitted in a folder and how its branch compares with its base are
  * kept once, and one planner decides which request answers a question. A view

@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: installing funny does not bring the Claude Agent SDK's own
- * copy of Claude Code (openspec `claude-cli-from-host`, CLAUDE.md → "Claude
- * Code executable"). A runner uses the host's Claude Code; the SDK's platform
+ * copy of Claude Code (openspec `claude-cli-from-host`,
+ * packages/core/CLAUDE.md → "Claude Code executable"). A runner uses the host's Claude Code; the SDK's platform
  * packages (`@anthropic-ai/claude-agent-sdk-<platform>`, 300 MB or more each)
  * would only be downloaded and never run.
  *

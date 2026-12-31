@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: a funny process talks to GitHub's API through one gateway
- * (CLAUDE.md → "GitHub API gateway").
+ * (packages/core/CLAUDE.md → "GitHub API gateway").
  *
  * `packages/core/src/github-api/` is the only code that sends a request to
  * `api.github.com`: it shares concurrent reads, keeps answers and confirms

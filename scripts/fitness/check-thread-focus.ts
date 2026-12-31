@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: one module answers which threads the user has on screen
- * (GLOSSARY.md → "Threads on screen", CLAUDE.md → "Focused thread").
+ * (GLOSSARY.md → "Threads on screen", packages/client/CLAUDE.md → "Focused thread").
  *
  * `packages/client/src/lib/thread-focus.ts` combines the URL with the grid's
  * selection; React code asks `useFocusedThreadId()`. A site that combined them

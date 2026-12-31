@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: a thread's stored tool policy is read in one module
- * (openspec `agent-tool-policy`, CLAUDE.md → "Tool policy").
+ * (openspec `agent-tool-policy`, packages/runtime/CLAUDE.md → "Tool policy").
  *
  * `threads.tool_policy` decides what a thread's agent is offered and may call.
  * On the runner only `packages/runtime/src/services/thread-context.ts` reads

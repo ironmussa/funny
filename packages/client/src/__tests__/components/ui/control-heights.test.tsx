@@ -33,7 +33,7 @@ function heightClass(element: React.ReactElement, selector = ':scope > *'): stri
   return [...(control?.classList ?? [])].find((name) => /^(h|size)-\d/.test(name));
 }
 
-// CLAUDE.md, "Control heights": controls placed in one row line up.
+// packages/client/CLAUDE.md, "Control heights": controls placed in one row line up.
 describe('control heights', () => {
   test('form controls are 32px by default', () => {
     expect(heightClass(<Input />)).toBe('h-8');

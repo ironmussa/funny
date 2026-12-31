@@ -398,7 +398,7 @@ export function ThreadChip({
       variant={variant}
       size={size}
       title={title}
-      // A title is a word to read, not an identifier (CLAUDE.md "Chip fonts").
+      // A title is a word to read, not an identifier (packages/client/CLAUDE.md "Chip fonts").
       className={cn('font-sans hover:underline', className)}
       data-testid={testId}
     />

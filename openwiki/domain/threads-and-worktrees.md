@@ -24,6 +24,8 @@ A **scratch thread** is a lightweight, projectless thread for throwaway work ("b
 
 When you find a new axis of divergence between scratch and normal threads, add a predicate to one of these two modules — not a call-site `if (thread.isScratch)`.
 
+**What scratch threads do not have:** a per-project entry point, a "promote scratch → project" action, or sharing with a team. Templates and automations are allowed at the type level but not offered in the compose UI. `Thread.isScratch` is optional at the type level (the column is NOT NULL with default 0). On thread delete the server asks the runner's `DELETE /api/threads/:id/scratch` (`runtime/routes/thread-workspace.ts` → `services/workspace-cleanup.ts`), which derives the folder from the caller's signed identity; a user's storage cleanup policy can also remove inactive scratch folders (`POST /api/threads/scratch-cleanup`).
+
 ## Thread creation flow
 
 Creating a thread spans the server and the runtime.

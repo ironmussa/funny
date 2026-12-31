@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Fitness function: scratch-vs-normal divergence goes through the named
- * predicates (CLAUDE.md → "Scratch threads").
+ * predicates (packages/runtime/CLAUDE.md → "Scratch threads").
  *
  * Every decision about a thread being scratch lives in one predicate module
  * per side: `packages/runtime/src/services/thread-context.ts` and

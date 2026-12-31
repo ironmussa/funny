@@ -63,8 +63,14 @@ test.skipIf(process.platform === 'win32')(
       cwd: dir,
       progress: 'test',
       notes: [],
-      steps: [{ name: 'x', command: 'echo "got $CLOUD_KEY"; exit 1', tool: 'declared' }],
-      secrets: ['CLOUD_KEY'],
+      steps: [
+        {
+          name: 'x',
+          command: 'echo "got $CLOUD_KEY"; exit 1',
+          tool: 'declared',
+          secrets: ['CLOUD_KEY'],
+        },
+      ],
     };
     const spec = join(dir, 'spec.json');
     writeFileSync(spec, JSON.stringify({ plan, progressPath: join(dir, 'progress.json') }));

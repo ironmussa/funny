@@ -267,25 +267,45 @@ describe('funny_run_checks', () => {
       declare(['CLOUD_KEY', 'GONE_KEY']);
       expect(textOf(await run({ kind: 'test' }))).toContain('ran without GONE_KEY');
       loadSecrets.mockResolvedValue(err('server unreachable'));
-      expect(textOf(await run({ kind: 'test' }))).toContain('server unreachable');
+      expect(textOf(await run({ kind: 'test' }))).toContain(
+        'ran without CLOUD_KEY, GONE_KEY. server unreachable',
+      );
     });
 
-    test('a read-only thread gets none', async () => {
+    test('verify gives each part only what that part names', async () => {
+      const print = 'echo "cloud=$CLOUD_KEY other=$OTHER_KEY"; exit 1';
+      writeFileSync(
+        join(project, '.funny.json'),
+        JSON.stringify({
+          checks: {
+            lint: { command: print, secrets: ['OTHER_KEY'] },
+            test: { command: print, secrets: ['CLOUD_KEY'] },
+          },
+        }),
+      );
+      const progress = readFileSync(progressPathOf(await run({ kind: 'verify' })), 'utf8');
+      expect(progress).toContain('cloud= other=[secret:OTHER_KEY]');
+      expect(progress).toContain('cloud=[secret:CLOUD_KEY] other=');
+      expect(progress).not.toContain('cloud=[secret:CLOUD_KEY] other=[');
+    });
+
+    test('a read-only thread gets none, and is told', async () => {
       declare(['CLOUD_KEY']);
       getThread.mockResolvedValue({ id: THREAD, userId: USER, projectId: 'p1', readOnly: 1 });
-      expect(textOf(await run({ kind: 'test' }))).toContain('cloud= other=none');
+      const answer = textOf(await run({ kind: 'test' }));
+      expect(answer).toContain('cloud= other=none');
+      expect(answer).toContain('ran without CLOUD_KEY: this thread gets no project secrets');
+      expect(loadSecrets).not.toHaveBeenCalled();
     });
 
     test('a background check gets them in its environment, never in the plan file', async () => {
       declare(['CLOUD_KEY']);
       await run({ kind: 'test', background: true });
-      const { env } = spawnJob.mock.calls[0][0];
+      const { env, command } = spawnJob.mock.calls[0][0];
       expect(env).toEqual({ CLOUD_KEY: 'cloud-value-1' });
-      const checks = join(assets.dir, 'checks');
-      const files = readdirSync(checks);
-      expect(files.length).toBeGreaterThan(1);
-      for (const file of files)
-        expect(readFileSync(join(checks, file), 'utf8')).not.toContain('cloud-value-1');
+      const plan = readFileSync(/'([^']+\.plan\.json)'/.exec(command)![1], 'utf8');
+      expect(plan).toContain('CLOUD_KEY');
+      expect(plan).not.toContain('cloud-value-1');
       jobEnds.get('job-1')!();
     });
   });

@@ -50,7 +50,7 @@ A command declared as an object with `queue: false` SHALL run without taking or 
 
 ### Requirement: Project secrets of a declared command
 
-A command declared as an object MAY name project secrets in `secrets`. Its run, in the foreground and in the background, SHALL get those of them that the thread's agent receives, as environment variables, and no other project secret. The run SHALL go on without a secret that is missing or cannot be read, and the answer SHALL say so. A value SHALL NOT be written to disk by funny, and SHALL be taken out of the output funny shows.
+A command declared as an object MAY name project secrets in `secrets`. Its run, in the foreground and in the background, SHALL get those of them that the thread's agent receives, as environment variables, and no other project secret. A `verify` made of the declared parts SHALL give each part only the ones that part names. The run SHALL go on without a secret that is missing or cannot be read, and the answer SHALL say so. A value SHALL NOT be written to disk by funny, and SHALL be taken out of the output funny shows.
 
 #### Scenario: Named secret
 

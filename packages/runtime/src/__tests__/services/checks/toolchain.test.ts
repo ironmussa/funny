@@ -393,8 +393,8 @@ describe('planCheck with commands declared in .funny.json', () => {
     expect(planned(dir, { kind: 'test', command }).unqueued).toBe(true);
     expect(planned(dir, { kind: 'test', command: 'make check' }).unqueued).toBeUndefined();
     expect(own).toMatchObject({ progressEnv: 'FUNNY_TEST_PROGRESS', unqueued: true });
-    expect(own.secrets).toEqual(['CLOUD_KEY']);
-    expect(planned(dir, { kind: 'test', command: 'make check' }).secrets).toBeUndefined();
+    expect(own.steps[0].secrets).toEqual(['CLOUD_KEY']);
+    expect(planned(dir, { kind: 'test', command: 'make check' }).steps[0].secrets).toBeUndefined();
     const other = planned(declaring({ test: 'make check' }), { kind: 'test' });
     expect(other.progressEnv).toBeUndefined();
     expect(other.unqueued).toBeUndefined();

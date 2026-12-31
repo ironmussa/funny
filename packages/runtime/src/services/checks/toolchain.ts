@@ -68,6 +68,8 @@ export interface CheckStep {
    * the runner can add its reporter next to the ones it names.
    */
   nodeTest?: string;
+  /** Names of the project secrets this command gets (`.funny.json` `secrets`). Never a value: the plan is written to disk. */
+  secrets?: string[];
 }
 
 export interface CheckPlan {
@@ -90,8 +92,6 @@ export interface CheckPlan {
   unrecognised?: boolean;
   /** The command takes no place in the project's `checks` queue (`.funny.json` `queue: false`). */
   unqueued?: boolean;
-  /** Names of the project secrets the command gets (`.funny.json` `secrets`). Never a value: the plan is written to disk. */
-  secrets?: string[];
   /** Notes for the agent, e.g. a filter the tool cannot apply. */
   notes: string[];
 }
@@ -588,12 +588,12 @@ function declaredPlan(
     tool: known && known.tool !== 'script' ? known.tool : 'declared',
     ...(known && nodeTestOf(commandBody(project, command, known))),
   };
+  const declared = project.declared[kind];
+  if (declared?.secrets) step.secrets = declared.secrets;
   const extra: Partial<CheckPlan> = { ...toolExtra(step.tool), notes };
   const progressEnv = selfReporting(kind, command);
   if (progressEnv) extra.progressEnv = progressEnv;
-  const declared = project.declared[kind];
   if (declared?.queue === false) extra.unqueued = true;
-  if (declared?.secrets) extra.secrets = declared.secrets;
   return plan(project, kind, [step], extra);
 }
 

@@ -23,7 +23,7 @@ import { join } from 'path';
 import { cleanUpRepository, executeSync } from '@funny/core/git';
 import { processError } from '@funny/shared/errors';
 import { waitFor } from '@funny/test-kit';
-import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
+import { WITHOUT_MAINTENANCE, writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
@@ -69,7 +69,17 @@ function repository(name: string, gcAuto = '1'): string {
   git(repo, ['init', '-q', '-b', 'master']);
   writeFilesOverGcThreshold(repo);
   git(repo, ['add', '-A']);
-  git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@e.com', 'commit', '-q', '-m', 'files']);
+  git(repo, [
+    ...WITHOUT_MAINTENANCE,
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@e.com',
+    'commit',
+    '-q',
+    '-m',
+    'files',
+  ]);
   git(repo, ['config', 'gc.auto', gcAuto]);
   return repo;
 }

@@ -8,6 +8,7 @@ import {
   type AutomationRunState,
   OPEN_AUTOMATION_RUN_STATES,
 } from '@funny/shared/automation-run-machine';
+import type { AutomationRunFailure } from '@funny/shared/contracts/automations';
 import {
   eq,
   and,
@@ -18,9 +19,11 @@ import {
   isNotNull,
   isNull,
   lt,
+  max,
   ne,
   notInArray,
   or,
+  sql,
 } from 'drizzle-orm';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
@@ -159,6 +162,7 @@ export async function createRun(data: {
   definitionCommit?: string | null;
   hasFindings?: number;
   summary?: string;
+  failureCause?: AutomationRunFailure;
   completedAt?: string;
 }) {
   await dbRun(db.insert(schema.automationRuns).values(data));
@@ -169,8 +173,8 @@ export async function createRun(data: {
  * (`automation-run-machine`). False when the run is in none of them (another
  * completion or the stale sweep got there first): nothing is written. With
  * `refusedReplyId`, also false when the run refused another reply meanwhile:
- * it is then `running` again, for a new answer. A failed run is only left when
- * its agent was interrupted.
+ * it is then `running` again, for a new answer. A failed run only goes back to
+ * `running`, when its agent was interrupted (`retryOpening` is its other way out).
  */
 export async function transitionRun(
   id: string,
@@ -193,13 +197,83 @@ export async function transitionRun(
         and(
           eq(runs.id, id),
           inArray(runs.status, from),
-          or(ne(runs.status, 'failed'), isNotNull(runs.interruptedAt)),
+          or(
+            ne(runs.status, 'failed'),
+            to === 'running' ? isNotNull(runs.interruptedAt) : undefined,
+          ),
           sameReply,
         ),
       )
       .returning({ id: runs.id }),
   );
   return rows.length > 0;
+}
+
+/**
+ * Take a run whose issues could not be opened back to `opening`, until
+ * `deadline`. False when it is not one, or another process took it. Its agent
+ * is not asked for another answer: its workspace is gone.
+ */
+export async function retryOpening(id: string, deadline: string): Promise<boolean> {
+  const { automationRuns: runs } = schema;
+  const rows = await dbAll<{ id: string }>(
+    db
+      .update(runs)
+      .set({
+        status: 'opening',
+        checkDeadlineAt: deadline,
+        failureCause: null,
+        completedAt: null,
+        refusedReplyId: sql`coalesce(${runs.refusedReplyId}, '')`,
+      })
+      .where(and(eq(runs.id, id), eq(runs.status, 'failed'), eq(runs.failureCause, 'issues')))
+      .returning({ id: runs.id }),
+  );
+  return rows.length > 0;
+}
+
+/** Its owner acted on a run that waited for review. */
+export async function markRunReviewed(id: string): Promise<void> {
+  const { automationRuns: runs } = schema;
+  await dbRun(
+    db
+      .update(runs)
+      .set({ triageStatus: 'reviewed' })
+      .where(and(eq(runs.id, id), eq(runs.triageStatus, 'pending'))),
+  );
+}
+
+/** The newest completed run of each of these automations. */
+export async function latestCompletedRuns(
+  automationIds: readonly string[],
+): Promise<{ id: string; automationId: string; startedAt: string; completedAt: string | null }[]> {
+  if (automationIds.length === 0) return [];
+  const { automationRuns: runs } = schema;
+  const completed = and(
+    inArray(runs.automationId, [...automationIds]),
+    eq(runs.status, 'completed'),
+  );
+  const latest = db
+    .select({ automationId: runs.automationId, at: max(runs.startedAt).as('latest_at') })
+    .from(runs)
+    .where(completed)
+    .groupBy(runs.automationId)
+    .as('latest');
+  return dbAll(
+    db
+      .select({
+        id: runs.id,
+        automationId: runs.automationId,
+        startedAt: runs.startedAt,
+        completedAt: runs.completedAt,
+      })
+      .from(runs)
+      .innerJoin(
+        latest,
+        and(eq(latest.automationId, runs.automationId), eq(latest.at, runs.startedAt)),
+      )
+      .where(completed),
+  );
 }
 
 /** Give a run that is still checking the thread it works in. False when it ended meanwhile. */

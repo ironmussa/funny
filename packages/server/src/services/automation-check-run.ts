@@ -18,7 +18,11 @@ import {
   CHECK_PREPARATION_MINUTES,
   type CheckResult,
 } from '@funny/shared/contracts/automation-checks';
-import type { AutomationCheck, AutomationIssues } from '@funny/shared/contracts/automations';
+import type {
+  AutomationCheck,
+  AutomationIssues,
+  AutomationRunFailure,
+} from '@funny/shared/contracts/automations';
 import { errorMessage } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
@@ -94,15 +98,17 @@ function promptWithFindings(
   ].join('\n\n');
 }
 
-/** End a run whose agent did not start: `checking` → `completed` or `failed`. */
+/** End a run whose agent did not start: `checking` → `completed`, or `failed` with why. */
 function endWithoutAgent(
   deps: CheckedRunDeps,
   automation: Automation,
   runId: string,
-  status: 'completed' | 'failed',
   summary: string,
+  failure: AutomationRunFailure | null = null,
 ): Promise<boolean> {
-  return endRun(automation, { id: runId, threadId: null }, status, { summary, at: deps.now() });
+  const status = failure === null ? 'completed' : 'failed';
+  const run = { id: runId, threadId: null };
+  return endRun(automation, run, status, { summary, failure, at: deps.now() });
 }
 
 /** Wait for the check to end, until `deadline`. Null: the server is stopping. */
@@ -141,7 +147,7 @@ async function startAgent(
   const started = await deps.startAgent(threadId, start);
   if (started.isErr()) {
     const summary = `The check found something new, but the agent could not start: ${started.error}`;
-    await endWithoutAgent(deps, automation, runId, 'failed', summary);
+    await endWithoutAgent(deps, automation, runId, summary, 'agent');
     return;
   }
   if (!(await automationRepo.transitionRun(runId, 'running', {}))) {
@@ -188,24 +194,42 @@ interface CheckedRun {
   deadline: Date;
 }
 
+interface CheckFailure {
+  failure: AutomationRunFailure;
+  summary: string;
+}
+
 /** The check's result in the run's workspace, once that is ready. Null: the server is stopping. */
 async function checkInWorkspace(
   deps: CheckedRunDeps,
   { userId }: Automation,
   check: AutomationCheck,
   { threadId, deadline }: CheckedRun,
-): Promise<Result<Extract<CheckResult, { ok: true }>, string> | null> {
+): Promise<Result<Extract<CheckResult, { ok: true }>, CheckFailure> | null> {
   const { now, signal, pollMs = POLL_MS } = deps;
   const ready = await waitForWorkspace(threadId, { now, signal, pollMs, deadline });
   if (!ready) return null;
-  if (ready.isErr()) return err(`Its workspace could not be prepared: ${ready.error}`);
+  if (ready.isErr()) {
+    const summary = `Its workspace could not be prepared: ${ready.error}`;
+    return err({ failure: 'workspace', summary });
+  }
   const target = { userId, threadId };
   const started = await startCheck(deps.ports, target, check);
-  if (started.isErr()) return err(`The check could not start: ${started.error.message}`);
+  if (started.isErr()) {
+    const { unreachable, message } = started.error;
+    const summary = `The check could not start: ${message}`;
+    return err({ failure: unreachable ? 'runner' : 'check', summary });
+  }
   const result = await waitForCheck(deps, target, started.value, deadline);
   if (!result) return null;
-  return result.ok ? ok(result) : err(`The check failed: ${result.reason}`);
+  return result.ok
+    ? ok(result)
+    : err({ failure: 'check', summary: `The check failed: ${result.reason}` });
 }
+
+/** Why a run whose thread could not be created failed. */
+export const startFailure = ({ kind }: StartThreadError): AutomationRunFailure =>
+  kind === 'runner-unavailable' ? 'runner' : 'workspace';
 
 /** From the created thread to the run's end, or to its agent. */
 async function follow(
@@ -217,14 +241,15 @@ async function follow(
   const checked = await checkInWorkspace(deps, automation, check, run);
   if (!checked) return;
   if (checked.isErr()) {
-    await endWithoutAgent(deps, automation, run.id, 'failed', checked.error);
+    const { summary, failure } = checked.error;
+    await endWithoutAgent(deps, automation, run.id, summary, failure);
     return;
   }
   const result = checked.value;
   const stood = await standingOf(deps, automation);
   if (stood.isErr()) {
     const summary = `The check worked, but its issues could not be read: ${stood.error}`;
-    await endWithoutAgent(deps, automation, run.id, 'failed', summary);
+    await endWithoutAgent(deps, automation, run.id, summary, 'issues');
     return;
   }
   const standing = stood.value;
@@ -243,13 +268,13 @@ async function follow(
   if (plan.batch.length === 0) {
     const summary =
       seen.length === 0 ? 'The check found nothing' : `Nothing new: ${seen.length} known`;
-    await endWithoutAgent(deps, automation, run.id, 'completed', summary);
+    await endWithoutAgent(deps, automation, run.id, summary);
     return;
   }
   if (standing?.room === 0) {
     const pending = plan.batch.length + plan.waiting;
     const summary = `The limit of ${standing.limit} open issue(s) is reached: ${pending} finding(s) wait until one is closed`;
-    await endWithoutAgent(deps, automation, run.id, 'completed', summary);
+    await endWithoutAgent(deps, automation, run.id, summary);
     return;
   }
   const start = {
@@ -294,7 +319,7 @@ export async function startCheckedRun(
   const prepared = await deps.prepare();
   if (prepared.isErr()) {
     const message = `Run could not start: ${prepared.error.message}`;
-    await endWithoutAgent(deps, automation, runId, 'failed', message);
+    await endWithoutAgent(deps, automation, runId, message, startFailure(prepared.error));
     return err(prepared.error);
   }
   const threadId = prepared.value;
@@ -312,7 +337,7 @@ export async function startCheckedRun(
       error: errorMessage(error),
     });
     const summary = 'The check could not be processed';
-    await endWithoutAgent(deps, automation, runId, 'failed', summary).catch(() => undefined);
+    await endWithoutAgent(deps, automation, runId, summary, 'lost').catch(() => undefined);
   });
   return ok({ finished });
 }

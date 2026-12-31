@@ -6,12 +6,13 @@
  */
 
 import {
-  fetchRemote,
+  fetchRemoteOrFail,
   getDefaultBranch,
   getRemoteUrl,
   gitRead,
   type GitIdentityOptions,
 } from '@funny/core/git';
+import type { DomainError } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
 export interface DefaultBranchHead {
@@ -19,20 +20,37 @@ export interface DefaultBranchHead {
   commit: string;
 }
 
-const fetching = new Map<string, Promise<boolean>>();
+type Fetched = Result<void, string>;
 
-async function fetchNow(projectPath: string, identity?: GitIdentityOptions): Promise<boolean> {
-  const attempt = async () => (await fetchRemote(projectPath, identity)).unwrapOr(false);
+const fetching = new Map<string, Promise<Fetched>>();
+
+/** The longest reason kept of git's. */
+const MAX_REASON_CHARS = 300;
+
+/** What git said, without the credentials a remote's address may hold. */
+function fetchReason(error: DomainError): string {
+  const said = ('stderr' in error && error.stderr) || error.message;
+  return said
+    .replace(/\/\/[^/\s@]+@/g, '//')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_REASON_CHARS);
+}
+
+async function fetchNow(projectPath: string, identity?: GitIdentityOptions): Promise<Fetched> {
+  const attempt = async (): Promise<Fetched> =>
+    (await fetchRemoteOrFail(projectPath, identity)).mapErr(fetchReason);
   // Git refuses to move a ref another fetch (the agent's, the member's) moved
   // meanwhile. A second one finds it moved: nothing else is tried again.
-  return (await attempt()) || attempt();
+  const first = await attempt();
+  return first.isOk() ? first : attempt();
 }
 
 /**
  * Fetch the repository. Two fetches of it at once fail each other, and the
  * automations of a project often start at the same minute: they share one.
  */
-function fetchShared(projectPath: string, identity?: GitIdentityOptions): Promise<boolean> {
+function fetchShared(projectPath: string, identity?: GitIdentityOptions): Promise<Fetched> {
   const key = JSON.stringify([projectPath, identity?.githubToken ?? null]);
   const running = fetching.get(key);
   if (running) return running;
@@ -48,8 +66,9 @@ export async function defaultBranchHead(
 ): Promise<Result<DefaultBranchHead, string>> {
   const remote = await getRemoteUrl(projectPath);
   const hasRemote = remote.isOk() && !!remote.value;
-  if (hasRemote && !(await fetchShared(projectPath, identity))) {
-    return err('the repository could not be fetched');
+  if (hasRemote) {
+    const fetched = await fetchShared(projectPath, identity);
+    if (fetched.isErr()) return err(`the repository could not be fetched: ${fetched.error}`);
   }
   const detected = await getDefaultBranch(projectPath);
   const branch = detected.isOk() ? detected.value : null;

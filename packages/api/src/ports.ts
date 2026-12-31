@@ -233,6 +233,18 @@ export interface AutomationsPort {
   tryCheck(userId: string, data: TryCheckRequest): PortResult<{ jobId: string }>;
   checkTrial(userId: string, trial: CheckTrialRef): PortResult<CheckTrial>;
   runs(userId: string, id: string): PortResult<AutomationRun[]>;
+  /** One run of the caller's, whatever its state; its thread only when they own it. */
+  run(userId: string, runId: string): PortResult<InboxItem>;
+  /**
+   * Run a failed run's automation again, or answer the run already in progress
+   * (`inProgress`). The failed one becomes reviewed.
+   */
+  runAgain(
+    userId: string,
+    runId: string,
+  ): PortResult<{ runId: string; threadId?: string; inProgress: boolean }>;
+  /** Open the issues a failed run could not open; its end is told as a run's event. */
+  retryIssues(userId: string, runId: string): PortResult<Ok>;
   triageRun(userId: string, runId: string, triageStatus: RunTriageStatus): PortResult<Ok>;
 }
 

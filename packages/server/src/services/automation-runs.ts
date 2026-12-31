@@ -14,6 +14,7 @@ import {
   AUTOMATION_FAILED_EVENT,
   type AutomationFailedEventData,
 } from '@funny/shared/contracts/automation-failed';
+import type { AutomationRunFailure } from '@funny/shared/contracts/automations';
 import { errorMessage } from '@funny/shared/errors';
 import { and, desc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
@@ -30,7 +31,7 @@ import {
   type RunIssuesOutcome,
 } from './automation-issues.js';
 import * as automationRepo from './automation-repository.js';
-import { clearRunWorkspace } from './automation-workspace.js';
+import { clearRunWorkspace, workspaceFailure } from './automation-workspace.js';
 import { relayToUser } from './browser-events.js';
 import { saveThreadEvent } from './thread-event-repository.js';
 import { lineHasSteerShare } from './thread-lineage.js';
@@ -44,7 +45,8 @@ const SUMMARY_MAX_CHARS = 500;
  * wait for review. A failure is also said in the run's thread, unless the
  * thread itself failed (`shownByThread`) and says why. `run.threadId` is null
  * when its agent never started, though its thread may exist: that one is removed.
- * An `interrupted` run can go on (`onAutomationThreadTerminal`).
+ * `failure` is why it failed, or null. One that was `interrupted` can go on
+ * (`onAutomationThreadTerminal`).
  */
 export async function endRun(
   automation: { id: string; userId: string },
@@ -52,10 +54,10 @@ export async function endRun(
   status: 'completed' | 'failed',
   end: {
     summary: string;
+    failure: AutomationRunFailure | null;
     at?: Date;
     decided?: boolean;
     shownByThread?: boolean;
-    interrupted?: boolean;
   },
 ): Promise<boolean> {
   const hasFindings = status === 'completed' && run.threadId !== null;
@@ -67,7 +69,8 @@ export async function endRun(
     hasFindings: hasFindings ? 1 : 0,
     summary,
     completedAt,
-    interruptedAt: end.interrupted ? completedAt : null,
+    interruptedAt: end.failure === 'interrupted' ? completedAt : null,
+    failureCause: end.failure,
     ...(quiet ? { triageStatus: 'reviewed' } : null),
   });
   if (!ended) return false;
@@ -78,7 +81,14 @@ export async function endRun(
   relayToUser(automation.userId, {
     type: 'automation:run_completed',
     threadId: run.threadId ?? '',
-    data: { automationId: automation.id, runId: run.id, status, hasFindings, summary },
+    data: {
+      automationId: automation.id,
+      runId: run.id,
+      status,
+      hasFindings,
+      summary,
+      failure: end.failure ?? undefined,
+    },
   });
   void clearRunWorkspace(run.id, at);
   return true;
@@ -104,6 +114,8 @@ const OPENING_MS = 30 * 60_000;
 const INTERRUPTED_SUMMARY =
   'The runner stopped while the agent worked. Continue its thread to finish the run.';
 
+const NO_SUMMARY = 'No summary available';
+
 /** Whether an interrupted run can be resumed by a completed thread. */
 function canResumeInterrupted(
   run: Pick<typeof schema.automationRuns.$inferSelect, 'status' | 'interruptedAt'>,
@@ -113,17 +125,29 @@ function canResumeInterrupted(
 }
 
 /** Build the `endRun` arguments for a terminal thread status. */
-function terminalRunEnd(status: string, refusedReplyId: string | null, reply: Reply, at?: Date) {
-  const interrupted = status === 'interrupted';
-  if (status === 'completed' || refusedReplyId === null) {
-    const summary = interrupted ? INTERRUPTED_SUMMARY : (reply?.content ?? 'No summary available');
-    return { summary, shownByThread: true, interrupted, at };
+async function terminalRunEnd(
+  threadId: string,
+  status: string,
+  refusedReplyId: string | null,
+  reply: Reply,
+) {
+  if (status === 'completed') {
+    return { summary: reply?.content ?? NO_SUMMARY, failure: null, shownByThread: true };
   }
-  return {
-    summary: `No issue was opened: the agent's answer was not valid, and it ended ${status} when asked again.`,
-    interrupted,
-    at,
-  };
+  const interrupted = status === 'interrupted';
+  if (refusedReplyId !== null) {
+    const summary = `No issue was opened: the agent's answer was not valid, and it ended ${status} when asked again.`;
+    return { summary, failure: interrupted ? ('interrupted' as const) : ('answer' as const) };
+  }
+  if (interrupted) {
+    return { summary: INTERRUPTED_SUMMARY, failure: 'interrupted' as const, shownByThread: true };
+  }
+  const unprepared = status === 'failed' ? await workspaceFailure(threadId) : null;
+  if (unprepared !== null) {
+    const summary = `Its workspace could not be prepared: ${unprepared}`;
+    return { summary, failure: 'workspace' as const, shownByThread: true };
+  }
+  return { summary: reply?.content ?? NO_SUMMARY, failure: 'agent' as const, shownByThread: true };
 }
 
 /**
@@ -150,6 +174,7 @@ export async function onAutomationThreadTerminal(
     goesOn &&
     !(await automationRepo.transitionRun(run.id, 'running', {
       interruptedAt: null,
+      failureCause: null,
       completedAt: null,
     }))
   ) {
@@ -165,12 +190,10 @@ export async function onAutomationThreadTerminal(
   }
 
   const nextStatus = status === 'completed' ? 'completed' : 'failed';
-  const ended = await endRun(
-    automation,
-    { id: run.id, threadId },
-    nextStatus,
-    terminalRunEnd(status, run.refusedReplyId, reply, issueDeps.now?.()),
-  );
+  const ended = await endRun(automation, { id: run.id, threadId }, nextStatus, {
+    ...(await terminalRunEnd(threadId, status, run.refusedReplyId, reply)),
+    at: issueDeps.now?.(),
+  });
   // Ended meanwhile (the stale sweep, or a second terminal event): that
   // outcome stands and its notification has already been sent.
   if (!ended) return;
@@ -181,6 +204,8 @@ export async function onAutomationThreadTerminal(
 type Automation = typeof schema.automations.$inferSelect;
 type Run = Pick<typeof schema.automationRuns.$inferSelect, 'id' | 'refusedReplyId'> & {
   threadId: string;
+  /** Its owner asks for its issues again: a later run may have taken some of its findings. */
+  retried?: boolean;
 };
 type Reply = { id: string; content: string } | null;
 
@@ -225,13 +250,18 @@ async function openIssuesAndEnd(
     return { status: 'failed', summary: 'Its issues could not be opened' };
   });
   const { status, invalidAnswer } = outcome;
+  const failure =
+    status === 'completed'
+      ? null
+      : (outcome.failure ?? (invalidAnswer === undefined ? 'issues' : 'answer'));
   let { summary } = outcome;
   if (invalidAnswer !== undefined && run.refusedReplyId === null) {
     const asked = await askAgain(deps, automation, run, reply, invalidAnswer);
     if (asked.isOk()) return;
     summary = `${summary} It could not be asked again: ${asked.error}.`;
   }
-  if (await endRun(automation, run, status, { summary, decided: true, at: deps.now?.() })) {
+  const at = deps.now?.();
+  if (await endRun(automation, run, status, { summary, failure, decided: true, at })) {
     await archiveRunsBeyondHistory(automation.id, automation.maxRunHistory);
   }
 }
@@ -270,7 +300,11 @@ async function runIssues(
 ): Promise<RunIssuesOutcome> {
   const issues = storedIssues(automation.issuesConfig);
   if (issues.isErr()) {
-    return { status: 'failed', summary: 'Its issue settings cannot be read: save them again' };
+    return {
+      status: 'failed',
+      summary: 'Its issue settings cannot be read: save them again',
+      failure: 'settings',
+    };
   }
   // Turned off after the agent answered.
   if (!issues.value) return { status: 'completed', summary: 'Its issues were turned off' };
@@ -282,6 +316,36 @@ async function runIssues(
     };
   }
   return openRunIssues(deps, automation, issues.value, run, reply?.content ?? null);
+}
+
+/**
+ * Open the issues a failed run could not open, from the answer it already has:
+ * only for its findings with no issue, not dismissed and not given to a later
+ * run. False when the run is not one of those now. `finished` settles when it
+ * ended again; if this server stops first, the sweep goes on with it.
+ */
+export async function retryRunIssues(
+  automation: Automation,
+  run: Omit<Run, 'retried'>,
+  deps: AutomationIssuesDeps = liveIssueDeps,
+): Promise<{ finished: Promise<void> } | null> {
+  if (!(await automationRepo.retryOpening(run.id, openingDeadline(deps)))) return null;
+  relayToUser(automation.userId, {
+    type: 'automation:run_updated',
+    threadId: run.threadId,
+    data: { automationId: automation.id, runId: run.id, status: 'running' },
+  });
+  const reply = await lastAssistantReply(run.threadId);
+  const retried = { ...run, refusedReplyId: run.refusedReplyId ?? '', retried: true };
+  const finished = openIssuesAndEnd(deps, automation, retried, reply).catch((error) => {
+    log.error('Automation issues could not be opened again', {
+      namespace: 'automation',
+      automationId: automation.id,
+      runId: run.id,
+      error: errorMessage(error),
+    });
+  });
+  return { finished };
 }
 
 /** Finish the runs whose server stopped while it opened their issues. */

@@ -33,6 +33,9 @@ export const automationsApi = {
     trpcCall(() => procedures.runs.query({ id: automationId })),
   getAutomationInbox: (options?: { projectId?: string; triageStatus?: string }) =>
     trpcCall(() => procedures.inbox.query(options)),
+  getAutomationRun: (id: string) => trpcCall(() => procedures.run.query({ id })),
+  runAgain: (id: string) => trpcCall(() => procedures.runAgain.mutate({ id })),
+  retryRunIssues: (id: string) => trpcCall(() => procedures.retryIssues.mutate({ id })),
   triageRun: (runId: string, triageStatus: RunTriageStatus) =>
     trpcCall(() => procedures.triageRun.mutate({ runId, triageStatus })),
 };

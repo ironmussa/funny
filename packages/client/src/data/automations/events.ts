@@ -4,6 +4,7 @@ import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
 import { readThreadRow } from '../threads/read';
 import { loadAutomationRuns, loadInbox } from './loaders';
+import { refreshRunItem } from './run-item';
 import { getAutomationsData, getInboxData, getRunsData } from './store';
 
 /**
@@ -30,6 +31,7 @@ export function handleRunStarted(
   data: { automationId: string; runId: string; threadId: string; checking?: boolean },
   layer: DataLayer = getDataLayer(),
 ): void {
+  refreshRunItem(data.runId, layer);
   const runs = getRunsData(layer);
   const known = runs.getSynced(data.runId);
   const run: AutomationRun = {
@@ -49,6 +51,23 @@ export function handleRunStarted(
   showInInbox(run, layer);
 }
 
+/** The failed runs of the automation before `run` are solved by it. */
+function markSolved(run: AutomationRun, completedAt: string, layer: DataLayer): void {
+  const solvedBy = { runId: run.id, completedAt };
+  const isSolved = (other: AutomationRun) =>
+    other.automationId === run.automationId &&
+    other.status === 'failed' &&
+    other.startedAt < run.startedAt;
+  const runs = getRunsData(layer);
+  for (const other of [...runs.collection.values()].filter(isSolved)) {
+    runs.patch(other.id, (row) => ({ ...row, solvedBy }));
+  }
+  const inbox = getInboxData(layer);
+  for (const { id } of [...inbox.collection.values()].filter((row) => isSolved(row.run))) {
+    inbox.patch(id, (row) => ({ ...row, run: { ...row.run, solvedBy } }));
+  }
+}
+
 export function handleRunCompleted(
   data: WSAutomationRunCompletedData & { threadId: string },
   layer: DataLayer = getDataLayer(),
@@ -57,10 +76,14 @@ export function handleRunCompleted(
     status: data.status,
     hasFindings: data.hasFindings,
     summary: data.summary,
+    failure: data.failure,
+    // Only the server knows; an automation that opens issues is read again below.
+    canRetryIssues: undefined,
     completedAt: new Date().toISOString(),
   } satisfies Partial<AutomationRun>;
+  refreshRunItem(data.runId, layer);
   const runs = getRunsData(layer);
-  const known = runs.getSynced(data.runId);
+  const known = runs.getSynced(data.runId) ?? getInboxData(layer).getSynced(data.runId)?.run;
   const run: AutomationRun = {
     id: data.runId,
     automationId: data.automationId,
@@ -70,7 +93,8 @@ export function handleRunCompleted(
     ...known,
     ...done,
   };
-  if (known || runs.loadedFor.has(data.automationId)) runs.upsert([run]);
+  if (runs.getSynced(data.runId) || runs.loadedFor.has(data.automationId)) runs.upsert([run]);
+  if (data.status === 'completed') markSolved(run, done.completedAt, layer);
   // The event says how it ended, not which issues it opened.
   const opensIssues = getAutomationsData(layer).getSynced(data.automationId)?.issues !== undefined;
   if (opensIssues && runs.loadedFor.has(data.automationId)) {
@@ -102,6 +126,7 @@ export function handleRunUpdated(
     // WSAutomationRunUpdatedData only types it as a plain string.
     changes.status = data.status as AutomationRun['status'];
   }
+  refreshRunItem(data.runId, layer);
   getRunsData(layer).patch(data.runId, (r) => ({ ...r, ...changes }));
   const inbox = getInboxData(layer);
   // The inbox holds running, completed and failed runs.

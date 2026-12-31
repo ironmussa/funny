@@ -16,6 +16,23 @@ export function buildThreadIssuePrompt(issue: ContinuedIssue, threadUrl: string)
 }
 
 /**
+ * Prompt prefill to find out why an automation's run failed. `reason` is what
+ * funny said, never the agent's own words, as in `buildContinueThreadPrompt`.
+ */
+export function buildFailedRunPrompt(
+  automation: string,
+  reason: string | undefined,
+  url: string,
+): string {
+  return [
+    `The run of the automation "${automation}" failed: find out why and fix it.`,
+    ...(reason ? ['', 'What funny says about it:', reason] : []),
+    '',
+    `The run: ${url}`,
+  ].join('\n');
+}
+
+/**
  * Prompt prefill to continue a read-only thread's work in one that can write:
  * the thread and the issues it opened, by link, never its conversation (it may
  * have read text nobody trusts).

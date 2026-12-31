@@ -53,6 +53,14 @@ describe('defaultBranchHead', () => {
   test('a remote that does not answer is an error, not the head fetched before', async () => {
     rmSync(at('origin.git'), { recursive: true });
     const head = await defaultBranchHead(at('repo'));
-    expect(head._unsafeUnwrapErr()).toBe('the repository could not be fetched');
+    // With what git said, which is the only trace of a failure that passed.
+    expect(head._unsafeUnwrapErr()).toMatch(/^the repository could not be fetched: fatal: .+/);
+  });
+
+  test('the reason carries no credentials of the remote address', async () => {
+    git(at('repo'), 'remote', 'set-url', 'origin', 'http://me:s3cret@127.0.0.1:1/r.git');
+    const reason = (await defaultBranchHead(at('repo')))._unsafeUnwrapErr();
+    expect(reason).toContain('127.0.0.1');
+    expect(reason).not.toContain('s3cret');
   });
 });

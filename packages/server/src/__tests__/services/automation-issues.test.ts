@@ -958,6 +958,86 @@ describe('the issues of an automation', () => {
     expect(await check('a')).toBe(true);
   });
 
+  describe('opening the issues of a failed run again', () => {
+    const { retryIssues } = automationsPort;
+    const settled = async () => {
+      while ((await lastRun()).status === 'running') await Bun.sleep(1);
+    };
+    const forbidden: HostCallError = { kind: 'forbidden', message: 'no' };
+
+    test('opens only what is still pending, and the run completes', async () => {
+      configure({ mode: 'separate' });
+      await check('a', 'b', 'c');
+      // The first issue is opened and the second one is refused.
+      tracker.afterCreate = () => (tracker.createFails = forbidden);
+      await answer(
+        reply({
+          issues: [issue('A', 'a'), issue('B', 'b')],
+          dismissed: [{ finding: id('c'), reason: 'fine' }],
+        }),
+      );
+      const failed = await lastRun();
+      expect(failed).toMatchObject({ status: 'failed', failure: 'issues', canRetryIssues: true });
+      expect(tracker.titles()).toEqual(['A']);
+
+      tracker.afterCreate = null;
+      tracker.createFails = null;
+      expect((await retryIssues('alice', failed.id)).isOk()).toBe(true);
+      await settled();
+
+      expect(tracker.titles()).toEqual(['A', 'B']);
+      const done = await lastRun();
+      expect(done).toMatchObject({ status: 'completed', summary: expect.stringContaining('#2') });
+      expect(done.failure).toBeUndefined();
+      expect(asked).toEqual([]);
+      expect((await retryIssues('alice', failed.id)).isErr()).toBe(true);
+    });
+
+    test('is asked twice at once: each issue is opened once', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      tracker.createFails = null;
+      const { id: runId } = await lastRun();
+      await Promise.all([retryIssues('alice', runId), retryIssues('alice', runId)]);
+      await settled();
+      expect(tracker.titles()).toEqual(['A']);
+    });
+
+    test('leaves the findings a later run was given to that run', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      tracker.createFails = null;
+      const failed = await lastRun();
+
+      await check('a');
+      const during = await retryIssues('alice', failed.id);
+      expect(during._unsafeUnwrapErr().message).toContain('still in progress');
+      runner.finish('t-2', 'failed');
+      await onAutomationThreadTerminal('t-2', 'failed', deps);
+
+      const again = (await runs()).find(({ id: runId }) => runId === failed.id)!;
+      expect(again.canRetryIssues).toBeUndefined();
+      const after = await retryIssues('alice', failed.id);
+      expect(after._unsafeUnwrapErr().message).toContain('a later run has them');
+      expect(tracker.titles()).toEqual([]);
+    });
+
+    test('fails again with the same way out when GitHub still refuses', async () => {
+      configure({ mode: 'separate' });
+      await check('a');
+      tracker.createFails = forbidden;
+      await answer(reply({ issues: [issue('A', 'a')] }));
+      const { id: runId } = await lastRun();
+      await retryIssues('alice', runId);
+      await settled();
+      expect(await lastRun()).toMatchObject({ failure: 'issues', canRetryIssues: true });
+    });
+  });
+
   test('an owner who lost the project opens nothing', async () => {
     await check('a');
     mayWork = false;

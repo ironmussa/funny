@@ -2586,6 +2586,8 @@
     "sendBlockersChoiceWait": "Uma issue espera até seus bloqueadores serem mesclados e depois começa da base.",
     "sendBlockers": "Enviar {{blockers}}",
     "cancelQueued": "Tirar da fila",
+    "sendAll": "Enviar todas ao factory ({{total}})",
+    "stateUnread": "Não foi possível ler o estado dela no factory.",
     "pausedSend": "O factory está pausado. Retome-o nas configurações do projeto.",
     "settingsUnavailable": "Não foi possível carregar seu issue factory, então ainda não dá para selecionar issues para ele.",
     "send": "Enviar para a factory",
@@ -3442,7 +3444,7 @@
     "proposed_other": "O agente propôs {{count}} issues",
     "notOpened": "Não aberta",
     "opened": "Issues:",
-    "dismissedSection": "Descartados",
+    "dismissedOne": "Descartado",
     "dismissed_one": "{{count}} descartado",
     "dismissed_other": "{{count}} descartados",
     "badge": "Abre issues"

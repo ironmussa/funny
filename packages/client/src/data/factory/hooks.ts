@@ -74,6 +74,14 @@ export function useFactoryRuns(projectId: string): FactoryRun[] | undefined {
   return useDataQuery(factoryRunsQuery(projectId)).data;
 }
 
+/**
+ * Whether the last read of the project's runs failed: the runs held, if any, may
+ * be old, so an issue missing from them is not known to be out of the factory.
+ */
+export function useFactoryRunsFailed(projectId: string): boolean {
+  return useDataQuery(factoryRunsQuery(projectId)).isError;
+}
+
 /** Outcome breakdown for one project's factory over a rolling window. */
 export function useFactoryOutcomes(
   projectId: string | undefined,

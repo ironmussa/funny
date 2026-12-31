@@ -32,6 +32,7 @@ mock.module('@/data/factory/hooks', () => ({
   ],
   useFactorySettings: () => null,
   useFactorySettingsFailed: () => false,
+  useFactoryRunsFailed: () => false,
   useFactoryRuns: () => [],
 }));
 const saveSettings = vi.fn((..._args: unknown[]) => okAsync(null));

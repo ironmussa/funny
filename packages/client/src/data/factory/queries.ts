@@ -108,13 +108,19 @@ function runListVersionsOf(layer: DataLayer): Map<string, string> {
 /**
  * Read a project's runs, reusing those of the cached list the server says did
  * not change. A list whose runs all stayed keeps its reference, and a changed
- * one the references of its other runs.
+ * one the references of its other runs. A read that a newer one cancelled (its
+ * `signal`) leaves the version alone: its answer never reaches the cache.
  */
-async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<FactoryRun[]> {
+async function readFactoryRuns(
+  projectId: string,
+  layer: DataLayer,
+  signal: AbortSignal,
+): Promise<FactoryRun[]> {
   const versions = runListVersionsOf(layer);
   const cached = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
   const held = cached ? versions.get(projectId) : undefined;
   const answer = await unwrapResult(factoryApi.listRunsSince(projectId, held));
+  if (signal.aborted) return cached ?? [];
   if (answer.runs === null) {
     // Read again: a write may have replaced the cached list while the request ran.
     const current = layer.queryClient.getQueryData<FactoryRun[]>(factoryRunsKey(projectId));
@@ -140,10 +146,20 @@ async function readFactoryRuns(projectId: string, layer: DataLayer): Promise<Fac
 export function factoryRunsQuery(projectId: string, layer: () => DataLayer = getDataLayer) {
   return {
     queryKey: factoryRunsKey(projectId),
-    queryFn: (): Promise<FactoryRun[]> => readFactoryRuns(projectId, layer()),
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<FactoryRun[]> =>
+      readFactoryRuns(projectId, layer(), signal),
     staleTime: 10_000,
     refetchInterval: FACTORY_FALLBACK_POLL_MS,
   };
+}
+
+/** Read the runs again now (a reader's retry after a failed read). */
+export function refetchFactoryRuns(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  if (layer.disposed) return Promise.resolve();
+  return layer.queryClient.refetchQueries({ queryKey: factoryRunsKey(projectId), exact: true });
 }
 
 /** A selection as a stable cache key part: `30`, or `week:2026-12-07T00:00:00.000Z`. */

@@ -70,6 +70,7 @@ const factory = ((): FactoryMocks => ({
 mock.module('@/data/factory/hooks', () => ({
   useFactorySettings: () => factory.settings,
   useFactorySettingsFailed: () => factory.settingsFailed,
+  useFactoryRunsFailed: () => false,
   useFactoryRuns: () => factory.runs,
   useFactoryFlows: () => [
     { name: 'issue-to-merge', source: 'built-in' },

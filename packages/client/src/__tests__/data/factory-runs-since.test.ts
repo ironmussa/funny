@@ -6,7 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { okAsync } from 'neverthrow';
+import { QueryObserver } from '@tanstack/query-core';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import type { DataLayer } from '@/data/data-layer';
 
@@ -15,7 +16,8 @@ import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-
 const api = { listRuns: vi.fn(), listRunsSince: vi.fn() };
 mock.module('@/lib/api/factory', () => ({ factoryApi: api }));
 
-const { factoryRunsQuery, writeFactoryRun } = await import('@/data/factory/queries');
+const { factoryRunsQuery, refreshFactoryRuns, writeFactoryRun } =
+  await import('@/data/factory/queries');
 const { buildFactoryRun } = await import('@/data/factory/testing');
 
 let layer: DataLayer;
@@ -117,5 +119,51 @@ describe('factory run list poll', () => {
     api.listRuns.mockReturnValueOnce(okAsync([buildFactoryRun({ id: 'r1', state: 'merged' })]));
     expect((await read()).map((run) => run.state)).toEqual(['merged']);
     expect(api.listRuns).toHaveBeenCalledWith('p1');
+  });
+
+  // Regression: several issues sent in a row left the list without them ("Send to
+  // factory" on issues the factory worked on). A read that a newer one cancelled
+  // left its version, so the next read took the old list for the current one.
+  test('a cancelled read does not leave its version on the list it never replaced', async () => {
+    const r1 = buildFactoryRun({ id: 'r1' });
+    const r2 = buildFactoryRun({ id: 'r2' });
+    api.listRunsSince.mockReturnValueOnce(okAsync({ version: 'v1', runs: [r1] }));
+    await read();
+
+    // The server: `v2` has both runs, whatever version the caller holds but `v2`.
+    const answers: (() => void)[] = [];
+    api.listRunsSince.mockImplementation((_projectId: string, version?: string) =>
+      ResultAsync.fromSafePromise(
+        new Promise((resolve) => {
+          answers.push(() =>
+            resolve(
+              version === 'v2'
+                ? { version: 'v2', runs: null }
+                : { version: 'v2', runs: null, changes: { ids: ['r2', 'r1'], runs: [r2] } },
+            ),
+          );
+        }),
+      ),
+    );
+    api.listRuns.mockReturnValue(okAsync([r2, r1]));
+    const observer = new QueryObserver(
+      layer.queryClient,
+      factoryRunsQuery('p1', () => layer),
+    );
+    const stop = observer.subscribe(() => {});
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    refreshFactoryRuns('p1', layer);
+    refreshFactoryRuns('p1', layer);
+    answers[0]();
+    await settle();
+    refreshFactoryRuns('p1', layer);
+    // The newest answer comes before the one it cancelled.
+    for (const answer of answers.toReversed()) answer();
+    await settle();
+    await settle();
+
+    expect(observer.getCurrentResult().data?.map((run) => run.id)).toEqual(['r2', 'r1']);
+    stop();
   });
 });

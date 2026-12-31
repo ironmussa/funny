@@ -2,7 +2,7 @@ import type { PRDetail, PRReviewThread } from '@funny/shared';
 import type { GitHubItemSummary } from '@funny/shared/contracts/github-issues';
 import { useEffect } from 'react';
 
-import { useDataQuery } from '../hooks';
+import { useDataQueries, useDataQuery } from '../hooks';
 import {
   fetchPRDetail,
   fetchPRThreads,
@@ -84,4 +84,13 @@ export function useGitHubItem(
     enabled: enabled && !!projectId && !rateLimited,
   });
   return projectId ? data : undefined;
+}
+
+/** Which of the numbers are not known to be closed: one GitHub has not answered for counts as open. */
+export function useOpenGitHubItems(projectId: string, numbers: readonly number[]): number[] {
+  const rateLimited = useDataQuery(githubRateLimitQuery).data ?? false;
+  const results = useDataQueries(
+    numbers.map((number) => ({ ...githubItemQuery(projectId, number), enabled: !rateLimited })),
+  );
+  return numbers.filter((_, index) => (results[index]?.data?.state ?? 'open') === 'open');
 }

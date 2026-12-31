@@ -31,7 +31,12 @@ import {
   retryFactorySettings,
   sendIssuesToFactory,
 } from '@/data/factory/actions';
-import { useFactoryRuns, useFactorySettings, useFactorySettingsFailed } from '@/data/factory/hooks';
+import {
+  useFactoryRuns,
+  useFactoryRunsFailed,
+  useFactorySettings,
+  useFactorySettingsFailed,
+} from '@/data/factory/hooks';
 import { useCanSteerProject } from '@/data/projects/hooks';
 import type { FactoryRun, FactorySettings } from '@/lib/api/factory';
 import {
@@ -64,6 +69,11 @@ export interface IssueFactory {
    * stay off until a retry reads it (not the same as "no factory").
    */
   unavailable: boolean;
+  /**
+   * Whether the runs are known: while `loading` or `failed`, an issue with no
+   * run in `latestRun` may still be in the factory.
+   */
+  runsRead: 'loading' | 'failed' | 'done';
   /** The latest run of each issue in the caller's factory. */
   latestRun: ReadonlyMap<number, FactoryRun>;
   /** 1-based position of each waiting issue in the queue. */
@@ -76,6 +86,7 @@ export function useIssueFactory(projectId: string): IssueFactory {
   const settings = useFactorySettings(projectId) ?? null;
   const settingsFailed = useFactorySettingsFailed(projectId);
   const runs = useFactoryRuns(projectId);
+  const runsFailed = useFactoryRunsFailed(projectId);
   return useMemo(() => {
     const latestRun = new Map<number, FactoryRun>();
     // Runs come newest first: the first one seen for an issue is its latest.
@@ -98,10 +109,11 @@ export function useIssueFactory(projectId: string): IssueFactory {
       active: canSteer && settings !== null,
       settings,
       unavailable: canSteer && settingsFailed,
+      runsRead: runsFailed ? 'failed' : runs ? 'done' : 'loading',
       latestRun,
       queuePosition,
     };
-  }, [canSteer, settings, settingsFailed, runs]);
+  }, [canSteer, settings, settingsFailed, runs, runsFailed]);
 }
 
 /** Whether the issue has a run in the factory that has not ended. */

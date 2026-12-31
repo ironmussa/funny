@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { AutomationRun } from '@funny/shared';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { MessageContent } from '@/components/thread/MessageContent';
 import { seedAutomations } from '@/data/automations/testing';
+import { factoryRunsQuery } from '@/data/factory/queries';
 import { buildFactoryRun, seedFactoryRuns, seedFactorySettings } from '@/data/factory/testing';
 import { projectRoleQuery } from '@/data/projects/role';
 import { githubItemQuery } from '@/data/pull-requests/queries';
@@ -77,9 +78,13 @@ describe('IssueAnswerCard', () => {
 
     fireEvent.click(screen.getByTestId('issue-answer-toggle-0'));
     await waitFor(() => expect(card.querySelector('strong')?.textContent).toBe('skip'));
-    fireEvent.click(screen.getByTestId('issue-answer-dismissed'));
-    expect(await screen.findByText('bench.test.ts')).toBeInTheDocument();
-    expect(screen.getByText('runs 3')).toBeInTheDocument();
+    // A dismissed finding is a row like a proposal's: its title shows before it is opened.
+    const dismissed = screen.getByTestId('issue-answer-dismissed-0');
+    expect(dismissed).toHaveTextContent('bench.test.ts');
+    expect(screen.getByText('Dismissed')).toBeInTheDocument();
+    expect(screen.queryByText('runs 3')).toBeNull();
+    fireEvent.click(dismissed);
+    expect(await screen.findByText('runs 3')).toBeInTheDocument();
     expect(card.textContent).not.toContain('"id"');
     await waitFor(() => expect(card.querySelector('code')?.textContent).toBe('measurement'));
   });
@@ -139,6 +144,99 @@ describe('IssueAnswerCard', () => {
       show(opened);
       expect(await screen.findByTestId('issue-factory-status-8')).toBeInTheDocument();
       expect(screen.queryByTestId('issue-answer-send-factory-8')).toBeNull();
+    });
+
+    test('a paused factory cannot be sent to, and still shows where its issues are', async () => {
+      seedProject();
+      seedFactorySettings('p1', factorySettings({ projectId: 'p1', enabled: false }));
+      show(opened);
+      expect(await screen.findByTestId('issue-answer-send-factory-8')).toBeDisabled();
+      act(() => {
+        seedFactoryRuns('p1', [buildFactoryRun({ issueNumber: 8, state: 'working' })]);
+      });
+      expect(await screen.findByTestId('issue-factory-status-8')).toBeInTheDocument();
+    });
+
+    // Regression: with the run list unread, an issue in the factory offered "Send to factory".
+    describe('when the runs cannot be read', () => {
+      const failRuns = async () => {
+        const { queryClient } = getDataLayer();
+        const { queryKey } = factoryRunsQuery('p1');
+        queryClient.removeQueries({ queryKey });
+        await queryClient
+          .fetchQuery({ queryKey, queryFn: () => Promise.reject(new Error('400')) })
+          .catch(() => {});
+      };
+
+      test('says so instead of offering to send', async () => {
+        seedProject();
+        seedFactorySettings('p1', factorySettings({ projectId: 'p1' }));
+        await failRuns();
+        show(opened);
+        expect(await screen.findByTestId('issue-answer-factory-unread-8')).toBeInTheDocument();
+        expect(screen.getByTestId('issue-answer-factory-retry-8')).toBeInTheDocument();
+        expect(screen.queryByTestId('issue-answer-send-factory-8')).toBeNull();
+      });
+
+      test('says nothing in a project with no factory', async () => {
+        seedProject();
+        await failRuns();
+        show(opened);
+        expect(await screen.findByTestId('issue-answer-send-factory-8')).toBeDisabled();
+        expect(screen.queryByTestId('issue-answer-factory-unread-8')).toBeNull();
+      });
+    });
+
+    describe('with several issues', () => {
+      const both = {
+        issues: [
+          { number: 7, url: 'https://github.com/o/r/issues/7', findings: 2, findingIds: ['f1'] },
+          opened.issues[0],
+        ],
+      };
+      const seedBoth = (state: 'open' | 'closed' = 'open') => {
+        seedProject();
+        seedFactorySettings('p1', factorySettings({ projectId: 'p1' }));
+        getDataLayer().queryClient.setQueryData(githubItemQuery('p1', 7).queryKey, {
+          kind: 'issue',
+          number: 7,
+          title: 'Skipped tests',
+          state,
+          url: both.issues[0].url,
+        });
+      };
+
+      test('one button sends them all', async () => {
+        seedBoth();
+        show(both);
+        const button = await screen.findByTestId('issue-answer-send-all');
+        expect(button).toHaveTextContent('(2)');
+        fireEvent.click(button);
+        expect(await screen.findByTestId('issues-factory-dialog')).toHaveTextContent('#7, #8');
+      });
+
+      test.each([
+        ['one is closed', () => seedBoth('closed')],
+        [
+          'the factory works on one',
+          () => {
+            seedBoth();
+            seedFactoryRuns('p1', [buildFactoryRun({ issueNumber: 7, state: 'working' })]);
+          },
+        ],
+        [
+          'the factory is paused',
+          () => {
+            seedBoth();
+            seedFactorySettings('p1', factorySettings({ projectId: 'p1', enabled: false }));
+          },
+        ],
+      ])('there is no such button when %s', async (_name, seed) => {
+        seed();
+        show(both);
+        await screen.findByTestId('issue-answer-send-factory-8');
+        expect(screen.queryByTestId('issue-answer-send-all')).toBeNull();
+      });
     });
 
     test.each([

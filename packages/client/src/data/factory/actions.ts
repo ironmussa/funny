@@ -46,6 +46,7 @@ import {
   refreshFactoryGates,
   refreshFactoryLanes,
   refreshFactoryReadiness,
+  refetchFactoryRuns,
   refreshFactoryRuns,
   refreshFactoryTriggers,
   writeFactoryApprovalRequest,
@@ -60,6 +61,14 @@ export function retryFactorySettings(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   return refetchFactorySettings(projectId, layer);
+}
+
+/** Read the project's runs again after a failed read. */
+export function retryFactoryRuns(
+  projectId: string,
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  return refetchFactoryRuns(projectId, layer);
 }
 
 /** Answer a declared approval gate on a factory run. */

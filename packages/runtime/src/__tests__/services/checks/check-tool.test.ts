@@ -16,6 +16,7 @@ import { commandQueues } from '@funny/core/ports';
 import type { FunnyProjectConfig } from '@funny/shared';
 import { checkInputKey } from '@funny/shared/checks';
 import { parseTestProgress } from '@funny/shared/test-progress';
+import { err, ok } from 'neverthrow';
 
 const { getThread, getProject, emitToUser, spawnJob, whenJobEnds, jobEnds, assets } = (() => {
   const jobEnds = new Map<string, () => void>();
@@ -52,6 +53,12 @@ mock.module('../../../services/agent-job-manager.js', () => ({
 }));
 mock.module('../../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+const loadSecrets = vi.fn();
+mock.module('../../../services/agent-startup/project-secrets.js', () => ({
+  loadProjectSecrets: loadSecrets,
+  composeAgentEnv: unmockedExport,
+  redactDeep: unmockedExport,
 }));
 const actualThreadContext = { ...(await import('../../../services/thread-context.js')) };
 mock.module('../../../services/thread-context.js', () => ({
@@ -222,6 +229,85 @@ describe('funny_run_checks', () => {
     testScript('      Tests  1 passed (1)');
     await run({ kind: 'test', cwd: '/etc' });
     expect(getThread).toHaveBeenCalledWith(THREAD);
+  });
+
+  describe.skipIf(process.platform === 'win32')('declared secrets', () => {
+    const declare = (secrets?: string[]) =>
+      writeFileSync(
+        join(project, '.funny.json'),
+        JSON.stringify({
+          checks: {
+            test: { command: 'echo "cloud=$CLOUD_KEY other=${OTHER_KEY:-none}"; exit 1', secrets },
+          },
+        }),
+      );
+    beforeEach(() => {
+      loadSecrets.mockResolvedValue(
+        ok([
+          { name: 'CLOUD_KEY', value: 'cloud-value-1' },
+          { name: 'OTHER_KEY', value: 'other-value-1' },
+        ]),
+      );
+    });
+
+    test('the command gets the ones it names and no other, and its output does not show them', async () => {
+      declare(['CLOUD_KEY']);
+      const result = await run({ kind: 'test' });
+      expect(textOf(result)).toContain('cloud=[secret:CLOUD_KEY] other=none');
+      expect(readFileSync(progressPathOf(result), 'utf8')).not.toContain('cloud-value-1');
+    });
+
+    test('a check that names none does not ask for them', async () => {
+      declare();
+      expect(textOf(await run({ kind: 'test' }))).toContain('cloud= other=none');
+      expect(loadSecrets).not.toHaveBeenCalled();
+    });
+
+    test('a missing one, or a failure to read them, is told and the check runs', async () => {
+      declare(['CLOUD_KEY', 'GONE_KEY']);
+      expect(textOf(await run({ kind: 'test' }))).toContain('ran without GONE_KEY');
+      loadSecrets.mockResolvedValue(err('server unreachable'));
+      expect(textOf(await run({ kind: 'test' }))).toContain(
+        'ran without CLOUD_KEY, GONE_KEY. server unreachable',
+      );
+    });
+
+    test('verify gives each part only what that part names', async () => {
+      const print = 'echo "cloud=$CLOUD_KEY other=$OTHER_KEY"; exit 1';
+      writeFileSync(
+        join(project, '.funny.json'),
+        JSON.stringify({
+          checks: {
+            lint: { command: print, secrets: ['OTHER_KEY'] },
+            test: { command: print, secrets: ['CLOUD_KEY'] },
+          },
+        }),
+      );
+      const progress = readFileSync(progressPathOf(await run({ kind: 'verify' })), 'utf8');
+      expect(progress).toContain('cloud= other=[secret:OTHER_KEY]');
+      expect(progress).toContain('cloud=[secret:CLOUD_KEY] other=');
+      expect(progress).not.toContain('cloud=[secret:CLOUD_KEY] other=[');
+    });
+
+    test('a read-only thread gets none, and is told', async () => {
+      declare(['CLOUD_KEY']);
+      getThread.mockResolvedValue({ id: THREAD, userId: USER, projectId: 'p1', readOnly: 1 });
+      const answer = textOf(await run({ kind: 'test' }));
+      expect(answer).toContain('cloud= other=none');
+      expect(answer).toContain('ran without CLOUD_KEY: this thread gets no project secrets');
+      expect(loadSecrets).not.toHaveBeenCalled();
+    });
+
+    test('a background check gets them in its environment, never in the plan file', async () => {
+      declare(['CLOUD_KEY']);
+      await run({ kind: 'test', background: true });
+      const { env, command } = spawnJob.mock.calls[0][0];
+      expect(env).toEqual({ CLOUD_KEY: 'cloud-value-1' });
+      const plan = readFileSync(/'([^']+\.plan\.json)'/.exec(command)![1], 'utf8');
+      expect(plan).toContain('CLOUD_KEY');
+      expect(plan).not.toContain('cloud-value-1');
+      jobEnds.get('job-1')!();
+    });
   });
 
   describe('checks queue (worktree-setup-queue)', () => {

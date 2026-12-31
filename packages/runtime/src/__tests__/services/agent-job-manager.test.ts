@@ -223,6 +223,18 @@ describe('jobEnv', () => {
     }
   });
 
+  test('what a check adds wins over an inherited value, never over what funny sets', () => {
+    process.env.CHECK_CLOUD_KEY = 'inherited';
+    try {
+      const extra = { CHECK_CLOUD_KEY: 'delivered', FUNNY_HOST_RUNNER_PORT: '1' };
+      const env = jobEnv('thread-1', 'user-1', tmpdir(), extra);
+      expect(env.CHECK_CLOUD_KEY).toBe('delivered');
+      expect(env.FUNNY_HOST_RUNNER_PORT).not.toBe('1');
+    } finally {
+      delete process.env.CHECK_CLOUD_KEY;
+    }
+  });
+
   test('never carries the runner own secrets', () => {
     const before = process.env.RUNNER_AUTH_SECRET;
     process.env.RUNNER_AUTH_SECRET = 'runner-secret';

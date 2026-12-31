@@ -37,6 +37,11 @@ import {
 } from '@funny/shared/checks/progress-file';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import {
+  createSecretRedactor,
+  type SecretRedactor,
+  type SecretValue,
+} from '@funny/shared/project-secrets';
+import {
   parseTaskProgress,
   TASK_ISSUE_LIMIT,
   TASK_PROGRESS_VERSION,
@@ -93,6 +98,8 @@ export interface RunCheckOptions {
   progressPath: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** The project secrets the steps name: each in the environment of its own steps, and taken out of what is shown. */
+  secrets?: readonly SecretValue[];
   /** Clock, for tests. */
   now?: () => number;
 }
@@ -193,6 +200,7 @@ async function runStep(
   env: Record<string, string | undefined>,
   signal: AbortSignal,
   onLine: (line: string) => void,
+  redact: (text: string) => string,
 ): Promise<StepOutcome> {
   // cmd.exe does not read the backslash-escaped quotes Node writes for other
   // programs: hand it the command verbatim, as `spawn(command, { shell: true })` does.
@@ -210,7 +218,8 @@ async function runStep(
     },
   );
   const tail: string[] = [];
-  const read = (line: string) => {
+  const read = (raw: string) => {
+    const line = redact(raw);
     onLine(line);
     // The tail reaches the card and the agent's summary as text: no color escapes.
     const clean = cleanLine(line);
@@ -393,14 +402,39 @@ function readIfPresent(path: string): string | null {
 /**
  * The progress file a self-reporting command wrote, if it is valid. `queued`
  * is what the file held before the command ran: unchanged, it wrote nothing.
+ * The command wrote it unseen, so a secret in it is taken out, of the file too.
  */
 function readOwnProgress(
   plan: CheckPlan,
   path: string,
   queued: string | null,
+  secrets: readonly SecretValue[],
 ): CheckProgress | null {
-  const raw = readIfPresent(path);
-  if (raw === null || raw === queued) return null;
+  const written = readIfPresent(path);
+  if (written === null || written === queued) return null;
+  const found = parseProgress(plan, written);
+  if (!found) return null;
+  const before = JSON.stringify(found.progress);
+  const after = jsonRedactor(secrets)(before);
+  if (after === before) return found;
+  const clean = parseProgress(plan, after);
+  if (clean) writeProgress(path, clean.progress);
+  return clean;
+}
+
+/** Finds the values as JSON text holds them: escaped, whole or line by line. */
+function jsonRedactor(secrets: readonly SecretValue[]): SecretRedactor {
+  return createSecretRedactor(
+    secrets.flatMap(({ name, value }) =>
+      [value, ...value.split('\n').map((line) => line.trim())].map((text) => ({
+        name,
+        value: JSON.stringify(text).slice(1, -1),
+      })),
+    ),
+  );
+}
+
+function parseProgress(plan: CheckPlan, raw: string): CheckProgress | null {
   if (plan.progress === 'test') {
     const parsed = parseTestProgress(raw);
     return parsed.ok ? { kind: 'test', progress: parsed.value } : null;
@@ -463,17 +497,22 @@ async function runSteps(
   signal: AbortSignal,
 ): Promise<StepsOutcome> {
   const now = options.now ?? Date.now;
+  const secrets = options.secrets ?? [];
+  const redact = createSecretRedactor(secrets);
   let exitCode = 0;
   let tail: string[] = [];
   for (const [index, step] of plan.steps.entries()) {
     if (signal.aborted) break;
     const started = now();
+    const own = secrets.filter(({ name }) => step.secrets?.includes(name));
+    const secretEnv = Object.fromEntries(own.map(({ name, value }) => [name, value]));
     const outcome = await runStep(
       stepCommand(plan, step),
       plan.cwd,
-      stepEnv(plan, step, options.progressPath),
+      { ...secretEnv, ...worktreePortEnv(plan.cwd), ...stepEnv(plan, step, options.progressPath) },
       signal,
       run.follow(index, now),
+      redact,
     );
     run.finishStep(index, outcome, now() - started);
     if (outcome.exitCode !== 0 || !tail.length) tail = outcome.tail;
@@ -534,7 +573,9 @@ async function followRun(
   }
   const failed = outcome.exitCode !== 0;
   const own = run.close(failed, now());
-  const reported = plan.progressEnv ? readOwnProgress(plan, options.progressPath, queued) : null;
+  const reported = plan.progressEnv
+    ? readOwnProgress(plan, options.progressPath, queued, options.secrets ?? [])
+    : null;
   if (reported) finalizeOwnProgress(reported, options.progressPath, now());
   // The command never reported: end the queued file, or it stays `running`.
   else if (queued !== null) writeProgress(options.progressPath, own.progress);

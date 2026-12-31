@@ -6,7 +6,6 @@
 
 import { join } from 'node:path';
 
-import { instaboxKey } from './lib/instabox-key';
 import type { TestRun } from './run-tests';
 
 /** The suites that take this computer's cores for a minute or more, or most of its memory. */
@@ -23,12 +22,11 @@ export type RemoteCommand = (run: TestRun) => string[] | null;
 
 const shellQuote = (arg: string) => `'${arg.replaceAll("'", `'\\''`)}'`;
 
-/** The `RemoteCommand` of this computer; undefined when it has no key of InstaBox. */
+/** The `RemoteCommand` of this computer; undefined when nothing gave this process a key of InstaBox. */
 export function remoteSuites(
-  root: string,
   env: Record<string, string | undefined> = process.env,
 ): RemoteCommand | undefined {
-  if (env.FUNNY_TEST_REMOTE === 'off' || instaboxKey(root, env) === null) return undefined;
+  if (env.FUNNY_TEST_REMOTE === 'off' || !env.INSTABOX_API_KEY) return undefined;
   return ({ pkg, testFiles, filter }) => {
     if (testFiles || !HEAVY_SUITES.has(pkg.dir)) return null;
     const suite = `bun run --cwd ${pkg.dir} test${filter ? ` -t ${shellQuote(filter)}` : ''}`;

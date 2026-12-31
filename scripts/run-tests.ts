@@ -7,7 +7,7 @@
 //   bun scripts/run-tests.ts [--filter <name>] --scope <paths…>
 //                                                  # packages, folders or test files
 //
-// With a key of InstaBox on this computer, the heavy suites that run whole go to
+// With a key of InstaBox (INSTABOX_API_KEY), the heavy suites that run whole go to
 // machines there (scripts/remote-suites.ts), all at once. The others run here, one
 // test run at a time on the machine; so does a suite InstaBox could not run.
 //
@@ -24,6 +24,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
 import { createOutputParser, isEventLine, type SuiteCounts } from '../packages/shared/src/checks';
+import { createSecretRedactor } from '../packages/shared/src/project-secrets';
 import { NOT_RUN } from './lib/instabox';
 import { collectOutput } from './progress-io';
 import { type RemoteCommand, remoteSuites } from './remote-suites';
@@ -512,13 +513,17 @@ export async function runTests(
         { concurrency },
       )
     : null;
+  // The progress file is shown while the run goes on: the key never goes in it.
+  const redact = createSecretRedactor([
+    { name: 'INSTABOX_API_KEY', value: process.env.INSTABOX_API_KEY ?? '' },
+  ]);
   const runSuite = async (index: number, remoteCommand?: string[]) => {
     const parse = createOutputParser();
     let counts: SuiteCounts | undefined;
     let erroredOutsideTests = false;
     progress?.start(index);
     const onLine = (line: string) => {
-      counts = parse(line);
+      counts = parse(redact(line));
       if (BUN_ERRORS_OUTSIDE_TESTS.test(line)) erroredOutsideTests = true;
       progress?.report(index, counts);
     };
@@ -649,7 +654,7 @@ if (import.meta.main) {
   lowerTestPriority();
   process.exit(
     await runTests(selected, ROOT, undefined, undefined, undefined, {
-      remote: remoteSuites(ROOT),
+      remote: remoteSuites(),
       whenFree: withTestQueue,
     }),
   );

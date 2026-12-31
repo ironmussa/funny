@@ -76,6 +76,8 @@ export interface FunnyCheckCommand {
   filter?: string;
   /** False when the command limits itself or runs elsewhere: it takes no place in the `checks` queue. */
   queue?: boolean;
+  /** Names of the project secrets the command gets in its environment; never values. */
+  secrets?: string[];
 }
 
 /** A string takes neither a scope nor a filter. */

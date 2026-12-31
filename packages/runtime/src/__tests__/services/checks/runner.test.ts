@@ -263,6 +263,41 @@ describe('runCheck', () => {
     expect(readTest()).toMatchObject({ status: 'failed', startedAt: 1 });
   });
 
+  test.skipIf(isWindows)(
+    'a secret a self-reporting command writes is taken out of its file',
+    async () => {
+      const suite = {
+        ...{ name: 'a', status: 'failed', passed: 0, failed: 1, skipped: 0 },
+        failures: [{ name: 'signs in', message: 'refused cloud-"value"-1' }],
+      };
+      const report = { version: 1, status: 'failed', startedAt: 1, updatedAt: 1, suites: [suite] };
+      const source = join(dir, 'report.json');
+      writeFileSync(source, JSON.stringify(report));
+      const run: CheckPlan = {
+        kind: 'test',
+        cwd: dir,
+        progress: 'test',
+        notes: [],
+        progressEnv: 'FUNNY_TEST_PROGRESS',
+        steps: [
+          {
+            name: 'test',
+            command: `cp '${source}' "$FUNNY_TEST_PROGRESS"; exit 1`,
+            tool: 'script',
+            secrets: ['CLOUD_KEY'],
+          },
+        ],
+      };
+      const secrets = [{ name: 'CLOUD_KEY', value: 'cloud-"value"-1' }];
+      const result = await runCheck(run, { progressPath, secrets });
+      const summary = summarizeCheckRun(run, result, progressPath);
+      expect(summary).toContain('refused [secret:CLOUD_KEY]');
+      expect(summary).not.toContain('cloud-');
+      expect(readTest().status).toBe('failed');
+      expect(readFileSync(progressPath, 'utf8')).not.toContain('cloud-');
+    },
+  );
+
   test('a self-reporting command that never reports still ends its queued file', async () => {
     const run: CheckPlan = {
       kind: 'test',

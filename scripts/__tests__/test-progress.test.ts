@@ -181,13 +181,21 @@ describe('runTests with a progress file', () => {
     pkg('ok', `printf '(pass) one\\n(pass) two\\n(skip) three\\n'`);
     pkg(
       'bad',
-      `printf ' ✓ src/a.test.ts (2 tests) 1ms\\n ❯ src/b.test.ts (1 test | 1 failed)\\n'; exit 1`,
+      `printf ' ✓ src/a.test.ts (2 tests) 1ms\\n ❯ src/b.test.ts (1 test | 1 failed)\\n FAIL  src/b.test.ts > signs in\\nError: refused box-key-value\\n'; exit 1`,
     );
     const path = join(dir, 'progress.json');
 
-    expect(await runTests(discoverPackages(dir), dir, 2, path)).toBe(1);
+    const key = process.env.INSTABOX_API_KEY;
+    process.env.INSTABOX_API_KEY = 'box-key-value';
+    try {
+      expect(await runTests(discoverPackages(dir), dir, 2, path)).toBe(1);
+    } finally {
+      if (key === undefined) delete process.env.INSTABOX_API_KEY;
+      else process.env.INSTABOX_API_KEY = key;
+    }
     const progress = read(path);
     expect(progress.status).toBe('failed');
+    expect(JSON.stringify(progress)).toContain('refused [secret:INSTABOX_API_KEY]');
     expect(progress.suites).toEqual([
       expect.objectContaining({ name: '@x/bad', status: 'failed', passed: 2, failed: 1 }),
       expect.objectContaining({ name: '@x/ok', status: 'passed', passed: 2, skipped: 1 }),

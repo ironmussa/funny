@@ -17,7 +17,7 @@
 // checkout is not that commit or has uncommitted changes (another agent's work
 // in progress in a shared checkout), they run in a temporary worktree of it.
 //
-// With a key of InstaBox on this computer, the heavy suites that run whole go to
+// With a key of InstaBox (INSTABOX_API_KEY), the heavy suites that run whole go to
 // machines there (scripts/remote-suites.ts); FUNNY_TEST_REMOTE=off keeps them here.
 //
 // Set FUNNY_PREPUSH_ALL=1 to run every suite anyway. The GPUIX native-renderer
@@ -317,6 +317,6 @@ async function testPush(stdin: string, heads: readonly string[], root: string): 
     undefined,
     undefined,
     { trigger: 'pre-push' },
-    { retryFailures: true, remote: remoteSuites(root), whenFree: withTestQueue },
+    { retryFailures: true, remote: remoteSuites(), whenFree: withTestQueue },
   );
 }

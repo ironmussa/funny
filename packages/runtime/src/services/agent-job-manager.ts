@@ -159,6 +159,8 @@ export interface SpawnArgs {
    * it never holds its thread, and it does not report its silence unless asked.
    */
   kind?: JobKind;
+  /** Over the environment the job inherits, under what funny sets: only what funny's own command needs, such as a check's secrets. */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** Whether one of the thread's running jobs keeps it working (`jobHoldsThread`). */
@@ -214,12 +216,18 @@ export function jobShell(platform: NodeJS.Platform = process.platform): string {
  * empty and no file. A path, never a value; ids that fail their shape check
  * leave it out. And it names this runner's port, so that a runner the command
  * starts refuses to take it (`host-runner-port.ts`), and the ports of the
- * worktree it runs in.
+ * worktree it runs in. `extra` wins over what is inherited, never over those.
  */
-export function jobEnv(threadId: string, userId: string, cwd: string): NodeJS.ProcessEnv {
+export function jobEnv(
+  threadId: string,
+  userId: string,
+  cwd: string,
+  extra: Readonly<Record<string, string>> = {},
+): NodeJS.ProcessEnv {
   // An inherited value (a runner started from a funny thread) names another
   // thread's folder: never pass it on.
   const { FUNNY_SECRET_FILES_DIR: _inherited, ...env } = buildChildEnv({
+    ...extra,
     ...worktreePortEnv(cwd),
     ...hostRunnerEnv(),
   });
@@ -247,7 +255,7 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
 
   const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
-    env: jobEnv(args.threadId, args.userId, args.cwd),
+    env: jobEnv(args.threadId, args.userId, args.cwd, args.env),
     detached: true,
     stdio: 'ignore',
   });

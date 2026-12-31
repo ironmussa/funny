@@ -48,6 +48,20 @@ A command declared as an object with `queue: false` SHALL run without taking or 
 - **WHEN** `test` is `{ "command": "sh remote.sh", "queue": false }` and every place of the `checks` queue is taken
 - **THEN** `sh remote.sh` starts at once
 
+### Requirement: Project secrets of a declared command
+
+A command declared as an object MAY name project secrets in `secrets`. Its run, in the foreground and in the background, SHALL get those of them that the thread's agent receives, as environment variables, and no other project secret. A `verify` made of the declared parts SHALL give each part only the ones that part names. The run SHALL go on without a secret that is missing or cannot be read, and the answer SHALL say so. A value SHALL NOT be written to disk by funny, and SHALL be taken out of the output funny shows.
+
+#### Scenario: Named secret
+
+- **WHEN** `test` has `"secrets": ["CLOUD_KEY"]` and the project has the secrets `CLOUD_KEY` and `OTHER`
+- **THEN** the command sees `CLOUD_KEY` and does not see `OTHER`
+
+#### Scenario: Missing secret
+
+- **WHEN** the project has no `CLOUD_KEY`
+- **THEN** the command runs without it and the answer names it
+
 ### Requirement: Mistakes in the declaration are visible
 
 An entry funny cannot use SHALL be ignored without discarding the rest of the file, and named in the answer of the check. Saving the project settings SHALL keep `checks` as written.

@@ -22,7 +22,8 @@
       "command": "bun scripts/run-tests.ts",
       "filter": "--filter {}",
       "scope": "--scope {}",
-      "queue": false
+      "queue": false,
+      "secrets": ["INSTABOX_API_KEY"]
     }
   }
 }

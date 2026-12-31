@@ -46,6 +46,13 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 const result = await runCheck(spec.plan, {
   progressPath: spec.progressPath,
   signal: controller.signal,
+  // The job's environment holds them (`check-secrets.ts`); the spec only names them.
+  secrets: spec.plan.steps
+    .flatMap((step) => step.secrets ?? [])
+    .flatMap((name) => {
+      const value = process.env[name];
+      return value ? [{ name, value }] : [];
+    }),
 });
 process.stdout.write(`${summarizeCheckRun(spec.plan, result, spec.progressPath)}\n`);
 process.exit(result.exitCode);

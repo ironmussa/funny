@@ -386,13 +386,15 @@ describe('planCheck with commands declared in .funny.json', () => {
     expect(planned(dir, { kind: 'test', scope: ['a'] }).notes).toEqual([]);
   });
 
-  test("a declared run of funny's own test runner reports by itself; `queue: false` takes no place", () => {
+  test("a declared run of funny's own test runner reports by itself; `queue: false` takes no place, `secrets` are its own", () => {
     const command = 'bun scripts/run-tests.ts';
-    const dir = declaring({ test: { command, queue: false } });
+    const dir = declaring({ test: { command, queue: false, secrets: ['CLOUD_KEY'] } });
     const own = planned(dir, { kind: 'test' });
     expect(planned(dir, { kind: 'test', command }).unqueued).toBe(true);
     expect(planned(dir, { kind: 'test', command: 'make check' }).unqueued).toBeUndefined();
     expect(own).toMatchObject({ progressEnv: 'FUNNY_TEST_PROGRESS', unqueued: true });
+    expect(own.steps[0].secrets).toEqual(['CLOUD_KEY']);
+    expect(planned(dir, { kind: 'test', command: 'make check' }).steps[0].secrets).toBeUndefined();
     const other = planned(declaring({ test: 'make check' }), { kind: 'test' });
     expect(other.progressEnv).toBeUndefined();
     expect(other.unqueued).toBeUndefined();

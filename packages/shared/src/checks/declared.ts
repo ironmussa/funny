@@ -22,6 +22,8 @@ export interface DeclaredCheck {
   filter?: string;
   /** False when a run takes no place in the `checks` queue. */
   queue?: boolean;
+  /** Names of the project secrets a run gets. */
+  secrets?: string[];
 }
 
 export type DeclaredChecks = Partial<Record<CheckKind, DeclaredCheck>>;
@@ -49,6 +51,7 @@ const normalizedCheckEntry = z.union([
     scope: z.string().optional(),
     filter: z.string().optional(),
     queue: z.boolean().optional(),
+    secrets: z.array(z.string()).optional(),
   }),
 ]);
 
@@ -68,10 +71,11 @@ export function declaredChecks(
   for (const kind of CHECK_KINDS) {
     const entry = config?.checks?.[kind];
     if (entry === undefined) continue;
-    const { command, scope, filter, queue } = normalizeCheckEntry(entry);
+    const { command, scope, filter, queue, secrets } = normalizeCheckEntry(entry);
     if (!command.trim()) continue;
     declared[kind] = { command: command.trim(), scope: usable(scope), filter: usable(filter) };
     if (queue === false) declared[kind].queue = false;
+    if (secrets?.length) declared[kind].secrets = secrets;
   }
   return declared;
 }

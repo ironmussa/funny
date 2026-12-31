@@ -192,6 +192,10 @@ declared or detected.
 - **`queue: false`** in the object form runs it without waiting for a place in
   the project's `checks` queue (2 at once by default). Only for a command that
   runs on another machine or limits itself.
+- **`secrets: ["NAME"]`** in the object form gives the command those project
+  secrets (**Project settings > Secrets**) as environment variables. Write names
+  only. A check never gets a secret its thread's agent does not have, and the
+  summary names the ones that are missing.
 
 The file is read from the checkout the check runs in, like `package.json`
 scripts: a worktree uses its own branch's. An entry funny cannot use is ignored

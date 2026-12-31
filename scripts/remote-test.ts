@@ -22,8 +22,8 @@
 // Runs on the checkout of the current directory. Exits with the command's own code,
 // or 75 when InstaBox could not run it to its end: that says nothing about the tests.
 //
-// Needs INSTABOX_API_KEY, or the file .env.instabox.local of the main checkout with
-// that variable. Files git ignores (.env among them) are never sent, nor
+// Needs INSTABOX_API_KEY: a secret of the project in funny gives it to the agents and
+// to funny_run_checks. Files git ignores (.env among them) are never sent, nor
 // untracked files that look like credentials.
 
 import { createHash } from 'node:crypto';
@@ -39,7 +39,6 @@ import {
   NOT_RUN,
   type Snapshot,
 } from './lib/instabox';
-import { instaboxKey } from './lib/instabox-key';
 
 /** The checkout of the current directory: the pre-push hook tests one that is not this script's. */
 const ROOT =
@@ -493,8 +492,8 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
 
 async function main(): Promise<number> {
   const options = parseOptions(process.argv.slice(2));
-  const apiKey = instaboxKey(ROOT);
-  if (!apiKey) throw new Error('Set INSTABOX_API_KEY, or put it in .env.instabox.local');
+  const apiKey = process.env.INSTABOX_API_KEY;
+  if (!apiKey) throw new Error('Set INSTABOX_API_KEY to a key of InstaBox');
   // Ctrl+C cancels the work; the `finally` blocks still delete the machine.
   const stop = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {

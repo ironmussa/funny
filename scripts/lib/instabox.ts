@@ -95,6 +95,26 @@ export function takeEvents(buffer: string): TakenEvents {
   return { events, rest };
 }
 
+/**
+ * Hands `write` whole lines, each through `rewrite`: a chunk may end anywhere.
+ * `end` writes what is left without a line break.
+ */
+export function lineWriter(write: (text: string) => void, rewrite: (line: string) => string) {
+  let rest = '';
+  return {
+    push(text: string): void {
+      const all = rest + text;
+      const cut = all.lastIndexOf('\n') + 1;
+      rest = all.slice(cut);
+      if (cut > 0) write(rewrite(all.slice(0, cut)));
+    },
+    end(): void {
+      if (rest) write(rewrite(rest));
+      rest = '';
+    },
+  };
+}
+
 export class InstaboxError extends Error {
   constructor(
     readonly status: number,
@@ -272,8 +292,32 @@ export class Instabox {
     }
   }
 
-  /** Runs a command and writes its output here as it comes. Cancelling it kills the command. */
-  async exec(machine: string, cmd: string, cwd?: string): Promise<ExecExit> {
+  /**
+   * Runs a command and writes its output here as it comes, through `rewrite`.
+   * Cancelling it kills the command.
+   */
+  async exec(
+    machine: string,
+    cmd: string,
+    cwd?: string,
+    rewrite: (text: string) => string = (text) => text,
+  ): Promise<ExecExit> {
+    const stdout = lineWriter((text) => process.stdout.write(text), rewrite);
+    const stderr = lineWriter((text) => process.stderr.write(text), rewrite);
+    try {
+      return await this.follow(machine, cmd, cwd, { stdout, stderr });
+    } finally {
+      stdout.end();
+      stderr.end();
+    }
+  }
+
+  private async follow(
+    machine: string,
+    cmd: string,
+    cwd: string | undefined,
+    { stdout, stderr }: Record<'stdout' | 'stderr', ReturnType<typeof lineWriter>>,
+  ): Promise<ExecExit> {
     const res = await this.send(
       'POST',
       `/v1/machines/${await this.idOf(machine)}/exec`,
@@ -294,9 +338,9 @@ export class Instabox {
           return exit;
         }
         if (event === 'error') throw new Error(`InstaBox lost the command: ${data}`);
-        const stream = event === 'stderr' ? process.stderr : process.stdout;
+        const stream = event === 'stderr' ? stderr : stdout;
         const output: Output = JSON.parse(data);
-        stream.write(output.data);
+        stream.push(output.data);
       }
     }
     throw new Error('InstaBox closed the output before the command ended');

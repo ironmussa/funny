@@ -248,6 +248,11 @@ class Counter {
   private readonly bunErrors = new BunErrors();
   /** The last failure bun reported, whose verdict may follow, and what was taken for its error. */
   private bunFailed: (PrintedErrors & { failure: TestFailure }) | null = null;
+  /**
+   * bun is listing again, under no file, the tests that failed or were skipped
+   * (`2 tests failed:`), as it does at the end when no agent marker is set.
+   */
+  bunRecap = false;
   /** Set by the `events-only` event. */
   eventsOnly = false;
   /** Where the next failure `node --test` lists is (`test at file:line:col`). */
@@ -298,6 +303,7 @@ class Counter {
 
   /** The runner started reporting a file's tests. */
   enterFile(name: string): void {
+    this.bunRecap = false;
     this.file = name;
     this.fileEntry(name);
     this.resetBunErrors();
@@ -535,8 +541,16 @@ const bunLine = readWith([
   // Actions bun opens a log group for it: `::group::src/a.test.ts:`.
   [/^(?:::group::)?(\S+[._-](?:test|spec)\.[cm]?[jt]sx?):$/, (c, m) => c.enterFile(m[1])],
   [
+    /^\d+ tests? (?:failed|skipped|todo):$/,
+    (c) => {
+      c.bunRecap = true;
+      c.resetBunErrors();
+    },
+  ],
+  [
     /^\s*(\d+) (pass|fail|skip|todo)$/,
     (c, m) => {
+      c.bunRecap = false;
       const n = Number(m[1]);
       if (m[2] === 'pass') c.summary({ passed: n });
       else if (m[2] === 'fail') c.summary({ failed: n });
@@ -548,6 +562,9 @@ const bunLine = readWith([
   [
     /^\((pass|fail|skip|todo)\) (.+?)(?: \[([\d.]+)(ms|s)\])?$/,
     (c, m) => {
+      // The list never holds a passed test: one means the heading was a test's own log.
+      if (m[1] === 'pass') c.bunRecap = false;
+      if (c.bunRecap) return;
       c.test(stateOf(m[1]), m[2], {
         current: m[2],
         durationMs: m[3] ? Number(m[3]) * (m[4] === 's' ? 1000 : 1) : undefined,

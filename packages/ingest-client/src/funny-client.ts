@@ -169,23 +169,6 @@ export class FunnyClient {
     });
   }
 
-  /**
-   * Signal that the pipeline was stopped.
-   */
-  async stopped(
-    requestId: string,
-    data?: WireObject,
-    metadata?: WireObject,
-  ): Promise<WebhookResponse> {
-    return this.send({
-      event_type: 'pipeline.stopped',
-      request_id: requestId,
-      timestamp: now(),
-      data: data ?? {},
-      metadata,
-    });
-  }
-
   // ── Message methods ─────────────────────────────────────────
 
   /**
@@ -242,26 +225,7 @@ export class FunnyClient {
     });
   }
 
-  // ── Convenience CLI message helpers ─────────────────────────
-
-  /**
-   * Send a system init CLI message (marks thread as running, sets tools/cwd).
-   */
-  async cliInit(
-    requestId: string,
-    init: { session_id: string; tools?: string[]; cwd?: string; model?: string },
-    options?: { threadId?: string },
-  ): Promise<WebhookResponse> {
-    return this.cliMessage(
-      requestId,
-      {
-        type: 'system',
-        subtype: 'init',
-        ...init,
-      },
-      options,
-    );
-  }
+  // ── Convenience CLI message helper ──────────────────────────
 
   /**
    * Send assistant text as a CLI message.
@@ -280,68 +244,6 @@ export class FunnyClient {
           id: messageId,
           content: [{ type: 'text', text }],
         },
-      },
-      options,
-    );
-  }
-
-  /**
-   * Send a tool use as a CLI message.
-   */
-  async cliToolUse(
-    requestId: string,
-    messageId: string,
-    toolUse: { id: string; name: string; input: WireObject },
-    options?: { threadId?: string },
-  ): Promise<WebhookResponse> {
-    return this.cliMessage(
-      requestId,
-      {
-        type: 'assistant',
-        message: {
-          id: messageId,
-          content: [{ type: 'tool_use', ...toolUse }],
-        },
-      },
-      options,
-    );
-  }
-
-  /**
-   * Send a tool result as a CLI message.
-   */
-  async cliToolResult(
-    requestId: string,
-    messageId: string,
-    toolResult: { tool_use_id: string; content: string; is_error?: boolean },
-    options?: { threadId?: string },
-  ): Promise<WebhookResponse> {
-    return this.cliMessage(
-      requestId,
-      {
-        type: 'user',
-        message: {
-          id: messageId,
-          content: [{ type: 'tool_result', ...toolResult }],
-        },
-      },
-      options,
-    );
-  }
-
-  /**
-   * Send a final result CLI message (marks thread as completed).
-   */
-  async cliResult(
-    requestId: string,
-    result: { result: string; cost_usd?: number; duration_ms?: number; session_id?: string },
-    options?: { threadId?: string },
-  ): Promise<WebhookResponse> {
-    return this.cliMessage(
-      requestId,
-      {
-        type: 'result',
-        ...result,
       },
       options,
     );

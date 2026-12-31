@@ -315,7 +315,7 @@ describe('runner template manager', () => {
     };
     const manager = createRunnerTemplateManager(newBuild, ledger);
     expectOk(await manager.ensure('a', refusing, 'base'));
-    expect(ledger.refs('a')).toEqual([oldBase, `funny-runner-${newBuild.version}`]);
+    expect(ledger.refs('a')).toEqual([`funny-runner-${newBuild.version}`, oldBase]);
     expect(await exists(account, oldBuild.version, 'desktop')).toBe(false);
 
     expectOk(await manager.ensure('a', account, 'base'));

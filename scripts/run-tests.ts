@@ -375,6 +375,12 @@ export function workersPerSuite(concurrency: number, cores = availableParallelis
   return concurrency > 1 ? Math.max(1, Math.floor(cores / concurrency)) : undefined;
 }
 
+/** The limits of each suite while `atOnce` of them run on this computer. */
+const sharedLimits = (atOnce: number) => ({
+  maxWorkers: workersPerSuite(atOnce),
+  timeoutScale: timeoutScaleFor(atOnce),
+});
+
 function concurrencyFrom(env: Record<string, string | undefined>): number {
   const value = Number(env.FUNNY_TEST_CONCURRENCY);
   return Number.isInteger(value) && value > 0 ? value : DEFAULT_CONCURRENCY;
@@ -493,10 +499,9 @@ export async function runTests(
   const all = [...queue.keys()];
   const away = all.filter((index) => remoteCommands[index] !== null);
   const here = all.filter((index) => remoteCommands[index] === null);
-  const atOnce = Math.min(concurrency, here.length || queue.length);
   const buffered = queue.length > 1 && (concurrency > 1 || away.length > 0);
-  const maxWorkers = workersPerSuite(atOnce);
-  const timeoutScale = timeoutScaleFor(atOnce);
+  /** What the suites that run here share the computer by: for the largest group of them. */
+  let local = sharedLimits(Math.min(concurrency, here.length || queue.length));
   const progress = progressPath
     ? new ProgressFile(
         progressPath,
@@ -520,7 +525,7 @@ export async function runTests(
     const result = await runPackageTests(queue[index], root, {
       buffered,
       onLine,
-      ...(remoteCommand ? { remote: remoteCommand } : { maxWorkers, timeoutScale }),
+      ...(remoteCommand ? { remote: remoteCommand } : local),
     });
     results[index] = { ...result, counts, erroredOutsideTests };
     if (remoteCommand && result.code === NOT_RUN) return;
@@ -540,6 +545,7 @@ export async function runTests(
   if (notRun.length > 0) {
     const names = notRun.map((index) => queue[index].pkg.name).join(', ');
     console.log(`\n⚠ InstaBox could not run ${names}: running on this computer`);
+    local = sharedLimits(Math.min(concurrency, notRun.length));
     await runHere(notRun);
   }
   const failedOnes = results.some((result) => retryableFailedFiles(result).length > 0);
@@ -553,8 +559,8 @@ export async function runTests(
         runId: crypto.randomUUID(),
         trigger: telemetry.trigger,
         concurrency: Math.min(concurrency, queue.length),
-        workers: maxWorkers,
-        timeoutScale,
+        workers: local.maxWorkers,
+        timeoutScale: local.timeoutScale,
       },
       results.map((result) => ({
         suite: result.name,

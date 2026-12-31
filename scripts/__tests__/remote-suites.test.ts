@@ -12,7 +12,14 @@ let main: string;
 let worktree: string;
 
 function git(...args: string[]) {
-  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@localhost'];
+  const identity = [
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@localhost',
+    '-c',
+    'commit.gpgsign=false',
+  ];
   const env = testSuiteEnv(process.env);
   if (!Bun.spawnSync(['git', ...identity, ...args], { cwd: main, env }).success)
     throw new Error(`git ${args.join(' ')} failed`);

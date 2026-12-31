@@ -236,6 +236,13 @@ describe('railway templates', () => {
     expect((await provider.buildTemplate!(build)).isOk()).toBe(true);
   });
 
+  test('a checkpoint another server finished during the install is not this build’s', async () => {
+    const provider = providerWith();
+    provider.api.checkpoints.set('funny-runner-abc123', 'cp_other');
+    expect(expectOk(await provider.buildTemplate!(build)).foundReady).toBe(true);
+    expect(provider.api.checkpoints.get('funny-runner-abc123')).toBe('cp_other');
+  });
+
   test('a failed install saves nothing and still destroys the sandbox', async () => {
     const provider = providerWith();
     provider.api.nextCommand({ exitCode: 2 });

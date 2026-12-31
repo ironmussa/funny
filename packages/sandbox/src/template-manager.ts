@@ -83,7 +83,11 @@ export function createRunnerTemplateManager(
       return okAsync<void, never>(undefined);
     });
 
-  /** Best effort: what could not be deleted stays in the ledger for the next time. */
+  /**
+   * Best effort: what could not be deleted goes back to the ledger for the next
+   * time. It is forgotten first: a record left after the delete could later
+   * delete a template that another server made with the same name.
+   */
   const cleanupOlder = (
     accountKey: string,
     provider: SandboxProvider,
@@ -105,11 +109,15 @@ export function createRunnerTemplateManager(
         ResultAsync.combine(
           own
             .filter(({ version }) => version !== build.version)
-            .map(({ ref }) =>
-              remove({ providerId: provider.id, ref })
-                .mapErr((error) => error.message)
-                .andThen(() => ledger.forget(accountKey, ref))
-                .orElse((error) => cleanupFailed(error, ref)),
+            .map((template) =>
+              ledger
+                .forget(accountKey, template.ref)
+                .andThen(() =>
+                  remove({ providerId: provider.id, ref: template.ref }).orElse(({ message }) =>
+                    ledger.record(accountKey, template).andThen(() => errAsync(message)),
+                  ),
+                )
+                .orElse((error) => cleanupFailed(error, template.ref)),
             ),
         ),
       )

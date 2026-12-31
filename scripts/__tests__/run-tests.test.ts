@@ -16,6 +16,7 @@ import {
   timeoutScaleFor,
   workersPerSuite,
 } from '../run-tests';
+import { shellArgv } from '../shell';
 import type { TestTelemetry } from '../test-telemetry';
 
 let root: string;
@@ -267,7 +268,7 @@ describe('suites that run on another machine', () => {
   const note = (what: string, code = 0) =>
     `echo ${what} >> '${join(root, 'events')}'; exit ${code}`;
   const remotely = (name: string, code: number) => (run: { pkg: { name: string } }) =>
-    run.pkg.name === name ? ['bash', '-c', note('remote', code)] : null;
+    run.pkg.name === name ? shellArgv(note('remote', code)) : null;
   const suite = () => {
     pkg('big', '@x/big', {}, note('local'));
     return discoverPackages(root).filter((p) => p.name === '@x/big');
@@ -301,6 +302,25 @@ describe('suites that run on another machine', () => {
     expect(turns).toBe(1);
     expect(await events()).toBe('remote\nlocal\n');
   });
+});
+
+test('the suites another machine could not run share this computer like any others', async () => {
+  for (const name of ['a', 'b'])
+    pkg(name, `@p/${name}`, {}, 'echo bun test --parallel --timeout 100 > args');
+  const suites = discoverPackages(root).filter((p) => p.name.startsWith('@p/'));
+  const code = await runTests(
+    [...suites, ...discoverPackages(root).filter((p) => p.name === '@x/shared')],
+    root,
+    2,
+    undefined,
+    { trigger: 'manual', send: async () => {} },
+    { remote: (run) => (run.pkg.name.startsWith('@p/') ? shellArgv('exit 75') : null) },
+  );
+  expect(code).toBe(0);
+  for (const name of ['a', 'b'])
+    expect(await Bun.file(join(root, 'packages', name, 'args')).text()).toMatch(
+      /--parallel=\d+ --timeout 200/,
+    );
 });
 
 describe('scopedRuns', () => {

@@ -8,6 +8,21 @@ export const MAX_EXEC_SECONDS = 600;
 /** The exit code of a run that InstaBox did not carry to its end (`EX_TEMPFAIL`). */
 export const NOT_RUN = 75;
 const TRIES = 5;
+/** A request that got no whole answer by then never will: a caller may do its work elsewhere. */
+const REQUEST_TIMEOUT_MS = 5 * 60_000;
+/** The same for an operation of InstaBox, such as starting a machine. */
+const OPERATION_TIMEOUT_MS = 10 * 60_000;
+
+/** Throws once an operation that began now has taken too long. */
+function deadline(what: string): () => void {
+  const end = Date.now() + OPERATION_TIMEOUT_MS;
+  return () => {
+    if (Date.now() > end) throw new Error(`InstaBox did not finish in time: ${what}`);
+  };
+}
+
+const anySignal = (...signals: (AbortSignal | undefined)[]) =>
+  AbortSignal.any(signals.filter((signal) => signal !== undefined));
 
 export interface Snapshot {
   id: string;
@@ -31,7 +46,6 @@ interface Answer {
   error?: AnswerError | null;
   runtime?: { ready?: boolean };
   snapshots?: Snapshot[];
-  machines?: { name?: string; state?: string }[];
 }
 
 interface Output {
@@ -115,15 +129,20 @@ export class Instabox {
   ) {}
 
   /** Sends a request, and again when InstaBox says that the same one may work later. */
-  private async send(method: string, path: string, init: RequestInit = {}): Promise<Response> {
+  private async send(
+    method: string,
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('X-API-Key', this.apiKey);
     // The same key in every try: a create that did go through is not repeated.
     headers.set('Idempotency-Key', crypto.randomUUID());
     for (let attempt = 1; ; attempt++) {
       const res = await fetch(`${BASE_URL}${path}`, {
-        signal: this.signal,
         ...init,
+        signal: anySignal(init.signal ?? this.signal, AbortSignal.timeout(timeoutMs)),
         method,
         headers,
       });
@@ -156,12 +175,14 @@ export class Instabox {
 
   private async finish(operation: Answer): Promise<void> {
     let current = operation;
+    const checkTime = deadline('an operation');
     while (current.state !== 'succeeded') {
       if (current.state === 'failed') {
         throw new Error(
           `InstaBox operation failed: ${current.error?.message ?? 'no reason given'}`,
         );
       }
+      checkTime();
       current = await this.json('GET', `/v1/operations/${operation.id}?wait=25s`);
     }
   }
@@ -169,7 +190,9 @@ export class Instabox {
   /** Creates a machine and waits until it takes commands. */
   async create(request: CreateMachine): Promise<void> {
     await this.finish(await this.json('POST', '/v1/machines', request));
+    const checkTime = deadline('starting a machine');
     while ((await this.json('GET', `/v1/machines/${request.name}`)).runtime?.ready === false) {
+      checkTime();
       await Bun.sleep(300);
     }
   }
@@ -188,6 +211,7 @@ export class Instabox {
           signal,
           headers: { 'X-Confirm-Delete': id },
         });
+        this.ids.delete(machine);
         return;
       } catch (error) {
         if (error instanceof InstaboxError && error.status === 404) return;
@@ -197,14 +221,6 @@ export class Instabox {
         await Bun.sleep(2_000);
       }
     }
-  }
-
-  /** InstaBox lists a machine for a while after its delete: those are left out. */
-  async machineNames(): Promise<string[]> {
-    const { machines = [] } = await this.json('GET', '/v1/machines');
-    return machines.flatMap(({ name, state }) =>
-      name && state !== 'deleting' && state !== 'deleted' ? [name] : [],
-    );
   }
 
   /** Deletes a snapshot; machines made from it go on. One that is already gone is fine. */
@@ -225,7 +241,9 @@ export class Instabox {
     const { id } = await this.json('POST', `/v1/machines/${await this.idOf(machine)}/snapshots`, {
       name,
     });
+    const checkTime = deadline('saving a snapshot');
     for (;;) {
+      checkTime();
       const { status } = await this.json('GET', `/v1/snapshots/${id}`);
       if (status === 'ready') return;
       if (status === 'failed') throw new Error(`InstaBox could not save the snapshot ${name}`);
@@ -256,10 +274,15 @@ export class Instabox {
 
   /** Runs a command and writes its output here as it comes. Cancelling it kills the command. */
   async exec(machine: string, cmd: string, cwd?: string): Promise<ExecExit> {
-    const res = await this.send('POST', `/v1/machines/${await this.idOf(machine)}/exec`, {
-      body: JSON.stringify({ cmd, cwd, timeoutSeconds: MAX_EXEC_SECONDS }),
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    });
+    const res = await this.send(
+      'POST',
+      `/v1/machines/${await this.idOf(machine)}/exec`,
+      {
+        body: JSON.stringify({ cmd, cwd, timeoutSeconds: MAX_EXEC_SECONDS }),
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      },
+      (MAX_EXEC_SECONDS + 60) * 1000,
+    );
     const decoder = new TextDecoder();
     let buffer = '';
     for await (const chunk of res.body ?? []) {

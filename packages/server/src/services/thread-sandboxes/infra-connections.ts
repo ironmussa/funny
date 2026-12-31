@@ -157,10 +157,11 @@ export function createInfraConnectionService(registry: SandboxProviderRegistry) 
                 eq(projectSandboxSettings.userId, userId),
               ),
             );
-            await tx.delete(sandboxTemplates).where(eq(sandboxTemplates.connectionId, id));
             await tx
               .delete(infraConnections)
               .where(and(eq(infraConnections.id, id), eq(infraConnections.userId, userId)));
+            // Last: SQLite commits each write, and records without a connection do no harm.
+            await tx.delete(sandboxTemplates).where(eq(sandboxTemplates.connectionId, id));
           }),
           storage,
         ).map(() => undefined),

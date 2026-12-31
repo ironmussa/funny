@@ -33,6 +33,7 @@ import { z } from 'zod';
 
 import {
   isRetryableSandboxError,
+  type BuiltTemplate,
   type CreateSandboxRequest,
   type NormalizedSandboxState,
   type SandboxCapabilities,
@@ -268,9 +269,14 @@ export function createRailwayProvider(
     })
       // The capture is of a live disk: flush what the install just wrote.
       .andThen(() => provider.exec(handle, 'sync', { timeoutMs: LIFECYCLE_TIMEOUT_MS }))
-      .andThen(() =>
-        saveCheckpoint(handle, railwayTemplateName(req.serverVersion, req.variant), req.signal),
-      );
+      .andThen(listCheckpoints)
+      .andThen((all) => {
+        const name = railwayTemplateName(req.serverVersion, req.variant);
+        // Another server finished it during the install: it is not this build's.
+        return all.some((c) => c.key === name)
+          ? okAsync<BuiltTemplate, SandboxError>({ ...templateRef(name), foundReady: true })
+          : saveCheckpoint(handle, name, req.signal);
+      });
 
   const provider: SandboxProvider = {
     id: RAILWAY_PROVIDER_ID,

@@ -8,6 +8,7 @@ import {
   planSync,
   setupAfter,
   setupFor,
+  untouched,
 } from '../remote-test';
 
 test('only what differs is sent, and what is gone here is deleted there', () => {
@@ -105,19 +106,35 @@ test('the command line', () => {
   expect(() => parseOptions(['--nope'])).toThrow();
 });
 
-test('a machine that is being deleted is not at work', async () => {
-  const machines = [
-    { name: 'busy', state: 'running' },
-    { name: 'going', state: 'deleting' },
-    { name: 'gone', state: 'deleted' },
-  ];
+test('several arguments keep their limits; a single one is a shell command', () => {
+  const command = (...argv: string[]) => parseOptions(['--', ...argv]).command;
+  expect(command('bun', 'test', '-t', 'two words', './a.test.ts')).toBe(
+    "bun test -t 'two words' ./a.test.ts",
+  );
+  expect(command("bun test -t 'two words' && echo ok")).toBe("bun test -t 'two words' && echo ok");
+});
+
+test('a file that a command changed or deleted on a kept machine is sent again', () => {
+  const manifest = { same: '-1', edited: '-2', deleted: '-3' };
+  const remote = untouched(manifest, ['same', 'edited', 'made-there'], ['edited', 'made-there']);
+  expect(planSync(manifest, remote)).toEqual({ changed: ['edited', 'deleted'], deleted: [] });
+});
+
+test('an operation that InstaBox never finishes ends with an error', async () => {
+  let now = 0;
+  const clock = spyOn(Date, 'now').mockImplementation(() => (now += 60_000));
   const fetched = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(async () => Response.json({ machines }), { preconnect: () => {} }),
+    Object.assign(async () => Response.json({ id: 'op', state: 'running' }), {
+      preconnect: () => {},
+    }),
   );
   try {
-    expect(await new Instabox('key').machineNames()).toEqual(['busy']);
+    const box = new Instabox('key');
+    const request = { name: 'm', vcpus: 8, memMiB: 1, deleteAfterSeconds: 1 };
+    await expect(box.create(request)).rejects.toThrow('did not finish in time');
   } finally {
     fetched.mockRestore();
+    clock.mockRestore();
   }
 });
 

@@ -53,6 +53,8 @@ const REMOTE_REPO = '/data/funny';
 const REMOTE_STATE = '/data/funny-sync/state.json';
 const REMOTE_FILES = '/data/funny-sync/files.tgz';
 const REMOTE_DELETED = '/data/funny-sync/deleted';
+const REMOTE_PRESENT = '/data/funny-sync/present';
+const REMOTE_TOUCHED = '/data/funny-sync/touched';
 
 const IMAGE_PREFIX = 'funny-tests-';
 const BUILDER_PREFIX = 'funny-image-';
@@ -145,9 +147,14 @@ function machineName(value: string | undefined): string {
   return value;
 }
 
+const shellArg = (arg: string) =>
+  /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
+
 /** The command from `argv[start]` on. Bun itself takes away a `--` that comes first. */
 function commandFrom(argv: string[], start: number): string {
-  const command = argv.slice(argv[start] === '--' ? start + 1 : start).join(' ');
+  const args = argv.slice(argv[start] === '--' ? start + 1 : start);
+  // One argument is a shell command; several are what the shell here already took apart.
+  const command = args.length === 1 ? args[0] : args.map(shellArg).join(' ');
   if (!command.trim()) throw new Error('Give a command after --');
   return command;
 }
@@ -296,11 +303,47 @@ interface MachineState {
 const saveState = (box: Instabox, machine: string, state: MachineState) =>
   box.upload(machine, REMOTE_STATE, JSON.stringify(state));
 
+/** The files of `manifest` that nothing changed on the machine, from what it has now. */
+export function untouched(manifest: Manifest, present: string[], touched: string[]): Manifest {
+  const kept = new Set(present);
+  for (const path of touched) kept.delete(path);
+  return Object.fromEntries(Object.entries(manifest).filter(([path]) => kept.has(path)));
+}
+
+/** What a kept machine has: an earlier command may have written or deleted files. */
+async function readMachine(
+  box: Instabox,
+  machine: string,
+  state: MachineState,
+): Promise<MachineState> {
+  const files =
+    'find . \\( -name node_modules -o -path ./.git \\) -prune -o \\( -type f -o -type l \\)';
+  await execOrThrow(
+    box,
+    machine,
+    `${files} -printf '%P\\0' > ${REMOTE_PRESENT} && ${files} -cnewer ${REMOTE_STATE} -printf '%P\\0' > ${REMOTE_TOUCHED}`,
+    REMOTE_REPO,
+  );
+  const [present = '', touched = ''] = await Promise.all(
+    [REMOTE_PRESENT, REMOTE_TOUCHED].map(async (path) => (await box.readText(machine, path)) ?? ''),
+  );
+  return {
+    ...state,
+    manifest: untouched(state.manifest, present.split('\0'), touched.split('\0')),
+  };
+}
+
 /** Makes the machine's copy of the repository the same as this checkout. */
-async function syncTo(box: Instabox, machine: string, manifest: Manifest): Promise<MachineState> {
+async function syncTo(
+  box: Instabox,
+  machine: string,
+  manifest: Manifest,
+  { wasUsed = false } = {},
+): Promise<MachineState> {
   const stored = await box.readText(machine, REMOTE_STATE);
   // Without a state every file is sent.
-  const before: MachineState = stored === null ? { manifest: {}, pending: [] } : JSON.parse(stored);
+  const saved: MachineState = stored === null ? { manifest: {}, pending: [] } : JSON.parse(stored);
+  const before = wasUsed && stored !== null ? await readMachine(box, machine, saved) : saved;
   const sync = planSync(manifest, before.manifest);
   const { changed, deleted } = sync;
   if (changed.length + deleted.length === 0) return before;
@@ -335,14 +378,23 @@ const randomId = () => crypto.randomUUID().slice(0, 8);
 
 /** Makes an image and deletes the ones it replaces. False when another process is making one. */
 async function makeImage(box: Instabox, manifest: Manifest): Promise<boolean> {
-  const builders = `${BUILDER_PREFIX}${BASE}-`;
-  if ((await box.machineNames()).some((name) => name.startsWith(builders))) return false;
-  const machine = `${builders}${randomId()}`;
+  // InstaBox refuses a second machine of the same name, so only one process makes an image.
+  const machine = `${BUILDER_PREFIX}${BASE}`;
   const name = `${IMAGE_PREFIX}${BASE}-${randomId()}`;
+  const currentId = async () => imagesOf(await box.snapshots(), BASE, Date.now()).current?.id;
+  const before = await currentId();
   try {
     await timed('machine', () =>
       box.create({ name: machine, ...SIZE, deleteAfterSeconds: DELETE_AFTER_SECONDS }),
     );
+  } catch (error) {
+    if (error instanceof InstaboxError && error.code === 'operation_conflict') return false;
+    await box.remove(machine);
+    throw error;
+  }
+  try {
+    // Another process finished one while this one waited for the name.
+    if ((await currentId()) !== before) return false;
     const state = await timed('files', () => syncTo(box, machine, manifest));
     for (const cmd of IMAGE_SETUP) await timed('tools', () => execOrThrow(box, machine, cmd));
     await runSetup(box, machine, state, state.pending);
@@ -424,7 +476,9 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
   const isKept = options.isKept || options.machine !== undefined;
   try {
     if (!options.machine) await startMachine(box, machine, isKept, manifest);
-    const state = await timed('files', () => syncTo(box, machine, manifest));
+    const state = await timed('files', () =>
+      syncTo(box, machine, manifest, { wasUsed: options.machine !== undefined }),
+    );
     await runSetup(box, machine, state, setupFor(options.command, state.pending));
     const exit = await timed('tests', () =>
       box.exec(machine, `${SHELL_SETUP}; ${options.command}`, REMOTE_REPO),

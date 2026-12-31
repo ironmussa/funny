@@ -10,8 +10,10 @@
  * conversation, `thread-snapshot.ts`, or a page of it) and
  * `funny_thread_changes` (what the review panel shows: git state, changed
  * files, one file's diff). Without them an agent handed a thread link opens it
- * in the browser. `funny_send_to_thread` and `funny_thread_set_stage` ask the
- * server to message or move another thread; the server decides every refusal.
+ * in the browser. A read also lists the messages in the thread's queue.
+ * `funny_send_to_thread`, `funny_thread_set_stage` and
+ * `funny_remove_queued_message` ask the server to message or move another
+ * thread, or to take a message out of its queue; the server decides every refusal.
  *
  * Security: only threads of the spawn's user (from the grant, never from the
  * model) are readable, through `requireThread`'s ownership check; a steer
@@ -40,10 +42,12 @@ import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from './a
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
 import type { RuntimeThreadRecord } from './server-interfaces.js';
+import { getServices } from './service-registry.js';
 import { canDoGitOps } from './thread-context.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThreadMessages } from './thread-manager.js';
 import { turnChainDepth } from './thread-message-chain.js';
+import { describeQueue, imageCountText, queueRowsSchema } from './thread-queue-text.js';
 import {
   THREAD_READ_TTL_HOURS,
   writeThreadSnapshot,
@@ -147,6 +151,25 @@ function describeThread(thread: OwnThread): string {
   return fields.flatMap(([key, value]) => (value ? [`${key}: ${value}`] : [])).join('\n');
 }
 
+/** The thread's queued messages, or that they could not be read; empty when there are none. */
+async function readQueue(threadId: string): Promise<string> {
+  try {
+    const { messageQueue } = getServices();
+    const [items, next] = await Promise.all([
+      messageQueue.listQueue(threadId),
+      messageQueue.peek(threadId),
+    ]);
+    return describeQueue(queueRowsSchema.parse(items), next?.queuePaused === true);
+  } catch (error) {
+    log.warn('Thread queue read failed', {
+      namespace: 'agent-thread-tools',
+      threadId,
+      error: String(error),
+    });
+    return 'queued messages: could not be read; the thread may have some.';
+  }
+}
+
 /** The start of `text`, and a note naming `file` when the rest is only there. */
 function excerpt(label: string, text: string | null, max: number, file: string): string {
   if (!text) return `${label}: (none)`;
@@ -157,7 +180,7 @@ function excerpt(label: string, text: string | null, max: number, file: string):
 }
 
 /** The default answer: what the thread is about, and where all of it can be searched. */
-function describeSnapshot(thread: OwnThread, snapshot: ThreadSnapshot): string {
+function describeSnapshot(thread: OwnThread, snapshot: ThreadSnapshot, queue: string): string {
   const { messages, full } = snapshot;
   const missing = snapshot.missingFrom
     ? ` (INCOMPLETE: the thread has ${snapshot.missingFrom})`
@@ -168,12 +191,15 @@ function describeSnapshot(thread: OwnThread, snapshot: ThreadSnapshot): string {
       `snapshot taken: ${snapshot.takenAt}`,
     excerpt('original request', snapshot.request, MAX_REQUEST_BYTES, 'messages.md'),
     excerpt("agent's last message", snapshot.answer, MAX_ANSWER_BYTES, 'messages.md'),
+    queue,
     `The whole thread, on this machine for ${THREAD_READ_TTL_HOURS} hours:\n` +
       `- ${messages.path} (${formatSize(messages.bytes)}): the text, tools as counts\n` +
       `- ${full.path} (${formatSize(full.bytes)}): with every tool call and its output`,
     'Search these files with grep (each message starts with "=== [time] role"); do not read ' +
       'them whole.',
-  ].join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /** How to get the messages before a page; empty when `oldest` starts the thread. */
@@ -183,10 +209,11 @@ function olderMessagesNote(oldest: PageMessage | undefined, left: number, more: 
   return `Older messages remain${why}: call again with before="${oldest.timestamp}".`;
 }
 
-/** One page of the conversation, at most `MAX_PAGE_BYTES` with `note` and the thread's data. */
+/** One page of the conversation, at most `MAX_PAGE_BYTES` with `note`, the thread's data and queue. */
 async function readPage(
   thread: OwnThread,
   args: { limit?: number; before?: string },
+  queue: string,
   note?: string,
 ): Promise<string> {
   const page = await getThreadMessages({
@@ -196,7 +223,7 @@ async function readPage(
     direction: 'before',
   });
   const messages = pageMessagesSchema.parse(page.messages ?? []);
-  const head = note ? `${describeThread(thread)}\n\n${note}` : describeThread(thread);
+  const head = [describeThread(thread), queue, note].filter(Boolean).join('\n\n');
   const { text, shown } = transcriptPage(
     messages,
     MAX_PAGE_BYTES - byteLength(head) - PAGE_NOTES_BYTES,
@@ -211,9 +238,9 @@ async function readPage(
  * same machine: funny's MCP listener answers on loopback only, a sandbox's own
  * runner included. When they cannot be written, the answer is a page.
  */
-async function readWholeThread(thread: OwnThread, userId: string): Promise<string> {
+async function readWholeThread(thread: OwnThread, userId: string, queue: string): Promise<string> {
   const snapshot = await writeThreadSnapshot(userId, thread.id);
-  if (snapshot.isOk()) return describeSnapshot(thread, snapshot.value);
+  if (snapshot.isOk()) return describeSnapshot(thread, snapshot.value, queue);
   log.warn('Thread snapshot failed; answering with a page', {
     namespace: 'agent-thread-tools',
     threadId: thread.id,
@@ -222,6 +249,7 @@ async function readWholeThread(thread: OwnThread, userId: string): Promise<strin
   return readPage(
     thread,
     {},
+    queue,
     'The files with the whole thread could not be written; these are its latest messages.',
   );
 }
@@ -236,7 +264,9 @@ function readThreadTool(userId: string): AgentToolDefinition {
       'thread, written again at each call: messages.md (the text) and full.md (with the ' +
       'tool calls and their output). Search the files with grep; do not read them whole. ' +
       'Pass `limit` or `before` to get a page of messages here instead (oldest first, ' +
-      'the LATEST ones without `before`), without files.',
+      'the LATEST ones without `before`), without files. Both also list the messages in ' +
+      "the thread's queue, which its agent has not received yet (id, who queued each one, " +
+      'text); funny_remove_queued_message takes one out.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       limit: z
@@ -259,8 +289,11 @@ function readThreadTool(userId: string): AgentToolDefinition {
       const found = await ownThread(args.thread, userId);
       if (!found.ok) return errorResult(found.error);
       const paged = args.limit !== undefined || args.before !== undefined;
+      const queue = await readQueue(found.thread.id);
       return textResult(
-        paged ? await readPage(found.thread, args) : await readWholeThread(found.thread, userId),
+        paged
+          ? await readPage(found.thread, args, queue)
+          : await readWholeThread(found.thread, userId, queue),
       );
     },
   };
@@ -451,7 +484,15 @@ function setStageTool(ctx: AgentToolContext, request: RemoteDataRequest): AgentT
       const stage = args.stage.trim();
       const refusal = stageRefusal(stage);
       if (refusal) return errorResult(refusal);
-      const response = await askToSetStage(ctx, request, parseThreadRef(args.thread), stage);
+      // The sender is this thread (from the grant); the server takes the owner
+      // from its row, never from anything the model sends.
+      const response = await askServer(ctx, 'funny_thread_set_stage', () =>
+        request('data:set_thread_stage', {
+          threadId: ctx.threadId,
+          target: parseThreadRef(args.thread),
+          stage,
+        }),
+      );
       if (!response || response.error) {
         return errorResult(
           isString(response?.message) ? response.message : 'Could not move the thread.',
@@ -468,45 +509,91 @@ function stageRefusal(stage: string): string | null {
   return `Unknown stage "${stage}". Use one of: ${SETTABLE_STAGES.join(', ')}.`;
 }
 
-/** The server's answer to the stage move, or null when the request failed. */
-async function askToSetStage(
+/** The server's answer to a tool's request, or null when the request failed. */
+async function askServer(
   ctx: AgentToolContext,
-  request: RemoteDataRequest,
-  target: string,
-  stage: string,
+  tool: string,
+  ask: () => Promise<any>,
 ): Promise<any> {
+  const fields = { namespace: 'agent-thread-tools', threadId: ctx.threadId, tool };
   try {
-    // The sender is this thread (from the grant); the server takes the owner
-    // from its row, never from anything the model sends.
-    const response = await request('data:set_thread_stage', {
-      threadId: ctx.threadId,
-      target,
-      stage,
-    });
-    log.info('funny_thread_set_stage', {
-      namespace: 'agent-thread-tools',
-      threadId: ctx.threadId,
-      refused: !!response?.error,
-    });
+    const response = await ask();
+    log.info('Thread tool answered', { ...fields, refused: !!response?.error });
     return response;
   } catch (error) {
-    log.warn('funny_thread_set_stage failed', {
-      namespace: 'agent-thread-tools',
-      threadId: ctx.threadId,
-      error: String(error),
-    });
+    log.warn('Thread tool request failed', { ...fields, error: String(error) });
     return null;
   }
+}
+
+/** A thread's id, with its title when it has one. */
+function namedThread(id: string, title: string | undefined): string {
+  const line = title ? titleLine(title) : '';
+  return line ? `${id} "${line}"` : id;
 }
 
 /** The text naming the thread and its old and new stage. */
 function describeStageMove(response: any, ref: string, stage: string): string {
   const id = String(response.threadId ?? ref);
-  const title = isString(response.title) ? response.title.replace(/\s+/g, ' ').trim() : '';
-  const named = title ? `Thread ${id} "${title}"` : `Thread ${id}`;
+  const named = `Thread ${namedThread(id, response.title)}`;
   const to = String(response.toStage ?? stage);
   if (response.changed === false) return `${named} is already in stage ${to}; nothing changed.`;
   return `${named} moved from stage ${String(response.fromStage || '(none)')} to ${to}.`;
+}
+
+/**
+ * `funny_remove_queued_message`: the server takes the owner from this thread's
+ * row, refuses the threads `funny_thread_set_stage` refuses, and removes the
+ * message unless the agent already received it.
+ */
+function removeQueuedMessageTool(
+  ctx: AgentToolContext,
+  request: RemoteDataRequest,
+): AgentToolDefinition {
+  return {
+    name: 'funny_remove_queued_message',
+    description:
+      "Remove ONE message from the queue of one of your owner's threads, so that its agent " +
+      'never receives it. funny_read_thread lists the queued messages and their ids. The ' +
+      'answer gives the removed text; there is no undo. A message may have been written by ' +
+      'your owner: remove one only when the task calls for it, and say which one you ' +
+      'removed. An archived, read-only or external thread is refused.',
+    schema: {
+      thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
+      messageId: z
+        .string()
+        .min(1)
+        .describe('The id of the queued message, as funny_read_thread prints it.'),
+    },
+    run: async (args) => {
+      const response = await askServer(ctx, 'funny_remove_queued_message', () =>
+        request('data:remove_queued_message', {
+          threadId: ctx.threadId,
+          target: parseThreadRef(args.thread),
+          messageId: args.messageId.trim(),
+        }),
+      );
+      if (!response || response.error) {
+        return errorResult(
+          isString(response?.message)
+            ? response.message
+            : 'Could not confirm the removal. Read the thread again to see its queue.',
+        );
+      }
+      return textResult(describeRemoval(response, args.thread));
+    },
+  };
+}
+
+/** What was removed, whole, so that it can be sent again. */
+function describeRemoval(response: any, ref: string): string {
+  const thread = namedThread(String(response.threadId ?? ref), response.title);
+  const images = Number(response.imageCount ?? 0);
+  const lost = images > 0 ? ` Its ${imageCountText(images)} went with it.` : '';
+  return (
+    `Removed from the queue of thread ${thread}; ${Number(response.queuedCount ?? 0)} still ` +
+    `queued.${lost} The removed text:\n\n${String(response.content ?? '')}`
+  );
 }
 
 /** The thread tools, bound to one spawn's user and thread (from the grant, never the model). */
@@ -519,5 +606,6 @@ export function threadToolDefinitions(
     threadChangesTool(ctx.userId),
     sendToThreadTool(ctx, request),
     setStageTool(ctx, request),
+    removeQueuedMessageTool(ctx, request),
   ];
 }

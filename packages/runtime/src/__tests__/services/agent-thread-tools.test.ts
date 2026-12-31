@@ -13,6 +13,8 @@ const mocks = (() => ({
   getDiffSummary: vi.fn(),
   getSingleFileDiff: vi.fn(),
   resolveRepoRelativePath: vi.fn(),
+  listQueue: vi.fn(),
+  peek: vi.fn(),
 }))();
 
 mock.module('../../utils/route-helpers.js', () => ({
@@ -22,6 +24,9 @@ mock.module('../../utils/route-helpers.js', () => ({
 mock.module('../../services/thread-manager.js', () => ({
   getThread: mocks.getThread,
   getThreadMessages: mocks.getThreadMessages,
+}));
+mock.module('../../services/service-registry.js', () => ({
+  getServices: () => ({ messageQueue: { listQueue: mocks.listQueue, peek: mocks.peek } }),
 }));
 mock.module('@funny/core/git', () => ({
   deriveGitSyncState: () => 'dirty',
@@ -50,6 +55,23 @@ const THREAD = {
   baseBranch: 'master',
 };
 
+/** The queue as the server's `data:list_queue` and `data:peek_message` answer it. */
+function serveQueue(rows: Record<string, unknown>[], queuePaused = false) {
+  mocks.listQueue.mockResolvedValue(rows);
+  mocks.peek.mockResolvedValue(rows[0] ? { ...rows[0], queuePaused } : null);
+}
+
+const queued = (id: string, content: string, more: Record<string, unknown> = {}) => ({
+  id,
+  threadId: 'other-thread',
+  content,
+  images: null,
+  threadMessage: null,
+  origin: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  ...more,
+});
+
 function tool(name: string) {
   const t = threadToolDefinitions({ threadId: 'current', userId: USER }).find(
     (x) => x.name === name,
@@ -66,6 +88,7 @@ beforeEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset();
   mocks.requireThread.mockResolvedValue(ok(THREAD));
   mocks.ensureThreadCwd.mockResolvedValue(ok('/work/x'));
+  serveQueue([]);
 });
 
 describe('parseThreadRef', () => {
@@ -362,6 +385,82 @@ describe('funny_read_thread', () => {
     expect(text).toContain('msg m1\nhi');
     expect(text).toContain('[message cut to fit the page]');
   });
+
+  describe('the queue', () => {
+    beforeEach(() => serveMessages([{ id: 'm1', role: 'user', content: 'go', timestamp: at(1) }]));
+
+    test.each([{}, { limit: 5 }])(
+      'lists who queued each message and its text (%p)',
+      async (args) => {
+        const fromThread = { id: 'x', fromThreadId: 'boss', fromTitle: 'B', chainDepth: 1 };
+        serveQueue(
+          [
+            queued('q1', 'and\nthe tests', { images: '[{},{}]' }),
+            queued('q2', 'rebase', { threadMessage: JSON.stringify(fromThread) }),
+            queued('q3', 'merged', {
+              threadMessage: JSON.stringify({ ...fromThread, source: 'factory' }),
+            }),
+            queued('q4', 'check CI', { origin: 'wake' }),
+          ],
+          true,
+        );
+        const { text } = await read(args);
+        expect(mocks.listQueue).toHaveBeenCalledWith('other-thread');
+        expect(text).toContain(
+          'queued messages, not sent to the agent yet: 4 (the queue is PAUSED',
+        );
+        const time = '2026-01-01T00:00:00.000Z';
+        expect(text).toContain(`- q1 (queued by a person, ${time}, 2 images):\n  and\n  the tests`);
+        expect(text).toContain(`- q2 (queued by thread:boss, ${time}):\n  rebase`);
+        expect(text).toContain(`- q3 (queued by the issue factory, ${time}):\n  merged`);
+        expect(text).toContain(
+          `- q4 (queued by funny (a wake for the agent), ${time}):\n  check CI`,
+        );
+      },
+    );
+
+    test('says nothing when it is empty, and not paused when it runs', async () => {
+      expect((await read()).text).not.toContain('queued');
+      serveQueue([queued('q1', 'hi')]);
+      const { text } = await read();
+      expect(text).toContain('not sent to the agent yet: 1\n');
+      expect(text).not.toContain('PAUSED');
+    });
+
+    test('a long message is cut with its size, and a short one beside it is whole', async () => {
+      serveQueue([queued('q1', 'short'), queued('q2', 'ñ'.repeat(10_000))]);
+      const { text } = await read();
+      expect(text).toContain('  short\n- q2');
+      expect(text).toContain('TRUNCATED: 19.5 KB in all):\n  ñ');
+      expect(text).not.toContain('\uFFFD');
+    });
+
+    test('a page stays within 20 KB with a long queue and says how many it left out', async () => {
+      serveMessages(
+        Array.from({ length: 40 }, (_, i) => ({
+          id: `m${i}`,
+          role: 'assistant',
+          content: 'ñ'.repeat(900),
+          timestamp: at(i),
+        })),
+      );
+      serveQueue(Array.from({ length: 200 }, (_, i) => queued(`q${i}`, 'x'.repeat(5_000))));
+      const { text } = await read({ limit: 40 });
+      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(20 * 1024);
+      const listed = [...text.matchAll(/^- q\d+ /gm)].length;
+      expect(listed).toBeGreaterThan(10);
+      expect(text).toContain(`(${200 - listed} more not listed)`);
+      expect(text).toContain('msg m39');
+    });
+
+    test('one that cannot be read is said, and the thread is still read', async () => {
+      mocks.listQueue.mockRejectedValue(new Error('offline'));
+      const { text, isError } = await read();
+      expect(isError).toBe(false);
+      expect(text).toContain('queued messages: could not be read');
+      expect(text).toContain('original request:\ngo');
+    });
+  });
 });
 
 describe('funny_thread_changes', () => {
@@ -561,5 +660,58 @@ describe('funny_thread_set_stage', () => {
       content: [{ type: 'text', text: 'Could not move the thread.' }],
       isError: true,
     });
+  });
+});
+
+describe('funny_remove_queued_message', () => {
+  function removeTool(request: (type: string, data: unknown) => Promise<unknown>) {
+    const t = threadToolDefinitions({ threadId: 'current', userId: USER }, request).find(
+      (x) => x.name === 'funny_remove_queued_message',
+    );
+    if (!t) throw new Error('funny_remove_queued_message not registered');
+    return (args: Record<string, unknown>) => t.run(args, undefined);
+  }
+  const answer = (text: string) => ({ content: [{ type: 'text' as const, text }] });
+  const failure = (text: string) => ({ ...answer(text), isError: true });
+
+  test('asks as this thread (from the grant) and gives the removed text back whole', async () => {
+    const content = 'long '.repeat(5_000);
+    const request = vi.fn(async (_type: string, _data: unknown) => ({
+      threadId: 'b',
+      title: 'Fix\nit',
+      content,
+      imageCount: 1,
+      queuedCount: 2,
+    }));
+    const result = await removeTool(request)({
+      thread: 'https://x/threads?thread=b',
+      messageId: ' q1 ',
+      threadId: 'spoofed',
+    });
+    expect(request).toHaveBeenCalledWith('data:remove_queued_message', {
+      threadId: 'current',
+      target: 'b',
+      messageId: 'q1',
+    });
+    expect(result).toEqual(
+      answer(
+        'Removed from the queue of thread b "Fix it"; 2 still queued. Its 1 image went with it. ' +
+          `The removed text:\n\n${content}`,
+      ),
+    );
+  });
+
+  test('a refusal is returned as the server worded it', async () => {
+    const run = removeTool(async () => ({ error: 'not-found', message: 'It was already sent.' }));
+    expect(await run({ thread: 'b', messageId: 'q1' })).toEqual(failure('It was already sent.'));
+  });
+
+  test('a transport failure does not claim either outcome', async () => {
+    const run = removeTool(async () => {
+      throw new Error('offline');
+    });
+    expect(await run({ thread: 'b', messageId: 'q1' })).toEqual(
+      failure('Could not confirm the removal. Read the thread again to see its queue.'),
+    );
   });
 });

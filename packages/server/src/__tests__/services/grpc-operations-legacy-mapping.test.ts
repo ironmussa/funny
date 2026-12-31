@@ -124,6 +124,17 @@ describe('operations handler legacy request mapping', () => {
     ).toEqual({ type: 'data:set_thread_stage', threadId: 't1', target: 'b1', stage: 'done' });
   });
 
+  test('a queued message removal carries the sender, the target and the message, and no user', async () => {
+    expect(
+      await mapKind('removeQueuedMessage', { threadId: 't1', target: 'b1', messageId: 'q1' }),
+    ).toEqual({
+      type: 'data:remove_queued_message',
+      threadId: 't1',
+      target: 'b1',
+      messageId: 'q1',
+    });
+  });
+
   test('a secret deletion request carries the asking thread, the secret and the reason, and no user', async () => {
     expect(
       await mapKind('requestSecretDeletion', {

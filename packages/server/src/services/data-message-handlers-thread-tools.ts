@@ -7,7 +7,8 @@
  * Executors for the runner → server data messages of the `funny` MCP thread
  * tools, part of the dispatch table in `data-message-handlers.ts`: a message to
  * another thread of the owner (`funny_send_to_thread`) and a kanban stage move
- * (`funny_thread_set_stage`), and a read of the owner's settings
+ * (`funny_thread_set_stage`), the removal of a queued message
+ * (`funny_remove_queued_message`), and a read of the owner's settings
  * (`funny_settings_get`). Each service takes the owner from the sending
  * thread's row and decides every refusal. Also the title a runner generated for
  * a new thread.
@@ -54,6 +55,20 @@ export const THREAD_TOOL_DATA_HANDLERS = {
     return moved.isOk()
       ? { type, ...moved.value }
       : { type, error: moved.error.kind, message: moved.error.message };
+  },
+  // An agent removes a message from the queue of a thread of its owner
+  // (funny_remove_queued_message). A refusal is an answer the agent reads.
+  'data:remove_queued_message': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:remove_queued_message_response';
+    const { removeQueuedMessageForAgent } = await import('./agent-thread-queue.js');
+    const removed = await removeQueuedMessageForAgent({
+      ...input,
+      runnerId,
+      runnerOwnerId: ownerId,
+    });
+    return removed.isOk()
+      ? { type, ...removed.value }
+      : { type, error: removed.error.kind, message: removed.error.message };
   },
   // An agent reads its owner's settings (funny_settings_get): an allowlist,
   // credentials only as configured or not. A refusal is an answer the agent reads.

@@ -211,6 +211,7 @@ const ORCHESTRATOR_FUNNY_TOOLS: readonly string[] = [
   'funny_search_threads',
   'funny_send_to_thread',
   'funny_thread_set_stage',
+  'funny_remove_queued_message',
   'funny_watch',
   // Names only, never a value: which credentials exist, to name them in a brief.
   'funny_list_secrets',

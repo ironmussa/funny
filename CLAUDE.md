@@ -293,6 +293,8 @@ A thread's agent works with the issues of its project's repository as the thread
 
 The `funny` MCP tool `funny_thread_set_stage` moves one of the owner's threads to a kanban stage, decided the same way on the server (`server/services/agent-thread-stage.ts`, `data:set_thread_stage`, never from a sandbox): the owner comes from the sending thread's row, another user's thread or a missing id is not found, the sender must pass `ownerToolAccess` as a write, an archived, read-only or external thread and the `archived` stage are refused, a `done` never deletes an unmerged branch, and the move goes through the board's writer (`ThreadsPort.setStage`: stage, stage history, `thread:stage-changed`). Never write a thread's stage directly from an agent path.
 
+`funny_read_thread` also lists the messages in the thread's queue, and the `funny` MCP tool `funny_remove_queued_message` takes one out (`server/services/agent-thread-queue.ts`, `data:remove_queued_message`, never from a sandbox). Which thread an agent's tool may change is decided once, for this tool and the stage one, in `server/services/agent-thread-target.ts`: use it for a new tool that changes another thread.
+
 The `funny` MCP tool `funny_settings_get` lets a thread's agent read its owner's settings for the thread's project (`server/services/agent-settings/`, `data:get_settings`, never from a sandbox; refused like an owner tool's write, so also from a thread line shared for steering). It is read only, and its answer is parsed through the allowlist `agentSettingsSchema` (`@funny/shared/contracts/agent-settings`): a credential is only configured or not. Add a setting there by name; never return a row, a value, an account label or an email.
 
 ### Artifacts (forms)

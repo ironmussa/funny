@@ -426,6 +426,7 @@ describe('the funny server instructions', () => {
           'funny_search_threads',
           'funny_send_to_thread',
           'funny_thread_set_stage',
+          'funny_remove_queued_message',
           'funny_watch',
           'funny_factory_runs',
           'funny_list_secrets',

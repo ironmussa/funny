@@ -438,7 +438,8 @@ export async function startBunServer(opts: BunHostOptions) {
 /**
  * What an agent asks the server to start on a runner: messages to another
  * thread (thread-to-thread-messages), threads in another project
- * (agent-spawn-thread) and stage moves of another thread (funny_thread_set_stage).
+ * (agent-spawn-thread), stage moves of another thread (funny_thread_set_stage)
+ * and the removal of its queued messages (funny_remove_queued_message).
  */
 let spawnRequestSweep: { stop(): void } | null = null;
 
@@ -456,6 +457,8 @@ async function configureAgentRequests(
   spawnRequestSweep = startSpawnRequests({ ports, start: startApprovedSpawn });
   const { configureAgentThreadStage } = await import('../../services/agent-thread-stage.js');
   configureAgentThreadStage({ browserEvents, ports });
+  const { configureAgentThreadQueue } = await import('../../services/agent-thread-queue.js');
+  configureAgentThreadQueue({ browserEvents });
 }
 
 /**

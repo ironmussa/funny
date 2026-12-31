@@ -3,11 +3,9 @@
  */
 
 import type { QueuedMessage } from '@funny/shared';
-import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
-import { parseStoredJson } from '@funny/shared/json-validation';
+import { countStoredImages, queuedOrigin } from '@funny/shared/queued-message';
 import { and, asc, desc, eq, exists, inArray, notExists, or, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
-import { z } from 'zod';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import { messageQueue, threads } from '../db/schema.js';
@@ -38,28 +36,6 @@ export type QueueHead = QueueEntry & { queuePaused: boolean };
 
 /** The order messages leave the queue in: one sent now first. */
 const LEAVING_ORDER = [desc(messageQueue.sendNow), asc(messageQueue.sortOrder)] as const;
-
-/** How many images a stored `images` JSON array holds (0 when absent or unreadable). */
-function countStoredImages(images: string | null): number {
-  if (!images) return 0;
-  const parsed = parseStoredJson(z.array(z.unknown()), images, 'queued message images');
-  return parsed.ok ? parsed.value.length : 0;
-}
-
-/** Who queued a message nobody typed, for the browser; empty for a person's. */
-function queuedOrigin(entry: QueueEntry): Pick<QueuedMessage, 'origin' | 'fromThreadId'> {
-  if (entry.threadMessage) {
-    const parsed = parseStoredJson(
-      threadMessageDeliverySchema,
-      entry.threadMessage,
-      'queued thread message',
-    );
-    if (!parsed.ok) return { origin: 'thread' };
-    if (parsed.value.source === 'factory') return { origin: 'factory' };
-    return { origin: 'thread', fromThreadId: parsed.value.fromThreadId };
-  }
-  return entry.origin === 'wake' ? { origin: 'wake' } : {};
-}
 
 /**
  * The browser's view of a queued message: its image count instead of the
@@ -197,16 +173,24 @@ export async function dequeue(threadId: string): Promise<QueueEntry | null> {
   }
 }
 
-/** Remove a queued message of the thread; false when it is not queued (any more). */
-export async function cancel(messageId: string, threadId: string): Promise<boolean> {
-  const removed = await db
+/**
+ * Remove a queued message of the thread and answer it as it was stored at that
+ * moment; null when it is not queued (any more).
+ */
+export async function remove(messageId: string, threadId: string): Promise<QueueEntry | null> {
+  const [row] = await db
     .delete(messageQueue)
     .where(and(eq(messageQueue.id, messageId), eq(messageQueue.threadId, threadId)))
-    .returning({ id: messageQueue.id });
-  if (removed.length === 0) return false;
+    .returning();
+  if (!row) return null;
   await endPauseWhenEmpty(threadId);
   log.info('Queued message cancelled', { namespace: 'queue', messageId });
-  return true;
+  return row;
+}
+
+/** Remove a queued message of the thread; false when it is not queued (any more). */
+export async function cancel(messageId: string, threadId: string): Promise<boolean> {
+  return (await remove(messageId, threadId)) !== null;
 }
 
 /** Change a queued message of the thread; null when it is not queued (any more). */

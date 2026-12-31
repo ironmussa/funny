@@ -137,6 +137,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_list_secrets',
       'funny_move_to_worktree',
       'funny_read_thread',
+      'funny_remove_queued_message',
       'funny_request_secret',
       'funny_run_checks',
       'funny_run_command',

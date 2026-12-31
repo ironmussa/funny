@@ -642,6 +642,14 @@ const ADDED: { readonly [type: string]: Row } = {
     'data:set_thread_stage is not available to a sandbox runner',
     'data:set_thread_stage is not available to a sandbox runner',
   ],
+  // funny_remove_queued_message: as funny_thread_set_stage.
+  'data:remove_queued_message': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:remove_queued_message is not available to a sandbox runner',
+    'data:remove_queued_message is not available to a sandbox runner',
+  ],
   // funny_settings_get: the scope covers the asking thread; the service decides
   // from its row. Never from a sandbox.
   'data:get_settings': [
@@ -831,10 +839,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 104 operations, and no other', () => {
+  test('the table covers the 105 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(104);
+    expect(Object.keys(EXPECTED)).toHaveLength(105);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

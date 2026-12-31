@@ -16,6 +16,8 @@ import { buildMessage } from '../helpers/builders-stores';
 const mockGetThread = vi.fn();
 const mockGetThreadMessages = vi.fn();
 
+const mockMetric = vi.fn();
+mock.module('@/lib/telemetry', () => ({ metric: mockMetric }));
 mock.module('@/lib/api', () => ({
   api: { getThread: mockGetThread, getThreadMessages: mockGetThreadMessages },
 }));
@@ -239,13 +241,57 @@ describe('fetchThreadForOpen', () => {
     expect(thread.messages).toBe(first.messages);
   });
 
-  test('a snapshot kept while the thread ran is never extended', async () => {
-    await reopen(
-      threadWithLast('t1', 200, 300, { status: 'running' }),
-      threadWithLast('t1', 1, 305),
-    );
-    expect(mockGetThreadMessages).not.toHaveBeenCalled();
-    expect(mockGetThread.mock.calls[2][1]).toBe(200);
+  describe('a snapshot kept while the thread ran', () => {
+    const call = (n: number, output?: string) => ({
+      id: `tc${n}`,
+      messageId: `m${n}`,
+      name: 'Bash',
+      input: '{}',
+      ...(output !== undefined && { output }),
+    });
+    const lastLoad = () => mockMetric.mock.calls.at(-1)?.[2].attributes;
+
+    /** Kept running with one answered call on m150; 5 messages later the server's mark is `mark`. */
+    async function grow(mark: string | undefined) {
+      const first = threadWithLast('t1', 200, 300, { status: 'running', toolCallMark: '1:1:4' });
+      first.messages[50] = { ...first.messages[50], toolCalls: [call(150, 'done')] };
+      const page = pageAfter('t1', 289, 305);
+      page.messages[14].toolCalls = [call(304)];
+      mockGetThreadMessages.mockReturnValueOnce(okAsync(page));
+      return reopen(first, threadWithLast('t1', 1, 305, { status: 'running', toolCallMark: mark }));
+    }
+
+    test('is extended when its tool calls and answers count as the server says', async () => {
+      const thread = await grow('2:1:4');
+      expect(mockGetThread).toHaveBeenCalledTimes(2);
+      expect(thread.messages.map((m) => m.id)).toEqual(
+        threadWithLast('t1', 200, 305).messages.map((m) => m.id),
+      );
+      expect(thread.messages.at(-1)?.toolCalls).toEqual([call(304)]);
+      expect(lastLoad()).toEqual({ source: 'data-actor', mode: 'updated' });
+    });
+
+    test('is loaded in full when an older message gained a tool call or an answer', async () => {
+      for (const mark of ['3:1:4', '2:2:9']) {
+        resetThreadSnapshots();
+        mockGetThread.mockReset();
+        mockGetThreadMessages.mockReset();
+        await grow(mark);
+        expect(mockGetThread.mock.calls[2][1]).toBe(200);
+        expect(lastLoad()).toEqual({
+          source: 'data-actor',
+          mode: 'changed',
+          reason: 'tool-calls',
+        });
+      }
+    });
+
+    test('is loaded in full at once when the server sends no mark', async () => {
+      await grow(undefined);
+      expect(mockGetThreadMessages).not.toHaveBeenCalled();
+      expect(mockGetThread.mock.calls[2][1]).toBe(200);
+      expect(lastLoad()).toMatchObject({ mode: 'changed', reason: 'no-mark' });
+    });
   });
 
   test('a thread that grew by more than a page is loaded in full at once', async () => {

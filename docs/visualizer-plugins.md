@@ -189,6 +189,10 @@ declared or detected.
   (paths are joined with spaces, and a glob stays a glob), so do not put it in
   quotes: `{ "command": "zig build test", "filter": "--filter {}", "scope": "-- {}" }`.
 
+- **`queue: false`** in the object form runs it without waiting for a place in
+  the project's `checks` queue (2 at once by default). Only for a command that
+  runs on another machine or limits itself.
+
 The file is read from the checkout the check runs in, like `package.json`
 scripts: a worktree uses its own branch's. An entry funny cannot use is ignored
 and named in the summary; `bun scripts/check-funny-config.ts <file>` checks a file.

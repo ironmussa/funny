@@ -39,6 +39,15 @@ A command declared as a string SHALL run unchanged when the call has a scope or 
 - **WHEN** `test` is `{ "command": "zig build test", "scope": "-- {}", "filter": "--filter {}" }` and the call has `scope: ["a"]` and `filter: "x y"`
 - **THEN** `zig build test --filter 'x y' -- a` runs
 
+### Requirement: A declared command outside the checks queue
+
+A command declared as an object with `queue: false` SHALL run without taking or waiting for a place in the project's `checks` queue, in the foreground and in the background. It is for a command that runs on another machine or limits itself. A call whose exact `command` is the declared one SHALL do the same. Any other value of `queue`, and any other exact `command`, SHALL keep the queue.
+
+#### Scenario: Full queue
+
+- **WHEN** `test` is `{ "command": "sh remote.sh", "queue": false }` and every place of the `checks` queue is taken
+- **THEN** `sh remote.sh` starts at once
+
 ### Requirement: Mistakes in the declaration are visible
 
 An entry funny cannot use SHALL be ignored without discarding the rest of the file, and named in the answer of the check. Saving the project settings SHALL keep `checks` as written.

@@ -20,6 +20,8 @@ export interface DeclaredCheck {
   scope?: string;
   /** Added to the command when the request has a filter; `{}` is where it goes. */
   filter?: string;
+  /** False when a run takes no place in the `checks` queue. */
+  queue?: boolean;
 }
 
 export type DeclaredChecks = Partial<Record<CheckKind, DeclaredCheck>>;
@@ -46,6 +48,7 @@ const normalizedCheckEntry = z.union([
     command: z.string(),
     scope: z.string().optional(),
     filter: z.string().optional(),
+    queue: z.boolean().optional(),
   }),
 ]);
 
@@ -65,9 +68,10 @@ export function declaredChecks(
   for (const kind of CHECK_KINDS) {
     const entry = config?.checks?.[kind];
     if (entry === undefined) continue;
-    const { command, scope, filter } = normalizeCheckEntry(entry);
+    const { command, scope, filter, queue } = normalizeCheckEntry(entry);
     if (!command.trim()) continue;
     declared[kind] = { command: command.trim(), scope: usable(scope), filter: usable(filter) };
+    if (queue === false) declared[kind].queue = false;
   }
   return declared;
 }

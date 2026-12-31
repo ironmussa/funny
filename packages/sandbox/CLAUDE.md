@@ -17,7 +17,7 @@ A sandbox is `base`, `android`, `desktop` or `windows` (`@funny/shared/sandbox-v
 - **Chosen per project, stored on the thread's sandbox**, so a retry makes the same machine.
 - **A provider declares its variants in its capabilities.** Never branch on a provider id.
 - **Ask what a variant has** with `sandboxVariantHas(variant, 'desktop' | 'android')`, never by comparing ids.
-- **Runner templates are kept per variant.**
+- **Runner templates are kept per variant.** A server deletes only the ones in its own `TemplateLedger`, never from a listing of the provider account, which other funny servers may use. What they hold, where they are stored, and the separate image of `scripts/remote-test.ts`: [docs/guides/sandbox-images.md](../../docs/guides/sandbox-images.md).
 - **`windows`** (InstaBox, Windows Server 2025) has a desktop too, but no live video and no read-only thread (`sandboxVariantRunsReadOnly`), so the factory's sandbox refuses it.
 - **`desktop`** is a plain Linux box with a virtual display (Xvfb, `src/desktop-install-script.ts`).
 

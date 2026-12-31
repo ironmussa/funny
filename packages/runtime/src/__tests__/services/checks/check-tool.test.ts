@@ -247,6 +247,22 @@ describe('funny_run_checks', () => {
       expect(commandQueues.snapshot(project)).toEqual([]);
     });
 
+    test('a declared command with `queue: false` runs while the queue is full', async () => {
+      writeFileSync(
+        join(project, '.funny.json'),
+        JSON.stringify({ checks: { test: { command: 'echo done', queue: false } } }),
+      );
+      const held = await fillChecksQueue();
+      expect(textOf(await run({ kind: 'test' }))).toContain('test PASSED');
+      const background = await run({ kind: 'test', background: true });
+      expect(textOf(background)).toContain('Started test in the background');
+      expect(commandQueues.snapshot(project)).toEqual([
+        { queue: 'checks', holders: 2, waiting: 0 },
+      ]);
+      for (const release of held) release();
+      jobEnds.get('job-1')!();
+    });
+
     test('a check cancelled in the queue does not leave its file running', async () => {
       testScript('      Tests  1 passed (1)');
       const held = await fillChecksQueue();

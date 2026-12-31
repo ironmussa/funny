@@ -8,6 +8,8 @@ import { resolve } from 'path';
 
 // Count the `git patch-id` runs: one per computation of the commit pairs.
 const patchIdRuns = { count: 0 };
+// Lower the output cap of the `git show` that reads the patches, or make it fail.
+const patchRead: { maxOutputBytes?: number; fails?: boolean } = {};
 const actual = { ...(await import('../git/process.js')) };
 mock.module('../git/process.js', () => {
   return {
@@ -15,6 +17,12 @@ mock.module('../git/process.js', () => {
     execute: (...args: Parameters<typeof actual.execute>) => {
       if (args[0] === 'git' && args[1][0] === 'patch-id') patchIdRuns.count += 1;
       return actual.execute(...args);
+    },
+    gitRead: (...[args, options]: Parameters<typeof actual.gitRead>) => {
+      if (args[0] !== 'show') return actual.gitRead(args, options);
+      if (patchRead.fails) return Promise.reject(new Error('git show failed'));
+      const maxOutputBytes = patchRead.maxOutputBytes ?? options?.maxOutputBytes;
+      return actual.gitRead(args, { ...options, maxOutputBytes });
     },
   };
 });
@@ -39,7 +47,10 @@ function commitFile(repo: string, file: string, content: string, message: string
   git(repo, ['commit', '-m', message]);
 }
 
-function initRebasedRepo(): {
+function initRebasedRepo({
+  subjects = ['feature one', 'feature two'],
+  contents = ['one', 'two'],
+}: { subjects?: [string, string]; contents?: [string, string] } = {}): {
   repo: string;
   originalOne: string;
   originalTwo: string;
@@ -55,9 +66,9 @@ function initRebasedRepo(): {
   commitFile(repo, 'base.txt', 'base', 'base');
 
   git(repo, ['checkout', '-b', 'feature']);
-  commitFile(repo, 'feature-one.txt', 'one', 'feature one');
+  commitFile(repo, 'feature-one.txt', contents[0], subjects[0]);
   const originalOne = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
-  commitFile(repo, 'feature-two.txt', 'two', 'feature two');
+  commitFile(repo, 'feature-two.txt', contents[1], subjects[1]);
   const originalTwo = executeSync('git', ['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
   git(repo, ['branch', 'feature-before-rebase']);
 
@@ -76,6 +87,8 @@ describe('getRebaseReflogEvents', () => {
     mkdirSync(TMP, { recursive: true });
     clearRebasePairsCache();
     patchIdRuns.count = 0;
+    patchRead.maxOutputBytes = undefined;
+    patchRead.fails = false;
   });
 
   afterEach(() => {
@@ -199,5 +212,49 @@ describe('getRebaseReflogEvents', () => {
     git(repo, ['pull', '--rebase', '.', 'main'], { GIT_COMMITTER_DATE: '2099-01-01T00:00:00Z' });
     const events = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
     expect(events.map((event) => event.branch)).toEqual(['feature-before-rebase', 'feature']);
+  });
+
+  it('pairs by patch id when the patches together exceed the output cap', async () => {
+    // One subject for both commits: only the patch ids tell them apart.
+    const { repo, originalOne, originalTwo, rebasedOne, rebasedTwo } = initRebasedRepo({
+      subjects: ['same subject', 'same subject'],
+      contents: ['one'.repeat(700), 'two'.repeat(700)],
+    });
+    patchRead.maxOutputBytes = 3000;
+
+    const [event] = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
+    expect(event.commitPairs.map((pair) => [pair.originalHash, pair.rebasedHash])).toEqual([
+      [originalOne, rebasedOne],
+      [originalTwo, rebasedTwo],
+    ]);
+  });
+
+  it('pairs a commit over the output cap by its subject, and keeps the pairs', async () => {
+    const { repo, originalOne, originalTwo, rebasedOne, rebasedTwo } = initRebasedRepo({
+      contents: ['one'.repeat(2000), 'two'],
+    });
+    patchRead.maxOutputBytes = 3000;
+
+    const first = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
+    expect(first[0].commitPairs.map((pair) => [pair.originalHash, pair.rebasedHash])).toEqual([
+      [originalOne, rebasedOne],
+      [originalTwo, rebasedTwo],
+    ]);
+    const runs = patchIdRuns.count;
+    expect(runs).toBeGreaterThan(0);
+    expect((await getRebaseReflogEvents(repo))._unsafeUnwrap()).toEqual(first);
+    expect(patchIdRuns.count).toBe(runs);
+  });
+
+  it('answers without patch ids when git cannot read the patches, and tries again', async () => {
+    const { repo } = initRebasedRepo();
+    patchRead.fails = true;
+    const [event] = (await getRebaseReflogEvents(repo))._unsafeUnwrap();
+    expect(event.commitPairs.map((pair) => pair.subject)).toEqual(['feature one', 'feature two']);
+    expect(patchIdRuns.count).toBe(0);
+
+    patchRead.fails = false;
+    await getRebaseReflogEvents(repo);
+    expect(patchIdRuns.count).toBe(1);
   });
 });

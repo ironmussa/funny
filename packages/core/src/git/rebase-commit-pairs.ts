@@ -1,6 +1,8 @@
+import { ResultAsync } from 'neverthrow';
+
 import { type RebasedCheckouts, rebaseStartKey } from './checkout-heads.js';
 import type { GitRebaseCommitPair, GitRebaseReflogEvent } from './log.js';
-import { execute, gitRead } from './process.js';
+import { execute, gitRead, ProcessOutputTooLargeError } from './process.js';
 import { cachedRebasePairs, type RebasePairsComputation } from './rebase-pairs-cache.js';
 
 interface PatchCandidate {
@@ -146,33 +148,63 @@ async function getRebasePatchCandidates(
   return [...byHash.values()];
 }
 
-/** Stable patch id per commit hash; `null` when git failed. */
+/** Commits whose patches one `git show` prints. */
+const PATCH_BATCH_COMMITS = 50;
+
+/**
+ * Stable patch id per commit hash; `null` when git failed. Reads the patches in
+ * batches, one after the other, since those of every commit together can be of
+ * any size. A batch over the output cap is split in two; a commit over it by
+ * itself is left without a patch id, so it can only be paired by its subject.
+ */
 async function getStablePatchIds(
   cwd: string,
   hashes: string[],
 ): Promise<Map<string, string> | null> {
-  if (hashes.length === 0) return new Map();
-  const result = await gitRead(['show', '--pretty=format:commit %H', '--patch', ...hashes], {
-    cwd,
-    reject: false,
-    maxOutputBytes: 20 * 1024 * 1024,
-  });
-  if (result.exitCode !== 0) return null;
-  if (!result.stdout.trim()) return new Map();
-  const patchIdResult = await execute('git', ['patch-id', '--stable'], {
-    cwd,
-    stdin: result.stdout,
-    reject: false,
-    maxOutputBytes: 5 * 1024 * 1024,
-  });
-  if (patchIdResult.exitCode !== 0) return null;
-
   const byHash = new Map<string, string>();
-  for (const line of patchIdResult.stdout.split('\n')) {
-    const [patchId, hash] = line.trim().split(/\s+/);
-    if (patchId && hash) byHash.set(hash, patchId);
+  const batches: string[][] = [];
+  for (let start = 0; start < hashes.length; start += PATCH_BATCH_COMMITS) {
+    batches.push(hashes.slice(start, start + PATCH_BATCH_COMMITS));
+  }
+  for (let batch = batches.pop(); batch; batch = batches.pop()) {
+    const patchIds = await readPatchIds(cwd, batch);
+    if (patchIds.isOk()) {
+      for (const [hash, patchId] of patchIds.value) byHash.set(hash, patchId);
+      continue;
+    }
+    if (patchIds.error !== 'too-large') return null;
+    if (batch.length === 1) continue;
+    const middle = Math.ceil(batch.length / 2);
+    batches.push(batch.slice(0, middle), batch.slice(middle));
   }
   return byHash;
+}
+
+type PatchIdFailure = 'too-large' | 'git-failed';
+
+/** `[hash, patch id]` of the commits in one batch that have a patch. */
+function readPatchIds(
+  cwd: string,
+  hashes: string[],
+): ResultAsync<Array<[string, string]>, PatchIdFailure> {
+  const patchIds = gitRead(['show', '--pretty=format:commit %H', '--patch', ...hashes], {
+    cwd,
+    maxOutputBytes: 20 * 1024 * 1024,
+  }).then(({ stdout }) =>
+    execute('git', ['patch-id', '--stable'], {
+      cwd,
+      stdin: stdout,
+      maxOutputBytes: 5 * 1024 * 1024,
+    }),
+  );
+  return ResultAsync.fromPromise(patchIds, (error): PatchIdFailure =>
+    error instanceof ProcessOutputTooLargeError ? 'too-large' : 'git-failed',
+  ).map(({ stdout }) =>
+    stdout.split('\n').flatMap((line): Array<[string, string]> => {
+      const [patchId, hash] = line.trim().split(/\s+/);
+      return patchId && hash ? [[hash, patchId]] : [];
+    }),
+  );
 }
 
 /** A commit the rebase replayed: an actual step, or a bare rewritten hash. */

@@ -4,6 +4,7 @@ import '@/i18n/config';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThreadProvider } from '@/stores/thread-context';
 
+import { ToolCallCard } from './ToolCallCard';
 import { ToolCallGroup } from './ToolCallGroup';
 
 const meta = {
@@ -260,4 +261,24 @@ export const MultipleGroups: Story = {
       />
     </div>
   ),
+};
+
+/** The commands of an open group, each highlighted on its own line. */
+export const CommandGroup: Story = {
+  name: 'Bash ×6, open',
+  args: {
+    name: 'Bash',
+    renderCall: (call) => <ToolCallCard key={call.id} {...call} hideLabel inGroup />,
+    calls: [
+      "cat > /tmp/probe/e151.py <<'E'\nprint(open('/tmp/probe/e149.py').read())\nE",
+      'rtk proxy /usr/bin/grep -n "packs(" -A40 suite/cli.blood | head -60',
+      "sed -i 's/case_only(t.w)$/case_only(t.w, x.from, x.to)/' src/refs.blood",
+      'cd packages/client && FOO=1 bun test --parallel 2>&1 | tail -20',
+      'git status --short; ls',
+      'for f in *.ts; do echo "$f"; done',
+    ].map((command, i) => ({ id: `cmd-${i}`, name: 'Bash', input: { command }, output: 'ok' })),
+  },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+  },
 };

@@ -1,4 +1,10 @@
-import { useRef, useState, type ComponentPropsWithoutRef, type ReactElement } from 'react';
+import {
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -27,6 +33,8 @@ type TruncatedTextProps = Pick<
   'className' | 'onClick'
 > & {
   text: string;
+  /** `text` drawn another way (highlighted), on the same line. */
+  children?: ReactNode;
   /** Monospace, for an identifier or a command; false for prose. */
   mono?: boolean;
   tone?: keyof typeof TONE_CLASSES;
@@ -46,6 +54,7 @@ type TruncatedTextProps = Pick<
  */
 export function TruncatedText({
   text,
+  children,
   mono = true,
   tone = 'muted',
   tooltipCode,
@@ -76,7 +85,7 @@ export function TruncatedText({
         )}
         {...props}
       >
-        {text}
+        {children ?? text}
       </TooltipTrigger>
       {tooltipCode ? (
         <TooltipContent>

@@ -1,6 +1,6 @@
 import { describe, expect, test, mock } from 'bun:test';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { BashCard } from '@/components/tool-cards/BashCard';
 
@@ -188,4 +188,32 @@ test('a row of an open group keeps its text when it opens, with the arrow after 
   // A card with its name has the arrow beside the name.
   rerender(<BashCard parsed={parsed} output="ok" />);
   expect(arrow()).not.toHaveClass('order-1');
+});
+
+describe('BashCard command line', () => {
+  test('a row of a group shows its command highlighted, with its whole text', async () => {
+    const command = 'grep -n "a < b" src/a.ts';
+    const { container } = render(<BashCard parsed={{ command }} hideLabel />);
+    await waitFor(() => expect(container.querySelector('.hljs-title')).toHaveTextContent('grep'));
+    expect(container.querySelector('.hljs-string')).toHaveTextContent('"a < b"');
+    expect(screen.getByRole('button')).toHaveTextContent(command);
+  });
+
+  test('a long script keeps the text after the highlighted start', async () => {
+    const command = `echo ${'word '.repeat(200)}end`;
+    const { container } = render(<BashCard parsed={{ command }} hideLabel />);
+    await waitFor(() =>
+      expect(container.querySelector('.hljs-built_in, .hljs-title')).not.toBeNull(),
+    );
+    expect(screen.getByRole('button')).toHaveTextContent(command);
+  });
+
+  test("the agent's description is prose, not highlighted", async () => {
+    const { container } = render(
+      <BashCard parsed={{ command: 'git log', description: 'List git commits' }} hideLabel />,
+    );
+    await flushAsyncUpdates();
+    expect(screen.getByRole('button')).toHaveTextContent('List git commits');
+    expect(container.querySelector('[class*="hljs-"]')).toBeNull();
+  });
 });

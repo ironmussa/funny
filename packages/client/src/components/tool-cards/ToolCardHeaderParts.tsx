@@ -3,6 +3,8 @@ import type { ComponentProps, ComponentPropsWithoutRef } from 'react';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { cn } from '@/lib/utils';
 
+import { HighlightedLine } from './HighlightedLine';
+
 /**
  * The padding of what an open tool card shows under its header: the same in
  * every card, and the same as `EventCardBody`.
@@ -29,12 +31,20 @@ export function ToolCardTitle({ className, ...props }: ComponentPropsWithoutRef<
   return <span className={cn('shrink-0 font-medium', TOOL_CARD_TONE, className)} {...props} />;
 }
 
-/** What the call acts on, beside its name: a command, a pattern, a description. */
+/**
+ * What the call acts on, beside its name: a command (highlighted), a pattern,
+ * a description.
+ */
 export function ToolCardSummary({
   link = false,
   ...props
-}: Omit<ComponentProps<typeof TruncatedText>, 'tone'> & { link?: boolean }) {
-  return <TruncatedText tone={link ? 'toolHeaderLink' : 'toolHeader'} {...props} />;
+}: Omit<ComponentProps<typeof TruncatedText>, 'tone' | 'children'> & { link?: boolean }) {
+  const isCommand = props.tooltipCode?.language === 'bash';
+  return (
+    <TruncatedText tone={link ? 'toolHeaderLink' : 'toolHeader'} {...props}>
+      {isCommand ? <HighlightedLine code={props.text} language="bash" /> : undefined}
+    </TruncatedText>
+  );
 }
 
 /**

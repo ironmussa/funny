@@ -310,17 +310,6 @@ export function createBoatProvider(
             }),
       ),
 
-    listStaleTemplates: (serverVersion) =>
-      call('GET', '/saved-snapshots').map((body): TemplateRef[] => {
-        const items: any[] = body?.savedSnapshots ?? body?.snapshots ?? body?.items ?? [];
-        return items.flatMap((item) => {
-          const name = String(item?.name ?? '');
-          return name.startsWith(TEMPLATE_PREFIX) && name !== boatTemplateName(serverVersion)
-            ? [{ providerId: BOAT_PROVIDER_ID, ref: name }]
-            : [];
-        });
-      }),
-
     deleteTemplate: (template) =>
       ignoreNotFound(call('DELETE', `/saved-snapshots/${encodeURIComponent(template.ref)}`)),
 

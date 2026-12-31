@@ -213,7 +213,7 @@ describe('railway templates', () => {
     expect(expectOk(await provider.resolveTemplate('abc123')).ref).toBe('funny-runner-abc123');
   });
 
-  test('the desktop template has its own name and is not stale beside the base one', async () => {
+  test('the desktop template has its own name beside the base one', async () => {
     const provider = providerWith();
     const variantScript = 'echo display';
     expectOk(await provider.buildTemplate!(build));
@@ -227,8 +227,7 @@ describe('railway templates', () => {
     expect(commands[0]).toContain('echo display');
     expect(commands[1]).toContain('echo install');
     expect(expectOk(await provider.resolveTemplate('abc123', 'desktop')).ref).toBe(desktop.ref);
-    const stale = expectOk(await provider.listStaleTemplates!('abc123')).map((t) => t.ref);
-    expect(stale).toEqual(['funny-runner-0.0.0-test']);
+    expect((await provider.resolveTemplate('abc123')).isOk()).toBe(true);
   });
 
   test('a checkpoint whose request was cut is awaited, not failed', async () => {
@@ -246,13 +245,12 @@ describe('railway templates', () => {
     expect([...provider.api.sandboxes.values()].map((s) => s.status)).toEqual(['DESTROYED']);
   });
 
-  test('only funny templates are listed, and deleting is idempotent', async () => {
+  test('deleting a template is idempotent and leaves the other checkpoints', async () => {
     const provider = providerWith();
     provider.api.checkpoints.set('someone-elses', 'cp_other');
-    const [listed, ...rest] = expectOk(await provider.listStaleTemplates!('v-next'));
-    expect([listed.ref, rest.length]).toEqual(['funny-runner-0.0.0-test', 0]);
-    expectOk(await provider.deleteTemplate!(listed));
-    expectOk(await provider.deleteTemplate!(listed));
+    const template = { providerId: 'railway', ref: 'funny-runner-0.0.0-test' };
+    expectOk(await provider.deleteTemplate!(template));
+    expectOk(await provider.deleteTemplate!(template));
     expect([...provider.api.checkpoints.keys()]).toEqual(['someone-elses']);
   });
 });
@@ -272,7 +270,7 @@ describe('railway errors', () => {
     for (const [status, body, kind] of cases) {
       const provider = providerWith();
       provider.api.respondOnce('sandboxCheckpoints', status, body);
-      const result = await provider.listStaleTemplates!('v-next');
+      const result = await provider.resolveTemplate('v-next');
       expect([kind, result.isErr() && result.error.kind]).toEqual([kind, kind]);
     }
   });

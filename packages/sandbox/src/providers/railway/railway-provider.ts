@@ -27,7 +27,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 
-import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -363,15 +363,6 @@ export function createRailwayProvider(
     writeFile: api.writeFile,
 
     keepAwake,
-
-    listStaleTemplates: (serverVersion) => {
-      const current = new Set(SANDBOX_VARIANTS.map((v) => railwayTemplateName(serverVersion, v)));
-      return listCheckpoints().map((checkpoints) =>
-        checkpoints
-          .filter((c) => c.key.startsWith(TEMPLATE_PREFIX) && !current.has(c.key))
-          .map((c) => templateRef(c.key)),
-      );
-    },
 
     deleteTemplate: (template) =>
       listCheckpoints().andThen((checkpoints) => {

@@ -20,7 +20,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
-import { infraConnections, projectSandboxSettings } from '../../db/schema.js';
+import { infraConnections, projectSandboxSettings, sandboxTemplates } from '../../db/schema.js';
 import { decrypt, encrypt } from '../../lib/crypto.js';
 import { detachSandboxConnection } from './project-sandbox-settings.js';
 
@@ -143,7 +143,8 @@ export function createInfraConnectionService(registry: SandboxProviderRegistry) 
 
     /**
      * Also detaches it from the project sandboxes that use it (change
-     * project-sandboxes), keeping each project's runtime choice.
+     * project-sandboxes), keeping each project's runtime choice, and forgets the templates built
+     * with it: without its credential they can no longer be deleted.
      */
     remove(userId: string, id: string): ResultAsync<void, InfraConnectionError> {
       return ownedRow(userId, id).andThen(() =>
@@ -156,6 +157,7 @@ export function createInfraConnectionService(registry: SandboxProviderRegistry) 
                 eq(projectSandboxSettings.userId, userId),
               ),
             );
+            await tx.delete(sandboxTemplates).where(eq(sandboxTemplates.connectionId, id));
             await tx
               .delete(infraConnections)
               .where(and(eq(infraConnections.id, id), eq(infraConnections.userId, userId)));

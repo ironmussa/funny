@@ -46,12 +46,22 @@ A user SHALL be able to choose the variant of their project sandbox among those 
 
 ### Requirement: Templates kept per variant
 
-The server SHALL keep one runner template per provider account, variant and build. Building one SHALL delete the templates of other builds and SHALL NOT delete another variant's template of the same build. A variant's template SHALL be built only for a connection a project uses with that variant.
+The server SHALL keep one runner template per provider account, variant and build. The server SHALL record each template it builds. Once a template of the current build is ready, the server SHALL delete the templates it recorded for other builds, of every variant. It SHALL NOT delete a template it did not record, since another funny server may use the same provider account, nor another variant's template of the current build. A template found ready SHALL be used and SHALL NOT be recorded. A record SHALL be removed only once the provider confirms the deletion, or with its connection. A variant's template SHALL be built only for a connection a project uses with that variant.
 
 #### Scenario: Both variants in use
 
 - **WHEN** the `android` template of the current build is built while the `base` one is ready
-- **THEN** both exist afterwards and those of earlier builds are gone
+- **THEN** both exist afterwards and those this server built for earlier builds are gone
+
+#### Scenario: Two servers on one account
+
+- **WHEN** two servers on different builds use the same provider account and each builds its template
+- **THEN** both templates exist afterwards, and each server later deletes only its own older one
+
+#### Scenario: Deletion fails
+
+- **WHEN** the provider does not delete a server's older template
+- **THEN** the current template is used, the record is kept, and the deletion is tried again the next time the server prepares a template on that connection
 
 #### Scenario: Nobody uses Android
 

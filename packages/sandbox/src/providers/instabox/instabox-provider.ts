@@ -19,11 +19,12 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import type {
+  BuiltTemplate,
   CreateSandboxRequest,
   NormalizedSandboxState,
   SandboxCapabilities,
@@ -464,18 +465,6 @@ export function createInstaboxProvider(
         return okAsync({ url: body.url, headers: { Authorization: `Bearer ${body.token}` } });
       }),
 
-    listStaleTemplates: (serverVersion) => {
-      const current = new Set(SANDBOX_VARIANTS.map((v) => instaboxTemplateName(serverVersion, v)));
-      return listSnapshots().map((snapshots): TemplateRef[] =>
-        snapshots
-          .filter((s) => {
-            const name = String(s?.name ?? '');
-            return name.startsWith(TEMPLATE_PREFIX) && !current.has(name);
-          })
-          .map((s) => ({ providerId: INSTABOX_PROVIDER_ID, ref: String(s.id) })),
-      );
-    },
-
     deleteTemplate: (template) => deleteSnapshot(template.ref),
 
     /**
@@ -488,7 +477,7 @@ export function createInstaboxProvider(
       // Snapshot names are unique: settle one that already holds the name first.
       return settleExistingSnapshot(name).andThen((existing) =>
         existing
-          ? okAsync<TemplateRef, SandboxError>(existing)
+          ? okAsync<BuiltTemplate, SandboxError>({ ...existing, foundReady: true })
           : call('POST', '/v1/machines', {
               headers: { 'Idempotency-Key': `funny-template:${name}:${newKey()}` },
               body: {

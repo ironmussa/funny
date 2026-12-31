@@ -196,12 +196,12 @@ describe('boat adapter specifics', () => {
     expect(provider.api.savedSnapshots.has('funny-runner-v-broken')).toBe(false);
   });
 
-  test('templates are listed and deleted by name', async () => {
+  test('a template is deleted by name, and a missing one counts as deleted', async () => {
     const provider = providerWith('boat_test_key');
     provider.api.savedSnapshots.add('unrelated-snapshot');
-    const listed = expectOk(await provider.listStaleTemplates!('v-next')).map((t) => t.ref);
-    expect(listed).toEqual(['funny-runner-0.0.0-test']);
-    expectOk(await provider.deleteTemplate!(listed.map((ref) => ({ providerId: 'boat', ref }))[0]));
+    const template = { providerId: 'boat', ref: 'funny-runner-0.0.0-test' };
+    expectOk(await provider.deleteTemplate!(template));
+    expect(provider.api.savedSnapshots.has(template.ref)).toBe(false);
     expectOk(await provider.deleteTemplate!({ providerId: 'boat', ref: 'funny-runner-gone' }));
     expect(provider.api.savedSnapshots.has('unrelated-snapshot')).toBe(true);
   });

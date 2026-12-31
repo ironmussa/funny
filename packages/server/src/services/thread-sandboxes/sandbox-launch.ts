@@ -37,6 +37,7 @@ import {
   type SandboxQueuePayload,
 } from './sandbox-queue.js';
 import { createSandboxRunnerCalls } from './sandbox-runner-calls.js';
+import { sqlTemplateLedger } from './template-ledger.js';
 import { createThreadSandboxService, type ProvisionError } from './thread-sandbox-service.js';
 import { sqlThreadSandboxStore, type ThreadSandboxRow } from './thread-sandbox-store.js';
 
@@ -48,7 +49,7 @@ const templateManagers = new Map<string, RunnerTemplateManager>();
 function templatesOf(build: RunnerBuild): RunnerTemplateManager {
   const existing = templateManagers.get(build.version);
   if (existing) return existing;
-  const templates = createRunnerTemplateManager(build, { log, metric });
+  const templates = createRunnerTemplateManager(build, sqlTemplateLedger, { log, metric });
   templateManagers.set(build.version, templates);
   return templates;
 }

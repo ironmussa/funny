@@ -6,8 +6,10 @@
  *
  * Keeps one runner template per (provider account, variant, server build) without
  * manual maintenance (change thread-sandboxes): builds it on demand or in the
- * background after a deploy, dedupes concurrent builds, and deletes templates of
- * older builds, whatever their variant, once a new one is ready.
+ * background after a deploy, dedupes concurrent builds, and deletes the templates
+ * THIS server made for other builds, whatever their variant, once the current one
+ * is ready. Another funny server may use the same provider account, so what to
+ * delete comes only from the ledger, never from a listing of the account.
  */
 
 import type { SandboxVariant } from '@funny/shared/sandbox-variant';
@@ -23,6 +25,7 @@ import { resolveObservability, type SandboxObservability } from './observability
 import type { RunnerBuild } from './runner-build.js';
 import { runnerCommandsFor } from './runner-commands.js';
 import { runnerInstallEnv } from './runner-install-script.js';
+import type { TemplateLedger } from './template-ledger.js';
 
 export interface RunnerTemplateManager {
   /** The ready template of this build, or null when none is ready yet. Never builds. */
@@ -49,6 +52,7 @@ const UNAVAILABLE_TTL_MS = 60 * 60 * 1000;
 
 export function createRunnerTemplateManager(
   build: RunnerBuild,
+  ledger: TemplateLedger,
   observability?: SandboxObservability,
 ): RunnerTemplateManager {
   const { log, metric } = resolveObservability(observability);
@@ -67,25 +71,54 @@ export function createRunnerTemplateManager(
           : errAsync<TemplateRef | null, SandboxError>(error),
       );
 
-  /** Best effort: a failed cleanup never fails the build that triggered it. */
-  const cleanupOlder = (provider: SandboxProvider) => {
-    if (!provider.listStaleTemplates || !provider.deleteTemplate) return okAsync(undefined);
-    const remove = provider.deleteTemplate.bind(provider);
-    return provider
-      .listStaleTemplates(build.version)
-      .andThen((templates) => ResultAsync.combine(templates.map((t) => remove(t))))
-      .map(() => undefined)
-      .orElse((error) => {
-        log.warn('Old runner template cleanup failed', {
-          namespace: 'thread-sandboxes',
-          provider: provider.id,
-          error: error.message,
-        });
-        return okAsync(undefined);
+  /** A template that is not recorded still works, but this server will never delete it. */
+  const recordOwn = (accountKey: string, provider: SandboxProvider, { ref }: TemplateRef) =>
+    ledger.record(accountKey, { ref, version: build.version }).orElse((error) => {
+      log.warn('Runner template was not recorded: it will not be deleted', {
+        namespace: 'thread-sandboxes',
+        provider: provider.id,
+        template: ref,
+        error,
       });
+      return okAsync<void, never>(undefined);
+    });
+
+  /** Best effort: what could not be deleted stays in the ledger for the next time. */
+  const cleanupOlder = (
+    accountKey: string,
+    provider: SandboxProvider,
+  ): ResultAsync<void, never> => {
+    if (!provider.deleteTemplate) return okAsync(undefined);
+    const remove = provider.deleteTemplate.bind(provider);
+    const cleanupFailed = (error: string, template?: string) => {
+      log.warn('Old runner template cleanup failed', {
+        namespace: 'thread-sandboxes',
+        provider: provider.id,
+        template,
+        error,
+      });
+      return okAsync<void, never>(undefined);
+    };
+    return ledger
+      .list(accountKey)
+      .andThen((own) =>
+        ResultAsync.combine(
+          own
+            .filter(({ version }) => version !== build.version)
+            .map(({ ref }) =>
+              remove({ providerId: provider.id, ref })
+                .mapErr((error) => error.message)
+                .andThen(() => ledger.forget(accountKey, ref))
+                .orElse((error) => cleanupFailed(error, ref)),
+            ),
+        ),
+      )
+      .map(() => undefined)
+      .orElse((error) => cleanupFailed(error));
   };
 
   const buildNow = (
+    accountKey: string,
     provider: SandboxProvider,
     variant: SandboxVariant,
   ): ResultAsync<TemplateRef, SandboxError> => {
@@ -124,7 +157,10 @@ export function createRunnerTemplateManager(
           attributes: { provider: provider.id, variant },
         }),
       )
-      .andThrough(() => cleanupOlder(provider));
+      .andThrough((template) =>
+        template.foundReady ? okAsync(undefined) : recordOwn(accountKey, provider, template),
+      )
+      .map(({ providerId, ref }): TemplateRef => ({ providerId, ref }));
   };
 
   /** Accounts that cannot hold templates (plan limits): skip rebuild attempts for a while. */
@@ -140,9 +176,11 @@ export function createRunnerTemplateManager(
       const pending = inFlight.get(key);
       if (pending) return new ResultAsync(pending);
       const run = (async () => {
-        const result = await current(provider, variant).andThen((ref) =>
-          ref ? okAsync<TemplateRef, SandboxError>(ref) : buildNow(provider, variant),
-        );
+        const result = await current(provider, variant)
+          .andThen((ref) =>
+            ref ? okAsync<TemplateRef, SandboxError>(ref) : buildNow(accountKey, provider, variant),
+          )
+          .andThrough(() => cleanupOlder(accountKey, provider));
         inFlight.delete(key);
         if (result.isErr()) {
           log.warn('Runner template is not ready', {

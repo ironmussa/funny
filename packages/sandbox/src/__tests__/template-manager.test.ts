@@ -3,6 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
+import { errAsync, okAsync } from 'neverthrow';
+
+import type { SandboxProvider, TemplateRef } from '../contract.js';
 import { createFakeSandboxProvider } from '../providers/fake/fake-provider.js';
 import { resolveRunnerBuild, resolveServerRunnerBuild, sameRepository } from '../runner-build.js';
 import {
@@ -15,7 +19,7 @@ import {
   startRunnerCommand,
 } from '../runner-install-script.js';
 import { createRunnerTemplateManager } from '../template-manager.js';
-import { expectOk } from '../testing/provider-contract.js';
+import { createMemoryTemplateLedger, expectOk } from '../testing/provider-contract.js';
 
 const SHA = 'a'.repeat(40);
 const build = expectOk(resolveRunnerBuild({ FUNNY_BUILD_COMMIT: SHA }));
@@ -215,7 +219,7 @@ describe('runner template manager', () => {
 
   test('builds the missing template once for concurrent callers', async () => {
     const provider = freshProvider();
-    const manager = createRunnerTemplateManager(build);
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger());
     expect(expectOk(await manager.current(provider, 'base'))).toBeNull();
 
     const [a, b] = await Promise.all([
@@ -236,40 +240,121 @@ describe('runner template manager', () => {
 
   test('reuses a ready template without building', async () => {
     const provider = freshProvider([build.version]);
-    const manager = createRunnerTemplateManager(build);
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger());
     expectOk(await manager.ensure('conn-1', provider, 'base'));
     expect(provider.templateBuilds).toHaveLength(0);
   });
 
-  test('deletes templates of older builds after building the new one', async () => {
-    const provider = freshProvider(['old-version-1', 'old-version-2']);
-    const manager = createRunnerTemplateManager(build);
-    expectOk(await manager.ensure('conn-1', provider, 'base'));
-    expect(expectOk(await provider.listStaleTemplates!(build.version))).toEqual([]);
-    expect((await provider.resolveTemplate('old-version-1')).isErr()).toBe(true);
-    expect((await provider.resolveTemplate(build.version)).isOk()).toBe(true);
+  const buildOf = (letter: string) =>
+    expectOk(resolveRunnerBuild({ FUNNY_BUILD_COMMIT: letter.repeat(40) }));
+  const [oldBuild, newBuild, otherBuild] = ['c', 'd', 'e'].map(buildOf);
+  const exists = async (provider: SandboxProvider, version: string, variant?: SandboxVariant) =>
+    (await provider.resolveTemplate(version, variant)).isOk();
+
+  test('two servers on one provider account keep each other’s templates', async () => {
+    // Regression: each deleted every template of another commit, so both kept rebuilding.
+    const account = freshProvider();
+    const ledgerA = createMemoryTemplateLedger();
+    const ledgerB = createMemoryTemplateLedger();
+    const serverB = createRunnerTemplateManager(otherBuild, ledgerB);
+    expectOk(await createRunnerTemplateManager(oldBuild, ledgerA).ensure('a', account, 'base'));
+    expectOk(await serverB.ensure('b', account, 'base'));
+    expect(await exists(account, oldBuild.version)).toBe(true);
+
+    // Server A restarts on a new commit: its own old template goes, B's stays.
+    expectOk(await createRunnerTemplateManager(newBuild, ledgerA).ensure('a', account, 'base'));
+    expect(await exists(account, oldBuild.version)).toBe(false);
+    expect(await exists(account, otherBuild.version)).toBe(true);
+    expect(await exists(account, newBuild.version)).toBe(true);
+    expectOk(await serverB.ensure('b', account, 'base'));
+    expect(account.templateBuilds).toHaveLength(3);
   });
 
-  test("keeps the other variant's template of this build and deletes old ones of both", async () => {
+  test('a template another server made is used but never owned', async () => {
+    const account = freshProvider([oldBuild.version]);
+    const ledger = createMemoryTemplateLedger();
+    expectOk(await createRunnerTemplateManager(oldBuild, ledger).ensure('a', account, 'base'));
+    expectOk(await createRunnerTemplateManager(newBuild, ledger).ensure('a', account, 'base'));
+    expect(ledger.refs('a')).toEqual([`funny-runner-${newBuild.version}`]);
+    expect(await exists(account, oldBuild.version)).toBe(true);
+  });
+
+  test('a template another server finished during the build is not owned either', async () => {
+    const account = freshProvider();
+    const ledger = createMemoryTemplateLedger();
+    const ref = { providerId: 'fake', ref: `funny-runner-${oldBuild.version}` };
+    const raced = {
+      ...account,
+      buildTemplate: () => okAsync({ ...ref, foundReady: true }),
+    };
+    expectOk(await createRunnerTemplateManager(oldBuild, ledger).ensure('a', raced, 'base'));
+    expect(ledger.refs('a')).toEqual([]);
+  });
+
+  test('deletes its old template when the new one was made by another server', async () => {
+    const account = freshProvider([newBuild.version]);
+    const ledger = createMemoryTemplateLedger();
+    expectOk(await createRunnerTemplateManager(oldBuild, ledger).ensure('a', account, 'base'));
+    expectOk(await createRunnerTemplateManager(newBuild, ledger).ensure('a', account, 'base'));
+    expect(await exists(account, oldBuild.version)).toBe(false);
+    expect(ledger.refs('a')).toEqual([]);
+  });
+
+  test('a template the provider did not delete is tried again, without holding up the others', async () => {
+    const account = freshProvider();
+    const ledger = createMemoryTemplateLedger();
+    expectOk(await createRunnerTemplateManager(oldBuild, ledger).ensure('a', account, 'base'));
+    expectOk(await createRunnerTemplateManager(oldBuild, ledger).ensure('a', account, 'desktop'));
+    const oldBase = `funny-runner-${oldBuild.version}`;
+    const refusing = {
+      ...account,
+      deleteTemplate: (template: TemplateRef) =>
+        template.ref === oldBase
+          ? errAsync({ kind: 'unavailable' as const, message: 'down' })
+          : account.deleteTemplate!(template),
+    };
+    const manager = createRunnerTemplateManager(newBuild, ledger);
+    expectOk(await manager.ensure('a', refusing, 'base'));
+    expect(ledger.refs('a')).toEqual([oldBase, `funny-runner-${newBuild.version}`]);
+    expect(await exists(account, oldBuild.version, 'desktop')).toBe(false);
+
+    expectOk(await manager.ensure('a', account, 'base'));
+    expect(await exists(account, oldBuild.version)).toBe(false);
+    expect(ledger.refs('a')).toEqual([`funny-runner-${newBuild.version}`]);
+  });
+
+  test('a template that cannot be recorded is still used, and its loss is logged', async () => {
+    const account = freshProvider();
+    const warnings: string[] = [];
+    const ledger = createMemoryTemplateLedger({ failWrites: true });
+    const manager = createRunnerTemplateManager(newBuild, ledger, {
+      log: { info: () => {}, warn: (message) => warnings.push(message) },
+    });
+    expectOk(await manager.ensure('a', account, 'base'));
+    expect(warnings).toEqual(['Runner template was not recorded: it will not be deleted']);
+  });
+
+  test("keeps the other variant's template of this build and deletes its old ones of both", async () => {
     const provider = createFakeSandboxProvider('fake-valid', {
-      templates: [build.version, 'old-version', 'android-old-version'],
+      templates: [],
       variants: [{ id: 'base' }, { id: 'android' }],
     });
-    const manager = createRunnerTemplateManager(build);
-    const android = expectOk(await manager.ensure('conn-1', provider, 'android'));
-    expect(android.ref).toBe(`funny-runner-android-${build.version}`);
-    expect(provider.templateBuilds.map((b) => b.variant)).toEqual(['android']);
-    expect(expectOk(await manager.current(provider, 'base'))?.ref).toBe(
-      `funny-runner-${build.version}`,
-    );
-    expect(expectOk(await manager.current(provider, 'android'))?.ref).toBe(android.ref);
-    expect((await provider.resolveTemplate('old-version')).isErr()).toBe(true);
-    expect((await provider.resolveTemplate('old-version', 'android')).isErr()).toBe(true);
+    const ledger = createMemoryTemplateLedger();
+    const before = createRunnerTemplateManager(oldBuild, ledger);
+    expectOk(await before.ensure('a', provider, 'base'));
+    expectOk(await before.ensure('a', provider, 'android'));
+    const after = createRunnerTemplateManager(newBuild, ledger);
+    expectOk(await after.ensure('a', provider, 'base'));
+    const android = expectOk(await after.ensure('a', provider, 'android'));
+    expect(android.ref).toBe(`funny-runner-android-${newBuild.version}`);
+    expect(await exists(provider, newBuild.version)).toBe(true);
+    expect(await exists(provider, oldBuild.version)).toBe(false);
+    expect(await exists(provider, oldBuild.version, 'android')).toBe(false);
   });
 
   test('only a desktop template installs a display, before the runner', async () => {
     const provider = freshProvider();
-    const manager = createRunnerTemplateManager(build);
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger());
     expectOk(await manager.ensure('conn-1', provider, 'base'));
     expectOk(await manager.ensure('conn-1', provider, 'desktop'));
     const [base, desktop] = provider.templateBuilds;
@@ -280,7 +365,11 @@ describe('runner template manager', () => {
 
   test('refuses a variant the provider does not declare, building nothing', async () => {
     const provider = freshProvider();
-    const result = await createRunnerTemplateManager(build).ensure('conn-1', provider, 'android');
+    const result = await createRunnerTemplateManager(build, createMemoryTemplateLedger()).ensure(
+      'conn-1',
+      provider,
+      'android',
+    );
     expect(result.isErr() && result.error.kind).toBe('unsupported');
     expect(provider.templateBuilds).toHaveLength(0);
   });
@@ -288,7 +377,7 @@ describe('runner template manager', () => {
   test('a failed build is reported and a later call retries', async () => {
     const provider = freshProvider();
     const warnings: string[] = [];
-    const manager = createRunnerTemplateManager(build, {
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger(), {
       log: {
         info: () => {},
         warn: (message, fields) => warnings.push(`${message}: ${fields?.error}`),
@@ -304,7 +393,7 @@ describe('runner template manager', () => {
 
   test('an account that cannot hold templates is not retried for a while', async () => {
     const provider = freshProvider();
-    const manager = createRunnerTemplateManager(build);
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger());
     provider.failNext({ kind: 'unsupported', message: 'trial plan' });
     const first = await manager.ensure('conn-trial', provider, 'base');
     expect(first.isErr() && first.error.kind).toBe('unsupported');
@@ -316,7 +405,7 @@ describe('runner template manager', () => {
   test('reports through the logger and metric sink it is given', async () => {
     const logs: Array<{ level: string; message: string }> = [];
     const metrics: Array<{ name: string; attributes?: Record<string, string> }> = [];
-    const manager = createRunnerTemplateManager(build, {
+    const manager = createRunnerTemplateManager(build, createMemoryTemplateLedger(), {
       log: {
         info: (message) => logs.push({ level: 'info', message }),
         warn: (message) => logs.push({ level: 'warn', message }),

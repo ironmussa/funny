@@ -2043,6 +2043,27 @@ export const sandboxQueue = pgTable('sandbox_queue', {
 });
 
 /**
+ * The runner templates this server built in a connection's provider account.
+ * Other funny servers may use the same account, so only what is here may be
+ * deleted. Written only by `services/thread-sandboxes/template-ledger.ts`; a
+ * row goes once the provider deleted the template, or with its connection.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const sandboxTemplates = pgTable(
+  'sandbox_templates',
+  {
+    connectionId: text('connection_id').notNull(),
+    /** The provider's reference: a snapshot id or a checkpoint name. */
+    ref: text('ref').notNull(),
+    /** The server build it was made for. */
+    version: text('version').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.connectionId, t.ref] })],
+);
+
+/**
  * How fast a connection starts machines, and what holds it (openspec
  * factory-sandbox-capacity). Same writer as `sandbox_queue`.
  */

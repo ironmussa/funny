@@ -7,7 +7,7 @@ import {
   type SandboxVariantSupport,
 } from '@funny/sandbox';
 import { createFakeSandboxProvider, type FakeSandboxProvider } from '@funny/sandbox/providers/fake';
-import { expectOk } from '@funny/sandbox/testing';
+import { createMemoryTemplateLedger, expectOk } from '@funny/sandbox/testing';
 import { REVERSE_LINK_LOOPBACK_PORT } from '@funny/shared/reverse-link';
 import { ACTIVE_SANDBOX_STATES, nextSandboxState } from '@funny/shared/sandbox-machine';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
@@ -153,7 +153,7 @@ function setup(
           ? okAsync({ connectionId: id, provider })
           : errAsync({ kind: 'not-found' as const, message: id }),
     },
-    templates: createRunnerTemplateManager(build),
+    templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
     build,
     runnerLink: opts.runnerLink ?? { kind: 'direct', serverUrl: 'https://funny.example' },
     issueToken: ({ threadId }) => {
@@ -502,7 +502,7 @@ describe('stop and resume edge cases (state machine + Effect)', () => {
     const runner = { online: true };
     const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
-      templates: createRunnerTemplateManager(build),
+      templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
       build,
       runnerLink: { kind: 'direct', serverUrl: 'https://funny.example' },
       issueToken: () => okAsync({ token: 'rprov_x' }),
@@ -680,7 +680,7 @@ describe('step ordering and cancellation', () => {
       fake.commands.some((c) => c.command.includes('funny-runner-control restart'));
     const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
-      templates: createRunnerTemplateManager(build),
+      templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
       build,
       runnerLink: { kind: 'direct', serverUrl: 'https://funny.example' },
       issueToken: () => okAsync({ token: 'rprov_x' }),
@@ -727,7 +727,7 @@ describe('ephemeral providers', () => {
     const store = memoryStore();
     const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
-      templates: createRunnerTemplateManager(build),
+      templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
       build,
       runnerLink: { kind: 'direct', serverUrl: 'https://funny.example' },
       issueToken: () => okAsync({ token: 'rprov_x' }),
@@ -775,7 +775,7 @@ describe('resilience: transient retries, release, abandon, recover', () => {
     const endedJobsOf: string[] = [];
     const service = ungated({
       connections: { providerFor: (_u, id) => okAsync({ connectionId: id, provider }) },
-      templates: createRunnerTemplateManager(build),
+      templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
       build,
       runnerLink: { kind: 'direct', serverUrl: 'https://funny.example' },
       issueToken: () => okAsync({ token: 'rprov_x' }),

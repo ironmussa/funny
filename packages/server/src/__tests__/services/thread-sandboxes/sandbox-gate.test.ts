@@ -11,7 +11,7 @@ import {
   type FakePlan,
   type FakeSandboxProvider,
 } from '@funny/sandbox/providers/fake';
-import { expectOk } from '@funny/sandbox/testing';
+import { createMemoryTemplateLedger, expectOk } from '@funny/sandbox/testing';
 import { eq } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -137,7 +137,7 @@ function world(plan: FakePlan, opts: World = {}) {
   };
   const service = createThreadSandboxService({
     ...shared,
-    templates: createRunnerTemplateManager(build),
+    templates: createRunnerTemplateManager(build, createMemoryTemplateLedger()),
     build,
     runnerLink: { kind: 'direct', serverUrl: 'https://funny.example' },
     issueToken: ({ threadId }) => okAsync({ token: `rprov_${threadId}` }),

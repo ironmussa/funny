@@ -23,6 +23,7 @@
     "tools/oxlint/anti-slop/",
     "tools/oxlint/abbacchio/",
     "packages/workflows/defaults/prompts/",
-    "packages/workflows/defaults/setup/"
+    "packages/workflows/defaults/setup/",
+    "skills/project-baseline/assets/"
   ]
 }

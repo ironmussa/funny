@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews pull requests. It needs the CodeRabbit GitHub app installed
+# on the organization or account; this file only configures it.
+# Reference: https://docs.coderabbit.ai/reference/configuration
+language: en-US
+reviews:
+  profile: chill
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    # Generated and vendored files: reviewing them is noise.
+    - '!**/*.lock'
+    - '!**/dist/**'
+    - '!**/vendor/**'
+    # __PATH_FILTERS__
+  path_instructions:
+    - path: 'docs/adr/**'
+      instructions: >-
+        These are architecture decision records. Check that the change does not
+        contradict another ADR without saying so; do not review the prose style.
+    # __PATH_INSTRUCTIONS__

@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=https://lefthook.dev/schema.json
+#
+# Git hooks. Install them once per clone with `sh scripts/git-hooks/install.sh`.
+# Run a hook by hand with `lefthook run pre-commit`; skip every hook once with
+# `LEFTHOOK=0 git commit ...` (say so in the commit when you do).
+#
+# Lefthook hides the unstaged hunks of partially staged files while pre-commit
+# runs, so only the staged content is checked, and `stage_fixed` re-stages only
+# what a formatter changed.
+#
+# Checks are script files, not inline `run: |` blocks: on Windows lefthook
+# passes an inline script as `sh -c "<script>"` and its quotes break.
+
+# `*` never crosses `/`, and `**/` also matches the repository root.
+glob_matcher: doublestar
+
+pre-commit:
+  jobs:
+    # __DEFAULT_BRANCH__ is linear (docs/agents/landing.md): a merge that had
+    # conflicts ends with `git commit`, which runs this hook, not pre-merge-commit.
+    - name: no-merge-on-default
+      run: sh scripts/git-hooks/no-merge-on-default.sh --if-merging
+
+    # Formatters go here, before the checks, each with `stage_fixed: true`, so a
+    # format issue never blocks the checks below. See the stack reference.
+    # __FORMAT_JOBS__
+
+    - name: checks
+      group:
+        parallel: true
+        jobs:
+          # Secrets in the staged changes (betterleaks, pinned and
+          # checksum-verified by the script; rules in .betterleaks.toml).
+          - name: secrets
+            run: sh scripts/betterleaks.sh --staged
+
+          - name: conflict-markers
+            run: sh scripts/git-hooks/conflict-markers.sh {staged_files}
+
+          # Linters, type checks, fallow and React Doctor go here, each with a `glob`.
+          # See the stack reference.
+          # __LINT_JOBS__
+
+# A merge that ends without conflicts runs only this hook.
+pre-merge-commit:
+  jobs:
+    - name: no-merge-on-default
+      run: sh scripts/git-hooks/no-merge-on-default.sh
+
+commit-msg:
+  jobs:
+    - name: conventional-commit
+      run: sh scripts/git-hooks/conventional-commit.sh {1}
+
+pre-push:
+  # Print each job's output as it runs, and stop at the first failure.
+  follow: true
+  piped: true
+  jobs:
+    # Script jobs live in .lefthook/pre-push/. A script job, not `run`: git
+    # passes the pushed refs on stdin, and lefthook skips a `run` job when HEAD
+    # has no files to push even if another branch is being pushed.
+    - name: direct-push-guard
+      script: direct-push-guard.sh
+      runner: sh
+      use_stdin: true
+
+    # Audits go here, fast before slow (fallow-audit for TypeScript), then the
+    # tests the pushed commits can affect (.lefthook/pre-push/affected-tests.sh);
+    # CI runs the full suite. See the stack reference.
+    # __TEST_JOBS__
+
+# After a pull or merge: reinstall dependencies when a lockfile changed.
+post-merge:
+  jobs:
+    - name: install-on-lockfile-change
+      run: sh scripts/git-hooks/install-on-lockfile-change.sh

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +43,30 @@ describe('GrpcEventReplayStore', () => {
       expect(operations.join()).not.toMatch(/private|thread-1|execution-1/);
     }
     store.close();
+  });
+
+  test('waits for the disk on every write but a receipt', () => {
+    const exec = spyOn(Database.prototype, 'exec');
+    try {
+      const store = new GrpcEventReplayStore(databasePath());
+      const scope = { threadId: 'thread-1', executionId: 'execution-1' };
+      const levels = () =>
+        exec.mock.calls.flatMap(([sql]) => /synchronous = (\w+)/.exec(sql)?.[1] ?? []);
+      const append = () =>
+        store.append({ scope, eventType: 'agent:chunk', data: {}, durability: 2 });
+      append();
+      expect(levels().at(-1)).toBe('FULL');
+      store.acknowledge(scope, 1n);
+      expect(levels().at(-1)).toBe('NORMAL');
+      append();
+      expect(levels().at(-1)).toBe('FULL');
+      store.acknowledge(scope, 2n);
+      store.discardPending(scope);
+      expect(levels().at(-1)).toBe('FULL');
+      store.close();
+    } finally {
+      exec.mockRestore();
+    }
   });
 
   test('resumes only the executions with events the server has not acknowledged', () => {

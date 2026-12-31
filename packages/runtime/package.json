@@ -38,7 +38,8 @@
     "./services/grpc-team-transport": "./src/services/grpc-team-transport.ts",
     "./services/grpc-operation-outbox": "./src/services/grpc-operation-outbox.ts",
     "./services/grpc-event-replay-store": "./src/services/grpc-event-replay-store.ts",
-    "./services/grpc-terminal-replay-store": "./src/services/grpc-terminal-replay-store.ts"
+    "./services/grpc-terminal-replay-store": "./src/services/grpc-terminal-replay-store.ts",
+    "./services/runner-event-publisher": "./src/services/runner-event-publisher.ts"
   },
   "publishConfig": {
     "access": "public"

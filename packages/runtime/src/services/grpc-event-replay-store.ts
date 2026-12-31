@@ -104,6 +104,8 @@ function serialize(row: EventRow): GrpcReplayEvent {
  */
 export class GrpcEventReplayStore {
   private readonly database: Database;
+  /** The connection's current `synchronous` level (`openPrivateDatabase` sets FULL). */
+  private synchronous: 'FULL' | 'NORMAL' = 'FULL';
   private readonly maxEventsPerScope: number;
   private readonly maxBytesPerScope: number;
   private readonly terminalReserveEvents: number;
@@ -267,36 +269,47 @@ export class GrpcEventReplayStore {
     });
   }
 
+  /**
+   * Record the server's receipt and drop the events it covers. Its commit does
+   * not wait for the disk: one is written per event, and each wait blocked the
+   * runner. A power cut can lose the last receipts, never an event (the next
+   * `append` syncs them too): those events are sent again and the server, whose
+   * own receipt is durable, answers `duplicate` without applying them.
+   */
   acknowledge(scope: GrpcEventScope, highestContiguousSequence: bigint): boolean {
     validateScope(scope);
     const value = Number(highestContiguousSequence);
     if (!Number.isSafeInteger(value) || value < 0)
       throw new Error('invalid event receipt sequence');
-    return this.transaction('acknowledge', () => {
-      const current = this.scope(scope.executionId);
-      if (!current || current.thread_id !== scope.threadId) return false;
-      if (value >= current.next_sequence) {
-        throw new EventReceiptSequenceError(
-          scope,
-          highestContiguousSequence,
-          BigInt(current.next_sequence),
-        );
-      }
-      if (value <= current.acknowledged_sequence) return false;
-      this.database
-        .query(
-          `UPDATE grpc_event_scopes SET acknowledged_sequence = ?
+    return this.transaction(
+      'acknowledge',
+      () => {
+        const current = this.scope(scope.executionId);
+        if (!current || current.thread_id !== scope.threadId) return false;
+        if (value >= current.next_sequence) {
+          throw new EventReceiptSequenceError(
+            scope,
+            highestContiguousSequence,
+            BigInt(current.next_sequence),
+          );
+        }
+        if (value <= current.acknowledged_sequence) return false;
+        this.database
+          .query(
+            `UPDATE grpc_event_scopes SET acknowledged_sequence = ?
            WHERE thread_id = ? AND execution_id = ?`,
-        )
-        .run(value, scope.threadId, scope.executionId);
-      this.database
-        .query(
-          `DELETE FROM grpc_event_replay
+          )
+          .run(value, scope.threadId, scope.executionId);
+        this.database
+          .query(
+            `DELETE FROM grpc_event_replay
            WHERE thread_id = ? AND execution_id = ? AND sequence <= ?`,
-        )
-        .run(scope.threadId, scope.executionId, value);
-      return true;
-    });
+          )
+          .run(scope.threadId, scope.executionId, value);
+        return true;
+      },
+      'NORMAL',
+    );
   }
 
   replay(scope: GrpcEventScope, afterSequence: bigint, limit = 100): GrpcEventReplayPage {
@@ -482,8 +495,17 @@ export class GrpcEventReplayStore {
     this.database.close();
   }
 
-  /** Runs `work` in a transaction whose slow runs and commits are reported by name. */
-  private transaction<T>(name: string, work: () => T): T {
+  /**
+   * Runs `work` in a transaction whose slow runs and commits are reported by
+   * name. Its commit waits for the disk unless `synchronous` is NORMAL, which
+   * is only for a write that can be lost without losing an event.
+   */
+  private transaction<T>(name: string, work: () => T, synchronous: 'FULL' | 'NORMAL' = 'FULL'): T {
+    // SQLite ignores the change inside a transaction, so it is made before.
+    if (this.synchronous !== synchronous) {
+      this.database.exec(`PRAGMA synchronous = ${synchronous}`);
+      this.synchronous = synchronous;
+    }
     return this.database.transaction(namedTransaction(`event_replay.${name}`, work))();
   }
 

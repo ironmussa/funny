@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
-import { writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
+import { WITHOUT_MAINTENANCE, writeFilesOverGcThreshold } from '@funny/test-kit/git-objects';
 
 import { fetchRemote } from '../git/branch.js';
 import { evidenceGit } from '../git/evidence-git.js';
@@ -166,10 +166,10 @@ describe('git process pools', () => {
    * started it returns.
    */
   function repositoryOverItsMaintenanceThreshold(): string {
-    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
+    const options = [...WITHOUT_MAINTENANCE, '-c', 'user.name=t', '-c', 'user.email=t@example.com'];
     const commitAll = (cwd: string) => {
       executeSync('git', ['add', '-A'], { cwd });
-      executeSync('git', [...identity, 'commit', '-q', '-m', 'files'], { cwd });
+      executeSync('git', [...options, 'commit', '-q', '-m', 'files'], { cwd });
     };
     const remote = repo('gc-remote');
     writeFileSync(resolve(remote, 'new.txt'), 'new on the remote');

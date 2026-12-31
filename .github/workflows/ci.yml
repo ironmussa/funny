@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
 
     steps:
@@ -55,7 +55,7 @@ jobs:
   # missing, and then only this job sees the change. Fails only on findings the
   # change introduces (gate=new-only); here a runtime error of fallow fails too.
   fallow:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
 
     steps:
@@ -99,7 +99,7 @@ jobs:
   # libraries and native builds it needs.
   test:
     name: test (${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -215,7 +215,7 @@ jobs:
 
   # CI did not type-check at all: only the pre-commit hook did.
   typecheck:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
 
     steps:
@@ -241,7 +241,7 @@ jobs:
         run: bun run typecheck
 
   models:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
 
     steps:
@@ -273,7 +273,7 @@ jobs:
 
   # Independent of the tests: building in parallel instead of after them.
   build:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
 
     steps:
@@ -300,7 +300,7 @@ jobs:
 
   # Was a pre-push step; too slow to run on every push, so CI owns it.
   storybook:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
 
     steps:
@@ -326,7 +326,7 @@ jobs:
         run: bun run --cwd packages/client build-storybook
 
   chrome-extension:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     needs: build
     timeout-minutes: 10
 

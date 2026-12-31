@@ -141,7 +141,7 @@ function useListedThreads(
   );
   const activity = useMemo(() => selectActivityThreads(userThreads, sort), [userThreads, sort]);
   const inbox = useMemo(() => selectInboxThreads(activity), [activity]);
-  // A pinned thread is only at the top; one that ended is under its project too.
+  // A pinned thread is only at the top; the rest of the Inbox is under its project too.
   const unpinned = useMemo(() => activity.filter((thread) => !thread.pinned), [activity]);
 
   const listed = useMemo((): ListedThreads => {
@@ -215,7 +215,7 @@ export function ThreadList({
   const activeThreadId = useFocusedThreadId();
   const listed = useListedThreads(variant, shown);
   const threads = useMemo(
-    // By id: a thread that ended is in the Inbox and under its project.
+    // By id: a thread can be in the Inbox and under its project.
     () => [
       ...new Map(
         [...listed.flat, ...listed.groups.flatMap((group) => group.threads)].map((thread) => [
@@ -344,7 +344,7 @@ function DoneSection({ rows }: { rows: ReactNode[] }) {
   );
 }
 
-/** The pinned threads and the last ones that ended, of every project; nothing when there are none. */
+/** The pinned threads, the ones at work and the last ones that ended, of every project; nothing when there are none. */
 function InboxSection({ rows }: { rows: ReactNode[] }) {
   const { t } = useTranslation();
   if (rows.length === 0) return null;

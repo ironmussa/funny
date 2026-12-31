@@ -115,7 +115,7 @@ function getVisibleThreadRows() {
   });
 }
 
-/** Without `completedAt`, so it is listed by project: the last ones that ended are in the Inbox. */
+/** Without `completedAt`, so once it ended it is listed by project only, not in the Inbox. */
 function makeThread(id: string, overrides: Partial<Thread> = {}): Thread {
   return buildThread({
     id,
@@ -243,7 +243,8 @@ describe('ThreadList', () => {
 
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
-    expect(screen.getByTestId('thread-item-run-1')).toBeInTheDocument();
+    // In the Inbox and under its project.
+    expect(screen.getAllByTestId('thread-item-run-1')).toHaveLength(2);
     expect(screen.getByTestId('thread-item-done-1')).toBeInTheDocument();
     expect(screen.queryByTestId('thread-item-idle-1')).not.toBeInTheDocument();
   });
@@ -654,11 +655,9 @@ describe('ThreadList', () => {
 
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
-    expect(screen.getByTestId('thread-item-scratch-1')).toBeInTheDocument();
-    const badge = screen.getByTestId('thread-scratch-badge-scratch-1');
-    expect(badge).toBeInTheDocument();
-    expect(badge).toHaveTextContent('Scratch');
-    expect(screen.getByTestId('sidebar-project-list-scratch')).toContainElement(badge);
+    const list = within(screen.getByTestId('sidebar-project-list-scratch'));
+    expect(list.getByTestId('thread-item-scratch-1')).toBeInTheDocument();
+    expect(list.getByTestId('thread-scratch-badge-scratch-1')).toHaveTextContent('Scratch');
   });
 
   describe('inbox group', () => {
@@ -818,7 +817,7 @@ describe('ThreadList', () => {
       expect(rowIds()).toEqual(['thread-item-a', 'thread-item-b']);
     });
 
-    test('has the last eight that ended, below the pinned ones, and reading one keeps it', () => {
+    test('has the last eight that ended, below the pinned and running ones, and reading one keeps it', () => {
       const ended = Array.from({ length: 10 }, (_, i) =>
         makeThread(`t${i}`, {
           status: i === 5 ? 'failed' : 'completed',
@@ -839,7 +838,7 @@ describe('ThreadList', () => {
       renderWithProviders(<ThreadList {...noopHandlers} />);
 
       const latest = [9, 8, 7, 6, 5, 4, 3, 2].map((i) => `thread-item-t${i}`);
-      expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
+      expect(inboxRowIds()).toEqual(['thread-item-pin', 'thread-item-busy', ...latest]);
       // Only the pinned one says so, with one pin.
       expect(screen.getAllByRole('button', { name: 'Unpin' })).toEqual([
         screen.getByTestId('thread-pin-toggle-pin'),
@@ -853,7 +852,7 @@ describe('ThreadList', () => {
       expect(project.queryByTestId('thread-item-pin')).not.toBeInTheDocument();
 
       act(() => useThreadReadStore.getState().markRead('t9', ended[9]?.completedAt));
-      expect(inboxRowIds()).toEqual(['thread-item-pin', ...latest]);
+      expect(inboxRowIds()).toEqual(['thread-item-pin', 'thread-item-busy', ...latest]);
 
       // A newer one takes the place of the oldest.
       const newer = makeThread('newer', {
@@ -866,6 +865,29 @@ describe('ThreadList', () => {
         'thread-item-newer',
         ...latest.slice(0, -1),
       ]);
+    });
+
+    // Regression: answering a thread of the Inbox made it disappear until it ended.
+    test('a thread that runs again stays in it', () => {
+      const other = makeThread('other', {
+        status: 'completed',
+        completedAt: '2026-01-10T00:00:00.000Z',
+      });
+      const seed = (overrides: Partial<Thread>) =>
+        useThreadStore.setState(
+          withThreadIndex({
+            ...seedThreads({ p1: [other, makeThread('again', overrides)] }),
+            scratchThreadIds: [],
+          }),
+        );
+      seed({ status: 'completed', completedAt: '2026-01-05T00:00:00.000Z' });
+      renderWithProviders(<ThreadList {...noopHandlers} />);
+      expect(inboxRowIds()).toEqual(['thread-item-other', 'thread-item-again']);
+
+      for (const status of ['running', 'waiting'] as const) {
+        act(() => seed({ status, completedAt: undefined }));
+        expect(inboxRowIds()).toEqual(['thread-item-again', 'thread-item-other']);
+      }
     });
 
     test('a pinned done thread is in the Inbox, and in Recently done once unpinned', () => {
@@ -933,7 +955,7 @@ describe('ThreadList', () => {
   test('opens a local conversation without requiring an available directory or branch', async () => {
     mockEnsureBranch.mockResolvedValue(false);
     const thread = makeThread('t-nav', {
-      status: 'running',
+      status: 'completed',
       branch: 'main',
       mode: 'local',
     });
@@ -957,8 +979,8 @@ describe('ThreadList', () => {
   });
 
   test('highlights the row matching the URL, not selectedThreadId', () => {
-    const a = makeThread('t-a', { status: 'running', title: 'A' });
-    const b = makeThread('t-b', { status: 'running', title: 'B' });
+    const a = makeThread('t-a', { status: 'completed', title: 'A' });
+    const b = makeThread('t-b', { status: 'completed', title: 'B' });
     useThreadStore.setState(
       withThreadIndex({
         ...seedThreads({ p1: [a, b] }),
@@ -985,8 +1007,8 @@ describe('ThreadList', () => {
   });
 
   test('highlights the grid-selected thread while the grid view is open', () => {
-    const a = makeThread('t-a', { status: 'running', title: 'A' });
-    const b = makeThread('t-b', { status: 'running', title: 'B' });
+    const a = makeThread('t-a', { status: 'completed', title: 'A' });
+    const b = makeThread('t-b', { status: 'completed', title: 'B' });
     useThreadStore.setState(
       withThreadIndex({
         ...seedThreads({ p1: [a, b] }),

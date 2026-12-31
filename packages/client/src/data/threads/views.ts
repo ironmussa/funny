@@ -188,22 +188,25 @@ export function selectActivityThreads(
   return visible;
 }
 
-/** How many threads that ended the sidebar's Inbox shows, besides the pinned ones. */
+/** How many threads that ended the sidebar's Inbox shows, besides the pinned and the running ones. */
 const INBOX_LIMIT = 8;
 
 /**
  * The sidebar's Inbox, from Activity's threads: the pinned ones, in their order,
- * then the last ones that ended, newest first. Reading a thread does not take it
- * out: newer ones do, or running it again, which clears its `completedAt` until
- * it ends. The ones that ended are listed under their project too.
+ * then the ones at work or waiting for the user, then the last ones that ended,
+ * newest first. Neither reading a thread nor running it again takes it out: only
+ * newer ones do. All but the pinned ones are listed under their project too.
  */
 export function selectInboxThreads(activity: readonly Thread[], limit = INBOX_LIMIT): Thread[] {
   const pinned = activity.filter((thread) => thread.pinned);
-  const latest = activity
-    .filter((thread) => !thread.pinned && !!thread.completedAt)
-    .sort((a, b) => threadActivityTime(b) - threadActivityTime(a))
-    .slice(0, limit);
-  return [...pinned, ...latest];
+  const others = activity
+    .filter((thread) => !thread.pinned)
+    .sort((a, b) => threadActivityTime(b) - threadActivityTime(a));
+  const running = others.filter((thread) => ACTIVITY_RUNNING.has(thread.status));
+  const ended = others.filter(
+    (thread) => !ACTIVITY_RUNNING.has(thread.status) && !!thread.completedAt,
+  );
+  return [...pinned, ...running, ...ended.slice(0, limit)];
 }
 
 /** How many threads the sidebar "Recently done" list shows. */

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
+import { declaredChecks } from '../checks';
 import {
   checkFunnyProjectConfig,
   FUNNY_CONFIG_SCHEMA_URL,
@@ -155,6 +156,37 @@ describe('checkFunnyProjectConfig', () => {
       'setup.retries = 9 is outside 0-3: the default is used',
       'setup.queues.install = 0 is outside 1-16: the default is used',
       'postCreate[0] is blank: it is skipped',
+    ]);
+  });
+
+  test('a mistake in checks is a warning, and the rest of the file is used', () => {
+    const check = checkFunnyProjectConfig(
+      JSON.stringify({
+        postCreate: ['make deps'],
+        checks: {
+          test: { command: 'make test', scope: 'FILES={}', filter: '--only' },
+          lint: 3,
+          build: ' ',
+          format: { command: 'fmt', scope: '"{}"' },
+          tests: 'x',
+        },
+      }),
+    );
+    expect(check.errors).toEqual([]);
+    expect(check.config?.postCreate).toEqual(['make deps']);
+    expect([...check.warnings].sort()).toEqual([
+      'checks.build is blank: it is ignored',
+      'checks.format.scope has {} inside quotes (funny quotes the value): it is ignored',
+      'checks.lint is malformed: it is ignored',
+      'checks.test.filter has no {}: it is ignored',
+      'checks.tests is not a kind of check (test, typecheck, lint, format, build, verify): it is ignored',
+    ]);
+    expect(declaredChecks(check.config)).toEqual({
+      test: { command: 'make test', scope: 'FILES={}', filter: undefined },
+      format: { command: 'fmt', scope: undefined, filter: undefined },
+    });
+    expect(checkFunnyProjectConfig('{"checks":"make"}').warnings).toEqual([
+      'checks is malformed: it is ignored',
     ]);
   });
 

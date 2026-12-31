@@ -24,7 +24,11 @@ import { cleanLine } from './text.js';
 
 type TestState = 'passed' | 'failed' | 'skipped';
 
-/** Starts an event line from funny's vitest and node progress reporters; JSON follows. */
+/**
+ * Starts an event line, from funny's own reporters or any project's test
+ * script; JSON follows. A public contract (docs/visualizer-plugins.md, "Test
+ * events"): add to it, never change what a published event means.
+ */
 export const TEST_EVENT_PREFIX = '##funny-test ';
 
 /** A progress event a reporter prints after `TEST_EVENT_PREFIX`. */
@@ -67,14 +71,16 @@ export interface SuiteCounts {
   files: TestFileResult[];
   /** A runner printed its final summary. */
   summarized: boolean;
+  /** The output had at least one valid event line (`TEST_EVENT_PREFIX`). */
+  fromEvents: boolean;
 }
 
 /** Feeds output lines; returns the counts seen so far. */
 export type OutputParser = (line: string) => SuiteCounts;
 
 /** The counts as test-progress suite fields (without the parser's own flags). */
-export function suiteFields(counts: SuiteCounts): Omit<SuiteCounts, 'summarized'> {
-  const { summarized: _summarized, ...fields } = counts;
+export function suiteFields(counts: SuiteCounts): Omit<SuiteCounts, 'summarized' | 'fromEvents'> {
+  const { summarized: _summarized, fromEvents: _fromEvents, ...fields } = counts;
   return fields;
 }
 
@@ -231,6 +237,7 @@ class Counter {
     failures: [],
     files: [],
     summarized: false,
+    fromEvents: false,
   };
   /** The file (or package) the runner is reporting tests for now. */
   private file: string | undefined;
@@ -241,7 +248,6 @@ class Counter {
   private readonly bunErrors = new BunErrors();
   /** The last failure bun reported, whose verdict may follow, and what was taken for its error. */
   private bunFailed: (PrintedErrors & { failure: TestFailure }) | null = null;
-  fromEvents = false;
   /** Set by the `events-only` event. */
   eventsOnly = false;
   /** Where the next failure `node --test` lists is (`test at file:line:col`). */
@@ -497,7 +503,7 @@ const vitestLine = readWith([
   [
     /^\s*[✓×❯↓]\s+(?:\|[^|]+\|\s+)?(\S+)\s+\((\d+) tests?([^)]*)\)(?:\s+([\d.]+)(ms|s)\b)?/,
     (c, m) => {
-      if (c.fromEvents) return;
+      if (c.counts.fromEvents) return;
       const failed = count(m[3], 'failed');
       const skipped = count(m[3], 'skipped');
       const passed = Number(m[2]) - failed - skipped;
@@ -811,7 +817,7 @@ export function createOutputParser(now: () => number = Date.now): OutputParser {
   return (raw) => {
     const event = parseEvent(raw);
     if (event) {
-      c.fromEvents = true;
+      c.counts.fromEvents = true;
       applyEvent(c, event, now());
     } else if (!c.eventsOnly) {
       const line = cleanLine(raw);

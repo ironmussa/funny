@@ -83,6 +83,8 @@ export interface CheckRunResult {
   /** How the run ended when it did not end on its own. */
   stopped?: 'cancelled' | 'timeout';
   progress: CheckProgress;
+  /** The output said something funny reads: test events, counts or issues. */
+  understood: boolean;
   /** Last output lines of the step that failed (or the last step). */
   tail: string[];
 }
@@ -295,6 +297,7 @@ export function openQueuedRun(plan: CheckPlan, progressPath: string): void {
 class RunProgress {
   /** Set by `close`: a step still winding down must not touch the run. */
   private closed = false;
+  understood = false;
   readonly file: ThrottledJsonFile<TestProgress | TaskProgress> | null;
   private readonly test: TestProgress | null;
   private readonly task: TaskProgress | null;
@@ -317,7 +320,12 @@ class RunProgress {
       const parse = createOutputParser(now);
       return (line) => {
         if (this.closed) return;
-        Object.assign(suite, suiteFields(parse(line)));
+        const counts = parse(line);
+        this.understood ||=
+          counts.fromEvents ||
+          counts.summarized ||
+          counts.passed + counts.failed + counts.skipped > 0;
+        Object.assign(suite, suiteFields(counts));
         this.file?.changed();
       };
     }
@@ -328,6 +336,7 @@ class RunProgress {
     return (line) => {
       if (this.closed) return;
       const { report, issues } = parse(line);
+      this.understood ||= issues.length > 0 || report.errors + report.warnings > 0;
       const { errors, warnings, unitsDone, unitsTotal, current, files, lines, rules } = report;
       Object.assign(step, {
         errors,
@@ -422,13 +431,22 @@ function stepCommand(plan: CheckPlan, step: CheckStep): string {
     : step.command;
 }
 
-/** What a step's env adds: where a self-reporting command writes, or node's reporter. */
+/**
+ * Tells a test command that it may print test events (`TEST_EVENT_PREFIX`), so
+ * a script stays quiet in a terminal or in CI. A public name: projects read it.
+ */
+const TEST_EVENTS = { FUNNY_TEST_EVENTS: '1' };
+
+/**
+ * What a step's env adds: that test events are read, where a self-reporting
+ * command writes, or node's reporter.
+ */
 function stepEnv(plan: CheckPlan, step: CheckStep, progressPath: string): NodeJS.ProcessEnv {
-  if (plan.progressEnv) return { [plan.progressEnv]: progressPath };
+  const own = plan.progressEnv ? { [plan.progressEnv]: progressPath } : {};
   // A task run (`verify`) shows no tests, so it has no use for their events.
-  return step.nodeTest && plan.progress === 'test'
-    ? { ...nodeTestEnv(step.nodeTest, process.env.NODE_OPTIONS) }
-    : {};
+  if (plan.progress !== 'test') return own;
+  if (plan.progressEnv || !step.nodeTest) return { ...TEST_EVENTS, ...own };
+  return { ...TEST_EVENTS, ...nodeTestEnv(step.nodeTest, process.env.NODE_OPTIONS) };
 }
 
 /** Runs the plan's steps in order (stopping at none: every step reports). */
@@ -526,6 +544,7 @@ async function followRun(
     durationMs: now() - started,
     stopped: stopped || undefined,
     progress,
+    understood: run.understood,
     tail: outcome.tail,
   };
 }

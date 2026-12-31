@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
-import { parseStoredJson } from './json-validation.js';
+import { CHECK_KINDS } from './checks/classify.js';
+import { checkTemplateProblem, normalizeCheckEntry } from './checks/declared.js';
+import { parseStoredJson, type JsonValue } from './json-validation.js';
 import type {
+  FunnyCheckEntry,
   FunnyPostCreateCommand,
   FunnyPostCreateEntry,
   FunnyProjectConfig,
@@ -96,6 +99,47 @@ export const funnyWorktreeConfigSchema = z
   .optional()
   .catch(undefined);
 
+const checkEntry = (what: string) =>
+  z
+    .union([
+      z.string(),
+      z.object({
+        command: z.string(),
+        scope: z
+          .string()
+          .optional()
+          .describe(
+            'Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. "-- {}".',
+          ),
+        filter: z
+          .string()
+          .optional()
+          .describe(
+            'Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. "--filter {}".',
+          ),
+      }),
+    ])
+    .optional()
+    .catch(undefined)
+    .describe(`${what} A string takes no scope and no filter.`);
+
+/**
+ * Lenient: a malformed entry reads as absent (funny detects the command)
+ * instead of discarding the rest of the file.
+ */
+const funnyChecksConfigSchema = z
+  .object({
+    test: checkEntry('Runs the tests, with FUNNY_TEST_EVENTS=1 in its environment.'),
+    typecheck: checkEntry('Checks the types.'),
+    lint: checkEntry('Runs the linter.'),
+    format: checkEntry('Rewrites the files in the project format.'),
+    build: checkEntry('Builds the project.'),
+    verify: checkEntry('Runs everything to pass before pushing.'),
+  })
+  .passthrough()
+  .optional()
+  .catch(undefined);
+
 export const funnyProjectConfigSchema = z
   .object({
     $schema: z.string().optional().describe('JSON Schema of this file, for editors.'),
@@ -116,6 +160,9 @@ export const funnyProjectConfigSchema = z
         'Commands run in order in every new worktree. A string waits in the `setup` queue; an object names its queue.',
       ),
     setup: funnySetupConfigSchema.optional().describe('Limits of the setup queues.'),
+    checks: funnyChecksConfigSchema.describe(
+      'The command `funny_run_checks` runs for each kind of check, instead of the one it detects. Read from the checkout the check runs in.',
+    ),
     processes: z
       .array(funnyProcessConfigSchema)
       .optional()
@@ -268,6 +315,34 @@ function setupWarnings(setup: FunnyProjectConfig['setup']): string[] {
   return warnings;
 }
 
+function checkEntryWarnings(kind: string, entry: FunnyCheckEntry): string[] {
+  const { command, ...templates } = normalizeCheckEntry(entry);
+  if (!command.trim()) return [`checks.${kind} is blank: it is ignored`];
+  return (['scope', 'filter'] as const).flatMap((field) => {
+    const template = templates[field];
+    const problem = template === undefined ? null : checkTemplateProblem(template);
+    return problem ? [`checks.${kind}.${field} ${problem}: it is ignored`] : [];
+  });
+}
+
+function checksWarnings(
+  raw: JsonValue | undefined,
+  checks: FunnyProjectConfig['checks'],
+): string[] {
+  if (raw === undefined) return [];
+  if (!checks) return ['checks is malformed: it is ignored'];
+  const kinds = new Map(CHECK_KINDS.map((kind) => [String(kind), checks[kind]]));
+  return Object.keys(checks).flatMap((key) => {
+    if (!kinds.has(key)) {
+      return [`checks.${key} is not a kind of check (${CHECK_KINDS.join(', ')}): it is ignored`];
+    }
+    const entry = kinds.get(key);
+    return entry === undefined
+      ? [`checks.${key} is malformed: it is ignored`]
+      : checkEntryWarnings(key, entry);
+  });
+}
+
 /** A `.funny.json` as JSON, before its keys are checked. */
 const rawConfigSchema = z.record(z.string(), z.json());
 type RawConfig = z.infer<typeof rawConfigSchema>;
@@ -282,7 +357,7 @@ function configWarnings(rawObject: RawConfig, config: ValidatedFunnyProjectConfi
   for (const entry of sparseExcludePatterns(config).ignored) {
     warnings.push(`worktree.exclude entry ${JSON.stringify(entry)} is not valid: it is ignored`);
   }
-  warnings.push(...setupWarnings(config.setup));
+  warnings.push(...setupWarnings(config.setup), ...checksWarnings(rawObject.checks, config.checks));
   (config.postCreate ?? []).forEach((entry, i) => {
     if (!postCreateEntryCommand(entry).trim()) {
       warnings.push(`postCreate[${i}] is blank: it is skipped`);

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { commandQueues } from '@funny/core/ports';
+import type { FunnyProjectConfig } from '@funny/shared';
 import { checkInputKey } from '@funny/shared/checks';
 import { parseTestProgress } from '@funny/shared/test-progress';
 
@@ -282,5 +283,52 @@ describe('funny_run_checks', () => {
       ]);
       held[1]();
     });
+  });
+});
+
+// The scripts are sh, which a Windows runner does not have.
+describe.skipIf(process.platform === 'win32')('a project in a language funny does not know', () => {
+  /** Prints test events only when told that somebody reads them. */
+  const script = [
+    '[ -n "$FUNNY_TEST_EVENTS" ] || { echo quiet; exit 0; }',
+    `event() { printf '##funny-test %s\\n' "$1"; }`,
+    `event '{"e":"events-only"}'`,
+    `event '{"e":"run","files":1}'`,
+    `event '{"e":"file","file":"parse.x"}'`,
+    `event '{"e":"test","file":"parse.x","name":"numbers","state":"passed","ms":3}'`,
+    `event '{"e":"test","file":"parse.x","name":"dates","state":"failed","ms":5,"error":{"message":"expected 1","line":9}}'`,
+    `event '{"e":"file-end","file":"parse.x","ms":8}'`,
+    'exit 1',
+  ].join('\n');
+
+  const files = (config: FunnyProjectConfig | null) => {
+    writeFileSync(join(project, 't.sh'), script);
+    if (config) writeFileSync(join(project, '.funny.json'), JSON.stringify(config));
+  };
+
+  test('its declared test command reports totals and failures', async () => {
+    files({ checks: { test: 'sh t.sh' } });
+    const result = await run({ kind: 'test' });
+    const body = textOf(result);
+    expect(body).toContain('$ sh t.sh');
+    expect(body).toContain('Tests: 1 passed, 1 failed, 0 skipped');
+    expect(body).toContain('✗ parse.x:9 dates — expected 1');
+    expect(body).not.toContain('Note:');
+    const progress = parseTestProgress(readFileSync(progressPathOf(result), 'utf8'));
+    expect(progress.ok && progress.value.suites[0]).toMatchObject({ filesTotal: 1, filesDone: 1 });
+  });
+
+  test('an undeclared command is only called unrecognised when it reported nothing', async () => {
+    files(null);
+    const reported = textOf(await run({ kind: 'test', command: 'sh t.sh' }));
+    expect(reported).toContain('1 passed, 1 failed');
+    expect(reported).not.toContain('not a recognised check');
+    const silent = textOf(await run({ kind: 'test', command: 'echo hi' }));
+    expect(silent).toContain('not a recognised check');
+  });
+
+  test('only a test run is told to print events', async () => {
+    files({ checks: { build: 'sh t.sh' } });
+    expect(textOf(await run({ kind: 'build' }))).toContain('build PASSED');
   });
 });

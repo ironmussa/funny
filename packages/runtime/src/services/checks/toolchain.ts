@@ -5,7 +5,8 @@
  * @domain layer: domain
  *
  * Which command runs a check (`test`, `typecheck`, `lint`, `format`, `build`,
- * `verify`) in a working directory, from its manifests: a project script for
+ * `verify`) in a working directory: the one its `.funny.json` declares
+ * (`checks`), else one from its manifests: a project script for
  * the kind first (unless a scope or filter needs the tool itself), then a
  * known tool in the dependencies run with the lockfile's package manager, then
  * the language default (`pytest`, `cargo`, `go`). A test scope inside a
@@ -19,12 +20,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
+import { loadProjectConfig } from '@funny/core/ports';
 import {
+  CHECK_VALUE,
   classifyCheckCommand,
+  declaredChecks,
+  matchDeclaredCheck,
   scriptKind,
   type CheckCommand,
   type CheckKind,
   type CheckTool,
+  type DeclaredCheck,
+  type DeclaredChecks,
 } from '@funny/shared/checks';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
@@ -54,7 +61,8 @@ export interface CheckStep {
   name: string;
   /** Shell command, run with `bash -c` in the plan's cwd. */
   command: string;
-  tool: CheckTool | 'unknown';
+  /** `declared`: a command of `.funny.json` whose tool funny does not know. */
+  tool: CheckTool | 'declared' | 'unknown';
   /**
    * The `node --test …` this step runs (its command, or its script's body), so
    * the runner can add its reporter next to the ones it names.
@@ -78,6 +86,8 @@ export interface CheckPlan {
   vitest?: boolean;
   /** Added for plain tsc steps, so the runner can ask for `--diagnostics` (files and lines checked). */
   tscDiagnostics?: boolean;
+  /** An exact command funny knows nothing about: only what its output says can be reported. */
+  unrecognised?: boolean;
   /** Notes for the agent, e.g. a filter the tool cannot apply. */
   notes: string[];
 }
@@ -108,6 +118,10 @@ interface Project {
   python: string | null;
   cargo: boolean;
   go: boolean;
+  /** What its `.funny.json` declares; only read for the directory the check runs in. */
+  declared: DeclaredChecks;
+  /** What is wrong with that file, when it changes what runs. */
+  configNotes: string[];
 }
 
 const LOCKFILES: [string, PackageManager][] = [
@@ -167,7 +181,18 @@ function readProject(cwd: string): Project {
     python: python || (existsSync(join(cwd, 'requirements.txt')) ? '' : null),
     cargo: existsSync(join(cwd, 'Cargo.toml')),
     go: existsSync(join(cwd, 'go.mod')),
+    declared: {},
+    configNotes: [],
   };
+}
+
+/** The checks declared in `cwd`'s own `.funny.json`, as its package.json scripts are read. */
+function readDeclared(cwd: string): Pick<Project, 'declared' | 'configNotes'> {
+  const { config, errors, warnings } = loadProjectConfig(cwd);
+  const configNotes = errors.length
+    ? [`.funny.json is ignored: ${errors.join('; ')}`]
+    : warnings.filter((warning) => /^checks\b/.test(warning)).map((w) => `.funny.json: ${w}`);
+  return { declared: declaredChecks(config), configNotes };
 }
 
 const quote = (arg: string) =>
@@ -458,7 +483,7 @@ function lookedFor(project: Project, kind: CheckKind): string {
   const found = manifests.length
     ? `found ${manifests.join(', ')}`
     : 'found no package.json, pyproject.toml, Cargo.toml or go.mod';
-  return `No ${kind} command detected in ${project.cwd} (${found}; looked for a "${SCRIPT_NAMES[kind].join('" / "')}" script and a known ${kind} tool). Pass "command" to run one.`;
+  return `No ${kind} command detected in ${project.cwd} (${found}; looked for a "${SCRIPT_NAMES[kind].join('" / "')}" script and a known ${kind} tool). Pass "command" to run one, or declare it in .funny.json: { "checks": { "${kind}": "<command>" } }.`;
 }
 
 const runCommand = (pm: PackageManager) => (pm === 'npm' ? 'npm run' : `${pm} run`);
@@ -535,6 +560,8 @@ function packageTestPlan(project: Project, scope: string[], filter?: string): Ch
 function mixedPackages(project: Project, request: CheckRequest): string | null {
   const { kind, scope = [] } = request;
   if (kind !== 'test' && kind !== 'verify') return null;
+  // One declared command runs the tests, whatever packages the scope names.
+  if (project.declared[kind] || project.declared.test) return null;
   const owners = testPackages(project, scope);
   if (owners.length < 2) return null;
   const rootTool = toolStep(project, 'test', scope)?.tool;
@@ -546,13 +573,58 @@ function mixedPackages(project: Project, request: CheckRequest): string | null {
   return `The scope spans packages that run their own tests (${dirs.join(', ')}). Run the check once per package.`;
 }
 
+/** The step and extras of a command the project declares for `kind`. */
+function declaredPlan(
+  project: Project,
+  kind: CheckKind,
+  command: string,
+  notes: string[] = [],
+): CheckPlan {
+  const check = classifyCheckCommand(command);
+  const known = check?.kind === kind && check.plain ? check : null;
+  const step: CheckStep = {
+    name: kind,
+    command,
+    // A script's body may run anything: nothing is added to its command line.
+    tool: known && known.tool !== 'script' ? known.tool : 'declared',
+    ...(known && nodeTestOf(commandBody(project, command, known))),
+  };
+  return plan(project, kind, [step], { ...toolExtra(step.tool), notes });
+}
+
+/** The declared command with the request's filter and scope where it says they go. */
+function declaredRequestPlan(
+  project: Project,
+  { command, ...templates }: DeclaredCheck,
+  request: CheckRequest,
+): CheckPlan {
+  const { kind, scope = [], filter } = request;
+  const wanted = [
+    { name: 'filter', template: templates.filter, value: filter ? quote(filter) : '' },
+    { name: 'scope', template: templates.scope, value: paths(scope) },
+  ].filter(({ value }) => value);
+  const added = wanted.flatMap(({ template, value }) =>
+    template ? [template.replace(CHECK_VALUE, () => value)] : [],
+  );
+  const notes = wanted.flatMap(({ name, template, value }) =>
+    template
+      ? []
+      : [
+          `The ${kind} command declared in .funny.json takes no ${name}; ignored ${value}. Pass "command" to run something narrower.`,
+        ],
+  );
+  return declaredPlan(project, kind, spaced(command, ...added), notes);
+}
+
 /**
- * The plan for one kind, or null: a scope or filter needs the tool itself
+ * The plan for one kind, or null: the declared command; else a scope or filter needs the tool itself
  * (scripts cannot take them reliably); otherwise the project's own runner or
  * script, then the tool.
  */
 function kindPlan(project: Project, request: CheckRequest): CheckPlan | null {
   const { kind, scope = [], filter } = request;
+  const declared = project.declared[kind];
+  if (declared) return declaredRequestPlan(project, declared, request);
   const narrowed = scope.length > 0 || Boolean(filter);
   const inPackage = kind === 'test' ? packageTestPlan(project, scope, filter) : null;
   if (inPackage) return inPackage;
@@ -565,8 +637,10 @@ function kindPlan(project: Project, request: CheckRequest): CheckPlan | null {
   return toolPlan(project, kind, scope, filter);
 }
 
-/** `verify`: the project's own runner or script, else lint + typecheck + test in one task. */
+/** `verify`: the declared command, else the project's own runner or script, else lint + typecheck + test in one task. */
 function verifyPlan(project: Project, request: CheckRequest): CheckPlan | null {
+  const declared = project.declared.verify;
+  if (declared) return declaredRequestPlan(project, declared, request);
   const own = stepsPlan(project, 'verify', request.scope ?? []);
   if (own) return own;
   const script = findScript(project, 'verify');
@@ -588,9 +662,6 @@ function verifyPlan(project: Project, request: CheckRequest): CheckPlan | null {
   );
 }
 
-const UNRECOGNISED =
-  'The command is not a recognised check; only its exit code and output tail are reported.';
-
 /** Package-manager flags that run a script in another package than the directory's. */
 const OTHER_PACKAGE = /\s(--cwd|--filter|-F|-C|--dir|--prefix|-w|--workspace)\b/;
 
@@ -605,10 +676,15 @@ function commandBody(project: Project, command: string, check: CheckCommand): st
 
 /** A plan for an exact command: instrumented when it is a recognised check. */
 function commandPlan(project: Project, request: CheckRequest, command: string): CheckPlan {
+  const declared = matchDeclaredCheck(command, project.declared, {
+    prefer: request.kind,
+    isHere: (dir) => resolve(project.cwd, dir) === resolve(project.cwd),
+  });
+  if (declared) return declaredPlan(project, declared.kind, command);
   const check = classifyCheckCommand(command);
   if (!check) {
     return plan(project, request.kind, [{ name: request.kind, command, tool: 'unknown' }], {
-      notes: [UNRECOGNISED],
+      unrecognised: true,
     });
   }
   const step: CheckStep = {
@@ -622,13 +698,13 @@ function commandPlan(project: Project, request: CheckRequest, command: string): 
 
 /** The plan for `request` in `cwd`, or why none was found. */
 export function planCheck(cwd: string, request: CheckRequest): Result<CheckPlan, CheckPlanError> {
-  const project = readProject(cwd);
+  const project: Project = { ...readProject(cwd), ...readDeclared(cwd) };
   if (request.command) return ok(commandPlan(project, request, request.command));
   const mixed = mixedPackages(project, request);
   if (mixed) return err({ kind: 'mixed-packages', message: mixed });
   const found =
     request.kind === 'verify' ? verifyPlan(project, request) : kindPlan(project, request);
-  return found
-    ? ok(found)
-    : err({ kind: 'not-detected', message: lookedFor(project, request.kind) });
+  if (found) return ok({ ...found, notes: [...project.configNotes, ...found.notes] });
+  const message = [lookedFor(project, request.kind), ...project.configNotes].join(' ');
+  return err({ kind: 'not-detected', message });
 }

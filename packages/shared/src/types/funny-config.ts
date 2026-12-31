@@ -1,5 +1,7 @@
 // ─── Project Worktree Configuration (.funny.json) ───────
 
+import type { CheckKind } from '../checks/classify.js';
+
 export interface FunnyPortGroup {
   name: string;
   basePort: number;
@@ -65,6 +67,24 @@ export interface FunnyWorktreeConfig {
   exclude?: string[];
 }
 
+/** A declared check that says how it takes a scope and a filter; `{}` is the value. */
+export interface FunnyCheckCommand {
+  command: string;
+  /** Added after the command when the run has a scope, e.g. "-- {}". */
+  scope?: string;
+  /** Added after the command when the run has a test-name filter, e.g. "--filter {}". */
+  filter?: string;
+}
+
+/** A string takes neither a scope nor a filter. */
+export type FunnyCheckEntry = string | FunnyCheckCommand;
+
+/**
+ * `.funny.json` `checks` (openspec declared-checks): the command of each kind
+ * of check. Read it with `declaredChecks` (`@funny/shared/checks`).
+ */
+export type FunnyChecksConfig = Partial<Record<CheckKind, FunnyCheckEntry>>;
+
 export interface FunnyProjectConfig {
   /** JSON Schema of the file, for editors (`funny.schema.json`). */
   $schema?: string;
@@ -80,6 +100,8 @@ export interface FunnyProjectConfig {
   postCreate?: FunnyPostCreateEntry[];
   /** How heavy commands (setup, checks) are queued and run on the runner. */
   setup?: FunnySetupConfig;
+  /** What `funny_run_checks` runs per kind of check, instead of what it detects. */
+  checks?: FunnyChecksConfig;
   /** Managed processes — auto-started with the project, optionally auto-restarted */
   processes?: FunnyProcessConfig[];
   /** Automations — synced to DB on project load */

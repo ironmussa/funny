@@ -11,7 +11,9 @@
 // nothing that runs: output piped through readers (`| tail -20`, `| grep -E
 // …`) and file lists from `$(ls <globs>)`, which the shell expands the same.
 
-export type CheckKind = 'test' | 'typecheck' | 'lint' | 'format' | 'build' | 'verify';
+export const CHECK_KINDS = ['test', 'typecheck', 'lint', 'format', 'build', 'verify'] as const;
+
+export type CheckKind = (typeof CHECK_KINDS)[number];
 
 export type CheckTool =
   | 'vitest'
@@ -104,11 +106,13 @@ const COMPOUND = /\||;|&&|\$\(|`|>(?!&1)|<|\n/;
 /** A command split into the directory it `cd`s into and the command it runs. */
 interface PrefixFree {
   cwd?: string;
+  /** The command after the `cd`, with its env assignments and time limit. */
+  body: string;
   rest: string;
 }
 
 /** The command after a leading `cd <dir> &&`, env assignments and `time` / `timeout N`. */
-function stripPrefix(command: string): PrefixFree {
+export function stripPrefix(command: string): PrefixFree {
   let rest = command.trim();
   let cwd: string | undefined;
   const cd = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*&&\s*/.exec(rest);
@@ -116,9 +120,10 @@ function stripPrefix(command: string): PrefixFree {
     cwd = cd[1].replace(/^["']|["']$/g, '');
     rest = rest.slice(cd[0].length);
   }
+  const body = rest;
   rest = rest.replace(/^(?:[A-Z_][A-Z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/, '');
   rest = rest.replace(/^(?:time|timeout\s+\d+[smh]?)\s+/, '');
-  return { cwd, rest };
+  return { cwd, body, rest };
 }
 
 /** Value of the first flag in `flags` (`-t name`, `-t=name`, `--grep=name`). */
@@ -413,9 +418,12 @@ const unwrapLs = (command: string) =>
     paths.trim(),
   );
 
+/** A command without what only shapes what its caller reads: output readers and `$(ls …)`. */
+export const withoutReaders = (command: string) => unwrapLs(dropReaders(command));
+
 /** The check a command runs once readers and `$(ls …)` are dropped, when that is plain. */
 function simplifiedCheck(command: string): CheckCommand | null {
-  const checkCommand = unwrapLs(dropReaders(command));
+  const checkCommand = withoutReaders(command);
   if (checkCommand === command) return null;
   const found = classifyCheckCommand(checkCommand);
   return found?.plain ? { ...found, plain: false, simplified: { checkCommand } } : null;

@@ -18,6 +18,9 @@ import type { CheckPlan } from './toolchain.js';
 const ISSUE_LIMIT = 20;
 const TAIL_LINES = 15;
 
+const UNRECOGNISED =
+  'The command is not a recognised check; only its exit code and output tail are reported.';
+
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
 const at = (file?: string, line?: number, column?: number) =>
@@ -96,11 +99,14 @@ export function summarizeCheckRun(
       : 'FAILED';
   const commands = plan.steps.map((step) => step.command).join(' ; ');
   const body = plan.progress === 'test' ? testLines(result) : taskLines(result);
+  // False for a command that printed test events or a format funny reads.
+  const blind = plan.unrecognised && !result.understood;
+  const notes = blind ? [...plan.notes, UNRECOGNISED] : plan.notes;
   const out = [
     `${plan.kind} ${status} (exit ${result.exitCode}, ${seconds(result.durationMs)})`,
     `$ ${commands}  (in ${plan.cwd})`,
     ...body.lines,
-    ...plan.notes.map((note) => `Note: ${note}`),
+    ...notes.map((note) => `Note: ${note}`),
   ];
   if (result.exitCode !== 0 && body.issues === 0 && result.tail.length) {
     out.push('Output tail:', ...result.tail.slice(-TAIL_LINES).map((line) => `  ${line}`));

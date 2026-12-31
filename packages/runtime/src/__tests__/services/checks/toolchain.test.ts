@@ -322,7 +322,8 @@ describe('planCheck', () => {
     expect(planned(dir, { kind: 'build', command: 'make all' })).toMatchObject({
       kind: 'build',
       steps: [{ tool: 'unknown' }],
-      notes: [expect.stringContaining('not a recognised check')],
+      unrecognised: true,
+      notes: [],
     });
   });
 
@@ -331,5 +332,91 @@ describe('planCheck', () => {
     expect(error.kind).toBe('not-detected');
     expect(error.message).toContain('found package.json');
     expect(error.message).toContain('"command"');
+  });
+});
+
+describe('planCheck with commands declared in .funny.json', () => {
+  /** A project in a language funny knows nothing about. */
+  const declaring = (
+    checks: Record<string, string | object>,
+    files: Record<string, string | object> = {},
+  ) => project({ '.funny.json': { checks }, ...files });
+
+  test('a project without any known manifest runs its declared command', () => {
+    const dir = declaring({ test: 'sh test-changed.sh' });
+    const plan = planned(dir, { kind: 'test' });
+    expect(plan).toMatchObject({
+      kind: 'test',
+      progress: 'test',
+      steps: [{ name: 'test', command: 'sh test-changed.sh', tool: 'declared' }],
+      notes: [],
+    });
+    expect(plan.unrecognised).toBeUndefined();
+    expect(notDetected(dir, { kind: 'lint' }).message).toContain('"checks": { "lint"');
+  });
+
+  test('it wins over the project script, and gives way to an exact command', () => {
+    const dir = declaring(
+      { test: 'make check' },
+      { 'package.json': { scripts: { test: 'vitest run' }, devDependencies: { vitest: '4' } } },
+    );
+    expect(commands(dir, { kind: 'test' })).toEqual(['make check']);
+    expect(commands(dir, { kind: 'test', scope: ['src/a.test.ts'] })).toEqual(['make check']);
+    expect(commands(dir, { kind: 'test', command: 'npx jest' })).toEqual(['npx jest']);
+  });
+
+  test('a string takes no scope and no filter, and says so', () => {
+    const dir = declaring({ test: 'make check' });
+    const plan = planned(dir, { kind: 'test', scope: ['a.x'], filter: 'parses' });
+    expect(plan.steps[0].command).toBe('make check');
+    expect(plan.notes).toEqual([
+      expect.stringContaining('takes no filter; ignored parses'),
+      expect.stringContaining('takes no scope; ignored a.x'),
+    ]);
+  });
+
+  test('the object form says where filter and scope go, quoted', () => {
+    const dir = declaring({
+      test: { command: 'zig build test', scope: '-- {}', filter: '--filter {}' },
+    });
+    expect(commands(dir, { kind: 'test' })).toEqual(['zig build test']);
+    expect(
+      commands(dir, { kind: 'test', scope: ['src/*.zig', 'b c; rm x'], filter: "it's $& ok" }),
+    ).toEqual(["zig build test --filter 'it'\\''s $& ok' -- src/*.zig 'b c; rm x'"]);
+    expect(planned(dir, { kind: 'test', scope: ['a'] }).notes).toEqual([]);
+  });
+
+  test('a declared tool funny knows keeps its instrumentation', () => {
+    const dir = declaring({ test: 'bunx vitest run', typecheck: 'bunx tsc --noEmit' });
+    expect(planned(dir, { kind: 'test' })).toMatchObject({ vitest: true });
+    expect(planned(dir, { kind: 'typecheck' })).toMatchObject({ tscDiagnostics: true });
+  });
+
+  test('verify runs the declared one, else the declared and detected parts', () => {
+    const own = declaring({ verify: 'make all', test: 'make check' });
+    expect(commands(own, { kind: 'verify' })).toEqual(['make all']);
+    const parts = declaring({ lint: 'make lint', test: 'make check' }, { 'go.mod': 'module x' });
+    expect(commands(parts, { kind: 'verify' })).toEqual([
+      'make lint',
+      'go vet ./...',
+      'make check',
+    ]);
+  });
+
+  test('its exact command, variables included, is not unrecognised', () => {
+    const dir = declaring({ test: 'sh t.sh', build: 'make' });
+    const plan = planned(dir, { kind: 'test', command: 'JOBS=2 sh t.sh' });
+    expect(plan.steps[0].command).toBe('JOBS=2 sh t.sh');
+    expect(plan.unrecognised).toBeUndefined();
+    expect(planned(dir, { kind: 'test', command: 'sh t.sh --all' }).unrecognised).toBe(true);
+  });
+
+  test('what is wrong with the file is said', () => {
+    const typo = declaring({ tests: 'make check' }, { 'go.mod': 'module x' });
+    expect(planned(typo, { kind: 'test' }).notes).toEqual([
+      expect.stringContaining('checks.tests is not a kind of check'),
+    ]);
+    const broken = project({ '.funny.json': '{' });
+    expect(notDetected(broken, { kind: 'test' }).message).toContain('.funny.json is ignored');
   });
 });

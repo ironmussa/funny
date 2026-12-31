@@ -93,6 +93,163 @@
         }
       }
     },
+    "checks": {
+      "description": "The command `funny_run_checks` runs for each kind of check, instead of the one it detects. Read from the checkout the check runs in.",
+      "type": "object",
+      "properties": {
+        "test": {
+          "description": "Runs the tests, with FUNNY_TEST_EVENTS=1 in its environment. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        },
+        "typecheck": {
+          "description": "Checks the types. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        },
+        "lint": {
+          "description": "Runs the linter. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        },
+        "format": {
+          "description": "Rewrites the files in the project format. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        },
+        "build": {
+          "description": "Builds the project. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        },
+        "verify": {
+          "description": "Runs everything to pass before pushing. A string takes no scope and no filter.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "scope": {
+                  "description": "Added after the command when the run is limited to some paths; `{}` is where they go, quoted by funny, e.g. \"-- {}\".",
+                  "type": "string"
+                },
+                "filter": {
+                  "description": "Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. \"--filter {}\".",
+                  "type": "string"
+                }
+              },
+              "required": ["command"]
+            }
+          ]
+        }
+      },
+      "additionalProperties": {}
+    },
     "processes": {
       "description": "Long-running processes started with the project.",
       "type": "array",

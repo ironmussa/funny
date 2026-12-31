@@ -12,7 +12,10 @@
  * did (openspec auto-mode-classifier). An `allow` from this hook skips it, and
  * so does an entry of `allowedTools`, so the gate gives neither there.
  */
+import { resolve } from 'node:path';
+
 import type { PermissionResult, SyncHookJSONOutput } from '@anthropic-ai/claude-agent-sdk';
+import { declaredChecks } from '@funny/shared/checks';
 import type { JsonObject } from '@funny/shared/json';
 import {
   commandToolDenial,
@@ -21,6 +24,7 @@ import {
 } from '@funny/shared/tool-policy';
 
 import { createDebugLogger } from '../debug.js';
+import { readProjectConfig } from '../ports/config-reader.js';
 import { checkRedirectReason } from './check-redirect.js';
 import type { AskedCall } from './permission-queue.js';
 import { denyToolUse, readOnlyDenial } from './read-only.js';
@@ -271,7 +275,12 @@ export class ClaudeToolGate {
     if (!this.options.redirectChecks || toolName !== 'Bash') return null;
     const command = toolInput?.command;
     if (!isString(command)) return null;
-    const reason = checkRedirectReason(command);
+    const { cwd } = this.options;
+    // Read at each call: the agent may be the one adding the declaration.
+    const reason = checkRedirectReason(command, {
+      declared: declaredChecks(readProjectConfig(cwd)),
+      isHere: (dir) => resolve(cwd, dir) === resolve(cwd),
+    });
     if (!reason) return null;
     dlog.info('preToolUseHook REDIRECT check to funny_run_checks', {
       cwd: this.options.cwd,

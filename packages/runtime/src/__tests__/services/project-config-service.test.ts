@@ -55,3 +55,18 @@ describe('updateConfig on a file funny cannot read', () => {
     expect(readFileSync(join(dir, '.funny.json'), 'utf8')).toBe(raw);
   });
 });
+
+describe('updateConfig keeps what the settings form does not show', () => {
+  test('declared checks, and entries funny ignores, stay as written', () => {
+    // A malformed lenient key reads as absent: saving must not erase it.
+    const written = { checks: { test: 'sh t.sh', lint: 3 }, worktree: 'x', other: { a: 1 } };
+    const dir = mkdtempSync(join(tmpdir(), 'funny-config-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, '.funny.json'), JSON.stringify(written));
+    expect(updateConfig(dir, { envFiles: ['.env'] }).isOk()).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, '.funny.json'), 'utf8'))).toEqual({
+      ...written,
+      envFiles: ['.env'],
+    });
+  });
+});

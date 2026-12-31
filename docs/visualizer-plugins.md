@@ -18,6 +18,8 @@ A plugin can claim:
 - [Test progress](#test-progress)
 - [Task progress](#task-progress)
 - [Checks agents run (`funny_run_checks`)](#checks-agents-run-funny_run_checks)
+  - [Declaring a project's checks](#declaring-a-projects-checks)
+  - [Test events](#test-events)
 - [Security model](#security-model)
 - [Installing & managing plugins](#installing--managing-plugins)
 - [Creating a plugin](#creating-a-plugin)
@@ -131,10 +133,11 @@ gives every agent, whatever its provider, a `funny_run_checks` tool:
 | `kind`       | `test`, `typecheck`, `lint`, `format` (rewrites files), `build` or `verify` (lint + typecheck + test)      |
 | `scope`      | files, directories, packages or test patterns                                                              |
 | `filter`     | a test name (`-t` for vitest / jest / bun, `--test-name-pattern` for node, `-k` for pytest, `-run` for go) |
-| `command`    | an exact command to run instead of the detected one; still followed when it is a check                     |
+| `command`    | an exact command to run instead of the declared or detected one; still followed                            |
 | `background` | run as a durable job and wake the agent with the summary when it ends                                      |
 
-funny picks the command in the thread's working directory: the project's own
+funny picks the command in the thread's working directory: the one the project
+[declares](#declaring-a-projects-checks) for the kind, else the project's own
 script for the kind (unless `scope` / `filter` need the tool itself), else the
 installed tool run with the lockfile's package manager (vitest, jest, bun test,
 `node --test` when the `test` script runs it, playwright, tsc, oxlint, eslint, biome, oxfmt, prettier), else the language
@@ -156,7 +159,93 @@ provider, gets the same widget built from its output when the output proves the
 result (a runner's final summary, an issue, an exit code); a truncated log
 stays a plain Bash card. For Claude, a Bash call that is only a check is
 redirected to the tool (Settings > General > "Run checks through funny", on by
-default).
+default), and so is one that is a command the project declares, with or without
+variables before it. The declared command with other arguments runs unchanged.
+
+### Declaring a project's checks
+
+A project whose tools funny does not know, in any language, names its commands
+in `.funny.json`:
+
+```json
+{
+  "checks": {
+    "test": "sh run-tests.sh",
+    "build": { "command": "zig build", "scope": "-- {}" },
+    "lint": "make lint"
+  }
+}
+```
+
+The keys are the kinds above, all optional. A declared command wins over
+whatever funny would detect, and a call's own `command` wins over it. `verify`
+without a declaration of its own runs `lint`, `typecheck` and `test`, each
+declared or detected.
+
+- **As a string** the command takes neither `scope` nor `filter`: it runs whole,
+  and the summary says what was ignored.
+- **As an object** `scope` and `filter` say what to add after the command when
+  the call has one, filter first. `{}` is the value, once, and funny quotes it
+  (paths are joined with spaces, and a glob stays a glob), so do not put it in
+  quotes: `{ "command": "zig build test", "filter": "--filter {}", "scope": "-- {}" }`.
+
+The file is read from the checkout the check runs in, like `package.json`
+scripts: a worktree uses its own branch's. An entry funny cannot use is ignored
+and named in the summary; `bun scripts/check-funny-config.ts <file>` checks a file.
+
+### Test events
+
+Any test command can fill the live widget and the summary (totals, files,
+failures as `file:line message`, slow tests) by printing **test events**. This is
+a public contract: events may be added, and what a published one means does not
+change.
+
+An event is one line of standard output or standard error: `##funny-test `
+(with the space), then a JSON object. funny reads them from every run whose
+`kind` is `test`, whatever the command is, and leaves them out of the output
+tail. Those runs have `FUNNY_TEST_EVENTS=1` in their environment, so a script
+can stay quiet in a terminal and in CI. A `verify` run shows steps, not tests:
+it neither sets the variable nor reads events.
+
+| Event         | Fields                                                                             | Meaning                                                                     |
+| ------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `events-only` |                                                                                    | Print it first. The rest of the output is not read for results              |
+| `run`         | `files`: how many files will run                                                   | Print it **once**: it sets the total and puts the count of ended files at 0 |
+| `file`        | `file`                                                                             | A file started                                                              |
+| `test`        | `file`, `name`, `state` (`passed`, `failed`, `skipped`), `ms`, `error` when failed | A test ended. `error` is `{ "message", "line"? }`, the line being in `file` |
+| `file-end`    | `file`, `ms`                                                                       | A file ended. It adds one to the count of ended files                       |
+
+`e` names the event, times are milliseconds and every field is required unless
+marked `?` (`error` is optional too). A "file" is any group of tests: a package
+or a script does as well. An event that is not valid JSON or lacks a field is
+skipped. Without `events-only`, funny also reads the output for the formats it
+knows (pytest, cargo, …), which counts a test twice when a script prints both.
+The exit code, not the events, decides whether the run passed.
+
+```sh
+#!/bin/sh
+# Every tests/*.sh is a file with one test.
+event() { [ -z "$FUNNY_TEST_EVENTS" ] || printf '##funny-test %s\n' "$1"; }
+
+set -- tests/*.sh
+event '{"e":"events-only"}'
+event "{\"e\":\"run\",\"files\":$#}"
+status=0
+for file; do
+  event "{\"e\":\"file\",\"file\":\"$file\"}"
+  if sh "$file"; then
+    event "{\"e\":\"test\",\"file\":\"$file\",\"name\":\"runs\",\"state\":\"passed\",\"ms\":0}"
+  else
+    status=1
+    event "{\"e\":\"test\",\"file\":\"$file\",\"name\":\"runs\",\"state\":\"failed\",\"ms\":0,\"error\":{\"message\":\"exit code not 0\"}}"
+  fi
+  event "{\"e\":\"file-end\",\"file\":\"$file\",\"ms\":0}"
+done
+exit $status
+```
+
+Escape `"`, `\` and line breaks in names and messages: each event is one line of
+JSON.
 
 Code: the detection and parsers in
 [`packages/shared/src/checks/`](../packages/shared/src/checks/), the tool and

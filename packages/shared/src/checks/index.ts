@@ -4,6 +4,7 @@
  * shapes the thread's widgets show. Pure functions, no I/O.
  */
 export {
+  CHECK_KINDS,
   classifyCheckCommand,
   scriptKind,
   shellWords,
@@ -12,6 +13,13 @@ export {
   type CheckKind,
   type CheckTool,
 } from './classify.js';
+export {
+  CHECK_VALUE,
+  declaredChecks,
+  matchDeclaredCheck,
+  type DeclaredCheck,
+  type DeclaredChecks,
+} from './declared.js';
 export { checkInputKey } from './input-key.js';
 export { cleanLine } from './text.js';
 export { createStepParser, type StepParser, type StepReport } from './step-output.js';

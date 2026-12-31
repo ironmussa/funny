@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ordinal } from '@funny/core/ports';
 import type { WSEvent } from '@funny/shared';
-import { checkInputKey } from '@funny/shared/checks';
+import { CHECK_KINDS, checkInputKey } from '@funny/shared/checks';
 import { nanoid } from 'nanoid';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
@@ -48,8 +48,6 @@ const NS = 'checks';
  */
 const SYNC_TIMEOUT_MS = 30 * 60_000;
 
-const CHECK_KINDS = ['test', 'typecheck', 'lint', 'format', 'build', 'verify'] as const;
-
 export const CHECK_INSTRUCTIONS =
   'Run tests, type checks, linters, formatters and builds with ' +
   'mcp__funny__funny_run_checks instead of Bash (not `npx vitest`, `tsc`, ' +
@@ -60,7 +58,8 @@ const description =
   "Run the project's tests, type check, lint, format or build, and get a " +
   'compact summary: totals and failures as file:line with their message ' +
   '(the output tail only when a failure reported none). funny picks the ' +
-  'command from the project (its package.json scripts, else the installed ' +
+  'command from the project (the one its .funny.json `checks` declares, else ' +
+  'its package.json scripts, else the installed ' +
   'tool: vitest, jest, bun test, node --test, playwright, pytest, tsc, mypy, oxlint, ' +
   'eslint, ruff, prettier, oxfmt, cargo, go) and shows its progress live in ' +
   'the thread. Pass `command` for a custom invocation instead of running it ' +

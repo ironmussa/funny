@@ -59,4 +59,10 @@ describe('canShowRecap', () => {
   test('a sandbox thread gets none, even for its owner', () => {
     expect(canShowRecap({ userId: 'u1', runtime: 'sandbox' }, 'u1')).toBe(false);
   });
+
+  test("an automation's run gets none, even for its owner", () => {
+    expect(canShowRecap({ userId: 'u1', source: 'automation' }, 'u1')).toBe(false);
+    expect(canShowRecap({ userId: 'u1', automationId: 'a1' }, 'u1')).toBe(false);
+    expect(canShowRecap({ userId: 'u1', source: 'web' }, 'u1')).toBe(true);
+  });
 });

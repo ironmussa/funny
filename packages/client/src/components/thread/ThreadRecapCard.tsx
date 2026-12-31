@@ -25,6 +25,8 @@ interface RecapThread {
   userId: string;
   createdAt: string;
   runtime?: string | null;
+  source?: string;
+  automationId?: string | null;
 }
 
 /**

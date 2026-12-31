@@ -142,6 +142,16 @@ export function isFactoryThread(thread: { source?: string } | null | undefined):
 }
 
 /**
+ * The thread of an automation's run. Its row carries `source: 'automation'`;
+ * `automationId` is not a thread column, so list rows never have it.
+ */
+function isAutomationThread(
+  thread: { source?: string; automationId?: string | null } | null | undefined,
+): boolean {
+  return thread?.source === 'automation' || !!thread?.automationId;
+}
+
+/**
  * True for a thread no person started: the issue factory's, or an
  * automation's run. The sidebar leaves them out; they live in the factory
  * queue and the automation inbox, and the search view's origin filter.
@@ -149,9 +159,7 @@ export function isFactoryThread(thread: { source?: string } | null | undefined):
 export function isAutomatedThread(
   thread: { source?: string; automationId?: string | null } | null | undefined,
 ): boolean {
-  // Automation runs carry `source: 'automation'` on the row; `automationId` is
-  // not a thread column, so list rows never have it.
-  return isFactoryThread(thread) || thread?.source === 'automation' || !!thread?.automationId;
+  return isFactoryThread(thread) || isAutomationThread(thread);
 }
 
 // ── Capability predicates ────────────────────────────────────────
@@ -428,15 +436,23 @@ export function canShowComments(thread: ThreadLike): boolean {
 /**
  * Whether a recap of the thread's activity may be offered to the viewer
  * (openspec `thread-recap`): only to its owner, never to a sharee (the server
- * refuses them too), and never for a sandbox thread, whose runner has no
- * credential for the user's utility model.
+ * refuses them too), never for a sandbox thread, whose runner has no
+ * credential for the user's utility model, and never for an automation's run,
+ * which the owner did not leave halfway: its last message is its report.
  */
 export function canShowRecap(
-  thread: (Pick<Thread, 'userId'> & { runtime?: string | null }) | null | undefined,
+  thread:
+    | (Pick<Thread, 'userId'> & {
+        runtime?: string | null;
+        source?: string;
+        automationId?: string | null;
+      })
+    | null
+    | undefined,
   currentUserId: string | null | undefined,
 ): boolean {
   if (!thread || !currentUserId) return false;
-  return thread.userId === currentUserId && !runsInSandbox(thread);
+  return thread.userId === currentUserId && !runsInSandbox(thread) && !isAutomationThread(thread);
 }
 
 /**

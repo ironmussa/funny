@@ -69,7 +69,12 @@ A recap SHALL be at most three short sentences in the user's interface language,
 
 ### Requirement: Recap visibility is limited to the owner
 
-A recap SHALL be generated only on the thread owner's runner and returned only to the owner. A steer or view sharee SHALL NOT be offered a recap, and a recap request from a non-owner SHALL be refused. Recaps SHALL NOT be offered for sandbox threads.
+A recap SHALL be generated only on the thread owner's runner and returned only to the owner. A steer or view sharee SHALL NOT be offered a recap, and a recap request from a non-owner SHALL be refused. Recaps SHALL NOT be offered for sandbox threads, nor for the threads of automation runs.
+
+#### Scenario: Owner opens an automation's run
+
+- **WHEN** the owner opens the thread of an automation run after an absence with new activity
+- **THEN** no recap is requested or shown
 
 #### Scenario: Steer sharee opens a shared thread
 

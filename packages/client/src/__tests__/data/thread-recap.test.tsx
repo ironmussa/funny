@@ -164,6 +164,7 @@ describe('useThreadRecap', () => {
     const cases = [
       () => useThreadRecap(thread, 'user-2', opened(), notDismissed),
       () => useThreadRecap({ ...thread, runtime: 'sandbox' }, 'user-1', opened(), notDismissed),
+      () => useThreadRecap({ ...thread, source: 'automation' }, 'user-1', opened(), notDismissed),
       () => useThreadRecap(thread, 'user-1', opened({ readAt: minutesAgo(2) }), notDismissed),
       () =>
         useThreadRecap(

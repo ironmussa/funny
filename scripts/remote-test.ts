@@ -31,11 +31,13 @@ import { closeSync, lstatSync, mkdtempSync, openSync, readlinkSync } from 'node:
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
+import { machineStepLine, type TestMachineStepId } from '../packages/shared/src/test-progress';
 import {
   type ExecExit,
   Instabox,
   InstaboxError,
   MAX_EXEC_SECONDS,
+  MACHINE_STEPS_VAR,
   NOT_RUN,
   type Snapshot,
 } from './lib/instabox';
@@ -67,6 +69,15 @@ const FIRST_IMAGE_WAIT_MS = 15 * 60_000;
 const SIZE = { vcpus: 8, memMiB: 16 * 1024 };
 const DELETE_AFTER_SECONDS = 3600;
 const KEPT_IDLE_SECONDS = 900;
+
+/**
+ * A new machine reads each file of its image from the provider's storage the first
+ * time, one by one as a test imports them: the first test of a suite once took 31 s,
+ * and takes 1 s after this. It reads them many at once, for 30 s at most.
+ */
+const READ_AHEAD =
+  "find node_modules packages -type f -size -1024k ! -name '*.map' ! -name '*.d.ts' -print0 | " +
+  'timeout 30 xargs -0 -P 32 -n 200 cat > /dev/null 2>&1; true';
 
 const SHELL_SETUP = 'export PATH="$HOME/.bun/bin:$PATH" CI=1 FUNNY_TEST_QUEUE=off; ulimit -n 65536';
 const INSTALL = 'bun install --frozen-lockfile';
@@ -182,6 +193,11 @@ export const toLocalPaths = (text: string, root: string) =>
   text.replaceAll(`${REMOTE_REPO}/`, `${root}/`);
 
 const say = (message: string) => process.stderr.write(`[remote-test] ${message}\n`);
+
+/** Says that the run went on to `id`, to who shows its progress. */
+function enter(id: TestMachineStepId): void {
+  if (process.env[MACHINE_STEPS_VAR]) process.stdout.write(`${machineStepLine(id)}\n`);
+}
 
 async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
   const started = performance.now();
@@ -443,6 +459,7 @@ async function findImage(box: Instabox, manifest: Manifest): Promise<string> {
       if (isOld) renewInBackground();
       return current.id;
     }
+    enter('image');
     say('there is no image yet: making it takes about 3 minutes, once');
     if (!(await makeImage(box, manifest))) await Bun.sleep(15_000);
   }
@@ -457,6 +474,7 @@ async function startMachine(
 ): Promise<void> {
   const start = async () => {
     const snapshotId = await findImage(box, manifest);
+    enter('machine');
     await timed('machine', () =>
       box.create({
         ...{ name, snapshotId, ...SIZE },
@@ -474,15 +492,31 @@ async function startMachine(
   }
 }
 
+/** Only saves time: a run goes on without it. */
+async function readAhead(box: Instabox, machine: string): Promise<void> {
+  try {
+    await timed('disk', () => box.exec(machine, READ_AHEAD, REMOTE_REPO));
+  } catch (error) {
+    say(`could not read the disk ahead: ${String(error)}`);
+  }
+}
+
 async function runRemotely(box: Instabox, options: Options, manifest: Manifest): Promise<number> {
   const machine = options.machine ?? `funny-test-${randomId()}`;
   const isKept = options.isKept || options.machine !== undefined;
   try {
     if (!options.machine) await startMachine(box, machine, isKept, manifest);
-    const state = await timed('files', () =>
-      syncTo(box, machine, manifest, { wasUsed: options.machine !== undefined }),
-    );
-    await runSetup(box, machine, state, setupFor(options.command, state.pending));
+    enter('files');
+    const [state] = await Promise.all([
+      timed('files', () =>
+        syncTo(box, machine, manifest, { wasUsed: options.machine !== undefined }),
+      ),
+      options.machine ? undefined : readAhead(box, machine),
+    ]);
+    const due = setupFor(options.command, state.pending);
+    if (due.length > 0) enter('setup');
+    await runSetup(box, machine, state, due);
+    enter('tests');
     const exit = await timed('tests', () =>
       box.exec(machine, `${SHELL_SETUP}; ${options.command}`, REMOTE_REPO, (text) =>
         toLocalPaths(text, ROOT),
@@ -492,7 +526,10 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
     return exit.timedOut || exit.oomKilled ? NOT_RUN : exit.exitCode;
   } finally {
     if (isKept) say(`kept: --machine ${machine} to use it again, rm ${machine} to delete it`);
-    else await timed('delete', () => box.remove(machine));
+    else {
+      enter('delete');
+      await timed('delete', () => box.remove(machine));
+    }
   }
 }
 

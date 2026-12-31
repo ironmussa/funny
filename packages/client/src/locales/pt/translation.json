@@ -2305,6 +2305,19 @@
     "outputPlaceholder": "A saída do teste aparecerá aqui..."
   },
   "testProgress": {
+    "machine": {
+      "on": "na {{provider}}",
+      "title": "Máquina na {{provider}}",
+      "unavailable": "A {{provider}} não conseguiu executar: executa neste computador",
+      "steps": {
+        "image": "Criar a imagem",
+        "machine": "Criar a máquina",
+        "files": "Enviar os arquivos",
+        "setup": "Instalar",
+        "tests": "Executar os testes",
+        "delete": "Apagar a máquina"
+      }
+    },
     "related": "relacionados",
     "suites": "{{done}}/{{total}} suítes",
     "passed": "{{count}} passaram",

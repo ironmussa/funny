@@ -216,10 +216,13 @@ describe('what goes through', () => {
   });
 
   test('an event stream comes as it is sent', async () => {
+    const rest = Promise.withResolvers<void>();
+    fixture.state.restOfStream = rest.promise;
     const response = await call({ Accept: 'application/json, text/event-stream' });
     const reader = response.body!.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     expect(first).toBe('data: first\n\n');
+    rest.resolve();
     const second = new TextDecoder().decode((await reader.read()).value);
     expect(second).toContain('"id":7');
   });

@@ -7,6 +7,9 @@ const BASE_URL = 'https://api.instabox.sh';
 export const MAX_EXEC_SECONDS = 600;
 /** The exit code of a run that InstaBox did not carry to its end (`EX_TEMPFAIL`). */
 export const NOT_RUN = 75;
+
+/** Set by who reads the steps of a remote run (`machineStepLine`): they are not for people. */
+export const MACHINE_STEPS_VAR = 'FUNNY_TEST_MACHINE_STEPS';
 const TRIES = 5;
 /** A request that got no whole answer by then never will: a caller may do its work elsewhere. */
 const REQUEST_TIMEOUT_MS = 5 * 60_000;

@@ -41,7 +41,7 @@ A command declared as a string SHALL run unchanged when the call has a scope or 
 
 ### Requirement: A declared command outside the checks queue
 
-A command declared as an object with `queue: false` SHALL run without taking or waiting for a place in the project's `checks` queue, in the foreground and in the background. It is for a command that runs on another machine or limits itself. Any other value, and an exact `command`, SHALL keep the queue.
+A command declared as an object with `queue: false` SHALL run without taking or waiting for a place in the project's `checks` queue, in the foreground and in the background. It is for a command that runs on another machine or limits itself. A call whose exact `command` is the declared one SHALL do the same. Any other value of `queue`, and any other exact `command`, SHALL keep the queue.
 
 #### Scenario: Full queue
 

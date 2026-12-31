@@ -388,7 +388,10 @@ describe('planCheck with commands declared in .funny.json', () => {
 
   test("a declared run of funny's own test runner reports by itself; `queue: false` takes no place", () => {
     const command = 'bun scripts/run-tests.ts';
-    const own = planned(declaring({ test: { command, queue: false } }), { kind: 'test' });
+    const dir = declaring({ test: { command, queue: false } });
+    const own = planned(dir, { kind: 'test' });
+    expect(planned(dir, { kind: 'test', command }).unqueued).toBe(true);
+    expect(planned(dir, { kind: 'test', command: 'make check' }).unqueued).toBeUndefined();
     expect(own).toMatchObject({ progressEnv: 'FUNNY_TEST_PROGRESS', unqueued: true });
     const other = planned(declaring({ test: 'make check' }), { kind: 'test' });
     expect(other.progressEnv).toBeUndefined();

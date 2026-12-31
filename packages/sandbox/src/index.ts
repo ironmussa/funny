@@ -7,3 +7,4 @@ export * from './runner-build.js';
 export * from './runner-commands.js';
 export * from './runner-install-script.js';
 export * from './template-manager.js';
+export type { OwnTemplate, TemplateLedger } from './template-ledger.js';

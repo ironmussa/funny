@@ -10,11 +10,13 @@ import {
   retryableFailedFiles,
   runLabel,
   runTests,
+  scopedRuns,
   selectAffectedPackages,
   testCommand,
   timeoutScaleFor,
   workersPerSuite,
 } from '../run-tests';
+import { shellArgv } from '../shell';
 import type { TestTelemetry } from '../test-telemetry';
 
 let root: string;
@@ -257,6 +259,106 @@ describe('runTests', () => {
     expect(await Bun.file(join(root, 'packages/server/args')).text()).toBe(
       "./src/a.test.ts ./src/it's.test.ts\n",
     );
+  });
+});
+
+describe('suites that run on another machine', () => {
+  const events = () => Bun.file(join(root, 'events')).text();
+  /** The local script of a suite, or the command that stands for its remote run. */
+  const note = (what: string, code = 0) =>
+    `echo ${what} >> '${join(root, 'events')}'; exit ${code}`;
+  const remotely = (name: string, code: number) => (run: { pkg: { name: string } }) =>
+    run.pkg.name === name ? shellArgv(note('remote', code)) : null;
+  const suite = () => {
+    pkg('big', '@x/big', {}, note('local'));
+    return discoverPackages(root).filter((p) => p.name === '@x/big');
+  };
+  const run = (code: number, whenFree?: (work: () => Promise<void>) => Promise<void>) =>
+    runTests(
+      suite(),
+      root,
+      2,
+      undefined,
+      { trigger: 'manual', send: async () => {} },
+      { remote: remotely('@x/big', code), whenFree },
+    );
+
+  test('its result is the one of the run, and this computer is never waited for', async () => {
+    const whenFree = async () => {
+      throw new Error('waited for a turn');
+    };
+    expect(await run(0, whenFree)).toBe(0);
+    expect(await run(1, whenFree)).toBe(1);
+    expect(await events()).toBe('remote\nremote\n');
+  });
+
+  test('a suite the other machine could not run runs here, in its turn', async () => {
+    let turns = 0;
+    const code = await run(75, async (work) => {
+      turns++;
+      await work();
+    });
+    expect(code).toBe(0);
+    expect(turns).toBe(1);
+    expect(await events()).toBe('remote\nlocal\n');
+  });
+});
+
+test('the suites another machine could not run share this computer like any others', async () => {
+  for (const name of ['a', 'b'])
+    pkg(name, `@p/${name}`, {}, 'echo bun test --parallel --timeout 100 > args');
+  const suites = discoverPackages(root).filter((p) => p.name.startsWith('@p/'));
+  const code = await runTests(
+    [...suites, ...discoverPackages(root).filter((p) => p.name === '@x/shared')],
+    root,
+    2,
+    undefined,
+    { trigger: 'manual', send: async () => {} },
+    { remote: (run) => (run.pkg.name.startsWith('@p/') ? shellArgv('exit 75') : null) },
+  );
+  expect(code).toBe(0);
+  for (const name of ['a', 'b'])
+    expect(await Bun.file(join(root, 'packages', name, 'args')).text()).toMatch(
+      /--parallel=\d+ --timeout 200/,
+    );
+});
+
+describe('scopedRuns', () => {
+  const runs = (scope: string[], filter?: string) =>
+    scopedRuns(scope, discoverPackages(root), { filter, root }).map((run) => ({
+      name: run.pkg.name,
+      testFiles: run.testFiles,
+      filter: run.filter,
+    }));
+
+  test('a package, by folder or by name, is its whole suite, whatever else is named in it', () => {
+    const whole = [{ name: '@x/core', testFiles: undefined, filter: undefined }];
+    expect(runs(['packages/core'])).toEqual(whole);
+    expect(runs(['./packages/core/'])).toEqual(whole);
+    expect(runs(['@x/core'])).toEqual(whole);
+    expect(runs(['packages/core', 'packages/core/src/a.test.ts'])).toEqual(whole);
+    expect(runs(['packages/core/src/a.test.ts', 'packages/core'])).toEqual(whole);
+  });
+
+  test('other paths run in their own package, or from the root', () => {
+    writeFileSync(join(root, 'packages/core/a.test.ts'), '');
+    expect(
+      runs(['packages/core/a.test.ts', 'packages/core/pars', 'scripts/b.test.ts', 'e2e/c.spec.ts']),
+    ).toEqual([
+      { name: '@x/core', testFiles: ['./a.test.ts', 'pars'], filter: undefined },
+      { name: 'scripts', testFiles: ['scripts/b.test.ts'], filter: undefined },
+      { name: 'e2e', testFiles: ['e2e/c.spec.ts'], filter: undefined },
+    ]);
+  });
+
+  test('without a scope every suite runs, with the filter', () => {
+    expect(runs([], 'parses').map((run) => run.filter)).toEqual(Array(5).fill('parses'));
+  });
+
+  test('the filter reaches bun quoted, before the files', () => {
+    const [core] = discoverPackages(root).filter((p) => p.name === '@x/core');
+    const command = testCommand({ pkg: core, filter: "it's ok", testFiles: ['./a.test.ts'] });
+    expect(command.at(-1)).toContain(`-t 'it'\\''s ok' './a.test.ts'`);
   });
 });
 

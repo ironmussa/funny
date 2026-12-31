@@ -9,6 +9,8 @@ import type { Result } from 'neverthrow';
 
 import { resolveSandboxSize, type SandboxHandle, type SandboxProvider } from '../contract.js';
 
+export { createMemoryTemplateLedger } from './memory-template-ledger.js';
+
 /** Unwraps an ok Result in tests; fails the test with the error otherwise. */
 export function expectOk<T, E>(result: Result<T, E>): T {
   if (result.isErr()) throw new Error(`expected ok, got ${JSON.stringify(result.error)}`);

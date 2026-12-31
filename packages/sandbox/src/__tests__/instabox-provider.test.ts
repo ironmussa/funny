@@ -248,6 +248,7 @@ describe('instabox adapter specifics', () => {
     expect(
       provider.api.requests.some((r) => r.method === 'POST' && r.path === '/v1/machines'),
     ).toBe(false);
+    expect(template.foundReady).toBe(true);
   });
 
   test('a failed install surfaces the error and still deletes the throwaway machine', async () => {
@@ -356,8 +357,6 @@ describe('instabox adapter specifics', () => {
     expect(machines.map((r) => r.body?.templateId)).toEqual([undefined, 'android']);
     expect(expectOk(await provider.resolveTemplate('v2')).ref).toBe(base.ref);
     expect(expectOk(await provider.resolveTemplate('v2', 'android')).ref).toBe(android.ref);
-    const stale = expectOk(await provider.listStaleTemplates!('v2')).map((t) => t.ref);
-    expect(stale).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
   });
 
   test('a desktop machine is the default image, with a template of its own name', async () => {
@@ -378,12 +377,11 @@ describe('instabox adapter specifics', () => {
     expect(resolveSandboxSize(caps, 'small')?.id).toBe('small');
   });
 
-  test('stale templates are listed by name prefix and deleted by id', async () => {
+  test('a template is deleted by id, and a missing one counts as deleted', async () => {
     const provider = providerWith('ibk_test_key');
     provider.api.snapshots.set('sn_other', { id: 'sn_other', name: 'unrelated', status: 'ready' });
-    const listed = expectOk(await provider.listStaleTemplates!('v-next'));
-    expect(listed.map((t) => t.ref)).toEqual([KNOWN_TEMPLATE_SNAPSHOT_ID]);
-    expectOk(await provider.deleteTemplate!(listed[0]));
+    const template = { providerId: 'instabox', ref: KNOWN_TEMPLATE_SNAPSHOT_ID };
+    expectOk(await provider.deleteTemplate!(template));
     expectOk(await provider.deleteTemplate!({ providerId: 'instabox', ref: 'sn_gone' }));
     expect(provider.api.snapshots.has('sn_other')).toBe(true);
     expect(provider.api.snapshots.has(KNOWN_TEMPLATE_SNAPSHOT_ID)).toBe(false);

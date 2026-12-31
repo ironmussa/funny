@@ -125,6 +125,7 @@ describe('split shared entry points keep their exports', () => {
       'runners',
       'sandboxCapacity',
       'sandboxQueue',
+      'sandboxTemplates',
       'secretRequests',
       'session',
       'stageHistory',

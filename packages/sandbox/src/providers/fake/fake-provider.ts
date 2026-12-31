@@ -4,7 +4,7 @@
  * ephemeral one, and to inject provider failures.
  */
 
-import { SANDBOX_VARIANTS, type SandboxVariant } from '@funny/shared/sandbox-variant';
+import type { SandboxVariant } from '@funny/shared/sandbox-variant';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -309,18 +309,6 @@ export function createFakeSandboxProvider(
             }),
           )
       : undefined,
-
-    listStaleTemplates: (serverVersion) =>
-      guard(() => {
-        const current = new Set(SANDBOX_VARIANTS.map((v) => templateKey(serverVersion, v)));
-        return okAsync(
-          [...templates].flatMap((key) =>
-            current.has(key)
-              ? []
-              : [{ providerId: FAKE_PROVIDER_ID, ref: `${TEMPLATE_PREFIX}${key}` }],
-          ),
-        );
-      }),
 
     deleteTemplate: (template) =>
       guard(() => {

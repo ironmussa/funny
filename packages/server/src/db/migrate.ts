@@ -4092,6 +4092,21 @@ const migrations: Migration[] = [
       await ctx().addColumn('automation_runs', 'failure_cause', 'TEXT');
     },
   },
+  {
+    // The runner templates this server built, the only ones it may delete.
+    name: '202612310914_sandbox_templates',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS sandbox_templates (
+          connection_id TEXT NOT NULL,
+          ref TEXT NOT NULL,
+          version TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (connection_id, ref)
+        )
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

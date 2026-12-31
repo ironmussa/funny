@@ -69,6 +69,12 @@ export interface TemplateRef {
   ref: string;
 }
 
+/** What a template build answers. */
+export interface BuiltTemplate extends TemplateRef {
+  /** Another build had finished the same template: this one made nothing. */
+  foundReady?: boolean;
+}
+
 export type SandboxError =
   | { kind: 'auth'; message: string }
   | { kind: 'not-found'; message: string }
@@ -176,9 +182,7 @@ export interface SandboxProvider {
    * (with `scriptEnv`) on a throwaway machine and saving it. Optional: providers
    * without it need their template built out of band.
    */
-  buildTemplate?(req: TemplateBuildRequest): ResultAsync<TemplateRef, SandboxError>;
-  /** The funny runner templates of every variant built for another version than `serverVersion`. */
-  listStaleTemplates?(serverVersion: string): ResultAsync<TemplateRef[], SandboxError>;
+  buildTemplate?(req: TemplateBuildRequest): ResultAsync<BuiltTemplate, SandboxError>;
   /** Idempotent: deleting a missing template succeeds. */
   deleteTemplate?(template: TemplateRef): ResultAsync<void, SandboxError>;
 }

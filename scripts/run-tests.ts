@@ -4,6 +4,12 @@
 // Usage:
 //   bun run test                                   # every package (CI, manual)
 //   bun scripts/run-tests.ts --affected <files…>   # only packages those files can affect
+//   bun scripts/run-tests.ts [--filter <name>] --scope <paths…>
+//                                                  # packages, folders or test files
+//
+// With a key of InstaBox on this computer, the heavy suites that run whole go to
+// machines there (scripts/remote-suites.ts), all at once. The others run here, one
+// test run at a time on the machine; so does a suite InstaBox could not run.
 //
 // With `--affected`, a `bun test` suite that has a test-impact map (CI builds
 // them; `bun scripts/test-impact.ts fetch` downloads them) runs only the test
@@ -18,7 +24,9 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
 import { createOutputParser, isEventLine, type SuiteCounts } from '../packages/shared/src/checks';
+import { NOT_RUN } from './lib/instabox';
 import { collectOutput } from './progress-io';
+import { type RemoteCommand, remoteSuites } from './remote-suites';
 import { shellArgv, withPathPrefix } from './shell';
 import { testSuiteEnv } from './test-env';
 import { BUN_TEST, type Narrowing, narrowPackage } from './test-impact';
@@ -46,6 +54,8 @@ export interface TestRun {
   pkg: TestPackage;
   /** Package-relative `./` test files a test-impact map selected; absent runs the whole suite. */
   testFiles?: string[];
+  /** Only the tests whose name matches (`bun test -t`). */
+  filter?: string;
   /** Why a suite that could have been narrowed runs whole. */
   note?: string;
 }
@@ -333,7 +343,11 @@ export function testCommand(run: TestRun, maxWorkers?: number, timeoutScale = 1)
   if (maxWorkers !== undefined && BUN_PARALLEL.test(script))
     script = script.replace(BUN_PARALLEL, `$1--parallel=${maxWorkers}`);
   if (timeoutScale > 1) script = scaleTimeout(script, timeoutScale);
-  if (run.testFiles) return shellArgv([script, ...run.testFiles.map(shellQuote)].join(' '));
+  const args = [
+    ...(run.filter ? ['-t', shellQuote(run.filter)] : []),
+    ...(run.testFiles ?? []).map(shellQuote),
+  ];
+  if (args.length > 0) return shellArgv([script, ...args].join(' '));
   return script !== original ? shellArgv(script) : ['bun', 'run', 'test'];
 }
 
@@ -360,6 +374,12 @@ export const DEFAULT_CONCURRENCY = 4;
 export function workersPerSuite(concurrency: number, cores = availableParallelism()) {
   return concurrency > 1 ? Math.max(1, Math.floor(cores / concurrency)) : undefined;
 }
+
+/** The limits of each suite while `atOnce` of them run on this computer. */
+const sharedLimits = (atOnce: number) => ({
+  maxWorkers: workersPerSuite(atOnce),
+  timeoutScale: timeoutScaleFor(atOnce),
+});
 
 function concurrencyFrom(env: Record<string, string | undefined>): number {
   const value = Number(env.FUNNY_TEST_CONCURRENCY);
@@ -388,21 +408,25 @@ async function runPackageTests(
     onLine,
     maxWorkers,
     timeoutScale,
+    remote,
   }: {
     buffered: boolean;
     onLine?: (line: string) => void;
     maxWorkers?: number;
     timeoutScale?: number;
+    /** Runs the suite on another machine. */
+    remote?: string[];
   },
 ): Promise<TestResult> {
   const { pkg } = run;
   const start = performance.now();
-  console.log(buffered ? `▶ ${label(run)}` : `\n=== ${label(run)} ===`);
+  const title = remote ? `${label(run)} on InstaBox` : label(run);
+  console.log(buffered ? `▶ ${title}` : `\n=== ${title} ===`);
 
   const env = testSuiteEnv(process.env);
   // Bun Shell does not get the bin dirs `bun run` adds to PATH.
   const bins = [join(root, pkg.dir, 'node_modules', '.bin'), join(root, 'node_modules', '.bin')];
-  const proc = Bun.spawn(testCommand(run, maxWorkers, timeoutScale), {
+  const proc = Bun.spawn(remote ?? testCommand(run, maxWorkers, timeoutScale), {
     cwd: join(root, pkg.dir),
     env: withPathPrefix(env, bins),
     stdout: 'pipe',
@@ -410,13 +434,13 @@ async function runPackageTests(
     stdin: buffered ? 'ignore' : 'inherit',
   });
   const { code, durationMs } = await collectOutput(proc, {
-    title: label(run),
+    title,
     buffered,
     start,
     onLine,
     hide: isEventLine,
   });
-  return { ...pkg, narrowed: Boolean(run.testFiles), code, durationMs };
+  return { ...pkg, narrowed: Boolean(run.testFiles ?? run.filter), code, durationMs };
 }
 
 function printSummary(results: readonly TestResult[]): void {
@@ -429,6 +453,29 @@ function printSummary(results: readonly TestResult[]): void {
       (result.flakyFiles ? ` (flaky: ${result.flakyFiles.join(', ')})` : '');
     console.log(`${status.padEnd(10)} ${result.name}${scope} ${seconds}s`);
   }
+}
+
+/** How `runTests` treats failures and where it runs the suites. */
+export interface RunTestsOptions {
+  /** Re-run failed test files alone before failing (`retryFailedAlone`); FUNNY_TEST_RETRY=off disables it. */
+  retryFailures?: boolean;
+  /** The suites that run on another machine; none by default. */
+  remote?: RemoteCommand;
+  /** Waits for this computer's turn to run suites (`withTestQueue`); runs at once by default. */
+  whenFree?: (work: () => Promise<void>) => Promise<void>;
+}
+
+/** Runs `work` on each index, up to `limit` at once. */
+async function eachOf(
+  indices: readonly number[],
+  limit: number,
+  work: (index: number) => Promise<void>,
+): Promise<void> {
+  const queue = [...indices];
+  const worker = async () => {
+    for (let index = queue.shift(); index !== undefined; index = queue.shift()) await work(index);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker));
 }
 
 /**
@@ -444,14 +491,17 @@ export async function runTests(
   concurrency = concurrencyFrom(process.env),
   progressPath = process.env.FUNNY_TEST_PROGRESS,
   telemetry: TestRunTelemetry = { trigger: 'manual' },
-  /** Re-run failed test files alone before failing (`retryFailedAlone`); FUNNY_TEST_RETRY=off disables it. */
-  { retryFailures = false }: { retryFailures?: boolean } = {},
+  { retryFailures = false, remote, whenFree = (work) => work() }: RunTestsOptions = {},
 ): Promise<number> {
   const queue = runs.map((run): TestRun => ('pkg' in run ? run : { pkg: run }));
   const results: TestResult[] = new Array(queue.length);
-  const buffered = concurrency > 1 && queue.length > 1;
-  const maxWorkers = workersPerSuite(Math.min(concurrency, queue.length));
-  const timeoutScale = timeoutScaleFor(Math.min(concurrency, queue.length));
+  const remoteCommands = queue.map((run) => remote?.(run) ?? null);
+  const all = [...queue.keys()];
+  const away = all.filter((index) => remoteCommands[index] !== null);
+  const here = all.filter((index) => remoteCommands[index] === null);
+  const buffered = queue.length > 1 && (concurrency > 1 || away.length > 0);
+  /** What the suites that run here share the computer by: for the largest group of them. */
+  let local = sharedLimits(Math.min(concurrency, here.length || queue.length));
   const progress = progressPath
     ? new ProgressFile(
         progressPath,
@@ -462,32 +512,45 @@ export async function runTests(
         { concurrency },
       )
     : null;
-  let next = 0;
-  const worker = async () => {
-    while (next < queue.length) {
-      const index = next++;
-      const parse = createOutputParser();
-      let counts: SuiteCounts | undefined;
-      let erroredOutsideTests = false;
-      progress?.start(index);
-      const onLine = (line: string) => {
-        counts = parse(line);
-        if (BUN_ERRORS_OUTSIDE_TESTS.test(line)) erroredOutsideTests = true;
-        progress?.report(index, counts);
-      };
-      const result = await runPackageTests(queue[index], root, {
-        buffered,
-        onLine,
-        maxWorkers,
-        timeoutScale,
-      });
-      progress?.finish(index, result.code, result.durationMs);
-      results[index] = { ...result, counts, erroredOutsideTests };
-    }
+  const runSuite = async (index: number, remoteCommand?: string[]) => {
+    const parse = createOutputParser();
+    let counts: SuiteCounts | undefined;
+    let erroredOutsideTests = false;
+    progress?.start(index);
+    const onLine = (line: string) => {
+      counts = parse(line);
+      if (BUN_ERRORS_OUTSIDE_TESTS.test(line)) erroredOutsideTests = true;
+      progress?.report(index, counts);
+    };
+    const result = await runPackageTests(queue[index], root, {
+      buffered,
+      onLine,
+      ...(remoteCommand ? { remote: remoteCommand } : local),
+    });
+    results[index] = { ...result, counts, erroredOutsideTests };
+    if (remoteCommand && result.code === NOT_RUN) return;
+    progress?.finish(index, result.code, result.durationMs);
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
-  if (retryFailures && process.env.FUNNY_TEST_RETRY !== 'off') {
-    await retryFailedAlone(results, queue, root);
+  const runHere = (indices: readonly number[]) =>
+    indices.length === 0
+      ? Promise.resolve()
+      : whenFree(() => eachOf(indices, concurrency, (index) => runSuite(index)));
+
+  await Promise.all([
+    runHere(here),
+    // Each has a machine of its own, so they never wait for one another.
+    eachOf(away, away.length, (index) => runSuite(index, remoteCommands[index] ?? undefined)),
+  ]);
+  const notRun = away.filter((index) => results[index].code === NOT_RUN);
+  if (notRun.length > 0) {
+    const names = notRun.map((index) => queue[index].pkg.name).join(', ');
+    console.log(`\n⚠ InstaBox could not run ${names}: running on this computer`);
+    local = sharedLimits(Math.min(concurrency, notRun.length));
+    await runHere(notRun);
+  }
+  const failedOnes = results.some((result) => retryableFailedFiles(result).length > 0);
+  if (retryFailures && failedOnes && process.env.FUNNY_TEST_RETRY !== 'off') {
+    await whenFree(() => retryFailedAlone(results, queue, root));
   }
   printSummary(results);
   await (telemetry.send ?? sendTestTelemetry)(
@@ -496,8 +559,8 @@ export async function runTests(
         runId: crypto.randomUUID(),
         trigger: telemetry.trigger,
         concurrency: Math.min(concurrency, queue.length),
-        workers: maxWorkers,
-        timeoutScale,
+        workers: local.maxWorkers,
+        timeoutScale: local.timeoutScale,
       },
       results.map((result) => ({
         suite: result.name,
@@ -517,17 +580,77 @@ export async function runTests(
   return 1;
 }
 
+/** A path as the scope of a run: no `./` before it, no `/` after it. */
+const scopePath = (path: string) => path.replace(/^\.\//, '').replace(/\/+$/, '');
+
+/** Tests outside `packages/`, run from the root: the e2e specs with Playwright, the scripts' with bun. */
+const rootTests = (dir: 'e2e' | 'scripts'): TestPackage => ({
+  name: dir,
+  dir: '.',
+  deps: [],
+  externalDeps: [],
+  hasTest: true,
+  testScript: dir === 'e2e' ? 'bunx playwright test' : 'bun test',
+});
+
+/**
+ * The runs for `scope`: a package's folder or name is its whole suite, any
+ * other path only what it names. Without a scope, every suite.
+ */
+export function scopedRuns(
+  scope: readonly string[],
+  packages: readonly TestPackage[],
+  { filter, root = ROOT }: { filter?: string; root?: string } = {},
+): TestRun[] {
+  const testable = packages.filter((pkg) => pkg.hasTest);
+  if (scope.length === 0) return testable.map((pkg) => ({ pkg, filter }));
+  const runs = new Map<string, TestRun>();
+  for (const path of scope.map(scopePath)) {
+    const whole = testable.find((pkg) => pkg.dir === path || pkg.name === path);
+    if (whole) {
+      runs.set(whole.name, { pkg: whole, filter });
+      continue;
+    }
+    const owner = testable.find((pkg) => path.startsWith(`${pkg.dir}/`));
+    const pkg = owner ?? rootTests(path === 'e2e' || path.startsWith('e2e/') ? 'e2e' : 'scripts');
+    const inside = owner ? path.slice(owner.dir.length + 1) : path;
+    // bun reads `./` as a path and anything else as a part of the file's name.
+    const file = existsSync(join(root, pkg.dir, inside)) ? `./${inside}` : inside;
+    const run = runs.get(pkg.name) ?? { pkg, filter, testFiles: [] };
+    // The whole suite already covers it.
+    run.testFiles?.push(file);
+    runs.set(pkg.name, run);
+  }
+  return [...runs.values()];
+}
+
+/** What the command line asks to run. */
+function selectedRuns(argv: string[], packages: readonly TestPackage[]): TestRun[] {
+  const affected = argv.indexOf('--affected');
+  if (affected !== -1) {
+    const files = argv.slice(affected + 1);
+    return planTests(files, packages, undefined, ROOT, impactNarrower(['HEAD']));
+  }
+  const [flag, name, ...rest] = argv;
+  const filter = flag === '--filter' ? name : undefined;
+  const [scopeFlag, ...scope] = filter === undefined ? argv : rest;
+  if (scopeFlag !== undefined && scopeFlag !== '--scope') {
+    throw new Error(`Unknown argument: ${scopeFlag}`);
+  }
+  return scopedRuns(scope, packages, { filter });
+}
+
 if (import.meta.main) {
-  const all = discoverPackages();
-  const at = process.argv.indexOf('--affected');
-  const selected =
-    at === -1
-      ? all.filter((pkg) => pkg.hasTest)
-      : planTests(process.argv.slice(at + 1), all, undefined, ROOT, impactNarrower(['HEAD']));
+  const selected = selectedRuns(process.argv.slice(2), discoverPackages());
   if (selected.length === 0) console.log('✓ No package test suite is affected by these files');
   for (const run of selected) {
-    if ('note' in run && run.note) console.log(`${run.pkg.name}: whole suite (${run.note})`);
+    if (run.note) console.log(`${run.pkg.name}: whole suite (${run.note})`);
   }
   lowerTestPriority();
-  process.exit(await withTestQueue(() => runTests(selected)));
+  process.exit(
+    await runTests(selected, ROOT, undefined, undefined, undefined, {
+      remote: remoteSuites(ROOT),
+      whenFree: withTestQueue,
+    }),
+  );
 }

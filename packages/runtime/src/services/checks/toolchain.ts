@@ -88,6 +88,8 @@ export interface CheckPlan {
   tscDiagnostics?: boolean;
   /** An exact command funny knows nothing about: only what its output says can be reported. */
   unrecognised?: boolean;
+  /** The command takes no place in the project's `checks` queue (`.funny.json` `queue: false`). */
+  unqueued?: boolean;
   /** Notes for the agent, e.g. a filter the tool cannot apply. */
   notes: string[];
 }
@@ -243,13 +245,8 @@ function findScript(project: Project, kind: CheckKind): string | null {
   );
 }
 
-/** funny's own runners, which write the progress file themselves. */
-function selfReporting(
-  project: Project,
-  kind: CheckKind,
-  script: string,
-): CheckPlan['progressEnv'] {
-  const body = project.pkg?.scripts?.[script] ?? '';
+/** funny's own runners, which write the progress file themselves. `body` is what runs. */
+function selfReporting(kind: CheckKind, body: string): CheckPlan['progressEnv'] {
   if (kind === 'test' && /scripts\/run-tests\.ts/.test(body)) return 'FUNNY_TEST_PROGRESS';
   return undefined;
 }
@@ -497,7 +494,7 @@ function scriptPlan(
 ): CheckPlan {
   const scope = request.scope ?? [];
   const body = project.pkg?.scripts?.[script] ?? '';
-  const progressEnv = selfReporting(project, kind, script);
+  const progressEnv = selfReporting(kind, body);
   const inner = classifyCheckCommand(body);
   const extra: Partial<CheckPlan> = {};
   if (progressEnv) extra.progressEnv = progressEnv;
@@ -589,7 +586,11 @@ function declaredPlan(
     tool: known && known.tool !== 'script' ? known.tool : 'declared',
     ...(known && nodeTestOf(commandBody(project, command, known))),
   };
-  return plan(project, kind, [step], { ...toolExtra(step.tool), notes });
+  const extra: Partial<CheckPlan> = { ...toolExtra(step.tool), notes };
+  const progressEnv = selfReporting(kind, command);
+  if (progressEnv) extra.progressEnv = progressEnv;
+  if (project.declared[kind]?.queue === false) extra.unqueued = true;
+  return plan(project, kind, [step], extra);
 }
 
 /** The declared command with the request's filter and scope where it says they go. */

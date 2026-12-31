@@ -117,6 +117,12 @@ const checkEntry = (what: string) =>
           .describe(
             'Added after the command (before `scope`) when the run is limited to a test name; `{}` is the name, quoted by funny, e.g. "--filter {}".',
           ),
+        queue: z
+          .boolean()
+          .optional()
+          .describe(
+            'Whether the run waits for a place in the `checks` queue (default true). Use false only for a command that runs on another machine or limits itself.',
+          ),
       }),
     ])
     .optional()

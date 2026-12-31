@@ -74,6 +74,8 @@ export interface FunnyCheckCommand {
   scope?: string;
   /** Added after the command when the run has a test-name filter, e.g. "--filter {}". */
   filter?: string;
+  /** False when the command limits itself or runs elsewhere: it takes no place in the `checks` queue. */
+  queue?: boolean;
 }
 
 /** A string takes neither a scope nor a filter. */

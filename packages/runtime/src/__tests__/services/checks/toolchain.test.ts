@@ -386,6 +386,15 @@ describe('planCheck with commands declared in .funny.json', () => {
     expect(planned(dir, { kind: 'test', scope: ['a'] }).notes).toEqual([]);
   });
 
+  test("a declared run of funny's own test runner reports by itself; `queue: false` takes no place", () => {
+    const command = 'bun scripts/run-tests.ts';
+    const own = planned(declaring({ test: { command, queue: false } }), { kind: 'test' });
+    expect(own).toMatchObject({ progressEnv: 'FUNNY_TEST_PROGRESS', unqueued: true });
+    const other = planned(declaring({ test: 'make check' }), { kind: 'test' });
+    expect(other.progressEnv).toBeUndefined();
+    expect(other.unqueued).toBeUndefined();
+  });
+
   test('a declared tool funny knows keeps its instrumentation', () => {
     const dir = declaring({ test: 'bunx vitest run', typecheck: 'bunx tsc --noEmit' });
     expect(planned(dir, { kind: 'test' })).toMatchObject({ vitest: true });

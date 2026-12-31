@@ -240,7 +240,7 @@ async function runChecks(
 ): Promise<AgentToolResult> {
   const where = await threadCwd(threadId);
   if (!where) return text('Could not resolve the thread working directory.', true);
-  const { cwd, projectPath } = where;
+  const { cwd } = where;
   const request: CheckRequest = {
     kind: args.kind,
     scope: args.scope?.length ? args.scope : undefined,
@@ -250,6 +250,8 @@ async function runChecks(
   const planned = planCheck(cwd, request);
   if (planned.isErr()) return text(planned.error.message, true);
   const plan = planned.value;
+  /** Whose `checks` queue the run waits in; null when it waits in none. */
+  const queueOf = plan.unqueued ? null : where.projectPath;
 
   const runId = nanoid(10);
   const progressFile = progressPathFor(userId, runId);
@@ -274,12 +276,12 @@ async function runChecks(
 
   if (args.background) {
     const spec = writeCheckSpec(runId, plan, progressPath);
-    return startInBackground(threadId, userId, plan, progressPath, spec, projectPath);
+    return startInBackground(threadId, userId, plan, progressPath, spec, queueOf);
   }
   let place: ChecksPlace | null = null;
-  if (projectPath) {
+  if (queueOf) {
     try {
-      place = await acquireChecksPlace(projectPath, { signal });
+      place = await acquireChecksPlace(queueOf, { signal });
     } catch {
       abandonRun(progressPath);
       return text(

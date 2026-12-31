@@ -16,5 +16,13 @@
   "postCreate": [
     "bun install --frozen-lockfile",
     "cp -n \"$(git rev-parse --path-format=absolute --git-common-dir)/../packages/native-git/\"*.node packages/native-git/ 2>/dev/null || cp -n /opt/funny/packages/native-git/*.node packages/native-git/ 2>/dev/null || true"
-  ]
+  ],
+  "checks": {
+    "test": {
+      "command": "bun scripts/run-tests.ts",
+      "filter": "--filter {}",
+      "scope": "--scope {}",
+      "queue": false
+    }
+  }
 }

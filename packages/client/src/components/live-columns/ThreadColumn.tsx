@@ -29,6 +29,7 @@ import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { useColumnArrival } from './column-arrival';
+import { useLatestMessageScroll } from './latest-message-request';
 import { useColumnFocusRequest } from './use-column-focus-request';
 import { useHasAppeared } from './use-has-appeared';
 
@@ -293,6 +294,7 @@ function MountedThreadColumn({
 
   const search = useColumnSearch(columnRef, streamRef, threadId);
   useColumnFocusRequest(columnRef, threadId, loading);
+  useLatestMessageScroll(streamRef, threadId, loading);
 
   if (loading) {
     return <LoadingColumn threadId={threadId} />;

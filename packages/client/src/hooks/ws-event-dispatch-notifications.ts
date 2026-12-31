@@ -1,7 +1,7 @@
 import type { RealtimeEffect } from '@funny/client-core';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
 
-import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { showLatestInGrid } from '@/components/live-columns/latest-message-request';
 import { readThreadRow } from '@/data/threads/read';
 import { showAgentNotification } from '@/hooks/use-notifications';
 import { gridThreadPath } from '@/lib/grid-url';
@@ -54,7 +54,7 @@ export function maybeNotifyAgentResult(
   const url = buildPath(gridThreadPath(threadId));
   const onClick = () => {
     const navigate = getNavigate();
-    if (navigate) showThreadInGrid(threadId, navigate);
+    if (navigate) showLatestInGrid(threadId, navigate);
   };
   if (status === 'completed') {
     showAgentNotification(title, 'Agent finished', {

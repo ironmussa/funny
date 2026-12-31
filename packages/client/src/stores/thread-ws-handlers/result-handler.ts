@@ -3,7 +3,7 @@
 import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
 import { createElement } from 'react';
 
-import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { showLatestInGrid } from '@/components/live-columns/latest-message-request';
 import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import { toast } from '@/components/ui/toast';
 import { readProject } from '@/data/projects/read';
@@ -357,11 +357,11 @@ function notifyThreadResult(
   });
 
   const navigate = getNavigate();
-  // "View" shows the thread in the grid: its column flashes if it is already
-  // there, otherwise the grid opens with the thread in it.
+  // "View" shows the thread in the grid at its last message: its column flashes
+  // if it is already there, otherwise the grid opens with the thread in it.
   const navigateToThread = () => {
     if (projectId && navigate) {
-      showThreadInGrid(threadId, navigate);
+      showLatestInGrid(threadId, navigate);
       toast.dismiss(`result-${threadId}`);
     }
   };

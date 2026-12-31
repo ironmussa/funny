@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { Instabox, takeEvents } from '../lib/instabox';
+import { Instabox, lineWriter, takeEvents } from '../lib/instabox';
 import {
   imagesOf,
   looksSecret,
@@ -8,6 +8,7 @@ import {
   planSync,
   setupAfter,
   setupFor,
+  toLocalPaths,
   untouched,
 } from '../remote-test';
 
@@ -93,6 +94,19 @@ test('an event cut between two chunks is read once it is whole', () => {
   expect(takeEvents(`${first.rest}it\ndata: {"exitCode":0}\n\n`).events).toEqual([
     { event: 'exit', data: '{"exitCode":0}' },
   ]);
+});
+
+test('a failure names the file of this checkout, also when its path comes in two chunks', () => {
+  const written: string[] = [];
+  const output = lineWriter(
+    (text) => written.push(text),
+    (text) => toLocalPaths(text, '/home/me/funny'),
+  );
+  output.push('at /data/fun');
+  expect(written).toEqual([]);
+  output.push('ny/packages/a.test.ts:4\n/data/funny-sync/x');
+  output.end();
+  expect(written.join('')).toBe('at /home/me/funny/packages/a.test.ts:4\n/data/funny-sync/x');
 });
 
 test('the command line', () => {

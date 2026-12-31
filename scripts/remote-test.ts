@@ -177,6 +177,10 @@ export function parseOptions(argv: string[]): Options {
   return parseRun(argv);
 }
 
+/** The machine's paths as this checkout's, so that a failure names a file that is here. */
+export const toLocalPaths = (text: string, root: string) =>
+  text.replaceAll(`${REMOTE_REPO}/`, `${root}/`);
+
 const say = (message: string) => process.stderr.write(`[remote-test] ${message}\n`);
 
 async function timed<T>(label: string, work: () => Promise<T>): Promise<T> {
@@ -480,7 +484,9 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
     );
     await runSetup(box, machine, state, setupFor(options.command, state.pending));
     const exit = await timed('tests', () =>
-      box.exec(machine, `${SHELL_SETUP}; ${options.command}`, REMOTE_REPO),
+      box.exec(machine, `${SHELL_SETUP}; ${options.command}`, REMOTE_REPO, (text) =>
+        toLocalPaths(text, ROOT),
+      ),
     );
     say(explain(exit));
     return exit.timedOut || exit.oomKilled ? NOT_RUN : exit.exitCode;

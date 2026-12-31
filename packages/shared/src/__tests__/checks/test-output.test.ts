@@ -507,6 +507,35 @@ describe('createOutputParser files', () => {
     ]);
   });
 
+  test('bun test: the list it repeats at the end adds nothing to the last file', () => {
+    const parse = createOutputParser();
+    let counts = parse('src/a.test.ts:');
+    for (const line of [
+      '(fail) breaks [0.62ms]',
+      '(skip) later',
+      '',
+      'src/z.test.ts:',
+      '(pass) works [0.01ms]',
+      '',
+      '1 tests skipped:',
+      '(skip) later',
+      '',
+      '1 tests failed:',
+      '(fail) breaks [0.62ms]',
+      '',
+      ' 1 pass',
+      ' 1 skip',
+      ' 1 fail',
+    ])
+      counts = parse(line);
+    expect(counts).toMatchObject({ passed: 1, failed: 1, skipped: 1 });
+    expect(counts.failures).toEqual([{ name: 'breaks', file: 'src/a.test.ts' }]);
+    expect(counts.files).toMatchObject([
+      { name: 'src/a.test.ts', failed: 1, skipped: 1 },
+      { name: 'src/z.test.ts', passed: 1, failed: 0, skipped: 0 },
+    ]);
+  });
+
   test('bun test on GitHub Actions: the file header inside its log group', () => {
     const counts = feed(
       [

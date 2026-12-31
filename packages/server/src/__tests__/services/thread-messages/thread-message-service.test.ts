@@ -117,6 +117,42 @@ describe('thread message service', () => {
     expect((await service.send(input()))._unsafeUnwrap().state).toBe('delivering');
   });
 
+  // openspec thread-message-steer
+  test.each(['steer', 'interrupt'])('%s is only for a spawned pair', async (mode) => {
+    const { db, service, stored } = setup();
+    // The owner lets b take messages directly: into its queue, not into its turn.
+    db.update(threads).set({ acceptsThreadMessages: 1 }).run();
+    const refused = await refusal(service, { mode });
+    expect(refused.kind).toBe('refused');
+    expect(refused.message).toContain('funny_spawn_thread');
+    expect(stored()).toHaveLength(0);
+
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'a' })
+      .where(eq(threads.id, 'b'))
+      .run();
+    expect((await service.send(input({ mode })))._unsafeUnwrap().state).toBe('delivering');
+  });
+
+  test('a spawned child may redirect its parent', async () => {
+    const { db, service } = setup();
+    db.update(threads)
+      .set({ source: 'agent-spawn', parentThreadId: 'b' })
+      .where(eq(threads.id, 'a'))
+      .run();
+    expect((await service.send(input({ mode: 'steer' })))._unsafeUnwrap().state).toBe('delivering');
+  });
+
+  test('an unknown mode is refused, and an absent or empty one is queue', async () => {
+    const { service, stored } = setup();
+    expect((await refusal(service, { mode: 'urgent' })).message).toContain(
+      'queue, steer, interrupt',
+    );
+    expect(stored()).toHaveLength(0);
+    expect((await service.send(input({ mode: '' }))).isOk()).toBe(true);
+    expect((await service.send(input({ mode: 'queue' }))).isOk()).toBe(true);
+  });
+
   // openspec spawn-thread-on-another-runner: the owner approved one prompt on
   // the other machine, not every message its parent sends there later.
   test('a parent’s message to a child on a runner it does not reach is held', async () => {

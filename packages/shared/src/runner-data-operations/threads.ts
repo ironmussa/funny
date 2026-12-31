@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { AgentSettings } from '../contracts/agent-settings.js';
+import type { ThreadMessageOutcome } from '../contracts/thread-messages.js';
 import type { JsonValue } from '../json.js';
 import {
   defineDataOperation,
@@ -251,25 +252,37 @@ export const THREAD_OPERATIONS = [
       target: text,
       content: text,
       chainDepth: optionalCount,
+      // Absent from a runner of before the modes: `queue`. The service refuses
+      // an unknown one.
+      mode: optionalText,
     }),
-    output:
-      returns<
-        AgentToolAnswer<
-          'data:send_to_thread_response',
-          { id: string; state: string; toThreadId: string }
-        >
-      >(),
+    output: returns<
+      AgentToolAnswer<
+        'data:send_to_thread_response',
+        {
+          id: string;
+          state: string;
+          toThreadId: string;
+          /** What the delivery did; absent when held or not confirmed in time. */
+          outcome?: ThreadMessageOutcome;
+          /** Why a direct message ended up held. */
+          failure?: string;
+        }
+      >
+    >(),
     toWire: (input) => ({
       threadId: input.threadId,
       target: input.target,
       content: input.content,
       chainDepth: input.chainDepth,
+      mode: input.mode,
     }),
     fromWire: (value) => ({
       threadId: value.threadId,
       target: value.target,
       content: value.content,
       chainDepth: value.chainDepth,
+      mode: value.mode,
     }),
   }),
   // An agent moves another thread of its owner to a kanban stage

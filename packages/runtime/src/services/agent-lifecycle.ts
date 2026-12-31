@@ -10,7 +10,12 @@
  * memory injection, and process adoption across hot-reloads.
  */
 
-import type { ActiveAgentSnapshot, AgentOrchestrator, ApprovedCall } from '@funny/core/agents';
+import type {
+  ActiveAgentSnapshot,
+  AgentOrchestrator,
+  ApprovedCall,
+  SteerRefusal,
+} from '@funny/core/agents';
 import { reapOrphanedAgents, resolvePermissionApprovalCapability } from '@funny/core/agents';
 import { getDiffSummary } from '@funny/core/git';
 import type { AgentProvider, AgentModel, PermissionMode, ThreadStatus } from '@funny/shared';
@@ -18,7 +23,7 @@ import { internal, type DomainError, errorMessage as caughtMessage } from '@funn
 import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
-import { ResultAsync } from 'neverthrow';
+import { ResultAsync, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { clearThreadTrace, metric, setThreadTrace, startSpan } from '../lib/telemetry.js';
@@ -26,6 +31,7 @@ import { isString } from '../lib/value-guards.js';
 import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
 import { revokeAgentMcpHttp } from './agent-mcp-http.js';
+import type { OpenTurn } from './agent-runner-control.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
 import {
   createLaunchInputsLoader,
@@ -45,9 +51,12 @@ import {
 } from './agent-startup/permission-hooks.js';
 import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepare-workspace.js';
 import { recoverThreadContext } from './agent-startup/recover-context.js';
+import {
+  captureRewindCheckpoint,
+  captureLatestMessageCheckpoint,
+} from './agent-startup/rewind-checkpoint.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { usableAssetsDir } from './assets-dir.js';
-import { captureGitCheckpoint } from './git-checkpoints.js';
 import { noteRunSecrets } from './job-secrets.js';
 import { isSandboxRunner } from './sandbox-runner.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
@@ -88,6 +97,8 @@ interface StartRequest {
   allowedTools?: string[];
   /** The call the owner just approved: it runs once in this restart, and only it. */
   approvedCall?: ApprovedCall;
+  /** Cut the live turn even when its process could take the prompt (`StartAgentOptions.replaceLive`). */
+  replaceLive?: boolean;
   provider: AgentProvider;
   mcpServers?: AgentMcpServers;
   skipMessageInsert?: boolean;
@@ -273,6 +284,8 @@ export class AgentLifecycleManager {
     steer?: boolean,
     /** The call the owner just approved (`approveToolCall`): it runs once in this restart. */
     approvedCall?: ApprovedCall,
+    /** Cut the open turn: a message another thread sent to interrupt it. */
+    replaceLive?: boolean,
   ): ResultAsync<void, DomainError> {
     const req: StartRequest = {
       threadId,
@@ -289,6 +302,7 @@ export class AgentLifecycleManager {
       effort,
       steer,
       approvedCall,
+      replaceLive,
     };
     return ResultAsync.fromPromise(this.startAgentImpl(req), (error) =>
       internal(errorMessage(error, `Failed to start ${provider} agent process`)),
@@ -490,7 +504,7 @@ export class AgentLifecycleManager {
     startState: StartState,
     checkpoint: () => void,
   ): Promise<void> {
-    const { threadId, prompt, model, permissionMode, provider } = req;
+    const { threadId, prompt, model, permissionMode } = req;
     const { currentThread, resumeReason } = startState;
     let cwd = req.cwd;
 
@@ -510,7 +524,7 @@ export class AgentLifecycleManager {
       });
     }
 
-    await this.guardColdPathSession(threadId, currentThread, provider);
+    await this.guardColdPathSession(threadId, currentThread, req);
     checkpoint();
 
     const ctx = await this.loadStartContext(threadId, prompt, resumeReason);
@@ -751,11 +765,12 @@ export class AgentLifecycleManager {
   private async guardColdPathSession(
     threadId: string,
     currentThread: RuntimeThreadRecord | undefined,
-    provider: AgentProvider,
+    { provider, replaceLive }: Pick<StartRequest, 'provider' | 'replaceLive'>,
   ): Promise<void> {
     const forceRecovery = shouldForceColdPathRecovery({
       thread: currentThread,
-      isRunning: this.orchestrator.isRunning(threadId),
+      // A process about to be replaced holds no session to continue on.
+      isRunning: !replaceLive && this.orchestrator.isRunning(threadId),
       provider,
     });
     if (!forceRecovery) return;
@@ -829,7 +844,7 @@ export class AgentLifecycleManager {
 
     // Rewind is funny-native for every provider: capture a Git snapshot for
     // the latest user message immediately before it can modify the worktree.
-    await this.captureRewindCheckpoint(threadId, cwd);
+    await captureRewindCheckpoint(this.threadManager, threadId, cwd);
 
     // Baseline for the changed-files summary. Not awaited: the scan runs while
     // the agent spawns, long before its first tool call can edit anything.
@@ -840,34 +855,6 @@ export class AgentLifecycleManager {
         () => null,
       ),
     );
-  }
-
-  /** A failed capture must not block the agent; it simply keeps rewind disabled. */
-  private async captureRewindCheckpoint(threadId: string, cwd: string): Promise<void> {
-    try {
-      // One message is enough: the answer always carries the thread's latest
-      // user message, from outside the window when it has to.
-      const detail = await this.threadManager.getThreadWithMessages(threadId, 1);
-      const latestUserMessage =
-        detail?.lastUserMessage ??
-        detail?.messages
-          ?.slice()
-          .reverse()
-          .find((message: any) => message.role === 'user');
-      if (!latestUserMessage?.id) {
-        throw new Error('No user message is available for checkpointing');
-      }
-      await captureGitCheckpoint({ threadId, messageId: latestUserMessage.id, cwd });
-      await this.threadManager.updateThread(threadId, { fileCheckpointingEnabled: 1 });
-    } catch (err) {
-      await this.threadManager.updateThread(threadId, { fileCheckpointingEnabled: 0 });
-      log.warn('Failed to capture Git checkpoint; rewind remains disabled', {
-        namespace: 'agent',
-        threadId,
-        cwd,
-        error: caughtMessage(err),
-      });
-    }
   }
 
   private emitRunningStatus(
@@ -919,6 +906,25 @@ export class AgentLifecycleManager {
       model,
       provider,
     });
+  }
+
+  // ── The open turn (openspec thread-message-steer) ──────────────
+
+  openTurn(threadId: string): OpenTurn | null {
+    const turn = this.isStarting(threadId) ? null : this.orchestrator.liveTurn(threadId);
+    return turn && { ...turn, awaitsUser: this.state.awaitsUser(threadId) };
+  }
+
+  /**
+   * Redirect the open turn with `prompt`. The run goes on: its status, its span
+   * and its state are the running turn's, so nothing of a start happens here.
+   */
+  steerOpenTurn(threadId: string, prompt: string): Promise<Result<void, SteerRefusal>> {
+    return this.orchestrator.steerLiveTurn(threadId, prompt);
+  }
+
+  checkpointLatestMessage(threadId: string): Promise<void> {
+    return captureLatestMessageCheckpoint(this.threadManager, threadId);
   }
 
   // ── Stop / Cleanup ─────────────────────────────────────────────

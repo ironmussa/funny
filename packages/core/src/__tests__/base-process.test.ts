@@ -390,3 +390,11 @@ describe('BaseAgentProcess', () => {
     });
   });
 });
+
+describe('steering an adapter that runs one prompt', () => {
+  test('is refused instead of dropping the text', async () => {
+    const proc = new TestProcess(createOptions());
+    Object.assign(proc, { runOnePrompt: undefined });
+    await expect(proc.steerPrompt('hello')).rejects.toThrow('cannot be steered');
+  });
+});

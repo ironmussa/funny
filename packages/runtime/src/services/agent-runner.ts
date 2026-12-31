@@ -11,10 +11,10 @@
 
 import { setLogSink } from '@funny/core';
 import { AgentOrchestrator, type ApprovedCall, defaultProcessFactory } from '@funny/core/agents';
-import type { IAgentProcessFactory } from '@funny/core/agents';
+import type { IAgentProcessFactory, SteerRefusal } from '@funny/core/agents';
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
-import type { ResultAsync } from 'neverthrow';
+import type { Result, ResultAsync } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { AgentEventRouter } from './agent-event-router.js';
@@ -25,6 +25,7 @@ import {
   registerAgentRunnerControl,
   startAgent,
   stopAllAgents,
+  type OpenTurn,
 } from './agent-runner-control.js';
 import type { AgentMcpServers } from './agent-startup/load-mcp-servers.js';
 import { startSecretFileSweep } from './agent-startup/secret-files.js';
@@ -102,6 +103,7 @@ export class AgentRunner {
     effort?: string,
     steer?: boolean,
     approvedCall?: ApprovedCall,
+    replaceLive?: boolean,
   ): ResultAsync<void, DomainError> {
     return this.lifecycle.startAgent(
       threadId,
@@ -118,7 +120,20 @@ export class AgentRunner {
       effort,
       steer,
       approvedCall,
+      replaceLive,
     );
+  }
+
+  openTurn(threadId: string): OpenTurn | null {
+    return this.lifecycle.openTurn(threadId);
+  }
+
+  steerOpenTurn(threadId: string, prompt: string): Promise<Result<void, SteerRefusal>> {
+    return this.lifecycle.steerOpenTurn(threadId, prompt);
+  }
+
+  checkpointLatestMessage(threadId: string): Promise<void> {
+    return this.lifecycle.checkpointLatestMessage(threadId);
   }
 
   stopAgent(threadId: string): ResultAsync<void, DomainError> {
@@ -224,6 +239,9 @@ registerAgentRunnerControl({
   cleanupThreadState: defaultRunner.cleanupThreadState.bind(defaultRunner),
   isTurnOpen: defaultRunner.isTurnOpen.bind(defaultRunner),
   isStarting: defaultRunner.isStarting.bind(defaultRunner),
+  openTurn: defaultRunner.openTurn.bind(defaultRunner),
+  steerOpenTurn: defaultRunner.steerOpenTurn.bind(defaultRunner),
+  checkpointLatestMessage: defaultRunner.checkpointLatestMessage.bind(defaultRunner),
   activeCwds: defaultRunner.activeCwds.bind(defaultRunner),
   extractActiveAgentSnapshot: defaultRunner.extractActiveAgentSnapshot.bind(defaultRunner),
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),

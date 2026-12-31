@@ -453,6 +453,58 @@ describe('AgentOrchestrator', () => {
       expect(proc.exited).toBe(false);
     });
 
+    describe('a message that brings no options (thread-message-steer)', () => {
+      const result: CLIMessage = {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        num_turns: 1,
+        session_id: 's1',
+      } as CLIMessage;
+
+      test('steers the open turn whatever the options its process was started with', async () => {
+        await orch.startAgent(baseOpts({ effort: 'low', secretsKey: 'k1' }));
+        const proc = steerFactory.lastProcess;
+
+        expect((await orch.steerLiveTurn('t1', 'redirect')).isOk()).toBe(true);
+        expect(proc.steerPromptCalls).toEqual(['redirect']);
+        expect(proc.exited).toBe(false);
+      });
+
+      test('never cuts deep thinking: the effort is the live process’s', async () => {
+        await orch.startAgent(baseOpts({ provider: 'claude', effort: 'xhigh' }));
+        expect(orch.liveTurn('t1')).toEqual({ effort: 'xhigh', neverCut: true });
+
+        const refused = await orch.steerLiveTurn('t1', 'redirect');
+        expect(refused._unsafeUnwrapErr()).toBe('thinking');
+        expect(steerFactory.lastProcess.steerPromptCalls).toEqual([]);
+      });
+
+      test('a process that refuses the steer is kept, and one with no open turn is not asked', async () => {
+        await orch.startAgent(baseOpts());
+        const proc = steerFactory.lastProcess;
+        const steer = spyOn(proc, 'steerPrompt').mockRejectedValue(new Error('no'));
+        expect((await orch.steerLiveTurn('t1', 'a'))._unsafeUnwrapErr()).toBe('unsupported');
+        expect(proc.exited).toBe(false);
+
+        proc.simulateMessage(result);
+        expect((await orch.steerLiveTurn('t1', 'b'))._unsafeUnwrapErr()).toBe('no-live-turn');
+        expect(steer).toHaveBeenCalledTimes(1);
+        expect(orch.liveTurn('t1')).toBeNull();
+      });
+
+      test('replaceLive cuts the turn of a process that could take the prompt, and approves no plan', async () => {
+        const plan = { permissionMode: 'plan' as const, sessionId: 's1' };
+        await orch.startAgent(baseOpts(plan));
+        const first = steerFactory.lastProcess;
+
+        await orch.startAgent(baseOpts({ ...plan, model: 'haiku', replaceLive: true }));
+        expect(first.exited).toBe(true);
+        expect(first.sendPromptCalls).toEqual([]);
+        expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
+      });
+    });
+
     test('non-steer follow-up warm-continues the live session via sendPrompt', async () => {
       await orch.startAgent(baseOpts({ steerable: true }));
       const proc = steerFactory.lastProcess;

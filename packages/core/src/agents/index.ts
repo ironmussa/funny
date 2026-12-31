@@ -39,6 +39,7 @@ export {
   type ActiveAgentSnapshot,
   type AdoptedAgentState,
 } from './orchestrator.js';
+export type { LiveTurn, SteerRefusal } from './live-turn.js';
 export type { ProcessOptionsSnapshot } from './process-snapshot.js';
 export {
   defaultProcessFactory,

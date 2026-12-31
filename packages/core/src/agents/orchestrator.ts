@@ -10,11 +10,13 @@ import { EventEmitter } from 'events';
 
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
+import { err, ok, type Result } from 'neverthrow';
 
 import { createDebugLogger } from '../debug.js';
 
 const dlog = createDebugLogger('orch');
 import {
+  followUpNeverCutsTurn,
   resolveModelId,
   resolvePermissionMode,
   resolveResumePermissionMode,
@@ -26,6 +28,7 @@ import {
 } from '@funny/shared/models';
 
 import type { AgentProcessOptions, IAgentProcess, IAgentProcessFactory } from './interfaces.js';
+import { canSteer, trySteer, type LiveTurn, type SteerRefusal } from './live-turn.js';
 import type { McpServerMap } from './mcp-server-map.js';
 import {
   canEnforceNetworkPolicy,
@@ -130,6 +133,12 @@ export interface StartAgentOptions {
   allowedTools?: string[];
   /** The call the user just approved for this start (`ClaudeProcessOptions.approvedCall`). */
   approvedCall?: AgentProcessOptions['approvedCall'];
+  /**
+   * Cut the live turn: replace the live process even when it could take the
+   * prompt, which would then wait for the turn. No plan was approved, so the
+   * resumed session keeps its permission mode.
+   */
+  replaceLive?: boolean;
   /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
   toolPolicy?: ToolPolicyId;
   provider?: AgentProvider;
@@ -233,13 +242,6 @@ export interface AdoptedAgentState {
   resultReceived?: boolean;
   lastActivityAt?: number;
   lastOptions?: ProcessOptionsSnapshot;
-}
-
-/** A live process that can cancel its turn and queue a new prompt on the same session. */
-function canSteer(
-  process: IAgentProcess,
-): process is IAgentProcess & Required<Pick<IAgentProcess, 'steerPrompt'>> {
-  return typeof process.steerPrompt === 'function';
 }
 
 /** A live process that accepts a follow-up prompt without a respawn. */
@@ -435,8 +437,9 @@ export class AgentOrchestrator extends EventEmitter {
     // snapshot, so a re-adopted live process can still take the warm path.
     const existing = this.activeAgents.get(threadId);
     // Only a new process takes the approved call.
-    const liveAndCompatible = !options.approvedCall && this.isReusable(threadId, nextSnapshot);
-    const keepsMode = this.keepsModeOnReplace(threadId, nextSnapshot);
+    const liveAndCompatible =
+      !options.approvedCall && !options.replaceLive && this.isReusable(threadId, nextSnapshot);
+    const keepsMode = !!options.replaceLive || this.keepsModeOnReplace(threadId, nextSnapshot);
 
     // Steer path: cancel the in-flight turn, then queue the new prompt on
     // the same session. Requires steerPrompt — if the adapter doesn't
@@ -586,6 +589,36 @@ export class AgentOrchestrator extends EventEmitter {
     // the live process via sendPrompt. Saved after start* returns — startFresh
     // throws on spawn failure, in which case we leave lastOptions cleared.
     this.lastOptions.set(threadId, nextSnapshot);
+  }
+
+  /** The thread's live process while its turn is open: no result yet, and nobody is ending it. */
+  private liveTurnProcess(threadId: string): IAgentProcess | null {
+    const proc = this.activeAgents.get(threadId);
+    if (!proc || proc.exited || this.resultReceived.has(threadId)) return null;
+    return this.manuallyStopped.has(proc) || this.reaping.has(proc) ? null : proc;
+  }
+
+  liveTurn(threadId: string): LiveTurn | null {
+    if (!this.liveTurnProcess(threadId)) return null;
+    const { provider = '', effort } = this.lastOptions.get(threadId) ?? {};
+    return { effort, neverCut: followUpNeverCutsTurn(provider, effort) };
+  }
+
+  /**
+   * Redirect the open turn with `prompt`, on the process as it was started
+   * (openspec thread-message-steer): a message from another thread brings no
+   * options of its own. Never replaces the process; when it cannot take the
+   * prompt, nothing was sent and the caller delivers it another way.
+   */
+  async steerLiveTurn(threadId: string, prompt: string): Promise<Result<void, SteerRefusal>> {
+    const proc = this.liveTurnProcess(threadId);
+    if (!proc) return err('no-live-turn');
+    if (this.liveTurn(threadId)?.neverCut) return err('thinking');
+    if (!(await trySteer(threadId, proc, prompt))) {
+      return err(this.liveTurnProcess(threadId) === proc ? 'unsupported' : 'no-live-turn');
+    }
+    this.lastActivityAt.set(threadId, Date.now());
+    return ok(undefined);
   }
 
   private async killForRestart(threadId: string, existing: IAgentProcess): Promise<void> {

@@ -16,6 +16,8 @@ import {
   THREAD_MESSAGE_MAX_HELD,
   THREAD_MESSAGE_MAX_LENGTH,
   THREAD_MESSAGE_MAX_PER_HOUR,
+  THREAD_MESSAGE_MODES,
+  type ThreadMessageMode,
 } from '@funny/shared/contracts/thread-messages';
 import { eq } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
@@ -40,6 +42,14 @@ export interface SendThreadMessageInput {
   content: string;
   /** How many thread-to-thread hops led to the sending turn, + 1. */
   chainDepth: number;
+  /** How it reaches a receiver whose turn is open; absent: `queue`. */
+  mode?: string;
+}
+
+/** The mode an agent asked for (none is `queue`), or null when there is no such mode. */
+export function threadMessageMode(mode: string | undefined): ThreadMessageMode | null {
+  if (!mode) return 'queue';
+  return THREAD_MESSAGE_MODES.find((known) => known === mode) ?? null;
 }
 
 interface ThreadRow {
@@ -111,6 +121,20 @@ function isSpawnPair(
   const spawnedBy = (child: typeof a, parent: typeof a) =>
     child.source === 'agent-spawn' && child.parentThreadId === parent.id;
   return spawnedBy(a, b) || spawnedBy(b, a);
+}
+
+/** Why the message may not be sent in its mode, or null when it may. */
+function modeRefusal(
+  mode: ThreadMessageMode,
+  sender: ThreadRow,
+  receiver: ThreadRow,
+): string | null {
+  // Any other pair: the owner's setting lets messages in, not into a running turn.
+  if (mode === 'queue' || isSpawnPair(sender, receiver)) return null;
+  return (
+    `Only a thread and one it started with funny_spawn_thread may ${mode} each other's turn. ` +
+    'Send it with mode "queue": it waits for the running turn.'
+  );
 }
 
 /**
@@ -212,6 +236,10 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
           refused(`The message is longer than ${THREAD_MESSAGE_MAX_LENGTH} characters.`),
         );
       }
+      const mode = threadMessageMode(input.mode);
+      if (!mode) {
+        return errAsync(refused(`Unknown mode. Use one of: ${THREAD_MESSAGE_MODES.join(', ')}.`));
+      }
       const targetId = threadIdOfTarget(input.target);
       if (!targetId) return errAsync(notFound());
 
@@ -234,7 +262,7 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
           .andThen(({ sender, receiver }) => {
             // Another user's thread, shared or not, is not found.
             if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
-            const why = receiverRefusal(receiver, sender.id);
+            const why = receiverRefusal(receiver, sender.id) ?? modeRefusal(mode, sender, receiver);
             if (why) return errAsync(refused(why));
             return limitRefusal(input, receiver).andThen((limit) =>
               limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),

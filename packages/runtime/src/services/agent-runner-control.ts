@@ -1,8 +1,13 @@
-import type { ActiveAgentSnapshot } from '@funny/core/agents';
-import type { ApprovedCall, PermissionDecision } from '@funny/core/agents';
+import type {
+  ActiveAgentSnapshot,
+  ApprovedCall,
+  LiveTurn,
+  PermissionDecision,
+  SteerRefusal,
+} from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
-import type { ResultAsync } from 'neverthrow';
+import type { Result, ResultAsync } from 'neverthrow';
 
 import type { AgentMcpServers } from './agent-startup/load-mcp-servers.js';
 
@@ -21,7 +26,14 @@ type StartAgent = (
   effort?: string,
   steer?: boolean,
   approvedCall?: ApprovedCall,
+  replaceLive?: boolean,
 ) => ResultAsync<void, DomainError>;
+
+/** The open turn of a thread's agent, as a message from another thread finds it. */
+export interface OpenTurn extends LiveTurn {
+  /** The agent asked its user something in this turn (a question, a plan, a permission). */
+  awaitsUser: boolean;
+}
 
 export interface AgentRunnerControl {
   startAgent: StartAgent;
@@ -33,6 +45,12 @@ export interface AgentRunnerControl {
   isTurnOpen: (threadId: string) => boolean;
   /** A start preparing the agent, before its process is spawned (`isAgentRunning` is still false). */
   isStarting: (threadId: string) => boolean;
+  /** The thread's open turn, for a message that would cut it; null when none is open. */
+  openTurn: (threadId: string) => OpenTurn | null;
+  /** Redirect the open turn with `prompt`; on a refusal nothing was sent. */
+  steerOpenTurn: (threadId: string, prompt: string) => Promise<Result<void, SteerRefusal>>;
+  /** Snapshot the checkout for the rewind of the thread's latest user message. */
+  checkpointLatestMessage: (threadId: string) => Promise<void>;
   /** The working directories of the agents running (a warm process included) or starting. */
   activeCwds: () => string[];
   extractActiveAgentSnapshot: () => ActiveAgentSnapshot;
@@ -90,6 +108,21 @@ export function isTurnOpen(threadId: string): boolean {
 /** Whether a start of the thread's agent is preparing, before its process is spawned. */
 export function isAgentStarting(threadId: string): boolean {
   return currentControl().isStarting(threadId);
+}
+
+export function openTurn(threadId: string): OpenTurn | null {
+  return currentControl().openTurn(threadId);
+}
+
+export function steerOpenTurn(
+  threadId: string,
+  prompt: string,
+): Promise<Result<void, SteerRefusal>> {
+  return currentControl().steerOpenTurn(threadId, prompt);
+}
+
+export function checkpointLatestMessage(threadId: string): Promise<void> {
+  return currentControl().checkpointLatestMessage(threadId);
 }
 
 /**

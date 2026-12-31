@@ -176,6 +176,11 @@ export abstract class BaseAgentProcess extends EventEmitter {
    * so the queue lock releases naturally before the steered turn starts.
    */
   async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    // An adapter that runs one prompt would drop the text with an internal
+    // error: refuse it, so the caller delivers it another way.
+    if (!this.runOnePrompt) {
+      throw new Error('Adapter does not implement runOnePrompt — it cannot be steered');
+    }
     const handle = this.getCancellableSession?.();
     if (handle) {
       try {

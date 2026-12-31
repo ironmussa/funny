@@ -16,6 +16,7 @@ import type {
 import {
   deliveryAuthor,
   type ThreadMessageDelivery,
+  type ThreadMessageOutcome,
 } from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -74,6 +75,7 @@ import {
 import { admitTurn } from './rewind-claims.js';
 import { assertShellEscapeAllowed, handleShellEscapeMessage } from './shell-escape-message.js';
 import { extractShellEscapeCommand } from './shell-escape.js';
+import { deliverFromThread, saveSteered } from './thread-message-plan.js';
 import { applyThreadSettingChanges } from './thread-setting-changes.js';
 
 export { approveToolCall, respondPermissionRequest } from './messaging-approvals.js';
@@ -120,7 +122,8 @@ export interface SendMessageParams {
   /**
    * A message another thread of the owner sent (thread-to-thread-messages),
    * delivered by the server. It is saved as written by that thread, the agent
-   * reads who sent it, it waits in the queue while the agent works, and it is
+   * reads who sent it, it waits in the queue while the agent works unless its
+   * `mode` redirects or cuts the turn (`thread-message-plan.ts`), and it is
    * never a shell escape, a slash command or an answer to a pending question.
    */
   threadMessage?: ThreadMessageDelivery;
@@ -132,6 +135,8 @@ export interface SendMessageResult {
   queuedCount?: number;
   queuedMessageId?: string;
   handledLocally?: 'shell_escape';
+  /** What a message from another thread did, for the thread that sent it. */
+  delivery?: ThreadMessageOutcome;
 }
 
 export function sendMessage(
@@ -243,23 +248,34 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     cwd,
   );
 
-  const jobRunning = await waitsForJob(params, thread);
-  const { willQueue, steer } = decideFollowUpDelivery(
+  const { willQueue, steer, cut, delivery } = await decideDelivery(
     params,
     thread,
     project,
     effectiveProvider,
-    jobRunning,
+    augmentedContent,
   );
-
+  if (delivery?.kind === 'steered') {
+    await saveSteered(thread.id, params.threadMessage, () =>
+      persistFollowUpMessage(params, {
+        content: params.content,
+        model: effectiveModel,
+        permissionMode: effectivePermission,
+        hasDraftMessage: false,
+        ownerId: thread.userId,
+      }),
+    );
+    return { ok: true, delivery };
+  }
   if (willQueue) {
-    return enqueueFollowUp(params, thread, {
+    const queued = await enqueueFollowUp(params, thread, {
       // A thread message is queued as written: the drain adds who sent it.
       content: asWritten(params, augmentedContent),
       provider: effectiveProvider,
       model: effectiveModel,
       permissionMode: effectivePermission,
     });
+    return { ...queued, delivery };
   }
 
   // Persist the user's message BEFORE any remote/long-running call. If a later
@@ -286,6 +302,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     provider: effectiveProvider,
     hasDraftMessage,
     steer,
+    cut,
   };
   if (newBranch) {
     await startInFirstWorktree(
@@ -296,7 +313,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     await launchFollowUp(params, thread, launch);
   }
 
-  return { ok: true };
+  return { ok: true, delivery };
 }
 
 /** The checkout the thread already has: scratch folder, worktree or project directory. */
@@ -321,6 +338,8 @@ interface FollowUpLaunch {
   provider: AgentProvider;
   hasDraftMessage: boolean;
   steer: boolean;
+  /** Another thread's message cuts the open turn; the next one keeps its effort. */
+  cut?: { effort?: string };
 }
 
 /** Start the agent on a follow-up; a failure is logged and wakes the queue. */
@@ -345,8 +364,10 @@ function startFollowUp(params: SendMessageParams, thread: SendThread, launch: Fo
     launch.provider,
     undefined,
     launch.hasDraftMessage, // skipMessageInsert — draft already exists
-    params.effort,
+    launch.cut ? launch.cut.effort : params.effort,
     launch.steer,
+    undefined,
+    !!launch.cut,
   ).orTee((error) => {
     log.error('Failed to start agent in background', {
       namespace: 'thread-service',
@@ -650,13 +671,32 @@ async function buildMessageContents(
 }
 
 /**
- * Decide whether this send will be queued or steer the live turn. When
+ * Decide whether this send will be queued or steer the live turn (a message
+ * from another thread is `deliverFromThread`'s). When
  * queued, the user message is deliberately NOT persisted to `messages` — it
  * lives only in the queue table until dequeue, where startAgent inserts it
  * with a timestamp that matches when the agent actually starts processing it.
  * This avoids the double-render bug where the stored message and the
  * client-side dequeue buffer both surface the same content twice.
  */
+/**
+ * What this send does: a message from another thread follows its own plan, and
+ * says so in `delivery`; any other one is the user's follow-up.
+ */
+async function decideDelivery(
+  params: SendMessageParams,
+  thread: SendThread,
+  project: SendProject | null,
+  provider: AgentProvider,
+  prompt: string,
+): Promise<FollowUpDelivery & { cut?: { effort?: string }; delivery?: ThreadMessageOutcome }> {
+  if (!params.threadMessage) {
+    const jobRunning = await waitsForJob(params, thread);
+    return decideFollowUpDelivery(params, thread, project, provider, jobRunning);
+  }
+  return deliverFromThread(params.threadMessage, thread, prompt, (now) => waitsForJob(params, now));
+}
+
 interface FollowUpDelivery {
   willQueue: boolean;
   steer: boolean;
@@ -691,14 +731,6 @@ function decideFollowUpDelivery(
   // self-recovers via isThinkingBlockError if a poison still slips through.)
   const avoidInterrupt = turnInFlight && followUpNeverCutsTurn(effectiveProvider, params.effort);
   if (avoidInterrupt) logQueuedToAvoidInterrupt(params, followUpMode);
-
-  // A message from another thread waits while a turn is open or the agent
-  // waits on a question: it neither cuts a turn nor answers one. Not while a
-  // Codex or Claude process only idles warm after its result: nothing would
-  // drain the queue then, since that turn already ended.
-  if (params.threadMessage && (isTurnOpen(params.threadId) || thread.status === 'waiting')) {
-    return { willQueue: true, steer: false };
-  }
 
   // A wake funny sends for the agent (a watcher firing, the resume after a move
   // to a worktree) is not the user's answer either: delivered to a thread that

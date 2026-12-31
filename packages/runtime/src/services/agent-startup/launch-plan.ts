@@ -89,6 +89,8 @@ export interface LaunchRequest {
   allowedTools?: string[];
   /** The call the owner just approved: it runs once, and only it. */
   approvedCall?: ApprovedCall;
+  /** Cut the live turn even when its process could take the prompt. */
+  replaceLive?: boolean;
   /** The thread's tool policy, enforced per call by the provider's pre-tool hook. */
   toolPolicy?: ToolPolicyId;
   effort?: string;
@@ -312,6 +314,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       disallowedTools: tooling.disallowedTools,
       allowedTools: request.allowedTools,
       approvedCall: request.approvedCall,
+      replaceLive: request.replaceLive,
       toolPolicy: request.toolPolicy,
       provider: request.provider,
       sessionId: session.sessionId,

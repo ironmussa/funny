@@ -18,20 +18,22 @@ export function renderedGraphLaneCount(layoutLaneCount: number): number {
 }
 
 export function graphRefLeaderLineXRange({
+  gutterLeft,
   nodeX,
   avatarR,
   graphViewportWidth,
   chipLeftX,
 }: {
+  /** Where the lanes start in the row. */
+  gutterLeft: number;
   nodeX: number;
   avatarR: number;
   graphViewportWidth: number;
   chipLeftX: number;
 }): { x1: number; x2: number } | null {
-  const gutterLeftX = 12;
-  const gutterRightX = gutterLeftX + graphViewportWidth;
+  const gutterRightX = gutterLeft + graphViewportWidth;
   if (nodeX > gutterRightX + avatarR) return null;
-  const x1 = Math.max(nodeX + avatarR, gutterLeftX);
+  const x1 = Math.max(nodeX + avatarR, gutterLeft);
   if (x1 >= chipLeftX) return null;
   return { x1, x2: chipLeftX };
 }

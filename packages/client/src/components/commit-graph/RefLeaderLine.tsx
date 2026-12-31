@@ -1,5 +1,5 @@
 import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
-import { GRAPH_NODE_RADIUS, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
+import { graphNodeX } from '@/components/commit-graph/graph-entry';
 import {
   GRAPH_REF_CHIP_GAP_PX,
   THREAD_BRANCH_MARKER_GAP_PX,
@@ -7,94 +7,130 @@ import {
   isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
 import { useChipHeight } from '@/hooks/use-chip-height';
+import { type GraphMetrics, useGraphMetrics } from '@/hooks/use-graph-metrics';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import type { FoldedRef } from '@/lib/graph-refs';
 import { cn } from '@/lib/utils';
 
-/** Gap between the gutter's right edge and the chips: gap-2 (8) + the info's pl-1 (4). */
-const GUTTER_TO_CHIP_PX = 12;
-const ELBOW_RADIUS_PX = 3;
+const ELBOW_MAX_RADIUS_PX = 3;
+const LANE_LINE_WIDTH = 1.6;
 
-/**
- * Straight horizontal line from a commit node to its branch/tag chip, so it's
- * unambiguous which node the powerline belongs to. Null for a row without refs
- * and when the node is scrolled out of the gutter viewport.
- *
- * The line ends at the first chip. When the open thread's branch is a later chip
- * of the same commit, an elbow drops from the line to its
- * arrowhead, which would otherwise float with no shaft.
- * The shaft and the elbow take the arrowhead's color: the highlighted chip's fill.
- */
-export function RefLeaderLine({
-  graphRow,
-  refs,
-  threadBranch,
-  graphScrollLeft,
-  graphViewportWidth,
-  y,
-  color,
-}: {
+interface RefLineProps {
   graphRow: GraphRow | undefined;
   /** The commit's refs, in the order of their stacked chips. */
   refs: FoldedRef[];
   threadBranch: string | null;
   graphScrollLeft: number;
   graphViewportWidth: number;
+  /** Center of the node and of the first chip, from the row's top. */
   y: number;
-  color: string;
-}) {
-  const chipHeight = useChipHeight();
+}
+
+/**
+ * Horizontal extent of a row's leader line, in px from the row's padding-box
+ * origin. Null for a row without refs and when the node is scrolled out of the
+ * gutter viewport.
+ */
+function leaderLineOf(
+  { graphRow, refs, graphScrollLeft, graphViewportWidth }: Omit<RefLineProps, 'y'>,
+  metrics: GraphMetrics,
+) {
   if (!graphRow || refs.length === 0) return null;
-  // The open thread's branch is on this leader line: draw it thicker.
-  const threadRefIndex = refs.findIndex((ref) => isThreadBranchRef(ref, threadBranch));
-  const emphasized = threadRefIndex === 0;
-  // px geometry from the row's padding-box origin (absolute inset-0).
-  // Horizontal: pl-3 (12) + gutter + the gap to the chips.
-  const avatarR = GRAPH_NODE_RADIUS;
-  const nodeX = 12 + graphRow.commitLane * LANE_WIDTH + LANE_WIDTH / 2 - graphScrollLeft;
-  const chipLeftX = 12 + graphViewportWidth + GUTTER_TO_CHIP_PX;
-  const leaderLine = graphRefLeaderLineXRange({
-    nodeX,
-    avatarR,
+  const { gutterLeft, gutterToChip, nodeRadius } = metrics;
+  return graphRefLeaderLineXRange({
+    gutterLeft,
+    nodeX: graphNodeX(graphRow.commitLane, metrics) - graphScrollLeft,
+    avatarR: nodeRadius,
     graphViewportWidth,
-    chipLeftX,
+    chipLeftX: gutterLeft + graphViewportWidth + gutterToChip,
   });
-  if (!leaderLine) return null;
-  // With the thread's arrowhead in front of the chip, the line stops 1px inside
-  // the head's base, so the head is the tip instead of the line running through it.
-  const arrowBaseX =
-    leaderLine.x2 - THREAD_BRANCH_MARKER_GAP_PX - THREAD_BRANCH_MARKER_WIDTH_PX + 1;
-  const x2 = emphasized ? arrowBaseX : leaderLine.x2;
-  if (x2 <= leaderLine.x1) return null;
-  const elbowX = chipLeftX - GUTTER_TO_CHIP_PX;
-  const threadChipY = y + threadRefIndex * (chipHeight + GRAPH_REF_CHIP_GAP_PX);
+}
+
+/**
+ * Straight horizontal line from a commit node to its first branch/tag chip, so
+ * it's unambiguous which node the powerline belongs to. When that chip is the
+ * open thread's branch, `ThreadBranchLine` draws the line instead.
+ */
+export function RefLeaderLine({ color, y, ...row }: RefLineProps & { color: string }) {
+  const leaderLine = leaderLineOf(row, useGraphMetrics());
+  if (!leaderLine || isThreadBranchRef(row.refs[0], row.threadBranch)) return null;
   return (
-    <svg
-      className={cn(
-        'pointer-events-none absolute inset-0 overflow-visible',
-        BRANCH_HIGHLIGHT_TEXT_CLASSES,
-      )}
-      aria-hidden="true"
-    >
+    <svg className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
       <line
         x1={leaderLine.x1}
         y1={y}
-        x2={x2}
+        x2={leaderLine.x2}
         y2={y}
-        stroke={emphasized ? 'currentColor' : color}
-        strokeWidth={emphasized ? 3 : 1.6}
-        strokeLinecap={emphasized ? 'butt' : 'round'}
+        stroke={color}
+        strokeWidth={LANE_LINE_WIDTH}
+        strokeLinecap="round"
       />
-      {threadRefIndex > 0 && (
-        <path
-          d={`M${elbowX} ${y} V${threadChipY - ELBOW_RADIUS_PX} Q${elbowX} ${threadChipY} ${elbowX + ELBOW_RADIUS_PX} ${threadChipY} H${arrowBaseX}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          data-testid="graph-thread-branch-elbow"
-        />
-      )}
     </svg>
+  );
+}
+
+/**
+ * The shaft of the open thread's arrowhead, in the arrowhead's color: a thick
+ * line from the node to the first chip, or, when the thread's branch is a later
+ * chip of the commit, an elbow that drops from the leader line.
+ *
+ * It goes over every other line of the graph, and starts at the node's ring. Rows are isolated and the rebase
+ * links are painted over them, so render it beside the row, not inside.
+ */
+export function ThreadBranchLine({
+  rowTop,
+  rowHeight,
+  y,
+  ...row
+}: RefLineProps & { rowTop: number; rowHeight: number }) {
+  const chipHeight = useChipHeight();
+  const metrics = useGraphMetrics();
+  const leaderLine = leaderLineOf(row, metrics);
+  const chipIndex = row.refs.findIndex((ref) => isThreadBranchRef(ref, row.threadBranch));
+  if (!leaderLine || chipIndex < 0) return null;
+  // Stop 1px inside the arrowhead's base, so the head is the tip instead of the
+  // line running through it.
+  const arrowBaseX =
+    leaderLine.x2 - THREAD_BRANCH_MARKER_GAP_PX - THREAD_BRANCH_MARKER_WIDTH_PX + 1;
+  if (chipIndex === 0 && arrowBaseX <= leaderLine.x1) return null;
+  const elbowX = leaderLine.x2 - metrics.gutterToChip;
+  const elbowRadius = Math.min(ELBOW_MAX_RADIUS_PX, arrowBaseX - elbowX);
+  // Start at the leader line's upper edge, so the elbow covers its whole width,
+  // or under the node when the lanes are scrolled and it sits there: no line
+  // goes over an avatar.
+  const elbowTop = leaderLine.x1 > elbowX ? y + metrics.nodeRadius : y - LANE_LINE_WIDTH / 2;
+  const chipY = y + chipIndex * (chipHeight + GRAPH_REF_CHIP_GAP_PX);
+  return (
+    <div
+      // z-20: the level of RebaseCopyLinksOverlay, which comes earlier in the list.
+      className="pointer-events-none absolute top-0 left-0 z-20 h-[var(--graph-row-height)] w-full [transform:translateY(var(--graph-row-top))] overflow-hidden"
+      style={{ '--graph-row-height': `${rowHeight}px`, '--graph-row-top': `${rowTop}px` }}
+      data-testid="graph-thread-branch-line"
+    >
+      <svg
+        className={cn('absolute inset-0 overflow-visible', BRANCH_HIGHLIGHT_TEXT_CLASSES)}
+        aria-hidden="true"
+      >
+        {chipIndex === 0 ? (
+          <line
+            x1={leaderLine.x1}
+            y1={y}
+            x2={arrowBaseX}
+            y2={y}
+            stroke="currentColor"
+            strokeWidth={3}
+          />
+        ) : (
+          <path
+            d={`M${elbowX} ${elbowTop} V${chipY - elbowRadius} Q${elbowX} ${chipY} ${elbowX + elbowRadius} ${chipY} H${arrowBaseX}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            data-testid="graph-thread-branch-elbow"
+          />
+        )}
+      </svg>
+    </div>
   );
 }

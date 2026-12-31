@@ -1,5 +1,5 @@
-import { GRAPH_NODE_RADIUS, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import { GRAPH_REF_CHIP_GAP_PX, isThreadBranchRef } from '@/components/commit-graph/GraphRefChips';
+import type { GraphMetrics } from '@/hooks/use-graph-metrics';
 import type { GraphRefDTO } from '@/lib/api/git';
 import { foldGraphRefs } from '@/lib/graph-refs';
 
@@ -92,13 +92,13 @@ export function graphRowHeight(
     : GRAPH_BASE_ROW_H;
 }
 
-export function graphNodeX(lane: number): number {
-  return 12 + lane * LANE_WIDTH + LANE_WIDTH / 2;
+export function graphNodeX(lane: number, { gutterLeft, laneWidth }: GraphMetrics): number {
+  return gutterLeft + lane * laneWidth + laneWidth / 2;
 }
 
 /** Where a rebase link meets a node: just outside its ring, never over the avatar. */
-export function rebaseLinkNodeEdgeX(lane: number): number {
-  return graphNodeX(lane) + GRAPH_NODE_RADIUS + 2;
+export function rebaseLinkNodeEdgeX(lane: number, metrics: GraphMetrics): number {
+  return graphNodeX(lane, metrics) + metrics.nodeRadius + 2;
 }
 
 /** Index of the row whose chips include the local branch `branch`, or -1. */

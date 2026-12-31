@@ -209,7 +209,10 @@ function olderMessagesNote(oldest: PageMessage | undefined, left: number, more: 
   return `Older messages remain${why}: call again with before="${oldest.timestamp}".`;
 }
 
-/** One page of the conversation, at most `MAX_PAGE_BYTES` with `note`, the thread's data and queue. */
+/**
+ * One page of the conversation, at most `MAX_PAGE_BYTES` with `note` and the
+ * thread's data; the queue comes whole, on top of that.
+ */
 async function readPage(
   thread: OwnThread,
   args: { limit?: number; before?: string },
@@ -223,14 +226,14 @@ async function readPage(
     direction: 'before',
   });
   const messages = pageMessagesSchema.parse(page.messages ?? []);
-  const head = [describeThread(thread), queue, note].filter(Boolean).join('\n\n');
+  const head = [describeThread(thread), note].filter(Boolean).join('\n\n');
   const { text, shown } = transcriptPage(
     messages,
     MAX_PAGE_BYTES - byteLength(head) - PAGE_NOTES_BYTES,
   );
   const count = `messages: ${shown.length}${page.total !== undefined ? ` of ${page.total}` : ''}`;
   const older = olderMessagesNote(shown[0], messages.length - shown.length, page.hasMore);
-  return [head, count, text, older].filter(Boolean).join('\n\n');
+  return [head, queue, count, text, older].filter(Boolean).join('\n\n');
 }
 
 /**
@@ -266,7 +269,7 @@ function readThreadTool(userId: string): AgentToolDefinition {
       'Pass `limit` or `before` to get a page of messages here instead (oldest first, ' +
       'the LATEST ones without `before`), without files. Both also list the messages in ' +
       "the thread's queue, which its agent has not received yet (id, who queued each one, " +
-      'text); funny_remove_queued_message takes one out.',
+      'whole text); funny_remove_queued_message takes one out.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       limit: z

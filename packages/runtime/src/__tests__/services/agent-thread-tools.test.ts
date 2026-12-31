@@ -427,15 +427,7 @@ describe('funny_read_thread', () => {
       expect(text).not.toContain('PAUSED');
     });
 
-    test('a long message is cut with its size, and a short one beside it is whole', async () => {
-      serveQueue([queued('q1', 'short'), queued('q2', 'ñ'.repeat(10_000))]);
-      const { text } = await read();
-      expect(text).toContain('  short\n- q2');
-      expect(text).toContain('TRUNCATED: 19.5 KB in all):\n  ñ');
-      expect(text).not.toContain('\uFFFD');
-    });
-
-    test('a page stays within 20 KB with a long queue and says how many it left out', async () => {
+    test.each([{}, { limit: 40 }])('every message comes whole, however long (%p)', async (args) => {
       serveMessages(
         Array.from({ length: 40 }, (_, i) => ({
           id: `m${i}`,
@@ -444,13 +436,19 @@ describe('funny_read_thread', () => {
           timestamp: at(i),
         })),
       );
-      serveQueue(Array.from({ length: 200 }, (_, i) => queued(`q${i}`, 'x'.repeat(5_000))));
-      const { text } = await read({ limit: 40 });
-      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(20 * 1024);
-      const listed = [...text.matchAll(/^- q\d+ /gm)].length;
-      expect(listed).toBeGreaterThan(10);
-      expect(text).toContain(`(${200 - listed} more not listed)`);
-      expect(text).toContain('msg m39');
+      const rows = Array.from({ length: 30 }, (_, i) =>
+        queued(`q${i}`, `${i} ${'x'.repeat(9_000)} end${i}`),
+      );
+      serveQueue(rows);
+      const { text } = await read(args);
+      for (const row of rows) expect(text).toContain(row.content);
+      // The queue takes no room from the conversation.
+      if ('limit' in args) {
+        const queueBytes = rows.reduce((sum, row) => sum + row.content.length, 0);
+        expect(text).toContain('msg m39');
+        expect(text).toContain('msg m35');
+        expect(Buffer.byteLength(text) - queueBytes).toBeLessThanOrEqual(24 * 1024);
+      }
     });
 
     test('one that cannot be read is said, and the thread is still read', async () => {

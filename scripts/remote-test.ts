@@ -19,7 +19,11 @@
 // run that finds it a week old has a new one made in the background.
 // More: docs/guides/sandbox-images.md
 //
-// Needs INSTABOX_API_KEY. Files git ignores (.env among them) are never sent, nor
+// Runs on the checkout of the current directory. Exits with the command's own code,
+// or 75 when InstaBox could not run it to its end: that says nothing about the tests.
+//
+// Needs INSTABOX_API_KEY, or the file .env.instabox.local of the main checkout with
+// that variable. Files git ignores (.env among them) are never sent, nor
 // untracked files that look like credentials.
 
 import { createHash } from 'node:crypto';
@@ -32,10 +36,16 @@ import {
   Instabox,
   InstaboxError,
   MAX_EXEC_SECONDS,
+  NOT_RUN,
   type Snapshot,
 } from './lib/instabox';
+import { instaboxKey } from './lib/instabox-key';
 
-const ROOT = join(import.meta.dir, '..');
+/** The checkout of the current directory: the pre-push hook tests one that is not this script's. */
+const ROOT =
+  Bun.spawnSync(['git', 'rev-parse', '--show-toplevel'], { stderr: 'ignore' })
+    .stdout.toString()
+    .trim() || join(import.meta.dir, '..');
 const DEFAULT_COMMAND = 'bun run --cwd packages/client test';
 const BUN_VERSION = '1.5.0';
 
@@ -420,7 +430,7 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
       box.exec(machine, `${SHELL_SETUP}; ${options.command}`, REMOTE_REPO),
     );
     say(explain(exit));
-    return exit.exitCode;
+    return exit.timedOut || exit.oomKilled ? NOT_RUN : exit.exitCode;
   } finally {
     if (isKept) say(`kept: --machine ${machine} to use it again, rm ${machine} to delete it`);
     else await timed('delete', () => box.remove(machine));
@@ -429,8 +439,8 @@ async function runRemotely(box: Instabox, options: Options, manifest: Manifest):
 
 async function main(): Promise<number> {
   const options = parseOptions(process.argv.slice(2));
-  const apiKey = process.env.INSTABOX_API_KEY;
-  if (!apiKey) throw new Error('Set INSTABOX_API_KEY to a key of InstaBox');
+  const apiKey = instaboxKey(ROOT);
+  if (!apiKey) throw new Error('Set INSTABOX_API_KEY, or put it in .env.instabox.local');
   // Ctrl+C cancels the work; the `finally` blocks still delete the machine.
   const stop = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
@@ -455,6 +465,6 @@ if (import.meta.main) {
     process.exit(await main());
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
-    process.exit(1);
+    process.exit(NOT_RUN);
   }
 }

@@ -17,6 +17,9 @@
 // checkout is not that commit or has uncommitted changes (another agent's work
 // in progress in a shared checkout), they run in a temporary worktree of it.
 //
+// With a key of InstaBox on this computer, the heavy suites that run whole go to
+// machines there (scripts/remote-suites.ts); FUNNY_TEST_REMOTE=off keeps them here.
+//
 // Set FUNNY_PREPUSH_ALL=1 to run every suite anyway. The GPUIX native-renderer
 // tests (which open real windows) are skipped unless FUNNY_PREPUSH_NATIVE_WINDOWS=1.
 
@@ -26,6 +29,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 import { changedDependencies, type DependencySnapshot } from './lockfile-changes';
+import { remoteSuites } from './remote-suites';
 import {
   declaredExternalDeps,
   discoverPackages,
@@ -35,7 +39,7 @@ import {
   runTests,
 } from './run-tests';
 import { testSuiteEnv } from './test-env';
-import { lowerTestPriority, withTestQueue } from './test-queue';
+import { lowerTestPriority, processIsAlive, withTestQueue } from './test-queue';
 
 const ZERO_SHA = /^0+$/;
 const DEFAULT_BASE = 'origin/master';
@@ -142,8 +146,12 @@ export interface TestCheckout {
   warning?: string;
 }
 
-/** The name every temporary worktree of the hook starts with, in the system temp directory. */
-const PREPUSH_WORKTREE_PREFIX = 'funny-prepush-';
+/**
+ * The name every temporary worktree of the hook starts with, in the system temp
+ * directory; the pid of its hook comes next. Not `funny-prepush-`: the hook of
+ * an older checkout deletes those, whoever is using them.
+ */
+const PREPUSH_WORKTREE_PREFIX = 'funny-push-';
 
 /**
  * Remove one of the hook's worktrees: its folder, then git's record of it.
@@ -165,16 +173,23 @@ function removePrepushWorktree(cwd: string, dir: string): void {
 
 /**
  * Remove the worktrees an earlier run of the hook left behind: a push stopped
- * with Ctrl+C or a closed terminal never reached its cleanup. Only call it
- * inside the test queue, where no other run of the hook can be using one.
+ * with Ctrl+C or a closed terminal never reached its cleanup. The worktree of a
+ * hook that is still running stays.
  */
-export function removeStalePrepushWorktrees(cwd = process.cwd()): string[] {
+export function removeStalePrepushWorktrees(
+  cwd = process.cwd(),
+  isAlive: (pid: number) => boolean = processIsAlive,
+): string[] {
   const list = git(cwd, ['worktree', 'list', '--porcelain']) ?? '';
   const stale = list
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice('worktree '.length))
-    .filter((path) => basename(path).startsWith(PREPUSH_WORKTREE_PREFIX));
+    .filter((path) => {
+      const name = basename(path);
+      if (!name.startsWith(PREPUSH_WORKTREE_PREFIX)) return false;
+      return !isAlive(Number.parseInt(name.slice(PREPUSH_WORKTREE_PREFIX.length), 10));
+    });
   for (const path of stale) removePrepushWorktree(cwd, path);
   return stale;
 }
@@ -226,7 +241,7 @@ export function testCheckout(
   const clean = git(cwd, ['status', '--porcelain']) === '';
   if (clean && git(cwd, ['rev-parse', 'HEAD']) === head) return inPlace();
 
-  const dir = mkdtempSync(join(tmpdir(), PREPUSH_WORKTREE_PREFIX));
+  const dir = mkdtempSync(join(tmpdir(), `${PREPUSH_WORKTREE_PREFIX}${process.pid}-`));
   const dispose = () => removePrepushWorktree(cwd, dir);
   if (git(cwd, ['worktree', 'add', '--detach', dir, head]) === null || !install(dir)) {
     dispose();
@@ -245,32 +260,30 @@ if (import.meta.main) {
   if (!process.env.FUNNY_PREPUSH_NATIVE_WINDOWS) process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS = '1';
   const stdin = await Bun.stdin.text();
   const heads = pushedHeads(stdin) ?? [];
-  // One test run at a time on the machine, below normal priority (test-queue.ts):
-  // the worktree's install and the suites leave the dev server and browser responsive.
+  // Below normal priority: the worktree's install and the suites leave the dev
+  // server and browser responsive. The suites that run here also take turns
+  // with every other test run of the machine (test-queue.ts).
   lowerTestPriority();
   // Live progress (each suite's passed / failed counts and failed tests) while
   // the hook runs, for the `test-progress` visualizer or anyone asking how it goes.
   process.env.FUNNY_TEST_PROGRESS ??= PRE_PUSH_PROGRESS;
   console.log(`pre-push: live progress in ${process.env.FUNNY_TEST_PROGRESS}`);
-  const code = await withTestQueue(async () => {
-    // Without the queue another push may be using its worktree right now.
-    const stale = process.env.FUNNY_TEST_QUEUE === 'off' ? [] : removeStalePrepushWorktrees();
-    for (const path of stale) {
-      console.log(`pre-push: removed the worktree an interrupted push left in ${path}`);
-    }
-    const checkout = testCheckout(heads);
-    const unhook = disposeOnSignal(checkout.dispose);
-    if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);
-    else if (checkout.root !== process.cwd()) {
-      console.log(`pre-push: testing the pushed commit in ${checkout.root}`);
-    }
-    try {
-      return await testPush(stdin, heads, checkout.root);
-    } finally {
-      unhook();
-      checkout.dispose();
-    }
-  });
+  for (const path of removeStalePrepushWorktrees()) {
+    console.log(`pre-push: removed the worktree an interrupted push left in ${path}`);
+  }
+  const checkout = testCheckout(heads);
+  const unhook = disposeOnSignal(checkout.dispose);
+  if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);
+  else if (checkout.root !== process.cwd()) {
+    console.log(`pre-push: testing the pushed commit in ${checkout.root}`);
+  }
+  let code: number;
+  try {
+    code = await testPush(stdin, heads, checkout.root);
+  } finally {
+    unhook();
+    checkout.dispose();
+  }
   process.exit(code);
 }
 
@@ -304,6 +317,6 @@ async function testPush(stdin: string, heads: readonly string[], root: string): 
     undefined,
     undefined,
     { trigger: 'pre-push' },
-    { retryFailures: true },
+    { retryFailures: true, remote: remoteSuites(root), whenFree: withTestQueue },
   );
 }

@@ -9,7 +9,7 @@ funny keeps two kinds of machine image in a sandbox provider's account. They loo
 | **Made by**         | The server, by itself                                       | `scripts/remote-test.ts`, by itself                           |
 | **Code in it**      | funny at the server's commit, cloned from GitHub            | funny as it is in your checkout, uncommitted changes included |
 | **Providers**       | Those that can build templates (InstaBox, Railway)          | InstaBox only                                                 |
-| **Credential**      | The sandbox connection saved in Preferences                 | `INSTABOX_API_KEY`                                            |
+| **Credential**      | The sandbox connection saved in Preferences                 | `INSTABOX_API_KEY`, or `.env.instabox.local`                  |
 | **Old ones**        | Its own are deleted by the server when a new one is ready   | Deleted by the script when a new one is ready                 |
 | **Source**          | `packages/sandbox/`, `server/src/services/thread-sandboxes` | `scripts/remote-test.ts`, `scripts/lib/instabox.ts`           |
 
@@ -49,6 +49,28 @@ bun scripts/remote-test.ts                 # run the client's suite
 bun scripts/remote-test.ts -- <command>    # run another command
 bun scripts/remote-test.ts image           # make the image now
 ```
+
+### What uses it by itself
+
+`scripts/run-tests.ts` sends the heavy suites (`HEAVY_SUITES` in `scripts/remote-suites.ts`: client, core, runtime, server and shared) to InstaBox when they run whole, each on a machine of its own and all at once. This covers `bun run test`, its `--scope packages/<name>` and the pre-push hook. The hook sends the pushed commit, not what is uncommitted.
+
+These stay on your computer:
+
+- Single test files, and the suites that take seconds.
+- Everything, when there is no key or `FUNNY_TEST_REMOTE=off` is set.
+- A suite that InstaBox could not run to its end (`remote-test.ts` exits with 75: no network, a bad key, the 10-minute limit). The run says so and starts it here.
+
+The suites that run here still take turns, one test run at a time on the whole computer.
+
+**The key:** the `INSTABOX_API_KEY` variable, else the file `.env.instabox.local` of the main checkout, which every worktree finds and git ignores:
+
+```bash
+INSTABOX_API_KEY=...
+```
+
+Protect it with `chmod 600`. The agents of a project with that secret have the variable. A push from your terminal, `funny_run_command` and `funny_run_checks` do not, so without the file their suites run on your computer.
+
+### The image
 
 **How it is made:** a temporary machine of 8 vCPU and 16 GB gets the files of your checkout, installs Bun, Rust and the dependencies, and builds the native module. It is then stopped, saved and deleted. It takes 2 to 3 minutes (measured 2026-12-31).
 

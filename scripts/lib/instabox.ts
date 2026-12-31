@@ -5,6 +5,8 @@
 const BASE_URL = 'https://api.instabox.sh';
 /** InstaBox kills a command that runs longer. */
 export const MAX_EXEC_SECONDS = 600;
+/** The exit code of a run that InstaBox did not carry to its end (`EX_TEMPFAIL`). */
+export const NOT_RUN = 75;
 const TRIES = 5;
 
 export interface Snapshot {

@@ -112,7 +112,10 @@ test('the worktree an interrupted push left is removed by the next push', () => 
   const other = mkdtempSync(join(tmpdir(), 'other-worktree-'));
   git('worktree', 'add', '-q', '--detach', other, head);
   try {
-    expect(removeStalePrepushWorktrees(repo)).toHaveLength(1);
+    // Its hook is still running: another push that is testing right now.
+    expect(removeStalePrepushWorktrees(repo)).toEqual([]);
+    expect(existsSync(leftover.root)).toBe(true);
+    expect(removeStalePrepushWorktrees(repo, () => false)).toHaveLength(1);
     expect(existsSync(leftover.root)).toBe(false);
     const list = git('worktree', 'list');
     expect(list).not.toContain(basename(leftover.root));

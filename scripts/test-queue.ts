@@ -36,7 +36,7 @@ export function lowerTestPriority(
 }
 
 /** Whether a process with `pid` is running (a process of another user counts). */
-function processIsAlive(pid: number): boolean {
+export function processIsAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

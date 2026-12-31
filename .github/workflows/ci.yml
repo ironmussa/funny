@@ -99,7 +99,7 @@ jobs:
   # libraries and native builds it needs.
   test:
     name: test (${{ matrix.shard }})
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ${{ matrix.runner || 'blacksmith-4vcpu-ubuntu-2604' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -110,8 +110,10 @@ jobs:
           - shard: runtime
             native-git: true
           - shard: server
+          # The slowest shard, and the one that keeps all 4 cores busy.
           - shard: client
             gpuix-libs: true
+            runner: blacksmith-8vcpu-ubuntu-2604
 
     steps:
       - name: Checkout
@@ -240,8 +242,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+  # Runs one model per core (scripts/check-models.ts).
   models:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-8vcpu-ubuntu-2604
     timeout-minutes: 10
 
     steps:

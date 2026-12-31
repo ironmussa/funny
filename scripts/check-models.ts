@@ -11,7 +11,7 @@
  * (`Program_TTrace_*.tla`) never pollute the repository.
  */
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 interface CodeRef {
@@ -585,7 +585,8 @@ const MODELS: readonly ModelSpec[] = [
 
 const REPO_ROOT = resolve(import.meta.dir, '..');
 const TLA_CLI = resolve(REPO_ROOT, 'node_modules/tla-ts/dist/cli.js');
-const CONCURRENCY = 4;
+// One model per core, bounded because each one starts its own checker process.
+const CONCURRENCY = Math.min(8, Math.max(4, availableParallelism()));
 
 interface ModelResult {
   spec: ModelSpec;

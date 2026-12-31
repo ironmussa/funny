@@ -1,6 +1,7 @@
-import { CircleAlert, Check, CircleSlash, Clock, type LucideIcon } from 'lucide-react';
+import { CircleAlert, Check, CircleSlash, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { WatcherIcon } from '@/components/thread/activity-icons';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
@@ -21,7 +22,8 @@ function StatusIcon({ status, label }: { status: PanelRowStatus; label: string }
     case 'running':
       return <Spinner size="sm" tone="muted" {...props} />;
     case 'waiting':
-      return <Clock className="icon-sm text-muted-foreground" {...props} />;
+      // Only a watcher waits: its icon, as in the thread's row.
+      return <WatcherIcon className="icon-sm" {...props} aria-hidden={false} />;
     case 'succeeded':
       return <Check className="icon-sm text-status-success" {...props} />;
     case 'failed':

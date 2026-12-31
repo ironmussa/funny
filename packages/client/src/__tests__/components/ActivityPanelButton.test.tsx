@@ -190,7 +190,10 @@ describe('ActivityPanelButton: jobs and watchers', () => {
 
     act(() => useActivityPanelStore.setState({ tab: 'watchers' }));
     await screen.findByTestId('watcher-row-waiting-watcher');
-    expect(icon('watcher-row-waiting-watcher')).toHaveClass('lucide-clock');
+    expect(icon('watcher-row-waiting-watcher')).toHaveClass(
+      'lucide-alarm-clock',
+      'text-status-warning',
+    );
     expect(icon('watcher-row-done-watcher')).toHaveClass('lucide-check');
     expect(icon('watcher-row-late-watcher')).toHaveClass('lucide-circle-alert');
   });

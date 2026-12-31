@@ -1,6 +1,6 @@
 import type { Job } from '@funny/shared';
 import { jobHoldsThread } from '@funny/shared/job-kinds';
-import { SkipForward, Square, SquareTerminal } from 'lucide-react';
+import { SkipForward, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +14,7 @@ import { selectHoldingJobsForThread, selectRunningJobsForThread } from '@/lib/wa
 
 import { CommandCard } from '../tool-cards/CommandCard';
 import { ToolGroupFrame } from '../ToolCallGroup';
+import { CommandIcon } from './activity-icons';
 import { useElapsedMs } from './AgentWorkingIndicator';
 import { formatDuration } from './format-duration';
 import { jobThreadScope } from './ThreadWatcherIndicator';
@@ -148,7 +149,7 @@ function JobWaitingCard({ job }: { job: Job }) {
             onClick={openLog}
             data-testid={`command-waiting-open-${job.id}`}
           >
-            <SquareTerminal className="icon-xs" />
+            <CommandIcon className="icon-xs" />
           </TooltipIconButton>
           {/* An agent may start an emulator or a server as a command: the thread
               would wait for it until it is closed. It keeps running. The agent's

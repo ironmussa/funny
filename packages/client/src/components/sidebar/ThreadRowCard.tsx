@@ -5,7 +5,6 @@ import {
   FolderX,
   Globe,
   type LucideIcon,
-  Mail,
   Monitor,
   NotebookPen,
   Smartphone,
@@ -20,6 +19,7 @@ import {
   UpdatedTime,
 } from '@/components/BranchDetailCard';
 import { type GitStat, GitStatGroup, GitStatIcon } from '@/components/git/GitStatChip';
+import { HeldMessageIcon } from '@/components/thread/activity-icons';
 import { ThreadActionRunsList } from '@/components/thread/ThreadActionRunsIndicator';
 import { ThreadPrSummary } from '@/components/thread/ThreadPrChip';
 import { ThreadTitle } from '@/components/thread/ThreadTitle';
@@ -141,7 +141,7 @@ function HeldMessageLine({ threadId }: { threadId: string }) {
       className="flex max-w-sm items-start gap-1.5 text-xs"
       data-testid={`thread-row-held-${threadId}`}
     >
-      <Mail className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      <HeldMessageIcon className="mt-px size-3.5" aria-hidden="true" />
       {t('threadMessages.heldIndicator')}
     </div>
   );

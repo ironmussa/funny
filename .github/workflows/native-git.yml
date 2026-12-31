@@ -18,11 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: blacksmith-4vcpu-windows-2025
+          - os: windows-latest
             target: x86_64-pc-windows-msvc
-          - os: blacksmith-6vcpu-macos-26
+          - os: macos-latest
             target: aarch64-apple-darwin
-          - os: blacksmith-4vcpu-ubuntu-2404
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
 
     runs-on: ${{ matrix.os }}
@@ -66,7 +66,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: build
     if: startsWith(github.ref, 'refs/tags/native-git-v')

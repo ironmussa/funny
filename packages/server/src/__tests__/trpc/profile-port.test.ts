@@ -188,12 +188,22 @@ describe('profile router: utility model and thread recap', () => {
     expect(await models()).toBeNull();
 
     // First write (insert), then an existing row (update).
-    const haiku = { model: 'haiku-5.5', note: 'simple tasks' };
+    const haiku = {
+      provider: 'claude' as const,
+      model: 'haiku-5.5',
+      effort: 'low' as const,
+      note: 'simple tasks',
+    };
     await caller().profile.update({ agentThreadModels: [haiku] });
     await caller().profile.update({ gitName: 'Alice' });
     expect(await models()).toEqual([haiku]);
 
-    for (const bad of [[{ model: 'gpt-x', note: '' }], [haiku, haiku]]) {
+    for (const bad of [
+      [{ ...haiku, model: 'gpt-x' }],
+      [{ ...haiku, provider: 'deepagent' }],
+      [{ ...haiku, model: 'haiku', effort: 'max' as const }],
+      [haiku, { ...haiku, note: 'again' }],
+    ]) {
       await expect(caller().profile.update({ agentThreadModels: bad })).rejects.toMatchObject({
         code: 'BAD_REQUEST',
       });

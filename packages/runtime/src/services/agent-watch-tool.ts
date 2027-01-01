@@ -23,6 +23,7 @@
  */
 
 import {
+  chosenThreadModel,
   offeredThreadModels,
   type OfferedThreadModel,
 } from '@funny/shared/contracts/agent-thread-models';
@@ -121,7 +122,7 @@ export interface SpawnThreadArgs {
   prompt: string;
   /** `sandbox`: a cloud machine only the server can provision. */
   mode?: SpawnThreadMode;
-  /** A Claude model its owner lets it choose (`spawnModels`). */
+  /** The key of an entry its owner lets it choose (`spawnModels`). */
   model?: string;
   /** Another project of the owner (id or name); absent: the parent's project. */
   project?: string;
@@ -210,7 +211,11 @@ export async function spawnThreadOnServer(
 export async function spawnThreadForAgent(
   parentThreadId: string,
   userId: string,
-  args: SpawnThreadArgs & { mode?: 'local' | 'worktree' },
+  args: Pick<SpawnThreadArgs, 'title' | 'prompt'> & {
+    mode?: 'local' | 'worktree';
+    /** The entry of its owner's list it named; absent: the project's default. */
+    choice?: OfferedThreadModel | null;
+  },
 ): Promise<
   { ok: true; childId: string; mode: 'local' | 'worktree' } | { ok: false; error: string }
 > {
@@ -234,7 +239,9 @@ export async function spawnThreadForAgent(
     title: args.title,
     prompt: args.prompt,
     mode,
-    model: args.model,
+    provider: args.choice?.provider,
+    model: args.choice?.model,
+    effort: args.choice?.effort,
     source: 'agent-spawn',
     parentThreadId,
     parentPermissionMode: parent.permissionMode,
@@ -277,17 +284,18 @@ const MODE_DESCRIPTIONS = {
 
 /** The `model` argument: what the owner offers, with their notes. None offered: no argument. */
 function modelArgument(models: readonly OfferedThreadModel[]): AgentToolDefinition['schema'] {
-  const [first, ...rest] = models.map(({ model }) => model);
+  const [first, ...rest] = models.map(({ key }) => key);
   if (first === undefined) return {};
   const offered = models.map(
-    ({ model, label, note }) => `${model} (${label})${note ? `: ${note}` : ''}`,
+    ({ key, label, note }) => `${key} (${label})${note ? `: ${note}` : ''}`,
   );
   return {
     model: z
       .enum([first, ...rest])
       .optional()
       .describe(
-        'Model for the new thread (defaults to the project default). Your owner offers ' +
+        'Provider, model and thinking level of the new thread (defaults to the project ' +
+          'default; a sandbox takes only Claude). Your owner offers ' +
           `these; where one has a note, follow it: ${offered.join('; ')}.`,
       ),
   };
@@ -338,11 +346,17 @@ function spawnThreadToolDefinition(ctx: AgentToolContext): AgentToolDefinition {
     },
     run: async (args) => {
       // parentThreadId + userId come from the closure, never the model.
-      const { mode, ...rest } = args;
-      const result =
-        args.project !== undefined || mode === 'sandbox'
-          ? await spawnThreadOnServer(threadId, args)
-          : await spawnThreadForAgent(threadId, userId, { ...rest, mode });
+      const { mode, title, prompt } = args;
+      const spawn = async () => {
+        // The server looks the model up itself, in the list as it is now.
+        if (args.project !== undefined || mode === 'sandbox') {
+          return spawnThreadOnServer(threadId, args);
+        }
+        const choice = chosenThreadModel(args.model ?? '', ctx.spawnModels);
+        if (choice.isErr()) return { ok: false as const, error: choice.error };
+        return spawnThreadForAgent(threadId, userId, { title, prompt, mode, choice: choice.value });
+      };
+      const result = await spawn();
       if ('notice' in result) {
         return { content: [{ type: 'text' as const, text: result.notice }] };
       }

@@ -320,22 +320,64 @@ describe('createAgentSpawnThread', () => {
 
   test('passes worktree mode and the model through', async () => {
     const { spawn, launched } = setup();
-    await spawn(request({ mode: 'worktree', model: 'opus-5.6' }));
-    expect(launched[0]?.body).toMatchObject({ mode: 'worktree', model: 'opus-5.6' });
+    await spawn(request({ mode: 'worktree', model: 'claude:opus-5.6' }));
+    expect(launched[0]?.body).toMatchObject({
+      mode: 'worktree',
+      provider: 'claude',
+      model: 'opus-5.6',
+    });
+  });
+
+  test('starts on the provider, model and thinking level of the entry; a sandbox takes only Claude', async () => {
+    const codex = { provider: 'codex', model: 'gpt-5.6-sol', effort: 'high', note: '' } as const;
+    const { spawn, launched, sandboxes } = setup({
+      threadModels: async () => [
+        codex,
+        { provider: 'claude', model: 'opus-5.6', effort: 'max', note: '' },
+      ],
+    });
+    await spawn(request({ model: 'codex:gpt-5.6-sol:high' }));
+    expect(launched[0]?.body).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-5.6-sol',
+      effort: 'high',
+    });
+    const refused = await spawn(request({ mode: 'sandbox', model: 'codex:gpt-5.6-sol:high' }));
+    expect(refused._unsafeUnwrapErr().message).toContain('only Claude');
+    await spawn(request({ mode: 'sandbox', model: 'claude:opus-5.6:max' }));
+    expect(sandboxes.map(({ body }) => [body.model, body.effort])).toEqual([['opus-5.6', 'max']]);
+  });
+
+  test('an approved request is refused when the owner has since removed its model', async () => {
+    const ask = {
+      threadId: 't1',
+      ownerId: OWNER,
+      projectId: 'p-goliiive',
+      title: 'T',
+      prompt: 'p',
+      mode: 'local' as const,
+      model: 'claude:opus-5.6',
+    };
+    const kept = setup();
+    expect((await kept.startApproved(ask)).isOk()).toBe(true);
+    expect(kept.launched[0]?.body).toMatchObject({ model: 'opus-5.6' });
+    const removed = setup({ threadModels: async () => [] });
+    expect((await removed.startApproved(ask)).isErr()).toBe(true);
+    expect(removed.launched).toEqual([]);
   });
 
   test('a model the owner does not offer is refused with the ones they do, in a sandbox too', async () => {
     const { spawn, launched, sandboxes, asked } = setup({
-      threadModels: async () => [{ model: 'haiku-5.5', note: 'simple tasks' }],
+      threadModels: async () => [{ provider: 'claude', model: 'haiku-5.5', note: 'simple tasks' }],
       canRunnerAccessProject: async () => false,
     });
     for (const mode of ['', 'sandbox']) {
-      const error = (await spawn(request({ mode, model: 'opus-5.6' })))._unsafeUnwrapErr();
+      const error = (await spawn(request({ mode, model: 'claude:opus-5.6' })))._unsafeUnwrapErr();
       expect(error.kind).toBe('invalid');
-      expect(error.message).toContain('Use one of: haiku-5.5');
+      expect(error.message).toContain('Use one of: claude:haiku-5.5');
     }
     expect([...launched, ...sandboxes, ...asked]).toEqual([]);
-    expect((await spawn(request({ model: 'haiku-5.5' })))._unsafeUnwrapErr().kind).toBe(
+    expect((await spawn(request({ model: 'claude:haiku-5.5' })))._unsafeUnwrapErr().kind).toBe(
       'needs-approval',
     );
   });
@@ -408,7 +450,7 @@ describe('a sandbox thread', () => {
 
   test('starts in another project of the owner', async () => {
     const { spawn, sandboxes } = setup();
-    await spawn(sandbox({ project: 'goliiive', model: 'sonnet-5.6' }));
+    await spawn(sandbox({ project: 'goliiive', model: 'claude:sonnet-5.6' }));
     expect(sandboxes[0]?.body).toMatchObject({ projectId: 'p-goliiive', model: 'sonnet-5.6' });
   });
 

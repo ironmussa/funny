@@ -184,6 +184,11 @@ const ENTRIES = [
       'orquestador',
       'spawn',
       'claude',
+      'provider',
+      'proveedor',
+      'effort',
+      'thinking',
+      'razonamiento',
     ],
   },
   {

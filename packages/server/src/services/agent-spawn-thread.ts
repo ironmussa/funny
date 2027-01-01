@@ -34,17 +34,12 @@
  *   connection nor the size), and few per hour: each one is a paid machine.
  */
 
-import type { AgentModel } from '@funny/shared';
 import {
-  threadModelProblem,
+  chosenThreadModel,
   type AgentThreadModel,
+  type OfferedThreadModel,
 } from '@funny/shared/contracts/agent-thread-models';
-import {
-  DEFAULT_PROVIDER,
-  getDefaultModel,
-  isModelForProvider,
-  spawnedPermissionMode,
-} from '@funny/shared/models';
+import { DEFAULT_PROVIDER, getDefaultModel, spawnedPermissionMode } from '@funny/shared/models';
 import { defaultSpawnMode, storedToolPolicyId, type ToolPolicyId } from '@funny/shared/tool-policy';
 import { and, count, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -106,6 +101,7 @@ export interface SpawnThreadRequest {
   title: string;
   prompt: string;
   mode: string;
+  /** The key of an entry of its owner's list (`agentThreadModelKey`); empty: the default. */
   model: string;
 }
 
@@ -136,6 +132,7 @@ export interface SandboxSpawnInput {
     prompt: string;
     provider: string;
     model: string;
+    effort?: string;
     permissionMode: string;
   };
 }
@@ -292,19 +289,18 @@ function sandboxPromptProblem(prompt: string): string | null {
  * project's model counts only when the project uses Claude.
  */
 function sandboxAgentSettings(
-  requestedModel: string,
+  choice: OfferedThreadModel | null,
   defaults: SpawnProjectDefaults,
   parentMode: string | null,
-): Result<{ provider: string; model: string; permissionMode: string }, SpawnThreadError> {
-  const requested = requestedModel.trim();
-  // SAFETY: isModelForProvider only looks the string up in the model registry.
-  if (requested && !isModelForProvider('claude', requested as AgentModel)) {
-    return err({ kind: 'invalid', message: `Sandboxes run Claude, which has no "${requested}".` });
+): Result<Omit<SandboxSpawnInput['body'], 'projectId' | 'title' | 'prompt'>, SpawnThreadError> {
+  if (choice && choice.provider !== 'claude') {
+    return err({ kind: 'invalid', message: `Sandboxes run only Claude, not "${choice.key}".` });
   }
   const projectModel = (defaults.provider || DEFAULT_PROVIDER) === 'claude' ? defaults.model : null;
   return ok({
     provider: 'claude',
-    model: requested || projectModel || getDefaultModel('claude'),
+    model: choice?.model || projectModel || getDefaultModel('claude'),
+    effort: choice?.effort,
     permissionMode: spawnedPermissionMode(defaults.permissionMode, parentMode),
   });
 }
@@ -396,6 +392,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
   async function spawnSandbox(
     parent: SpawnParentThread,
     request: SpawnOrder,
+    choice: OfferedThreadModel | null,
   ): Promise<Result<SpawnedThread, SpawnThreadError>> {
     const problem = sandboxPromptProblem(request.prompt);
     if (problem) return err({ kind: 'invalid', message: problem });
@@ -406,7 +403,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     if (refused) return err({ kind: 'refused', message: refused });
     const defaults = await deps.projectDefaults(project.id);
     if (!defaults) return err({ kind: 'not-found', message: 'Project not found.' });
-    const settings = sandboxAgentSettings(request.model, defaults, parent.permissionMode);
+    const settings = sandboxAgentSettings(choice, defaults, parent.permissionMode);
     if (settings.isErr()) return err(settings.error);
     const waits = await approvalNeeded(parent, request, project, 'sandbox');
     if (waits) return err(waits);
@@ -457,6 +454,7 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     parent: SpawnParentThread,
     request: SpawnOrder,
     mode: 'local' | 'worktree',
+    choice: OfferedThreadModel | null,
   ): Promise<Result<SpawnedThread, SpawnThreadError>> {
     const ownerId = parent.userId;
     const limited = await crossProjectLimit(ownerId);
@@ -481,7 +479,9 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
         title: request.title.trim() || undefined,
         prompt: request.prompt,
         mode,
-        model: request.model.trim() || undefined,
+        provider: choice?.provider,
+        model: choice?.model,
+        effort: choice?.effort,
         permissionMode: spawnedPermissionMode(defaults.permissionMode, parent.permissionMode),
         source: 'agent-spawn',
         parentThreadId: parent.id,
@@ -530,10 +530,14 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
   }
 
   async function start(parent: SpawnParentThread, order: SpawnOrder, mode: SpawnMode) {
+    const models = await deps.threadModels(parent.userId);
+    const choice = chosenThreadModel(order.model.trim(), models);
+    if (choice.isErr())
+      return err<never, SpawnThreadError>({ kind: 'invalid', message: choice.error });
     const started =
       mode === 'sandbox'
-        ? await withinSandboxLimit(parent.userId, () => spawnSandbox(parent, order))
-        : await spawnOnRunner(parent, order, mode);
+        ? await withinSandboxLimit(parent.userId, () => spawnSandbox(parent, order, choice.value))
+        : await spawnOnRunner(parent, order, mode, choice.value);
     if (started.isOk()) await deps.noteChild(parent.id, started.value.threadId);
     return started;
   }
@@ -570,11 +574,6 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     }
     const mode = spawnMode(request.mode, parent.toolPolicy);
     if (mode.isErr()) return err(mode.error);
-    const problem = threadModelProblem(
-      request.model.trim(),
-      await deps.threadModels(parent.userId),
-    );
-    if (problem) return err({ kind: 'invalid', message: problem });
     return start(parent, { ...request, askingRunnerId: request.runnerId }, mode.value);
   }
 

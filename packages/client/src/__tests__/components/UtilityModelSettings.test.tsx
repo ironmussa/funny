@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { UserProfile } from '@funny/shared';
+import { agentThreadModelKey } from '@funny/shared/contracts/agent-thread-models';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { mockT } from '../helpers/mock-i18n';
+
+// cmdk scrolls the selected option into view; happy-dom has no such method.
+Element.prototype.scrollIntoView ??= () => {};
 
 const updateProfile = vi.fn();
 mock.module('@/lib/api/profile', () => ({
@@ -147,25 +151,60 @@ describe('UtilityModelSettings', () => {
 });
 
 describe('AgentThreadModelsSetting', () => {
-  test('shows the default list, and saves the whole list on a check, an uncheck and a note', async () => {
+  const PREFIX = 'settings-agent-thread-model-';
+  const row = (key: string) => screen.queryByTestId(`${PREFIX}${key}`);
+  const saved = () => updateProfile.mock.lastCall?.[0].agentThreadModels;
+  const pick = async (testId: string, option: string) => {
+    fireEvent.click(screen.getByTestId(testId));
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+  };
+
+  beforeEach(() => {
     writeProfile(profile());
     updateProfile.mockImplementation((data) => okAsync(profile(data)));
+  });
+
+  test('starts from the default list; adding, a note and removing save the whole list', async () => {
     render(<AgentThreadModelsSetting />);
-    const box = (model: string) => screen.getByTestId(`settings-agent-thread-model-${model}`);
-    expect(box('opus-5.6')).toBeChecked();
-    expect(box('sonnet')).not.toBeChecked();
-    expect(screen.queryByTestId('settings-agent-thread-model-sonnet-note')).toBeNull();
+    for (const model of ['opus-5.6', 'sonnet-5.6', 'haiku-5.5']) {
+      expect(row(`claude:${model}`)).toBeInTheDocument();
+    }
 
-    fireEvent.click(box('sonnet-5.6'));
-    await waitFor(() => expect(box('sonnet-5.6')).not.toBeChecked());
-
-    const note = screen.getByTestId('settings-agent-thread-model-haiku-5.5-note');
+    const note = screen.getByTestId(`${PREFIX}claude:haiku-5.5-note`);
     fireEvent.change(note, { target: { value: ' simple tasks ' } });
     fireEvent.blur(note);
+    // Before the first save answers: neither change may be lost.
+    fireEvent.click(screen.getByTestId('settings-agent-thread-models-add'));
     await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
-    const last = updateProfile.mock.calls[1][0].agentThreadModels;
-    expect(last).toHaveLength(2);
-    expect(last).toContainEqual({ model: 'haiku-5.5', note: 'simple tasks' });
-    expect(last).toContainEqual({ model: 'opus-5.6', note: '' });
+    expect(saved()).toHaveLength(4);
+    expect(saved()[2]).toMatchObject({ model: 'haiku-5.5', note: 'simple tasks' });
+
+    fireEvent.click(screen.getByTestId(`${PREFIX}claude:opus-5.6-remove`));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(3));
+    expect(saved()).toHaveLength(3);
+    expect(row('claude:opus-5.6')).toBeNull();
+  });
+
+  test('another provider brings a model of its own and keeps the note; a repeated model is not saved', async () => {
+    writeProfile(
+      profile({
+        agentThreadModels: [
+          { provider: 'claude', model: 'opus-5.6', effort: 'max', note: 'hard ones' },
+          { provider: 'claude', model: 'sonnet-5.6', note: '' },
+        ],
+      }),
+    );
+    render(<AgentThreadModelsSetting />);
+    expect(screen.getByTestId(`${PREFIX}claude:opus-5.6:max-effort`)).toHaveTextContent('Max');
+
+    await pick(`${PREFIX}claude:opus-5.6:max-provider`, 'Codex');
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+    expect(saved()[0]).toMatchObject({ provider: 'codex', note: 'hard ones' });
+    expect(saved()[0].effort).toBeUndefined();
+
+    fireEvent.click(screen.getByTestId('settings-agent-thread-models-add'));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
+    await pick(`${PREFIX}${agentThreadModelKey(saved()[2])}-model`, 'Sonnet 5.6');
+    expect(updateProfile).toHaveBeenCalledTimes(2);
   });
 });

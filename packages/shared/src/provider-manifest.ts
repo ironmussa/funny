@@ -86,8 +86,6 @@ export interface QuirkFlags {
 export type ModelVia = 'acp-method' | 'cli-arg';
 /** How the permission/session mode is applied: an ACP method, a CLI flag, or not at all. */
 export type ModeVia = 'acp-setSessionMode' | 'cli-flag' | 'none';
-/** Named pre-launch side effect implemented in core. The ONLY imperative selector. */
-export type Prelaunch = 'gemini-trust-folder';
 
 /** The ACP method used to set the session model after `session/new`. */
 export interface SetModelConfig {
@@ -197,9 +195,6 @@ export interface ProviderManifest {
   attachmentLimits: AttachmentLimits;
 
   auth: AuthConfig;
-
-  /** Named pre-launch side effect (the only imperative selector). */
-  prelaunch?: Prelaunch;
 
   quirks: QuirkFlags;
 }

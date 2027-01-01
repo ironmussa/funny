@@ -250,7 +250,7 @@ describe('AgentOrchestrator', () => {
 
     test('a provider that cannot hold a network policy does not start', async () => {
       const start = orchestrator.startAgent(
-        baseOpts({ provider: 'gemini', networkPolicy: { allow: [] } }),
+        baseOpts({ provider: 'cursor', networkPolicy: { allow: [] } }),
       );
       await expect(start).rejects.toThrow(/cannot enforce a network policy/);
       expect(factory.processes).toHaveLength(0);
@@ -418,7 +418,7 @@ describe('AgentOrchestrator', () => {
 
     test('a read-only agent on a provider without a sandbox does not start', async () => {
       await expect(
-        orchestrator.startAgent(baseOpts({ provider: 'gemini', model: undefined, readOnly: true })),
+        orchestrator.startAgent(baseOpts({ provider: 'cursor', model: undefined, readOnly: true })),
       ).rejects.toThrow('may only read');
       expect(factory.processes).toHaveLength(0);
     });
@@ -1149,16 +1149,16 @@ describe('AgentOrchestrator', () => {
   // ── Multi-provider ─────────────────────────────────────────
 
   describe('multi-provider support', () => {
-    test('resolves Gemini model ID correctly', async () => {
+    test('resolves Cursor model ID correctly', async () => {
       await orchestrator.startAgent(
         baseOpts({
-          provider: 'gemini',
-          model: 'gemini-3-flash-preview',
+          provider: 'cursor',
+          model: 'cursor-model-a',
         }),
       );
 
-      expect(factory.lastProcess.options.model).toBe('gemini-3-flash-preview');
-      expect(factory.lastProcess.options.provider).toBe('gemini');
+      expect(factory.lastProcess.options.model).toBe('cursor-model-a');
+      expect(factory.lastProcess.options.provider).toBe('cursor');
     });
 
     test('resolves Codex model ID correctly', async () => {
@@ -1173,11 +1173,11 @@ describe('AgentOrchestrator', () => {
       expect(factory.lastProcess.options.provider).toBe('codex');
     });
 
-    test('Gemini has no permission mode', async () => {
+    test('Cursor has no permission mode', async () => {
       await orchestrator.startAgent(
         baseOpts({
-          provider: 'gemini',
-          model: 'gemini-2.5-flash',
+          provider: 'cursor',
+          model: 'cursor-model-b',
         }),
       );
 
@@ -1187,12 +1187,12 @@ describe('AgentOrchestrator', () => {
     test('uses provider-specific default tools', async () => {
       await orchestrator.startAgent(
         baseOpts({
-          provider: 'gemini',
-          model: 'gemini-2.5-flash',
+          provider: 'cursor',
+          model: 'cursor-model-b',
         }),
       );
 
-      // Gemini has no default tools (managed by ACP)
+      // Cursor has no default tools (managed by ACP)
       expect(factory.lastProcess.options.allowedTools).toEqual([]);
     });
   });

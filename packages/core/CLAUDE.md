@@ -43,7 +43,7 @@ Every request a funny process sends to GitHub's API (REST and GraphQL) goes thro
 
 ## Agents (`agents/`)
 
-- **Providers:** Claude (SDK), Codex (app server), Pi (SDK), LLM API, and the ACP ones (Gemini, Cursor, opencode, Antigravity, Grok). The registry is `agents/process-factory.ts`. An unknown provider id there falls back to Claude, so it refuses a retired one itself (`RETIRED_PROVIDERS`, `@funny/shared/models`).
+- **Providers:** Claude (SDK), Codex (app server), Pi (SDK), LLM API, and the ACP ones (Cursor, opencode, Antigravity, Grok). The registry is `agents/process-factory.ts`. An unknown provider id there falls back to Claude, so it refuses a retired one itself (`RETIRED_PROVIDERS`, `@funny/shared/models`).
 - **Read-only starts** (`readOnly`, `agents/read-only.ts`: Claude's OS sandbox, Codex's permission profile, every other provider refused) and **the tool gate** (`agents/claude-tool-gate.ts`, `agents/tool-approval.ts` `needsApproval`) implement rules stated in [packages/runtime/CLAUDE.md](../runtime/CLAUDE.md) ("Read-only threads", "Tool policy"). Read them before changing either: the order of the checks in the pre-tool hook is part of the rule.
 
 ### Claude Code executable

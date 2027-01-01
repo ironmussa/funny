@@ -132,7 +132,6 @@ export const PROVIDER_RESOURCE_DESCRIPTORS: Record<KnownProvider, ProviderResour
     customCommands: 'none',
     mcp: { supported: true, transports: ALL_TRANSPORTS },
   },
-  gemini: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   pi: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   cursor: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   opencode: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },

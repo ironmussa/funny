@@ -25,7 +25,6 @@ const PROVIDER_INSTALLS = {
   claude: { package: '@anthropic-ai/claude-code', binary: 'claude', login: 'claude auth login' },
   codex: { package: '@openai/codex', binary: 'codex', login: 'codex login --device-auth' },
   pi: { package: '@earendil-works/pi-coding-agent', binary: 'pi', login: 'pi' },
-  gemini: { package: '@google/gemini-cli', binary: 'gemini', login: 'gemini' },
   cursor: { package: null, binary: 'cursor-agent', login: 'cursor-agent login' },
   opencode: { package: 'opencode-ai', binary: 'opencode', login: 'opencode auth login' },
   // Google ships agy as a native binary with no npm package: install it by hand
@@ -101,7 +100,7 @@ interface ProviderSetupStatus {
   updateOffered?: boolean;
 }
 
-function providerBinary(id: ProviderId): string | null {
+export function providerBinary(id: ProviderId): string | null {
   // Claude: the one resolver, so sign-in runs the executable agents run.
   if (id === 'claude')
     return resolveClaudeExecutable().match(
@@ -110,7 +109,6 @@ function providerBinary(id: ProviderId): string | null {
     );
   const overrides: Partial<Record<ProviderId, string | undefined>> = {
     codex: process.env.CODEX_BINARY_PATH ?? process.env.CODEX_BIN,
-    gemini: process.env.GEMINI_BINARY_PATH ?? process.env.ACP_GEMINI_BIN,
     cursor: process.env.CURSOR_BINARY_PATH ?? process.env.ACP_CURSOR_BIN,
     antigravity: process.env.AGY_BINARY_PATH ?? process.env.ACP_ANTIGRAVITY_BIN,
     grok: process.env.GROK_BINARY_PATH ?? process.env.ACP_GROK_BIN,
@@ -150,6 +148,18 @@ function loginCommand(id: ProviderId, binary: string, profileEnv?: Record<string
     : `export PATH=${path}; ${profilePrelude}${prelude}NO_BROWSER=1 NO_OPEN_BROWSER=1 ${command}`;
 }
 
+const ENV_CREDENTIALS: Partial<Record<ProviderId, string[]>> = {
+  claude: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN'],
+  codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
+  cursor: ['CURSOR_API_KEY'],
+  grok: ['XAI_API_KEY'],
+};
+
+/** Whether the runner's environment holds an API key or token for the provider. */
+export function hasEnvCredential(id: ProviderId): boolean {
+  return ENV_CREDENTIALS[id]?.some((key) => Boolean(process.env[key])) ?? false;
+}
+
 // Its test loads this module with `import('…?fresh=N')`, which fallow cannot follow.
 // fallow-ignore-next-line unused-export
 export async function checkProviderAuth(
@@ -158,14 +168,7 @@ export async function checkProviderAuth(
   configured = false,
   profileEnv?: Record<string, string>,
 ): Promise<ProviderAuthState> {
-  const envKeys: Partial<Record<ProviderId, string[]>> = {
-    claude: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN'],
-    codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
-    gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    cursor: ['CURSOR_API_KEY'],
-    grok: ['XAI_API_KEY'],
-  };
-  if (configured || envKeys[id]?.some((key) => Boolean(process.env[key]))) return 'configured';
+  if (configured || hasEnvCredential(id)) return 'configured';
   if (id === 'pi') {
     try {
       const { discoverPiModels } = await import('@funny/core/agents');

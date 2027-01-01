@@ -45,7 +45,6 @@ import {
 } from './acp-tool-input.js';
 import { BaseAgentProcess, killProcessTree } from './base-process.js';
 import {
-  ensureGeminiTrustedFolder,
   extractACPAccountInfo,
   filterACPMcpServers,
   readToolCallFields,
@@ -367,8 +366,6 @@ export class GenericACPProcess extends BaseAgentProcess {
     const { client, methods, ndJsonStream } = await this.loadACPSDK();
     this.acpMethods = methods;
 
-    await this.runPrelaunch();
-
     const { command, args } = this.resolveCommand();
     this.dlog.info('spawning acp agent', { command, args, cwd: this.options.cwd });
 
@@ -511,26 +508,10 @@ export class GenericACPProcess extends BaseAgentProcess {
     });
   }
 
-  /**
-   * Named pre-launch side effect from the manifest (the only imperative
-   * selector). gemini's trusted-folder write exists solely to keep `--yolo`
-   * from being downgraded, so it runs only when the `--yolo` flag is applied.
-   */
-  private async runPrelaunch(): Promise<void> {
-    if (
-      this.manifest.prelaunch === 'gemini-trust-folder' &&
-      this.manifest.modeVia === 'cli-flag' &&
-      this.options.originalPermissionMode === 'autoEdit'
-    ) {
-      await ensureGeminiTrustedFolder(this.options.cwd, this.dlog);
-    }
-  }
-
   /** Resolve the spawn command + args from the manifest (env override → npx → default). */
   private resolveCommand(): SpawnCommand {
     const { command, args: baseArgs } = resolveSpawnCommand(this.manifest.spawn);
     const args = this.launchArgs(baseArgs);
-    // gemini selects its model via the `--model` CLI arg (modelVia: 'cli-arg').
     if (
       this.manifest.modelVia === 'cli-arg' &&
       this.options.model &&
@@ -538,7 +519,7 @@ export class GenericACPProcess extends BaseAgentProcess {
     ) {
       args.push('--model', this.options.model);
     }
-    // gemini applies funny's autoEdit (full bypass) via the `--yolo` launch flag.
+    // funny's autoEdit (full bypass) as a launch flag.
     if (
       this.manifest.modeVia === 'cli-flag' &&
       this.options.originalPermissionMode === 'autoEdit'

@@ -44,7 +44,6 @@ export type ThreadSource =
 export type KnownProvider =
   | 'claude'
   | 'codex'
-  | 'gemini'
   | 'pi'
   | 'cursor'
   | 'opencode'

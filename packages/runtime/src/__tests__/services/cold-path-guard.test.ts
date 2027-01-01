@@ -9,12 +9,12 @@ describe('shouldForceColdPathRecovery', () => {
     mergedAt: null,
   };
 
-  test('returns true for gemini when process is gone and session exists', () => {
+  test('returns true for cursor when process is gone and session exists', () => {
     expect(
       shouldForceColdPathRecovery({
         thread: baseThread,
         isRunning: false,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('shouldForceColdPathRecovery', () => {
       shouldForceColdPathRecovery({
         thread: baseThread,
         isRunning: true,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(false);
   });
@@ -74,7 +74,7 @@ describe('shouldForceColdPathRecovery', () => {
       shouldForceColdPathRecovery({
         thread: { ...baseThread, sessionId: null },
         isRunning: false,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(false);
   });
@@ -84,7 +84,7 @@ describe('shouldForceColdPathRecovery', () => {
       shouldForceColdPathRecovery({
         thread: { ...baseThread, contextRecoveryReason: 'provider_changed' },
         isRunning: false,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(false);
   });
@@ -94,7 +94,7 @@ describe('shouldForceColdPathRecovery', () => {
       shouldForceColdPathRecovery({
         thread: { ...baseThread, mergedAt: '2026-05-10T00:00:00Z' },
         isRunning: false,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(false);
   });
@@ -104,7 +104,7 @@ describe('shouldForceColdPathRecovery', () => {
       shouldForceColdPathRecovery({
         thread: null,
         isRunning: false,
-        provider: 'gemini',
+        provider: 'cursor',
       }),
     ).toBe(false);
   });

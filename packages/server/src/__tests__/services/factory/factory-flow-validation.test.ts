@@ -167,10 +167,10 @@ nodes:
     spawn_agent: { prompt: go }
   - id: advise
     depends_on: [implement]
-    spawn_agent: { prompt: look, thread: new, permission_mode: plan, provider: gemini }
+    spawn_agent: { prompt: look, thread: new, permission_mode: plan, provider: cursor }
 `);
     expect(error.problems).toEqual([
-      { step: 'advise', field: 'provider', message: expect.stringContaining('gemini') },
+      { step: 'advise', field: 'provider', message: expect.stringContaining('cursor') },
     ]);
   });
 

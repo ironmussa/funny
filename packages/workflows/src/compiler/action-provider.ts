@@ -66,7 +66,7 @@ export interface SpawnAgentOpts {
   /** Model to use (e.g. 'sonnet', 'opus', 'haiku'). */
   model?: string;
   /**
-   * Provider to use (e.g. 'claude', 'codex', 'gemini'). Takes precedence
+   * Provider to use (e.g. 'claude', 'codex', 'pi'). Takes precedence
    * over `agent.provider`. Enables heterogeneous panels (Mixture-of-Agents),
    * where each node targets a different model family.
    */

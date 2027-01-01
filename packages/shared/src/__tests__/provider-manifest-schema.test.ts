@@ -31,8 +31,8 @@ describe('providerManifestSchema — round-trips the built-ins', () => {
     });
   }
 
-  test('all five ACP built-ins are accepted', () => {
-    expect(Object.keys(ACP_MANIFESTS)).toHaveLength(5);
+  test('all four ACP built-ins are accepted', () => {
+    expect(Object.keys(ACP_MANIFESTS)).toHaveLength(4);
     expect(Object.keys(ACP_MANIFESTS)).toContain('antigravity');
     expect(Object.keys(ACP_MANIFESTS)).toContain('grok');
     expect(Object.keys(ACP_MANIFESTS)).not.toContain('pi');
@@ -68,7 +68,7 @@ describe('parseFunnyProviderFile — declarative-only enforcement', () => {
   });
 
   test('rejects an unknown prelaunch action', () => {
-    const m = JSON.parse(JSON.stringify(ACP_MANIFESTS.gemini));
+    const m = JSON.parse(JSON.stringify(ACP_MANIFESTS.cursor));
     m.prelaunch = 'rm-rf-home';
     const res = parseFunnyProviderFile(asFile(m));
     expect(res.ok).toBe(false);

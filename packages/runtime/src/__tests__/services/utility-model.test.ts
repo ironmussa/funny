@@ -185,7 +185,7 @@ describe('runUtilityGeneration', () => {
 
     const result = await runUtilityGeneration({
       ...base,
-      setting: { provider: 'gemini', model: 'gemini-2.5-flash' },
+      setting: { provider: 'opencode', model: 'openai/gpt' },
       timeoutMs: 30,
     });
 

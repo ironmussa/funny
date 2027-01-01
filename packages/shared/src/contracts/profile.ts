@@ -14,7 +14,6 @@ import { threadMessageLimitChangesSchema } from './thread-messages.js';
 export const UTILITY_MODEL_AGENT_PROVIDERS = [
   'claude',
   'codex',
-  'gemini',
   'pi',
   'cursor',
   'opencode',

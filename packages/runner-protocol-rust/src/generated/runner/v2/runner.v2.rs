@@ -596,6 +596,9 @@ pub struct UpdateProfile {
 pub struct ResolveAgentExecutionProfile {
     #[prost(string, tag="1")]
     pub project_id: ::prost::alloc::string::String,
+    /// Resolve this profile of the runner's owner instead of the project's binding.
+    #[prost(string, optional, tag="2")]
+    pub profile_id: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetBuiltinProviders {

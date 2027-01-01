@@ -255,6 +255,26 @@ const ENTRIES = [
     keywords: ['pat', 'gh', 'personal access token'],
   },
   {
+    id: 'providers.accounts',
+    scope: 'preferences',
+    page: 'providers',
+    kind: 'section',
+    title: 'providerAccounts.title',
+    description: 'providerAccounts.description',
+    keywords: [
+      'sign in',
+      'sign out',
+      'login',
+      'logout',
+      'device code',
+      'claude',
+      'codex',
+      'grok',
+      'iniciar sesión',
+      'cerrar sesión',
+    ],
+  },
+  {
     id: 'ai-keys.provider-keys',
     scope: 'preferences',
     page: 'ai-keys',
@@ -404,7 +424,7 @@ const ENTRIES = [
     titleDefault: 'Default Model',
     description: 'settings.projectDefaultModelDesc',
     descriptionDefault: 'Provider and model for new threads in this project',
-    keywords: ['provider', 'modelo', 'claude', 'codex', 'gemini'],
+    keywords: ['provider', 'modelo', 'claude', 'codex'],
   },
   {
     id: 'project-general.default-effort',
@@ -763,7 +783,7 @@ export const SETTINGS_PAGE_KEYWORDS: Record<
   Readonly<Record<string, readonly string[]>>
 > = {
   preferences: {
-    providers: ['claude', 'codex', 'gemini', 'cli', 'proveedores'],
+    providers: ['claude', 'codex', 'cli', 'proveedores'],
     models: ['prompt picker', 'visibility', 'modelos'],
     github: ['token', 'pat', 'installation', 'manifest', 'app'],
     'api-tokens': ['personal access token', 'rest api', 'pat'],

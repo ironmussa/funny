@@ -11,6 +11,7 @@
 
 import type { AgentProvider, PermissionApprovalCapability } from '@funny/shared';
 import { retiredProviderProblem } from '@funny/shared/models';
+import { disabledProviderMarker } from '@funny/shared/provider-account';
 import {
   ACP_MANIFESTS,
   GATEABLE_ACP_PROVIDER_IDS,
@@ -20,7 +21,6 @@ import {
 import { AntigravityACPProcess } from './antigravity-acp.js';
 import { CodexProcess } from './codex-process.js';
 import { CursorACPProcess } from './cursor-acp.js';
-import { GeminiACPProcess } from './gemini-acp.js';
 import { GrokACPProcess } from './grok-acp.js';
 import type { IAgentProcessFactory, IAgentProcess, AgentProcessOptions } from './interfaces.js';
 import { LLMApiProcess } from './llm/llm-api-process.js';
@@ -45,7 +45,6 @@ const ALWAYS_ON_PROVIDERS: ReadonlyArray<readonly [string, ProcessConstructor]> 
 
 // The gateable ACP built-ins, keyed by id.
 const ACP_BUILTIN_PROCESSES: Record<GateableAcpProvider, ProcessConstructor> = {
-  gemini: GeminiACPProcess,
   cursor: CursorACPProcess,
   opencode: OpenCodeACPProcess,
   antigravity: AntigravityACPProcess,
@@ -121,31 +120,89 @@ export function getActiveBuiltinProviders(): GateableAcpProvider[] {
   return GATEABLE_ACP_PROVIDER_IDS.filter((id) => providerRegistry.has(id));
 }
 
-/** Enable a gated-off built-in ACP provider live (no restart). False if `id`
- *  is not a known ACP built-in. */
+// Claude and Codex are never unregistered: turned off, they are only left out of
+// the pickers, and their threads go on running on them.
+const HIDEABLE_PROVIDERS = ['claude', 'codex'] as const;
+const hiddenProviders = new Set<string>();
+
+function isHideable(id: string): boolean {
+  return HIDEABLE_PROVIDERS.some((provider) => provider === id);
+}
+
+/**
+ * What the user has turned on, as advertised and stored: the active ACP
+ * built-ins, and a marker for each of Claude and Codex turned off.
+ */
+export function getBuiltinSelection(): string[] {
+  return [...getActiveBuiltinProviders(), ...[...hiddenProviders].map(disabledProviderMarker)];
+}
+
+/** Restore a stored selection (`getBuiltinSelection`). */
+export function applyBuiltinSelection(selection: readonly string[]): void {
+  const want = new Set(selection);
+  for (const id of GATEABLE_ACP_PROVIDER_IDS) {
+    if (want.has(id)) enableBuiltinProvider(id);
+    else disableBuiltinProvider(id);
+  }
+  for (const id of HIDEABLE_PROVIDERS) {
+    if (want.has(disabledProviderMarker(id))) hiddenProviders.add(id);
+    else hiddenProviders.delete(id);
+  }
+}
+
+/** Whether turning `id` off would leave no Claude, Codex or ACP built-in on. */
+export function isLastEnabledProvider(id: string): boolean {
+  const enabled = [
+    ...HIDEABLE_PROVIDERS.filter((provider) => !hiddenProviders.has(provider)),
+    ...getActiveBuiltinProviders(),
+  ];
+  return enabled.length === 1 && enabled[0] === id;
+}
+
+/** Enable a built-in provider live (no restart). False if `id` cannot be toggled. */
 export function enableBuiltinProvider(id: string): boolean {
+  if (isHideable(id)) {
+    hiddenProviders.delete(id);
+    return true;
+  }
   if (!isAcpCliProvider(id)) return false;
   registerProvider(id, ACP_BUILTIN_PROCESSES[id]);
   return true;
 }
 
-/** Disable a built-in ACP provider live (no restart). Idempotent: returns
- *  false ONLY when `id` is not a known ACP built-in — disabling one that is
+/** Disable a built-in provider live (no restart). Idempotent: returns
+ *  false ONLY when `id` cannot be toggled — disabling one that is
  *  already gated off still returns true (the caller's intent is satisfied).
  *  Returning `unregisterProvider`'s "was it present" result here would surface
  *  a spurious 400 in the toggle route when the registry is already in the
  *  requested state (e.g. after a restart restored a lean set). */
 export function disableBuiltinProvider(id: string): boolean {
+  if (isHideable(id)) {
+    hiddenProviders.add(id);
+    return true;
+  }
   if (!isAcpCliProvider(id)) return false;
   unregisterProvider(id);
   return true;
 }
 
+/**
+ * Why a thread of an ACP built-in the user turned off cannot start, or null. Its
+ * id is no longer registered, and an unregistered id falls back to Claude.
+ */
+export function disabledProviderProblem(provider: string): string | null {
+  if (!isAcpCliProvider(provider) || providerRegistry.has(provider)) return null;
+  return `${ACP_MANIFESTS[provider].label} is turned off. Turn it on in Settings > Providers, or choose another model.`;
+}
+
 export const defaultProcessFactory: IAgentProcessFactory = {
   create(opts: AgentProcessOptions): IAgentProcess {
-    // An unregistered id falls back to Claude; a provider funny removed must not.
-    const retired = opts.provider ? retiredProviderProblem(opts.provider) : null;
-    if (retired) throw new Error(retired);
+    // An unregistered id falls back to Claude; a provider funny removed, or the
+    // user turned off, must not.
+    const refused = opts.provider
+      ? (retiredProviderProblem(opts.provider) ?? disabledProviderProblem(opts.provider))
+      : null;
+    if (refused) throw new Error(refused);
     const Ctor = providerRegistry.get(opts.provider ?? 'claude') ?? SDKClaudeProcess;
     return new Ctor(opts);
   },

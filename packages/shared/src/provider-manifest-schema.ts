@@ -151,7 +151,6 @@ export const providerManifestSchema = z
           .optional(),
       })
       .strict(),
-    prelaunch: z.enum(['gemini-trust-folder']).optional(),
     quirks: quirksSchema,
   })
   .strict();

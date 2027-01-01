@@ -154,7 +154,11 @@ message GetGithubAppToken { string thread_id = 1; }
 message GetProjectSecrets { string thread_id = 1; }
 message GetMinimaxApiKey {}
 message UpdateProfile { google.protobuf.Struct updates = 1; }
-message ResolveAgentExecutionProfile { string project_id = 1; }
+message ResolveAgentExecutionProfile {
+  string project_id = 1;
+  // Resolve this profile of the runner's owner instead of the project's binding.
+  optional string profile_id = 2;
+}
 message GetBuiltinProviders {}
 message SetBuiltinProviders { repeated string active = 1; }
 message MarkAndListStaleThreads {

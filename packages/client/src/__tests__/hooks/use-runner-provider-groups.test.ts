@@ -14,7 +14,7 @@ const group = (provider: string): ModelGroup => ({
   models: [{ value: `${provider}:m1`, label: 'm1' }],
 });
 
-const BASE = [group('claude'), group('codex'), group('gemini')];
+const BASE = [group('claude'), group('codex'), group('cursor')];
 
 const state = (over: Partial<RunnerProviderState> = {}): RunnerProviderState => ({
   providers: [],
@@ -85,9 +85,9 @@ describe('applyRunnerProviderGroups (model-picker-availability §4)', () => {
     );
     expect(out.get('claude')?.disabled).toBeFalsy();
     expect(out.get('codex')?.disabled).toBeFalsy();
-    expect(out.get('gemini')?.disabled).toBe(true);
-    expect(out.get('gemini')?.disabledReason).toBe('not-installed');
-    expect(out.get('gemini')?.models.every((m) => m.disabled)).toBe(true);
+    expect(out.get('cursor')?.disabled).toBe(true);
+    expect(out.get('cursor')?.disabledReason).toBe('not-installed');
+    expect(out.get('cursor')?.models.every((m) => m.disabled)).toBe(true);
   });
 
   test('lean-core: inactive built-ins are hidden entirely (not greyed)', () => {
@@ -98,7 +98,7 @@ describe('applyRunnerProviderGroups (model-picker-availability §4)', () => {
     const ids = out.map((g) => g.provider);
     expect(ids).toContain('claude'); // non-ACP built-in, always shown
     expect(ids).toContain('codex'); // SDK-backed built-in, always shown
-    expect(ids).not.toContain('gemini'); // gated off → hidden, not disabled
+    expect(ids).not.toContain('cursor'); // gated off → hidden, not disabled
   });
 
   test('external advertised providers are appended and availability-gated', () => {
@@ -125,10 +125,20 @@ describe('applySandboxModelGroups (thread-sandboxes)', () => {
     expect(out.get('claude')?.disabled).toBe(false);
     expect(out.get('claude')?.disabledReason).toBeUndefined();
     expect(out.get('claude')?.models.every((m) => !m.disabled)).toBe(true);
-    for (const provider of ['codex', 'gemini']) {
+    for (const provider of ['codex', 'cursor']) {
       expect(out.get(provider)?.disabled).toBe(true);
       expect(out.get(provider)?.disabledReason).toBe('sandbox-unsupported');
       expect(out.get(provider)?.models.every((m) => m.disabled)).toBe(true);
     }
+  });
+});
+
+describe('applyRunnerProviderGroups: providers turned off', () => {
+  test('hides a Claude or Codex marked off, and keeps the others', () => {
+    const out = applyRunnerProviderGroups(
+      BASE,
+      state({ activeBuiltins: ['cursor', '!claude'], availableProviders: null }),
+    );
+    expect(out.map((g) => g.provider)).toEqual(['codex', 'cursor']);
   });
 });

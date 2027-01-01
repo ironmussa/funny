@@ -54,8 +54,9 @@ const BUILTIN_PROVIDER_IDS = new Set<string>([
   'pi',
   'llm-api',
   'external',
-  // Removed from funny: its old threads must not start on a manifest of the same id.
+  // Removed from funny: their old threads must not start on a manifest of the same id.
   'deepagent',
+  'gemini',
 ]);
 
 /** Runner-local store of full external manifests (spawn + quirks stay here). */

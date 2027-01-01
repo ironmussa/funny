@@ -87,6 +87,7 @@
     "./file-filter": "./src/file-filter.ts",
     "./github-app-token": "./src/github-app-token.ts",
     "./project-secrets": "./src/project-secrets.ts",
+    "./provider-account": "./src/provider-account.ts",
     "./worktree-cleanup": "./src/worktree-cleanup.ts",
     "./activities": "./src/activities/kinds.ts",
     "./automation-run-machine": "./src/automation-run-machine.ts",

@@ -1,6 +1,6 @@
 /**
  * Quirk-driven branches of GenericACPProcess.translateUpdate() that the
- * per-provider suites (cursor / gemini / opencode) do not exercise: text plan
+ * per-provider suites (cursor / opencode) do not exercise: text plan
  * rendering, glued-message splitting, banner stripping, slash-command updates,
  * non-synthesizing orphan updates, preamble buffering and history replay.
  */
@@ -9,14 +9,14 @@ import { describe, expect, test } from 'bun:test';
 
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 import type { ProviderManifest, QuirkFlags } from '@funny/shared/provider-manifest';
-import { geminiManifest } from '@funny/shared/provider-manifests';
+import { opencodeManifest } from '@funny/shared/provider-manifests';
 
 import { GenericACPProcess } from '../agents/generic-acp.js';
 import type { CLIMessage } from '../agents/types.js';
 import { contentBlocks } from './helpers/test-helpers.js';
 
 function makeProcess(quirks: QuirkFlags): { proc: GenericACPProcess; messages: CLIMessage[] } {
-  const manifest: ProviderManifest = { ...geminiManifest, quirks };
+  const manifest: ProviderManifest = { ...opencodeManifest, quirks };
   const proc = new GenericACPProcess(
     { prompt: 'test', cwd: '/tmp/test', model: 'default' },
     manifest,

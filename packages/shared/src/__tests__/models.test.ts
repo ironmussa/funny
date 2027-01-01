@@ -168,21 +168,12 @@ describe('resolveModelId', () => {
     });
   });
 
-  describe('gemini provider', () => {
-    test('resolves gemini-2.5-flash', () => {
-      expect(resolveModelId('gemini', 'gemini-2.5-flash')).toBe('gemini-2.5-flash');
-    });
-
-    test('resolves gemini-3.1-pro-preview', () => {
-      expect(resolveModelId('gemini', 'gemini-3.1-pro-preview')).toBe('gemini-3.1-pro-preview');
-    });
-
-    test('resolves gemini-3-flash-preview', () => {
-      expect(resolveModelId('gemini', 'gemini-3-flash-preview')).toBe('gemini-3-flash-preview');
-    });
-
-    test('throws on unknown gemini model', () => {
-      expect(() => resolveModelId('gemini', 'sonnet')).toThrow('Unknown Gemini model');
+  describe('a provider funny removed (Gemini CLI)', () => {
+    test('is not offered, its threads keep its name and it has a reason not to start', () => {
+      expect(KNOWN_PROVIDER_IDS).not.toContain('gemini');
+      expect(MODEL_REGISTRY).not.toHaveProperty('gemini');
+      expect(PROVIDER_LABELS.gemini).toBe('Gemini');
+      expect(retiredProviderProblem('gemini')).toContain('Gemini is no longer part of funny');
     });
   });
 
@@ -230,10 +221,6 @@ describe('getDefaultModel', () => {
 
   test('returns gpt-5.6-sol for codex', () => {
     expect(getDefaultModel('codex')).toBe('gpt-5.6-sol');
-  });
-
-  test('returns gemini-3.1-pro-preview for gemini', () => {
-    expect(getDefaultModel('gemini')).toBe('gemini-3.1-pro-preview');
   });
 
   test('returns opus-5.6 for llm-api', () => {
@@ -286,17 +273,6 @@ describe('getProviderModels', () => {
     for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const) {
       expect(getModelContextWindow('codex', model)).toBe(272_000);
     }
-  });
-
-  test('returns all gemini models', () => {
-    const models = getProviderModels('gemini');
-    expect(models).toContain('gemini-2.0-flash');
-    expect(models).toContain('gemini-2.5-flash');
-    expect(models).toContain('gemini-2.5-pro');
-    expect(models).toContain('gemini-3.1-flash-lite-preview');
-    expect(models).toContain('gemini-3.1-pro-preview');
-    expect(models).toContain('gemini-3-flash-preview');
-    expect(models).toHaveLength(6);
   });
 
   test('returns empty array for llm-api', () => {
@@ -389,8 +365,8 @@ describe('getDefaultAllowedTools', () => {
     expect(getDefaultAllowedTools('codex')).toEqual([]);
   });
 
-  test('gemini returns an empty array', () => {
-    expect(getDefaultAllowedTools('gemini')).toEqual([]);
+  test('pi returns an empty array', () => {
+    expect(getDefaultAllowedTools('pi')).toEqual([]);
   });
 
   test('llm-api returns lowercase tool names', () => {
@@ -459,18 +435,6 @@ describe('isModelForProvider', () => {
     });
   });
 
-  describe('gemini provider', () => {
-    test('returns true for gemini models', () => {
-      expect(isModelForProvider('gemini', 'gemini-2.5-flash')).toBe(true);
-      expect(isModelForProvider('gemini', 'gemini-3.1-pro-preview')).toBe(true);
-    });
-
-    test('returns false for non-gemini models', () => {
-      expect(isModelForProvider('gemini', 'sonnet')).toBe(false);
-      expect(isModelForProvider('gemini', 'gpt-5.4')).toBe(false);
-    });
-  });
-
   describe('unknown provider', () => {
     test('returns false for any model', () => {
       expect(isModelForProvider('external', 'sonnet')).toBe(false);
@@ -499,12 +463,6 @@ describe('getProviderModelsWithLabels', () => {
     expect(models.some((m) => m.value === 'gpt-5.4')).toBe(true);
   });
 
-  test('returns labeled models for gemini', () => {
-    const models = getProviderModelsWithLabels('gemini');
-    expect(models.length).toBeGreaterThan(0);
-    expect(models.some((m) => m.value === 'gemini-2.5-flash')).toBe(true);
-  });
-
   test('returns empty array for unknown provider', () => {
     expect(getProviderModelsWithLabels('fake')).toEqual([]);
   });
@@ -525,7 +483,7 @@ describe('resolveResumePermissionMode', () => {
 
   test('passes through undefined for non-claude providers', () => {
     expect(resolveResumePermissionMode('codex', undefined)).toBeUndefined();
-    expect(resolveResumePermissionMode('gemini', undefined)).toBeUndefined();
+    expect(resolveResumePermissionMode('pi', undefined)).toBeUndefined();
   });
 });
 
@@ -561,7 +519,7 @@ describe('getAskModeTools', () => {
 
 describe('cross-cutting consistency', () => {
   test('default model for each provider is in its model list', () => {
-    for (const provider of ['claude', 'codex', 'gemini'] as const) {
+    for (const provider of ['claude', 'codex', 'pi'] as const) {
       const defaultModel = getDefaultModel(provider);
       const models = getProviderModels(provider);
       expect(models).toContain(defaultModel);
@@ -569,7 +527,7 @@ describe('cross-cutting consistency', () => {
   });
 
   test('every model in provider list can be resolved to an ID', () => {
-    for (const provider of ['claude', 'codex', 'gemini'] as const) {
+    for (const provider of ['claude', 'codex', 'pi'] as const) {
       const models = getProviderModels(provider);
       for (const model of models) {
         expect(() => resolveModelId(provider, model)).not.toThrow();
@@ -579,7 +537,7 @@ describe('cross-cutting consistency', () => {
   });
 
   test('every model in provider list passes isModelForProvider', () => {
-    for (const provider of ['claude', 'codex', 'gemini'] as const) {
+    for (const provider of ['claude', 'codex', 'pi'] as const) {
       const models = getProviderModels(provider);
       for (const model of models) {
         expect(isModelForProvider(provider, model)).toBe(true);
@@ -588,7 +546,7 @@ describe('cross-cutting consistency', () => {
   });
 
   test('no model belongs to multiple providers', () => {
-    const providers = ['claude', 'codex', 'gemini'] as const;
+    const providers = ['claude', 'codex', 'pi'] as const;
     for (let i = 0; i < providers.length; i++) {
       for (let j = i + 1; j < providers.length; j++) {
         const modelsA = getProviderModels(providers[i]);
@@ -600,7 +558,7 @@ describe('cross-cutting consistency', () => {
   });
 
   test('every provider with labels has matching model count', () => {
-    for (const provider of ['claude', 'codex', 'gemini'] as const) {
+    for (const provider of ['claude', 'codex', 'pi'] as const) {
       const models = getProviderModels(provider);
       const labels = getProviderModelsWithLabels(provider);
       expect(labels).toHaveLength(models.length);
@@ -612,7 +570,7 @@ describe('cross-cutting consistency', () => {
 
 describe('getAttachmentLimits', () => {
   test('returns a valid limits tuple for every known provider', () => {
-    const providers = ['claude', 'codex', 'gemini', 'pi', 'cursor', 'llm-api', 'external'] as const;
+    const providers = ['claude', 'codex', 'pi', 'cursor', 'llm-api', 'external'] as const;
     for (const provider of providers) {
       const limits = getAttachmentLimits(provider);
       expect(limits.inlineMaxBytes).toBeGreaterThan(0);
@@ -620,11 +578,6 @@ describe('getAttachmentLimits', () => {
       expect(limits.uploadMaxBytes).toBeGreaterThanOrEqual(limits.inlineMaxBytes);
       expect(limits.hardMaxBytes).toBeGreaterThanOrEqual(limits.uploadMaxBytes);
     }
-  });
-
-  test('gemini upload cap stays under its 20 MB inline-data API ceiling', () => {
-    const limits = getAttachmentLimits('gemini');
-    expect(limits.hardMaxBytes).toBeLessThanOrEqual(20 * 1024 * 1024);
   });
 
   test('claude hard cap stays under its 32 MB request payload ceiling', () => {

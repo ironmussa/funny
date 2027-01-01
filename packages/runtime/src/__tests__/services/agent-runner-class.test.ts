@@ -330,12 +330,12 @@ describe('AgentRunner class', () => {
       // When a thread has a persisted sessionId but no live agent process
       // (server restart, crash, watcher reload), startAgent must NOT pass
       // the stale sessionId to the new process — calling `session/load` on
-      // gemini-cli/codex/pi triggers a replay that races with the response
+      // cursor/codex/pi triggers a replay that races with the response
       // promise and duplicates every prior assistant message and tool call.
       // Instead, context recovery is triggered: sessionId is cleared and
       // the prompt is rebuilt from DB, giving equivalent continuity.
       // The Claude SDK resumes safely by sessionId, so it is exempted from
-      // this guard — this test covers a non-Claude provider (gemini).
+      // this guard — this test covers a non-Claude provider (cursor).
       seedRunnerThread(tmMock, 't1', { sessionId: 'sess-abc' });
 
       let capturedOpts: any = null;
@@ -349,12 +349,12 @@ describe('AgentRunner class', () => {
         't1',
         'continue',
         '/tmp',
-        'gemini-3.1-pro-preview',
+        'default',
         'autoEdit',
         undefined,
         undefined,
         undefined,
-        'gemini',
+        'cursor',
       );
 
       // The stale sessionId must NOT be passed to the new process —

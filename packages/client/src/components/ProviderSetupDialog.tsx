@@ -1,6 +1,8 @@
+import { isAccountProvider } from '@funny/shared/provider-account';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ProviderSignInDialog } from '@/components/ProviderSignInDialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -50,6 +52,7 @@ export function ProviderSetupDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,6 +133,16 @@ export function ProviderSetupDialog({
           onCheck={() => setRevision((value) => value + 1)}
           onInstall={install}
           onClose={onClose}
+          onSignIn={isAccountProvider(provider) ? () => setSigningIn(true) : undefined}
+        />
+        <SetupSignIn
+          provider={provider}
+          projectId={projectId}
+          open={signingIn}
+          onClose={() => {
+            setSigningIn(false);
+            setRevision((value) => value + 1);
+          }}
         />
       </DialogContent>
     </Dialog>
@@ -196,6 +209,7 @@ function SetupActions({
   onCheck,
   onInstall,
   onClose,
+  onSignIn,
 }: {
   status: ProviderSetupStatus | null;
   pending: boolean;
@@ -205,31 +219,93 @@ function SetupActions({
   onCheck: () => void;
   onInstall: () => Promise<void>;
   onClose: () => void;
+  onSignIn?: () => void;
 }) {
   return (
     <div className="flex justify-end gap-2">
       <Button variant="outline" disabled={pending} onClick={onCheck}>
         Check again
       </Button>
-      {status?.loginCommand &&
-        projectId &&
-        (reauthenticate || (status.auth !== 'connected' && status.auth !== 'configured')) && (
-          <Button
-            onClick={() => {
-              openProviderLoginTerminal({
-                projectId,
-                command: status.loginCommand!,
-                shell: status.loginShell ?? 'default',
-                label: `Connect ${label}`,
-              });
-              onClose();
-            }}
-          >
-            Connect {label}
-          </Button>
-        )}
+      <ConnectActions
+        status={status}
+        reauthenticate={reauthenticate}
+        projectId={projectId}
+        label={label}
+        onSignIn={onSignIn}
+        onClose={onClose}
+      />
       <InstallAction status={status} pending={pending} onInstall={onInstall} />
     </div>
+  );
+}
+
+/** The in-funny sign-in, opened from the setup dialog. */
+function SetupSignIn({
+  provider,
+  projectId,
+  open,
+  onClose,
+}: {
+  provider: string;
+  projectId?: string | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  if (!open || !isAccountProvider(provider)) return null;
+  return (
+    <ProviderSignInDialog
+      provider={provider}
+      target={{ projectId: projectId ?? undefined }}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Sign in: in funny for the providers that allow it, in a terminal for all. */
+function ConnectActions({
+  status,
+  reauthenticate,
+  projectId,
+  label,
+  onSignIn,
+  onClose,
+}: {
+  status: ProviderSetupStatus | null;
+  reauthenticate: boolean;
+  projectId?: string | null;
+  label: string;
+  onSignIn?: () => void;
+  onClose: () => void;
+}) {
+  if (!status) return null;
+  const signedIn = status.auth === 'connected' || status.auth === 'configured';
+  if (signedIn && !reauthenticate) return null;
+  const terminal = status.loginCommand && projectId;
+  return (
+    <>
+      {terminal && (
+        <Button
+          variant={onSignIn ? 'ghost' : 'default'}
+          data-testid="provider-setup-terminal"
+          onClick={() => {
+            openProviderLoginTerminal({
+              projectId,
+              command: status.loginCommand!,
+              shell: status.loginShell ?? 'default',
+              label: `Connect ${label}`,
+            });
+            onClose();
+          }}
+        >
+          {onSignIn ? 'Use the terminal' : `Connect ${label}`}
+        </Button>
+      )}
+      {onSignIn && status.state === 'installed' && (
+        <Button data-testid="provider-setup-sign-in" onClick={onSignIn}>
+          Connect {label}
+        </Button>
+      )}
+    </>
   );
 }
 

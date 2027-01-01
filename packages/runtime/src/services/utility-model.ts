@@ -6,7 +6,7 @@
  * Three backends:
  * - `claude` (and legacy `claude-sdk`): one Claude Agent SDK `query()` (plan
  *   mode, no tools, one turn).
- * - Other agent providers (`codex`, `gemini`, `pi`, `cursor`, `opencode`,
+ * - Other agent providers (`codex`, `pi`, `cursor`, `opencode`,
  *   `antigravity`): a single-turn `defaultProcessFactory` run in
  *   plan mode with no tools.
  * - LLM API (`anthropic`, `openai`, `ollama`, `openai-compatible`): `completeOnce`

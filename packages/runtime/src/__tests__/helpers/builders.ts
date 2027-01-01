@@ -179,7 +179,7 @@ function profileServiceFake(): IProfileService {
 }
 
 function agentProfilesFake(): IAgentExecutionProfileService {
-  return { resolveEffectiveProfile: vi.fn() };
+  return { resolveEffectiveProfile: vi.fn(), resolveProfile: vi.fn() };
 }
 
 function analyticsFake(): IAnalyticsService {

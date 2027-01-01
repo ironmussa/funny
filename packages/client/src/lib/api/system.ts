@@ -7,9 +7,28 @@ import type {
   StreamQuality,
   Thread,
 } from '@funny/shared';
+import type {
+  AccountProvider,
+  ProviderAccount,
+  SignInAttempt,
+} from '@funny/shared/provider-account';
 import type { AdvertisedProvider } from '@funny/shared/runner-protocol';
 
 import { request, requestForThread, requestInThread } from './_core';
+
+/** Which account of a provider: a Claude profile's, and on which runner. */
+export interface AccountRoute {
+  profileId?: string;
+  projectId?: string | null;
+}
+
+function accountPath(provider: AccountProvider, action: string, target: AccountRoute): string {
+  const query = new URLSearchParams();
+  if (target.profileId) query.set('profileId', target.profileId);
+  if (target.projectId) query.set('projectId', target.projectId);
+  const search = query.size > 0 ? `?${query}` : '';
+  return `/system/providers/${provider}/account${action}${search}`;
+}
 
 export type { AdvertisedProvider };
 
@@ -166,6 +185,30 @@ export const systemApi = {
       `/system/providers/${encodeURIComponent(provider)}/setup${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,
       { method: 'POST' },
     ),
+
+  // Claude, Codex and Grok accounts on the runner (openspec provider-account-login).
+  // `projectId` routes to that project's runner, else the user's default one.
+  providerAccount: (provider: AccountProvider, target: AccountRoute = {}) =>
+    request<ProviderAccount>(accountPath(provider, '', target)),
+  signOutProvider: (provider: AccountProvider, target: AccountRoute = {}) =>
+    request<ProviderAccount>(accountPath(provider, '/sign-out', { projectId: target.projectId }), {
+      method: 'POST',
+      body: JSON.stringify({ profileId: target.profileId }),
+    }),
+  startProviderSignIn: (provider: AccountProvider, target: AccountRoute = {}) =>
+    request<SignInAttempt>(accountPath(provider, '/sign-in', { projectId: target.projectId }), {
+      method: 'POST',
+      body: JSON.stringify({ profileId: target.profileId }),
+    }),
+  providerSignIn: (provider: AccountProvider, target: AccountRoute = {}) =>
+    request<{ attempt: SignInAttempt | null }>(accountPath(provider, '/sign-in', target)),
+  submitProviderSignInCode: (provider: AccountProvider, code: string, target: AccountRoute = {}) =>
+    request<SignInAttempt>(
+      accountPath(provider, '/sign-in/code', { projectId: target.projectId }),
+      { method: 'POST', body: JSON.stringify({ profileId: target.profileId, code }) },
+    ),
+  cancelProviderSignIn: (provider: AccountProvider, target: AccountRoute = {}) =>
+    request<{ ok: boolean }>(accountPath(provider, '/sign-in', target), { method: 'DELETE' }),
 
   // Deployment mode — 'team' when served by the central server (no co-located
   // Claude CLI; runner-only onboarding steps are skipped), 'standalone' when

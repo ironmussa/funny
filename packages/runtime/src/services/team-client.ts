@@ -20,16 +20,14 @@ import { hostname } from 'os';
 import { join } from 'path';
 
 import {
-  disableBuiltinProvider,
-  enableBuiltinProvider,
-  getActiveBuiltinProviders,
+  applyBuiltinSelection,
+  getBuiltinSelection,
   getActiveProviderSpawnRefs,
   getAdvertisedProviders,
   loadProviderExtensions,
 } from '@funny/core/agents';
 import type { AgentModel, Project, WSEvent } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
-import { GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
@@ -69,7 +67,7 @@ async function advertisedProviderState(): Promise<{
   const availableProviders = await resolveProviderAvailability(getActiveProviderSpawnRefs());
   return {
     providers: getAdvertisedProviders(),
-    activeBuiltins: getActiveBuiltinProviders(),
+    activeBuiltins: getBuiltinSelection(),
     availableProviders,
     // Read after the availability above, which fills the provider cache.
     unavailableModels: (await getAvailableProviders()).get('claude')?.droppedModels ?? [],
@@ -233,11 +231,7 @@ async function applyPersistedBuiltinProviders(): Promise<void> {
   try {
     const active = await remoteProjects.getActiveBuiltinProviders();
     if (!active) return; // no stored override — keep the FUNNY_PROVIDERS default
-    const want = new Set(active);
-    for (const id of GATEABLE_ACP_PROVIDER_IDS) {
-      if (want.has(id)) enableBuiltinProvider(id);
-      else disableBuiltinProvider(id);
-    }
+    applyBuiltinSelection(active);
     log.info('Restored persisted built-in provider selection', {
       namespace: 'runner',
       active,

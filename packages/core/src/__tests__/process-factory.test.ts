@@ -13,6 +13,9 @@ import type { IAgentProcess, AgentProcessOptions } from '../agents/interfaces.js
 import {
   defaultProcessFactory,
   disableBuiltinProvider,
+  applyBuiltinSelection,
+  getBuiltinSelection,
+  isLastEnabledProvider,
   enableBuiltinProvider,
   getActiveBuiltinProviders,
   registerProvider,
@@ -80,7 +83,7 @@ describe('process-factory', () => {
   });
 
   test('gated ACP providers answer approvals on the live connection', () => {
-    for (const provider of ['antigravity', 'grok', 'gemini', 'cursor', 'opencode']) {
+    for (const provider of ['antigravity', 'grok', 'cursor', 'opencode']) {
       expect(resolvePermissionApprovalCapability(provider)).toEqual({
         kind: 'structured',
         transport: 'codex-acp',
@@ -90,15 +93,6 @@ describe('process-factory', () => {
     expect(resolvePermissionApprovalCapability('pi')).toBeUndefined();
     // An external provider id that is an inherited object key is not a built-in.
     expect(resolvePermissionApprovalCapability('constructor')).toBeUndefined();
-  });
-
-  test('creates a gemini process when provider is "gemini"', () => {
-    try {
-      const process = defaultProcessFactory.create({ ...baseOpts, provider: 'gemini' });
-      expect(process.constructor.name).toBe('GeminiACPProcess');
-    } catch {
-      // Optional dependency
-    }
   });
 
   test('creates a cursor process when provider is "cursor"', () => {
@@ -147,6 +141,12 @@ describe('process-factory', () => {
     );
   });
 
+  test('refuses a Gemini CLI start, never running it on another provider', () => {
+    expect(() => defaultProcessFactory.create({ ...baseOpts, provider: 'gemini' })).toThrow(
+      'Gemini is no longer part of funny',
+    );
+  });
+
   test('registerProvider adds a new provider to the registry', () => {
     registerProvider('mock', MockProcess);
     const process = defaultProcessFactory.create({ ...baseOpts, provider: 'mock' });
@@ -190,7 +190,7 @@ describe('resolveActiveAcpProviders (lean-core)', () => {
   });
 
   test('a lean list limits to the named gateable ACP providers', () => {
-    expect(resolveActiveAcpProviders('codex,gemini').sort()).toEqual(['gemini']);
+    expect(resolveActiveAcpProviders('codex,grok').sort()).toEqual(['grok']);
   });
 
   test('trims whitespace and ignores unknown / non-gateable entries', () => {
@@ -198,30 +198,28 @@ describe('resolveActiveAcpProviders (lean-core)', () => {
   });
 
   test('preserves the registry order of GATEABLE_ACP_PROVIDER_IDS', () => {
-    const out = resolveActiveAcpProviders('opencode,gemini');
+    const out = resolveActiveAcpProviders('opencode,grok');
     expect(out).toEqual(GATEABLE_ACP_PROVIDER_IDS.filter((id) => out.includes(id)));
   });
 });
 
 describe('enable / disable built-in providers (lean-core live toggle)', () => {
   test('disable removes a built-in from the active set + factory; enable restores it', () => {
-    expect(getActiveBuiltinProviders()).toContain('gemini');
+    expect(getActiveBuiltinProviders()).toContain('grok');
 
-    expect(disableBuiltinProvider('gemini')).toBe(true);
-    expect(getActiveBuiltinProviders()).not.toContain('gemini');
-    expect(defaultProcessFactory.create({ ...baseOpts, provider: 'gemini' }).constructor.name).toBe(
-      'SDKClaudeProcess',
-    ); // gated → falls back
+    expect(disableBuiltinProvider('grok')).toBe(true);
+    expect(getActiveBuiltinProviders()).not.toContain('grok');
+    // Refused, never run on Claude.
+    expect(() => defaultProcessFactory.create({ ...baseOpts, provider: 'grok' })).toThrow(
+      'is turned off',
+    );
 
-    expect(enableBuiltinProvider('gemini')).toBe(true);
-    expect(getActiveBuiltinProviders()).toContain('gemini');
+    expect(enableBuiltinProvider('grok')).toBe(true);
+    expect(getActiveBuiltinProviders()).toContain('grok');
   });
 
   test('enable/disable ignore non-ACP-built-in ids', () => {
-    expect(enableBuiltinProvider('claude')).toBe(false);
-    expect(enableBuiltinProvider('codex')).toBe(false);
     expect(enableBuiltinProvider('pi')).toBe(false);
-    expect(disableBuiltinProvider('codex')).toBe(false);
     expect(disableBuiltinProvider('not-a-provider')).toBe(false);
   });
 
@@ -235,5 +233,29 @@ describe('enable / disable built-in providers (lean-core live toggle)', () => {
 
     // Restore for any later tests sharing the module-global registry.
     enableBuiltinProvider('cursor');
+  });
+});
+
+describe('Claude and Codex turned off (provider-account-login)', () => {
+  test('are only marked hidden: their threads still run on them', () => {
+    disableBuiltinProvider('claude');
+    expect(getBuiltinSelection()).toContain('!claude');
+    expect(getActiveBuiltinProviders()).not.toContain('claude' as never);
+    expect(defaultProcessFactory.create({ ...baseOpts, provider: 'claude' }).constructor.name).toBe(
+      'SDKClaudeProcess',
+    );
+    enableBuiltinProvider('claude');
+    expect(getBuiltinSelection()).not.toContain('!claude');
+  });
+
+  test('a stored selection restores them, and the last provider is known', () => {
+    const before = getBuiltinSelection();
+    applyBuiltinSelection(['!claude']);
+    expect(getActiveBuiltinProviders()).toEqual([]);
+    expect(isLastEnabledProvider('codex')).toBe(true);
+    expect(isLastEnabledProvider('claude')).toBe(false);
+    applyBuiltinSelection(before);
+    expect(getBuiltinSelection()).toEqual(before);
+    expect(isLastEnabledProvider('codex')).toBe(false);
   });
 });

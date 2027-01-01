@@ -27,7 +27,7 @@ describe('UtilityModelSetting', () => {
     for (const value of [
       { provider: 'claude', model: 'haiku', effort: 'low' },
       { provider: 'codex', model: 'o4-mini', effort: 'high' },
-      { provider: 'gemini', model: 'gemini-2.5-flash' },
+      { provider: 'antigravity', model: 'default' },
       { provider: 'claude-sdk', model: 'haiku' },
     ]) {
       expect(UtilityModelSetting.safeParse(value).success).toBe(true);

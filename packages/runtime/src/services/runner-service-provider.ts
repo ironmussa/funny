@@ -295,6 +295,11 @@ export function createRunnerServiceProvider(): RuntimeServiceProvider {
         const { profileForThisRunner } = await import('./sandbox-runner.js');
         return profileForThisRunner(await remoteResolveAgentExecutionProfile(projectId, userId));
       },
+      async resolveProfile(profileId, userId) {
+        const { remoteResolveAgentExecutionProfile } =
+          await import('./remote-project-identity-client.js');
+        return remoteResolveAgentExecutionProfile('', userId, profileId);
+      },
     },
 
     analytics: {

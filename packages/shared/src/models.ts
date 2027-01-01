@@ -18,7 +18,6 @@ import {
   ACP_MANIFESTS,
   antigravityModels,
   cursorModels,
-  geminiModels,
   grokModels,
   opencodeModels,
   piModels,
@@ -277,7 +276,6 @@ export const codexModels = {
 export const MODEL_REGISTRY = {
   claude: claudeModels,
   codex: codexModels,
-  gemini: geminiModels,
   pi: piModels,
   cursor: cursorModels,
   opencode: opencodeModels,
@@ -289,7 +287,6 @@ export const MODEL_REGISTRY = {
 
 export type ClaudeModel = keyof typeof claudeModels;
 export type CodexModel = keyof typeof codexModels;
-export type GeminiModel = keyof typeof geminiModels;
 export type PiModel = keyof typeof piModels;
 export type CursorModel = keyof typeof cursorModels;
 export type OpenCodeModel = keyof typeof opencodeModels;
@@ -298,7 +295,6 @@ export type GrokModel = keyof typeof grokModels;
 export type AgentModel =
   | ClaudeModel
   | CodexModel
-  | GeminiModel
   | PiModel
   | CursorModel
   | OpenCodeModel
@@ -332,15 +328,14 @@ const PROVIDER_DEFAULT_MODEL: ByProvider<AgentModel> = {
 
 // ── Per-provider attachment limits ────────────────────────────
 // Values track upstream API ceilings: Anthropic accepts ~32 MB per request,
-// Gemini caps inline data at ~20 MB before requiring the Files API, OpenAI
-// (Codex) accepts ~25 MB. We keep `inlineMaxBytes` low (100 KB) across the
+// OpenAI (Codex) accepts ~25 MB. We keep `inlineMaxBytes` low (100 KB) across the
 // board so the prompt stays cheap per turn — larger files should go through
 // the upload path so the agent reads them on demand with the Read tool.
 
 const KB = 1024;
 const MB = 1024 * 1024;
 
-// gemini / cursor / opencode ceilings come from their manifests.
+// cursor / opencode ceilings come from their manifests.
 // Non-ACP providers route through multiple upstream providers — use the
 // smallest common ceiling so we never exceed the weakest backend.
 const PROVIDER_ATTACHMENT_LIMITS: ByProvider<AttachmentLimits> = {
@@ -359,7 +354,7 @@ const PROVIDER_ATTACHMENT_LIMITS: ByProvider<AttachmentLimits> = {
  * under their name, and starting one is refused (`retiredProviderProblem`),
  * never handed to another provider.
  */
-const RETIRED_PROVIDERS = { deepagent: 'Deep Agent' } as const;
+const RETIRED_PROVIDERS = { deepagent: 'Deep Agent', gemini: 'Gemini' } as const;
 
 /** Whether `provider` is one funny used to have. */
 export function isRetiredProvider(provider: string): provider is keyof typeof RETIRED_PROVIDERS {
@@ -373,7 +368,7 @@ export interface ModelInfo {
   label: string;
 }
 
-// gemini / cursor / opencode labels come from their manifests.
+// cursor / opencode labels come from their manifests.
 export const PROVIDER_LABELS: ByProvider<string> = {
   ...RETIRED_PROVIDERS,
   claude: 'Claude',
@@ -432,9 +427,6 @@ const CLAUDE_DEFAULT_TOOLS = [
 
 const CODEX_DEFAULT_TOOLS: string[] = [];
 
-// Gemini manages its own tools via ACP — no default tool list needed
-const GEMINI_DEFAULT_TOOLS: string[] = [];
-
 // Pi manages its own tools via ACP — no default tool list needed
 const PI_DEFAULT_TOOLS: string[] = [];
 
@@ -458,14 +450,6 @@ export const PROVIDER_KEY_REGISTRY: ProviderKeyConfig[] = [
     helpUrl: 'https://github.com/settings/tokens',
     description: 'Used for push, PR, and private repo operations.',
     envVar: 'GH_TOKEN',
-  },
-  {
-    id: 'gemini',
-    label: 'Google Gemini API Key',
-    helpUrl: 'https://aistudio.google.com/apikey',
-    description: 'Required for Gemini models (Flash, Pro).',
-    envVar: 'GEMINI_API_KEY',
-    requiredByProviders: ['gemini'],
   },
   {
     id: 'openai',
@@ -645,7 +629,7 @@ export function resolvePermissionMode(
   mode: PermissionMode,
 ): string | undefined {
   if (provider === 'claude') return CLAUDE_PERMISSION_MAP[mode];
-  // Codex, Gemini and opencode map permission/session modes inside their own
+  // Codex and opencode map permission/session modes inside their own
   // ACP adapters (e.g. opencode's `session/set_mode`: plan → plan, else build),
   // so the shared resolver returns undefined for them.
   return undefined;
@@ -669,7 +653,6 @@ export function resolveResumePermissionMode(
 export function getDefaultAllowedTools(provider: AgentProvider): string[] {
   if (provider === 'claude') return [...CLAUDE_DEFAULT_TOOLS];
   if (provider === 'codex') return [...CODEX_DEFAULT_TOOLS];
-  if (provider === 'gemini') return [...GEMINI_DEFAULT_TOOLS];
   if (provider === 'pi') return [...PI_DEFAULT_TOOLS];
   if (provider === 'cursor') return [...CURSOR_DEFAULT_TOOLS];
   if (provider === 'opencode') return [...OPENCODE_DEFAULT_TOOLS];

@@ -26,7 +26,6 @@ import { useProjectStore } from '@/stores/project-store';
 const PROVIDERS: Array<{ id: string; label: string }> = [
   { id: 'claude', label: 'Claude' },
   { id: 'codex', label: 'Codex' },
-  { id: 'gemini', label: 'Gemini' },
   { id: 'cursor', label: 'Cursor' },
   { id: 'opencode', label: 'opencode' },
   { id: 'antigravity', label: 'Antigravity' },

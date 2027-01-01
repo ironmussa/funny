@@ -361,6 +361,8 @@ export interface IAgentExecutionProfileService {
     projectId: string,
     userId: string,
   ): Promise<ResolvedAgentExecutionProfileResponse>;
+  /** One of the user's profiles by id, bound to a project or not. */
+  resolveProfile(profileId: string, userId: string): Promise<ResolvedAgentExecutionProfileResponse>;
 }
 
 // ── Analytics service ───────────────────────────────────────────

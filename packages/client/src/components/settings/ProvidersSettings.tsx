@@ -1,3 +1,4 @@
+import { isAccountProvider } from '@funny/shared/provider-account';
 import { ACP_MANIFESTS, GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { AlertTriangle, Cpu, Package, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -23,10 +24,16 @@ import { systemApi, type AdvertisedProvider } from '@/lib/api/system';
 import { createClientLogger } from '@/lib/client-logger';
 import { whilePending } from '@/lib/while-pending';
 
+import { ProviderAccounts } from './ProviderAccounts';
+
 const log = createClientLogger('providers-settings');
 
 /** The gateable built-in ACP providers, with their display labels. */
-const BUILTIN_ACP = GATEABLE_ACP_PROVIDER_IDS.map((id) => ({ id, label: ACP_MANIFESTS[id].label }));
+// Grok's switch is on its account row above.
+const BUILTIN_ACP = GATEABLE_ACP_PROVIDER_IDS.filter((id) => !isAccountProvider(id)).map((id) => ({
+  id,
+  label: ACP_MANIFESTS[id].label,
+}));
 
 /** Heuristic: a git URL vs a local path on the runner. */
 function isGitSource(s: string): boolean {
@@ -121,6 +128,8 @@ export function ProvidersSettings() {
 
   return (
     <>
+      <ProviderAccounts />
+
       <p className="text-muted-foreground px-1 pb-3 text-sm">
         Install ACP agent providers onto your runner. A provider is a declarative manifest pointing
         at an agent CLI already installed on the runner — installing one lets funny launch that

@@ -9,7 +9,6 @@ import { randomUUID } from 'crypto';
 
 import type { AgentAccountInfo } from '@funny/shared';
 import { definedJsonFields, type JsonObject } from '@funny/shared/json';
-import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
 import type { DebugLogger } from '../debug.js';
@@ -361,44 +360,6 @@ export function extractACPAccountInfo(meta: ACPMeta): AgentAccountInfo | null {
     ),
     apiProvider: firstNonEmpty(nested?.apiProvider, record.apiProvider),
   });
-}
-
-const geminiTrustedFoldersSchema = z.record(z.string(), z.string());
-
-/**
- * Mark the cwd as a trusted folder for gemini's `--yolo` mode by writing to
- * `~/.gemini/trustedFolders.json`. gemini-cli silently downgrades `--yolo` to
- * default approval unless the folder is pre-trusted. The ONLY imperative
- * prelaunch selector — named in core, never authored by a manifest.
- */
-export async function ensureGeminiTrustedFolder(cwd: string, dlog: DebugLogger): Promise<void> {
-  try {
-    const os = await import('os');
-    const path = await import('path');
-    const fs = await import('fs/promises');
-    const trustedPath = path.join(os.homedir(), '.gemini', 'trustedFolders.json');
-    let trusted: Record<string, string> = {};
-    try {
-      // gemini writes trustedFolders.json as a folder → trust-level map; anything
-      // else is replaced by a fresh map.
-      const parsed = parseStoredJson(
-        geminiTrustedFoldersSchema,
-        await fs.readFile(trustedPath, 'utf-8'),
-        trustedPath,
-      );
-      if (parsed.ok) trusted = parsed.value;
-    } catch {
-      // file missing / unreadable — start fresh
-    }
-    if (trusted[cwd] === 'TRUST_FOLDER') return;
-    trusted[cwd] = 'TRUST_FOLDER';
-    await fs.mkdir(path.dirname(trustedPath), { recursive: true });
-    await fs.writeFile(trustedPath, JSON.stringify(trusted, null, 2));
-    dlog.info('marked folder as TRUST_FOLDER for gemini yolo mode', { cwd, trustedPath });
-  } catch (e) {
-    // SAFETY: fs and JSON errors are Error instances; the message is only logged.
-    dlog.warn('failed to mark gemini trusted folder', { cwd, error: (e as Error)?.message });
-  }
 }
 
 /** Filter configured MCP servers against the agent's advertised HTTP/SSE support. */

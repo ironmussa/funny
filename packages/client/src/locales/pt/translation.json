@@ -973,6 +973,38 @@
     "searchRemotes": "Buscar remotos",
     "noRemotes": "Sem remotos"
   },
+  "providerAccounts": {
+    "title": "Contas",
+    "description": "As contas com as quais o seu runner padrão inicia sessão. Desativar um provedor apenas o oculta do seletor de modelos.",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "signOutTitle": "Sair de {{provider}}?",
+    "signOutDescription": "Todas as ferramentas que compartilham este login no runner também saem, e os agentes que o usam podem falhar.",
+    "checking": "Verificando…",
+    "enable": "Oferecer {{provider}} no seletor de modelos",
+    "state": {
+      "signedIn": "Sessão iniciada",
+      "signedOut": "Sem sessão",
+      "configured": "Configurado com uma API key ou um token",
+      "notInstalled": "Não instalado no runner",
+      "unknown": "Não foi possível verificar a sessão"
+    },
+    "signInTitle": "Entrar em {{provider}}",
+    "signInDescription": "A sessão fica salva no seu runner.",
+    "verifying": "Verificando o código…",
+    "starting": "Iniciando o login…",
+    "signedInDone": "Sessão iniciada.",
+    "retry": "Começar de novo",
+    "done": "Concluído",
+    "openPage": "Abrir a página de login",
+    "copyLink": "Copiar link",
+    "enterCode": "Digite este código nessa página:",
+    "copyCode": "Copiar código",
+    "pasteCode": "Depois cole o código que a página mostrar:",
+    "submit": "Enviar",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar"
+  },
   "settings": {
     "projectSandbox": "Sandbox",
     "projectSandboxVariant": "Tipo de sandbox",

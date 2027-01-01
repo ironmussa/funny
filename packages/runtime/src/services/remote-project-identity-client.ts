@@ -99,10 +99,12 @@ class RemoteProjectIdentityClient {
   async resolveAgentExecutionProfile(
     projectId: string,
     userId: string,
+    profileId?: string,
   ): Promise<ResolvedAgentExecutionProfileResponse> {
     const response = await this.request('data:resolve_agent_execution_profile', {
       projectId,
       userId,
+      profileId,
     });
     return {
       profile: response?.profile ?? null,

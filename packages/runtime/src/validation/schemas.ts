@@ -20,8 +20,7 @@ import { z } from 'zod';
 
 /** Build a zod enum from the keys of a MODEL_REGISTRY sub-map. */
 function registryEnum<P extends keyof typeof MODEL_REGISTRY>(provider: P) {
-  // SAFETY: the providers this is called with (claude, codex,
-  // gemini) each list at least one model in MODEL_REGISTRY, so the key
+  // SAFETY: the providers this is called with (claude, codex) each list at least one model in MODEL_REGISTRY, so the key
   // list is non-empty, as z.enum's tuple type expects.
   const keys = Object.keys(MODEL_REGISTRY[provider]) as [string, ...string[]];
   return z.enum(keys);
@@ -39,7 +38,6 @@ const threadRuntimeSchema = z.enum(['local', 'remote']);
 export const agentProviderSchema = z.string().min(1);
 const claudeModelSchema = registryEnum('claude');
 const codexModelSchema = registryEnum('codex');
-const geminiModelSchema = registryEnum('gemini');
 // Pi's catalog is discovered at runtime from the Pi SDK (see pi-sdk.ts), so
 // the static registry only carries a `default` sentinel. Accept any non-empty
 // string here — `resolveModelId` already passes pi values through unchanged
@@ -56,7 +54,6 @@ const grokModelSchema = z.string().min(1);
 const agentModelSchema = z.union([
   claudeModelSchema,
   codexModelSchema,
-  geminiModelSchema,
   piModelSchema,
   cursorModelSchema,
   opencodeModelSchema,

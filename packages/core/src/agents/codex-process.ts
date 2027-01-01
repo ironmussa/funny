@@ -293,6 +293,9 @@ export class CodexProcess extends BaseAgentProcess {
       // it; a sandbox here would make Codex ignore the profile.
       sandbox: sandbox?.sandboxMode,
       approvalPolicy: sandbox?.approvalPolicy,
+      // Approvals go to funny (saved rules, then the card). Codex 0.180 gives a
+      // workspace-write thread that names no reviewer to its automatic one.
+      approvalsReviewer: 'user',
       // funny's system prefix ([PROJECT SECRETS], [PREVIEWABLE ASSETS], project
       // instructions), as Claude gets it appended to its system prompt.
       developerInstructions: this.options.systemPrefix || undefined,

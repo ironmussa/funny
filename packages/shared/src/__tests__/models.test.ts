@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 
+import { getEffortLevels } from '../effort-levels.js';
 import {
   DEFAULT_FOLLOW_UP_MODE,
   followUpNeverCutsTurn,
@@ -106,7 +107,7 @@ describe('resolveModelId', () => {
     test('exposes GPT-6.1 Sol through the registry and model selector', () => {
       expect(resolveModelId('codex', 'gpt-6.1-sol')).toBe('gpt-6.1-sol');
       expect(isModelForProvider('codex', 'gpt-6.1-sol')).toBe(true);
-      expect(getModelContextWindow('codex', 'gpt-6.1-sol')).toBe(1_050_000);
+      expect(getModelContextWindow('codex', 'gpt-6.1-sol')).toBe(500_000);
       expect(getProviderModelsWithLabels('codex')).toContainEqual({
         value: 'gpt-6.1-sol',
         label: 'GPT-6.1 Sol',
@@ -116,12 +117,29 @@ describe('resolveModelId', () => {
     test('exposes GPT-6 Astra through the registry and model selector', () => {
       expect(resolveModelId('codex', 'gpt-6-astra')).toBe('gpt-6-astra');
       expect(isModelForProvider('codex', 'gpt-6-astra')).toBe(true);
-      expect(getModelContextWindow('codex', 'gpt-6-astra')).toBe(1_050_000);
+      expect(getModelContextWindow('codex', 'gpt-6-astra')).toBe(272_000);
       expect(getProviderModelsWithLabels('codex')).toContainEqual({
         value: 'gpt-6-astra',
         label: 'GPT-6 Astra',
       });
     });
+
+    test.each([
+      ['gpt-6.3-astra', 'GPT-6.3 Astra', 272_000],
+      ['gpt-6.2-sol', 'GPT-6.2 Sol', 500_000],
+      ['gpt-6.2-astra', 'GPT-6.2 Astra', 272_000],
+      ['gpt-6.1-terra', 'GPT-6.1 Terra', 500_000],
+      ['gpt-6-sol', 'GPT-6 Sol', 272_000],
+      ['gpt-6-luna', 'GPT-6 Luna', 272_000],
+    ] as const)(
+      'exposes %s with its label, context window and max effort',
+      (model, label, window) => {
+        expect(resolveModelId('codex', model)).toBe(model);
+        expect(getModelContextWindow('codex', model)).toBe(window);
+        expect(getProviderModelsWithLabels('codex')).toContainEqual({ value: model, label });
+        expect(getEffortLevels(model, 'codex').map((level) => level.value)).toContain('max');
+      },
+    );
 
     test('resolves gpt-5.6 variants', () => {
       expect(resolveModelId('codex', 'gpt-5.6-sol')).toBe('gpt-5.6-sol');
@@ -261,12 +279,12 @@ describe('getProviderModels', () => {
     expect(models).toContain('gpt-5.4');
     expect(models).toContain('gpt-5.4-mini');
     expect(models).toContain('gpt-5.2');
-    expect(models).toHaveLength(9);
+    expect(models).toHaveLength(15);
   });
 
   test('GPT-5.6 Codex variants use the local Codex metadata context window', () => {
     for (const model of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const) {
-      expect(getModelContextWindow('codex', model)).toBe(372_000);
+      expect(getModelContextWindow('codex', model)).toBe(272_000);
     }
   });
 

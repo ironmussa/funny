@@ -1,16 +1,14 @@
 # Design
 
+`orchestrator-crew-wake` goes first. Its design decides how the crew is read, the
+wake, its sweep and bounds, the notes folder and the rules. What sandboxes and
+limits add is decided here.
+
 ## Context
 
-- `funny_spawn_thread` (`runtime/services/agent-watch-tool.ts`) goes to the server
-  only with `project` or `mode: 'sandbox'`. Any other spawn is created by the
-  runner, so the server cannot bound it.
 - `server/services/agent-spawn-thread.ts` starts sandbox children through the
   sandbox launcher, 10 per hour and owner. `spawnThreadAccess` refuses a parent
   that is a sandbox, read-only, steer-shared or itself spawned.
-- `notifyTerminalStatusPersisted` (`data-message-handlers.ts`) is the durable
-  signal that a thread ended.
-- `factory_run_wakes` already solves claiming a wake once across processes.
 - `funny_thread_changes` runs git in a checkout on the runner that asks, which
   does not have a sandbox child's checkout.
 - `services/sandbox-checkout.ts` clones with `--branch <base>` and stays on it. No
@@ -22,35 +20,30 @@
 
 ## Goals / Non-Goals
 
-**Goals:** keep the crew's work off the laptop; react to children without
-polling; bound a crew before it is woken automatically.
+**Goals:** keep the crew's work off the laptop; bound what it costs; move work
+between children safely.
 
 **Non-Goals:** nested crews; opening the sandbox trust boundary; a hard cut of a
 running child at an exact cost.
 
 ## Decisions
 
-### D1. The crew is read from the stored rows
+### D2. Sandbox becomes the default
 
-A child is a thread with `source = 'agent-spawn'` whose `parent_thread_id` is the
-orchestrator. Archived children are left out of the wakes. No membership table.
+The server applies `sandbox` instead of `worktree` when no mode was named. A
+sandbox failure is returned as an error: a fallback to the laptop would bring back
+the problem this change solves.
 
-### D2. Every spawn of an orchestrator is decided on the server
-
-The runner sends all of them through `data:spawn_thread`. The server reads the
-parent's stored policy, applies `sandbox` when no mode was named, then checks the
-limits. The agent does not say it is an orchestrator.
-
-The runner path refuses an orchestrator parent, so an older path cannot skip the
-limits. A sandbox failure is returned as an error: a fallback to the laptop would
-bring back the problem this change solves.
+Every spawn of an orchestrator now goes through `data:spawn_thread`, since only the
+server can bound it. The runner path refuses an orchestrator parent, so an older
+path cannot skip the limits.
 
 ### D3. Limits are counted by thread, in two pools
 
 | Limit                    | Default | Counts                                                              |
 | ------------------------ | ------- | ------------------------------------------------------------------- |
 | Sandbox children at once | 5       | sandbox children in `setting_up`, `pending`, `running` or `waiting` |
-| Laptop children at once  | 1       | `local` and `worktree` children in the same statuses                |
+| Laptop children at once  | 3       | `local` and `worktree` children in the same states                  |
 | Sandbox starts per hour  | 10      | sandbox children the orchestrator started in the last hour          |
 | Budget (USD)             | none    | `threads.cost` of the orchestrator and all its children             |
 
@@ -64,39 +57,18 @@ The budget is checked before a spawn, a message to a child and a wake. A running
 turn is not cut, so the crew may end over it. It holds the agents' reported cost
 only, not the machines' price, and the screen says so.
 
-Limits live in `thread_crews`, one row per orchestrator. Only the owner's browser
+Limits live in the crew's `thread_crews` row. Only the owner's browser
 session changes them; no agent tool does.
 
-### D4. The wake is the server's and names states, not text
+### D4. Sandbox events join the wake, and a sandbox's words stay data
 
-Events: ended, failed, stopped, waiting for a person, sandbox failed or lost. The
-text is a template with thread ids, links and states. Titles, questions and the
-child's words are left out: a sandbox's content is not trusted to instruct an
-agent that acts as the owner. For the same reason `funny_read_thread` returns a
+New events: sandbox failed or lost. The wake still names states only: a sandbox's
+content is not trusted to instruct an agent that acts as the owner. For the same
+reason `funny_read_thread` returns a
 sandbox child's messages between nonce markers, as another agent's report.
 
 _Alternative:_ let a sandbox child's message through directly. Rejected: it gives
 a prompt injection in a sandbox a turn in a thread with the owner's tools.
-
-### D5. A durable sweep, with the status write as a nudge
-
-`thread_crews` keeps the last state seen of each child and the wakes left. A
-status write asks for an early pass; a periodic pass finds what a restart or a
-lost signal missed. A wake is claimed with compare-and-set and put back if its
-delivery fails, as `factory_run_wakes` does. The shared part is extracted, not
-copied.
-
-Routine ends wait 10 seconds for siblings. A failure or a wait for a person does
-not. Nothing interrupts a turn: events wait until the orchestrator is idle.
-
-A child that ends again after a message is a new event, so the state key includes
-the turn, not only the status.
-
-### D6. Wakes are bounded between the owner's messages
-
-At most 50 wakes in a row without a message from the owner. The last one says so,
-and the owner's next message restores them. This stops a crew and its
-orchestrator from waking each other all night when no budget is set.
 
 ### D7. Changes are read on the child's machine
 
@@ -192,9 +164,8 @@ No tool merges. Work that needs an automatic merge goes to the factory.
 
 ## Migration Plan
 
-Add the table, deploy the server, then the runners. An older runner keeps today's
-behavior. An orchestrator from before the change gets the default limits when it
-next starts a child, and only later events of its children wake it.
+Land `orchestrator-crew-wake` first. Add the columns, deploy the server, then the
+runners. An orchestrator from before the change gets the default limits.
 
 ## Open Questions
 

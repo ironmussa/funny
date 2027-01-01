@@ -1,24 +1,22 @@
 # Tasks
 
+Start after `orchestrator-crew-wake` has landed.
+
 ## 1. Storage and limits
 
-- [ ] 1.1 Add `thread_crews` (limits, states seen, cursor, wakes left) to the SQLite and PostgreSQL schemas and `migrate.ts`. Verify the migration tests on both.
-- [ ] 1.2 Add the crew repository as the table's one writer, with compare-and-set claims. Verify two concurrent claims let one win.
-- [ ] 1.3 Add the pure limit decision (pools, statuses, starts per hour, budget) and an atomic reservation. Verify the sixth child, parallel calls and a reached budget.
+- [ ] 1.1 Add the limits (both pools, starts per hour) and the budget to `thread_crews`, in the SQLite and PostgreSQL schemas and `migrate.ts`. Verify the migration tests on both.
+- [ ] 1.2 Add the limit decision (pools, statuses, starts per hour, budget) and an atomic reservation. Verify the fourth laptop child, the sixth sandbox child, parallel calls and a reached budget.
 
 ## 2. Spawning
 
-- [ ] 2.1 Send every spawn of an orchestrator through `data:spawn_thread`, and refuse one on the runner path. Verify with a runtime test per mode.
-- [ ] 2.2 Default to `sandbox` from the parent's stored policy, with no fallback. Verify a missing connection starts no thread, and a Default thread is unchanged.
+- [ ] 2.1 Default to `sandbox` from the parent's stored policy, with no fallback. Verify a missing connection starts no thread, and a Default thread is unchanged.
+- [ ] 2.2 Send every spawn of an orchestrator through `data:spawn_thread` and refuse one on the runner path. Verify with a runtime test per mode.
 - [ ] 2.3 Apply the limits to spawns and to `funny_send_to_thread` toward an idle child. Verify each refusal names the limit.
 
 ## 3. Crew wake
 
-- [ ] 3.1 Extract the claim and put-back shared with `factory_run_wakes`. Verify the factory's wake tests still pass.
-- [ ] 3.2 Derive events from stored thread and sandbox states. Verify each event, and a child that ends twice.
-- [ ] 3.3 Deliver on a status write and on a periodic pass: grouped, idle only, urgent without delay. Verify restart, offline runner and two processes.
-- [ ] 3.4 Bound consecutive wakes and stop at the budget. Verify the last notice comes once and an owner's message restores the wakes.
-- [ ] 3.5 Write the wake from a template. Verify a child's title and text never appear in it.
+- [ ] 3.1 Add the events of a sandbox that failed or was lost. Verify each.
+- [ ] 3.2 Stop the wakes at the budget. Verify the last notice comes once and a raised budget restores them.
 
 ## 4. Reading a sandbox child
 
@@ -35,8 +33,8 @@
 
 ## 6. Instructions and interface
 
-- [ ] 6.1 Update the `[ORCHESTRATOR]` block and the tool descriptions: sandbox by default, the loop of D8, when to use the factory, reviewers without the author's summary. Add a `[CREW]` block for the children. Verify the prompt tests.
-- [ ] 6.2 Add the owner-only procedure and the limits control in an orchestrator thread, showing places used and reported cost. Verify with a component test and that a sharee is refused.
+- [ ] 6.1 Update the `[ORCHESTRATOR]` block and the tool descriptions: sandbox by default, the loop of D8, when to use the factory, reviewers without the author's summary. Add the branch and the report to what each child is told. Verify the prompt tests.
+- [ ] 6.2 Add an owner-only procedure and control for the limits and the budget, showing places used and reported cost. Verify with a component test and that a sharee is refused.
 
 ## 7. Close
 

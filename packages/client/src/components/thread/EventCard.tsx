@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { HTMLAttributes, ReactNode } from 'react';
 
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import { cn } from '@/lib/utils';
 
 /** The background only: `globals.css` gives every structural border the same color. */
@@ -120,6 +121,13 @@ export function EventCardEnd({ className, ...props }: HTMLAttributes<HTMLDivElem
       {...props}
     />
   );
+}
+
+/** How long ago the event was, at the end of a one-line card; nothing without a date. */
+export function EventCardTime({ at }: { at: string | undefined }) {
+  const ago = useTimeAgo(at || undefined);
+  if (!ago) return null;
+  return <span className="thread-timestamp text-muted-foreground ml-auto">{ago}</span>;
 }
 
 /** The buttons that answer a card, at its bottom right. */

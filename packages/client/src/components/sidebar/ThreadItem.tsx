@@ -33,12 +33,11 @@ import { toast } from '@/components/ui/toast';
 import { WithTooltip } from '@/components/ui/tooltip';
 import { controlFactoryRun } from '@/data/factory/actions';
 import { moveThreadStage } from '@/data/threads/actions';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import type { ThreadActivityView } from '@/hooks/use-thread-activity';
 import { useThreadRowStatus, type ThreadRowStatus } from '@/hooks/use-thread-status-rest';
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import { api } from '@/lib/api';
 import { threadsVisuallyEqual } from '@/lib/shallow-compare';
-import { timeAgo } from '@/lib/thread-utils';
 import { canConvertToWorktree } from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
@@ -582,8 +581,7 @@ function useThreadItemState({
   | 'subtitle'
   | 'compact'
 >) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
+  const createdAgo = useTimeAgo(timeValue === undefined ? thread.createdAt : undefined);
   const renameDialog = useRenameThreadDialog(thread.title, onRename);
   const createBranchDialog = useCreateBranchDialog(thread.id, thread.projectId);
   const effectiveGitStatus = useStickyGitStatus(gitStatus);
@@ -592,7 +590,7 @@ function useThreadItemState({
   const { status, activity } = useThreadRowStatus(thread, { heldApart: true });
   const descriptionId = useId();
   const rowRef = useRef<HTMLDivElement>(null);
-  const displayTime = timeValue ?? timeAgo(thread.createdAt, t, now);
+  const displayTime = timeValue ?? createdAgo ?? '';
   const threadHref = href ?? buildThreadPath(thread);
   const rowHandlers = useThreadRowHandlers(thread.id, isSelected, threadHref, onSelect);
 

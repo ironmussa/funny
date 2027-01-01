@@ -25,10 +25,10 @@ import {
 import { useNavigatorShown } from '@/hooks/use-active-view';
 import { useFocusedThreadId } from '@/hooks/use-focused-thread-id';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useProjectReorder } from '@/hooks/use-project-reorder';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
-import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
+import { useTimeAgo } from '@/hooks/use-time-ago';
+import { isThreadRunning, threadListDate } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
 import { resolveThreadBranch } from '@/lib/utils';
 import { cn } from '@/lib/utils';
@@ -567,8 +567,7 @@ const ThreadListItem = memo(function ThreadListItem({
   onPin: (thread: EnrichedThread) => void;
   onDelete: (thread: EnrichedThread) => void;
 }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
+  const time = useTimeAgo(threadListDate(thread));
   // Use a ref for the thread so callbacks stay stable even when the
   // thread object reference changes (e.g. cost/sessionId updates).
   const threadRef = useRef<EnrichedThread>(thread);
@@ -601,7 +600,7 @@ const ThreadListItem = memo(function ThreadListItem({
         projectColor={thread.projectColor}
         compact={compact}
         hoverCard
-        timeValue={threadListTime(thread, t, now)}
+        timeValue={time ?? undefined}
         gitStatus={gitStatus}
         href={buildThreadPath(thread)}
         onSelect={handleSelect}

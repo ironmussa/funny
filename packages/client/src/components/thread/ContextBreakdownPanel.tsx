@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { ADDED_SINCE_UPDATE_ID, contextRows, type ContextRow } from '@/lib/context-breakdown-rows';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
@@ -252,7 +253,7 @@ export function ContextBreakdownPanel({
   const { maxTokens } = breakdown;
   const { rows, deferred, usedTokens, percentage } = contextRows(breakdown, liveUsedTokens);
   const barSegments = rows.filter((c) => c.kind !== 'free');
-  const updated = shortTimeAgo(breakdown.capturedAt);
+  const updated = shortTimeAgo(breakdown.capturedAt, useMinuteTick());
 
   return (
     <div data-testid="context-breakdown" className="mt-1.5 border-t pt-1.5">

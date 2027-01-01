@@ -87,6 +87,9 @@ mock.module('@/hooks/use-branch-switch', () => ({
 
 mock.module('@/hooks/use-minute-tick', () => ({
   useMinuteTick: () => {},
+  // The rows' "time ago" labels read the clock through these (use-time-ago.ts).
+  subscribeMinuteTick: () => () => {},
+  readMinuteTick: () => Date.now(),
 }));
 
 interface DropTarget {

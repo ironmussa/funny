@@ -32,9 +32,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HighlightText, normalize } from '@/components/ui/highlight-text';
 import { useLeftViewPath } from '@/hooks/use-left-view';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import { setDashedDragPreview } from '@/lib/drag-preview';
-import { timeAgo } from '@/lib/thread-utils';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { useThreadStore } from '@/stores/thread-store';
@@ -304,8 +303,7 @@ export const KanbanCard = memo(function KanbanCard({
   below,
 }: Props) {
   const title = titleProp ?? thread.title;
-  const { t } = useTranslation();
-  const now = useMinuteTick();
+  const ago = useTimeAgo(time === undefined ? thread.completedAt || thread.createdAt : undefined);
   const openThread = useOpenCardThread(thread, { projectId, search, caseSensitive });
   const pinThread = useThreadStore((s) => s.pinThread);
   const ref = useRef<HTMLDivElement>(null);
@@ -356,7 +354,7 @@ export const KanbanCard = memo(function KanbanCard({
           lead={footerLead}
         />
       }
-      time={time !== undefined ? time : timeAgo(thread.completedAt || thread.createdAt, t, now)}
+      time={time !== undefined ? time : ago}
       actionsOpen={openDropdown}
       actions={
         <KanbanCardMenu

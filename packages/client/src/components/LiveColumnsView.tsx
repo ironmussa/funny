@@ -42,7 +42,6 @@ import { useAskOpenThread } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createClientLogger } from '@/lib/client-logger';
 import {
   firstPlacedThreadId,
@@ -155,7 +154,6 @@ function refreshStaleThreads(column: Element): void {
 }
 
 export function LiveColumnsView() {
-  useMinuteTick();
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const {

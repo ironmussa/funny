@@ -18,15 +18,12 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import { ToolCardChevron } from '@/components/tool-cards/ToolCardChevron';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { isGitTimelineEventType, type GitTimelineEventType } from '@/lib/git-timeline-events';
 import { parseThreadEventData } from '@/lib/thread-event-data';
-import { timeAgo } from '@/lib/thread-utils';
 
-import { EVENT_CARD_TOGGLE, EventCard, EventCardTitle } from './EventCard';
+import { EVENT_CARD_TOGGLE, EventCard, EventCardTime, EventCardTitle } from './EventCard';
 
 const eventConfig: Record<GitTimelineEventType, { icon: typeof GitCommit; label: string }> = {
   'git:commit': { icon: GitCommit, label: 'Committed' },
@@ -48,8 +45,6 @@ function isString(value: unknown): value is string {
 }
 
 export const GitEventCard = memo(function GitEventCard({ event }: { event: ThreadEvent }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
   const [expanded, setExpanded] = useState(false);
   const metadata = useMemo(() => parseThreadEventData(event.data), [event.data]);
   if (!isGitTimelineEventType(event.type)) return null;
@@ -92,11 +87,7 @@ export const GitEventCard = memo(function GitEventCard({ event }: { event: Threa
             {output.split('\n')[0].slice(0, 80)}
           </span>
         )}
-        {event.createdAt && (
-          <span className="thread-timestamp text-muted-foreground ml-auto">
-            {timeAgo(event.createdAt, t, now)}
-          </span>
-        )}
+        <EventCardTime at={event.createdAt} />
       </button>
       {expanded && (
         <div className="border-border/40 border-t px-3 py-2">

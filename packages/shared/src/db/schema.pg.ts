@@ -200,6 +200,26 @@ export const threadMessages = pgTable('thread_messages', {
   activityId: text('activity_id'),
 });
 
+/**
+ * An orchestrator's crew (openspec orchestrator-crew-wake): what its wake last
+ * saw of the threads it started. Made when it starts one; its only writer is
+ * `server/src/services/thread-crews/crew-store.ts`.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const threadCrews = pgTable('thread_crews', {
+  threadId: text('thread_id')
+    .primaryKey()
+    .references(() => threads.id, { onDelete: 'cascade' }),
+  /** JSON: each child's last state key seen (`live`, `waits`, `ended:<status>:<time>`). */
+  seen: text('seen').notNull().default('{}'),
+  /** Wakes left until the owner writes. */
+  wakesLeft: integer('wakes_left').notNull(),
+  /** Grows with each write of `seen`: what a claim compares. */
+  version: integer('version').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+});
+
 /** Every session associated with a thread, including sessions replaced on recovery. */
 export const threadSessions = pgTable(
   'thread_sessions',

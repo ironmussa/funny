@@ -5,6 +5,7 @@
 import { describe, expect, test, mock } from 'bun:test';
 
 import {
+  CREW_AUTHOR,
   deliveryAuthor,
   FACTORY_AUTHOR,
   threadAuthor,
@@ -24,7 +25,7 @@ mock.module('react-i18next', () => ({
   }),
 }));
 
-import { FromFactoryChip, FromThreadChip } from '@/components/thread/FromThreadChip';
+import { FromServerChip, FromThreadChip } from '@/components/thread/FromThreadChip';
 import { UserMessageRenderer } from '@/components/thread/message-list-renderers';
 
 describe('thread author marker', () => {
@@ -69,14 +70,48 @@ describe("the factory's wake", () => {
   });
 
   test('is shown as from the factory', () => {
-    render(<FromFactoryChip />);
+    render(<FromServerChip source="factory" />);
     expect(screen.getByTestId('message-from-factory')).toHaveTextContent('From the factory');
+  });
+});
+
+// openspec orchestrator-crew-wake, 1.6: funny's report on the threads an orchestrator started.
+describe('the crew wake', () => {
+  test('is saved with the crew author, never as a thread', () => {
+    expect(deliveryAuthor({ fromThreadId: 't1', source: 'crew' })).toBe(CREW_AUTHOR);
+    expect(threadOfAuthor(CREW_AUTHOR)).toBeNull();
+  });
+
+  test('is shown as from funny, not as the owner', () => {
+    render(
+      <MemoryRouter>
+        <UserMessageRenderer
+          item={{
+            type: 'message',
+            msg: {
+              id: 'm1',
+              role: 'user',
+              content: '1 event(s):\n- [known](/threads?thread=known): ended',
+              author: CREW_AUTHOR,
+            },
+          }}
+          onOpenLightbox={() => {}}
+          scrollToUserMessagePosition={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('message-from-crew')).toHaveTextContent(
+      'From funny, about its threads',
+    );
+    // The thread is a chip with its title, never the link's markdown.
+    expect(screen.queryByText(/\/threads\?thread=/)).toBeNull();
+    expect(screen.getByTestId('message-thread-link-known')).toBeInTheDocument();
   });
 });
 
 describe('the sender line of a stuck user card', () => {
   // The card sticks to the top while the rows scroll beneath: they showed through the line.
-  test.each([threadAuthor('known'), FACTORY_AUTHOR])('is opaque for %s', (author) => {
+  test.each([threadAuthor('known'), FACTORY_AUTHOR, CREW_AUTHOR])('is opaque for %s', (author) => {
     render(
       <MemoryRouter>
         <UserMessageRenderer

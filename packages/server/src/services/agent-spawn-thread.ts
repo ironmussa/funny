@@ -62,6 +62,7 @@ import {
   type StartThreadInput,
 } from './runner-thread-launcher.js';
 import { spawnRequests, type SpawnAsk } from './spawn-requests/index.js';
+import { noteCrewChild } from './thread-crews/index.js';
 import {
   LINEAGE_UNKNOWN,
   lineHasSteerShare,
@@ -242,6 +243,8 @@ export interface AgentSpawnThreadDeps {
   now(): Date;
   /** Store which thread started a child this service launched. */
   recordParent(childId: string, parentThreadId: string): Promise<void>;
+  /** Tell an orchestrator's crew of its new thread. */
+  noteChild(parentThreadId: string, childId: string): Promise<void>;
   launch(input: StartThreadInput): ReturnType<typeof startThreadOnRunner>;
   /** The project's name and agent defaults, or null when it does not exist. */
   projectDefaults(projectId: string): Promise<SpawnProjectDefaults | null>;
@@ -519,10 +522,13 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     return ok(parent);
   }
 
-  function start(parent: SpawnParentThread, order: SpawnOrder, mode: SpawnMode) {
-    return mode === 'sandbox'
-      ? withinSandboxLimit(parent.userId, () => spawnSandbox(parent, order))
-      : spawnOnRunner(parent, order, mode);
+  async function start(parent: SpawnParentThread, order: SpawnOrder, mode: SpawnMode) {
+    const started =
+      mode === 'sandbox'
+        ? await withinSandboxLimit(parent.userId, () => spawnSandbox(parent, order))
+        : await spawnOnRunner(parent, order, mode);
+    if (started.isOk()) await deps.noteChild(parent.id, started.value.threadId);
+    return started;
   }
 
   /**
@@ -743,6 +749,7 @@ export const { spawn: spawnThreadInProject, startApproved: startApprovedSpawn } 
     loadParent,
     isSteerShared: lineHasSteerShare,
     recordParent,
+    noteChild: noteCrewChild,
     sandboxThreadOfRunner,
     ownerProjects,
     projectRefusal,

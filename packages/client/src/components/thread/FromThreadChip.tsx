@@ -3,8 +3,9 @@
  * the sending thread's title, linking to it. Shown instead of the owner, since
  * the owner did not write the message.
  */
+import type { ServerMessageSource } from '@funny/shared/contracts/thread-messages';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { Factory, MessagesSquare } from 'lucide-react';
+import { Factory, MessagesSquare, Network } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -52,16 +53,20 @@ export function FromThreadChip({
   );
 }
 
-/** Says a message is the factory's report of the runs the thread follows, not the owner's. */
-export function FromFactoryChip() {
+/** Says a message is funny's own report, not the owner's: of the factory runs or the crew it follows. */
+export function FromServerChip({ source }: { source: ServerMessageSource }) {
   const { t } = useTranslation();
+  const { Icon, label } = {
+    factory: { Icon: Factory, label: t('threadMessages.fromFactory', 'From the factory') },
+    crew: { Icon: Network, label: t('threadMessages.fromCrew', 'From funny, about its threads') },
+  }[source];
   return (
     <span
       className="text-muted-foreground text-compact inline-flex max-w-full items-center gap-1"
-      data-testid="message-from-factory"
+      data-testid={`message-from-${source}`}
     >
-      <Factory className="icon-xs shrink-0" />
-      <span className="truncate">{t('threadMessages.fromFactory', 'From the factory')}</span>
+      <Icon className="icon-xs shrink-0" />
+      <span className="truncate">{label}</span>
     </span>
   );
 }

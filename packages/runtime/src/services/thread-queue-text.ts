@@ -21,6 +21,7 @@ function queuedBy(row: QueueRow): string {
   const { origin, fromThreadId } = queuedOrigin(row);
   if (origin === 'thread') return fromThreadId ? `thread:${fromThreadId}` : 'another thread';
   if (origin === 'factory') return 'the issue factory';
+  if (origin === 'crew') return 'funny (events of the threads it started)';
   return origin === 'wake' ? 'funny (a wake for the agent)' : 'a person';
 }
 

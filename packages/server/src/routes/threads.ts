@@ -59,6 +59,7 @@ import { announceQueue } from '../services/message-queue-events.js';
 import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
 import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-thread.js';
+import { noteOwnerMessage } from '../services/thread-crews/index.js';
 import { deleteThreadFromServer } from '../services/thread-deletion.js';
 import * as threadEventRepo from '../services/thread-event-repository.js';
 import { cancelWaitingSandbox } from '../services/thread-sandboxes/sandbox-cancel.js';
@@ -508,6 +509,15 @@ export async function noteFactoryOwnerFollowUp(c: Context<ServerEnv>, next: Next
   }
 }
 
+/** An orchestrator's owner wrote to it: its crew may wake it again (orchestrator-crew-wake). */
+export async function noteCrewOwnerFollowUp(c: Context<ServerEnv>, next: Next) {
+  await next();
+  const thread: ServerEnv['Variables']['thread'] | undefined = c.get('thread');
+  if (thread && thread.userId === c.get('userId') && c.res.status < 400) {
+    await noteOwnerMessage(thread.id);
+  }
+}
+
 /** A message to a thread whose sandbox is gone opens a new one with the copy of its work. */
 const recoverLostSandbox = createSandboxRecovery({
   isLost: sandboxIsLost,
@@ -526,6 +536,7 @@ threadRoutes.post(
   requireThreadSteer,
   refuseForgedThreadMessage,
   noteFactoryOwnerFollowUp,
+  noteCrewOwnerFollowUp,
   recoverLostSandbox,
   proxyToRunner,
 );

@@ -132,6 +132,7 @@ describe('split shared entry points keep their exports', () => {
       'startupCommands',
       'teamProjects',
       'threadComments',
+      'threadCrews',
       'threadEvents',
       'threadMessages',
       'threadSandboxes',

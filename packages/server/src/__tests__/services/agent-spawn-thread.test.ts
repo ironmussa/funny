@@ -54,6 +54,7 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
   const launched: StartThreadInput[] = [];
   const sandboxes: SandboxSpawnInput[] = [];
   const asked: SpawnAsk[] = [];
+  const crew: Array<{ parentThreadId: string; childId: string }> = [];
   const recorded: Array<{ childId: string; parentThreadId: string }> = [];
   const deps: AgentSpawnThreadDeps = {
     loadParent: async () => (overrides.row === undefined ? parent : overrides.row),
@@ -82,13 +83,16 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     recordParent: async (childId, parentThreadId) => {
       recorded.push({ childId, parentThreadId });
     },
+    noteChild: async (parentThreadId, childId) => {
+      crew.push({ parentThreadId, childId });
+    },
     launch: async (input) => {
       launched.push(input);
       return ok({ thread: {}, threadId: 'child-1', runnerId: 'r1' });
     },
     ...overrides,
   };
-  return { ...createAgentSpawnThread(deps), launched, recorded, sandboxes, asked };
+  return { ...createAgentSpawnThread(deps), launched, recorded, sandboxes, asked, crew };
 }
 
 describe('spawnThreadAccess', () => {
@@ -296,6 +300,21 @@ describe('createAgentSpawnThread', () => {
     const { spawn, launched } = setup({ row: { ...parent, toolPolicy: 'orchestrator' } });
     expect((await spawn(request({ mode })))._unsafeUnwrap().mode).toBe(expected);
     expect(launched[0]?.body).toMatchObject({ mode: expected });
+  });
+
+  test('tells the crew of each thread that started, a sandbox too, and of no other', async () => {
+    const started = setup();
+    await started.spawn(request());
+    await started.spawn(request({ mode: 'sandbox' }));
+    expect(started.crew).toEqual([
+      { parentThreadId: 't1', childId: 'child-1' },
+      { parentThreadId: 't1', childId: 'box-1' },
+    ]);
+    const failed = setup({
+      launch: async () => err({ kind: 'runner-unavailable', status: 502, message: 'offline' }),
+    });
+    await failed.spawn(request());
+    expect(failed.crew).toEqual([]);
   });
 
   test('passes worktree mode and the model through', async () => {

@@ -45,6 +45,10 @@ const OWNERS: StatusOwners = {
     files: ['packages/shared/src/repositories/job-repository.ts'],
     why: 'job-machine guard (job repository update)',
   },
+  threadCrews: {
+    files: ['packages/server/src/services/thread-crews/crew-store.ts'],
+    why: "an orchestrator's wake is claimed with a compare-and-set on the version",
+  },
   runnerEnrollments: {
     files: ['packages/server/src/services/runner-enrollment-service.ts'],
     why: 'pending → approved → consumed compare-and-set',

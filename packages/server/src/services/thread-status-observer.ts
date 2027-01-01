@@ -1,4 +1,7 @@
 /**
+ * Every thread status write passes here (`db/repos.ts`). Listeners are told of it
+ * (`onThreadStatusWrite`), just before the row changes.
+ *
  * Log-only check of thread status writes against the thread machine
  * (docs/architecture/state-machines.md, "Thread status, around the machine").
  *
@@ -16,14 +19,25 @@ import { isThreadStatus, isThreadStatusWriteModelled } from '@funny/shared/threa
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 
-const loggedPairs = new Set<string>();
-
-/** Whether the write is one the machine models; reports it when it is not. */
-export function observeThreadStatusWrite(write: {
+interface StatusWrite {
   threadId: string;
   from: string | null;
   to: string;
-}): boolean {
+}
+
+const listeners = new Set<(write: StatusWrite) => void>();
+
+/** Tells `listener` of each status write on this process; the answer stops it. */
+export function onThreadStatusWrite(listener: (write: StatusWrite) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const loggedPairs = new Set<string>();
+
+/** Whether the write is one the machine models; reports it when it is not. */
+export function observeThreadStatusWrite(write: StatusWrite): boolean {
+  for (const listener of listeners) listener(write);
   // No row yet (an insert-like first write) has no transition to check.
   if (write.from === null) return true;
   const { from, to } = write;

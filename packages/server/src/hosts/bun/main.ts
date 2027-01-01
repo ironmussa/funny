@@ -467,6 +467,7 @@ async function configureAgentRequests(
  */
 let stopRepoAutomationSync: (() => void) | null = null;
 let stopOrphanedWorkSweep: (() => void) | null = null;
+let stopCrewWakes: (() => void) | null = null;
 
 async function startServerJobs(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
@@ -487,12 +488,15 @@ async function startServerJobs(
   stopRepoAutomationSync = startRepoAutomationSync();
   const { startOrphanedWorkSweep } = await import('../../services/orphaned-work.js');
   stopOrphanedWorkSweep = startOrphanedWorkSweep(browserEvents);
+  const { startCrewWakes } = await import('../../services/thread-crews/index.js');
+  stopCrewWakes = startCrewWakes(ports);
 }
 
 /** Stops the jobs `startServerJobs` started, before the runner transport goes away. */
 async function stopServerJobs(): Promise<void> {
   stopRepoAutomationSync?.();
   stopOrphanedWorkSweep?.();
+  stopCrewWakes?.();
   (await import('../../services/storage-cleanup/index.js')).stopStorageCleanup();
   const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
   stopFactoryWatcher();

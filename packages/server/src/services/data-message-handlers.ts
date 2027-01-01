@@ -53,6 +53,7 @@ import { runnerMessageLimit } from './runner-message-limit.js';
 import { sandboxThreadOfRunner } from './runner-scope.js';
 import { allowedThreadUpdates, type RunnerThreadUpdates } from './runner-thread-updates.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
+import { noteCrewChild } from './thread-crews/index.js';
 import { forgetThreadMessages } from './thread-messages/index.js';
 
 /** A string field of a runner's message; any other value reads as absent. */
@@ -569,6 +570,9 @@ const DATA_MESSAGE_HANDLERS = {
     const row = { ...input.payload, userId: ownerId, runnerId } as NewThreadRow;
     row.parentThreadId = await statedParent(row, runnerId, ownerId);
     await tRepo.createThread(row);
+    if (row.source === 'agent-spawn' && row.parentThreadId && row.id) {
+      await noteCrewChild(row.parentThreadId, row.id);
+    }
     return { type: 'data:ack', success: true };
   },
   'data:delete_thread': async ({ input }) => {

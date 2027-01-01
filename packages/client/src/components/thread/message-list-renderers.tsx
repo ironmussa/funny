@@ -3,7 +3,11 @@ import {
   codeTourUpdatedEventDataSchema,
   type CodeTourUpdatedEventData,
 } from '@funny/shared/contracts/code-tour';
-import { FACTORY_AUTHOR, threadOfAuthor } from '@funny/shared/contracts/thread-messages';
+import {
+  CREW_AUTHOR,
+  FACTORY_AUTHOR,
+  threadOfAuthor,
+} from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { type ComponentProps, type ReactNode, useMemo } from 'react';
 
@@ -23,7 +27,7 @@ import { AutoResumeMarker } from './AutoResumeMarker';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
 import { FactoryTimelineCardView } from './FactoryTimelineCards';
-import { FromFactoryChip, FromThreadChip } from './FromThreadChip';
+import { FromServerChip, FromThreadChip } from './FromThreadChip';
 import { FrozenMessage } from './FrozenMessage';
 import { GitEventCard } from './GitEventCard';
 import type { MessageItem, VirtualRow } from './message-list-rows';
@@ -288,10 +292,11 @@ function UserMessageOrResume({
   if (isContinuePrompt({ role: 'user', author, content: props.content, images: props.images })) {
     return <AutoResumeMarker byUser data-testid={resumeTestId} timestamp={props.timestamp} />;
   }
-  // The factory's wake of a subscribed thread (openspec project-orchestrator-tools).
-  if (author === FACTORY_AUTHOR) {
+  // A wake of funny's own: the factory's runs (openspec project-orchestrator-tools)
+  // or an orchestrator's threads (openspec orchestrator-crew-wake).
+  if (author === FACTORY_AUTHOR || author === CREW_AUTHOR) {
     return (
-      <SentCard sender={<FromFactoryChip />}>
+      <SentCard sender={<FromServerChip source={author} />}>
         <UserMessageCard {...props} />
       </SentCard>
     );

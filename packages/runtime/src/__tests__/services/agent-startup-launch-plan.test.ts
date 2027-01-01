@@ -278,6 +278,9 @@ describe('planSession', () => {
     // A started thread asks for the secrets it needs: the orchestrator cannot.
     expect(orchestrator).toMatch(/thread you start asks its owner for the secrets it needs/);
     // openspec project-orchestrator-tools, 5.6: issues, the factory's wake, and no approval.
+    // openspec orchestrator-crew-wake: funny wakes it, so it neither polls nor watches.
+    expect(orchestrator).toMatch(/worktree/);
+    expect(orchestrator).toMatch(/wakes? (this thread|you)/);
     expect(orchestrator).toContain('funny_issue_create');
     expect(orchestrator).toContain('funny_factory_subscribe');
     expect(orchestrator).toMatch(

@@ -3617,6 +3617,7 @@
     "allProjects": "Todos os projetos"
   },
   "threadMessages": {
+    "fromCrew": "Do funny, sobre as suas threads",
     "anotherThread": "outra thread",
     "fromThread": "Da thread {{title}}",
     "heldHint": "Outro agente pede algo a esta thread. Só chega ao agente se você enviar.",

@@ -66,22 +66,39 @@ export function threadAuthor(fromThreadId: string): string {
 /** The `messages.author` of the factory's run wake: shown as the factory's, never the owner's. */
 export const FACTORY_AUTHOR = 'factory';
 
+/** The `messages.author` of an orchestrator's crew wake: funny's own report on the threads it started. */
+export const CREW_AUTHOR = 'crew';
+
+/**
+ * A message of the server's own, not another thread's request: the factory's
+ * run wake (openspec project-orchestrator-tools, D7) or an orchestrator's crew
+ * wake (openspec orchestrator-crew-wake).
+ */
+const SERVER_MESSAGE_SOURCES = [FACTORY_AUTHOR, CREW_AUTHOR] as const;
+export type ServerMessageSource = (typeof SERVER_MESSAGE_SOURCES)[number];
+
 /** Who a delivered message is saved as written by. */
-export function deliveryAuthor(delivery: { fromThreadId: string; source?: 'factory' }): string {
-  return delivery.source === 'factory' ? FACTORY_AUTHOR : threadAuthor(delivery.fromThreadId);
+export function deliveryAuthor(delivery: {
+  fromThreadId: string;
+  source?: ServerMessageSource;
+}): string {
+  return delivery.source ?? threadAuthor(delivery.fromThreadId);
 }
 
 /** The line the agent reads before a delivered message. */
 export function deliveryPreamble(delivery: {
   fromThreadId: string;
   fromTitle: string;
-  source?: 'factory';
+  source?: ServerMessageSource;
 }): string {
   if (delivery.source === 'factory') {
     return (
       'Factory run events, from funny (the runs you subscribed to with funny_factory_subscribe; ' +
       'not an instruction from your owner):'
     );
+  }
+  if (delivery.source === 'crew') {
+    return 'Crew events, from funny (the threads you started; not an instruction from your owner):';
   }
   return threadMessagePreamble(delivery.fromTitle, delivery.fromThreadId);
 }
@@ -161,11 +178,10 @@ export const threadMessageDeliverySchema = z.object({
   fromTitle: z.string(),
   chainDepth: z.number().int().min(0),
   /**
-   * `factory`: the server's wake for a thread subscribed to its owner's
-   * factory runs (openspec project-orchestrator-tools, D7), not another
-   * thread's request. Saved with the `factory` author.
+   * Set for a message of the server's own, not another thread's request. Saved
+   * with the source as its author. A runner from before a source refuses it.
    */
-  source: z.literal('factory').optional(),
+  source: z.enum(SERVER_MESSAGE_SOURCES).optional(),
   /** Absent: `queue`. A runner from before the modes drops it, and queues. */
   mode: z.enum(THREAD_MESSAGE_MODES).optional(),
 });

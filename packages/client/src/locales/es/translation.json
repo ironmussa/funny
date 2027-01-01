@@ -3648,6 +3648,7 @@
     "allProjects": "Todos los proyectos"
   },
   "threadMessages": {
+    "fromCrew": "De funny, sobre sus hilos",
     "anotherThread": "otro hilo",
     "fromThread": "Desde el hilo {{title}}",
     "heldHint": "Otro agente le pide algo a este hilo. Solo llega al agente si lo envías.",

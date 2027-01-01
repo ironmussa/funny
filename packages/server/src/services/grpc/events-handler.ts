@@ -491,12 +491,35 @@ export function createEventsHandler(
       return relayed;
     };
 
+    const acknowledge = ({ epoch, scope }: EventTurn, highest: bigint): void => {
+      if (closed) return;
+      call.write({
+        ...responseBase(epoch, scope),
+        accepted: { highestContiguousSequence: highest.toString() },
+      });
+      observeRunnerGrpc({
+        event: 'event-receipt',
+        streamClass: 'events',
+        status: 'ok',
+        runnerId: context.principal.runnerId,
+        sessionEpoch: epoch,
+      });
+    };
+
+    // The receipts stored together are acknowledged once: the last covers the others.
+    const answered = new WeakSet<Promise<bigint>>();
+    const acknowledgeWhenStored = (turn: EventTurn, stored: Promise<bigint>): void => {
+      if (answered.has(stored)) return;
+      answered.add(stored);
+      void stored.then((highest) => acknowledge(turn, highest));
+    };
+
     const answerEvent = async (
       turn: EventTurn,
       wireEvent: NonNullable<WireRequest['event']>,
       authorization: Promise<boolean>,
     ): Promise<void> => {
-      const { epoch, scope, sequence } = turn;
+      const { scope, sequence } = turn;
       // Never persist or relay an event for a thread the runner may not act on:
       // another user's thread, or a project outside its scope
       // (project-runner-binding).
@@ -540,19 +563,8 @@ export function createEventsHandler(
         };
         return writeGap(turn, 'out_of_order', gap, sequence - highest);
       }
-      if (closed) return;
-      call.write({
-        ...responseBase(epoch, scope),
-        accepted: { highestContiguousSequence: highest.toString() },
-      });
-      observeRunnerGrpc({
-        event: 'event-receipt',
-        streamClass: 'events',
-        status: 'ok',
-        runnerId: context.principal.runnerId,
-        sessionEpoch: epoch,
-        receiptLag: Math.max(0, Number(sequence - highest)),
-      });
+      if (result.stored) return acknowledgeWhenStored(turn, result.stored);
+      acknowledge(turn, highest);
     };
 
     const inTurn = createTurns();

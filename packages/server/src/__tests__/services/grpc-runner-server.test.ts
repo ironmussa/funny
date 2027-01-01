@@ -145,6 +145,8 @@ function runnerHello(overrides: Record<string, unknown> = {}): Record<string, un
 }
 
 class MemoryEventReceiptStore implements EventReceiptStore {
+  async flush(): Promise<void> {}
+
   private readonly cursors = new Map<string, bigint>();
   /** The `durable` flag of every accept call, in order. */
   readonly durableFlags: Array<boolean | undefined> = [];

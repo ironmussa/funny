@@ -534,7 +534,8 @@ export async function startRunnerGrpcEndpoint(
           if (settled) return;
           settled = true;
           clearTimeout(forceTimer);
-          resolveShutdown();
+          // What is not stored is only sent again, so a failure does not matter.
+          void eventReceipts.flush().finally(resolveShutdown);
         };
         const forceTimer = setTimeout(() => {
           server.forceShutdown();

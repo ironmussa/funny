@@ -14,6 +14,7 @@ import {
 } from '../../services/grpc/operations-handler.js';
 import type { RunnerGrpcCall } from '../../services/grpc/runner-grpc-server.js';
 import type { RunnerGrpcSessionRegistry } from '../../services/grpc/session-registry.js';
+import { sendRunnerGrpcTotals } from '../../services/grpc/transport-observability.js';
 import {
   SqlOperationIdempotencyStore,
   type OperationIdempotencyStore,
@@ -237,6 +238,7 @@ describe('work that outlives its deadline', () => {
         'second',
         'third',
       ]);
+      sendRunnerGrpcTotals();
       const observed = addMetric.mock.calls
         .map(([point]) => point)
         .filter((point) => point.name === 'runner.grpc.transport.events')

@@ -32,7 +32,7 @@ import {
   RunnerGrpcTerminalDispatcher,
   type TerminalHandlerOptions,
 } from './terminal-handler.js';
-import { observeRunnerGrpc } from './transport-observability.js';
+import { observeRunnerGrpc, sendRunnerGrpcTotals } from './transport-observability.js';
 import {
   createTunnelHandler,
   RunnerGrpcTunnelDispatcher,
@@ -534,6 +534,7 @@ export async function startRunnerGrpcEndpoint(
           if (settled) return;
           settled = true;
           clearTimeout(forceTimer);
+          sendRunnerGrpcTotals();
           // What is not stored is only sent again, so a failure does not matter.
           void eventReceipts.flush().finally(resolveShutdown);
         };

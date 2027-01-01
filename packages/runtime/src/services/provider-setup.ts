@@ -9,6 +9,11 @@ import {
   type ClaudeExecutableSource,
 } from '@funny/core/agents/claude-executable';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
+import {
+  PROVIDER_DESCRIPTORS,
+  type ProviderId,
+  type ProviderSetup,
+} from '@funny/shared/provider-descriptors';
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import type { ClaudeProfileRouteOptions } from '../utils/agent-profile-options.js';
@@ -20,34 +25,26 @@ import {
   type ProviderAvailability,
 } from '../utils/provider-detection.js';
 
-// Only these packages can be installed by the UI. Never execute a client-supplied command.
-const PROVIDER_INSTALLS = {
-  claude: { package: '@anthropic-ai/claude-code', binary: 'claude', login: 'claude auth login' },
-  codex: { package: '@openai/codex', binary: 'codex', login: 'codex login --device-auth' },
-  pi: { package: '@earendil-works/pi-coding-agent', binary: 'pi', login: 'pi' },
-  cursor: { package: null, binary: 'cursor-agent', login: 'cursor-agent login' },
-  opencode: { package: 'opencode-ai', binary: 'opencode', login: 'opencode auth login' },
-  // Google ships agy as a native binary with no npm package: install it by hand
-  // on the runner. `agy acp --login` signs in with Google and exits.
-  antigravity: { package: null, binary: 'agy', login: 'agy acp --login' },
-  // `--device-auth` prints a code to enter in any browser: the runner may have none.
-  grok: { package: '@xai-official/grok', binary: 'grok', login: 'grok login --device-auth' },
-} as const;
-
-type ProviderId = keyof typeof PROVIDER_INSTALLS;
 type InstallState = { state: 'installing' | 'installed' | 'failed'; error?: string };
+
+// Only the packages of the descriptors can be installed by the UI, and only their
+// sign-in commands run. Never execute a client-supplied command.
+function setupOf(id: ProviderId): ProviderSetup {
+  return PROVIDER_DESCRIPTORS[id].setup;
+}
+
 const jobs = new Map<string, InstallState>();
 const installRoot = join(DATA_DIR, 'provider-tools');
 const binDir = join(installRoot, 'node_modules', '.bin');
 
 export function isInstallableProvider(id: string): id is ProviderId {
-  return Object.hasOwn(PROVIDER_INSTALLS, id);
+  return Object.hasOwn(PROVIDER_DESCRIPTORS, id);
 }
 
 /** Whether funny can install the provider itself: an npm package, or Cursor's script off Windows. */
 function canInstall(id: ProviderId): boolean {
   if (id === 'cursor') return process.platform !== 'win32';
-  return PROVIDER_INSTALLS[id].package !== null;
+  return setupOf(id).package !== null;
 }
 
 export function activateProviderTools(): void {
@@ -107,14 +104,10 @@ export function providerBinary(id: ProviderId): string | null {
       (e) => e.path,
       () => null,
     );
-  const overrides: Partial<Record<ProviderId, string | undefined>> = {
-    codex: process.env.CODEX_BINARY_PATH ?? process.env.CODEX_BIN,
-    cursor: process.env.CURSOR_BINARY_PATH ?? process.env.ACP_CURSOR_BIN,
-    antigravity: process.env.AGY_BINARY_PATH ?? process.env.ACP_ANTIGRAVITY_BIN,
-    grok: process.env.GROK_BINARY_PATH ?? process.env.ACP_GROK_BIN,
-  };
+  const { binary, binEnvVars } = setupOf(id);
+  const override = binEnvVars.map((name) => process.env[name]).find(Boolean);
   // Bun's default lookup can retain the startup PATH after process.env.PATH changes.
-  return Bun.which(overrides[id] ?? PROVIDER_INSTALLS[id].binary, { PATH: process.env.PATH });
+  return Bun.which(override ?? binary, { PATH: process.env.PATH });
 }
 
 function quoteShell(value: string): string {
@@ -124,7 +117,7 @@ function quoteShell(value: string): string {
 // Only emit a fixed login operation, with runner-owned paths safely quoted.
 // Restore PATH after login-shell profiles have run, including on an existing daemon.
 function loginCommand(id: ProviderId, binary: string, profileEnv?: Record<string, string>): string {
-  const args = PROVIDER_INSTALLS[id].login.split(' ').slice(1).map(quoteShell).join(' ');
+  const args = setupOf(id).login.split(' ').slice(1).map(quoteShell).join(' ');
   const command = `${quoteShell(binary)} ${args}`;
   const instructions = quoteShell(
     'In Pi, type /login and choose your provider. After signing in, return to Funny.',
@@ -148,16 +141,9 @@ function loginCommand(id: ProviderId, binary: string, profileEnv?: Record<string
     : `export PATH=${path}; ${profilePrelude}${prelude}NO_BROWSER=1 NO_OPEN_BROWSER=1 ${command}`;
 }
 
-const ENV_CREDENTIALS: Partial<Record<ProviderId, string[]>> = {
-  claude: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN'],
-  codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
-  cursor: ['CURSOR_API_KEY'],
-  grok: ['XAI_API_KEY'],
-};
-
 /** Whether the runner's environment holds an API key or token for the provider. */
 export function hasEnvCredential(id: ProviderId): boolean {
-  return ENV_CREDENTIALS[id]?.some((key) => Boolean(process.env[key])) ?? false;
+  return setupOf(id).credentialEnvVars.some((key) => Boolean(process.env[key]));
 }
 
 // Its test loads this module with `import('…?fresh=N')`, which fallow cannot follow.
@@ -182,8 +168,7 @@ export async function checkProviderAuth(
   if (!binary) return 'unknown';
   // These CLIs document status exit codes. Other agents complete auth interactively;
   // never claim a credential file or an installed executable is a valid session.
-  // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-  const args = id === 'claude' ? ['auth', 'status'] : id === 'codex' ? ['login', 'status'] : null;
+  const args = setupOf(id).authStatusArgs;
   if (!args) return 'unknown';
   return new Promise((resolve) => {
     try {
@@ -248,7 +233,7 @@ export async function providerSetupStatus(
     provider: id,
     state: binary ? 'installed' : bundled ? 'bundled' : 'missing',
     installable: canInstall(id),
-    login: PROVIDER_INSTALLS[id].login,
+    login: setupOf(id).login,
     loginCommand: binary ? loginCommand(id, binary, profileEnv) : undefined,
     loginShell: process.platform === 'win32' ? 'powershell' : 'bash',
     auth: await checkProviderAuth(id, binary, configured, profileEnv),
@@ -284,14 +269,14 @@ export function startProviderInstall(id: string, onInstalled?: () => Promise<voi
           ? // Native CLIs (including Claude) create their executable in postinstall.
             // Trust only the requested package from our fixed allowlist, including on retry.
             // `@latest`, so installing again updates a copy that is already there.
-            ['add', '--cwd', installRoot, '--trust', `${PROVIDER_INSTALLS[id].package!}@latest`]
+            ['add', '--cwd', installRoot, '--trust', `${setupOf(id).package!}@latest`]
           : [
               'install',
               '--prefix',
               installRoot,
               '--no-audit',
               '--no-fund',
-              `${PROVIDER_INSTALLS[id].package!}@latest`,
+              `${setupOf(id).package!}@latest`,
             ];
     const child = spawn(command, args, { stdio: 'ignore', timeout: 300_000, shell: false });
     child.once('error', () =>

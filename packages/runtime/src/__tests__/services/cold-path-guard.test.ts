@@ -59,6 +59,16 @@ describe('shouldForceColdPathRecovery', () => {
     },
   );
 
+  // Nobody declared that they resume without a replay: the careful answer is recovery.
+  test.each(['opencode', 'llm-api', 'my-external-agent'])(
+    'returns true for %s when the process is gone',
+    (provider) => {
+      expect(shouldForceColdPathRecovery({ thread: baseThread, isRunning: false, provider })).toBe(
+        true,
+      );
+    },
+  );
+
   test('returns false when the agent process is still running', () => {
     expect(
       shouldForceColdPathRecovery({

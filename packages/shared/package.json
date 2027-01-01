@@ -23,6 +23,7 @@
     "./claude-code-version": "./src/claude-code-version.ts",
     "./claude-code-version.json": "./src/claude-code-version.json",
     "./codex-commands": "./src/codex-commands.ts",
+    "./provider-descriptors": "./src/provider-descriptors.ts",
     "./provider-manifest": "./src/provider-manifest.ts",
     "./provider-manifests": "./src/provider-manifests.ts",
     "./provider-manifest-schema": "./src/provider-manifest-schema.ts",

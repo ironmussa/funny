@@ -16,22 +16,11 @@ import {
 } from '@/components/ui/select';
 import { useProjects } from '@/data/projects/hooks';
 import { api } from '@/lib/api';
+import { PROVIDERS } from '@/lib/providers';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
-
-// Bundled providers, in display order. Mirrors the shared descriptor map; kept
-// inline so this view does not depend on the runtime registry.
-const PROVIDERS: Array<{ id: string; label: string }> = [
-  { id: 'claude', label: 'Claude' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'opencode', label: 'opencode' },
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'grok', label: 'Grok' },
-  { id: 'pi', label: 'Pi' },
-];
 
 const KIND_META: Record<AgentResourceKind, { label: string; icon: typeof Sparkles }> = {
   skill: { label: 'Skills', icon: Sparkles },
@@ -150,7 +139,11 @@ export function AgentResourcesSettings() {
           </SelectTrigger>
           <SelectContent>
             {PROVIDERS.map((p) => (
-              <SelectItem key={p.id} value={p.id} data-testid={`agent-resources-provider-${p.id}`}>
+              <SelectItem
+                key={p.value}
+                value={p.value}
+                data-testid={`agent-resources-provider-${p.value}`}
+              >
                 {p.label}
               </SelectItem>
             ))}

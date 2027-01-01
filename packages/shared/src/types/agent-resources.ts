@@ -8,6 +8,7 @@
 // processes cannot drift. See openspec/changes/agent-resources/design.md.
 
 import type { AgentProvider, KnownProvider } from '../primitives.js';
+import { PROVIDER_IDS, type ProviderId } from '../provider-descriptors.js';
 import type { McpServerType } from './mcp.js';
 
 /** The distinct kinds of agent resource. `skill` and `slash-command` are NOT the same. */
@@ -109,6 +110,11 @@ export const DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR: ProviderResourceDescriptor = 
   mcp: { supported: true, transports: ALL_TRANSPORTS },
 };
 
+// SAFETY: one entry per PROVIDER_IDS, which lists every ProviderId.
+const DEFAULT_DESCRIPTORS = Object.fromEntries(
+  PROVIDER_IDS.map((id) => [id, DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR]),
+) as Record<ProviderId, ProviderResourceDescriptor>;
+
 /**
  * The bundled-provider descriptor map. Claude is the only provider with a
  * filesystem skill/custom-command concept in v1; every other provider gets its
@@ -116,6 +122,7 @@ export const DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR: ProviderResourceDescriptor = 
  * extension point, not a built feature).
  */
 export const PROVIDER_RESOURCE_DESCRIPTORS: Record<KnownProvider, ProviderResourceDescriptor> = {
+  ...DEFAULT_DESCRIPTORS,
   claude: {
     skills: ['claude-global', 'claude-project', 'claude-plugin'],
     builtinCommands: 'session',
@@ -132,11 +139,6 @@ export const PROVIDER_RESOURCE_DESCRIPTORS: Record<KnownProvider, ProviderResour
     customCommands: 'none',
     mcp: { supported: true, transports: ALL_TRANSPORTS },
   },
-  pi: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
-  cursor: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
-  opencode: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
-  antigravity: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
-  grok: { ...DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR },
   'llm-api': {
     skills: 'none',
     builtinCommands: 'session',

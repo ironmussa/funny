@@ -4,6 +4,8 @@
  * client, so both offer the same levels for the same model.
  */
 
+import { getProviderDescriptor } from './provider-descriptors.js';
+
 export interface EffortConfig {
   value: string;
   label: string;
@@ -21,9 +23,6 @@ export const EFFORT_LEVELS: EffortConfig[] = [
   },
   { value: 'max', label: 'Max', description: 'Frontier reasoning — highest cost' },
 ];
-
-/** Providers that support effort/reasoning level configuration. */
-const PROVIDERS_WITH_EFFORT = new Set(['claude', 'codex', 'pi', 'grok']);
 
 // Claude models that support effort beyond low/medium/high.
 // Keys are the friendly model names from `@funny/shared` models registry.
@@ -66,7 +65,7 @@ const GROK_MODELS_WITHOUT_XHIGH = new Set(['grok-4.5']);
 
 /** Get available effort levels for a given provider + model. Returns empty array if not supported. */
 export function getEffortLevels(model: string, provider?: string): EffortConfig[] {
-  if (provider && !PROVIDERS_WITH_EFFORT.has(provider)) return [];
+  if (provider && !getProviderDescriptor(provider)?.capabilities.effort) return [];
   if (provider === 'codex') {
     return EFFORT_LEVELS.filter((e) => {
       if (e.value === 'max') return CODEX_MODELS_WITH_MAX.has(model);

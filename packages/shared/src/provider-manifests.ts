@@ -1,9 +1,9 @@
 /**
- * The bundled ACP provider manifests — the single source of truth for every
- * provider-dependent layer (type registry, model catalog, labels, defaults,
- * attachment limits, validation schema, fork allow-list, discovery, client
- * picker). Adding an ACP provider whose behavior is covered by the existing
- * {@link QuirkFlags} menu = authoring one manifest here.
+ * The bundled ACP provider manifests: how each ACP provider is started and
+ * driven. Each is part of its provider's descriptor (`provider-descriptors.ts`),
+ * the registry every layer reads. Adding an ACP provider whose behavior is
+ * covered by the existing {@link QuirkFlags} menu = one manifest here, its
+ * descriptor there and its process class in core.
  *
  * This module OWNS the ACP model catalogs (cursor/opencode dynamic
  * sentinels). `models.ts` derives `MODEL_REGISTRY` and friends
@@ -307,22 +307,9 @@ export const KNOWN_ACP_PROVIDER_IDS = Object.keys(ACP_MANIFESTS) as KnownAcpProv
 export type GateableAcpProvider = KnownAcpProvider;
 export const GATEABLE_ACP_PROVIDER_IDS = KNOWN_ACP_PROVIDER_IDS;
 
-/** ACP providers whose catalog is discovered at runtime (`models.kind: 'dynamic'`). */
-export const DYNAMIC_ACP_PROVIDER_IDS = KNOWN_ACP_PROVIDER_IDS.filter(
-  (id) => ACP_MANIFESTS[id].models.kind === 'dynamic',
-);
-
-/** Providers with dynamic model discovery, including non-ACP SDK providers. */
-export const DYNAMIC_MODEL_PROVIDER_IDS = ['pi', ...DYNAMIC_ACP_PROVIDER_IDS] as const;
-
 const MANIFEST_BY_ID = new Map<string, ProviderManifest>(Object.entries(ACP_MANIFESTS));
 
 /** Look up a manifest by provider id (any string; returns undefined if unknown). */
 export function getManifest(providerId: string): ProviderManifest | undefined {
   return MANIFEST_BY_ID.get(providerId);
-}
-
-/** True when the provider id is a bundled ACP provider. */
-export function isAcpManifestProvider(providerId: string): boolean {
-  return providerId in ACP_MANIFESTS;
 }

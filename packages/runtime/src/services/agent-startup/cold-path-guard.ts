@@ -1,4 +1,5 @@
 import type { AgentProvider } from '@funny/shared';
+import { getProviderDescriptor } from '@funny/shared/provider-descriptors';
 
 interface ColdPathInput {
   thread:
@@ -22,9 +23,8 @@ interface ColdPathInput {
  * in the DB on resume. Rebuilding the prompt from DB-side context avoids that
  * replay race.
  *
- * Claude, Codex, and Pi SDK integrations, plus Antigravity (`agy acp`) and
- * Grok (`grok agent stdio`), which support ACP `session/resume` without history
- * replay, resume without that race, so we exempt them.
+ * A provider whose descriptor says `resumesWithoutReplay` has no such race: the
+ * SDK integrations, and the ACP agents that support `session/resume`.
  */
 export function shouldForceColdPathRecovery({
   thread,
@@ -35,10 +35,6 @@ export function shouldForceColdPathRecovery({
   if (isRunning) return false;
   if (thread.contextRecoveryReason) return false;
   if (thread.mergedAt) return false;
-  if (provider === 'claude') return false;
-  if (provider === 'codex') return false;
-  if (provider === 'pi') return false;
-  if (provider === 'antigravity') return false;
-  if (provider === 'grok') return false;
+  if (getProviderDescriptor(provider)?.capabilities.resumesWithoutReplay) return false;
   return true;
 }

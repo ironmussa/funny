@@ -16,12 +16,6 @@ export function isAccountProvider(id: string): id is AccountProvider {
   return ACCOUNT_PROVIDERS.some((provider) => provider === id);
 }
 
-export const ACCOUNT_PROVIDER_LABELS: Record<AccountProvider, string> = {
-  claude: 'Claude',
-  codex: 'Codex',
-  grok: 'Grok',
-};
-
 /** `configured`: no session, but the runner has an API key or token. */
 export type ProviderAccountState =
   | 'signed-in'

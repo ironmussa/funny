@@ -241,6 +241,14 @@ describe('provider setup', () => {
     expect(status.loginCommand).toContain("'/opt/grok' 'login' '--device-auth'");
   });
 
+  // The dialog ignored the override that opencode's threads start with.
+  it('finds opencode at the executable its override names', async () => {
+    stubEnv('OPENCODE_BIN', '/opt/opencode');
+    const { providerBinary } = await loadProviderSetup();
+    providerBinary('opencode');
+    expect(mocks.which).toHaveBeenLastCalledWith('/opt/opencode', { PATH: process.env.PATH });
+  });
+
   it('uses the bundled Codex CLI and preserves explicit overrides', async () => {
     mocks.bundled.mockReturnValue('/sdk/bin/codex.js');
     const { activateProviderTools } = await loadProviderSetup();

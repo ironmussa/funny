@@ -4,14 +4,15 @@
  * Uses a registry map to route to the correct process class based on `opts.provider`.
  * Reusable by both the server (AgentRunner) and the pipeline service.
  *
- * To add a new provider:
- *   1. Create a class implementing IAgentProcess
- *   2. Call `registerProvider('name', MyProcess)` before creating agents
+ * To add a provider: its descriptor (`@funny/shared/provider-descriptors`), then a class
+ * implementing IAgentProcess in one of the two tables below, which do not compile without it.
+ * One loaded at runtime calls `registerProvider('name', MyProcess)` instead.
  */
 
 import type { AgentProvider, PermissionApprovalCapability } from '@funny/shared';
 import { retiredProviderProblem } from '@funny/shared/models';
 import { disabledProviderMarker } from '@funny/shared/provider-account';
+import type { ProviderId } from '@funny/shared/provider-descriptors';
 import {
   ACP_MANIFESTS,
   GATEABLE_ACP_PROVIDER_IDS,
@@ -36,12 +37,15 @@ function isAcpCliProvider(id: string): id is GateableAcpProvider {
 
 // Always-on providers: Claude (its SDK) and Codex (its app server) are never gated; the
 // non-ACP bundled backends aren't part of the lean-core ACP toggle.
-const ALWAYS_ON_PROVIDERS: ReadonlyArray<readonly [string, ProcessConstructor]> = [
-  ['claude', SDKClaudeProcess],
-  ['codex', CodexProcess],
-  ['llm-api', LLMApiProcess],
-  ['pi', PiSDKProcess],
-];
+const ALWAYS_ON_PROCESSES: Record<
+  Exclude<ProviderId, GateableAcpProvider> | 'llm-api',
+  ProcessConstructor
+> = {
+  claude: SDKClaudeProcess,
+  codex: CodexProcess,
+  'llm-api': LLMApiProcess,
+  pi: PiSDKProcess,
+};
 
 // The gateable ACP built-ins, keyed by id.
 const ACP_BUILTIN_PROCESSES: Record<GateableAcpProvider, ProcessConstructor> = {
@@ -72,7 +76,7 @@ export function resolveActiveAcpProviders(
 
 /** Build the initial registry: always-on providers + the active ACP built-ins. */
 function buildProviderRegistry(): Map<string, ProcessConstructor> {
-  const registry = new Map<string, ProcessConstructor>(ALWAYS_ON_PROVIDERS);
+  const registry = new Map<string, ProcessConstructor>(Object.entries(ALWAYS_ON_PROCESSES));
   for (const id of resolveActiveAcpProviders()) {
     registry.set(id, ACP_BUILTIN_PROCESSES[id]);
   }

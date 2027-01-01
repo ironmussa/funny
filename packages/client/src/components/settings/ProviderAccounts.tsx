@@ -1,10 +1,10 @@
 import type { AgentExecutionProfileResponse } from '@funny/shared';
 import {
-  ACCOUNT_PROVIDER_LABELS,
   ACCOUNT_PROVIDERS,
   type AccountProvider,
   type ProviderAccount,
 } from '@funny/shared/provider-account';
+import { PROVIDER_DESCRIPTORS } from '@funny/shared/provider-descriptors';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -117,7 +117,7 @@ function AccountLine({ row }: { row: AccountRow }) {
   const [signingIn, setSigningIn] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const label = ACCOUNT_PROVIDER_LABELS[provider];
+  const label = PROVIDER_DESCRIPTORS[provider].label;
   const key = rowKey(row);
 
   async function signOut() {

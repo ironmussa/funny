@@ -6,8 +6,11 @@
  * the `types.ts` barrel.
  *
  * RULE: only put pure primitives (string-literal unions, plain enums) here.
- * No imports from `./types.js` or any sub-module. No runtime values.
+ * No imports from `./types.js` or any sub-module, except the type `ProviderId`,
+ * which the provider registry derives from its entries. No runtime values.
  */
+
+import type { ProviderId } from './provider-descriptors.js';
 
 // ─── Threads ────────────────────────────────────────────
 export type ThreadMode = 'local' | 'worktree';
@@ -41,16 +44,7 @@ export type ThreadSource =
 
 // ─── Agent ──────────────────────────────────────────────
 /** The bundled providers funny ships with — literal union for autocomplete + exhaustiveness. */
-export type KnownProvider =
-  | 'claude'
-  | 'codex'
-  | 'pi'
-  | 'cursor'
-  | 'opencode'
-  | 'antigravity'
-  | 'grok'
-  | 'llm-api'
-  | 'external';
+export type KnownProvider = ProviderId | 'llm-api' | 'external';
 
 /**
  * An agent provider id. Open at the boundary: the bundled {@link KnownProvider}

@@ -7,19 +7,12 @@
 import { z } from 'zod';
 
 import type { EffortLevel } from '../primitives.js';
+import { PROVIDER_IDS } from '../provider-descriptors.js';
 import type { UpdateProfileRequest, UserProfile } from '../types/auth.js';
 import { threadMessageLimitChangesSchema } from './thread-messages.js';
 
 /** Agent providers available in project and utility model settings. */
-export const UTILITY_MODEL_AGENT_PROVIDERS = [
-  'claude',
-  'codex',
-  'pi',
-  'cursor',
-  'opencode',
-  'antigravity',
-  'grok',
-] as const;
+export const UTILITY_MODEL_AGENT_PROVIDERS = PROVIDER_IDS;
 
 /** Direct LLM API backends (plus legacy `claude-sdk` alias) kept for compatibility. */
 export const UTILITY_MODEL_LLM_PROVIDERS = [

@@ -9,7 +9,7 @@ import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-d
 import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
-import { DEFAULT_PROVIDER, MODEL_REGISTRY, providerModelProblem } from '@funny/shared/models';
+import { DEFAULT_PROVIDER, providerModelProblem } from '@funny/shared/models';
 import { MAX_ROLE_INPUT_LENGTH, MAX_ROLE_INPUTS, ROLE_INPUT_NAME } from '@funny/shared/role-inputs';
 import { isThreadId } from '@funny/shared/thread-id';
 import { toolPolicyIdSchema } from '@funny/shared/tool-policy';
@@ -17,14 +17,6 @@ import { ok, err, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 // ── Enums ────────────────────────────────────────────────────────
-
-/** Build a zod enum from the keys of a MODEL_REGISTRY sub-map. */
-function registryEnum<P extends keyof typeof MODEL_REGISTRY>(provider: P) {
-  // SAFETY: the providers this is called with (claude, codex) each list at least one model in MODEL_REGISTRY, so the key
-  // list is non-empty, as z.enum's tuple type expects.
-  const keys = Object.keys(MODEL_REGISTRY[provider]) as [string, ...string[]];
-  return z.enum(keys);
-}
 
 export const threadModeSchema = z.enum(['local', 'worktree']);
 const threadRuntimeSchema = z.enum(['local', 'remote']);
@@ -36,34 +28,13 @@ const threadRuntimeSchema = z.enum(['local', 'remote']);
 // advertised set exists (provider-manifest-loader §3). Output is `string`,
 // which is assignable to the widened `AgentProvider`.
 export const agentProviderSchema = z.string().min(1);
-const claudeModelSchema = registryEnum('claude');
-const codexModelSchema = registryEnum('codex');
-// Pi's catalog is discovered at runtime from the Pi SDK (see pi-sdk.ts), so
-// the static registry only carries a `default` sentinel. Accept any non-empty
-// string here — `resolveModelId` already passes pi values through unchanged
-// and the Pi SDK itself rejects unknown model IDs at session time.
-const piModelSchema = z.string().min(1);
-// Cursor's catalog is dynamic too (see cursor-discover.ts) — same shape as pi.
-const cursorModelSchema = z.string().min(1);
-// opencode's catalog is dynamic too (see opencode-discover.ts) — same shape as pi.
-const opencodeModelSchema = z.string().min(1);
-// Antigravity (`agy`) discovers its catalog at runtime too (`session/new`, read by acp-discover.ts).
-const antigravityModelSchema = z.string().min(1);
-// Grok (`grok agent stdio`) lists its models at runtime too.
-const grokModelSchema = z.string().min(1);
-const agentModelSchema = z.union([
-  claudeModelSchema,
-  codexModelSchema,
-  piModelSchema,
-  cursorModelSchema,
-  opencodeModelSchema,
-  antigravityModelSchema,
-  grokModelSchema,
-]);
+// Any id here: a dynamic catalog is discovered at runtime. `validateProviderModel`
+// checks the id against the provider's own catalog when it has a static one.
+const agentModelSchema = z.string().min(1);
 
 /**
  * Cross-field validator: ensures `model` is valid for the given `provider`.
- * Pi accepts any non-empty string (catalog is dynamic); other providers must
+ * a provider with a dynamic catalog accepts any non-empty string; the others must
  * use a key from their static registry.
  */
 function validateProviderModel(

@@ -1,9 +1,9 @@
 import {
-  ACCOUNT_PROVIDER_LABELS,
   isSignInOver,
   type AccountProvider,
   type SignInAttempt,
 } from '@funny/shared/provider-account';
+import { PROVIDER_DESCRIPTORS } from '@funny/shared/provider-descriptors';
 import { Copy, ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,7 +42,7 @@ export function ProviderSignInDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const label = ACCOUNT_PROVIDER_LABELS[provider];
+  const label = PROVIDER_DESCRIPTORS[provider].label;
   const { attempt, error, submitCode, restart } = useSignInAttempt(provider, target);
   const state = attempt?.state;
 

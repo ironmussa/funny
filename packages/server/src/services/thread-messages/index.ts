@@ -17,6 +17,7 @@ import { db } from '../../db/index.js';
 import { log } from '../../lib/logger.js';
 import { serverActivities } from '../activities/server-activities.js';
 import { canRunnerActOnThread } from '../data-scope.js';
+import { getThreadMessageLimits } from '../profile-service.js';
 import type { BrowserEvent } from '../runner-ports.js';
 import { sandboxThreadOfRunner } from '../runner-scope.js';
 import type { RunnerPorts } from '../runner-thread-launcher.js';
@@ -96,6 +97,7 @@ function build() {
       store,
       canRunnerActOnThread,
       sandboxThreadOfRunner,
+      limitsOf: getThreadMessageLimits,
       now: () => new Date(),
     }),
     delivery: createThreadMessageDelivery({

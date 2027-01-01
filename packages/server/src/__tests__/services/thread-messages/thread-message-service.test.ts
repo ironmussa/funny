@@ -4,6 +4,10 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import {
+  DEFAULT_THREAD_MESSAGE_LIMITS,
+  type ThreadMessageLimits,
+} from '@funny/shared/contracts/thread-messages';
 import { eq } from 'drizzle-orm';
 
 import { threadMessages, threads, threadShares } from '../../../db/schema.js';
@@ -18,7 +22,12 @@ import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js'
 const NOW = Date.parse('2026-11-30T12:00:00.000Z');
 
 function setup(
-  opts: { runs?: boolean; sandboxBound?: string | null; reachesReceiver?: boolean } = {},
+  opts: {
+    runs?: boolean;
+    sandboxBound?: string | null;
+    reachesReceiver?: boolean;
+    limits?: Partial<ThreadMessageLimits>;
+  } = {},
 ) {
   const { db } = createTestDb();
   seedProject(db, { id: 'p1', userId: 'owner' });
@@ -38,6 +47,11 @@ function setup(
       owner === 'owner' &&
       (thread === 'a' || (opts.reachesReceiver ?? true)),
     sandboxThreadOfRunner: async () => opts.sandboxBound ?? null,
+    // The limits are the owner's, never those of a runner or a thread id.
+    limitsOf: async (ownerId) =>
+      ownerId === 'owner'
+        ? { ...DEFAULT_THREAD_MESSAGE_LIMITS, ...opts.limits }
+        : DEFAULT_THREAD_MESSAGE_LIMITS,
     now: () => new Date(clock),
   });
   const stored = () => db.select().from(threadMessages).all();
@@ -252,11 +266,23 @@ describe('thread message service', () => {
     expect((await refusal(service, { content: 'x'.repeat(20_001) })).message).toContain('20000');
   });
 
-  test('the fourth message of a chain is refused', async () => {
+  test('the eleventh message of a chain is refused', async () => {
     const { service, stored } = setup();
-    expect((await service.send(input({ chainDepth: 3 }))).isOk()).toBe(true);
-    expect((await refusal(service, { chainDepth: 4 })).message).toContain('chain');
+    expect((await service.send(input({ chainDepth: 10 }))).isOk()).toBe(true);
+    expect((await refusal(service, { chainDepth: 11 })).message).toContain('chain');
     expect(stored()).toHaveLength(1);
+  });
+
+  test("the owner's own limits replace the defaults", async () => {
+    const limits = { chainDepth: 2, perHour: 3, held: 2, length: 1_000 };
+    const { db, service } = setup({ limits });
+    seedThread(db, { id: 'c', projectId: 'p1', userId: 'owner' });
+    expect((await refusal(service, { chainDepth: 3 })).message).toContain('longer than 2');
+    expect((await refusal(service, { content: 'x'.repeat(1_001) })).message).toContain('1000');
+    for (let i = 0; i < 2; i++) expect((await service.send(input())).isOk()).toBe(true);
+    expect((await refusal(service)).message).toContain('waiting for its owner');
+    expect((await service.send(input({ target: 'c' }))).isOk()).toBe(true);
+    expect((await refusal(service, { target: 'c' })).message).toContain('in the last hour');
   });
 
   test('a receiver with 5 held messages takes no more', async () => {

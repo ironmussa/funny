@@ -17,14 +17,41 @@ export const THREAD_MESSAGE_STATES = [
 
 export type ThreadMessageState = (typeof THREAD_MESSAGE_STATES)[number];
 
-/** Longest message an agent may send, in characters. */
-export const THREAD_MESSAGE_MAX_LENGTH = 20_000;
-/** Deepest chain: the fourth message of a chain is refused. */
-export const THREAD_MESSAGE_MAX_CHAIN_DEPTH = 3;
-/** Held messages a receiving thread may have at once. */
-export const THREAD_MESSAGE_MAX_HELD = 5;
-/** Messages a thread may send in one hour. */
-export const THREAD_MESSAGE_MAX_PER_HOUR = 20;
+/** Accepted range of each limit; none can be turned off, or two agents could answer each other forever. */
+export const THREAD_MESSAGE_LIMIT_RANGES = {
+  chainDepth: { min: 1, max: 50 },
+  perHour: { min: 1, max: 200 },
+  held: { min: 1, max: 50 },
+  length: { min: 1_000, max: 100_000 },
+} as const;
+
+const limit = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max);
+
+/** The limits on the messages a user's threads send each other (`UserProfile.threadMessageLimits`). */
+const threadMessageLimitsSchema = z.object({
+  /** Deepest chain: how many messages in a row, each sent from a turn the one before started. */
+  chainDepth: limit(THREAD_MESSAGE_LIMIT_RANGES.chainDepth),
+  /** Messages a thread may send in one hour. */
+  perHour: limit(THREAD_MESSAGE_LIMIT_RANGES.perHour),
+  /** Held messages a receiving thread may have at once. */
+  held: limit(THREAD_MESSAGE_LIMIT_RANGES.held),
+  /** Longest message an agent may send, in characters. */
+  length: limit(THREAD_MESSAGE_LIMIT_RANGES.length),
+});
+
+export type ThreadMessageLimits = z.infer<typeof threadMessageLimitsSchema>;
+
+/** The limits a user changed: what is stored, and what an update sends. */
+export const threadMessageLimitChangesSchema = threadMessageLimitsSchema.partial();
+
+export type ThreadMessageLimitChanges = z.infer<typeof threadMessageLimitChangesSchema>;
+
+export const DEFAULT_THREAD_MESSAGE_LIMITS: Readonly<ThreadMessageLimits> = {
+  chainDepth: 10,
+  perHour: 20,
+  held: 5,
+  length: 20_000,
+};
 
 /**
  * The `messages.author` marker of a message another thread sent: the receiving

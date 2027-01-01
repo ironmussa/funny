@@ -45,6 +45,7 @@ function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
+    threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
     createdAt: '2026-11-09T00:00:00.000Z',
     updatedAt: '2026-11-09T00:00:00.000Z',
     ...overrides,

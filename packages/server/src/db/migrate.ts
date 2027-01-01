@@ -4107,6 +4107,12 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    name: '202701010755_profile_thread_message_limits',
+    async up() {
+      await ctx().addColumn('user_profiles', 'thread_message_limits', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

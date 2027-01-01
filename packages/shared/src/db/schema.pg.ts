@@ -1546,6 +1546,8 @@ export const userProfiles = pgTable('user_profiles', {
   desktopHeadedEnabled: integer('desktop_headed_enabled').notNull().default(0),
   /** Android emulators that run at once before an agent waits in line (device-emulator-queue). */
   deviceMaxEmulators: integer('device_max_emulators').notNull().default(1),
+  /** JSON `ThreadMessageLimitChanges`: the limits the user changed; null = the defaults. */
+  threadMessageLimits: text('thread_message_limits'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

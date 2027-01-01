@@ -32,7 +32,7 @@ import {
   resolveRepoRelativePath,
 } from '@funny/core/git';
 import {
-  THREAD_MESSAGE_MAX_LENGTH,
+  THREAD_MESSAGE_LIMIT_RANGES,
   THREAD_MESSAGE_MODES,
   type ThreadMessageMode,
 } from '@funny/shared/contracts/thread-messages';
@@ -411,13 +411,14 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
       'a turn there (or waits for the running one, see `mode`) under that thread’s own ' +
       'model and permissions, and is shown as sent by this thread. The result says ' +
       'what happened. It does not wait for an answer: read the thread later with funny_read_thread. Only your owner’s own ' +
-      'threads can receive one; a chain of messages between threads stops at 3.',
+      'threads can receive one; how long a chain of messages between ' +
+      'threads may get is a limit your owner sets.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       message: z
         .string()
         .min(1)
-        .max(THREAD_MESSAGE_MAX_LENGTH)
+        .max(THREAD_MESSAGE_LIMIT_RANGES.length.max)
         .describe('What you ask the other thread to do, with the context it needs.'),
       mode: z
         .enum(THREAD_MESSAGE_MODES)

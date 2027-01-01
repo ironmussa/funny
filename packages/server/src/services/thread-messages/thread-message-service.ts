@@ -12,11 +12,8 @@
  */
 
 import {
-  THREAD_MESSAGE_MAX_CHAIN_DEPTH,
-  THREAD_MESSAGE_MAX_HELD,
-  THREAD_MESSAGE_MAX_LENGTH,
-  THREAD_MESSAGE_MAX_PER_HOUR,
   THREAD_MESSAGE_MODES,
+  type ThreadMessageLimits,
   type ThreadMessageMode,
 } from '@funny/shared/contracts/thread-messages';
 import { eq } from 'drizzle-orm';
@@ -77,6 +74,8 @@ export interface ThreadMessageServiceDeps {
   ) => Promise<boolean>;
   /** The thread a sandbox runner is bound to, or null for any other runner. */
   sandboxThreadOfRunner: (runnerId: string) => Promise<string | null>;
+  /** The owner's own limits (`getThreadMessageLimits`), read at each message. */
+  limitsOf: (ownerId: string) => Promise<ThreadMessageLimits>;
   now: () => Date;
 }
 
@@ -174,29 +173,39 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
       (cause) => ({ kind: 'storage' as const, message: String(cause) }),
     ).map((rows) => rows[0] ?? null);
 
+  const loadLimits = (ownerId: string): ResultAsync<ThreadMessageLimits, ThreadMessageError> =>
+    ResultAsync.fromPromise(deps.limitsOf(ownerId), (cause) => ({
+      kind: 'storage' as const,
+      message: String(cause),
+    }));
+
   /** The refusal the limits give, or null when the message fits. */
   const limitRefusal = (
     input: SendThreadMessageInput,
     receiver: Pick<ThreadRow, 'id' | 'userId'>,
+    limits: ThreadMessageLimits,
   ): ResultAsync<string | null, ThreadMessageError> => {
-    if (input.chainDepth > THREAD_MESSAGE_MAX_CHAIN_DEPTH) {
+    if (input.content.trim().length > limits.length) {
+      return okAsync(`The message is longer than ${limits.length} characters.`);
+    }
+    if (input.chainDepth > limits.chainDepth) {
       return okAsync(
         `This turn was started by a chain of ${input.chainDepth - 1} thread messages; ` +
-          `a chain may not be longer than ${THREAD_MESSAGE_MAX_CHAIN_DEPTH}. Ask your owner instead.`,
+          `a chain may not be longer than ${limits.chainDepth}. Ask your owner instead.`,
       );
     }
     const since = new Date(deps.now().getTime() - HOUR_MS).toISOString();
     return deps.store
       .listHeld(receiver.userId, receiver.id)
       .andThen((held) => {
-        if (held.length >= THREAD_MESSAGE_MAX_HELD) {
+        if (held.length >= limits.held) {
           return okAsync<string | null, ThreadMessageError>(
             `That thread already has ${held.length} messages waiting for its owner; ` +
               `wait until the owner sends or discards them.`,
           );
         }
         return deps.store.countSentSince(input.fromThreadId, since).andThen((sent) =>
-          sent < THREAD_MESSAGE_MAX_PER_HOUR
+          sent < limits.perHour
             ? okAsync<string | null, ThreadMessageError>(null)
             : deps.store.oldestSentSince(input.fromThreadId, since).map((oldest) => {
                 const at = oldest
@@ -231,11 +240,6 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
     send(input: SendThreadMessageInput): ResultAsync<ThreadMessageRecord, ThreadMessageError> {
       const content = input.content.trim();
       if (!content) return errAsync(refused('The message is empty.'));
-      if (content.length > THREAD_MESSAGE_MAX_LENGTH) {
-        return errAsync(
-          refused(`The message is longer than ${THREAD_MESSAGE_MAX_LENGTH} characters.`),
-        );
-      }
       const mode = threadMessageMode(input.mode);
       if (!mode) {
         return errAsync(refused(`Unknown mode. Use one of: ${THREAD_MESSAGE_MODES.join(', ')}.`));
@@ -264,9 +268,11 @@ export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
             if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
             const why = receiverRefusal(receiver, sender.id) ?? modeRefusal(mode, sender, receiver);
             if (why) return errAsync(refused(why));
-            return limitRefusal(input, receiver).andThen((limit) =>
-              limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
-            );
+            return loadLimits(sender.userId)
+              .andThen((limits) => limitRefusal(input, receiver, limits))
+              .andThen((limit) =>
+                limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
+              );
           })
           .andThen(({ sender, receiver }) =>
             ResultAsync.fromSafePromise(

@@ -23,7 +23,7 @@ refuse, with a reason the agent can read, a message to:
 
 Who sends and to whom SHALL be decided from the stored threads: the sender is always the thread the
 agent runs in and the owner is always that thread's stored owner, never a value the model gives.
-A message SHALL be between 1 and 20,000 characters.
+A message SHALL have at least 1 character, and no more than its owner's limit (20,000 by default).
 
 #### Scenario: Message to another thread of the owner
 
@@ -144,22 +144,30 @@ one, and that it is a request from another agent rather than an instruction from
 
 The system SHALL refuse a message, with a reason the agent can read, when:
 
-- the receiving thread already has 5 held messages;
-- the sending thread has sent 20 messages in the last hour;
-- the message would be the fourth in a chain, where a chain is a message sent by an agent whose
-  current turn was itself started by a message from another thread.
+- the receiving thread already has as many held messages as allowed (5 by default);
+- the sending thread has sent as many messages in the last hour as allowed (20 by default);
+- the message would make a chain longer than allowed (10 by default), where a chain is a message
+  sent by an agent whose current turn was itself started by a message from another thread.
+
+The owner SHALL be able to change each limit, within a fixed range, in Preferences > General. The
+limits of the sending thread's owner apply from the next message. None can be turned off.
 
 A refused message SHALL NOT be stored and SHALL NOT reach the receiving thread.
 
 #### Scenario: Ping-pong
 
-- **WHEN** thread A messages B, B's turn started by that message messages A, and A's turn started by
-  that message messages B, and that turn messages A again
-- **THEN** the fourth message is refused for being too deep a chain
+- **WHEN** threads A and B have answered each other 10 times in a row, each turn started by the
+  other's message, and the last turn sends one more
+- **THEN** the eleventh message is refused for being too deep a chain
+
+#### Scenario: The owner lowers a limit
+
+- **WHEN** the owner sets the chain limit to 2 and an agent sends the third message of a chain
+- **THEN** the message is refused
 
 #### Scenario: Flood
 
-- **WHEN** a thread has sent 20 messages in the last hour and sends another
+- **WHEN** a thread has sent 20 messages in the last hour, with the default limit, and sends another
 - **THEN** the message is refused and the agent is told when it may send again
 
 ### Requirement: Only the owner's runner reaches the tool, and a sandbox stays its own

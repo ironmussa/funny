@@ -25,6 +25,7 @@ import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
 import { FACTORY_MERGE_ENTRIES } from './settings-index-factory-merge';
 import { MCP_SERVER_ENTRIES } from './settings-index-mcp-server';
 import { PROJECT_SANDBOX_ENTRIES } from './settings-index-project-sandbox';
+import { THREAD_MESSAGE_ENTRIES } from './settings-index-thread-messages';
 import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
@@ -163,6 +164,7 @@ const ENTRIES = [
     description: 'settings.deviceEmulatorsDesc',
     keywords: ['android', 'emulator', 'emulador', 'avd', 'adb', 'device', 'queue', 'cola', 'fila'],
   },
+  ...THREAD_MESSAGE_ENTRIES,
   ...DESKTOP_APP_ENTRIES,
 
   // ── Preferences › Models ──────────────────────────────────────────────

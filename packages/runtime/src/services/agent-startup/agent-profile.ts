@@ -69,6 +69,7 @@ export async function withWatchMcpServer(
     canUseFactoryTools,
     canReportFindings,
     canSpawnThreads,
+    spawnedThreadMode,
     offersAutomationTools,
     offersCommandTools,
     offersSecretRequests,
@@ -100,6 +101,7 @@ export async function withWatchMcpServer(
       commandTools:
         offersCommandTools(thread) && !deniesShell(start.disallowedTools, start.permissionMode),
       spawnTool: canSpawnThreads(thread, start.permissionMode),
+      spawnMode: spawnedThreadMode(thread),
     }),
   };
 }

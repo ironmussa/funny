@@ -58,7 +58,7 @@ import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js'
 import { compilePattern } from './job-check-in.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
-import { isScratchThread } from './thread-context.js';
+import { isScratchThread, spawnedThreadMode } from './thread-context.js';
 import { commandCwd } from './thread-cwd.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThread } from './thread-manager.js';
@@ -158,7 +158,8 @@ export async function spawnThreadOnServer(
       project: args.project ?? '',
       title: args.title,
       prompt: args.prompt,
-      mode: args.mode ?? 'local',
+      // None named: the server takes the default of the parent's policy.
+      mode: args.mode ?? '',
       model: args.model ?? '',
     });
   } catch (error) {
@@ -219,10 +220,8 @@ export async function spawnThreadForAgent(
     return { ok: false, error: 'parent thread has no project' };
   }
 
-  // Default to 'local' (run on the parent's current branch — no new branch
-  // unless the user explicitly asks for worktree). Scratch threads are always
-  // local (no git/worktree).
-  const mode: 'local' | 'worktree' = isScratch ? 'local' : (args.mode ?? 'local');
+  // Scratch threads are always local (no git/worktree).
+  const mode: 'local' | 'worktree' = isScratch ? 'local' : (args.mode ?? spawnedThreadMode(parent));
 
   const result = await createAndStartThread({
     projectId,
@@ -257,8 +256,23 @@ export async function spawnThreadForAgent(
   return { ok: true, childId: result.value.id, mode };
 }
 
+/** What `mode` says of `local` and `worktree`, by the thread's default. */
+const MODE_DESCRIPTIONS = {
+  local:
+    "local (default) runs the child on the parent's CURRENT branch — " +
+    'do not create a new branch unless the user explicitly asks. ' +
+    'worktree gives the child its own isolated git branch; only use ' +
+    'it when the user requests isolation. ',
+  worktree:
+    'worktree (default) gives the child its own git branch and folder, made from the ' +
+    "project checkout's last commit: uncommitted changes are not in it. local runs the " +
+    "child in the project's own checkout, on its current branch: only for work that " +
+    'changes no file, or when the user asks for it. ',
+};
+
 /** `funny_spawn_thread`, bound to one spawn's thread/user (from the grant, never the model). */
-function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolDefinition {
+function spawnThreadToolDefinition(ctx: AgentToolContext): AgentToolDefinition {
+  const { threadId, userId } = ctx;
   return {
     name: 'funny_spawn_thread',
     description:
@@ -280,10 +294,8 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
         .enum(['local', 'worktree', 'sandbox'])
         .optional()
         .describe(
-          "local (default) runs the child on the parent's CURRENT branch — " +
-            'do not create a new branch unless the user explicitly asks. ' +
-            'worktree gives the child its own isolated git branch; only use ' +
-            'it when the user requests isolation. Forced to local for scratch threads. ' +
+          MODE_DESCRIPTIONS[ctx.spawnMode ?? 'local'] +
+            'Forced to local for scratch threads. ' +
             "sandbox runs the child on its own cloud machine, the one the project's " +
             'settings choose; it is paid, so only use it when the user asks for a ' +
             'sandbox. It works on what is pushed to GitHub, without local changes, ' +
@@ -619,7 +631,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         };
       },
     },
-    spawnThreadToolDefinition(threadId, userId),
+    spawnThreadToolDefinition(ctx),
     ...threadToolDefinitions(ctx),
     ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
     // Names only, never a value: listed also where the thread may not ask for a

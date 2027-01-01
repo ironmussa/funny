@@ -26,6 +26,7 @@ const parent: SpawnParentThread = {
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  toolPolicy: 'default',
   permissionMode: null,
   lineage: OWN_LINEAGE,
 };
@@ -284,6 +285,17 @@ describe('createAgentSpawnThread', () => {
     for (const field of ['toolPolicy', 'toolOverride', 'allowedTools', 'disallowedTools']) {
       expect(body[field]).toBeUndefined();
     }
+  });
+
+  // openspec orchestrator-crew-wake, D2: an orchestrator starts several at once.
+  test.each([
+    ['', 'worktree'],
+    ['local', 'local'],
+    ['worktree', 'worktree'],
+  ] as const)('an orchestrator that names mode "%s" starts a %s thread', async (mode, expected) => {
+    const { spawn, launched } = setup({ row: { ...parent, toolPolicy: 'orchestrator' } });
+    expect((await spawn(request({ mode })))._unsafeUnwrap().mode).toBe(expected);
+    expect(launched[0]?.body).toMatchObject({ mode: expected });
   });
 
   test('passes worktree mode and the model through', async () => {

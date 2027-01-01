@@ -88,6 +88,18 @@ describe('spawnThreadOnServer — a project on another runner', () => {
   });
 });
 
+describe('spawnThreadOnServer — the mode', () => {
+  // openspec orchestrator-crew-wake, 2.1: the server takes the default of the parent's policy.
+  test('is sent only when the agent named one', async () => {
+    const request = mock(async () => ({ error: 'refused', message: 'no' }));
+    await spawnThreadOnServer('t', { title: 'T', prompt: 'p', project: 'x' }, request);
+    await spawnThreadOnServer('t', { title: 'T', prompt: 'p', mode: 'local' }, request);
+    const sent = expect.objectContaining;
+    expect(request).toHaveBeenNthCalledWith(1, expect.anything(), sent({ mode: '' }));
+    expect(request).toHaveBeenNthCalledWith(2, expect.anything(), sent({ mode: 'local' }));
+  });
+});
+
 describe('spawnThreadForAgent — scratch parents', () => {
   test('forces local mode + isScratch and a null projectId for a scratch parent', async () => {
     getThread.mockResolvedValue({

@@ -41,6 +41,7 @@ import {
   isModelForProvider,
   spawnedPermissionMode,
 } from '@funny/shared/models';
+import { defaultSpawnMode, storedToolPolicyId, type ToolPolicyId } from '@funny/shared/tool-policy';
 import { and, count, eq, gte, inArray, isNotNull } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { err, ok, type Result } from 'neverthrow';
@@ -77,6 +78,8 @@ export interface SpawnParentThread {
   readOnly: boolean;
   runtime: string;
   source: string;
+  /** The policy of its agent's tools: an orchestrator's threads get a worktree unless one is named. */
+  toolPolicy: ToolPolicyId;
   /** Its permission mode: a thread it starts never gets a looser one. */
   permissionMode: string | null;
   /** The threads its text came from: the strictest refusal of any of them applies. */
@@ -256,8 +259,9 @@ export const SPAWN_THREAD_MAX_PER_HOUR = 20;
 export const SPAWN_SANDBOX_MAX_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
-function normalizeMode(mode: string): Result<SpawnMode, SpawnThreadError> {
-  const value = mode.trim() || 'local';
+/** The mode asked for; none named is the default of a thread with the parent's policy. */
+function spawnMode(mode: string, parentPolicy: ToolPolicyId): Result<SpawnMode, SpawnThreadError> {
+  const value = mode.trim() || defaultSpawnMode(parentPolicy);
   if (value === 'local' || value === 'worktree' || value === 'sandbox') return ok(value);
   return err({ kind: 'invalid', message: 'mode must be "local", "worktree" or "sandbox".' });
 }
@@ -544,14 +548,14 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
   async function spawn(
     request: SpawnThreadRequest,
   ): Promise<Result<SpawnedThread, SpawnThreadError>> {
-    const mode = normalizeMode(request.mode);
-    const sandbox = mode.isOk() && mode.value === 'sandbox';
+    const sandbox = request.mode.trim() === 'sandbox';
     const allowed = await allowedParent(request, sandbox ? SANDBOXES : OTHER_PROJECTS);
     if (allowed.isErr()) return err(allowed.error);
     const parent = allowed.value;
     if (!request.prompt.trim()) {
       return err({ kind: 'invalid', message: 'The new thread needs a prompt.' });
     }
+    const mode = spawnMode(request.mode, parent.toolPolicy);
     if (mode.isErr()) return err(mode.error);
     return start(parent, { ...request, askingRunnerId: request.runnerId }, mode.value);
   }
@@ -587,6 +591,7 @@ async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
       readOnly: threads.readOnly,
       runtime: threads.runtime,
       source: threads.source,
+      toolPolicy: threads.toolPolicy,
       permissionMode: threads.permissionMode,
     })
     .from(threads)
@@ -599,6 +604,7 @@ async function loadParent(threadId: string): Promise<SpawnParentThread | null> {
     readOnly: row.readOnly === 1,
     runtime: row.runtime,
     source: row.source,
+    toolPolicy: storedToolPolicyId(row.toolPolicy),
     permissionMode: row.permissionMode ?? null,
     lineage: await threadLineage(row.id),
   };

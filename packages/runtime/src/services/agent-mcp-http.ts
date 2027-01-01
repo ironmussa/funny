@@ -80,6 +80,8 @@ export interface AgentToolContext {
   commandTools?: boolean;
   /** False for a thread that may not start others (`canSpawnThreads`): `funny_spawn_thread` is not listed. */
   spawnTool?: boolean;
+  /** Where a thread it starts works when the call names no mode (`spawnedThreadMode`); absent: `local`. */
+  spawnMode?: 'local' | 'worktree';
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's

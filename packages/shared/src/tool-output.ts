@@ -16,9 +16,22 @@ export const TOOL_OUTPUT_HEAD_CHARS = 16_000;
 /** Characters kept from the end of a truncated output. */
 export const TOOL_OUTPUT_TAIL_CHARS = 4_000;
 
+/**
+ * A shell command's output, in a thread the server sends, is cut much shorter:
+ * the card is closed until somebody opens it, and these outputs are most of what
+ * a long thread weighs. A card that opens one up to
+ * `TOOL_OUTPUT_TRUNCATE_THRESHOLD` reads the whole text by itself. A live output
+ * is not cut here: the client already has it.
+ */
+export const COMMAND_TOOL = 'Bash';
+export const COMMAND_OUTPUT_TRUNCATE_THRESHOLD = 5_000;
+/** The end is kept as long as the start: it says how the command finished. */
+export const COMMAND_OUTPUT_HEAD_CHARS = 2_000;
+export const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
+
 /** The output fields of a tool call, as the thread view stores them. */
 export interface ToolOutputFields {
-  /** The whole output, or its first `TOOL_OUTPUT_HEAD_CHARS` when truncated. */
+  /** The whole output, or only its start when truncated. */
   output?: string;
   /** Set when `output` is only the head: the output's last characters. */
   outputTail?: string;

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,8 @@ export interface ToolOutputTruncation {
   omittedSize: string;
   loading: boolean;
   failed: boolean;
+  /** Short enough to show whole without being asked for. */
+  fitsWhole: boolean;
   loadFull: () => void;
 }
 
@@ -29,6 +31,18 @@ export function TruncatedOutputProvider({
   children: ReactNode;
 }) {
   return <TruncationContext.Provider value={value}>{children}</TruncationContext.Provider>;
+}
+
+/**
+ * Loads the whole output while the card shows it, when it is short enough to
+ * show whole. A longer one waits for the notice's button, and so does one that
+ * failed to load.
+ */
+export function useWholeOutputWhile(shown: boolean): void {
+  const truncation = useContext(TruncationContext);
+  const waits = truncation?.fitsWhole && !truncation.loading && !truncation.failed;
+  const load = shown && waits ? truncation.loadFull : undefined;
+  useEffect(() => load?.(), [load]);
 }
 
 /**

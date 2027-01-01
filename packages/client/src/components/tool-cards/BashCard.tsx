@@ -18,6 +18,7 @@ import {
   ToolCardTitle,
   toolCardHeader,
 } from './ToolCardHeaderParts';
+import { useWholeOutputWhile } from './truncated-output';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -70,6 +71,7 @@ export function BashCard({
   const command = useMemo(() => commandToText(parsed), [parsed]);
   const canExpand = !!command;
   const expanded = open && canExpand;
+  useWholeOutputWhile(expanded);
   const description = useMemo(() => bashDescription(parsed), [parsed]);
   const summary =
     description ?? (showsCallSummary({ running, expanded, hideLabel }) ? command : null);

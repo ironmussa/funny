@@ -13,14 +13,19 @@ import { unwrapResult } from '../query-client';
 /** How long a whole output stays cached after the last card showing it unmounts. */
 const TOOL_OUTPUT_GC_MS = 60_000;
 
-export function toolCallOutputQuery(threadId: string, toolCallId: string) {
+export function toolCallOutputQuery(
+  threadId: string,
+  toolCallId: string,
+  /** The output's whole length: a command that still prints has another text later. */
+  outputLength: number | undefined,
+) {
   return {
-    queryKey: ['tool-call-output', threadId, toolCallId] as const,
+    queryKey: ['tool-call-output', threadId, toolCallId, outputLength] as const,
     queryFn: async (): Promise<string> => {
       const { output } = await unwrapResult(threadsApi.getToolCallOutput(threadId, toolCallId));
       return output ?? '';
     },
-    // A finished call's output does not change.
+    // An output of the same length is the same output.
     staleTime: Infinity,
     gcTime: TOOL_OUTPUT_GC_MS,
   };

@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { omittedToolOutputChars } from '@funny/shared/tool-output';
+import { omittedToolOutputChars, TOOL_OUTPUT_TRUNCATE_THRESHOLD } from '@funny/shared/tool-output';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -74,17 +74,18 @@ function shouldSuppressDuplicateProviderErrorOutput(
 }
 
 /**
- * A truncated output's card: shows the head, a marker and the tail, and loads
- * the whole output (`threads.toolCallOutput`) when the user asks for it in
- * the card's output area. The whole text stays in the query cache, never in
+ * The output a card shows, and what its output area offers when it is truncated:
+ * the head, a marker and the tail, until the whole output is loaded
+ * (`threads.toolCallOutput`). The whole text stays in the query cache, never in
  * the thread payload.
  */
-function TruncatedToolCallCard(props: ToolCallCardProps) {
+function useShownOutput(props: ToolCallCardProps) {
   const { t } = useTranslation();
   const { id, output, outputTail, outputTruncated, outputLength } = props;
   const threadId = useOptionalThreadId();
   const [wantFull, setWantFull] = useState(false);
-  const full = useToolCallFullOutput(threadId, id, wantFull);
+  const truncated = isTruncatedToolOutput(props);
+  const full = useToolCallFullOutput(threadId, id, outputLength, truncated && wantFull);
   const fields = useMemo(
     () => ({ output, outputTail, outputTruncated, outputLength }),
     [output, outputTail, outputTruncated, outputLength],
@@ -97,27 +98,34 @@ function TruncatedToolCallCard(props: ToolCallCardProps) {
   const { failed, loading, retry } = full;
   const loadFull = useCallback(() => (failed ? retry() : setWantFull(true)), [failed, retry]);
   const omitted = omittedToolOutputChars(fields);
+  const fitsWhole = (outputLength ?? 0) <= TOOL_OUTPUT_TRUNCATE_THRESHOLD;
+  const incomplete = truncated && !loaded;
   const truncation = useMemo<ToolOutputTruncation | null>(
     () =>
-      loaded || !id || !threadId
+      !incomplete || !id || !threadId
         ? null
-        : { toolCallId: id, omittedSize: formatOutputSize(omitted), loading, failed, loadFull },
-    [loaded, id, threadId, omitted, loading, failed, loadFull],
+        : {
+            toolCallId: id,
+            omittedSize: formatOutputSize(omitted),
+            loading,
+            failed,
+            fitsWhole,
+            loadFull,
+          },
+    [incomplete, id, threadId, omitted, loading, failed, fitsWhole, loadFull],
   );
-  return (
-    <TruncatedOutputProvider value={truncation}>
-      <ToolCallCardBody {...props} output={loaded ? full.output : composed} />
-    </TruncatedOutputProvider>
-  );
+  return { shown: loaded ? full.output : composed, truncation };
 }
 
 export const ToolCallCard = memo(
   function ToolCallCard(props: ToolCallCardProps) {
-    if (isTruncatedToolOutput(props)) return <TruncatedToolCallCard {...props} />;
-    // A whole output: no notice, even nested in a truncated Task card's output.
+    const { shown, truncation } = useShownOutput(props);
+    // One tree for a whole and a truncated output: a refresh of the thread can
+    // turn one into the other, and the card must stay open. Null is given too,
+    // so a card nested in a truncated Task card's output shows no notice.
     return (
-      <TruncatedOutputProvider value={null}>
-        <ToolCallCardBody {...props} />
+      <TruncatedOutputProvider value={truncation}>
+        <ToolCallCardBody {...props} output={shown} />
       </TruncatedOutputProvider>
     );
   },

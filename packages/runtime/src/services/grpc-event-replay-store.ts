@@ -9,7 +9,7 @@ import { EventDurability } from '@funny/shared/runner-v2/events';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../lib/data-dir.js';
-import { openPrivateDatabase } from './private-database.js';
+import { diskWaits, openPrivateDatabase } from './private-database.js';
 
 export interface GrpcEventScope {
   threadId: string;
@@ -104,8 +104,7 @@ function serialize(row: EventRow): GrpcReplayEvent {
  */
 export class GrpcEventReplayStore {
   private readonly database: Database;
-  /** The connection's current `synchronous` level (`openPrivateDatabase` sets FULL). */
-  private synchronous: 'FULL' | 'NORMAL' = 'FULL';
+  private readonly setDiskWaits: ReturnType<typeof diskWaits>;
   private readonly maxEventsPerScope: number;
   private readonly maxBytesPerScope: number;
   private readonly terminalReserveEvents: number;
@@ -138,6 +137,7 @@ export class GrpcEventReplayStore {
     }
 
     this.database = openPrivateDatabase(path);
+    this.setDiskWaits = diskWaits(this.database);
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS grpc_event_scopes (
         thread_id TEXT NOT NULL,
@@ -180,6 +180,13 @@ export class GrpcEventReplayStore {
     }
   }
 
+  /**
+   * Store an event before it is sent. Only a terminal event waits for the disk:
+   * it is the only one the server keeps (`storesAgentEvent`), and its commit
+   * syncs the ones before it. The others are relayed to the screen, and each
+   * wait blocked the runner. A power cut can lose the last of them, and no
+   * sequence is used twice: a new process never appends to an old execution.
+   */
   append(input: {
     scope: GrpcEventScope;
     eventType: string;
@@ -204,76 +211,79 @@ export class GrpcEventReplayStore {
       throw new Error('terminal event exceeds its reserved replay capacity');
     }
 
-    return this.transaction('append', () => {
-      const existing = this.scope(input.scope.executionId);
-      if (existing && existing.thread_id !== input.scope.threadId) {
-        throw new Error('execution ID is already assigned to another thread');
-      }
-      if (!existing) {
-        if (input.requireExisting) {
-          throw new EventScopeMissingError(input.scope);
+    return this.transaction(
+      'append',
+      () => {
+        const existing = this.scope(input.scope.executionId);
+        if (existing && existing.thread_id !== input.scope.threadId) {
+          throw new Error('execution ID is already assigned to another thread');
         }
-        this.database
-          .query(
-            `INSERT INTO grpc_event_scopes
+        if (!existing) {
+          if (input.requireExisting) {
+            throw new EventScopeMissingError(input.scope);
+          }
+          this.database
+            .query(
+              `INSERT INTO grpc_event_scopes
               (thread_id, execution_id, next_sequence)
              VALUES (?, ?, 1)`,
-          )
-          .run(input.scope.threadId, input.scope.executionId);
-      }
-      const current = this.scope(input.scope.executionId)!;
-      if (current.terminal_sequence !== null) {
-        throw new Error('event execution already has a terminal event');
-      }
-      const sequence = current.next_sequence;
-      this.database
-        .query(
-          `INSERT INTO grpc_event_replay
+            )
+            .run(input.scope.threadId, input.scope.executionId);
+        }
+        const current = this.scope(input.scope.executionId)!;
+        if (current.terminal_sequence !== null) {
+          throw new Error('event execution already has a terminal event');
+        }
+        const sequence = current.next_sequence;
+        this.database
+          .query(
+            `INSERT INTO grpc_event_replay
             (thread_id, execution_id, sequence, event_type, data_json, durability, occurred_at, byte_size)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          input.scope.threadId,
-          input.scope.executionId,
-          sequence,
-          input.eventType,
-          dataJson,
-          input.durability,
-          occurredAt,
-          byteSize,
-        );
-      this.database
-        .query(
-          `UPDATE grpc_event_scopes
+          )
+          .run(
+            input.scope.threadId,
+            input.scope.executionId,
+            sequence,
+            input.eventType,
+            dataJson,
+            input.durability,
+            occurredAt,
+            byteSize,
+          );
+        this.database
+          .query(
+            `UPDATE grpc_event_scopes
            SET next_sequence = ?,
                terminal_sequence = CASE WHEN ? = ? THEN ? ELSE terminal_sequence END
            WHERE thread_id = ? AND execution_id = ?`,
-        )
-        .run(
-          sequence + 1,
-          input.durability,
-          EventDurability.TERMINAL,
-          sequence,
-          input.scope.threadId,
-          input.scope.executionId,
-        );
-      this.prune(input.scope);
-      return {
-        scope: input.scope,
-        sequence: BigInt(sequence),
-        eventType: input.eventType,
-        data: input.data,
-        durability: input.durability,
-        occurredAt,
-      };
-    });
+          )
+          .run(
+            sequence + 1,
+            input.durability,
+            EventDurability.TERMINAL,
+            sequence,
+            input.scope.threadId,
+            input.scope.executionId,
+          );
+        this.prune(input.scope);
+        return {
+          scope: input.scope,
+          sequence: BigInt(sequence),
+          eventType: input.eventType,
+          data: input.data,
+          durability: input.durability,
+          occurredAt,
+        };
+      },
+      input.durability === EventDurability.TERMINAL ? 'FULL' : 'NORMAL',
+    );
   }
 
   /**
    * Record the server's receipt and drop the events it covers. Its commit does
    * not wait for the disk: one is written per event, and each wait blocked the
-   * runner. A power cut can lose the last receipts, never an event (the next
-   * `append` syncs them too): those events are sent again and the server, whose
+   * runner. A power cut can lose the last receipts: those events are sent again and the server, whose
    * own receipt is durable, answers `duplicate` without applying them.
    */
   acknowledge(scope: GrpcEventScope, highestContiguousSequence: bigint): boolean {
@@ -498,14 +508,10 @@ export class GrpcEventReplayStore {
   /**
    * Runs `work` in a transaction whose slow runs and commits are reported by
    * name. Its commit waits for the disk unless `synchronous` is NORMAL, which
-   * is only for a write that can be lost without losing an event.
+   * is only for a write a power cut may lose.
    */
   private transaction<T>(name: string, work: () => T, synchronous: 'FULL' | 'NORMAL' = 'FULL'): T {
-    // SQLite ignores the change inside a transaction, so it is made before.
-    if (this.synchronous !== synchronous) {
-      this.database.exec(`PRAGMA synchronous = ${synchronous}`);
-      this.synchronous = synchronous;
-    }
+    this.setDiskWaits(synchronous);
     return this.database.transaction(namedTransaction(`event_replay.${name}`, work))();
   }
 

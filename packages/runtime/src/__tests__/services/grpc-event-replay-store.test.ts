@@ -45,24 +45,25 @@ describe('GrpcEventReplayStore', () => {
     store.close();
   });
 
-  test('waits for the disk on every write but a receipt', () => {
+  test('waits for the disk only on a terminal event or a discard', () => {
     const exec = spyOn(Database.prototype, 'exec');
     try {
       const store = new GrpcEventReplayStore(databasePath());
       const scope = { threadId: 'thread-1', executionId: 'execution-1' };
-      const levels = () =>
-        exec.mock.calls.flatMap(([sql]) => /synchronous = (\w+)/.exec(sql)?.[1] ?? []);
-      const append = () =>
-        store.append({ scope, eventType: 'agent:chunk', data: {}, durability: 2 });
-      append();
-      expect(levels().at(-1)).toBe('FULL');
+      const level = () =>
+        exec.mock.calls.flatMap(([sql]) => /synchronous = (\w+)/.exec(sql)?.[1] ?? []).at(-1);
+      const append = (eventType: string, durability: EventDurability) => {
+        store.append({ scope, eventType, data: {}, durability });
+        return level();
+      };
+      expect(level()).toBe('FULL');
+      expect(append('git:status', EventDurability.TRANSIENT)).toBe('NORMAL');
+      expect(append('agent:message', EventDurability.DURABLE)).toBe('NORMAL');
+      expect(append('agent:result', EventDurability.TERMINAL)).toBe('FULL');
       store.acknowledge(scope, 1n);
-      expect(levels().at(-1)).toBe('NORMAL');
-      append();
-      expect(levels().at(-1)).toBe('FULL');
-      store.acknowledge(scope, 2n);
+      expect(level()).toBe('NORMAL');
       store.discardPending(scope);
-      expect(levels().at(-1)).toBe('FULL');
+      expect(level()).toBe('FULL');
       store.close();
     } finally {
       exec.mockRestore();

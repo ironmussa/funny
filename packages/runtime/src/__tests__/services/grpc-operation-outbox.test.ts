@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -36,6 +36,28 @@ describe('GrpcOperationOutbox', () => {
       'DELETE grpc_operation_outbox',
     );
     outbox.close();
+  });
+
+  test('only the count of attempts does not wait for the disk', () => {
+    const exec = spyOn(Database.prototype, 'exec');
+    try {
+      const outbox = new GrpcOperationOutbox(temporaryPath());
+      const levelChanges = (write: () => void) => {
+        const seen = exec.mock.calls.length;
+        write();
+        return exec.mock.calls.slice(seen).map(([sql]) => sql);
+      };
+      const input = { idempotencyKey: 'key-1', operationKind: 'x', payload: {} };
+      expect(levelChanges(() => outbox.enqueue(input))).toEqual([]);
+      expect(levelChanges(() => outbox.markAttempt('key-1'))).toEqual([
+        'PRAGMA synchronous = NORMAL',
+        'PRAGMA synchronous = FULL',
+      ]);
+      expect(levelChanges(() => outbox.confirm('key-1'))).toEqual([]);
+      outbox.close();
+    } finally {
+      exec.mockRestore();
+    }
   });
 
   test('survives a runner restart with the original idempotency key and payload', () => {

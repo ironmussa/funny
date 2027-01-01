@@ -1,6 +1,7 @@
 /**
  * The runner writes a receipt without waiting for the disk
- * (`GrpcEventReplayStore.acknowledge`), so a power cut can lose the last ones.
+ * (`GrpcEventReplayStore.acknowledge`), nor for it on an event that is not
+ * terminal (`append`), so a power cut can lose the last ones.
  * Here the runner restarts from its database as it was before the receipts, and
  * its publisher sends the events again to the server's events handler with the
  * SQL receipt store: nothing may be applied or relayed twice.
@@ -121,6 +122,41 @@ test('events whose receipt was lost are sent again and applied once', async () =
   expect(applied).toEqual(once);
   expect(relayed).toEqual(once);
   // The server's answer settles them again, so they are not sent forever.
+  expect(restarted.store.pendingScopes()).toEqual([]);
+  restarted.store.close();
+});
+
+test('events lost after the server accepted them do not stop the thread', async () => {
+  const applied: string[] = [];
+  const relayed: string[] = [];
+  const path = join(folder, 'runner.db');
+  const afterPowerCut = join(folder, 'restored.db');
+  const status = { type: 'agent:status', threadId: 't1', data: { status: 'running' } } as const;
+
+  const before = connect(path, applied, relayed);
+  before.publisher.publish(status);
+  // The disk holds the first event only; the server gets both.
+  copyDisk(path, afterPowerCut);
+  before.publisher.publish(status);
+  await settle();
+  before.store.close();
+
+  const restarted = connect(afterPowerCut, applied, relayed);
+  restarted.publisher.activated();
+  await settle();
+  expect(applied).toEqual(['1 agent:status', '2 agent:status']);
+  expect(restarted.store.pendingScopes()).toEqual([]);
+
+  // The new process starts its own execution: nothing is refused as already seen.
+  applied.length = 0;
+  restarted.publisher.publish(status);
+  restarted.publisher.publish({
+    type: 'agent:result',
+    threadId: 't1',
+    data: { status: 'completed' },
+  });
+  await settle();
+  expect(applied).toEqual(['1 agent:status', '2 agent:result']);
   expect(restarted.store.pendingScopes()).toEqual([]);
   restarted.store.close();
 });

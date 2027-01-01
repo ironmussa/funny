@@ -36,6 +36,7 @@ const defaultProfile = (userId: string) => ({
   desktopHeadedEnabled: false,
   deviceMaxEmulators: DEFAULT_DEVICE_MAX_EMULATORS,
   threadMessageLimits: { ...DEFAULT_THREAD_MESSAGE_LIMITS },
+  agentThreadModels: null,
 });
 
 export const profilePort: ProfilePort = {

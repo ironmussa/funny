@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { OfferedThreadModel } from '@funny/shared/contracts/agent-thread-models';
 import { okAsync, errAsync } from 'neverthrow';
 
 const {
@@ -476,5 +477,28 @@ describe('the funny server instructions', () => {
     expect(text).toContain('schedules nothing');
     // An emulator launched as a command held its thread's follow-ups for an hour.
     expect(text).toContain('service: true');
+  });
+});
+
+describe('the model of funny_spawn_thread', () => {
+  const modelOf = (spawnModels?: OfferedThreadModel[]) =>
+    watchToolDefinitions({ threadId: PARENT_THREAD, userId: 'u1', spawnModels }).find(
+      (tool) => tool.name === 'funny_spawn_thread',
+    )!.schema.model;
+
+  test('offers what the owner chose, with their notes, and nothing else', () => {
+    const model = modelOf([{ model: 'haiku-5.5', label: 'Haiku 5.5', note: 'simple tasks' }]);
+    expect(model.description).toContain('haiku-5.5 (Haiku 5.5): simple tasks');
+    expect(model.safeParse('haiku-5.5').success).toBe(true);
+    expect(model.safeParse('opus-5.6').success).toBe(false);
+  });
+
+  test('by default offers current models, never the old bare names', () => {
+    expect(modelOf().safeParse('sonnet-5.6').success).toBe(true);
+    expect(modelOf().safeParse('sonnet').success).toBe(false);
+  });
+
+  test('has no argument when the owner offers none', () => {
+    expect(modelOf([])).toBeUndefined();
   });
 });

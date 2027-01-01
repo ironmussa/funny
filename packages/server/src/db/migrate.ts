@@ -4132,6 +4132,12 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    name: '202701011156_profile_agent_thread_models',
+    async up() {
+      await ctx().addColumn('user_profiles', 'agent_thread_models', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

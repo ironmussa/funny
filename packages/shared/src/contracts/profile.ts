@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import type { EffortLevel } from '../primitives.js';
 import type { UpdateProfileRequest, UserProfile } from '../types/auth.js';
+import { agentThreadModelsSchema } from './agent-thread-models.js';
 import { threadMessageLimitChangesSchema } from './thread-messages.js';
 
 /** Agent providers available in project and utility model settings. */
@@ -123,6 +124,7 @@ export const updateProfileBody = z.object({
     .max(DEVICE_MAX_EMULATORS_LIMITS.max)
     .optional(),
   threadMessageLimits: threadMessageLimitChangesSchema.optional(),
+  agentThreadModels: agentThreadModelsSchema.optional(),
   threadRecapMinAbsenceMinutes: z
     .number()
     .int()

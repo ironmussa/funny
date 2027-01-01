@@ -53,6 +53,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
     threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
+    agentThreadModels: null,
     createdAt: '2026-11-29T00:00:00.000Z',
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,

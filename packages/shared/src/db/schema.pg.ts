@@ -1568,6 +1568,8 @@ export const userProfiles = pgTable('user_profiles', {
   deviceMaxEmulators: integer('device_max_emulators').notNull().default(1),
   /** JSON `ThreadMessageLimitChanges`: the limits the user changed; null = the defaults. */
   threadMessageLimits: text('thread_message_limits'),
+  /** JSON `AgentThreadModel[]`: the models the user's agents may start a thread on; null = the defaults. */
+  agentThreadModels: text('agent_thread_models'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

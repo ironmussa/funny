@@ -36,6 +36,10 @@
 
 import type { AgentModel } from '@funny/shared';
 import {
+  threadModelProblem,
+  type AgentThreadModel,
+} from '@funny/shared/contracts/agent-thread-models';
+import {
   DEFAULT_PROVIDER,
   getDefaultModel,
   isModelForProvider,
@@ -53,6 +57,7 @@ import { log } from '../lib/logger.js';
 import { projectRole } from '../lib/server-authorizer.js';
 import { decideProjectAccess } from '../middleware/project-access.js';
 import type { CreationPayload } from '../modules/threads/index.js';
+import { getAgentThreadModels } from './profile-service.js';
 import { getProject, listMemberProjects, listProjects } from './project-repository.js';
 import type { BrowserEvent } from './runner-ports.js';
 import { canRunnerAccessProject, sandboxThreadOfRunner } from './runner-scope.js';
@@ -245,6 +250,8 @@ export interface AgentSpawnThreadDeps {
   recordParent(childId: string, parentThreadId: string): Promise<void>;
   /** Tell an orchestrator's crew of its new thread. */
   noteChild(parentThreadId: string, childId: string): Promise<void>;
+  /** The models the owner lets agents choose (`getAgentThreadModels`); null: the default list. */
+  threadModels(userId: string): Promise<AgentThreadModel[] | null>;
   launch(input: StartThreadInput): ReturnType<typeof startThreadOnRunner>;
   /** The project's name and agent defaults, or null when it does not exist. */
   projectDefaults(projectId: string): Promise<SpawnProjectDefaults | null>;
@@ -563,6 +570,11 @@ export function createAgentSpawnThread(deps: AgentSpawnThreadDeps) {
     }
     const mode = spawnMode(request.mode, parent.toolPolicy);
     if (mode.isErr()) return err(mode.error);
+    const problem = threadModelProblem(
+      request.model.trim(),
+      await deps.threadModels(parent.userId),
+    );
+    if (problem) return err({ kind: 'invalid', message: problem });
     return start(parent, { ...request, askingRunnerId: request.runnerId }, mode.value);
   }
 
@@ -750,6 +762,7 @@ export const { spawn: spawnThreadInProject, startApproved: startApprovedSpawn } 
     isSteerShared: lineHasSteerShare,
     recordParent,
     noteChild: noteCrewChild,
+    threadModels: getAgentThreadModels,
     sandboxThreadOfRunner,
     ownerProjects,
     projectRefusal,

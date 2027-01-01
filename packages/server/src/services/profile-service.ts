@@ -9,6 +9,10 @@
 
 import type { UserProfile } from '@funny/shared';
 import {
+  storedAgentThreadModelsSchema,
+  type AgentThreadModel,
+} from '@funny/shared/contracts/agent-thread-models';
+import {
   DEFAULT_DEVICE_MAX_EMULATORS,
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
   UtilityModelSetting,
@@ -76,6 +80,23 @@ async function changedThreadMessageLimits(userId: string): Promise<ThreadMessage
 /** The limits on the messages a user's threads send each other. */
 export async function getThreadMessageLimits(userId: string): Promise<ThreadMessageLimits> {
   return { ...DEFAULT_THREAD_MESSAGE_LIMITS, ...(await changedThreadMessageLimits(userId)) };
+}
+
+/** The models a user's agents may start a thread on; null when never chosen or not readable. */
+function parseAgentThreadModels(raw: string | null): AgentThreadModel[] | null {
+  if (!raw) return null;
+  const label = 'user_profiles.agent_thread_models';
+  const parsed = parseStoredJson(storedAgentThreadModelsSchema, raw, label);
+  return parsed.ok ? parsed.value : null;
+}
+
+/** What the user chose for `agentThreadModels`, or null. */
+export async function getAgentThreadModels(userId: string): Promise<AgentThreadModel[] | null> {
+  const rows = await db
+    .select({ models: userProfiles.agentThreadModels })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId));
+  return parseAgentThreadModels(rows[0]?.models ?? null);
 }
 
 /** Provider key id → whether the user saved one. */
@@ -200,6 +221,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
       ...DEFAULT_THREAD_MESSAGE_LIMITS,
       ...parseThreadMessageLimits(r.threadMessageLimits),
     },
+    agentThreadModels: parseAgentThreadModels(r.agentThreadModels),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -228,6 +250,7 @@ export async function upsertProfile(
     desktopHeadedEnabled?: boolean;
     deviceMaxEmulators?: number;
     threadMessageLimits?: ThreadMessageLimitChanges;
+    agentThreadModels?: AgentThreadModel[];
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -277,6 +300,8 @@ export async function upsertProfile(
         ...(await changedThreadMessageLimits(userId)),
         ...updates.threadMessageLimits,
       });
+    if (updates.agentThreadModels !== undefined)
+      set.agentThreadModels = JSON.stringify(updates.agentThreadModels);
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -303,6 +328,9 @@ export async function upsertProfile(
       deviceMaxEmulators: updates.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS,
       threadMessageLimits: updates.threadMessageLimits
         ? JSON.stringify(updates.threadMessageLimits)
+        : null,
+      agentThreadModels: updates.agentThreadModels
+        ? JSON.stringify(updates.agentThreadModels)
         : null,
       createdAt: now,
       updatedAt: now,

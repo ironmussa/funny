@@ -22,6 +22,10 @@
  * Tool name as seen by the model: `mcp__funny__funny_watch`.
  */
 
+import {
+  offeredThreadModels,
+  type OfferedThreadModel,
+} from '@funny/shared/contracts/agent-thread-models';
 import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
 import { FUNNY_COMMAND_TOOLS } from '@funny/shared/tool-policy';
 import { z } from 'zod';
@@ -117,7 +121,8 @@ export interface SpawnThreadArgs {
   prompt: string;
   /** `sandbox`: a cloud machine only the server can provision. */
   mode?: SpawnThreadMode;
-  model?: 'haiku' | 'sonnet' | 'opus';
+  /** A Claude model its owner lets it choose (`spawnModels`). */
+  model?: string;
   /** Another project of the owner (id or name); absent: the parent's project. */
   project?: string;
 }
@@ -270,6 +275,24 @@ const MODE_DESCRIPTIONS = {
     'changes no file, or when the user asks for it. ',
 };
 
+/** The `model` argument: what the owner offers, with their notes. None offered: no argument. */
+function modelArgument(models: readonly OfferedThreadModel[]): AgentToolDefinition['schema'] {
+  const [first, ...rest] = models.map(({ model }) => model);
+  if (first === undefined) return {};
+  const offered = models.map(
+    ({ model, label, note }) => `${model} (${label})${note ? `: ${note}` : ''}`,
+  );
+  return {
+    model: z
+      .enum([first, ...rest])
+      .optional()
+      .describe(
+        'Model for the new thread (defaults to the project default). Your owner offers ' +
+          `these; where one has a note, follow it: ${offered.join('; ')}.`,
+      ),
+  };
+}
+
 /** `funny_spawn_thread`, bound to one spawn's thread/user (from the grant, never the model). */
 function spawnThreadToolDefinition(ctx: AgentToolContext): AgentToolDefinition {
   const { threadId, userId } = ctx;
@@ -301,10 +324,7 @@ function spawnThreadToolDefinition(ctx: AgentToolContext): AgentToolDefinition {
             'sandbox. It works on what is pushed to GitHub, without local changes, ' +
             'and always runs Claude.',
         ),
-      model: z
-        .enum(['haiku', 'sonnet', 'opus'])
-        .optional()
-        .describe('Model for the new thread (defaults to the project default).'),
+      ...modelArgument(ctx.spawnModels ?? offeredThreadModels(null)),
       project: z
         .string()
         .min(1)

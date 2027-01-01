@@ -1,3 +1,4 @@
+import type { AgentThreadModel } from '../contracts/agent-thread-models.js';
 import type { UtilityModelSetting } from '../contracts/profile.js';
 import type {
   ThreadMessageLimitChanges,
@@ -125,6 +126,8 @@ export interface UserProfile {
   deviceMaxEmulators: number;
   /** The limits on the messages the user's threads send each other (openspec `thread-to-thread-messages`). */
   threadMessageLimits: ThreadMessageLimits;
+  /** The models the user's agents may choose for a thread they start; null = the default list. */
+  agentThreadModels: AgentThreadModel[] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -155,4 +158,6 @@ export interface UpdateProfileRequest {
   deviceMaxEmulators?: number;
   /** Only the limits that change. */
   threadMessageLimits?: ThreadMessageLimitChanges;
+  /** The whole list. */
+  agentThreadModels?: AgentThreadModel[];
 }

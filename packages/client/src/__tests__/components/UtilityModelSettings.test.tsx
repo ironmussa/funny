@@ -17,6 +17,7 @@ mock.module('react-i18next', () => ({
 mock.module('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 mock.module('@/data/runner/hooks', () => ({ useAcpModels: () => ({}) }));
 
+import { AgentThreadModelsSetting } from '@/components/settings/AgentThreadModelsSetting';
 import { UtilityModelSettings } from '@/components/settings/UtilityModelSettings';
 import { profileQuery, writeProfile } from '@/data/profile/queries';
 import { getDataLayer } from '@/data/runtime';
@@ -47,6 +48,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
     threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
+    agentThreadModels: null,
     createdAt: '2026-11-09T00:00:00.000Z',
     updatedAt: '2026-11-09T00:00:00.000Z',
     ...overrides,
@@ -141,5 +143,29 @@ describe('UtilityModelSettings', () => {
 
     fireEvent.click(screen.getByTestId('settings-utility-model-reset'));
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ utilityModel: null }));
+  });
+});
+
+describe('AgentThreadModelsSetting', () => {
+  test('shows the default list, and saves the whole list on a check, an uncheck and a note', async () => {
+    writeProfile(profile());
+    updateProfile.mockImplementation((data) => okAsync(profile(data)));
+    render(<AgentThreadModelsSetting />);
+    const box = (model: string) => screen.getByTestId(`settings-agent-thread-model-${model}`);
+    expect(box('opus-5.6')).toBeChecked();
+    expect(box('sonnet')).not.toBeChecked();
+    expect(screen.queryByTestId('settings-agent-thread-model-sonnet-note')).toBeNull();
+
+    fireEvent.click(box('sonnet-5.6'));
+    await waitFor(() => expect(box('sonnet-5.6')).not.toBeChecked());
+
+    const note = screen.getByTestId('settings-agent-thread-model-haiku-5.5-note');
+    fireEvent.change(note, { target: { value: ' simple tasks ' } });
+    fireEvent.blur(note);
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
+    const last = updateProfile.mock.calls[1][0].agentThreadModels;
+    expect(last).toHaveLength(2);
+    expect(last).toContainEqual({ model: 'haiku-5.5', note: 'simple tasks' });
+    expect(last).toContainEqual({ model: 'opus-5.6', note: '' });
   });
 });

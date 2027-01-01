@@ -9,7 +9,7 @@ import {
 } from '@/components/live-columns/grid-layout';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
-import type { GridCellAssignments } from '@/lib/grid-storage';
+import { saveGridValue, type GridCellAssignments } from '@/lib/grid-storage';
 
 const log = createClientLogger('LiveColumnsView');
 
@@ -63,7 +63,7 @@ export function useGridDragMonitor({
         onRemoveColumn(closed.removed);
         log.info({ col: closed.removed }, 'grid.close_column_left_by_drag');
       }
-      if (closed.cols !== gridCols) localStorage.setItem(GRID_COLS_KEY, String(closed.cols));
+      if (closed.cols !== gridCols) saveGridValue(GRID_COLS_KEY, String(closed.cols));
     },
   );
 

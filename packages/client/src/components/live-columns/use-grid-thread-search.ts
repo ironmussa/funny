@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
-import type { GridCellAssignments } from '@/lib/grid-storage';
+import { saveGridValue, type GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
 import { GRID_COLS_KEY } from './grid-constants';
@@ -63,7 +63,7 @@ export function useGridThreadSearch(options: GridThreadSearchOptions) {
         setGridCells((prev) => withThreadInNewColumn(prev, threadId, oldCols));
         setPendingProjectByCell((prev) => withInsertedColumn(prev, oldCols, oldCols));
         insertColumnAt(oldCols);
-        localStorage.setItem(GRID_COLS_KEY, String(oldCols + 1));
+        saveGridValue(GRID_COLS_KEY, String(oldCols + 1));
       }
       useUIStore.getState().setGridSelectedThreadId(threadId);
       useGridColumnFocus.getState().requestFocus(threadId);

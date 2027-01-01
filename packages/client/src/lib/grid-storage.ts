@@ -9,6 +9,11 @@
  * crashing when it can't parse it.
  */
 
+import { createClientLogger } from './client-logger';
+import { saveMakingRoom } from './context-usage-storage';
+
+const log = createClientLogger('grid-storage');
+
 export const GRID_CELLS_KEY = 'funny:grid-cells:v1';
 const STORAGE_KEY = GRID_CELLS_KEY;
 
@@ -25,17 +30,30 @@ export function getGridCells(): GridCellAssignments {
   }
 }
 
+/**
+ * Save the grid's cells or size. A full browser storage only loses the layout
+ * for the next load: these writes run in effects and handlers of the grid,
+ * where throwing would take the whole view down.
+ */
+export function saveGridValue(key: string, value: string): void {
+  try {
+    saveMakingRoom(key, value);
+  } catch (err) {
+    log.warn('grid not saved', { key, error: String(err) });
+  }
+}
+
 export function setGridCell(cellIndex: number, threadId: string): GridCellAssignments {
   const cells = getGridCells();
   cells[String(cellIndex)] = threadId;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cells));
+  saveGridValue(STORAGE_KEY, JSON.stringify(cells));
   return cells;
 }
 
 export function clearGridCell(cellIndex: number): GridCellAssignments {
   const cells = getGridCells();
   delete cells[String(cellIndex)];
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cells));
+  saveGridValue(STORAGE_KEY, JSON.stringify(cells));
   return cells;
 }
 

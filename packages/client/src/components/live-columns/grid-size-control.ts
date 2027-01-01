@@ -1,6 +1,8 @@
 import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
 
+import { saveGridValue } from '@/lib/grid-storage';
+
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from './grid-constants';
 
 /** The grid's size and how to change it. */
@@ -42,8 +44,8 @@ export function useGridSizeRegistration({
     (cols: number, rows: number) => {
       setGridCols(cols);
       setGridRows(rows);
-      localStorage.setItem(GRID_COLS_KEY, String(cols));
-      localStorage.setItem(GRID_ROWS_KEY, String(rows));
+      saveGridValue(GRID_COLS_KEY, String(cols));
+      saveGridValue(GRID_ROWS_KEY, String(rows));
     },
     [setGridCols, setGridRows],
   );

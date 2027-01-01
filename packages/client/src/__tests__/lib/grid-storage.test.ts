@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import {
   GRID_CELLS_KEY,
@@ -40,5 +40,17 @@ describe('grid-storage', () => {
     localStorage.setItem(GRID_CELLS_KEY, '{not-json');
 
     expect(getGridCells()).toEqual({});
+  });
+
+  // Regression: a full browser storage made the grid's effect throw.
+  test('a full storage does not throw', () => {
+    const setItem = spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      expect(setGridCell(0, 'thread-a')).toEqual({ '0': 'thread-a' });
+    } finally {
+      setItem.mockRestore();
+    }
   });
 });

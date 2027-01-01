@@ -4,6 +4,13 @@ import type { ContextUsage } from './context-usage-types';
 const log = createClientLogger('context-usage-storage');
 const KEY_PREFIX = 'funny:contextUsage:';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Threads that keep their breakdown (a row per tool, skill and agent: up to
+ * tens of KB). Kept for every thread of a week they filled the browser's 5 MB,
+ * and nothing else could be saved. The others keep their totals.
+ */
+const BREAKDOWNS_KEPT = 50;
+const BREAKDOWNS_KEPT_WHEN_FULL = 10;
 
 interface Persisted extends ContextUsage {
   savedAt: number;
@@ -41,12 +48,31 @@ export function loadContextUsage(threadId: string): ContextUsage | undefined {
   }
 }
 
+/** One warning per page load: a full storage fails on every event of a running agent. */
+let saveFailureReported = false;
+
 export function saveContextUsage(threadId: string, usage: ContextUsage): void {
   try {
     const payload: Persisted = { ...usage, savedAt: Date.now() };
-    localStorage.setItem(KEY_PREFIX + threadId, JSON.stringify(payload));
+    saveMakingRoom(KEY_PREFIX + threadId, JSON.stringify(payload));
   } catch (err) {
+    if (saveFailureReported) return;
+    saveFailureReported = true;
     log.warn('save failed', { threadId, error: String(err) });
+  }
+}
+
+/**
+ * Write a value to `localStorage`. When the storage is full, drop the saved
+ * breakdowns of all but the newest threads, by far its largest part, and try
+ * once more. Throws when the value still does not fit.
+ */
+export function saveMakingRoom(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    trimContextUsage(Date.now(), BREAKDOWNS_KEPT_WHEN_FULL);
+    localStorage.setItem(key, value);
   }
 }
 
@@ -62,32 +88,50 @@ export function removeContextUsage(threadId: string): void {
 /**
  * Remove every saved usage older than `MAX_AGE_MS`, and any entry that does
  * not parse. `loadContextUsage` only expires the thread it reads, so a thread
- * never opened again kept its entry for good. Returns how many were removed.
+ * never opened again kept its entry for good. Of the rest, only the newest
+ * keep their breakdown. Returns how many entries were removed.
  */
 export function sweepExpiredContextUsage(now: number = Date.now()): number {
   try {
-    const expired: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(KEY_PREFIX)) continue;
-      if (isExpiredEntry(localStorage.getItem(key), now)) expired.push(key);
-    }
-    for (const key of expired) localStorage.removeItem(key);
-    return expired.length;
+    return trimContextUsage(now, BREAKDOWNS_KEPT);
   } catch (err) {
     log.warn('sweep failed', { error: String(err) });
     return 0;
   }
 }
 
-function isExpiredEntry(raw: string | null, now: number): boolean {
-  if (!raw) return true;
+function trimContextUsage(now: number, breakdownsKept: number): number {
+  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  const fresh: { key: string; entry: Persisted }[] = [];
+  let removed = 0;
+  for (const key of keys) {
+    if (!key?.startsWith(KEY_PREFIX)) continue;
+    const entry = readFreshEntry(localStorage.getItem(key), now);
+    if (entry) {
+      fresh.push({ key, entry });
+    } else {
+      localStorage.removeItem(key);
+      removed++;
+    }
+  }
+  fresh.sort((a, b) => b.entry.savedAt - a.entry.savedAt);
+  for (const { key, entry } of fresh.slice(breakdownsKept)) {
+    if (!entry.breakdown) continue;
+    const { breakdown: _dropped, ...totals } = entry;
+    localStorage.setItem(key, JSON.stringify(totals));
+  }
+  return removed;
+}
+
+/** The entry, or null when it expired or does not parse. */
+function readFreshEntry(raw: string | null, now: number): Persisted | null {
+  if (!raw) return null;
   try {
     // SAFETY: the value was written by saveContextUsage as a Persisted; an
     // entry without a numeric savedAt is treated as expired.
-    const parsed = JSON.parse(raw) as Partial<Persisted> | null;
-    return !isNumber(parsed?.savedAt) || now - parsed.savedAt > MAX_AGE_MS;
+    const parsed = JSON.parse(raw) as Persisted | null;
+    return parsed && isNumber(parsed.savedAt) && now - parsed.savedAt <= MAX_AGE_MS ? parsed : null;
   } catch {
-    return true;
+    return null;
   }
 }

@@ -975,7 +975,7 @@
   },
   "providerAccounts": {
     "title": "Contas",
-    "description": "As contas com as quais o seu runner padrão inicia sessão. Desativar um provedor apenas o oculta do seletor de modelos.",
+    "description": "As contas com as quais o seu runner padrão inicia sessão. Desativar um provedor o oculta do seletor de modelos. As threads do Claude e do Codex continuam; as do Grok não iniciam até você ativá-lo de novo.",
     "signIn": "Entrar",
     "signOut": "Sair",
     "signOutTitle": "Sair de {{provider}}?",

@@ -53,7 +53,7 @@ export function ProviderAccounts() {
       <p className="text-muted-foreground px-1 pb-2 text-sm">
         {t(
           'providerAccounts.description',
-          'The accounts your default runner signs in with. Turning a provider off only hides it from the model picker.',
+          'The accounts your default runner signs in with. Turning a provider off hides it from the model picker. Claude and Codex threads go on; Grok threads do not start until you turn it on again.',
         )}
       </p>
       <div className="settings-card divide-border mb-4 divide-y">

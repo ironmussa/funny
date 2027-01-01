@@ -982,7 +982,7 @@
   },
   "providerAccounts": {
     "title": "Accounts",
-    "description": "The accounts your default runner signs in with. Turning a provider off only hides it from the model picker.",
+    "description": "The accounts your default runner signs in with. Turning a provider off hides it from the model picker. Claude and Codex threads go on; Grok threads do not start until you turn it on again.",
     "signIn": "Sign in",
     "signOut": "Sign out",
     "signOutTitle": "Sign out of {{provider}}?",

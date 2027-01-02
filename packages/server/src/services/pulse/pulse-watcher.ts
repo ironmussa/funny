@@ -33,6 +33,7 @@ import type { BrowserEvent } from '../runner-ports.js';
 import type { RunnerPorts } from '../runner-thread-launcher.js';
 import { startThreadOnRunner } from '../runner-thread-launcher.js';
 import { deliverClaimedWake, postServerWake } from '../server-wakes.js';
+import { backfillPulseIndex, loadLatestThreadSnippet } from './pulse-backfill.js';
 import {
   claimDuePulseBatch,
   enqueuePulseEvent,
@@ -53,6 +54,7 @@ export interface PulseWatcherDeps {
   browserEvents?: { toUser(userId: string, event: BrowserEvent): void };
   mayStartWork: (userId: string) => Promise<boolean>;
   flushIntervalMs?: number;
+  sendWake?: typeof postServerWake;
 }
 
 const FACTORY_ACTIVE_STATES = new Set([
@@ -158,8 +160,16 @@ async function resolveProjectName(projectId: string | null | undefined): Promise
   return row?.name ?? null;
 }
 
+function dedupeWakeEvents(events: PulsePendingEventRow[]): PulsePendingEventRow[] {
+  const latestByEntity = new Map<string, PulsePendingEventRow>();
+  for (const ev of events) {
+    latestByEntity.set(`${ev.entityType}:${ev.entityId}`, ev);
+  }
+  return [...latestByEntity.values()];
+}
+
 function buildWakeMessage(events: PulsePendingEventRow[], indexBlock: string): string {
-  const lines = events.map((ev) => {
+  const lines = dedupeWakeEvents(events).map((ev) => {
     const title = ev.payload.title || ev.entityId;
     const summary = ev.payload.summary || ev.eventKind;
     const deepLink = ev.payload.deepLink;
@@ -177,6 +187,7 @@ function buildWakeMessage(events: PulsePendingEventRow[], indexBlock: string): s
 }
 
 async function drainPulseWakeBatches(deps: PulseWatcherDeps): Promise<void> {
+  const sendWake = deps.sendWake ?? postServerWake;
   for (let i = 0; i < 10; i++) {
     const outcome = await deliverClaimedWake({
       claim: () => ResultAsync.fromSafePromise(claimDuePulseBatch()),
@@ -190,7 +201,7 @@ async function drainPulseWakeBatches(deps: PulseWatcherDeps): Promise<void> {
         }
         const contextBlock = await preparePulseTurnContext(batch.userId, settings.threadId);
         const content = buildWakeMessage(batch.events, contextBlock);
-        const sent = await postServerWake(deps.ports, {
+        const sent = await sendWake(deps.ports, {
           userId: batch.userId,
           threadId: settings.threadId,
           content,
@@ -283,36 +294,45 @@ export async function getOrCreatePulseThread(
   const threadId = started.value.threadId ?? null;
   if (threadId) {
     await upsertPulseSettings(userId, { threadId, sessionTurnCount: 0 });
+    await backfillPulseIndex(userId).catch((err) => {
+      log.warn('Initial Pulse index backfill failed', {
+        namespace: 'pulse',
+        userId,
+        error: String(err),
+      });
+    });
   }
   return { threadId };
+}
+
+async function emitPulseCounts(deps: PulseWatcherDeps, userId: string): Promise<PulseCounts> {
+  const counts = await getPulseCounts(userId);
+  const settings = await getPulseSettings(userId);
+  deps.browserEvents?.toUser(userId, {
+    type: 'pulse:updated',
+    threadId: settings.threadId ?? 'pulse',
+    data: counts,
+  });
+  return counts;
+}
+
+async function maybeEnqueuePulseWake(input: {
+  userId: string;
+  entityType: 'thread' | 'factory_run' | 'automation_run' | 'workflow_approval';
+  entityId: string;
+  eventKind: string;
+  payload: PulseEventPayload;
+}): Promise<void> {
+  const settings = await getPulseSettings(input.userId);
+  if (!settings.threadId || settings.paused) return;
+  await enqueuePulseEvent(input);
 }
 
 export function createPulseWatcher(deps: PulseWatcherDeps) {
   let timer: ReturnType<typeof setInterval> | null = null;
   let flushing = false;
-
-  const emitCounts = async (userId: string): Promise<PulseCounts> => {
-    const counts = await getPulseCounts(userId);
-    const settings = await getPulseSettings(userId);
-    deps.browserEvents?.toUser(userId, {
-      type: 'pulse:updated',
-      threadId: settings.threadId ?? 'pulse',
-      data: counts,
-    });
-    return counts;
-  };
-
-  const maybeEnqueueWake = async (input: {
-    userId: string;
-    entityType: 'thread' | 'factory_run' | 'automation_run' | 'workflow_approval';
-    entityId: string;
-    eventKind: string;
-    payload: PulseEventPayload;
-  }): Promise<void> => {
-    const settings = await getPulseSettings(input.userId);
-    if (!settings.threadId || settings.paused) return;
-    await enqueuePulseEvent(input);
-  };
+  const emitCounts = (userId: string) => emitPulseCounts(deps, userId);
+  const maybeEnqueueWake = maybeEnqueuePulseWake;
 
   const onThreadStatus = async (threadId: string, toStatus: string): Promise<void> => {
     try {
@@ -331,8 +351,12 @@ export function createPulseWatcher(deps: PulseWatcherDeps) {
       const mapped = summarizeThreadStatus(toStatus, null);
       if (!mapped) return;
 
-      const projectName = await resolveProjectName(row.projectId);
+      const [projectName, snippet] = await Promise.all([
+        resolveProjectName(row.projectId),
+        loadLatestThreadSnippet(row.id),
+      ]);
       const title = threadDisplayTitle(row.title) || 'Untitled thread';
+      const summary = snippet ?? mapped.summary;
       const deepLink = row.projectId
         ? `/projects/${row.projectId}/threads/${row.id}`
         : `/scratch/${row.id}`;
@@ -344,7 +368,7 @@ export function createPulseWatcher(deps: PulseWatcherDeps) {
         projectName,
         title,
         status: mapped.pulseStatus,
-        summary: mapped.summary,
+        summary,
         deepLink,
         meta: { threadStatus: toStatus },
       });
@@ -354,7 +378,7 @@ export function createPulseWatcher(deps: PulseWatcherDeps) {
         entityType: 'thread',
         entityId: row.id,
         eventKind: `thread_${toStatus}`,
-        payload: { title, summary: mapped.summary, deepLink, projectName },
+        payload: { title, summary, deepLink, projectName },
       });
     } catch (error) {
       log.warn('Pulse thread status hook failed', {

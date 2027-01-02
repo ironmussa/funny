@@ -4334,5 +4334,21 @@
     "description": "Este agente lee y responde, pero no puede cambiar archivos.",
     "continue": "Continuar en un hilo nuevo",
     "continuing": "Continuando el hilo: {{title}}"
+  },
+  "pulse": {
+    "title": "Pulse",
+    "pending": "Pendientes ({{count}})",
+    "threads": "Hilos ({{count}})",
+    "factory": "Factory ({{count}})",
+    "automations": "Automatizaciones ({{count}})",
+    "workflows": "Workflows ({{count}})",
+    "markSeen": "Marcar visto",
+    "paused": "En pausa",
+    "live": "Activo",
+    "emptyCategory": "No hay nada pendiente en esta categoría.",
+    "open": "Abrir",
+    "starting": "Iniciando Pulse…",
+    "connectRunnerHint": "Conecta un runner en línea para iniciar tu hilo de Pulse.",
+    "retry": "Reintentar"
   }
 }

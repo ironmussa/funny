@@ -4303,5 +4303,21 @@
     "description": "Este agente lê e responde, mas não pode alterar arquivos.",
     "continue": "Continuar em uma nova thread",
     "continuing": "Continuando a thread: {{title}}"
+  },
+  "pulse": {
+    "title": "Pulse",
+    "pending": "Pendentes ({{count}})",
+    "threads": "Threads ({{count}})",
+    "factory": "Factory ({{count}})",
+    "automations": "Automações ({{count}})",
+    "workflows": "Workflows ({{count}})",
+    "markSeen": "Marcar visto",
+    "paused": "Pausado",
+    "live": "Ativo",
+    "emptyCategory": "Nada pendente nesta categoria.",
+    "open": "Abrir",
+    "starting": "Iniciando o Pulse…",
+    "connectRunnerHint": "Conecte um runner online para iniciar sua thread do Pulse.",
+    "retry": "Tentar novamente"
   }
 }

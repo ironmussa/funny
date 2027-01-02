@@ -8,9 +8,11 @@ import {
   MessagesSquare,
   Pause,
   Play,
+  RotateCw,
   Workflow,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { type MessageStreamHandle } from '@/components/thread/MessageStream';
@@ -61,6 +63,7 @@ function PulseRadarBar({
   onMarkAllSeen: () => void;
   onTogglePaused: () => void;
 }) {
+  const { t } = useTranslation();
   const variantFor = (kind: FilterKind) =>
     showIndexDrawer && filter === kind ? 'secondary' : 'ghost';
 
@@ -68,7 +71,7 @@ function PulseRadarBar({
     <div className="border-border bg-background/80 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
       <div className="flex items-center gap-2">
         <Activity className="text-primary h-4 w-4" />
-        <span className="text-sm font-medium">Pulse</span>
+        <span className="text-sm font-medium">{t('pulse.title', 'Pulse')}</span>
         <div className="ml-2 flex flex-wrap items-center gap-1.5">
           <Button
             size="xs"
@@ -76,7 +79,7 @@ function PulseRadarBar({
             onClick={() => onToggleFilter('all')}
             data-testid="pulse-filter-all"
           >
-            Pending ({counts.total})
+            {t('pulse.pending', 'Pending ({{count}})', { count: counts.total })}
           </Button>
           <Button
             size="xs"
@@ -85,7 +88,7 @@ function PulseRadarBar({
             data-testid="pulse-filter-threads"
           >
             <MessagesSquare className="h-3.5 w-3.5" />
-            Threads ({counts.threads})
+            {t('pulse.threads', 'Threads ({{count}})', { count: counts.threads })}
           </Button>
           <Button
             size="xs"
@@ -94,7 +97,7 @@ function PulseRadarBar({
             data-testid="pulse-filter-factory"
           >
             <Factory className="h-3.5 w-3.5" />
-            Factory ({counts.factory})
+            {t('pulse.factory', 'Factory ({{count}})', { count: counts.factory })}
           </Button>
           <Button
             size="xs"
@@ -103,7 +106,7 @@ function PulseRadarBar({
             data-testid="pulse-filter-automations"
           >
             <Inbox className="h-3.5 w-3.5" />
-            Automations ({counts.automations})
+            {t('pulse.automations', 'Automations ({{count}})', { count: counts.automations })}
           </Button>
           {counts.workflows > 0 && (
             <Button
@@ -113,7 +116,7 @@ function PulseRadarBar({
               data-testid="pulse-filter-workflows"
             >
               <Workflow className="h-3.5 w-3.5" />
-              Workflows ({counts.workflows})
+              {t('pulse.workflows', 'Workflows ({{count}})', { count: counts.workflows })}
             </Button>
           )}
         </div>
@@ -128,7 +131,7 @@ function PulseRadarBar({
             data-testid="pulse-mark-all-seen"
           >
             <CheckCheck className="h-3.5 w-3.5" />
-            Mark seen
+            {t('pulse.markSeen', 'Mark seen')}
           </Button>
         )}
         <Button
@@ -140,12 +143,12 @@ function PulseRadarBar({
           {paused ? (
             <>
               <Play className="h-3.5 w-3.5" />
-              Paused
+              {t('pulse.paused', 'Paused')}
             </>
           ) : (
             <>
               <Pause className="h-3.5 w-3.5" />
-              Live
+              {t('pulse.live', 'Live')}
             </>
           )}
         </Button>
@@ -161,13 +164,16 @@ function PulseIndexDrawer({
   items: PulseIndexItem[];
   onOpenItem: (item: PulseIndexItem) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div
       className="border-border bg-muted/30 max-h-56 shrink-0 overflow-y-auto border-b px-4 py-2"
       data-testid="pulse-index-drawer"
     >
       {items.length === 0 ? (
-        <p className="text-muted-foreground py-2 text-xs">Nothing pending in this category.</p>
+        <p className="text-muted-foreground py-2 text-xs">
+          {t('pulse.emptyCategory', 'Nothing pending in this category.')}
+        </p>
       ) : (
         <ul className="space-y-1.5">
           {items.map((item) => (
@@ -195,7 +201,7 @@ function PulseIndexDrawer({
                 className="shrink-0"
                 onClick={() => onOpenItem(item)}
               >
-                Open
+                {t('pulse.open', 'Open')}
                 <ExternalLink className="h-3 w-3" />
               </Button>
             </li>
@@ -211,27 +217,36 @@ function PulseBody({
   error,
   threadId,
   streamRef,
+  onRetry,
 }: {
   loading: boolean;
   error: string | null;
   threadId: string | null;
   streamRef: React.RefObject<MessageStreamHandle | null>;
+  onRetry: () => void;
 }) {
+  const { t } = useTranslation();
   if (loading) {
     return (
       <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm">
         <Spinner />
-        Starting Pulse…
+        {t('pulse.starting', 'Starting Pulse…')}
       </div>
     );
   }
   if (error) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="text-destructive text-sm font-medium">{error}</p>
-        <p className="text-muted-foreground text-xs">
-          Connect an online runner to start your Pulse thread.
-        </p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <div className="space-y-1">
+          <p className="text-destructive text-sm font-medium">{error}</p>
+          <p className="text-muted-foreground text-xs">
+            {t('pulse.connectRunnerHint', 'Connect an online runner to start your Pulse thread.')}
+          </p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={onRetry} data-testid="pulse-retry">
+          <RotateCw className="h-3.5 w-3.5" />
+          {t('pulse.retry', 'Retry')}
+        </Button>
       </div>
     );
   }
@@ -259,6 +274,7 @@ export function PulseView() {
 
   const [ensuredThreadId, setEnsuredThreadId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [filter, setFilter] = useState<FilterKind>('all');
   const [showIndexDrawer, setShowIndexDrawer] = useState(false);
 
@@ -283,12 +299,18 @@ export function PulseView() {
     return () => {
       cancelled = true;
     };
-  }, [stateLoaded, serverThreadId]);
+  }, [stateLoaded, serverThreadId, retryCount]);
 
   useEffect(() => {
     if (!threadId) return;
     void selectThread(threadId);
   }, [threadId, selectThread]);
+
+  const handleRetry = useCallback(() => {
+    ensuredRef.current = false;
+    setError(null);
+    setRetryCount((n) => n + 1);
+  }, []);
 
   const handleTogglePaused = useCallback(async () => {
     if (!state) return;
@@ -343,7 +365,13 @@ export function PulseView() {
         <PulseIndexDrawer items={filteredItems} onOpenItem={(item) => void handleOpenItem(item)} />
       )}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <PulseBody loading={loading} error={error} threadId={threadId} streamRef={streamRef} />
+        <PulseBody
+          loading={loading}
+          error={error}
+          threadId={threadId}
+          streamRef={streamRef}
+          onRetry={handleRetry}
+        />
       </div>
     </div>
   );

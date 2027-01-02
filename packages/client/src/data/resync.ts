@@ -18,6 +18,7 @@ const SESSION_SOURCES = new Set([
   'watchers',
   'activities',
   'automation-inbox',
+  'pulse',
   'runner-providers',
   'sandbox-connections',
 ]);

@@ -4339,5 +4339,21 @@
     "description": "This agent reads and answers, but cannot change files.",
     "continue": "Continue in a new thread",
     "continuing": "Continuing the thread: {{title}}"
+  },
+  "pulse": {
+    "title": "Pulse",
+    "pending": "Pending ({{count}})",
+    "threads": "Threads ({{count}})",
+    "factory": "Factory ({{count}})",
+    "automations": "Automations ({{count}})",
+    "workflows": "Workflows ({{count}})",
+    "markSeen": "Mark seen",
+    "paused": "Paused",
+    "live": "Live",
+    "emptyCategory": "Nothing pending in this category.",
+    "open": "Open",
+    "starting": "Starting Pulse…",
+    "connectRunnerHint": "Connect an online runner to start your Pulse thread.",
+    "retry": "Retry"
   }
 }

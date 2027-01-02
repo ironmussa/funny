@@ -5,6 +5,7 @@ import {
   getMarkdownFileLinkPath,
   isLikelyMarkdownFilePath,
   markdownFileBasePath,
+  resolveDocumentTarget,
   resolveMarkdownFilePath,
 } from '@/lib/markdown-file-links';
 
@@ -91,5 +92,28 @@ describe('findBareFilePaths', () => {
     expect(
       paths('v1.2 example.com https://example.com/a.ts README.md and/or /home/u example.com/a.js'),
     ).toEqual([]);
+  });
+});
+
+describe('resolveDocumentTarget', () => {
+  const readme = '/home/u/project/docs/README.md';
+
+  test.each([
+    ['BENCHMARKS.md', '/home/u/project/docs/BENCHMARKS.md'],
+    ['../LICENSE', '/home/u/project/LICENSE'],
+    ['./my%20notes.md#setup', '/home/u/project/docs/my notes.md'],
+    ['/home/u/other.md', '/home/u/other.md'],
+  ])('resolves %s against the folder of the document', (target, expected) => {
+    expect(resolveDocumentTarget(target, readme)).toBe(expected);
+  });
+
+  test.each([
+    'https://example.com/a.md',
+    '//example.com/a.md',
+    'mailto:a@example.com',
+    '#setup',
+    '',
+  ])('leaves %s alone', (target) => {
+    expect(resolveDocumentTarget(target, readme)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import type { editor as monacoEditor } from 'monaco-editor';
 import { useTheme } from 'next-themes';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 
@@ -23,12 +23,13 @@ import { monacoThemeFor } from '@/lib/monaco-theme';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { rehypeMarkSearch } from '@/lib/rehype-mark-search';
 import { cn } from '@/lib/utils';
-import { getVisualizerForFence, getVisualizerForFileExt } from '@/lib/visualizer-registry';
+import { getVisualizerForFileExt } from '@/lib/visualizer-registry';
 import { useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
 
 import { getFileExtension, getMonacoLanguage } from './monaco-editor-dialog/editor-language';
 import { EditorDialogHeader } from './monaco-editor-dialog/EditorDialogHeader';
 import { FileHistorySidebar } from './monaco-editor-dialog/FileHistorySidebar';
+import { markdownPreviewComponents } from './monaco-editor-dialog/markdown-preview-components';
 import { useEditorBlame } from './monaco-editor-dialog/use-editor-blame';
 import { useEditorSearch } from './monaco-editor-dialog/use-editor-search';
 
@@ -226,6 +227,7 @@ export function MonacoEditorDialog({
   // Memoize the rendered markdown. Re-renders only when content or the (debounced)
   // search query changes — the rehype plugin bakes <mark> elements into the AST.
   const activeQuery = searchOpen && !inCodeView ? debouncedQuery.trim() : '';
+  const previewComponents = useMemo(() => markdownPreviewComponents(filePath), [filePath]);
   const renderedMarkdown = useMemo(
     () => (
       <ReactMarkdown
@@ -235,12 +237,12 @@ export function MonacoEditorDialog({
         // `rehypeMarkSearch` (which it would, since `mark` is not in the
         // default safelist). Order matters: sanitize → then mark.
         rehypePlugins={[rehypeSanitize, [rehypeMarkSearch, { query: activeQuery }]]}
-        components={markdownPreviewComponents}
+        components={previewComponents}
       >
         {content}
       </ReactMarkdown>
     ),
-    [content, activeQuery],
+    [content, activeQuery, previewComponents],
   );
 
   // Markdown highlighting only does case-insensitive substring matches; hide
@@ -312,7 +314,8 @@ export function MonacoEditorDialog({
             {showPreview && isHtml ? (
               <HtmlPreview content={content} filePath={filePath} />
             ) : showPreview && isMarkdown ? (
-              <ScrollArea className="h-full">
+              // A link can open another file here: start it from its top.
+              <ScrollArea key={filePath} className="h-full">
                 <div ref={previewContainerRef} className={cn(markdownProseClassName, 'px-8 py-6')}>
                   {renderedMarkdown}
                 </div>
@@ -342,33 +345,3 @@ export function MonacoEditorDialog({
     </Dialog>
   );
 }
-
-const markdownPreviewComponents: Components = {
-  code({ className, children, ...props }) {
-    const match = /language-(\w+)/.exec(className || '');
-    const lang = match?.[1];
-
-    const visualizer = lang ? getVisualizerForFence(lang) : undefined;
-    if (visualizer) {
-      const Visualizer = visualizer.Component;
-      return <Visualizer source={String(children).trim()} />;
-    }
-
-    if (className) {
-      return (
-        <code className={cn('text-xs', className)} {...props}>
-          {children}
-        </code>
-      );
-    }
-
-    return (
-      <code className="bg-muted rounded px-1.5 py-0.5 text-xs" {...props}>
-        {children}
-      </code>
-    );
-  },
-  pre({ children }) {
-    return <pre className="bg-muted/50 overflow-auto rounded-md p-3 text-sm">{children}</pre>;
-  },
-};

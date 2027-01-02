@@ -157,3 +157,20 @@ export function resolveMarkdownFilePath(filePath: string, basePath?: string | nu
 
   return `${resolvePathSegments(`${normalizedBase}/${normalizedPath}`)}${linePart}`;
 }
+
+/**
+ * The file a link or image of the Markdown file `filePath` points at, resolved
+ * against that file's folder. Inside a document every relative target is a
+ * file, with or without an extension (`LICENSE`). `null` for a web address, an
+ * anchor of the same page, or a target that cannot be resolved.
+ */
+export function resolveDocumentTarget(
+  target: string | null | undefined,
+  filePath: string,
+): string | null {
+  const path = normalizeCandidate(target?.split(/[?#]/, 1)[0]);
+  if (!path || path.startsWith('//')) return null;
+  if (SCHEME_RE.test(path) && !WINDOWS_ABSOLUTE_PATH_RE.test(path)) return null;
+  const resolved = resolveMarkdownFilePath(path, markdownFileBasePath(filePath));
+  return isAbsoluteFilePath(resolved) ? resolved : null;
+}

@@ -558,7 +558,10 @@ export function getProviderModelsWithLabels(provider: AgentProvider): ModelInfo[
 
 /** Get the context window for a model (falls back to provider sentinel, then 200k). */
 export function getModelContextWindow(provider: AgentProvider, model: AgentModel): number {
-  if (isAutoModel(model)) return getModelContextWindow(provider, getDefaultModel(provider));
+  // A provider outside the registry has no default model to take it from.
+  if (isAutoModel(model) && isRegistryProvider(provider)) {
+    return getModelContextWindow(provider, getDefaultModel(provider));
+  }
   return (
     getModelDefinition(provider, model)?.contextWindow ??
     getModelDefinition(provider, 'default')?.contextWindow ??
@@ -630,15 +633,15 @@ export function retiredProviderProblem(provider: string): string | null {
  * Why `model` cannot run on `provider`, or null when it can (or when there is
  * nothing to check). Providers with a dynamic catalog accept any non-empty id,
  * discovered at runtime; a provider outside the registry is not checked here.
- * The automatic model is refused on every provider. The runtime's thread
+ * The automatic model is refused on every provider, and without one. The runtime's thread
  * schemas and the issue factory's flow validation share this rule.
  */
 export function providerModelProblem(
   provider: string | undefined,
   model: string | undefined,
 ): string | null {
-  if (!provider || !model) return null;
   if (isAutoModel(model)) return 'The automatic model is only for threads';
+  if (!provider || !model) return null;
   if (hasDynamicCatalog(provider)) return null;
   if (!Object.hasOwn(MODEL_REGISTRY, provider)) return null;
   // SAFETY: the check above proved `provider` names a MODEL_REGISTRY entry.

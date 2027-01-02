@@ -105,4 +105,8 @@ test('a start that goes on with the last turn keeps its choice and records none'
   expect(await routeTurn(deps, request('x', true))).toEqual({ ...LIGHT, messageId: null });
   expect(route).not.toHaveBeenCalled();
   expect(startTurn).not.toHaveBeenCalled();
+
+  // Its Claude Code cannot run that model any more: another one is chosen.
+  const older = { ...request('x', true), unavailableModels: [LIGHT.model] };
+  expect(await routeTurn(deps, older)).toMatchObject(MID);
 });

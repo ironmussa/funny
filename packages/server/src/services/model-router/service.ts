@@ -9,6 +9,7 @@
  * on the thread's previous level, or on the strongest one.
  */
 import {
+  canRunChoice,
   DEFAULT_AUTO_MODEL_LEVELS,
   type AutoModelLevel,
   type AutoModelLevels,
@@ -120,7 +121,7 @@ export async function routeTurn(
   const { threadId } = request;
   if (request.sameTurn) {
     const last = await deps.lastTurn(threadId);
-    if (last && request.providers.includes(last.provider)) {
+    if (last && canRunChoice(last, request)) {
       return { provider: last.provider, model: last.model, messageId: null };
     }
   }

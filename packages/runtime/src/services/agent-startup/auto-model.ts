@@ -89,11 +89,19 @@ function turnModel({ provider, model }: ModelChoice): TurnModel {
 /** A provider's own command (`/compact`): another provider has no such command. */
 const NATIVE_COMMAND = /^\s*\/[\w:-]+(\s|$)/;
 
-/** What can run this turn; a native command stays on the thread's provider. */
-function turnRunnable(prompt: string, runnable: Runnable): Runnable {
+/**
+ * What can run this turn; a native command stays on the thread's provider. When
+ * that one cannot hold the limits, the command of a live session is refused:
+ * another provider would drop the session the command is about.
+ */
+function turnRunnable(prompt: string, runnable: Runnable, hasSession: boolean): Runnable {
   const { current, providers } = runnable;
-  const stays = NATIVE_COMMAND.test(prompt) && providers.includes(current);
-  return stays ? { ...runnable, providers: [current] } : runnable;
+  if (!NATIVE_COMMAND.test(prompt)) return runnable;
+  if (providers.includes(current)) return { ...runnable, providers: [current] };
+  if (!hasSession) return runnable;
+  throw new Error(
+    `This command belongs to ${current}, which cannot run this thread with its permission mode and limits. Change the permission mode, or send a message that is not a command.`,
+  );
 }
 
 /** What a start says about the model it wants. */
@@ -132,7 +140,7 @@ export async function resolveAutoModel(
     permissionMode,
     override: { allowedTools, disallowedTools },
   });
-  const able = turnRunnable(prompt, { ...installed, current });
+  const able = turnRunnable(prompt, { ...installed, current }, !!thread?.sessionId);
   // Checked again for a turn that goes on: its permission mode can have changed.
   if (keep && canRunChoice(keep, able)) return keep;
   const fallback = fallbackChoice(able);

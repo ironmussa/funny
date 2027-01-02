@@ -89,6 +89,19 @@ describe('resolveAutoModel', () => {
     expect(await sentFor('/home/me/notes.md says what to do')).toEqual(['claude', 'codex']);
   });
 
+  test('a command of a session whose provider cannot hold the limits is refused', async () => {
+    // Regression: `/compact` of a Codex session went to Claude and dropped the session.
+    const compact = { ...REQUEST, prompt: '/compact' };
+    const thread = { ...onCodex(), sessionId: 'codex-session' };
+    await expect(resolveAutoModel(compact, thread, offering(['claude']))).rejects.toThrow(
+      'belongs to codex',
+    );
+    // Without a session there is nothing to lose.
+    expect(await resolveAutoModel(compact, onCodex(), offering(['claude']))).toMatchObject({
+      provider: 'claude',
+    });
+  });
+
   test('a long message is sent as its start and its end', async () => {
     const fetchRoute = vi.fn(async (_request: ModelRouteRequest) => HAIKU);
     const prompt = `start${'x'.repeat(50_000)}end`;

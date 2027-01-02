@@ -1,5 +1,5 @@
 import type { PermissionMode, ThreadMode } from '@funny/shared';
-import { DEFAULT_PROVIDER, isAutoModel } from '@funny/shared/models';
+import { AUTO_MODEL, DEFAULT_PROVIDER, isAutoModel } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -27,13 +27,16 @@ import { useUIStore } from '@/stores/ui-store';
 
 type ModelGroups = { disabled?: boolean; models: { value: string }[] }[];
 
+const isAutoChoice = (unifiedModel: string) => isAutoModel(parseUnifiedModel(unifiedModel).model);
+
 /** First usable model when the current selection can't run on the target, else undefined. */
 function findSandboxFallbackModel(groups: ModelGroups, unifiedModel: string) {
   const usableModels = groups.filter((g) => !g.disabled).flatMap((g) => g.models);
-  const isAuto = ({ value }: { value: string }) => isAutoModel(parseUnifiedModel(value).model);
   // The automatic model stays selected: it only moves to a provider the sandbox has.
   const usable =
-    (isAuto({ value: unifiedModel }) ? usableModels.find(isAuto) : undefined) ?? usableModels[0];
+    (isAutoChoice(unifiedModel)
+      ? usableModels.find(({ value }) => isAutoChoice(value))
+      : undefined) ?? usableModels[0];
   const selectedUsable = groups.some(
     (g) => !g.disabled && g.models.some((m) => m.value === unifiedModel),
   );
@@ -275,7 +278,12 @@ function usePromptModelSelection(args: ModelSelectionArgs) {
     const offered = unifiedModelGroups
       .filter((group) => !group.disabled)
       .flatMap((group) => group.models)[0]?.value;
-    if (offered) setUnifiedModel(offered);
+    // Auto stays selected: it only takes the name of a provider that is on.
+    const next =
+      offered && isAutoChoice(unifiedModel)
+        ? `${parseUnifiedModel(offered).provider}:${AUTO_MODEL}`
+        : offered;
+    if (next && next !== unifiedModel) setUnifiedModel(next);
   }
   // Choosing a sandbox moves a selection it can't run to its first usable model.
   // Adjusted during render; the provider notifier reports the new provider

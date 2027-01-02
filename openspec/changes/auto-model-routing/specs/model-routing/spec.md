@@ -51,6 +51,7 @@ A turn SHALL run only on a provider that is installed on its runner and holds th
 
 - **WHEN** the message is a native command of the thread's provider
 - **THEN** the turn stays on that provider
+- **AND** the start fails when that provider cannot hold the limits and has a session of the thread
 
 #### Scenario: Another provider than the last turn
 

@@ -32,4 +32,4 @@ process.on('message', (request: { id: number; prompt: string; pinned: boolean })
   });
 });
 process.on('disconnect', () => process.exit(0));
-setTimeout(() => process.send?.({ kind: 'ready' }), 20);
+setTimeout(() => process.send?.({ kind: 'ready' }), mode === 'slow' ? 800 : 20);

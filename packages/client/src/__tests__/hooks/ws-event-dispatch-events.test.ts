@@ -296,7 +296,9 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     };
     const thread = buildThreadWithMessages({
       model: AUTO_MODEL,
-      messages: [{ ...newest, id: 'm1', timestamp: '1', model: 'haiku-5.5' }],
+      // An earlier turn whose route request failed still says Auto.
+      messages: [{ ...newest, id: 'm1', timestamp: '1' }],
+      hasMoreAfter: true,
       lastUserMessage: newest,
     });
     useThreadStore.setState(
@@ -310,7 +312,7 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     captureHandlers()['thread:updated']({ threadId: 't1', data: { routedModel: 'opus-5.6' } });
     const { messages, lastUserMessage } = useThreadStore.getState().threadDataById.t1;
     expect(lastUserMessage?.model).toBe('opus-5.6');
-    expect(messages[0]?.model).toBe('haiku-5.5');
+    expect(messages[0]?.model).toBe(AUTO_MODEL);
   });
 
   // Regression: after a follow-up switched provider and model, the context

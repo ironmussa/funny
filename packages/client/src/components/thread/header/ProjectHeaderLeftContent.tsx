@@ -243,7 +243,14 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
                       />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent>{t('thread.renameTitle', 'Click to rename')}</TooltipContent>
+                  <TooltipContent
+                    className="max-w-[min(32rem,calc(100vw-2rem))]"
+                    data-testid="header-thread-title-tooltip"
+                  >
+                    {/* Whole: the header cuts a long title. */}
+                    <p className="text-sm wrap-anywhere">{threadDisplayTitle(activeThreadTitle)}</p>
+                    <p className="mt-1 opacity-70">{t('thread.renameTitle', 'Click to rename')}</p>
+                  </TooltipContent>
                 </Tooltip>
               )}
             </BreadcrumbItem>

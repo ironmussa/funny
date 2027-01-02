@@ -47,6 +47,18 @@ function nudgeScroller(scroller: HTMLElement) {
   );
 }
 
+function unhideColumn(column: Element) {
+  if (!column.hasAttribute(OFFSCREEN_COLUMN_ATTR)) return;
+  column.removeAttribute(OFFSCREEN_COLUMN_ATTR);
+  column.querySelectorAll<HTMLElement>(`[${REVEAL_SCROLLER_ATTR}]`).forEach(nudgeScroller);
+}
+
+/** Draws the hidden column around `element` again, for an element about to be focused. */
+export function showOffscreenColumn(element: Element): void {
+  const column = element.closest(`[${GRID_COLUMN_ATTR}]`);
+  if (column) unhideColumn(column);
+}
+
 /**
  * Marks a column off screen or back on screen, from one intersection entry.
  *
@@ -66,9 +78,7 @@ function applyColumnVisibility(
   }
   // Also for a column with no mark: a change of columns clears every mark.
   onColumnShown(target);
-  if (!target.hasAttribute(OFFSCREEN_COLUMN_ATTR)) return;
-  target.removeAttribute(OFFSCREEN_COLUMN_ATTR);
-  target.querySelectorAll<HTMLElement>(`[${REVEAL_SCROLLER_ATTR}]`).forEach(nudgeScroller);
+  unhideColumn(target);
 }
 
 /**

@@ -80,6 +80,19 @@ function applyContent(editor: Editor, content: JSONContent | string) {
   }
 }
 
+/**
+ * Focuses the editor on the next frame if no other text field has the focus.
+ * Asked again in that frame: another prompt may have taken it in between.
+ */
+export function focusEditorIfFree(editor: Editor): void {
+  const mayFocus = () =>
+    !editor.isDestroyed && !editor.view.hasFocus() && canAutofocusEditor(editor.view.dom);
+  if (!mayFocus()) return;
+  requestAnimationFrame(() => {
+    if (mayFocus()) editor.view.focus();
+  });
+}
+
 // ── Imperative handle ──
 // Tiptap destroys the underlying editor on unmount (Strict Mode reconnect,
 // HMR, fast remounts). The React closure can still hold the reference and
@@ -116,8 +129,7 @@ export function usePromptEditorHandle(
           editor.commands.focus(null, { scrollIntoView: false });
       },
       focusIfFree: () => {
-        if (alive(editor) && !editor.view.hasFocus() && canAutofocusEditor(editor.view.dom))
-          editor.commands.focus(null, { scrollIntoView: false });
+        if (alive(editor)) focusEditorIfFree(editor);
       },
       clear: () => {
         pendingContentRef.current = null;

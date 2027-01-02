@@ -3,6 +3,7 @@ import { type RefObject, useEffect } from 'react';
 import { createClientLogger } from '@/lib/client-logger';
 
 import { useGridColumnFocus } from './grid-thread-opener';
+import { editablePrompt, placeFocus } from './place-focus';
 import { REVEAL_SCROLLER_ATTR } from './use-grid-offscreen-columns';
 
 const log = createClientLogger('ThreadColumn');
@@ -11,22 +12,14 @@ const log = createClientLogger('ThreadColumn');
 const PROMPT_WAIT_MS = 1000;
 
 /**
- * How long to keep trying to focus a column that refuses it. A column off
- * screen is `content-visibility: hidden`, where nothing can take the focus,
- * until the grid's animated scroll brings it near.
- */
-const FOCUS_WAIT_MS = 2000;
-
-/**
  * Where a focus request puts the cursor in a column: its prompt when it is
  * shown and editable, otherwise (once `giveUp`, or at once when the prompt is
  * shown but inert) its message list. Null while neither is there yet.
  */
 function columnFocusTarget(root: HTMLElement, giveUp: boolean): HTMLElement | null {
-  const editor = root.querySelector<HTMLElement>('[data-testid="prompt-editor"]');
-  // ProseMirror writes `contenteditable="false"` on an inert prompt.
-  if (editor?.getAttribute('contenteditable') === 'true') return editor;
-  if (!editor && !giveUp) return null;
+  const editable = editablePrompt(root);
+  if (editable) return editable;
+  if (!giveUp && !root.querySelector('[data-testid="prompt-editor"]')) return null;
   return root.querySelector<HTMLElement>(`[${REVEAL_SCROLLER_ATTR}]`);
 }
 
@@ -50,23 +43,12 @@ export function useColumnFocusRequest(
   useEffect(() => {
     if (requestNonce === null) return;
     log.info({ threadId }, 'grid.focus_column');
-    const start = performance.now();
-    let frame = 0;
-    const focusColumn = () => {
-      const root = columnRef.current;
-      const waited = performance.now() - start;
-      const target = root ? columnFocusTarget(root, waited >= PROMPT_WAIT_MS) : null;
-      // The grid scrolls to the column (useGridRevealColumn): a focus that
-      // scrolled too would cut its animation short.
-      target?.focus({ preventScroll: true });
-      const placed = target !== null && target.contains(document.activeElement);
-      if (!placed && waited < FOCUS_WAIT_MS) {
-        frame = requestAnimationFrame(focusColumn);
-        return;
-      }
-      useGridColumnFocus.getState().consume(requestNonce);
-    };
-    frame = requestAnimationFrame(focusColumn);
-    return () => cancelAnimationFrame(frame);
+    return placeFocus(
+      (waited) => {
+        const root = columnRef.current;
+        return root ? columnFocusTarget(root, waited >= PROMPT_WAIT_MS) : null;
+      },
+      () => useGridColumnFocus.getState().consume(requestNonce),
+    );
   }, [columnRef, requestNonce, threadId]);
 }

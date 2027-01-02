@@ -1,5 +1,6 @@
 import type { Project } from '@funny/shared';
 import { NotebookPen } from 'lucide-react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
@@ -61,7 +62,16 @@ export function ProjectPickerDialog({
     ? projects.find((p) => p.id === preselectedProjectId)
     : undefined;
 
+  // After a pick the focus belongs to what the pick opens (a composer), not to
+  // the field the user came from: that is another thread's prompt in the grid.
+  const pickedRef = useRef(false);
+  const keepFocusAfterPick = (event: Event) => {
+    if (pickedRef.current) event.preventDefault();
+    pickedRef.current = false;
+  };
+
   const commit = (projectId: string) => {
+    pickedRef.current = true;
     onSelect(projectId);
     onOpenChange(false);
   };
@@ -70,6 +80,7 @@ export function ProjectPickerDialog({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
+      onCloseAutoFocus={keepFocusAfterPick}
       // The dialog's content unmounts when it closes, so this applies on every open.
       defaultValue={preselected ? projectItemValue(preselected) : undefined}
     >

@@ -4,6 +4,7 @@ import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor
 import type { PromptAttachmentsHandle } from '@/components/prompt-input/use-prompt-attachments';
 import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { isThreadFocused } from '@/lib/thread-focus';
 import { registerComposerDraft, useDraftStore } from '@/stores/draft-store';
 
 type Draft = ReturnType<typeof useDraftStore.getState>['drafts'][string];
@@ -50,7 +51,6 @@ function swapDraftOnThreadChange(
   }
 }
 
-/** Re-focuses the editor on thread switch and whenever the agent goes idle. */
 /**
  * Saves the draft when the prompt unmounts or the page reloads itself. It reads
  * the refs' values then on purpose: the thread, attachments and submitted flag
@@ -72,6 +72,7 @@ function saveUnsentDraft(
   if (threadId && editorJSON) setEditorDraft(threadId, editorJSON, images);
 }
 
+/** Re-focuses the editor on thread switch and whenever the agent goes idle. */
 function useEditorAutoFocus(
   editorRef: RefObject<PromptEditorHandle | null>,
   threadId: string | undefined,
@@ -79,7 +80,12 @@ function useEditorAutoFocus(
   loading: boolean,
 ) {
   useEffect(() => {
-    if (!opensOnScreenKeyboard()) editorRef.current?.focus();
+    if (opensOnScreenKeyboard()) return;
+    // A grid column mounts its prompt when its thread loads or scrolls into
+    // view: only the one the user is on (or a new thread's composer) may take
+    // the caret from the prompt being typed in.
+    if (!threadId || isThreadFocused(threadId)) editorRef.current?.focus();
+    else editorRef.current?.focusIfFree();
   }, [editorRef, threadId]);
   // The agent finishing or the thread loading happen on their own, maybe while
   // the user types in another thread's prompt: never take the caret from it.

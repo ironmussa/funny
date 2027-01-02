@@ -1,12 +1,14 @@
 import { Search, Sparkles, SquarePen, X } from 'lucide-react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { editablePrompt, placeFocus } from '@/components/live-columns/place-focus';
 import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
 import { CORNER_CLEARANCE, cornerClearance } from '@/components/pane-corners/corner-clearance';
 import { NewThreadInput } from '@/components/thread/NewThreadInput';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { Button } from '@/components/ui/button';
+import { opensOnScreenKeyboard } from '@/hooks/use-mobile';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
@@ -59,6 +61,9 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     handleProjectFailed,
   } = useCellCompose({ initialProjectId, onConsumePreset, onCreateFailed, onDiscardPrompt });
 
+  const cellRef = useRef<HTMLDivElement>(null);
+  useComposeFocus(cellRef, scratchMode ? SCRATCH_PICK : selectedProject);
+
   // The composer keeps the prompt it mounted with. Forgotten here at once: it is
   // kept by cell index, which another cell takes when a column closes or is added.
   useEffect(() => {
@@ -68,6 +73,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (scratchMode) {
     return (
       <div
+        ref={cellRef}
         className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
         data-testid={`grid-empty-cell-${cellIndex}`}
         onPointerDownCapture={() => focusComposeProject(null)}
@@ -131,6 +137,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
 
   return (
     <div
+      ref={cellRef}
       className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
       data-testid={`grid-empty-cell-${cellIndex}`}
       onPointerDownCapture={() => focusComposeProject(selectedProject)}
@@ -148,6 +155,19 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     </div>
   );
 });
+
+/**
+ * Puts the cursor in the cell's prompt when it starts to compose (`composing`:
+ * what it composes on). The prompt asks once as it mounts, but a new column past
+ * the edge of the grid may refuse the focus until the grid has scrolled to it,
+ * and what the user typed meanwhile went to another thread's prompt.
+ */
+function useComposeFocus(cellRef: RefObject<HTMLDivElement | null>, composing: string | null) {
+  useEffect(() => {
+    if (!composing || opensOnScreenKeyboard()) return;
+    return placeFocus(() => (cellRef.current ? editablePrompt(cellRef.current) : null));
+  }, [cellRef, composing]);
+}
 
 /**
  * What the cell composes: a project, the scratch pads, or nothing yet; the

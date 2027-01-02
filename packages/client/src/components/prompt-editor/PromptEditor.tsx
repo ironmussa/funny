@@ -4,6 +4,7 @@ import History from '@tiptap/extension-history';
 import Mention from '@tiptap/extension-mention';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
+import { Selection } from '@tiptap/pm/state';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { forwardRef, useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -22,7 +23,7 @@ import { FileMention, ProjectMention, SymbolMention } from './extensions';
 import { promptPlaceholder, setPromptPlaceholder } from './prompt-placeholder';
 import { SuggestionPopup } from './SuggestionPopup';
 import type { PromptEditorHandle, PromptEditorProps } from './types';
-import { usePromptEditorHandle } from './use-prompt-editor-handle';
+import { focusEditorIfFree, usePromptEditorHandle } from './use-prompt-editor-handle';
 import { usePromptEditorRefs } from './use-prompt-editor-refs';
 import { useDismissSuggestionsOnOutsideClick, useSuggestionMenu } from './use-suggestion-menu';
 import {
@@ -75,7 +76,9 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       // while the user types in another cell. See `canAutofocusEditor`.
       autofocus: false,
       onCreate: ({ editor: ed }) => {
-        if (canAutofocusEditor(ed.view.dom)) ed.commands.focus('end');
+        if (!canAutofocusEditor(ed.view.dom)) return;
+        ed.view.dispatch(ed.state.tr.setSelection(Selection.atEnd(ed.state.doc)));
+        focusEditorIfFree(ed);
       },
       extensions: [
         Document,

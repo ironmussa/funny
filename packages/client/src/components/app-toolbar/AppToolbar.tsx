@@ -41,10 +41,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { useAutomationInbox } from '@/data/automations/hooks';
+import { usePulseUnreadCount } from '@/data/pulse/hooks';
 import { useWorkflowApprovals } from '@/data/workflow-runs/hooks';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { useAuthStore } from '@/stores/auth-store';
-import { usePulseStore } from '@/stores/pulse-store';
 import { useUIStore } from '@/stores/ui-store';
 
 interface ViewItem {
@@ -142,7 +142,7 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
 
 function PrimaryViews() {
   const { pendingCount } = useAutomationInbox();
-  const pulseUnread = usePulseStore((s) => s.counts.unread);
+  const pulseUnread = usePulseUnreadCount();
   const waiting: Partial<Record<ViewItem['id'], number>> = {
     pulse: pulseUnread,
     inbox: pendingCount,

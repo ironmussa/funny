@@ -1,9 +1,4 @@
-import type {
-  PulseCounts,
-  PulseEntityType,
-  PulseIndexItem,
-  PulseStateResponse,
-} from '@funny/shared/contracts/pulse';
+import type { PulseCounts, PulseEntityType, PulseIndexItem } from '@funny/shared/contracts/pulse';
 import {
   Activity,
   CheckCheck,
@@ -23,9 +18,10 @@ import { type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ThreadConversation } from '@/components/thread/ThreadConversation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { usePulseState } from '@/data/pulse/hooks';
+import { pulseMayHaveChanged } from '@/data/pulse/queries';
 import { pulseApi } from '@/lib/api/pulse';
 import { buildPath } from '@/lib/url';
-import { usePulseStore } from '@/stores/pulse-store';
 import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -185,7 +181,7 @@ function PulseIndexDrawer({
                     {item.status.replace('_', ' ')}
                   </Badge>
                   {item.projectName && (
-                    <span className="text-muted-foreground truncate text-[11px]">
+                    <span className="text-muted-foreground text-2xs truncate">
                       {item.projectName}
                     </span>
                   )}
@@ -251,88 +247,66 @@ function PulseBody({
   );
 }
 
-async function resolvePulseThreadId(
-  currentThreadId: string | null,
-  reload: () => Promise<PulseStateResponse | null>,
-): Promise<{ threadId: string | null; error: string | null }> {
-  if (currentThreadId) return { threadId: currentThreadId, error: null };
-  const ensured = await pulseApi.ensureThread();
-  if (ensured.isErr()) return { threadId: null, error: ensured.error.message };
-  await reload();
-  return { threadId: ensured.value.threadId, error: null };
-}
-
 /**
  * `/pulse` — Per-user proactive briefing and coordination surface.
  */
 export function PulseView() {
   const navigate = useNavigate();
   const streamRef = useRef<MessageStreamHandle>(null);
+  const ensuredRef = useRef(false);
   const selectThread = useThreadStore((s) => s.selectThread);
-  const pulseVersion = usePulseStore((s) => s.version);
+  const state = usePulseState();
 
-  const [state, setState] = useState<PulseStateResponse | null>(null);
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [ensuredThreadId, setEnsuredThreadId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKind>('all');
   const [showIndexDrawer, setShowIndexDrawer] = useState(false);
 
-  const loadState = useCallback(async () => {
-    const res = await pulseApi.state({ includeResolved: false, limit: 100 });
-    if (!res.isOk()) return null;
-    setState(res.value);
-    usePulseStore.setState({ counts: res.value.counts });
-    return res.value;
-  }, []);
+  const stateLoaded = state !== undefined;
+  const serverThreadId = state?.threadId ?? null;
+  const threadId = serverThreadId ?? ensuredThreadId;
+  const loading = !error && !threadId;
 
   useEffect(() => {
+    if (!stateLoaded || serverThreadId || ensuredRef.current) return;
+    ensuredRef.current = true;
     let cancelled = false;
-    const boot = async () => {
-      const current = await loadState();
+    void pulseApi.ensureThread().then((res) => {
       if (cancelled) return;
-      const resolved = await resolvePulseThreadId(current?.threadId ?? null, loadState);
-      if (cancelled) return;
-      if (resolved.error) {
-        setError(resolved.error);
+      if (res.isErr()) {
+        setError(res.error.message);
         return;
       }
-      if (resolved.threadId) {
-        setThreadId(resolved.threadId);
-        await selectThread(resolved.threadId);
-      }
-    };
-    void boot().finally(() => {
-      if (!cancelled) setLoading(false);
+      setEnsuredThreadId(res.value.threadId);
+      pulseMayHaveChanged();
     });
     return () => {
       cancelled = true;
     };
-  }, [loadState, selectThread]);
+  }, [stateLoaded, serverThreadId]);
 
   useEffect(() => {
-    if (pulseVersion === 0) return;
-    const timer = setTimeout(() => {
-      void loadState();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [pulseVersion, loadState]);
+    if (!threadId) return;
+    void selectThread(threadId);
+  }, [threadId, selectThread]);
 
   const handleTogglePaused = useCallback(async () => {
     if (!state) return;
-    const next = !state.paused;
-    const res = await pulseApi.setPaused(next);
-    if (res.isOk()) setState((prev) => (prev ? { ...prev, paused: next } : prev));
+    const res = await pulseApi.setPaused(!state.paused);
+    if (res.isOk()) pulseMayHaveChanged();
   }, [state]);
 
   const handleMarkAllSeen = useCallback(async () => {
     const res = await pulseApi.markSeen({ all: true });
-    if (res.isOk()) await loadState();
-  }, [loadState]);
+    if (res.isOk()) pulseMayHaveChanged();
+  }, []);
 
   const handleOpenItem = useCallback(
     async (item: PulseIndexItem) => {
-      if (!item.seenAt) await pulseApi.markSeen({ itemIds: [item.id] });
+      if (!item.seenAt) {
+        const res = await pulseApi.markSeen({ itemIds: [item.id] });
+        if (res.isOk()) pulseMayHaveChanged();
+      }
       navigate(buildPath(item.deepLink));
     },
     [navigate],

@@ -20,6 +20,7 @@ import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/a
 import { invalidateCodeTour } from '@/data/code-tours/queries';
 import { applyFactoryChanged, applyFactorySetupUpdated } from '@/data/factory/queries';
 import { refreshPendingPhoneRequests } from '@/data/phone-requests/queries';
+import { applyPulseEvent } from '@/data/pulse/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
 import { applyWorkflowRunEvent } from '@/data/workflow-runs/queries';
@@ -40,7 +41,6 @@ import { useDeviceReservationsStore } from '@/stores/device-reservations-store';
 import { noteDeviceToolCall } from '@/stores/device-usage-store';
 import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useProjectStore } from '@/stores/project-store';
-import { usePulseStore } from '@/stores/pulse-store';
 import { notifyPtySessionLost, useTerminalStore } from '@/stores/terminal-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { handleWSAgentAccount } from '@/stores/thread-ws-handlers';
@@ -588,8 +588,8 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'automation:run_updated': (_threadId, data) => {
     handleRunUpdated(data);
   },
-  'pulse:updated': (_threadId, data) => {
-    usePulseStore.getState().setCounts(data);
+  'pulse:updated': () => {
+    applyPulseEvent();
   },
   'watcher:created': upsertWatcher,
   'watcher:fired': upsertWatcher,

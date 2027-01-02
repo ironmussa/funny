@@ -980,6 +980,38 @@
     "searchRemotes": "Search remotes",
     "noRemotes": "No remotes"
   },
+  "providerAccounts": {
+    "title": "Accounts",
+    "description": "The accounts your default runner signs in with. Turning a provider off hides it from the model picker. Claude and Codex threads go on; Grok threads do not start until you turn it on again.",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signOutTitle": "Sign out of {{provider}}?",
+    "signOutDescription": "Every tool that shares this login on the runner is signed out too, and agents running on it may fail.",
+    "checking": "Checking…",
+    "enable": "Offer {{provider}} in the model picker",
+    "state": {
+      "signedIn": "Signed in",
+      "signedOut": "Signed out",
+      "configured": "Configured with an API key or token",
+      "notInstalled": "Not installed on the runner",
+      "unknown": "Could not check the session"
+    },
+    "signInTitle": "Sign in to {{provider}}",
+    "signInDescription": "The session is saved on your runner.",
+    "verifying": "Checking the code…",
+    "starting": "Starting the sign-in…",
+    "signedInDone": "Signed in.",
+    "retry": "Start again",
+    "done": "Done",
+    "openPage": "Open the sign-in page",
+    "copyLink": "Copy link",
+    "enterCode": "Enter this code on that page:",
+    "copyCode": "Copy code",
+    "pasteCode": "Then paste the code the page gives you:",
+    "submit": "Submit",
+    "copied": "Copied",
+    "copyFailed": "Could not copy"
+  },
   "settings": {
     "projectSandbox": "Sandbox",
     "projectSandboxVariant": "Sandbox type",

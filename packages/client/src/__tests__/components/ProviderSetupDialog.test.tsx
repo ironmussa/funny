@@ -17,10 +17,10 @@ mock.module('@/lib/api/system', () => ({
 mock.module('@/data/runner/queries', () => ({ refreshRunnerProviders: mocks.fetch }));
 mock.module('@/lib/open-terminal-tab', () => ({ openProviderLoginTerminal: mocks.terminal }));
 const missing = {
-  provider: 'gemini',
+  provider: 'opencode',
   state: 'missing',
   installable: true,
-  login: 'gemini',
+  login: 'opencode',
   auth: 'unknown',
 };
 
@@ -35,15 +35,15 @@ describe('ProviderSetupDialog', () => {
     mocks.install.mockResolvedValue(ok({ ...missing, state: 'installing' }));
     render(
       <ProviderSetupDialog
-        provider="gemini"
-        label="Gemini"
+        provider="opencode"
+        label="opencode"
         projectId="thread-project"
         onClose={vi.fn()}
       />,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Install on runner' }));
-    expect(mocks.status).toHaveBeenCalledWith('gemini', 'thread-project');
-    expect(mocks.install).toHaveBeenCalledWith('gemini', 'thread-project');
+    expect(mocks.status).toHaveBeenCalledWith('opencode', 'thread-project');
+    expect(mocks.install).toHaveBeenCalledWith('opencode', 'thread-project');
     mocks.status.mockResolvedValue(ok({ ...missing, state: 'installed' }));
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Install on runner' })).toBeNull();
@@ -130,8 +130,8 @@ describe('ProviderSetupDialog', () => {
     mocks.install.mockResolvedValueOnce(err({ message: 'Runner unavailable' }));
     render(
       <ProviderSetupDialog
-        provider="gemini"
-        label="Gemini"
+        provider="opencode"
+        label="opencode"
         projectId="project"
         onClose={vi.fn()}
       />,
@@ -147,7 +147,7 @@ describe('ProviderSetupDialog', () => {
 
   it('rechecks status after a read failure', async () => {
     mocks.status.mockResolvedValueOnce(err({ message: 'Runner offline' }));
-    render(<ProviderSetupDialog provider="gemini" label="Gemini" onClose={vi.fn()} />);
+    render(<ProviderSetupDialog provider="opencode" label="opencode" onClose={vi.fn()} />);
     expect((await screen.findByRole('alert')).textContent).toBe('Runner offline');
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await screen.findByRole('button', { name: 'Install on runner' });
@@ -166,13 +166,15 @@ it('opens the runner login command in the project terminal', async () => {
       loginShell: 'bash',
     }),
   );
-  render(<ProviderSetupDialog provider="gemini" label="Gemini" projectId="p1" onClose={onClose} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Connect Gemini' }));
+  render(
+    <ProviderSetupDialog provider="opencode" label="opencode" projectId="p1" onClose={onClose} />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect opencode' }));
   expect(mocks.terminal).toHaveBeenCalledWith({
     projectId: 'p1',
     command: 'runner-login-command',
     shell: 'bash',
-    label: 'Connect Gemini',
+    label: 'Connect opencode',
   });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -181,9 +183,11 @@ it('shows a verified session without asking for another login', async () => {
   mocks.status.mockResolvedValue(
     ok({ ...missing, state: 'installed', auth: 'connected', loginCommand: 'login' }),
   );
-  render(<ProviderSetupDialog provider="gemini" label="Gemini" projectId="p1" onClose={vi.fn()} />);
+  render(
+    <ProviderSetupDialog provider="opencode" label="opencode" projectId="p1" onClose={vi.fn()} />,
+  );
   await screen.findByText('Connected. You can return to your message.');
-  expect(screen.queryByRole('button', { name: 'Connect Gemini' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Connect opencode' })).toBeNull();
 });
 
 it('guides Pi installation and opens its login terminal after installation', async () => {
@@ -224,14 +228,14 @@ it.each(['connected', 'configured'])(
     );
     render(
       <ProviderSetupDialog
-        provider="gemini"
-        label="Gemini"
+        provider="opencode"
+        label="opencode"
         projectId="p1"
         reauthenticate
         onClose={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect Gemini' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect opencode' }));
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: 'p1', command: 'login' }),
     );

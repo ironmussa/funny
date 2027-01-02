@@ -979,6 +979,38 @@
     "searchRemotes": "Buscar remotos",
     "noRemotes": "Sin remotos"
   },
+  "providerAccounts": {
+    "title": "Cuentas",
+    "description": "Las cuentas con las que tu runner predeterminado inicia sesión. Desactivar un proveedor lo oculta del selector de modelos. Los hilos de Claude y Codex siguen; los de Grok no arrancan hasta que lo actives de nuevo.",
+    "signIn": "Iniciar sesión",
+    "signOut": "Cerrar sesión",
+    "signOutTitle": "¿Cerrar sesión de {{provider}}?",
+    "signOutDescription": "Todas las herramientas que comparten esta sesión en el runner también la cierran, y los agentes que la usan pueden fallar.",
+    "checking": "Comprobando…",
+    "enable": "Ofrecer {{provider}} en el selector de modelos",
+    "state": {
+      "signedIn": "Sesión iniciada",
+      "signedOut": "Sin sesión",
+      "configured": "Configurado con una API key o un token",
+      "notInstalled": "No instalado en el runner",
+      "unknown": "No se pudo comprobar la sesión"
+    },
+    "signInTitle": "Iniciar sesión en {{provider}}",
+    "signInDescription": "La sesión se guarda en tu runner.",
+    "verifying": "Comprobando el código…",
+    "starting": "Iniciando el inicio de sesión…",
+    "signedInDone": "Sesión iniciada.",
+    "retry": "Empezar de nuevo",
+    "done": "Listo",
+    "openPage": "Abrir la página de inicio de sesión",
+    "copyLink": "Copiar enlace",
+    "enterCode": "Escribe este código en esa página:",
+    "copyCode": "Copiar código",
+    "pasteCode": "Después pega el código que te da la página:",
+    "submit": "Enviar",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar"
+  },
   "settings": {
     "projectSandbox": "Sandbox",
     "projectSandboxVariant": "Tipo de sandbox",

@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
 import { useProjectSandbox } from '@/data/runner/hooks';
+import { useRunnerProviders } from '@/data/runner/hooks';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { applySandboxModelGroups } from '@/hooks/use-runner-provider-groups';
+import { isProviderOff } from '@/hooks/use-runner-provider-groups';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useUnifiedPromptModelGroups } from '@/hooks/use-unified-prompt-model-groups';
 import {
@@ -250,6 +252,15 @@ function usePromptModelSelection(args: ModelSelectionArgs) {
     },
     [currentProvider, notifyProviderChange],
   );
+  // A new thread does not start on a provider the user turned off: a default
+  // model of one moves to the first model still offered.
+  const { activeBuiltins } = useRunnerProviders();
+  if (isNewThread && !targetsSandbox && isProviderOff(currentProvider, activeBuiltins)) {
+    const offered = unifiedModelGroups
+      .filter((group) => !group.disabled)
+      .flatMap((group) => group.models)[0]?.value;
+    if (offered) setUnifiedModel(offered);
+  }
   // Choosing a sandbox moves a selection it can't run to its first usable model.
   // Adjusted during render; the provider notifier reports the new provider
   // from its effect. The fallback is usable, so this settles in one pass.

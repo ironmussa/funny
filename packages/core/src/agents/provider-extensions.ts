@@ -19,9 +19,10 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'f
 import { join, resolve } from 'path';
 
 import type { JsonValue } from '@funny/shared/json-validation';
+import { isRetiredProvider, KNOWN_PROVIDER_IDS } from '@funny/shared/models';
 import type { ProviderManifest, SpawnConfig } from '@funny/shared/provider-manifest';
 import { parseFunnyProviderFile } from '@funny/shared/provider-manifest-schema';
-import { ACP_MANIFESTS, KNOWN_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import { ACP_MANIFESTS } from '@funny/shared/provider-manifests';
 import type { AdvertisedProvider } from '@funny/shared/runner-protocol';
 
 import { createDebugLogger } from '../debug.js';
@@ -46,17 +47,13 @@ import {
 
 const dlog = createDebugLogger('provider-extensions');
 
-/** Provider ids funny ships built-in — an external manifest may not shadow them. */
-const BUILTIN_PROVIDER_IDS = new Set<string>([
-  ...KNOWN_ACP_PROVIDER_IDS,
-  'claude',
-  'codex',
-  'pi',
-  'llm-api',
-  'external',
-  // Removed from funny: its old threads must not start on a manifest of the same id.
-  'deepagent',
-]);
+/**
+ * Ids an external manifest may not take: the providers funny ships, and the ones it
+ * removed, whose old threads must not start on a manifest of the same id.
+ */
+function isReservedProviderId(id: string): boolean {
+  return KNOWN_PROVIDER_IDS.includes(id) || isRetiredProvider(id);
+}
 
 /** Runner-local store of full external manifests (spawn + quirks stay here). */
 const runnerManifests = new Map<string, ProviderManifest>();
@@ -215,7 +212,7 @@ export function registerProviderExtension(
     return { ok: false, error: parsed.error };
   }
   const { id } = parsed.manifest;
-  if (BUILTIN_PROVIDER_IDS.has(id) || runnerManifests.has(id)) {
+  if (isReservedProviderId(id) || runnerManifests.has(id)) {
     dlog.warn('skipping colliding provider extension', { dirName, id });
     return { ok: false, error: `provider id '${id}' collides with an existing provider` };
   }
@@ -230,7 +227,7 @@ export function registerProviderExtension(
  * true if it was registered. Built-in providers are never removed here.
  */
 export function unregisterProviderExtension(id: string): boolean {
-  if (BUILTIN_PROVIDER_IDS.has(id) || !runnerManifests.has(id)) return false;
+  if (isReservedProviderId(id) || !runnerManifests.has(id)) return false;
   runnerManifests.delete(id);
   unregisterProvider(id);
   dlog.info('unregistered external provider', { id });

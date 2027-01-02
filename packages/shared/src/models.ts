@@ -9,20 +9,22 @@
 
 import { claudeCodeVersionMeets } from './claude-code-version.js';
 import type { AgentProvider, FollowUpMode, PermissionMode, ThreadMode } from './primitives.js';
-// ACP provider catalogs + manifests are the single source of truth for every
-// ACP provider's models, labels, defaults, and attachment limits. This file
-// composes them with the non-ACP (Claude SDK) catalogs below.
-// The back-import from provider-manifests.ts to this module is type-only, so
-// there is no runtime import cycle.
+// Everything a provider declares about itself (label, default model, limits, catalog
+// kind) comes from its descriptor. This file adds the Claude and Codex catalogs.
 import {
-  ACP_MANIFESTS,
+  byProvider,
+  hasDynamicCatalog,
+  PROVIDER_DESCRIPTORS,
+  PROVIDER_IDS,
+  type ByProvider,
+  type ProviderId,
+} from './provider-descriptors.js';
+import {
   antigravityModels,
   cursorModels,
-  geminiModels,
   grokModels,
   opencodeModels,
   piModels,
-  getManifest,
 } from './provider-manifests.js';
 import type { AttachmentLimits, ModelDefinition, ProviderKeyConfig } from './provider-types.js';
 
@@ -277,79 +279,49 @@ export const codexModels = {
 export const MODEL_REGISTRY = {
   claude: claudeModels,
   codex: codexModels,
-  gemini: geminiModels,
   pi: piModels,
   cursor: cursorModels,
   opencode: opencodeModels,
   antigravity: antigravityModels,
   grok: grokModels,
-} as const;
+} as const satisfies Record<ProviderId, Record<string, ModelDefinition>>;
 
 // ── Derived model type unions ─────────────────────────────────
 
 export type ClaudeModel = keyof typeof claudeModels;
 export type CodexModel = keyof typeof codexModels;
-export type GeminiModel = keyof typeof geminiModels;
-export type PiModel = keyof typeof piModels;
-export type CursorModel = keyof typeof cursorModels;
-export type OpenCodeModel = keyof typeof opencodeModels;
-export type AntigravityModel = keyof typeof antigravityModels;
-export type GrokModel = keyof typeof grokModels;
-export type AgentModel =
-  | ClaudeModel
-  | CodexModel
-  | GeminiModel
-  | PiModel
-  | CursorModel
-  | OpenCodeModel
-  | AntigravityModel
-  | GrokModel;
+export type AgentModel = { [P in ProviderId]: ModelsOf<P> }[ProviderId];
 
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
 
-export const DEFAULT_MODEL: AgentModel = 'opus-5.6';
+export const DEFAULT_MODEL: AgentModel = PROVIDER_DESCRIPTORS.claude.defaultModel;
 
 // ── Per-provider defaults ─────────────────────────────────────
 
-/** A value per provider id: the bespoke providers, plus one per bundled ACP manifest. */
-interface ByProvider<V> {
-  [providerId: string]: V;
-}
-
-// ACP defaults derive from each manifest's `models.defaultModel`; non-ACP
-// providers (Claude SDK, Codex, Pi) are listed explicitly.
-const PROVIDER_DEFAULT_MODEL: ByProvider<AgentModel> = {
-  claude: DEFAULT_MODEL,
-  codex: 'gpt-5.6-sol',
-  pi: 'default',
-  ...Object.fromEntries(
-    // SAFETY: each bundled manifest's defaultModel is a key of its provider's model
-    // table in MODEL_REGISTRY (a static entry, or the dynamic catalog's `default`).
-    Object.values(ACP_MANIFESTS).map((m) => [m.id, m.models.defaultModel as AgentModel]),
-  ),
-};
+// SAFETY: each descriptor's defaultModel is a key of its provider's table in
+// MODEL_REGISTRY (a static entry, or the dynamic catalog's `default`); a test checks it.
+const PROVIDER_DEFAULT_MODEL = byProvider((d) => d.defaultModel as AgentModel);
 
 // ── Per-provider attachment limits ────────────────────────────
-// Values track upstream API ceilings: Anthropic accepts ~32 MB per request,
-// Gemini caps inline data at ~20 MB before requiring the Files API, OpenAI
-// (Codex) accepts ~25 MB. We keep `inlineMaxBytes` low (100 KB) across the
-// board so the prompt stays cheap per turn — larger files should go through
+// Each provider's ceilings are in its descriptor. We keep `inlineMaxBytes` low (100 KB)
+// across the board so the prompt stays cheap per turn — larger files should go through
 // the upload path so the agent reads them on demand with the Read tool.
 
 const KB = 1024;
 const MB = 1024 * 1024;
 
-// gemini / cursor / opencode ceilings come from their manifests.
-// Non-ACP providers route through multiple upstream providers — use the
-// smallest common ceiling so we never exceed the weakest backend.
+// The smallest common ceiling of the backends these two can reach.
+const UNLISTED_ATTACHMENT_LIMITS: AttachmentLimits = {
+  inlineMaxBytes: 100 * KB,
+  uploadMaxBytes: 10 * MB,
+  hardMaxBytes: 15 * MB,
+};
+
 const PROVIDER_ATTACHMENT_LIMITS: ByProvider<AttachmentLimits> = {
-  codex: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 20 * MB, hardMaxBytes: 25 * MB },
-  claude: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 25 * MB, hardMaxBytes: 30 * MB },
-  pi: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
-  'llm-api': { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
-  external: { inlineMaxBytes: 100 * KB, uploadMaxBytes: 10 * MB, hardMaxBytes: 15 * MB },
-  ...Object.fromEntries(Object.values(ACP_MANIFESTS).map((m) => [m.id, m.attachmentLimits])),
+  'llm-api': UNLISTED_ATTACHMENT_LIMITS,
+  external: UNLISTED_ATTACHMENT_LIMITS,
+  ...byProvider((d) => d.attachmentLimits),
 };
 
 // ── Retired providers ────────────────────────────────────────
@@ -359,7 +331,7 @@ const PROVIDER_ATTACHMENT_LIMITS: ByProvider<AttachmentLimits> = {
  * under their name, and starting one is refused (`retiredProviderProblem`),
  * never handed to another provider.
  */
-const RETIRED_PROVIDERS = { deepagent: 'Deep Agent' } as const;
+const RETIRED_PROVIDERS = { deepagent: 'Deep Agent', gemini: 'Gemini' } as const;
 
 /** Whether `provider` is one funny used to have. */
 export function isRetiredProvider(provider: string): provider is keyof typeof RETIRED_PROVIDERS {
@@ -373,29 +345,17 @@ export interface ModelInfo {
   label: string;
 }
 
-// gemini / cursor / opencode labels come from their manifests.
 export const PROVIDER_LABELS: ByProvider<string> = {
   ...RETIRED_PROVIDERS,
-  claude: 'Claude',
-  codex: 'Codex',
-  pi: 'Pi',
-  ...Object.fromEntries(Object.values(ACP_MANIFESTS).map((m) => [m.id, m.label])),
+  ...byProvider((d) => d.label),
 };
 
 /**
- * Every provider id funny knows at compile time: the non-ACP bespoke providers
- * (Claude SDK, llm-api, external) plus every bundled ACP manifest id.
- * Validation and discovery accept this set; unbundled (future Phase B) provider
- * ids fall through the runtime provider registry rather than a hardcoded union.
+ * Every provider id funny knows at compile time: the providers of the registry,
+ * plus `llm-api` and `external`. Validation and discovery accept this set; another
+ * id falls through the runtime provider registry.
  */
-export const KNOWN_PROVIDER_IDS: string[] = [
-  'codex',
-  'claude',
-  'llm-api',
-  'external',
-  'pi',
-  ...Object.keys(ACP_MANIFESTS),
-];
+export const KNOWN_PROVIDER_IDS: string[] = [...PROVIDER_IDS, 'llm-api', 'external'];
 
 // ── Permission mode mapping (Claude SDK specific) ─────────────
 // See PermissionMode in shared/primitives.ts for the canonical mapping table
@@ -430,20 +390,6 @@ const CLAUDE_DEFAULT_TOOLS = [
   'NotebookEdit',
 ];
 
-const CODEX_DEFAULT_TOOLS: string[] = [];
-
-// Gemini manages its own tools via ACP — no default tool list needed
-const GEMINI_DEFAULT_TOOLS: string[] = [];
-
-// Pi manages its own tools via ACP — no default tool list needed
-const PI_DEFAULT_TOOLS: string[] = [];
-
-// Cursor manages its own tools via ACP — no default tool list needed
-const CURSOR_DEFAULT_TOOLS: string[] = [];
-
-// opencode manages its own tools via ACP — no default tool list needed
-const OPENCODE_DEFAULT_TOOLS: string[] = [];
-
 // LLM API manages its own tools via ToolRunner — no default tool list needed
 const LLM_API_DEFAULT_TOOLS = ['bash', 'read', 'edit', 'glob', 'grep'];
 
@@ -458,14 +404,6 @@ export const PROVIDER_KEY_REGISTRY: ProviderKeyConfig[] = [
     helpUrl: 'https://github.com/settings/tokens',
     description: 'Used for push, PR, and private repo operations.',
     envVar: 'GH_TOKEN',
-  },
-  {
-    id: 'gemini',
-    label: 'Google Gemini API Key',
-    helpUrl: 'https://aistudio.google.com/apikey',
-    description: 'Required for Gemini models (Flash, Pro).',
-    envVar: 'GEMINI_API_KEY',
-    requiredByProviders: ['gemini'],
   },
   {
     id: 'openai',
@@ -539,20 +477,9 @@ export function resolveModelId(provider: AgentProvider, model: AgentModel): stri
   }
   const def = getModelDefinition(provider, model);
   if (!def) {
-    // Pi, Cursor, opencode, Antigravity and Grok expose their catalogs dynamically
-    // (see *-discover.ts). The selected value may already be the wire-format
-    // model ID that the Pi SDK, cursor-agent's `unstable_setSessionModel`, or
-    // opencode's / agy's / grok's `session/set_model` expects — pass it through instead
-    // of throwing.
-    if (
-      provider === 'pi' ||
-      provider === 'cursor' ||
-      provider === 'opencode' ||
-      provider === 'antigravity' ||
-      provider === 'grok'
-    ) {
-      return model;
-    }
+    // A dynamic catalog is discovered at runtime: the selected value may already be the
+    // id the provider expects, so it passes through.
+    if (hasDynamicCatalog(provider)) return model;
     const providerLabel = PROVIDER_LABELS[provider] ?? provider;
     throw new Error(`Unknown ${providerLabel} model: ${model}`);
   }
@@ -645,7 +572,7 @@ export function resolvePermissionMode(
   mode: PermissionMode,
 ): string | undefined {
   if (provider === 'claude') return CLAUDE_PERMISSION_MAP[mode];
-  // Codex, Gemini and opencode map permission/session modes inside their own
+  // Codex and opencode map permission/session modes inside their own
   // ACP adapters (e.g. opencode's `session/set_mode`: plan → plan, else build),
   // so the shared resolver returns undefined for them.
   return undefined;
@@ -668,12 +595,6 @@ export function resolveResumePermissionMode(
 /** Get default allowed tools for a provider. */
 export function getDefaultAllowedTools(provider: AgentProvider): string[] {
   if (provider === 'claude') return [...CLAUDE_DEFAULT_TOOLS];
-  if (provider === 'codex') return [...CODEX_DEFAULT_TOOLS];
-  if (provider === 'gemini') return [...GEMINI_DEFAULT_TOOLS];
-  if (provider === 'pi') return [...PI_DEFAULT_TOOLS];
-  if (provider === 'cursor') return [...CURSOR_DEFAULT_TOOLS];
-  if (provider === 'opencode') return [...OPENCODE_DEFAULT_TOOLS];
-  if (provider === 'antigravity' || provider === 'grok') return [];
   if (provider === 'llm-api') return [...LLM_API_DEFAULT_TOOLS];
   return [];
 }
@@ -691,8 +612,8 @@ export function retiredProviderProblem(provider: string): string | null {
 
 /**
  * Why `model` cannot run on `provider`, or null when it can (or when there is
- * nothing to check). Pi and providers with a dynamic catalog (manifest
- * `models.kind: 'dynamic'`) accept any non-empty id, discovered at runtime;
+ * nothing to check). Providers with a dynamic catalog
+ * accept any non-empty id, discovered at runtime;
  * a provider outside the registry is not checked here. The runtime's thread
  * schemas and the issue factory's flow validation share this rule.
  */
@@ -701,8 +622,7 @@ export function providerModelProblem(
   model: string | undefined,
 ): string | null {
   if (!provider || !model) return null;
-  if (provider === 'pi') return null;
-  if (getManifest(provider)?.models.kind === 'dynamic') return null;
+  if (hasDynamicCatalog(provider)) return null;
   if (!(provider in MODEL_REGISTRY)) return null;
   // SAFETY: the `in` check above proved `provider` names a MODEL_REGISTRY entry.
   const bucket: object = MODEL_REGISTRY[provider as keyof typeof MODEL_REGISTRY];

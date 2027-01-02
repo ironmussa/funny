@@ -43,7 +43,8 @@ Every request a funny process sends to GitHub's API (REST and GraphQL) goes thro
 
 ## Agents (`agents/`)
 
-- **Providers:** Claude (SDK), Codex (app server), Pi (SDK), LLM API, and the ACP ones (Gemini, Cursor, opencode, Antigravity, Grok). The registry is `agents/process-factory.ts`. An unknown provider id there falls back to Claude, so it refuses a retired one itself (`RETIRED_PROVIDERS`, `@funny/shared/models`).
+- **Providers:** Claude (SDK), Codex (app server), Pi (SDK), LLM API, and the ACP ones (Cursor, opencode, Antigravity, Grok). The registry is `agents/process-factory.ts`. An unknown provider id there falls back to Claude, so it refuses a retired one itself (`RETIRED_PROVIDERS`, `@funny/shared/models`).
+- **What a provider is, is written once** (`PROVIDER_DESCRIPTORS`, `@funny/shared/provider-descriptors`; over its manifest for an ACP one): label, catalog, limits, setup, sign-in and capabilities. Lists derive from `PROVIDER_IDS`; common code asks a capability (`getProviderDescriptor(id)?.capabilities`), never a chain of ids, and an undeclared one counts as absent (external providers). A procedure of one provider stays in its class, and a security allow-list (`READ_ONLY_PROVIDERS`, `TOOL_LIST_PROVIDERS`) beside its rule. `fitness:provider-lists` fails on a list written by hand.
 - **Read-only starts** (`readOnly`, `agents/read-only.ts`: Claude's OS sandbox, Codex's permission profile, every other provider refused) and **the tool gate** (`agents/claude-tool-gate.ts`, `agents/tool-approval.ts` `needsApproval`) implement rules stated in [packages/runtime/CLAUDE.md](../runtime/CLAUDE.md) ("Read-only threads", "Tool policy"). Read them before changing either: the order of the checks in the pre-tool hook is part of the rule.
 
 ### Claude Code executable

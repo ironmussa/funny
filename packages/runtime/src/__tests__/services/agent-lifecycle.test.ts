@@ -259,7 +259,7 @@ function seedProjectThread(
 async function startWithStatus(
   status: string,
   overrides: Partial<RuntimeThreadRecord> = {},
-  provider: 'claude' | 'gemini' | 'codex' = 'claude',
+  provider: 'claude' | 'cursor' | 'codex' = 'claude',
   projectOverrides: Partial<Project> = {},
 ) {
   const threadId = overrides.id ?? `thread-${status}-${provider}`;
@@ -356,7 +356,7 @@ describe('AgentLifecycleManager', () => {
         undefined,
         undefined,
         undefined,
-        'gemini',
+        'cursor',
       );
 
       expect(mocks.threadManager.updateThread).toHaveBeenCalledWith(
@@ -599,7 +599,7 @@ describe('AgentLifecycleManager', () => {
     });
 
     test('clears the recorded profile when none applies', async () => {
-      await startWithStatus('pending', { id: 'thread-profile-none' }, 'gemini');
+      await startWithStatus('pending', { id: 'thread-profile-none' }, 'cursor');
 
       expect(mocks.threadManager.updateThread).toHaveBeenCalledWith('thread-profile-none', {
         agentProfileId: null,

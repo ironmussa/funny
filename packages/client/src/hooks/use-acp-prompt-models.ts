@@ -1,4 +1,4 @@
-import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-descriptors';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 

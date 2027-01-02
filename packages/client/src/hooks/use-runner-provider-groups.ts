@@ -1,4 +1,5 @@
 import { SANDBOX_AGENT_PROVIDERS } from '@funny/shared/models';
+import { disabledProviderMarker } from '@funny/shared/provider-account';
 import { GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { useMemo } from 'react';
 
@@ -20,6 +21,15 @@ export interface RunnerProviderState {
   hasRunner: boolean;
 }
 
+/** Whether the user turned the provider off. Unknown (`null`) counts as on. */
+export function isProviderOff(provider: string, activeBuiltins: string[] | null): boolean {
+  if (!activeBuiltins) return false;
+  // A built-in ACP provider is listed while on; Claude and Codex are marked while off.
+  return BUILTIN_ACP.has(provider)
+    ? !activeBuiltins.includes(provider)
+    : activeBuiltins.includes(disabledProviderMarker(provider));
+}
+
 /**
  * Pure reconciliation of the base picker groups against the runner state:
  * lean-core gating (hide), external append, and availability greying. Extracted
@@ -31,11 +41,8 @@ export function applyRunnerProviderGroups(
 ): ModelGroup[] {
   const { providers, activeBuiltins, availableProviders, hasRunner } = state;
 
-  // 1. Hide gated-off built-in ACP providers (lean-core).
-  const activeSet = activeBuiltins ? new Set(activeBuiltins) : null;
-  const visible = activeSet
-    ? baseGroups.filter((g) => !BUILTIN_ACP.has(g.provider) || activeSet.has(g.provider))
-    : baseGroups;
+  // 1. Hide the providers the user turned off.
+  const visible = baseGroups.filter((g) => !isProviderOff(g.provider, activeBuiltins));
 
   // 2. Append the runner's external providers.
   const existing = new Set(visible.map((g) => g.provider));

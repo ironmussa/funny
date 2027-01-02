@@ -2,7 +2,7 @@
 // model discovery (ten warnings per provider for one request).
 import { afterEach, beforeEach, expect, mock, test, vi } from 'bun:test';
 
-import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-descriptors';
 import { renderHook, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 

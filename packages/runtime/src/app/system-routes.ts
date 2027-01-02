@@ -40,6 +40,7 @@ import {
 } from '../utils/provider-detection.js';
 import { readCargoVersion } from '../utils/rust-toolchain.js';
 import { NATIVE_GIT_DIR } from './native-git-status.js';
+import { registerProviderAccountRoutes } from './provider-account-routes.js';
 
 /**
  * Mounts the runtime's "system" endpoints (health, available shells, pi /
@@ -98,6 +99,7 @@ export function registerSystemRoutes(app: Hono<HonoEnv>): void {
   registerExternalSessionRoutes(app);
   registerModelDiscoveryRoutes(app);
   registerProviderSetupRoutes(app);
+  registerProviderAccountRoutes(app);
   registerProviderExtensionRoutes(app);
   registerSetupStatusRoute(app);
   registerNativeGitBuildRoute(app);
@@ -462,11 +464,14 @@ function registerProviderExtensionRoutes(app: Hono<HonoEnv>): void {
     if (id instanceof Response) return id;
     const body = { id };
     const agents = await import('@funny/core/agents');
+    if (!enable && agents.isLastEnabledProvider(body.id)) {
+      return c.json({ ok: false, error: 'At least one provider has to stay enabled' }, 409);
+    }
     const ok = enable
       ? agents.enableBuiltinProvider(body.id)
       : agents.disableBuiltinProvider(body.id);
-    if (!ok) return c.json({ ok: false, error: `${body.id} is not a built-in ACP provider` }, 400);
-    const active = agents.getActiveBuiltinProviders();
+    if (!ok) return c.json({ ok: false, error: `${body.id} is not a built-in provider` }, 400);
+    const active = agents.getBuiltinSelection();
     // Persist the selection per-user so it survives a runner restart
     // (provider-toggle persistence). Best-effort: a standalone runner with no
     // server connection keeps the previous session-only behavior.

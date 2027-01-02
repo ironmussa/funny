@@ -17,7 +17,7 @@
 # *families* beat three tiers of one family, because correlated errors don't
 # cancel. With other providers configured you can do, per node:
 #     spawn_agent: { provider: codex,  model: gpt-5.5,    prompt: '{{question}}' }
-#     spawn_agent: { provider: gemini, model: gemini-3-pro, prompt: '{{question}}' }
+#     spawn_agent: { provider: antigravity, model: default, prompt: '{{question}}' }
 # The default panel below uses Claude tiers so it works on a fresh install.
 
 name: fusion

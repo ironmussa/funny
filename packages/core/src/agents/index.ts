@@ -14,7 +14,7 @@ export {
 } from './network-policy.js';
 export { CHECK_TOOL, checkRedirectReason } from './check-redirect.js';
 export { CodexProcess } from './codex-process.js';
-export { GeminiACPProcess } from './gemini-acp.js';
+export { CodexAppServer } from './codex-app-server.js';
 export { CursorACPProcess } from './cursor-acp.js';
 export { OpenCodeACPProcess } from './opencode-acp.js';
 export { AntigravityACPProcess } from './antigravity-acp.js';
@@ -50,6 +50,10 @@ export {
   getActiveBuiltinProviders,
   enableBuiltinProvider,
   disableBuiltinProvider,
+  disabledProviderProblem,
+  getBuiltinSelection,
+  applyBuiltinSelection,
+  isLastEnabledProvider,
   type ProcessConstructor,
 } from './process-factory.js';
 export {

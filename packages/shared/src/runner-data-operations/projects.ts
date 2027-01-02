@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { defineDataOperation, returns, type DataRefusal, type Row } from './define.js';
-import { id, principal, text } from './fields.js';
+import { id, optionalText, principal, text } from './fields.js';
 import { readPrincipal, readProjectId, sendInputProjectId, sendNothing } from './wire.js';
 
 export const PROJECT_OPERATIONS = [
@@ -102,16 +102,20 @@ export const PROJECT_OPERATIONS = [
     scope: 'refs',
     sandbox: 'allowed',
     persistent: false,
-    input: z.object({ projectId: text, userId: principal }),
+    input: z.object({ projectId: text, userId: principal, profileId: optionalText }),
     output: returns<{
       type: 'data:resolve_agent_execution_profile_response';
       profile: Row | null;
       env: { [name: string]: string };
     }>(),
-    toWire: sendInputProjectId,
+    toWire: (input) => ({
+      projectId: input.projectId,
+      ...(input.profileId !== undefined && { profileId: input.profileId }),
+    }),
     fromWire: (value, principalUserId) => ({
       projectId: value.projectId,
       userId: principalUserId,
+      ...(value.profileId !== undefined && { profileId: value.profileId }),
     }),
   }),
 ] as const;

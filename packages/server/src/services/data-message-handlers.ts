@@ -729,8 +729,11 @@ const DATA_MESSAGE_HANDLERS = {
     };
   },
   'data:resolve_agent_execution_profile': async ({ ownerId, input }) => {
-    const { resolveEffectiveProfile } = await import('./agent-execution-profile-repository.js');
-    const resolved = await resolveEffectiveProfile(input.projectId, ownerId);
+    const { resolveEffectiveProfile, resolveOwnProfile } =
+      await import('./agent-execution-profile-repository.js');
+    const resolved = input.profileId
+      ? await resolveOwnProfile(input.profileId, ownerId)
+      : await resolveEffectiveProfile(input.projectId, ownerId);
     return {
       type: 'data:resolve_agent_execution_profile_response',
       ...resolved,

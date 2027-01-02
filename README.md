@@ -4,11 +4,11 @@
 
 funny is a local and team workspace for running coding agents side by side. It starts each thread in its own git worktree, streams the agent session into a web UI, and gives you the review, terminal, browser, and project controls needed to keep many tasks moving at once.
 
-Claude is built in, but funny is no longer a Claude-only or cloud-only surface. You can run Claude, Codex, Gemini, Pi, Cursor, opencode, Grok, and other ACP-compatible providers from the same project, with project defaults, provider keys, and Claude execution profiles for different accounts or subscriptions.
+Claude is built in, but funny is no longer a Claude-only or cloud-only surface. You can run Claude, Codex, Pi, Cursor, opencode, Grok, and other ACP-compatible providers from the same project, with project defaults, provider keys, and Claude execution profiles for different accounts or subscriptions.
 
 ## Features
 
-- **Multi-provider agents** — Run Claude, Codex, Gemini, Pi, Cursor, opencode, Grok, or installed ACP providers from one workspace
+- **Multi-provider agents** — Run Claude, Codex, Pi, Cursor, opencode, Grok, or installed ACP providers from one workspace
 - **Claude execution profiles** — Bind projects to different Claude config directories and subscription logins
 - **Parallel execution** — Run multiple coding agents simultaneously on different branches
 - **Git worktree isolation** — Each thread gets its own isolated working directory
@@ -60,7 +60,6 @@ bun start
 - At least one authenticated agent provider:
   - Claude: [Claude CLI](https://claude.ai/code)
   - Codex: OpenAI API key and a Codex ACP binary
-  - Gemini: Gemini CLI / API key
   - Pi, Cursor, opencode, Grok, or another installed ACP provider
 
 ## Usage
@@ -325,19 +324,19 @@ Full guide — installing, managing, and **creating** plugins (the `@funny/plugi
 
 ## Agent Providers
 
-funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, Codex through its app server, and Pi through its SDK; these three are always available. ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. The bundled ACP providers are Gemini, Cursor, opencode, Antigravity, and Grok, and each can be turned on or off; third-party providers can be installed without touching the core.
+funny can drive multiple coding agents from the same project. Claude runs through the Claude Agent SDK, Codex through its app server, and Pi through its SDK; these three are always available. ACP providers run through small declarative manifests that point at an agent CLI already installed on your **runner**. The bundled ACP providers are Cursor, opencode, Antigravity, and Grok, and each can be turned on or off; third-party providers can be installed without touching the core.
 
 Manage everything from **Settings → Providers** (gear icon at the bottom of the sidebar → **Providers**, or open `/preferences/providers` directly):
 
-- **Built-in providers** — toggle each bundled ACP provider (Gemini / Cursor / opencode / Antigravity / Grok) on or off with its switch. The change is live (no restart) and updates the model picker immediately. Your selection is **saved** and restored when the runner restarts. See `FUNNY_PROVIDERS` below to change the default used when there is no saved selection.
+- **Built-in providers** — toggle each bundled ACP provider (Cursor / opencode / Antigravity / Grok) on or off with its switch. The change is live (no restart) and updates the model picker immediately. Your selection is **saved** and restored when the runner restarts. See `FUNNY_PROVIDERS` below to change the default used when there is no saved selection.
 - **Installed providers** — install a third-party provider from a git repo or a local path on the runner, or remove one. On install, funny discloses the exact binary the provider will launch.
-- **Provider keys** — store per-user keys such as GitHub, OpenAI, Gemini, Cursor, and xAI so runners can inject the right environment for the selected provider.
+- **Provider keys** — store per-user keys such as GitHub, OpenAI, Cursor, and xAI so runners can inject the right environment for the selected provider.
 
 ```bash
 # On the RUNNER, choose which built-in ACP providers are active by default.
-# Comma-separated ids: gemini, cursor, opencode, antigravity, grok. Unset = all of them.
+# Comma-separated ids: cursor, opencode, antigravity, grok. Unset = all of them.
 # Claude, Codex and Pi are always on, whatever this says.
-FUNNY_PROVIDERS=gemini,opencode   # Cursor, Antigravity and Grok start turned off
+FUNNY_PROVIDERS=cursor,opencode   # Antigravity and Grok start turned off
 ```
 
 Where it shows: the **model picker** (in the New Thread dialog and the prompt input) lists only the active providers. Disable a bundled ACP provider — or leave it out of `FUNNY_PROVIDERS` — and it disappears from the picker. Re-enable it from Settings → Providers and it comes back, no restart.

@@ -25,7 +25,7 @@ describe('provider resource descriptors', () => {
   });
 
   it('other non-Claude bundled providers have no filesystem skills or custom commands (v1)', () => {
-    for (const provider of ['gemini', 'cursor', 'opencode', 'pi'] as const) {
+    for (const provider of ['cursor', 'opencode', 'pi'] as const) {
       const d = PROVIDER_RESOURCE_DESCRIPTORS[provider];
       expect(d.skills).toBe('none');
       expect(d.customCommands).toBe('none');
@@ -55,6 +55,6 @@ describe('resourceUsableByProvider', () => {
 
   it("an 'all'-compatible resource is usable by any provider", () => {
     expect(resourceUsableByProvider(sharedMcp, 'codex')).toBe(true);
-    expect(resourceUsableByProvider(sharedMcp, 'gemini')).toBe(true);
+    expect(resourceUsableByProvider(sharedMcp, 'cursor')).toBe(true);
   });
 });

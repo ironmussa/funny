@@ -442,8 +442,8 @@ export interface Design {
 // The Thread interface lives in ./types/thread.js (re-exported above).
 
 // Model type unions are derived from MODEL_REGISTRY — see ./models.ts
-import type { ClaudeModel, CodexModel, GeminiModel, AgentModel } from './models.js';
-export type { ClaudeModel, CodexModel, GeminiModel, AgentModel };
+import type { ClaudeModel, CodexModel, AgentModel } from './models.js';
+export type { ClaudeModel, CodexModel, AgentModel };
 
 // ─── Agent Definitions ──────────────────────────────────
 

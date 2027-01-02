@@ -116,7 +116,7 @@ describe('provider setup', () => {
       installable: true,
       error: 'not found',
     });
-    expect((await providerSetupStatus('gemini')).state).toBe('missing');
+    expect((await providerSetupStatus('opencode')).state).toBe('missing');
     expect((await providerSetupStatus('custom')).installable).toBe(false);
   });
 
@@ -241,6 +241,14 @@ describe('provider setup', () => {
     expect(status.loginCommand).toContain("'/opt/grok' 'login' '--device-auth'");
   });
 
+  // The dialog ignored the override that opencode's threads start with.
+  it('finds opencode at the executable its override names', async () => {
+    stubEnv('OPENCODE_BIN', '/opt/opencode');
+    const { providerBinary } = await loadProviderSetup();
+    providerBinary('opencode');
+    expect(mocks.which).toHaveBeenLastCalledWith('/opt/opencode', { PATH: process.env.PATH });
+  });
+
   it('uses the bundled Codex CLI and preserves explicit overrides', async () => {
     mocks.bundled.mockReturnValue('/sdk/bin/codex.js');
     const { activateProviderTools } = await loadProviderSetup();
@@ -347,16 +355,16 @@ describe('provider setup', () => {
     const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
     expect(startProviderInstall('claude; echo unsafe')).toBe(false);
     expect(mocks.spawn).not.toHaveBeenCalled();
-    expect(startProviderInstall('gemini')).toBe(true);
+    expect(startProviderInstall('opencode')).toBe(true);
     expect(startProviderInstall('codex')).toBe(false);
-    expect(mocks.spawn.mock.calls[0][1]).toContain('@google/gemini-cli@latest');
+    expect(mocks.spawn.mock.calls[0][1]).toContain('opencode-ai@latest');
     expect(mocks.spawn.mock.calls[0][2].shell).toBe(false);
     child.emit('close', 1);
-    expect((await providerSetupStatus('gemini')).state).toBe('failed');
-    expect(startProviderInstall('gemini')).toBe(true);
+    expect((await providerSetupStatus('opencode')).state).toBe('failed');
+    expect(startProviderInstall('opencode')).toBe(true);
     child.emit('error', new Error('npm missing'));
     child.emit('close', -1);
-    expect((await providerSetupStatus('gemini')).error).toContain('npm');
+    expect((await providerSetupStatus('opencode')).error).toContain('npm');
   });
 
   it('verifies the binary after npm succeeds', async () => {
@@ -364,13 +372,13 @@ describe('provider setup', () => {
     mocks.spawn.mockReturnValue(child);
     const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
     stubEnv('PATH', process.env.PATH);
-    startProviderInstall('gemini');
+    startProviderInstall('opencode');
     child.emit('close', 0);
-    expect((await providerSetupStatus('gemini')).state).toBe('failed');
-    startProviderInstall('gemini');
-    mocks.which.mockReturnValue('/tmp/gemini');
+    expect((await providerSetupStatus('opencode')).state).toBe('failed');
+    startProviderInstall('opencode');
+    mocks.which.mockReturnValue('/tmp/opencode');
     child.emit('close', 0);
-    expect((await providerSetupStatus('gemini')).state).toBe('installed');
+    expect((await providerSetupStatus('opencode')).state).toBe('installed');
   });
   it('runs the allowlisted package postinstall with Bun, including after a failed install', async () => {
     stubGlobal('process', {
@@ -394,12 +402,12 @@ describe('provider setup', () => {
     const child = new EventEmitter();
     mocks.spawn.mockReturnValue(child);
     const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
-    expect(startProviderInstall('gemini')).toBe(true);
+    expect(startProviderInstall('opencode')).toBe(true);
     mocks.which.mockImplementation((command, options) =>
-      command === 'gemini' && options?.PATH?.startsWith(binDir) ? join(binDir, 'gemini') : null,
+      command === 'opencode' && options?.PATH?.startsWith(binDir) ? join(binDir, 'opencode') : null,
     );
     child.emit('close', 0);
-    expect((await providerSetupStatus('gemini')).state).toBe('installed');
+    expect((await providerSetupStatus('opencode')).state).toBe('installed');
     expect(mocks.which).toHaveBeenCalledWith('cursor-agent', { PATH: process.env.PATH });
   });
   it('reports directory errors and allows a subsequent retry', async () => {
@@ -408,11 +416,11 @@ describe('provider setup', () => {
     });
     mocks.spawn.mockReturnValue(new EventEmitter());
     const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
-    expect(startProviderInstall('gemini')).toBe(true);
-    expect((await providerSetupStatus('gemini')).state).toBe('failed');
+    expect(startProviderInstall('opencode')).toBe(true);
+    expect((await providerSetupStatus('opencode')).state).toBe('failed');
     expect(mocks.spawn).not.toHaveBeenCalled();
-    expect(startProviderInstall('gemini')).toBe(true);
-    expect((await providerSetupStatus('gemini')).state).toBe('installing');
+    expect(startProviderInstall('opencode')).toBe(true);
+    expect((await providerSetupStatus('opencode')).state).toBe('installing');
   });
 });
 

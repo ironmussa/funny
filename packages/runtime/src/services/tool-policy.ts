@@ -11,7 +11,7 @@
  * message are not an input here.
  */
 
-import { canEnforceNetworkPolicy } from '@funny/core/agents';
+import { canEnforceNetworkPolicy, disabledProviderProblem } from '@funny/core/agents';
 import type { AgentProvider, UserProfile } from '@funny/shared';
 import { retiredProviderProblem } from '@funny/shared/models';
 import {
@@ -177,7 +177,7 @@ export type { ToolOverride };
 
 /**
  * Why a start cannot run on its provider, or null. A provider funny no longer
- * has, the thread's policy, and the thread's and its creator's denied tools: a provider
+ * has or the user turned off, the thread's policy, and the thread's and its creator's denied tools: a provider
  * that ignores one of them would run what the user refused.
  */
 export function unenforceableLimits(
@@ -196,6 +196,7 @@ export function unenforceableLimits(
   if (support && !support.ok) return `${support.reason}.`;
   return (
     retiredProviderProblem(provider) ??
+    disabledProviderProblem(provider) ??
     toolPolicyProviderProblem(tools.policy, provider) ??
     deniedToolsProviderProblem(provider, tools.disallowedTools, readOnly)
   );

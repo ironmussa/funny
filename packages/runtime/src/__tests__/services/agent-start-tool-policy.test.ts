@@ -242,7 +242,7 @@ describe("every start runs under the thread's tool policy", () => {
         provider,
       );
 
-    test.each(['codex', 'gemini', 'llm-api'])(
+    test.each(['codex', 'antigravity', 'llm-api'])(
       '%s does not start with a tool its owner denied',
       async (provider) => {
         const h = setup({ toolPolicy: stored({ id: 'default', disallowedTools: ['Bash'] }) });

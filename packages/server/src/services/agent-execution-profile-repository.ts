@@ -227,7 +227,15 @@ export async function resolveEffectiveProfile(
   const binding = await getProjectBinding(projectId, userId);
   if (!binding.profile) return { profile: null, env: {} };
 
-  const profile = await getProfile(binding.profile.id, userId);
+  return resolveOwnProfile(binding.profile.id, userId);
+}
+
+/** One of the user's profiles by id, or none when it is not theirs. */
+export async function resolveOwnProfile(
+  id: string,
+  userId: string,
+): Promise<ResolvedAgentExecutionProfileResponse> {
+  const profile = await getProfile(id, userId);
   if (!profile) return { profile: null, env: {} };
 
   return {

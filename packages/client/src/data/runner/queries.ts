@@ -1,6 +1,6 @@
 import type { DesktopAvailability } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
-import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
+import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-descriptors';
 import type { ProjectRunnerSettingsResponse, RunnerInfo } from '@funny/shared/runner-protocol';
 
 import {

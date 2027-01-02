@@ -5,7 +5,7 @@ import { ACP_MANIFESTS, getManifest } from '../provider-manifests.js';
 
 describe('getManifest', () => {
   test('finds a bundled ACP manifest by its provider id', () => {
-    expect(getManifest('gemini')).toBe(ACP_MANIFESTS.gemini);
+    expect(getManifest('cursor')).toBe(ACP_MANIFESTS.cursor);
   });
 
   test('returns undefined for an unknown provider id', () => {

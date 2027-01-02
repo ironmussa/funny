@@ -31,11 +31,11 @@ const tTranslated = (key: string) => {
 // ── Constants ────────────────────────────────────────────────────
 
 describe('PROVIDERS', () => {
-  test('contains claude, codex, and gemini', () => {
+  test('contains claude, codex, and no retired provider', () => {
     const values = PROVIDERS.map((p) => p.value);
     expect(values).toContain('claude');
     expect(values).toContain('codex');
-    expect(values).toContain('gemini');
+    expect(values).not.toContain('gemini');
   });
 });
 
@@ -305,10 +305,6 @@ describe('normalizeEffort', () => {
 describe('getContextWindow', () => {
   test('returns correct context window for claude haiku', () => {
     expect(getContextWindow('claude', 'haiku')).toBe(200_000);
-  });
-
-  test('returns correct context window for gemini 2.5 flash', () => {
-    expect(getContextWindow('gemini', 'gemini-2.5-flash')).toBe(1_048_576);
   });
 
   test('returns correct context window for GPT-5.6 Codex models', () => {

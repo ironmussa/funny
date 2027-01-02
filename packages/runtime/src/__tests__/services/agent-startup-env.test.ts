@@ -25,7 +25,7 @@ mock.module('../../services/browser-automation/open-url-bridge.js', () => ({
 import { hostRunnerEnv } from '../../lib/host-runner-port.js';
 import { buildAgentEnv } from '../../services/agent-startup/agent-env.js';
 
-const start = (provider: 'claude' | 'gemini' | 'codex', userId?: string) =>
+const start = (provider: 'claude' | 'grok' | 'codex', userId?: string) =>
   buildAgentEnv({ threadId: 't1', userId, provider });
 
 describe('buildAgentEnv', () => {
@@ -35,16 +35,16 @@ describe('buildAgentEnv', () => {
     mocks.getGitIdentity.mockResolvedValue(null);
   });
 
-  test('injects provider API keys into agent env for gemini', async () => {
+  test('injects provider API keys into agent env for grok', async () => {
     mocks.getProviderKey.mockImplementation(async (_userId, keyId) =>
-      keyId === 'gemini' ? 'gemini-secret' : undefined,
+      keyId === 'xai' ? 'xai-secret' : undefined,
     );
 
-    expect(await start('gemini', 'user-1')).toEqual({
+    expect(await start('grok', 'user-1')).toEqual({
       ...hostRunnerEnv(),
-      GEMINI_API_KEY: 'gemini-secret',
+      XAI_API_KEY: 'xai-secret',
     });
-    expect(mocks.getProviderKey).toHaveBeenCalledWith('user-1', 'gemini');
+    expect(mocks.getProviderKey).toHaveBeenCalledWith('user-1', 'xai');
   });
 
   test('names the runner port, and no provider key when none is configured', async () => {
@@ -69,13 +69,13 @@ describe('buildAgentEnv', () => {
 
   test('merges git identity env with provider keys', async () => {
     mocks.getProviderKey.mockImplementation(async (_userId, keyId) =>
-      keyId === 'gemini' ? 'gemini-secret' : undefined,
+      keyId === 'xai' ? 'xai-secret' : undefined,
     );
     mocks.getGitIdentity.mockResolvedValue({ name: 'Ada', email: 'ada@example.com' });
 
-    expect(await start('gemini', 'user-1')).toEqual({
+    expect(await start('grok', 'user-1')).toEqual({
       ...hostRunnerEnv(),
-      GEMINI_API_KEY: 'gemini-secret',
+      XAI_API_KEY: 'xai-secret',
       GIT_AUTHOR_NAME: 'Ada',
       GIT_AUTHOR_EMAIL: 'ada@example.com',
       GIT_COMMITTER_NAME: 'Ada',
@@ -84,7 +84,7 @@ describe('buildAgentEnv', () => {
   });
 
   test('skips env injection when thread has no userId', async () => {
-    expect(await start('gemini')).toBeUndefined();
+    expect(await start('grok')).toBeUndefined();
     expect(mocks.getProviderKey).not.toHaveBeenCalled();
   });
 });

@@ -167,9 +167,8 @@ export async function getOverview(params: OverviewParams): Promise<AnalyticsOver
   const [
     stageRows,
     archivedResult,
-    createdResult,
+    dailyByModel,
     completedResult,
-    totalCostResult,
     movedToPlanningCount,
     movedToReviewCount,
     movedToDoneCount,
@@ -207,9 +206,14 @@ export async function getOverview(params: OverviewParams): Promise<AnalyticsOver
         ),
     ),
     // Threads created in time range
-    dbGet(
+    dbAll(
       db
-        .select({ count: countOf() })
+        .select({
+          date: dateBucket(schema.threads.createdAt, 'day', offsetMinutes).as('date'),
+          model: schema.threads.model,
+          count: countOf(),
+          cost: sql<number>`SUM(${schema.threads.cost})`.mapWith(Number),
+        })
         .from(schema.threads)
         .where(
           and(
@@ -217,7 +221,9 @@ export async function getOverview(params: OverviewParams): Promise<AnalyticsOver
             gte(schema.threads.createdAt, range.start),
             lt(schema.threads.createdAt, range.end),
           ),
-        ),
+        )
+        .groupBy(bucketAlias, schema.threads.model)
+        .orderBy(bucketAlias, schema.threads.model),
     ),
     // Threads completed in time range
     dbGet(
@@ -230,18 +236,6 @@ export async function getOverview(params: OverviewParams): Promise<AnalyticsOver
             sql`${schema.threads.completedAt} IS NOT NULL`,
             gte(schema.threads.completedAt, range.start),
             lt(schema.threads.completedAt, range.end),
-          ),
-        ),
-    ),
-    dbGet(
-      db
-        .select({ total: sql<number>`COALESCE(SUM(${schema.threads.cost}), 0)`.mapWith(Number) })
-        .from(schema.threads)
-        .where(
-          and(
-            ...filters,
-            gte(schema.threads.createdAt, range.start),
-            lt(schema.threads.createdAt, range.end),
           ),
         ),
     ),
@@ -265,13 +259,14 @@ export async function getOverview(params: OverviewParams): Promise<AnalyticsOver
 
   return {
     currentStageDistribution: distribution,
-    createdCount: createdResult?.count ?? 0,
+    dailyByModel,
+    createdCount: dailyByModel.reduce((sum, row) => sum + row.count, 0),
     completedCount: completedResult?.count ?? 0,
     movedToPlanningCount,
     movedToReviewCount,
     movedToDoneCount,
     movedToArchivedCount,
-    totalCost: totalCostResult?.total ?? 0,
+    totalCost: dailyByModel.reduce((sum, row) => sum + row.cost, 0),
     timeRange: range,
   };
 }

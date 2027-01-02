@@ -84,3 +84,31 @@ describe('AnalyticsView loading', () => {
     expect(screen.getByTestId('analytics-no-data')).toBeTruthy();
   });
 });
+
+test('switches daily and model breakdowns between cost and created threads', async () => {
+  const { ModelCharts } = await import('@/components/analytics/ModelCharts');
+  const overview = {
+    timeRange: { start: '2026-04-01T12:00:00Z', end: '2026-04-03T12:00:00Z' },
+    dailyByModel: [
+      { date: '2026-04-01', model: 'model.a', count: 2, cost: 1.25 },
+      { date: '2026-04-03', model: 'model.a', count: 3, cost: 2 },
+      { date: '2026-04-03', model: 'model.b', count: 1, cost: 0 },
+    ],
+    totalCost: 3.25,
+    createdCount: 6,
+    completedCount: 0,
+    currentStageDistribution: {},
+    movedToPlanningCount: 0,
+    movedToReviewCount: 0,
+    movedToDoneCount: 0,
+    movedToArchivedCount: 0,
+  };
+  render(<ModelCharts overview={overview} allTime={false} />);
+  expect(screen.getByText('analytics.dailyCost')).toBeTruthy();
+  expect(screen.getByText('$3.2500')).toBeTruthy();
+  fireEvent.click(screen.getByText('analytics.tasksCreated'));
+  expect(screen.getByText('analytics.dailyThreads')).toBeTruthy();
+  expect(screen.getByText('analytics.modelThreads')).toBeTruthy();
+  expect(screen.getByText('5')).toBeTruthy();
+  expect(screen.getByText('1')).toBeTruthy();
+});

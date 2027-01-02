@@ -27,6 +27,12 @@ const MOCK_OVERVIEW = {
   movedToDoneCount: 22,
   movedToArchivedCount: 4,
   totalCost: 14.3725,
+  dailyByModel: [
+    { date: '2026-02-18', model: 'sonnet', cost: 4, count: 20 },
+    { date: '2026-02-18', model: 'gpt-5', cost: 3, count: 12 },
+    { date: '2026-03-01', model: 'gpt-5', cost: 5, count: 25 },
+    { date: '2026-03-08', model: 'sonnet', cost: 2.3725, count: 10 },
+  ],
   timeRange: { start: '2026-02-14', end: '2026-03-14' },
 };
 

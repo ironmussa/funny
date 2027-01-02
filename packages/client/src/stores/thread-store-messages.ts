@@ -307,6 +307,23 @@ export function findPersistedEchoId(
   return match.id;
 }
 
+/**
+ * The thread with its last prompt under the id the server stored it by, when
+ * the prompt is still a local echo. `storedId` is the one a turn's outcome
+ * names, so the outcome is found once another prompt follows. Unchanged when
+ * the id is already loaded or the last prompt is not an echo.
+ */
+export function adoptStoredPromptId(t: ThreadWithMessages, storedId: string): ThreadWithMessages {
+  const echo = t.messages.findLast((m) => m.role === 'user');
+  if (!echo || !isLocalEchoUserMessage(echo) || t.messages.some((m) => m.id === storedId)) return t;
+  const stored = { ...echo, id: storedId };
+  return {
+    ...t,
+    messages: t.messages.map((m) => (m === echo ? stored : m)),
+    lastUserMessage: t.lastUserMessage?.id === echo.id ? stored : t.lastUserMessage,
+  };
+}
+
 /** Drop the last user message (a failed send) and point `lastUserMessage`
  *  back at the previous one. */
 export function dropLastUserMessage(t: ThreadWithMessages): ThreadWithMessages {

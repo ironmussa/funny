@@ -15,6 +15,7 @@ import { useAgentActivityStore } from '@/stores/agent-activity-store';
 import { useAgentStartupStore } from '@/stores/agent-startup-store';
 import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
+import { useThreadStore } from '@/stores/thread-store';
 
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 
@@ -47,6 +48,44 @@ describe('MessageStreamStatusTail', () => {
     );
     expect(container.querySelector('time')).toHaveAttribute('datetime', '2026-10-30T20:42:00.000Z');
     expect(screen.getByRole('button', { name: 'Copy latest prompt and response' })).toBeEnabled();
+  });
+
+  test('shows why the last turn failed after a reload, from what the turn recorded', () => {
+    useThreadStore.setState({
+      threadDataById: {
+        // SAFETY: the card reads only the thread's events.
+        'thread-1': {
+          threadEvents: [
+            {
+              id: 'e1',
+              threadId: 'thread-1',
+              type: 'turn_outcome',
+              data: JSON.stringify({
+                userMessageId: 'u1',
+                status: 'failed',
+                completedAt: '2026-10-30T20:42:00.000Z',
+                error: 'Grok is turned off',
+              }),
+              createdAt: '2026-10-30T20:42:00.000Z',
+            },
+          ],
+        } as any,
+      },
+    });
+    try {
+      render(
+        <MessageStreamStatusTail
+          {...baseProps}
+          status="failed"
+          turnId="u1"
+          copyThreadId="thread-1"
+          resultInfo={{ status: 'failed', cost: 0, duration: 0 }}
+        />,
+      );
+      expect(screen.getByText('Grok is turned off')).toBeInTheDocument();
+    } finally {
+      act(() => useThreadStore.setState({ threadDataById: {} }));
+    }
   });
 
   test('says it is reconnecting while the runner is offline mid-turn', () => {

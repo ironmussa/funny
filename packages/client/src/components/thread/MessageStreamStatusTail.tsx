@@ -26,6 +26,7 @@ import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './Agent
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
 import { useRunningThreadJobs } from './CommandWaiting';
 import { formatDuration } from './format-duration';
+import { useTurnOutcome } from './use-turn-outcome';
 import {
   CodexSdkApprovalUnavailableCard,
   PermissionContinuationLostCard,
@@ -148,6 +149,46 @@ type EndedStatusProps = Pick<
   | 'copyThreadId'
 > & { waitsForJob: boolean; sendContinue: () => void };
 
+type EndedResultProps = Pick<
+  EndedStatusProps,
+  'compact' | 'completedAt' | 'turnStartedAt' | 'turnId' | 'copyThreadId' | 'sendContinue'
+> & { resultInfo: NonNullable<EndedStatusProps['resultInfo']> };
+
+/** The card of a turn that ran to its end, completed or failed. */
+function EndedResult({
+  resultInfo,
+  compact,
+  completedAt,
+  turnStartedAt,
+  turnId,
+  copyThreadId,
+  sendContinue,
+}: EndedResultProps) {
+  // The thread's row says that it failed, not why: the reason is the one its
+  // last turn recorded, or the live one until that arrives.
+  const recordedError = useTurnOutcome(copyThreadId, turnId)?.error;
+  const failed = resultInfo.status === 'failed';
+  return (
+    <StatusBlock sectionId={turnId}>
+      {/* A completed line sits 4px under what it closes, as in the list
+          (`TurnEndBar`), whatever gap the stack puts between its blocks. */}
+      <div className={cn(resultInfo.status === 'completed' && (compact ? '-mt-1' : '-mt-3'))}>
+        <AgentResultCard
+          status={resultInfo.status}
+          revealForSection={turnId}
+          startedAt={turnStartedAt}
+          completedAt={completedAt}
+          copyThreadId={copyThreadId}
+          cost={resultInfo.cost}
+          duration={resultInfo.duration}
+          error={failed ? (recordedError ?? resultInfo.error) : undefined}
+          onContinue={failed ? sendContinue : undefined}
+        />
+      </div>
+    </StatusBlock>
+  );
+}
+
 /** How the last turn ended: its result, or the interrupted / stopped card. */
 function EndedStatus({
   status,
@@ -169,23 +210,15 @@ function EndedStatus({
         !waitsForJob &&
         status !== 'stopped' &&
         status !== 'interrupted' && (
-          <StatusBlock sectionId={turnId}>
-            {/* A completed line sits 4px under what it closes, as in the list
-                (`TurnEndBar`), whatever gap the stack puts between its blocks. */}
-            <div className={cn(resultInfo.status === 'completed' && (compact ? '-mt-1' : '-mt-3'))}>
-              <AgentResultCard
-                status={resultInfo.status}
-                revealForSection={turnId}
-                startedAt={turnStartedAt}
-                completedAt={completedAt}
-                copyThreadId={copyThreadId}
-                cost={resultInfo.cost}
-                duration={resultInfo.duration}
-                error={resultInfo.error}
-                onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
-              />
-            </div>
-          </StatusBlock>
+          <EndedResult
+            resultInfo={resultInfo}
+            compact={compact}
+            completedAt={completedAt}
+            turnStartedAt={turnStartedAt}
+            turnId={turnId}
+            copyThreadId={copyThreadId}
+            sendContinue={sendContinue}
+          />
         )}
 
       {status === 'interrupted' && (

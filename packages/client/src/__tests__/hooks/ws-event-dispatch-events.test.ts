@@ -12,7 +12,7 @@ import {
 } from 'bun:test';
 
 // Window events must go through jsdom (see the helper).
-import type { GitStatusInfo } from '@funny/shared';
+import type { GitStatusInfo, ThreadStatus } from '@funny/shared';
 import { mocked, waitFor } from '@funny/test-kit';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -186,7 +186,7 @@ import { useThreadStore } from '@/stores/thread-store';
 import { getProjectIdForThread } from '@/stores/thread-store-internals';
 import { useUIStore } from '@/stores/ui-store';
 
-import { buildRecordingSocket, buildThreadEvent } from '../helpers/builders-stores';
+import { buildMessage, buildRecordingSocket, buildThreadEvent } from '../helpers/builders-stores';
 
 function captureHandlers() {
   const { socket, handlers } = buildRecordingSocket();
@@ -915,6 +915,43 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       const events = useThreadStore.getState().activeThread?.threadEvents ?? [];
       expect(events.map((e: { id: string }) => e.id)).toEqual(['stored-id', 'ev-2']);
     });
+  });
+
+  /** The prompt's id after a failed outcome arrives for it, in a thread of this status. */
+  const promptIdAfterFailedOutcome = async (status: ThreadStatus) => {
+    const prompt = buildMessage({ id: 'optimistic-1', role: 'user', content: 'hola' });
+    const thread = {
+      ...buildThreadWithMessages(),
+      status,
+      messages: [prompt],
+      lastUserMessage: prompt,
+      threadEvents: [],
+    };
+    useThreadStore.setState({ activeThread: thread, threadDataById: { t1: thread } });
+    const data = JSON.stringify({
+      userMessageId: 'stored-1',
+      status: 'failed',
+      completedAt: '2026-11-28T09:49:26.058Z',
+      error: 'Grok is turned off',
+    });
+
+    captureHandlers()['thread:event']({
+      threadId: 't1',
+      data: { event: { id: 'ev-1', type: 'turn_outcome', data } },
+    });
+
+    await waitFor(() =>
+      expect(useThreadStore.getState().threadDataById.t1.threadEvents).toHaveLength(1),
+    );
+    return useThreadStore.getState().threadDataById.t1.messages[0].id;
+  };
+
+  test('a failed outcome gives the prompt sent from this tab the id it was stored by', async () => {
+    expect(await promptIdAfterFailedOutcome('failed')).toBe('stored-1');
+  });
+
+  test('a failed outcome leaves the prompt of a run that started since alone', async () => {
+    expect(await promptIdAfterFailedOutcome('running')).toBe('optimistic-1');
   });
 
   test('worktree:setup and worktree:setup_complete route to thread store handlers', async () => {

@@ -26,10 +26,11 @@ export function handleWSError(
   handleWSStatus(get, set, threadId, { status: 'failed' });
 
   // Now enrich the payload with resultInfo so AgentResultCard renders the error.
-  // Works for any hydrated thread (right pane or live column).
+  // Works for any hydrated thread (right pane or live column). A result that
+  // already says why this run failed is kept: it says more than the exit after it.
   set((state) =>
     mutations.applyThreadDataPatch(state, threadId, (t) =>
-      t.resultInfo
+      t.resultInfo && (t.status !== 'failed' || t.resultInfo.error)
         ? t
         : {
             ...t,

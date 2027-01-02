@@ -51,6 +51,8 @@ export interface AgentStartedEvent extends Partial<ThreadLifecycleContext> {
 export interface AgentCompletedEvent extends ThreadLifecycleContext {
   status: 'completed' | 'failed' | 'stopped';
   cost: number;
+  /** Why the agent ended without a result (`agent:error`). */
+  error?: string;
 }
 
 /**

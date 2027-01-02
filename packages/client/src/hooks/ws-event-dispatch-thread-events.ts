@@ -1,4 +1,4 @@
-import type { AgentModel, Thread, WSThreadDeletedData } from '@funny/shared';
+import type { AgentModel, Thread, ThreadEvent, WSThreadDeletedData } from '@funny/shared';
 import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
@@ -15,6 +15,8 @@ import * as threadMutations from '@/stores/thread-mutations';
 import { patchThreadRow } from '@/stores/thread-row-writes';
 import { useThreadStore } from '@/stores/thread-store';
 import { getNavigate } from '@/stores/thread-store-internals';
+import { adoptStoredPromptId } from '@/stores/thread-store-messages';
+import type { ThreadWithMessages } from '@/stores/thread-types';
 
 // Thread, presence, pipeline and background-entity realtime handlers.
 
@@ -223,6 +225,17 @@ function isSameTurnOutcome(a: any, b: any): boolean {
 }
 
 /**
+ * A failed or stopped turn's outcome names its prompt by the stored id, while a
+ * prompt sent from this tab is still shown under a local one. Once a new run is
+ * open the last prompt may be that run's, so it is left alone.
+ */
+function withEndedPrompt(thread: ThreadWithMessages, event: ThreadEvent): ThreadWithMessages {
+  const [outcome] = turnOutcomesFromEvents([event]).values();
+  if (!outcome || outcome.status === 'completed' || thread.status !== outcome.status) return thread;
+  return adoptStoredPromptId(thread, outcome.userMessageId);
+}
+
+/**
  * A timeline event: added to the thread's loaded payload, whichever thread it
  * is (a grid column's thread is loaded without being the selected one).
  */
@@ -235,7 +248,7 @@ export function handleThreadEvent(threadId: string, data: any) {
         const existing = thread.threadEvents ?? [];
         if (event.id && existing.some((e: any) => e.id === event.id)) return null;
         if (existing.some((e: any) => isSameTurnOutcome(e, event))) return null;
-        return { ...thread, threadEvents: [...existing, event] };
+        return { ...withEndedPrompt(thread, event), threadEvents: [...existing, event] };
       }),
     );
   });

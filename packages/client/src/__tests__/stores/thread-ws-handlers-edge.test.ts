@@ -173,6 +173,52 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     expect(mockToastError).toHaveBeenCalledWith('Something broke', { duration: 8000 });
   });
 
+  test('handleWSError replaces the result of an earlier run with why this one failed', () => {
+    const state = makeState();
+    state.threadDataById[THREAD_ID].status = 'running';
+    state.threadDataById[THREAD_ID].resultInfo = { status: 'completed', cost: 1, duration: 5 };
+    const { get, set } = makeGetSet(state);
+
+    handleWSError(get, set, THREAD_ID, { error: 'Grok is turned off' });
+
+    expect(state.threadDataById[THREAD_ID].resultInfo).toMatchObject({
+      status: 'failed',
+      error: 'Grok is turned off',
+    });
+  });
+
+  test('handleWSError says why when the failed status came first', () => {
+    const state = makeState();
+    state.threadDataById[THREAD_ID].status = 'running';
+    state.threadDataById[THREAD_ID].resultInfo = {
+      status: 'failed',
+      cost: 1,
+      duration: 5,
+      error: 'The error of an earlier run',
+    };
+    const { get, set } = makeGetSet(state);
+
+    handleWSStatus(get, set, THREAD_ID, { status: 'failed' });
+    handleWSError(get, set, THREAD_ID, { error: 'Grok is turned off' });
+
+    expect(state.threadDataById[THREAD_ID].resultInfo).toMatchObject({
+      status: 'failed',
+      error: 'Grok is turned off',
+    });
+  });
+
+  test('handleWSError keeps the result of a run that had already failed', () => {
+    const state = makeState();
+    state.threadDataById[THREAD_ID].status = 'failed';
+    const resultInfo = { status: 'failed', cost: 1, duration: 5, error: 'Usage limit reached' };
+    state.threadDataById[THREAD_ID].resultInfo = resultInfo;
+    const { get, set } = makeGetSet(state);
+
+    handleWSError(get, set, THREAD_ID, { error: 'process exited with code 1' });
+
+    expect(state.threadDataById[THREAD_ID].resultInfo).toEqual(resultInfo);
+  });
+
   test('handleWSError humanizes network errors in toast', () => {
     const state = makeState();
     const { get, set } = makeGetSet(state);

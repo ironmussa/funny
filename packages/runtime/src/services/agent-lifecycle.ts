@@ -114,6 +114,8 @@ interface StartState {
   newStatus: ThreadStatus;
   resumeReason: ResumeReason;
   ownerId: string | undefined;
+  /** The prompt of this start is a stored message, so its turn can have an outcome. */
+  promptStored: boolean;
 }
 
 function logResumeContext(info: {
@@ -332,6 +334,7 @@ export class AgentLifecycleManager {
           threadId,
           thread?.userId,
           'Session resume failed (0 turns). Re-send your message to continue with full conversation context.',
+          true,
         );
       } catch (err) {
         log.error('Failed to mark the thread failed after a lost session', {
@@ -453,11 +456,9 @@ export class AgentLifecycleManager {
     // Clear stale DB-mapping state from previous runs
     this.state.clearRunState(threadId);
 
-    const { currentThread, newStatus, resumeReason } = await this.transitionToRunning(
-      threadId,
-      provider,
-    );
-    const ownerId = currentThread?.userId;
+    const begun = await this.transitionToRunning(threadId, provider);
+    const ownerId = begun.currentThread?.userId;
+    const startState: StartState = { ...begun, ownerId, promptStored: !!req.skipMessageInsert };
     checkpoint();
     this.emitStartup(threadId, ownerId, 'preparing');
 
@@ -468,11 +469,7 @@ export class AgentLifecycleManager {
     // the thread stuck `running` with its span open (#195). This one failure
     // path covers the whole start sequence.
     try {
-      await this.runStartSequence(
-        req,
-        { currentThread, newStatus, resumeReason, ownerId },
-        checkpoint,
-      );
+      await this.runStartSequence(req, startState, checkpoint);
     } catch (err: any) {
       if (err instanceof StartStopped) {
         // Not a failure: the stop that waits for this start ends the thread.
@@ -489,7 +486,7 @@ export class AgentLifecycleManager {
         threadId,
         error: message,
       });
-      await this.failStart(threadId, ownerId, message);
+      await this.failStart(threadId, ownerId, message, startState.promptStored);
       throw err;
     }
   }
@@ -522,6 +519,7 @@ export class AgentLifecycleManager {
         permissionMode,
         effort: req.effort,
       });
+      startState.promptStored = true;
     }
 
     await this.guardColdPathSession(threadId, currentThread, req);
@@ -791,6 +789,7 @@ export class AgentLifecycleManager {
     threadId: string,
     userId: string | undefined,
     error: string,
+    promptStored: boolean,
   ): Promise<void> {
     await this.threadManager.updateThread(threadId, {
       status: 'failed',
@@ -798,6 +797,11 @@ export class AgentLifecycleManager {
     });
     this.eventRouter.emitWSToUser(threadId, userId, 'agent:error', { error });
     this.eventRouter.emitWSToUser(threadId, userId, 'agent:status', { status: 'failed' });
+    // `agent:error` is only live: the turn keeps the reason. With no prompt stored
+    // the latest message is the turn before, whose outcome this is not.
+    if (promptStored) {
+      await this.eventRouter.recordTurnOutcome({ threadId, userId, status: 'failed', error });
+    }
   }
 
   /**

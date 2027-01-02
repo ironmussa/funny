@@ -7,8 +7,8 @@
     uv run scripts/model-router/export-classifier.py <output directory>
 
 Downloads Bitropy/prompt-difficulty-router-small (Apache-2.0) at a pinned
-revision and writes model.onnx, tokenizer.json and calibration.json, which
-install.ts takes with --classifier.
+revision and writes model.onnx, tokenizer.json, calibration.json and the model's
+LICENSE and NOTICE, which install.ts takes with --classifier.
 """
 import shutil
 import sys
@@ -52,6 +52,6 @@ with tempfile.TemporaryDirectory() as work:
         dynamo=False,
     )
     quantize_dynamic(str(full), str(out / "model.onnx"), weight_type=QuantType.QInt8)
-for name in ("tokenizer.json", "calibration.json"):
+for name in ("tokenizer.json", "calibration.json", "LICENSE", "NOTICE"):
     shutil.copyfile(hf_hub_download(REPO, name, revision=REVISION), out / name)
 print(out)

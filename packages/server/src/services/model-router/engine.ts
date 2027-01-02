@@ -147,7 +147,8 @@ export function createRouterEngine({
     }
     const child = current;
     if (child.pending.size >= MAX_PENDING) return err('overloaded');
-    stopWhenIdle();
+    // Idle counts from the last answer: a question that waits is not idleness.
+    clearTimeout(idleTimer);
 
     const request: RouteRequest = { id: nextId++, ...question };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +164,7 @@ export function createRouterEngine({
       child.pending.delete(request.id);
       // Nobody waits for it any more: it must not be sent once the process is ready.
       child.held = child.held.filter((held) => held !== request);
+      if (current === child && child.pending.size === 0) stopWhenIdle();
     }
   }
 

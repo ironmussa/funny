@@ -96,6 +96,12 @@ test('an idle process is stopped and the next question starts another', async ()
   expect(starts()).toBe(2);
 });
 
+test('a process is not idle while a question waits for it', async () => {
+  // Ready after 800 ms, long past the idle limit.
+  const router = makeEngine('slow', { idleMs: 50 });
+  expect((await router.route(question('a'))).isOk()).toBe(true);
+});
+
 test('a question that timed out before the process was ready is never sent to it', async () => {
   const router = makeEngine('slow', { answerMs: 300 });
   // Sent late, this one would end the process before it answers the next.

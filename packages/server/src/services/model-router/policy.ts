@@ -10,7 +10,8 @@
  *
  * Switchyard tells two tiers apart, hard and not hard. The third one here, the
  * light level, needs evidence of its own: an easy score alone also covers
- * ordinary work described in few words ("fix the login").
+ * ordinary work described in few words ("fix the login"). The strong level also
+ * takes what the engine missed: it scores short descriptions of hard problems low.
  */
 import type { AgentModel } from '@funny/shared';
 import {
@@ -41,6 +42,42 @@ const SMALL_CHANGE = [
   /^\s*(please |por favor,? )?(commit|push|haz (un )?(commit|push))\b/,
   /\b(run|corre|ejecuta)\b.*\b(tests?|pruebas|lint|build)\b/,
   /\b(add|anade|agrega)\b.*\b(comment|comentario)\b/,
+  /\b(remove|delete|quita\w*|elimina\w*|borra\w*)\b.*\b(unused|sin usar|imports?|console\.log|comment|comentario)\b/,
+  /\b(add|agrega|anade|pon)\b.*(\.gitignore|\.env\b)/,
+  /\b(bump|sube|subir|ponle)\b.*\b\d+\.\d+/,
+  /\b(translate|traduce)\b.*\b(text|label|texto|etiqueta)\b/,
+  /\b(change|set|cambia\w*|pon|ajusta\w*)\b.*\b(padding|margin|margen|font size|tamano de (la )?letra|width|height|ancho|alto)\b/,
+];
+
+/** Problems that are hard however few words describe them, in English and Spanish, without accents. */
+const HARD_PROBLEM = [
+  // Concurrency
+  /\b(race conditions?|data races?|deadlocks?|condicion(es)? de carrera|interbloqueos?)\b/,
+  /\b(twice|duplicated?|dos veces|duplicad[oa]s?)\b.*\b(workers?|jobs?|queue|cola|concurren\w+)\b/,
+  /\b(workers?|jobs?|queue|cola|concurren\w+)\b.*\b(twice|duplicated?|dos veces|duplicad[oa]s?)\b/,
+  // Failures that come and go
+  /\b(flaky|intermittent\w*|sporadic\w*|intermitentes?|esporadic\w*)\b/,
+  /\b(fails?|crash\w*|hangs?|falla\w*|cuelga\w*|cae|caen)\b.*\b(sometimes|randomly|a veces|de vez en cuando|al azar)\b/,
+  /\b(sometimes|randomly|a veces|de vez en cuando|al azar)\b.*\b(fails?|crash\w*|hangs?|falla\w*|cuelga\w*|cae|caen)\b/,
+  // Nobody can explain it, or it only happens out of reach
+  /\b(nobody|no one|no-one) (knows|can (say|tell|explain)|understands) why\b/,
+  /\b(nadie (sabe|entiende)|no (sabemos|entendemos)) (por ?que|como)\b/,
+  /\b((can't|cannot|can not|never managed to|unable to) reproduce|no (podemos|puedo|logramos|logro|consigo|conseguimos) reproducir\w*)\b/,
+  /\b(no (clear )?pattern|no hay (un |ningun )?patron|sin patron)\b/,
+  /\b(only|solo) (happens? |fails? |pasa |falla |ocurre )?(in|on|en) (prod|production|produccion|ci)\b/,
+  /\b(root cause|causa raiz)\b/,
+  // Memory
+  /\b(memory leaks?|out of memory|fugas? de memoria)\b/,
+  /\b(memory|memoria)\b.*\b(grows?|growing|crece|creciendo|sube)\b/,
+  // Changes to a system that must keep running
+  /\b(zero|without|no)[ -](any )?downtime\b/,
+  /\b(sin ventana|without a|no) (de )?(mantenimiento|maintenance window)\b/,
+  /\bsin (downtime|caidas?|interrupcion\w*|parar (el|la|los|las)|tirar (el|la|los|las))\b/,
+  /\b(monolith|monolito|microservic\w+|microservicios?)\b/,
+  // Design, scale and security
+  /\b(redesign|rearchitect|redisena\w*|replantea\w*)\b.*\b(schema|database|architecture|system|esquema|base de datos|arquitectura|sistema)\b/,
+  /\b(millions?|billions?|millones)\b.*\b(rows?|records?|users?|events?|filas|registros|usuarios|eventos)\b/,
+  /\b(vulnerabilit\w+|vulnerabilidad\w*|threat model\w*|modelo de amenazas)\b/,
 ];
 
 /** The words of a reply that only tells the agent to go on. */
@@ -89,7 +126,8 @@ function judgedLevel(prompt: string, verdict: EngineVerdict): AutoModelLevel {
     verdict.difficulty <= LIGHT_DIFFICULTY &&
     prompt.length <= LIGHT_LENGTH &&
     SMALL_CHANGE.some((pattern) => pattern.test(text));
-  return small ? 'light' : 'mid';
+  if (small) return 'light';
+  return HARD_PROBLEM.some((pattern) => pattern.test(text)) ? 'frontier' : 'mid';
 }
 
 /**

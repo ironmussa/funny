@@ -105,6 +105,11 @@ The server SHALL choose among the light, the middle and the strong level from th
 - **WHEN** the classifier scores the message above the cutoff
 - **THEN** it runs on the strong level
 
+#### Scenario: Hard problem with an easy score
+
+- **WHEN** a message names a hard problem (a race condition, a memory leak, a failure nobody can explain, a change without downtime) and is not a small change
+- **THEN** it runs on the strong level, whatever it scores
+
 #### Scenario: Stuck thread
 
 - **WHEN** the thread's recent tool calls keep failing

@@ -38,10 +38,11 @@
 
 - [x] 6.1 Isolated instance: the three levels, up and not down, failures move up, a killed engine, no engine installed
 - [x] 6.1b Isolated instance: a complete turn on Codex, and a thread that moves Codex → Claude → Codex and keeps its history
-- [ ] 6.2 A complete turn answered by Claude on each level (the instance's Claude login had expired)
+- [x] 6.2 A complete turn answered by Claude on each level
 - [ ] 6.3 A sandbox thread set to Auto
 
 ## 7. Before it stops being experimental
 
 - [ ] 7.1 Tune the thresholds with real threads
-- [ ] 7.2 Review the licenses of Switchyard's dependencies and decide how to distribute the files
+- [x] 7.2 Review the declared licenses of the dependencies
+- [ ] 7.3 Decide how to distribute the files, with their license texts

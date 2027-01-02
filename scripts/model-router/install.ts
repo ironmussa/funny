@@ -17,7 +17,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const CLASSIFIER_FILES = ['model.onnx', 'tokenizer.json', 'calibration.json'];
+/** Its license and notices travel with it, as Apache-2.0 asks. */
+const CLASSIFIER_FILES = ['model.onnx', 'tokenizer.json', 'calibration.json', 'LICENSE', 'NOTICE'];
 const DEPENDENCIES = { '@huggingface/tokenizers': '0.3.0', 'onnxruntime-node': '1.31.1' };
 
 const { values } = parseArgs({

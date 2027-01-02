@@ -16,6 +16,8 @@ beforeEach(() => {
     'classifier/model.onnx',
     'classifier/tokenizer.json',
     'classifier/calibration.json',
+    'classifier/LICENSE',
+    'classifier/NOTICE',
   ];
   for (const file of files) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
@@ -56,6 +58,13 @@ test('a folder this script did not make is never replaced', () => {
   const building = foreignFolder('new.installing');
   expect(install(['--to', join(dir, 'new')]).status).toBe(1);
   expect(existsSync(join(building, 'notes.txt'))).toBe(true);
+});
+
+test('a classifier without its license and notices is refused', () => {
+  rmSync(join(dir, 'classifier/NOTICE'));
+  const result = install(['--to', join(dir, 'new')]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(join(dir, 'classifier/NOTICE'));
 });
 
 test('without --to it goes where the server looks', () => {

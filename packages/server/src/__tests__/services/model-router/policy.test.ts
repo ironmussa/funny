@@ -27,12 +27,41 @@ describe('chooseLevel', () => {
     'haz commit',
     'corre los tests',
     'añade un comentario a esta función',
+    'quita el import sin usar de app.ts',
+    'cambia el padding de la tarjeta a 12px',
+    'add dist/ to .gitignore',
   ])('a small change with an easy score is light: %s', (prompt) => {
     expect(chooseLevel(prompt, undefined, easy)).toBe('light');
   });
 
   test('an easy score alone is not enough for the light model', () => {
     expect(chooseLevel('arregla el login', undefined, easy)).toBe('mid');
+  });
+
+  test.each([
+    'two workers sometimes process the same job twice, fix it',
+    'encuentra la condición de carrera entre el webhook y el cron',
+    'la memoria crece hasta que el servidor muere',
+    'the report is off by a few cents and nobody can say why',
+    'el pago falla a veces y no hay patrón',
+    'split the billing table with zero downtime',
+    'pasa los ids a uuid sin ventana de mantenimiento',
+    'rediseña el esquema de facturas',
+  ])('a hard problem is frontier although it scores easy: %s', (prompt) => {
+    expect(chooseLevel(prompt, undefined, easy)).toBe('frontier');
+  });
+
+  test.each([
+    'añade una tarjeta con la memoria usada',
+    'show a message when the email is a duplicate',
+    'rediseña el botón de guardar',
+    'write the guide to deploy to production',
+  ])('a technical word alone does not make ordinary work hard: %s', (prompt) => {
+    expect(chooseLevel(prompt, undefined, easy)).toBe('mid');
+  });
+
+  test('a small change that names a hard problem is still small', () => {
+    expect(chooseLevel('fix the typo in "race condition"', undefined, easy)).toBe('light');
   });
 
   test('words of a small change do not make a harder task light', () => {

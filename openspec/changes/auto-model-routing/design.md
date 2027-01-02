@@ -32,6 +32,8 @@ Switchyard's `user_turn` trigger drops tool results from before the newest user 
 
 The classifier scores ordinary work in few words ("arregla el login") as low as a typo, so a low score is not proof of a small task. The light level needs a score of at most 0.05, a short message and the words of a small change (English and Spanish). Everything else that is not hard is the middle level.
 
+The same short messages hide hard work: "find the race condition" scores 0.02. So words that name a hard problem (a race, a leak, a failure nobody can explain, a change without downtime, a schema redesign) give the strong level whatever the score, unless the message is a small change. _Rejected:_ a lower cutoff: at 0.1 it finds more hard tasks and sends ordinary ones up too.
+
 ### D6: Up, never down
 
 Another model starts without the prompt cache, so reading a long conversation again costs more than a cheaper turn saves. The engine is told when a thread is already on top (`pinned`), and the policy takes the higher of the two levels. A message that only says to go on ("sí, hazlo") keeps the model without a question.
@@ -66,17 +68,18 @@ The runner sends the providers that are installed and can run this turn under th
 
 ## Measurements
 
-One Linux x64 machine, 23 sample tasks written for this change: small and ordinary ones score up to 0.35, hard ones from 0.74, so the cutoff is 0.5. One hard task in Spanish (a race condition between two services) scored 0.14 and would run on the middle level. First question 0.6 s, next ones about 5 ms.
+One Linux x64 machine, 23 sample tasks written for this change: small and ordinary ones score up to 0.35, hard ones from 0.74, so the cutoff is 0.5. One hard task in Spanish (a race condition between two services) scored 0.14: the words of D5 take it to the strong level. First question 0.6 s, next ones about 5 ms.
 
 ## Risks / Trade-offs
 
-- **The thresholds come from 23 sentences**, not from real use. `auto_model_turns` is there to tune them.
+- **Hard work told in plain words stays on the middle level.** On 80 invented tasks written by an agent that had not seen the rules, the strong level got 15 of 30 hard ones (13 without the rules) and 5 of 50 others. A user who knows a task is hard should choose the model.
+- **The thresholds come from invented sentences**, not from real use. `auto_model_turns` is there to tune them.
 - **Spanish scores lower than English** for the same difficulty; the classifier was not trained for it as far as we know. Moving up after failures is the safety net.
 - **A change of model restarts the live process**, as when the user changes it by hand, so what the agent left running in the background inside that process ends.
 - **Changing provider costs more than changing model**: the new one reads the whole history again, and what only the old session knew (its tool results beyond what funny stores) is gone.
 - **Installed is not signed in.** The runner cannot tell for every provider, so a level set to one without a login fails its turn with that provider's message; Auto does not try another.
 - **A finished turn is not a right answer.** The record says that it ended and what its checks said, not that the user was happy.
-- **The licenses of Switchyard's Rust dependencies were not reviewed.** That must happen before funny distributes the binary.
+- **Distributing the files needs their notices.** The declared licenses of Switchyard's 245 Rust crates and of the 18 npm packages are all permissive (no GPL or MPL), and the classifier is Apache-2.0. Before funny distributes them it must ship those license texts, and someone must check the terms of Gemma 2's tokenizer, which the classifier's derives from, and of the Microsoft DLLs in ONNX Runtime for Windows.
 
 ## Open Questions
 

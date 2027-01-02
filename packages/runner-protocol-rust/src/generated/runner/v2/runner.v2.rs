@@ -600,6 +600,23 @@ pub struct RouteModel {
     /// The start goes on with the thread's last turn: it keeps that turn's choice.
     #[prost(bool, tag="5")]
     pub same_turn: bool,
+    /// What the runner's judge said of the message; absent when it was not asked or did not answer.
+    #[prost(message, optional, tag="6")]
+    pub verdict: ::core::option::Option<RouteVerdict>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RouteVerdict {
+    /// light, mid or frontier.
+    #[prost(string, tag="1")]
+    pub level: ::prost::alloc::string::String,
+    /// provider:model
+    #[prost(string, tag="2")]
+    pub model: ::prost::alloc::string::String,
+    /// The version of the judge's instructions.
+    #[prost(string, tag="3")]
+    pub version: ::prost::alloc::string::String,
+    #[prost(uint32, tag="4")]
+    pub duration_ms: u32,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetMinimaxApiKey {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { createRouterEngine, type RouterEngine } from '../../../services/model-router/engine.js';
 
-const question = (prompt: string, pinned = false) => ({ prompt, pinned, messages: [] });
+const question = (prompt: string) => ({ prompt, messages: [] });
 
 let dir = '';
 let engine: RouterEngine | null = null;
@@ -33,10 +33,7 @@ function makeEngine(mode = 'ok', times: { answerMs?: number; idleMs?: number } =
 
 test('questions asked while the process starts are all answered by that one process', async () => {
   const router = makeEngine();
-  const answers = await Promise.all([
-    router.route(question('a')),
-    router.route(question('b', true)),
-  ]);
+  const answers = await Promise.all([router.route(question('a')), router.route(question('hard'))]);
   expect(answers.map((answer) => answer._unsafeUnwrap().tier)).toEqual(['efficient', 'capable']);
   expect(starts()).toBe(1);
 });
@@ -94,6 +91,12 @@ test('an idle process is stopped and the next question starts another', async ()
   await Bun.sleep(700);
   expect((await router.route(question('a'))).isOk()).toBe(true);
   expect(starts()).toBe(2);
+});
+
+test('a process is not idle while a question waits for it', async () => {
+  // Ready after 800 ms, long past the idle limit.
+  const router = makeEngine('slow', { idleMs: 50 });
+  expect((await router.route(question('a'))).isOk()).toBe(true);
 });
 
 test('a question that timed out before the process was ready is never sent to it', async () => {

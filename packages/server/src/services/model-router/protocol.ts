@@ -31,8 +31,6 @@ export const routeRequestSchema = z.object({
   prompt: z.string(),
   /** What the agent did before it, oldest first, ending in the prompt. */
   messages: z.array(routingMessageSchema),
-  /** The thread already runs on the capable tier, and stays there. */
-  pinned: z.boolean(),
 });
 
 const engineTierSchema = z.enum(['capable', 'efficient']);

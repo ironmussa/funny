@@ -280,10 +280,19 @@ export const autoModelTurns = pgTable(
     model: text('model').notNull(),
     /** `light` | `mid` | `frontier`: the level judged, whatever model could run. */
     level: text('level').notNull(),
-    /** `judged` | `continuation` | `not-installed` | `engine-failed`. */
+    /** `judged` | `continuation` | `on-top` | `stuck` | `not-installed` | `engine-failed`. */
     reason: text('reason').notNull(),
     /** 0 to 1, when the classifier was asked. */
     difficulty: real('difficulty'),
+    /** Who judged the message: `provider:model`, or `local-classifier`; null when nobody did. */
+    judgeModel: text('judge_model'),
+    /** The version of the judge's instructions or rules. */
+    judgeVersion: text('judge_version'),
+    /** The level it said, before the thread's own history counted. */
+    judgeLevel: text('judge_level'),
+    judgeMs: integer('judge_ms'),
+    /** The level of the thread's turn before; null on its first one. */
+    previousLevel: text('previous_level'),
     /** `running` | `completed` | `failed` | `stopped` | `interrupted` | `replaced`. */
     state: text('state').notNull(),
     startedAt: text('started_at').notNull(),

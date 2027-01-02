@@ -60,12 +60,22 @@ A turn SHALL run only on a provider that is installed on its runner and holds th
 
 ### Requirement: Each routed turn is recorded
 
-The server SHALL store for each routed turn its level, provider, model, reason and difficulty, and when it ends its state, cost, tool calls, failed tool calls and last check result. It SHALL NOT store the prompt there.
+The server SHALL store for each routed turn its level, the thread's level before, provider, model, reason, who judged the message with which version of its instructions, what they said and in how long, and and when it ends its state, cost, tool calls, failed tool calls and last check result. It SHALL NOT store the prompt there.
 
 #### Scenario: A turn ends
 
 - **WHEN** a routed turn completes, fails, is stopped or is interrupted
 - **THEN** its record has that state and what the turn cost
+
+#### Scenario: A verdict the thread's history overrules
+
+- **WHEN** the judge says a lower level than the thread's
+- **THEN** the record has both the judge's level and the one the turn ran on
+
+#### Scenario: Training data
+
+- **WHEN** an admin exports the turns of a user
+- **THEN** the file has each ended turn with its message, verdict, outcome and the user's next message, and no turn of another user
 
 #### Scenario: A turn that was not seen to end
 
@@ -83,16 +93,26 @@ When no choice arrives in time, a turn SHALL start on the default model of the t
 
 #### Scenario: Engine failure
 
-- **WHEN** the engine is not installed, crashes or exceeds the server's limit
+- **WHEN** the judge gave no verdict and the engine is not installed, crashes or exceeds the server's limit
 - **THEN** the server answers the thread's previous level, or the strongest one on a new thread
 
 ### Requirement: Choice by difficulty
 
-The server SHALL choose among the light, the middle and the strong level from the message and the thread's recent tool calls, without sending either to another service.
+The server SHALL choose among the light, the middle and the strong level from the verdict of the user's utility model on the message, and from the thread's recent tool calls. When that model cannot judge or does not answer in time, the server SHALL use its local classifier, if installed. The message SHALL NOT be sent to a provider the user did not choose, other than the default Claude Haiku.
+
+#### Scenario: The judge answers
+
+- **WHEN** the utility model says how hard the message is within the runner's limit
+- **THEN** the turn runs on that level, or on the thread's own when it is higher, and the classifier is not asked
+
+#### Scenario: A utility model that cannot judge
+
+- **WHEN** the user's utility model is an agent other than Claude
+- **THEN** the message is sent to no model to be judged, and the classifier or the previous level decides
 
 #### Scenario: Small change
 
-- **WHEN** a new thread asks for a small change that the classifier scores as easy
+- **WHEN** nobody but the classifier can judge, and a new thread asks for a small change that it scores as easy
 - **THEN** it runs on the light level
 
 #### Scenario: Easy score without evidence of a small change
@@ -105,10 +125,15 @@ The server SHALL choose among the light, the middle and the strong level from th
 - **WHEN** the classifier scores the message above the cutoff
 - **THEN** it runs on the strong level
 
+#### Scenario: Hard problem with an easy score
+
+- **WHEN** a message names a hard problem (a race condition, a memory leak, a failure nobody can explain, a change without downtime) and is not a small change
+- **THEN** it runs on the strong level, whatever it scores
+
 #### Scenario: Stuck thread
 
-- **WHEN** the thread's recent tool calls keep failing
-- **THEN** its next turn runs on the strong level, whatever the message scores
+- **WHEN** at least three of the thread's last five tool calls failed
+- **THEN** its next turn runs on the strong level, whatever was said of the message
 
 ### Requirement: A thread never moves down
 
@@ -122,7 +147,12 @@ The server SHALL NOT choose a lower level than the one of the thread's previous 
 #### Scenario: Going on
 
 - **WHEN** a message only tells the agent to go on
-- **THEN** the thread keeps its level and the engine is not asked
+- **THEN** the thread keeps its level and nobody is asked
+
+#### Scenario: Already on the strongest level
+
+- **WHEN** a thread's previous turn ran on the strong level
+- **THEN** the message is not judged
 
 #### Scenario: Same turn
 
@@ -131,14 +161,14 @@ The server SHALL NOT choose a lower level than the one of the thread's previous 
 
 ### Requirement: The choice is visible
 
-The chosen model SHALL be stored on the message that asked for it and shown there without a reload. The picker SHALL offer the automatic model only when the server has the router installed.
+The chosen model SHALL be stored on the message that asked for it and shown there without a reload. The picker SHALL offer the automatic model only when the user's runner has a model that can judge, or the server has the classifier installed.
 
 #### Scenario: Live label
 
 - **WHEN** the server chooses a model for a message shown as Auto
 - **THEN** open clients show the chosen model on it
 
-#### Scenario: Router not installed
+#### Scenario: Nobody can judge
 
-- **WHEN** the server has no router files
+- **WHEN** the runner has no model that can judge and the server has no router files
 - **THEN** the picker does not offer Auto

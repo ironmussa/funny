@@ -162,6 +162,17 @@ message RouteModel {
   repeated string unavailable_models = 4;
   // The start goes on with the thread's last turn: it keeps that turn's choice.
   bool same_turn = 5;
+  // What the runner's judge said of the message; absent when it was not asked or did not answer.
+  RouteVerdict verdict = 6;
+}
+message RouteVerdict {
+  // light, mid or frontier.
+  string level = 1;
+  // provider:model
+  string model = 2;
+  // The version of the judge's instructions.
+  string version = 3;
+  uint32 duration_ms = 4;
 }
 message GetMinimaxApiKey {}
 message UpdateProfile { google.protobuf.Struct updates = 1; }

@@ -1,6 +1,7 @@
 /**
  * The automatic model at agent start (openspec `auto-model-routing`): ask the
- * server which provider and model this turn runs on. A server that is slow, old
+ * server which provider and model this turn runs on, with what a small model of
+ * the owner's said of the message (`auto-model-judge.ts`). A server that is slow, old
  * or failing does not stop a start: the turn runs on a default model. Only a
  * runner without any provider that holds the thread's limits refuses it.
  */
@@ -12,6 +13,7 @@ import {
   type ModelChoice,
   type Runnable,
 } from '@funny/shared/contracts/auto-model';
+import { isContinuation } from '@funny/shared/contracts/auto-model-judge';
 import { normalizeEffort } from '@funny/shared/effort-levels';
 import { errorMessage } from '@funny/shared/errors';
 import { DEFAULT_PROVIDER, isAutoModel, providerModelProblem } from '@funny/shared/models';
@@ -21,6 +23,7 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
 import type { IThreadManager, RuntimeThreadRecord } from '../server-interfaces.js';
+import { judgeMessage } from './auto-model-judge.js';
 import { runnableProviders } from './runnable-providers.js';
 
 /** Longer than the server takes to give up on its router and answer without it. */
@@ -30,9 +33,13 @@ const PROMPT_EDGE = 2_000;
 
 export type ModelRouteRequest = Omit<DataOperationInput<'data:route_model'>, 'type'>;
 
-export type FetchModelRoute = (
-  request: ModelRouteRequest,
-) => Promise<{ provider?: string; model?: string } | null>;
+interface RouteReply {
+  provider?: string;
+  model?: string;
+  level?: string;
+}
+
+export type FetchModelRoute = (request: ModelRouteRequest) => Promise<RouteReply | null>;
 
 const defaultFetch: FetchModelRoute = async (request) => {
   const { remoteRouteModel } = await import('../remote-project-identity-client.js');
@@ -62,14 +69,13 @@ async function inTime<T>(answer: Promise<T>, timeoutMs: number): Promise<T> {
 export interface TurnModel {
   provider: AgentProvider;
   model: AgentModel;
+  /** The thread is on the strongest level and stays there: nothing to judge. */
+  onTop?: boolean;
 }
 
 /** The server's answer, checked against what this runner said it can run. */
-function routedModel(
-  reply: { provider?: string; model?: string } | null,
-  runnable: Runnable,
-): TurnModel {
-  const { provider, model } = reply ?? {};
+function routedModel(reply: RouteReply | null, runnable: Runnable): TurnModel {
+  const { provider, model, level } = reply ?? {};
   if (!provider || !model) throw new Error('The server answered no model');
   if (!canRunChoice({ provider, model }, runnable)) {
     throw new Error('The server answered a model that cannot run this turn');
@@ -77,7 +83,7 @@ function routedModel(
   if (providerModelProblem(provider, model)) {
     throw new Error('The server answered an unknown model');
   }
-  return turnModel({ provider, model });
+  return { ...turnModel({ provider, model }), ...(level === 'frontier' && { onTop: true }) };
 }
 
 /** A checked choice as the start takes it. */
@@ -123,14 +129,19 @@ export async function resolveAutoModel(
   {
     fetchRoute = defaultFetch,
     runnable = runnableProviders,
+    judge = judgeMessage,
     timeoutMs = ANSWER_TIMEOUT_MS,
     keep,
+    onTop = false,
   }: {
     fetchRoute?: FetchModelRoute;
     runnable?: typeof runnableProviders;
+    judge?: typeof judgeMessage;
     timeoutMs?: number;
     /** What the turn this start goes on with runs on. */
     keep?: TurnModel;
+    /** The thread's last turn was already on the strongest level. */
+    onTop?: boolean;
   } = {},
 ): Promise<TurnModel> {
   const { threadId, prompt, permissionMode, allowedTools, disallowedTools } = request;
@@ -152,12 +163,15 @@ export async function resolveAutoModel(
   try {
     const sameTurn = !!(request.steer || request.approvedCall || request.lostSessionReplay);
     const { providers, unavailableModels } = able;
+    const text = routingText(prompt);
+    const needsJudge = !sameTurn && !onTop && !isContinuation(text);
     const route = {
       threadId,
-      prompt: routingText(prompt),
+      prompt: text,
       providers: [...providers],
       unavailableModels: [...unavailableModels],
       sameTurn,
+      verdict: needsJudge ? await judge(text, thread) : undefined,
     };
     return routedModel(await inTime(fetchRoute(route), timeoutMs), able);
   } catch (error) {
@@ -214,13 +228,18 @@ export class AutoModels {
       return request;
     }
     const sameTurn = request.steer || request.approvedCall || request.lostSessionReplay;
-    const keep = sameTurn ? this.current.get(threadId) : undefined;
-    const chosen = await this.resolve(request, thread, { keep });
+    const last = this.current.get(threadId);
+    const chosen = await this.resolve(request, thread, {
+      keep: sameTurn ? last : undefined,
+      onTop: last?.onTop,
+    });
     this.current.set(threadId, chosen);
+    const { provider: nextProvider, model: nextModel } = chosen;
     return {
       ...request,
-      ...chosen,
-      effort: effort && (normalizeEffort(chosen.model, chosen.provider, effort) || undefined),
+      provider: nextProvider,
+      model: nextModel,
+      effort: effort && (normalizeEffort(nextModel, nextProvider, effort) || undefined),
     };
   }
 

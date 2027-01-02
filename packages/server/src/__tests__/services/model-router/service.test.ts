@@ -1,10 +1,12 @@
 import { expect, test, vi } from 'bun:test';
 
 import { resolveAutoModelLevels, type AutoModelLevel } from '@funny/shared/contracts/auto-model';
+import type { JudgeVerdict } from '@funny/shared/contracts/auto-model-judge';
 import { DEFAULT_MODEL } from '@funny/shared/models';
 import { err, ok } from 'neverthrow';
 
 import type { RouterEngine } from '../../../services/model-router/engine.js';
+import { CLASSIFIER_VERSION } from '../../../services/model-router/policy.js';
 import type { EngineVerdict } from '../../../services/model-router/protocol.js';
 import { routeTurn, type ModelRouterDeps } from '../../../services/model-router/service.js';
 
@@ -31,6 +33,13 @@ function setup(previous: AutoModelLevel | undefined, verdict?: EngineVerdict) {
   return { deps, route, startTurn };
 }
 
+const saying = (level: AutoModelLevel): JudgeVerdict => ({
+  level,
+  model: 'claude:haiku-5.5',
+  version: 'rubric-1',
+  durationMs: 900,
+});
+
 const request = (prompt: string, sameTurn = false) => ({
   threadId: 't1',
   prompt,
@@ -39,18 +48,21 @@ const request = (prompt: string, sameTurn = false) => ({
   sameTurn,
 });
 
-test('the engine gets the prompt, what the agent did and whether the thread is on top', async () => {
-  const { deps, route } = setup('frontier', { tier: 'capable', difficulty: 0 });
+test('the engine gets the prompt and what the agent did', async () => {
+  const { deps, route } = setup('mid', { tier: 'capable', difficulty: 0 });
   expect(await routeTurn(deps, request('arregla el login'))).toMatchObject(FRONTIER);
   const [question] = route.mock.calls[0] ?? [];
-  expect(question?.pinned).toBe(true);
   expect(question?.messages.map((message) => message.role)).toEqual(['assistant', 'tool', 'user']);
   expect(question?.messages[1]?.content[0]).toMatchObject({ is_error: true });
 });
 
 test('an ordinary task runs on the provider set for its level, and the turn is recorded', async () => {
   const { deps, startTurn } = setup(undefined, { tier: 'efficient', difficulty: 0.2 });
-  expect(await routeTurn(deps, request('arregla el login'))).toEqual({ ...MID, messageId: 'm1' });
+  expect(await routeTurn(deps, request('arregla el login'))).toEqual({
+    ...MID,
+    messageId: 'm1',
+    level: 'mid',
+  });
   expect(startTurn).toHaveBeenCalledWith({
     threadId: 't1',
     messageId: 'm1',
@@ -58,12 +70,59 @@ test('an ordinary task runs on the provider set for its level, and the turn is r
     ...MID,
     level: 'mid',
     reason: 'judged',
+    judgeModel: 'local-classifier',
+    judgeVersion: CLASSIFIER_VERSION,
+    judgeLevel: 'mid',
+    judgeMs: expect.any(Number),
     difficulty: 0.2,
+    previousLevel: undefined,
     costBefore: 1.5,
   });
 });
 
-test('a stuck thread moves up', async () => {
+test('what the runner’s judge said decides, and the engine is not asked', async () => {
+  const { deps, route, startTurn } = setup('light', { tier: 'efficient', difficulty: 0 });
+  const hard = { ...request('a veces se cobra dos veces'), verdict: saying('frontier') };
+  expect(await routeTurn(deps, hard)).toEqual({ ...FRONTIER, messageId: 'm1', level: 'frontier' });
+  expect(route).not.toHaveBeenCalled();
+  expect(startTurn.mock.lastCall?.[0]).toMatchObject({
+    level: 'frontier',
+    reason: 'judged',
+    judgeModel: 'claude:haiku-5.5',
+    judgeVersion: 'rubric-1',
+    judgeLevel: 'frontier',
+    judgeMs: 900,
+    previousLevel: 'light',
+  });
+});
+
+test('a lower verdict keeps the level, and the record has both', async () => {
+  const { deps, startTurn } = setup('mid');
+  const small = { ...request('renombra la variable'), verdict: saying('light') };
+  expect(await routeTurn(deps, small)).toMatchObject(MID);
+  expect(startTurn.mock.lastCall?.[0]).toMatchObject({ level: 'mid', judgeLevel: 'light' });
+});
+
+test('a thread on the strongest level is not judged again', async () => {
+  const { deps, route, startTurn } = setup('frontier', { tier: 'efficient', difficulty: 0 });
+  expect(await routeTurn(deps, request('arregla el login'))).toMatchObject(FRONTIER);
+  expect(route).not.toHaveBeenCalled();
+  expect(startTurn.mock.lastCall?.[0]).toMatchObject({ reason: 'on-top' });
+});
+
+test.each(['a judge', 'nobody'])('a stuck agent moves up when %s judged', async (who) => {
+  const { deps, startTurn } = setup('mid');
+  const failed = { id: 'c', name: 'Bash', input: '{}', output: 'Exit code 1' };
+  deps.engine = () => null;
+  deps.recentToolCalls = async () => [failed, failed, failed];
+  const verdict = who === 'a judge' ? saying('light') : undefined;
+  expect(await routeTurn(deps, { ...request('prueba otra cosa'), verdict })).toMatchObject(
+    FRONTIER,
+  );
+  expect(startTurn.mock.lastCall?.[0]).toMatchObject({ reason: 'stuck', level: 'frontier' });
+});
+
+test('the engine’s own signals move a thread up', async () => {
   const { deps } = setup('mid', { tier: 'capable', difficulty: 0.01 });
   expect(await routeTurn(deps, request('sigue fallando el test'))).toMatchObject(FRONTIER);
 });
@@ -85,7 +144,11 @@ test('without an answer a new thread gets the strongest level and an old one kee
 test('a record that fails leaves the choice as the message shows it', async () => {
   const { deps } = setup(undefined, { tier: 'efficient', difficulty: 0.2 });
   deps.startTurn = async () => Promise.reject(new Error('database is locked'));
-  expect(await routeTurn(deps, request('arregla el login'))).toEqual({ ...MID, messageId: 'm1' });
+  expect(await routeTurn(deps, request('arregla el login'))).toEqual({
+    ...MID,
+    messageId: 'm1',
+    level: 'mid',
+  });
 });
 
 test('nothing is recorded for a choice the runner no longer waits for, or cannot start', async () => {

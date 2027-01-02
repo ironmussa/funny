@@ -16,7 +16,7 @@ if (mode === 'broken') {
   process.exit(1);
 }
 
-process.on('message', (request: { id: number; prompt: string; pinned: boolean }) => {
+process.on('message', (request: { id: number; prompt: string }) => {
   const { id, prompt } = request;
   if (prompt === 'hang') return;
   if (prompt === 'crash') process.exit(3);
@@ -28,7 +28,7 @@ process.on('message', (request: { id: number; prompt: string; pinned: boolean })
   process.send?.({
     kind: 'verdict',
     id,
-    verdict: { tier: request.pinned ? 'capable' : 'efficient', difficulty: secrets },
+    verdict: { tier: prompt === 'hard' ? 'capable' : 'efficient', difficulty: secrets },
   });
 });
 process.on('disconnect', () => process.exit(0));

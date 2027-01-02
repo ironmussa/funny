@@ -222,6 +222,7 @@ export function seedMessage(
     content: overrides.content ?? 'Hello world',
     author: overrides.author ?? null,
     images: overrides.images ?? null,
+    model: overrides.model ?? null,
     timestamp: overrides.timestamp ?? new Date().toISOString(),
   };
   db.insert(schema.messages).values(message).run();

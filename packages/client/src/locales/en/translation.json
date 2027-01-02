@@ -1366,7 +1366,7 @@
     "projectFactoryMergeDriver": "Merge driver on the runner: {{driver}}",
     "projectFactoryQueueCiTime": "CI on a batch takes {{ci}} (median); the batch wait is {{wait}}",
     "autoModel": "Automatic model",
-    "autoModelDesc": "With Auto, funny reads each message and decides how hard it is. Choose the model each level uses, from any provider.",
+    "autoModelDesc": "With Auto, the utility model (Claude Haiku 5.5 if you have not chosen one) reads each message and decides how hard it is. Choose the model each level uses, from any provider.",
     "autoModelLight": "Light",
     "autoModelLightDesc": "Small, clear changes: a typo, a rename, a commit.",
     "autoModelMid": "Normal",

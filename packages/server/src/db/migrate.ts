@@ -4229,6 +4229,18 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec auto-model-routing, D14: who judged each turn and what they said,
+    // so a model of funny's own can later learn from how the turns went.
+    name: '202701021012_auto_model_turn_judge',
+    async up() {
+      await ctx().addColumn('auto_model_turns', 'judge_model', 'TEXT');
+      await ctx().addColumn('auto_model_turns', 'judge_version', 'TEXT');
+      await ctx().addColumn('auto_model_turns', 'judge_level', 'TEXT');
+      await ctx().addColumn('auto_model_turns', 'judge_ms', 'INTEGER');
+      await ctx().addColumn('auto_model_turns', 'previous_level', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

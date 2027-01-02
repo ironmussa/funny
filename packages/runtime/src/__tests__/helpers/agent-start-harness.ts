@@ -15,6 +15,7 @@ import type { StartAgentOptions } from '@funny/core/agents';
 import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
 import { ok } from 'neverthrow';
 
+import type { judgeMessage } from '../../services/agent-startup/auto-model-judge.js';
 import type { ModelRouteRequest } from '../../services/agent-startup/auto-model.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
@@ -39,9 +40,12 @@ export const edges = {
   installedProviders: vi.fn((): string[] => ['claude', 'codex']),
   /** The server's answer to a thread set to the automatic model. */
   routeModel: vi.fn(
-    async (_request: ModelRouteRequest): Promise<{ provider?: string; model?: string } | null> =>
-      null,
+    async (
+      _request: ModelRouteRequest,
+    ): Promise<{ provider?: string; model?: string; level?: string } | null> => null,
   ),
+  /** What a small model says of a message of such a thread. */
+  judgeMessage: vi.fn<typeof judgeMessage>(async () => undefined),
   resolveEffectiveProfile: vi.fn(async (): Promise<ResolvedAgentExecutionProfileResponse> => ({
     profile: null,
     env: {},
@@ -159,6 +163,9 @@ mock.module('../../services/sensitive-path-bypass.js', () => ({
 mock.module('../../services/remote-project-identity-client.js', () => ({
   remoteGetProjectSecrets: (threadId: string) => edges.getProjectSecrets(threadId),
   remoteRouteModel: (request: ModelRouteRequest) => edges.routeModel(request),
+}));
+mock.module('../../services/agent-startup/auto-model-judge.js', () => ({
+  judgeMessage: (...args: Parameters<typeof judgeMessage>) => edges.judgeMessage(...args),
 }));
 // What is installed on the machine that runs the tests does not matter.
 mock.module('../../utils/provider-detection.js', () => ({
@@ -406,6 +413,7 @@ export function resetEdges(): void {
   edges.getProject.mockImplementation(async () => undefined);
   edges.getProjectSecrets.mockImplementation(async () => ({ secrets: [] }));
   edges.routeModel.mockImplementation(async () => null);
+  edges.judgeMessage.mockImplementation(async () => undefined);
   edges.resolveEffectiveProfile.mockImplementation(async () => ({ profile: null, env: {} }));
   edges.getProviderKey.mockImplementation(async () => undefined);
   edges.getProfile.mockImplementation(async () => null);

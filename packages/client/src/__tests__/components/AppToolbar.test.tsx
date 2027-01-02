@@ -189,7 +189,9 @@ describe('AppToolbar', () => {
     expect(buttonIds(create)).toEqual(['sidebar-new-thread', 'sidebar-new-project']);
     expect(create.compareDocumentPosition(primary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(buttonIds(primary)).toEqual(
-      ['grid', 'kanban', 'factory', 'inbox', 'workflows'].map((id) => `app-sidebar-view-${id}`),
+      ['pulse', 'grid', 'kanban', 'factory', 'inbox', 'workflows'].map(
+        (id) => `app-sidebar-view-${id}`,
+      ),
     );
     expect(secondary).toContainElement(screen.getByTestId('sidebar-activity'));
     const inMenu = ['analytics', 'artifacts', 'code-tours'];

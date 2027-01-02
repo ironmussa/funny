@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Factory,
   Inbox,
-  Loader2,
   MessagesSquare,
   Pause,
   Play,
@@ -18,6 +17,7 @@ import { type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { ThreadConversation } from '@/components/thread/ThreadConversation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { usePulseState } from '@/data/pulse/hooks';
 import { pulseMayHaveChanged } from '@/data/pulse/queries';
 import { pulseApi } from '@/lib/api/pulse';
@@ -220,7 +220,7 @@ function PulseBody({
   if (loading) {
     return (
       <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Spinner />
         Starting Pulse…
       </div>
     );

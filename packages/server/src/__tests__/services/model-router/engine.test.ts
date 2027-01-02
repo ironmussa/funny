@@ -95,3 +95,12 @@ test('an idle process is stopped and the next question starts another', async ()
   expect((await router.route(question('a'))).isOk()).toBe(true);
   expect(starts()).toBe(2);
 });
+
+test('a question that timed out before the process was ready is never sent to it', async () => {
+  const router = makeEngine('ok', { answerMs: 1 });
+  // Sent late, this one would end the process.
+  expect((await router.route(question('crash')))._unsafeUnwrapErr()).toBe('timeout');
+  await Bun.sleep(1_000);
+  await router.route(question('a'));
+  expect(starts()).toBe(1);
+});

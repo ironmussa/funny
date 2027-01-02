@@ -106,6 +106,7 @@ describe("an automation's file", () => {
     ],
     ['an absolute skill', `${small}skill: /etc\n`, 'skill', 'a'],
     ['issues without a check', `${small}issues: { mode: grouped }\n`, 'need a check', 'a'],
+    ['the automatic model', `${small}model: funny-auto\n`, 'Auto', 'a'],
     ['a provider funny cannot hold', `${small}provider: antigravity\n`, 'read-only', 'a'],
     [
       'a sandbox its provider cannot use',

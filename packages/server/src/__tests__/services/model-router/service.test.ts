@@ -82,6 +82,23 @@ test('without an answer a new thread gets the strongest level and an old one kee
   expect(await routeTurn(notInstalled, ask)).toMatchObject(FRONTIER);
 });
 
+test('a record that fails leaves the choice as the message shows it', async () => {
+  const { deps } = setup(undefined, { tier: 'efficient', difficulty: 0.2 });
+  deps.startTurn = async () => Promise.reject(new Error('database is locked'));
+  expect(await routeTurn(deps, request('arregla el login'))).toEqual({ ...MID, messageId: 'm1' });
+});
+
+test('nothing is recorded for a choice the runner no longer waits for, or cannot start', async () => {
+  const { deps, startTurn } = setup(undefined, { tier: 'efficient', difficulty: 0.2 });
+  deps.recordModel = vi.fn(async () => 'm1');
+  await expect(routeTurn(deps, request('arregla el login'), -1)).rejects.toThrow('too late');
+  await expect(routeTurn(deps, { ...request('arregla el login'), providers: [] })).rejects.toThrow(
+    'no model',
+  );
+  expect(deps.recordModel).not.toHaveBeenCalled();
+  expect(startTurn).not.toHaveBeenCalled();
+});
+
 test('a start that goes on with the last turn keeps its choice and records none', async () => {
   const { deps, route, startTurn } = setup('mid');
   deps.lastTurn = async () => ({ ...LIGHT, level: 'light', messageId: 'm0', startedAt: '' });

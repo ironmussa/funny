@@ -30,7 +30,12 @@ import { z } from 'zod';
 
 import type * as schema from '../../db/schema.js';
 import { storedCheck } from '../automation-checks-stored.js';
-import { placeRefusal, providerRefusal, scheduleRefusal } from '../automation-rules.js';
+import {
+  modelRefusal,
+  placeRefusal,
+  providerRefusal,
+  scheduleRefusal,
+} from '../automation-rules.js';
 
 /** The Markdown of a skill, by the name of the role input that carries it. */
 const storedSkill = z.object({
@@ -93,10 +98,11 @@ export function parseRepoFile(text: string): Result<RepoAutomationFile, InvalidF
       .join('; ');
     return err({ id, message });
   }
-  const { schedule, provider = DEFAULT_PROVIDER, check, skill, runs_in } = parsed.data;
+  const { schedule, provider = DEFAULT_PROVIDER, model, check, skill, runs_in } = parsed.data;
   const refusal =
     scheduleRefusal(schedule) ??
     providerRefusal(provider, !!check || !!skill) ??
+    modelRefusal(model) ??
     placeRefusal(runs_in, provider);
   return refusal ? err({ id, message: refusal }) : ok(parsed.data);
 }

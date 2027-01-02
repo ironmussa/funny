@@ -1,19 +1,20 @@
 /**
  * The automatic model at agent start (openspec `auto-model-routing`): ask the
- * server which provider and model this turn runs on. It never stops a start: a
- * server that is slow, old or failing leaves the turn on the default model of
- * the thread's provider.
+ * server which provider and model this turn runs on. A server that is slow, old
+ * or failing does not stop a start: the turn runs on a default model. Only a
+ * runner without any provider that holds the thread's limits refuses it.
  */
 import type { ApprovedCall } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
+import {
+  canRunChoice,
+  fallbackChoice,
+  type ModelChoice,
+  type Runnable,
+} from '@funny/shared/contracts/auto-model';
 import { normalizeEffort } from '@funny/shared/effort-levels';
 import { errorMessage } from '@funny/shared/errors';
-import {
-  DEFAULT_PROVIDER,
-  getDefaultModel,
-  isAutoModel,
-  providerModelProblem,
-} from '@funny/shared/models';
+import { DEFAULT_PROVIDER, isAutoModel, providerModelProblem } from '@funny/shared/models';
 import type { DataOperationInput } from '@funny/shared/runner-data-operations';
 
 import { log } from '../../lib/logger.js';
@@ -66,18 +67,33 @@ export interface TurnModel {
 /** The server's answer, checked against what this runner said it can run. */
 function routedModel(
   reply: { provider?: string; model?: string } | null,
-  providers: readonly string[],
+  runnable: Runnable,
 ): TurnModel {
   const { provider, model } = reply ?? {};
   if (!provider || !model) throw new Error('The server answered no model');
-  if (!providers.includes(provider)) {
-    throw new Error('The server answered a provider that cannot run this turn');
+  if (!canRunChoice({ provider, model }, runnable)) {
+    throw new Error('The server answered a model that cannot run this turn');
   }
   if (providerModelProblem(provider, model)) {
     throw new Error('The server answered an unknown model');
   }
-  // SAFETY: a provider this runner detected, and a model just checked against it.
+  return turnModel({ provider, model });
+}
+
+/** A checked choice as the start takes it. */
+function turnModel({ provider, model }: ModelChoice): TurnModel {
+  // SAFETY: a provider this runner detected, and a model checked against it.
   return { provider: provider as AgentProvider, model: model as AgentModel };
+}
+
+/** A provider's own command (`/compact`): another provider has no such command. */
+const NATIVE_COMMAND = /^\s*\/[\w:-]+(\s|$)/;
+
+/** What can run this turn; a native command stays on the thread's provider. */
+function turnRunnable(prompt: string, runnable: Runnable): Runnable {
+  const { current, providers } = runnable;
+  const stays = NATIVE_COMMAND.test(prompt) && providers.includes(current);
+  return stays ? { ...runnable, providers: [current] } : runnable;
 }
 
 /** What a start says about the model it wants. */
@@ -100,28 +116,43 @@ export async function resolveAutoModel(
     fetchRoute = defaultFetch,
     runnable = runnableProviders,
     timeoutMs = ANSWER_TIMEOUT_MS,
+    keep,
   }: {
     fetchRoute?: FetchModelRoute;
     runnable?: typeof runnableProviders;
     timeoutMs?: number;
+    /** What the turn this start goes on with runs on. */
+    keep?: TurnModel;
   } = {},
 ): Promise<TurnModel> {
   const { threadId, prompt, permissionMode, allowedTools, disallowedTools } = request;
   const current = thread?.provider || DEFAULT_PROVIDER;
+  const installed = await runnable({
+    thread,
+    permissionMode,
+    override: { allowedTools, disallowedTools },
+  });
+  const able = turnRunnable(prompt, { ...installed, current });
+  // Checked again for a turn that goes on: its permission mode can have changed.
+  if (keep && canRunChoice(keep, able)) return keep;
+  const fallback = fallbackChoice(able);
+  if (!fallback) {
+    throw new Error(
+      'Auto found no installed provider that can run this thread with its permission mode and limits. Choose a model, or change the permission mode.',
+    );
+  }
   try {
-    const { providers, unavailableModels } = await runnable({
-      thread,
-      permissionMode,
-      override: { allowedTools, disallowedTools },
-    });
-    // None: the start itself then says why this thread cannot run.
-    const offered = providers.length > 0 ? providers : [current];
     const sameTurn = !!(request.steer || request.approvedCall || request.lostSessionReplay);
-    const route = { threadId, prompt: routingText(prompt), unavailableModels, sameTurn };
-    const reply = await inTime(fetchRoute({ ...route, providers: offered }), timeoutMs);
-    return routedModel(reply, offered);
+    const { providers, unavailableModels } = able;
+    const route = {
+      threadId,
+      prompt: routingText(prompt),
+      providers: [...providers],
+      unavailableModels: [...unavailableModels],
+      sameTurn,
+    };
+    return routedModel(await inTime(fetchRoute(route), timeoutMs), able);
   } catch (error) {
-    const fallback = { provider: current, model: getDefaultModel(current) };
     log.warn('Automatic model not available; using the default one', {
       namespace: 'auto-model',
       threadId,
@@ -129,7 +160,7 @@ export async function resolveAutoModel(
       error: errorMessage(error),
     });
     metric('agent.auto_model.fallback', 1, { unit: '1', type: 'sum' });
-    return fallback;
+    return turnModel(fallback);
   }
 }
 
@@ -151,7 +182,7 @@ export async function moveToProvider(
   return { ...thread, provider, ...session };
 }
 
-/** What each thread set to the automatic model runs its current turn on. */
+/** What each thread runs its current turn on, for the starts that go on with it. */
 export class AutoModels {
   private readonly current = new Map<string, TurnModel>();
 
@@ -166,11 +197,15 @@ export class AutoModels {
     request: Request,
     thread: RuntimeThreadRecord | undefined,
   ): Promise<Request> {
-    const { threadId, model, effort } = request;
-    if (!isAutoModel(model)) return request;
+    const { threadId, provider, model, effort } = request;
+    if (!isAutoModel(model)) {
+      // A steer can go back to the automatic model, which then keeps this one.
+      this.current.set(threadId, { provider, model });
+      return request;
+    }
     const sameTurn = request.steer || request.approvedCall || request.lostSessionReplay;
-    const last = this.current.get(threadId);
-    const chosen = sameTurn && last ? last : await this.resolve(request, thread);
+    const keep = sameTurn ? this.current.get(threadId) : undefined;
+    const chosen = await this.resolve(request, thread, { keep });
     this.current.set(threadId, chosen);
     return {
       ...request,

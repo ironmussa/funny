@@ -77,6 +77,16 @@ describe('automations tRPC procedures', () => {
     });
   });
 
+  test('Auto is refused on create and on update: a run has one chosen model', async () => {
+    const body = { projectId: 'p1', name: 'n', prompt: 'p', schedule: '0 9 * * *' };
+    const refused = await mutate('user-1', 'create', { ...body, model: 'funny-auto' });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toContain('Auto');
+    seedAutomation(t.db, { id: 'a-auto', projectId: 'p1', userId: 'user-1' });
+    const data = { model: 'funny-auto' };
+    expect((await mutate('user-1', 'update', { id: 'a-auto', data })).status).toBe(400);
+  });
+
   describe('mount', () => {
     test('an unknown procedure answers tRPC 404 and never reaches the runner proxy', async () => {
       const res = await t.app.request('/api/trpc/nope.missing', { headers: headersFor('user-1') });

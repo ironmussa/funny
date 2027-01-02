@@ -115,11 +115,13 @@ export async function routedThread(threadId: string): Promise<RoutedThread | und
 
 /**
  * The level of the last turn: the one chosen for it, or the one of the model
- * the user picked by hand since. Undefined on a thread's first turn.
+ * the user picked by hand since, which ran on the thread's `provider`.
+ * Undefined on a thread's first turn.
  */
 export async function previousLevel(
   threadId: string,
   levels: AutoModelLevels,
+  provider: string,
 ): Promise<AutoModelLevel | undefined> {
   const { messages } = schema;
   const [turn, message] = await Promise.all([
@@ -143,7 +145,7 @@ export async function previousLevel(
   const isNewest =
     !message || turn?.messageId === message.id || (turn && turn.startedAt >= message.timestamp);
   if (turn && isNewest) return turn.level;
-  return message?.model ? levelOfModel(message.model, levels) : undefined;
+  return message?.model ? levelOfModel({ provider, model: message.model }, levels) : undefined;
 }
 
 /**

@@ -4,7 +4,11 @@
  */
 import { appendFileSync } from 'node:fs';
 
-const [mode = '', starts = ''] = (process.argv[2] ?? '').split(':');
+const argument = process.argv[2] ?? '';
+// Only the first colon separates: a Windows path has one of its own.
+const separator = argument.indexOf(':');
+const mode = separator < 0 ? argument : argument.slice(0, separator);
+const starts = separator < 0 ? '' : argument.slice(separator + 1);
 if (starts) appendFileSync(starts, 'x');
 
 if (mode === 'broken') {

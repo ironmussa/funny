@@ -40,7 +40,7 @@ beforeEach(async () => {
   seedThread(db, { id: 't1', projectId: 'p1' });
 });
 
-const previous = () => previousLevel('t1', DEFAULT_AUTO_MODEL_LEVELS);
+const previous = () => previousLevel('t1', DEFAULT_AUTO_MODEL_LEVELS, 'claude');
 
 test('the previous level is the one of the last message with a known model', async () => {
   expect(await previous()).toBeUndefined();

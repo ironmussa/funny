@@ -12,7 +12,7 @@ import {
 } from 'bun:test';
 
 // Window events must go through jsdom (see the helper).
-import type { GitStatusInfo } from '@funny/shared';
+import type { AgentModel, GitStatusInfo } from '@funny/shared';
 import { AUTO_MODEL } from '@funny/shared/models';
 import { mocked, waitFor } from '@funny/test-kit';
 import { okAsync, ResultAsync } from 'neverthrow';
@@ -283,6 +283,34 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     send('opus-5.6');
     expect(models()).toEqual([AUTO_MODEL, 'haiku-5.5', undefined]);
     expect(readThreadIndex().threadsById.t1.model).toBe(AUTO_MODEL);
+  });
+
+  test('thread:updated puts the routed model on the newest message when older pages pushed it out', () => {
+    const newest = {
+      id: 'm9',
+      threadId: 't1',
+      role: 'user' as const,
+      content: 'z',
+      timestamp: '9',
+      model: AUTO_MODEL as AgentModel,
+    };
+    const thread = buildThreadWithMessages({
+      model: AUTO_MODEL,
+      messages: [{ ...newest, id: 'm1', timestamp: '1', model: 'haiku-5.5' }],
+      lastUserMessage: newest,
+    });
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ model: AUTO_MODEL }) },
+        threadDataById: { t1: thread },
+        selectedThreadId: 't1',
+        activeThread: thread,
+      }),
+    );
+    captureHandlers()['thread:updated']({ threadId: 't1', data: { routedModel: 'opus-5.6' } });
+    const { messages, lastUserMessage } = useThreadStore.getState().threadDataById.t1;
+    expect(lastUserMessage?.model).toBe('opus-5.6');
+    expect(messages[0]?.model).toBe('haiku-5.5');
   });
 
   // Regression: after a follow-up switched provider and model, the context

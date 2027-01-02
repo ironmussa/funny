@@ -116,17 +116,37 @@ function parseAutoModelLevels(raw: string | null): AutoModelLevelChanges {
   return parsed.ok ? parsed.value : {};
 }
 
-async function changedAutoModelLevels(userId: string): Promise<AutoModelLevelChanges> {
+async function storedAutoModelLevels(userId: string): Promise<string | null> {
   const rows = await db
     .select({ levels: userProfiles.autoModelLevels })
     .from(userProfiles)
     .where(eq(userProfiles.userId, userId));
-  return parseAutoModelLevels(rows[0]?.levels ?? null);
+  return rows[0]?.levels ?? null;
+}
+
+/**
+ * Save the levels that change on a stored profile. Written only over what was
+ * read, so two saves at once (another tab) both keep their level.
+ */
+async function saveAutoModelLevels(userId: string, changes: AutoModelLevelChanges): Promise<void> {
+  const { autoModelLevels: column } = userProfiles;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const raw = await storedAutoModelLevels(userId);
+    const merged = JSON.stringify({ ...parseAutoModelLevels(raw), ...changes });
+    const unchanged = raw === null ? isNull(column) : eq(column, raw);
+    const saved = await db
+      .update(userProfiles)
+      .set({ autoModelLevels: merged })
+      .where(and(eq(userProfiles.userId, userId), unchanged))
+      .returning({ userId: userProfiles.userId });
+    if (saved.length > 0) return;
+  }
+  throw new Error('The models of Auto are being changed elsewhere. Try again.');
 }
 
 /** The model each level of the automatic model runs on, for this user's threads. */
 export async function getAutoModelLevels(userId: string): Promise<AutoModelLevels> {
-  return resolveAutoModelLevels(await changedAutoModelLevels(userId));
+  return resolveAutoModelLevels(parseAutoModelLevels(await storedAutoModelLevels(userId)));
 }
 
 /** Provider key id → whether the user saved one. */
@@ -335,10 +355,7 @@ export async function upsertProfile(
     if (updates.agentThreadModels !== undefined)
       set.agentThreadModels = JSON.stringify(updates.agentThreadModels);
     if (updates.autoModelLevels !== undefined)
-      set.autoModelLevels = JSON.stringify({
-        ...(await changedAutoModelLevels(userId)),
-        ...updates.autoModelLevels,
-      });
+      await saveAutoModelLevels(userId, updates.autoModelLevels);
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {

@@ -9,6 +9,7 @@
 
 import {
   AUTOMATION_PROVIDERS,
+  isAutoModel,
   READ_ONLY_PROVIDERS,
   SANDBOX_AGENT_PROVIDERS,
 } from '@funny/shared/models';
@@ -42,6 +43,11 @@ export function providerRefusal(provider: string, givenFiles: boolean): string |
     `An automation with a check or a skill runs its agent in a read-only thread, which ` +
     `${provider} does not have. Use ${READ_ONLY_PROVIDERS.join(' or ')}.`
   );
+}
+
+/** The automatic model is for a person's threads: a run has one chosen model. */
+export function modelRefusal(model: string | undefined): string | null {
+  return isAutoModel(model) ? 'An automation cannot run on Auto. Choose a model.' : null;
 }
 
 /** A provider that cannot run in the place is refused: a run never moves to another one. */

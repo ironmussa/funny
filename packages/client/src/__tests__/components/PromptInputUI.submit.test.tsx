@@ -445,6 +445,17 @@ describe('PromptInputUI submit', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  test('Auto is sent without the provider it names: the turn can run on another', async () => {
+    mocked(systemApi.providerSetupStatus).mockReturnValue(
+      errAsync({ type: 'INTERNAL', message: 'claude is not installed' }),
+    );
+    const { onSubmit, editor } = renderUI({ projectId: 'p1', unifiedModel: 'claude:funny-auto' });
+    type(editor, 'task');
+    submit(editor);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(systemApi.providerSetupStatus).not.toHaveBeenCalled();
+  });
+
   test('a new sandbox thread skips the project-runner provider check', async () => {
     mocked(systemApi.providerSetupStatus).mockReturnValue(
       okAsync({

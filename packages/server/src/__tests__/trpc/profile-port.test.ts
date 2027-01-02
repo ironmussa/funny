@@ -233,6 +233,7 @@ describe('profile router: utility model and thread recap', () => {
       { provider: 'claude', model: 'gpt-5.6-sol' },
       { provider: 'not-a-provider', model: 'x' },
       { provider: 'claude', model: AUTO_MODEL },
+      { provider: 'claude', model: 'constructor' },
     ]) {
       await expect(
         caller().profile.update({ autoModelLevels: { mid: bad } }),
@@ -240,6 +241,13 @@ describe('profile router: utility model and thread recap', () => {
     }
     await caller().profile.update({ autoModelLevels: { light: null } });
     expect(await levels()).toEqual({ ...DEFAULT_AUTO_MODEL_LEVELS, mid });
+
+    // Two saves at once (another tab): neither drops the other's level.
+    await Promise.all([
+      caller().profile.update({ autoModelLevels: { light } }),
+      caller().profile.update({ autoModelLevels: { frontier: mid } }),
+    ]);
+    expect(await levels()).toEqual({ light, mid, frontier: mid });
   });
 
   test('an invalid utility model is refused with 400 and the stored value is kept', async () => {

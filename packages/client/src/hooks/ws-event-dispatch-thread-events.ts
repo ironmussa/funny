@@ -152,16 +152,17 @@ function patchRoutedModel(threadId: string, routedModel: string): void {
   useThreadStore.setState((state) =>
     threadMutations.applyThreadDataPatch(state, threadId, (thread) => {
       const index = thread.messages.findLastIndex((message) => message.role === 'user');
-      if (thread.messages[index]?.model !== AUTO_MODEL) return null;
+      const isListed = thread.messages[index]?.model === AUTO_MODEL;
+      // Older pages can push the newest message out of the list, but not out of this copy.
+      const last = thread.lastUserMessage;
+      const isLast = last?.model === AUTO_MODEL;
+      if (!isListed && !isLast) return null;
       return {
         ...thread,
-        messages: thread.messages.map((message, i) =>
-          i === index ? { ...message, model } : message,
-        ),
-        lastUserMessage:
-          thread.lastUserMessage?.model === AUTO_MODEL
-            ? { ...thread.lastUserMessage, model }
-            : thread.lastUserMessage,
+        messages: isListed
+          ? thread.messages.with(index, { ...thread.messages[index], model })
+          : thread.messages,
+        lastUserMessage: isLast ? { ...last, model } : last,
       };
     }),
   );

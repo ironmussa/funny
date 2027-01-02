@@ -640,10 +640,12 @@ export function providerModelProblem(
   if (!provider || !model) return null;
   if (isAutoModel(model)) return 'The automatic model is only for threads';
   if (hasDynamicCatalog(provider)) return null;
-  if (!(provider in MODEL_REGISTRY)) return null;
-  // SAFETY: the `in` check above proved `provider` names a MODEL_REGISTRY entry.
+  if (!Object.hasOwn(MODEL_REGISTRY, provider)) return null;
+  // SAFETY: the check above proved `provider` names a MODEL_REGISTRY entry.
   const bucket: object = MODEL_REGISTRY[provider as keyof typeof MODEL_REGISTRY];
-  return model in bucket ? null : `Invalid model "${model}" for provider "${provider}"`;
+  return Object.hasOwn(bucket, model)
+    ? null
+    : `Invalid model "${model}" for provider "${provider}"`;
 }
 
 /** Check if a model belongs to the given provider. */

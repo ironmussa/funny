@@ -104,10 +104,20 @@ describe('modelOfLevel', () => {
       DEFAULT_AUTO_MODEL_LEVELS,
       runnable(['pi', 'codex'], 'codex'),
     );
-    expect(choice.provider).toBe('codex');
-    expect(modelOfLevel('mid', DEFAULT_AUTO_MODEL_LEVELS, runnable(['pi'], 'codex')).provider).toBe(
-      'pi',
-    );
+    expect(choice?.provider).toBe('codex');
+    expect(
+      modelOfLevel('mid', DEFAULT_AUTO_MODEL_LEVELS, runnable(['pi'], 'codex'))?.provider,
+    ).toBe('pi');
+  });
+
+  test('an old Claude Code gets a model it has, and nothing when nobody can run it', () => {
+    const tooNew = ['haiku-5.5', 'sonnet-5.6', DEFAULT_MODEL, 'opus-5'];
+    const old = runnable(['claude'], 'claude', tooNew);
+    expect(modelOfLevel('mid', DEFAULT_AUTO_MODEL_LEVELS, old)).toEqual({
+      provider: 'claude',
+      model: 'opus',
+    });
+    expect(modelOfLevel('mid', levels, runnable([], 'codex'))).toBeNull();
   });
 });
 
@@ -116,11 +126,22 @@ test('a model picked by hand has the level it is set for, else its Claude family
     light: { provider: 'codex', model: 'gpt-5.6-luna' },
     mid: { provider: 'claude', model: 'opus-5.6' },
   });
-  expect(levelOfModel('gpt-5.6-luna', levels)).toBe('light');
-  expect(levelOfModel('haiku-5.5', levels)).toBe('light');
-  expect(levelOfModel('sonnet-5.6', levels)).toBe('mid');
-  expect(levelOfModel('opus-5', levels)).toBe('frontier');
-  expect(levelOfModel('gpt-5.6-sol', levels)).toBeUndefined();
+  const claude = (model: string) => levelOfModel({ provider: 'claude', model }, levels);
+  expect(levelOfModel({ provider: 'codex', model: 'gpt-5.6-luna' }, levels)).toBe('light');
+  expect(claude('haiku-5.5')).toBe('light');
+  expect(claude('sonnet-5.6')).toBe('mid');
+  expect(claude('opus-5')).toBe('frontier');
+  expect(levelOfModel({ provider: 'codex', model: 'gpt-5.6-sol' }, levels)).toBeUndefined();
+});
+
+test('two providers with a model of the same name are two levels', () => {
+  const levels = resolveAutoModelLevels({
+    light: { provider: 'pi', model: 'default' },
+    frontier: { provider: 'cursor', model: 'default' },
+  });
+  expect(levelOfModel({ provider: 'pi', model: 'default' }, levels)).toBe('light');
+  expect(levelOfModel({ provider: 'cursor', model: 'default' }, levels)).toBe('frontier');
+  expect(levelOfModel({ provider: 'opencode', model: 'default' }, levels)).toBeUndefined();
 });
 
 describe('classifier input', () => {

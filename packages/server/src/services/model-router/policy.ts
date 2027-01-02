@@ -12,31 +12,19 @@
  * light level, needs evidence of its own: an easy score alone also covers
  * ordinary work described in few words ("fix the login").
  */
-import type { AgentModel, AgentProvider } from '@funny/shared';
+import type { AgentModel } from '@funny/shared';
 import {
   AUTO_MODEL_LEVELS,
+  canRunChoice,
+  fallbackChoice,
   type AutoModelLevel,
   type AutoModelLevels,
   type ModelChoice,
+  type Runnable,
 } from '@funny/shared/contracts/auto-model';
-import {
-  DEFAULT_PROVIDER,
-  getDefaultModel,
-  isModelForProvider,
-  MODEL_REGISTRY,
-} from '@funny/shared/models';
+import { isModelForProvider } from '@funny/shared/models';
 
 import type { EngineVerdict } from './protocol.js';
-
-/** What the runner can start this turn with. */
-export interface Runnable {
-  /** The providers installed there that hold the agent to the thread's limits. */
-  providers: readonly string[];
-  /** Claude models its Claude Code is too old for. */
-  unavailableModels: readonly string[];
-  /** The provider of the thread's last turn. */
-  current: string;
-}
 
 /** A light task scored at most this in the sample of `worker.ts`. */
 const LIGHT_DIFFICULTY = 0.05;
@@ -70,9 +58,16 @@ const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{
  * The level of a model the user chose by hand: the one it is set for, else
  * Claude's own families. Undefined for any other model.
  */
-export function levelOfModel(model: string, levels: AutoModelLevels): AutoModelLevel | undefined {
-  const set = [...AUTO_MODEL_LEVELS].reverse().find((level) => levels[level].model === model);
+export function levelOfModel(
+  { provider, model }: ModelChoice,
+  levels: AutoModelLevels,
+): AutoModelLevel | undefined {
+  // Several providers have a model of the same name (`default`).
+  const set = [...AUTO_MODEL_LEVELS]
+    .reverse()
+    .find((level) => levels[level].provider === provider && levels[level].model === model);
   if (set) return set;
+  if (provider !== 'claude') return undefined;
   // SAFETY: isModelForProvider only looks the string up in the model registry.
   if (!isModelForProvider('claude', model as AgentModel)) return undefined;
   if (model.startsWith('haiku')) return 'light';
@@ -113,29 +108,17 @@ export function chooseLevel(
   return isLower ? previous : judged;
 }
 
-function canRun({ provider, model }: ModelChoice, { providers, unavailableModels }: Runnable) {
-  return (
-    providers.includes(provider) && !(provider === 'claude' && unavailableModels.includes(model))
-  );
-}
-
 /**
  * The model of `level`. When the runner cannot start it, the next level up
- * that it can, then the next one down, then a provider's default model.
+ * that it can, then the next one down, then any model it can. Null when there is none.
  */
 export function modelOfLevel(
   level: AutoModelLevel,
   levels: AutoModelLevels,
   runnable: Runnable,
-): ModelChoice {
+): ModelChoice | null {
   const at = AUTO_MODEL_LEVELS.indexOf(level);
   const order = [...AUTO_MODEL_LEVELS.slice(at), ...AUTO_MODEL_LEVELS.slice(0, at).reverse()];
-  const choice = order.map((name) => levels[name]).find((each) => canRun(each, runnable));
-  if (choice) return { ...choice };
-  const provider =
-    [runnable.current, ...runnable.providers].find(
-      (id) => runnable.providers.includes(id) && Object.hasOwn(MODEL_REGISTRY, id),
-    ) ?? DEFAULT_PROVIDER;
-  // SAFETY: a key of MODEL_REGISTRY, or the default provider, is an AgentProvider.
-  return { provider, model: getDefaultModel(provider as AgentProvider) };
+  const choice = order.map((name) => levels[name]).find((each) => canRunChoice(each, runnable));
+  return choice ? { ...choice } : fallbackChoice(runnable);
 }

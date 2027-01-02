@@ -5,7 +5,8 @@
  */
 import { z } from 'zod';
 
-import { DEFAULT_MODEL, MODEL_REGISTRY, providerModelProblem } from '../models.js';
+import { DEFAULT_MODEL, getDefaultModel, MODEL_REGISTRY, providerModelProblem } from '../models.js';
+import type { AgentProvider } from '../primitives.js';
 
 /** From the cheapest to the strongest. A thread moves up this list, never down. */
 export const AUTO_MODEL_LEVELS = ['light', 'mid', 'frontier'] as const;
@@ -49,6 +50,47 @@ export const DEFAULT_AUTO_MODEL_LEVELS: Readonly<AutoModelLevels> = {
   mid: { provider: 'claude', model: 'sonnet-5.6' },
   frontier: { provider: 'claude', model: DEFAULT_MODEL },
 };
+
+/** For a Claude Code too old for funny's default model, from the strongest: `opus` and `sonnet` run on any. */
+const OLDER_CLAUDE_MODELS = ['opus-5', 'opus', 'sonnet'];
+
+/** What a runner can start a turn with. */
+export interface Runnable {
+  /** The providers installed there that hold the agent to the thread's limits. */
+  providers: readonly string[];
+  /** Claude models its Claude Code is too old for. */
+  unavailableModels: readonly string[];
+  /** The provider of the thread's last turn. */
+  current: string;
+}
+
+/** Whether the runner can start `choice`. */
+export function canRunChoice(
+  { provider, model }: ModelChoice,
+  { providers, unavailableModels }: Omit<Runnable, 'current'>,
+): boolean {
+  return (
+    providers.includes(provider) && !(provider === 'claude' && unavailableModels.includes(model))
+  );
+}
+
+/**
+ * A model the runner can start, when no level's is: of the thread's provider
+ * first, its default model first. Null when it can start none: never a provider
+ * that was left out for not holding the thread's limits.
+ */
+export function fallbackChoice(runnable: Runnable): ModelChoice | null {
+  const choices = [runnable.current, ...runnable.providers]
+    .filter((id) => Object.hasOwn(MODEL_REGISTRY, id))
+    .flatMap((id) => {
+      // SAFETY: a key of MODEL_REGISTRY is an AgentProvider.
+      const provider = id as AgentProvider;
+      const older = provider === 'claude' ? OLDER_CLAUDE_MODELS : [];
+      const models: string[] = [getDefaultModel(provider), ...older];
+      return models.map((model): ModelChoice => ({ provider, model }));
+    });
+  return choices.find((choice) => canRunChoice(choice, runnable)) ?? null;
+}
 
 /** Every level, with the default of the ones the user did not change. */
 export function resolveAutoModelLevels(changes: AutoModelLevelChanges): AutoModelLevels {

@@ -5,6 +5,7 @@ import type {
   ModelChoice,
 } from '@funny/shared/contracts/auto-model';
 import { getDefaultModel } from '@funny/shared/models';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ModelCombobox } from '@/components/general-settings-project/ModelCombobox';
@@ -71,15 +72,20 @@ export function AutoModelSettings() {
   const { t } = useTranslation();
   const available = useAutoModelAvailable();
   const levels = useProfile()?.autoModelLevels;
+  const lastSave = useRef<Promise<void>>(Promise.resolve());
   if (!available || !levels) return null;
 
-  const save = async (autoModelLevels: AutoModelLevelChanges) => {
+  const send = async (autoModelLevels: AutoModelLevelChanges) => {
     const result = await updateProfile({ autoModelLevels });
     if (result.isOk()) toast.success(t('settings.saved'), { id: 'settings-saved' });
     else toast.error(t('profile.saveFailed'));
   };
+  // One at a time: each answer is the whole profile, so an older one must not come last.
+  const save = (changes: AutoModelLevelChanges) => {
+    lastSave.current = lastSave.current.then(() => send(changes));
+  };
   const control = (level: AutoModelLevel) => (
-    <LevelModel level={level} choice={levels[level]} save={(changes) => void save(changes)} />
+    <LevelModel level={level} choice={levels[level]} save={save} />
   );
 
   return (
@@ -114,7 +120,7 @@ export function AutoModelSettings() {
           <p className="text-muted-foreground text-xs">{t('settings.autoModelHint')}</p>
           <Button
             variant="ghost"
-            onClick={() => void save({ light: null, mid: null, frontier: null })}
+            onClick={() => save({ light: null, mid: null, frontier: null })}
             data-testid="settings-auto-model-reset"
           >
             {t('settings.autoModelReset')}

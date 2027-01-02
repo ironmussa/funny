@@ -11,12 +11,16 @@ are about 430 MB, mostly the classifier and its runtime.
 
 Both builds need a Linux or macOS machine like the server's; only Linux x64 has been tried.
 
+Run every command from the funny checkout.
+
 1. **Switchyard** (NVIDIA, Apache-2.0), tested at commit `fab3787` (v0.5.0). Build its Node binding
    with the Rust toolchain its repository names:
 
    ```bash
-   git clone https://github.com/NVIDIA-NeMo/Switchyard && cd Switchyard && git checkout fab3787
-   cd bindings/typescript && npm install && npm run build:release   # leaves dist/switchyard.node
+   git clone https://github.com/NVIDIA-NeMo/Switchyard /tmp/switchyard
+   git -C /tmp/switchyard checkout fab3787
+   # In a subshell, so you stay in the funny checkout. Leaves dist/switchyard.node.
+   (cd /tmp/switchyard/bindings/typescript && npm install && npm run build:release)
    ```
 
 2. **The classifier** (`Bitropy/prompt-difficulty-router-small`, Apache-2.0). This downloads PyTorch
@@ -30,7 +34,7 @@ Both builds need a Linux or macOS machine like the server's; only Linux x64 has 
    `FUNNY_MODEL_ROUTER_DIR`):
 
    ```bash
-   bun scripts/model-router/install.ts --switchyard <Switchyard>/bindings/typescript --classifier /tmp/classifier
+   bun scripts/model-router/install.ts --switchyard /tmp/switchyard/bindings/typescript --classifier /tmp/classifier
    ```
 
    For an isolated instance, pass `--to ~/.funny-dev/<name>/model-router`.
@@ -79,6 +83,7 @@ FROM auto_model_turns WHERE state <> 'running'
 GROUP BY level, provider, model ORDER BY level, turns DESC;
 ```
 
-(PostgreSQL: `count(*) FILTER (WHERE state = 'failed')` instead of the `sum`s.) A turn that completed
+(PostgreSQL: `count(*) FILTER (WHERE state = 'failed')` instead of the `sum`s, and
+`round(avg(cost)::numeric, 3)`.) A turn that completed
 is not proof of a good answer, and the cost is 0 for a provider that does not report it (Codex), so
 read it with that in mind.

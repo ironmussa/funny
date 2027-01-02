@@ -368,4 +368,10 @@ describe('withAutoModel', () => {
     const groups = withAutoModel([group('claude', true)], 'claude', labels);
     expect(groups.at(-1)).toMatchObject({ disabled: true, disabledReason: 'no-runner' });
   });
+
+  test('hiding the models of the only installed provider does not take it away', () => {
+    const visible = [group('claude', true)];
+    const installed = [...visible, group('codex')];
+    expect(withAutoModel(visible, 'codex', labels, installed).at(-1)?.disabled).toBe(false);
+  });
 });

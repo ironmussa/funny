@@ -23,7 +23,7 @@ describe('resolveAutoModel', () => {
   const REQUEST = { threadId: 't1', prompt: 'fix the typo', permissionMode: 'autoEdit' } as const;
   const runnable = async () => ({
     providers: ['claude', 'codex'],
-    unavailableModels: ['opus-5.6'],
+    unavailableModels: ['sonnet-5.6'],
   });
 
   test('the provider and model the server chose, from those that can run', async () => {
@@ -33,7 +33,7 @@ describe('resolveAutoModel', () => {
       threadId: 't1',
       prompt: 'fix the typo',
       providers: ['claude', 'codex'],
-      unavailableModels: ['opus-5.6'],
+      unavailableModels: ['sonnet-5.6'],
       sameTurn: false,
     });
   });
@@ -43,12 +43,50 @@ describe('resolveAutoModel', () => {
     ['no model', async () => null],
     ['a model this runner does not know', async () => ({ provider: 'claude', model: 'opus-99' })],
     ['a provider that cannot run it', async () => ({ provider: 'pi', model: 'default' })],
+    ['a model its Claude Code lacks', async () => ({ provider: 'claude', model: 'sonnet-5.6' })],
     ['the sentinel itself', async () => ({ provider: 'claude', model: AUTO_MODEL })],
     ['no answer', () => new Promise<null>(() => {})],
   ])('%s leaves the default model', async (_case, fetchRoute) => {
     expect(
       await resolveAutoModel(REQUEST, undefined, { fetchRoute, runnable, timeoutMs: 20 }),
     ).toEqual({ provider: 'claude', model: DEFAULT_MODEL });
+  });
+
+  const unanswered = async () => null;
+  const offering = (providers: string[], unavailableModels: string[] = []) => ({
+    fetchRoute: unanswered,
+    runnable: async () => ({ providers, unavailableModels }),
+  });
+  const onCodex = () => createStartHarness().seedThread({ id: 't1', provider: 'codex' });
+
+  test('the default model never leaves the providers that hold the thread’s limits', async () => {
+    // Regression: it went back to the thread's Codex, which cannot confirm each edit.
+    expect(await resolveAutoModel(REQUEST, onCodex(), offering(['claude']))).toEqual({
+      provider: 'claude',
+      model: DEFAULT_MODEL,
+    });
+    await expect(resolveAutoModel(REQUEST, onCodex(), offering([]))).rejects.toThrow(
+      'no installed provider',
+    );
+  });
+
+  test('the default model is one the installed Claude Code has', async () => {
+    const { provider, model } = await resolveAutoModel(
+      REQUEST,
+      undefined,
+      offering(['claude'], [DEFAULT_MODEL, 'opus-5']),
+    );
+    expect({ provider, model }).toEqual({ provider: 'claude', model: 'opus' });
+  });
+
+  test('a command of the thread’s provider stays on it', async () => {
+    const fetchRoute = vi.fn(async (_request: ModelRouteRequest) => HAIKU);
+    const sentFor = async (prompt: string) => {
+      await resolveAutoModel({ ...REQUEST, prompt }, undefined, { fetchRoute, runnable });
+      return fetchRoute.mock.lastCall?.[0].providers;
+    };
+    expect(await sentFor('/security-review now')).toEqual(['claude']);
+    expect(await sentFor('/home/me/notes.md says what to do')).toEqual(['claude', 'codex']);
   });
 
   test('a long message is sent as its start and its end', async () => {
@@ -118,14 +156,19 @@ describe('a start of a thread set to the automatic model', () => {
     {
       model = AUTO_MODEL,
       steer = false,
-    }: { model?: 'opus-5.6' | typeof AUTO_MODEL; steer?: boolean } = {},
+      permissionMode = 'autoEdit',
+    }: {
+      model?: 'opus-5.6' | typeof AUTO_MODEL;
+      steer?: boolean;
+      permissionMode?: PermissionMode;
+    } = {},
   ) => {
     const started = await lifecycle.startAgent(
       't1',
       'fix the typo',
       '/tmp/repo',
       model,
-      'autoEdit',
+      permissionMode,
       undefined,
       undefined,
       undefined,
@@ -152,6 +195,26 @@ describe('a start of a thread set to the automatic model', () => {
     await start(harness);
     expect(spawned()).toEqual([HAIKU, HAIKU, SOL]);
     expect(edges.routeModel).toHaveBeenCalledTimes(2);
+  });
+
+  test('a steer that asks to confirm each edit leaves a provider that cannot', async () => {
+    const harness = createStartHarness();
+    harness.seedThread({ id: 't1', model: AUTO_MODEL });
+    choose(SOL);
+    await start(harness);
+    // The server repeats its choice: the runner refuses it too.
+    await start(harness, { steer: true, permissionMode: 'confirmEdit' });
+    expect(spawned()).toEqual([SOL, { provider: 'claude', model: DEFAULT_MODEL }]);
+  });
+
+  test('a steer back to the automatic model keeps the fixed one of the turn', async () => {
+    const harness = createStartHarness();
+    harness.seedThread({ id: 't1', model: AUTO_MODEL });
+    choose(SOL);
+    await start(harness);
+    await start(harness, { model: 'opus-5.6' });
+    await start(harness, { steer: true });
+    expect(spawned().at(-1)).toEqual({ provider: 'claude', model: 'opus-5.6' });
   });
 
   test('another provider starts a new session and gets the history', async () => {

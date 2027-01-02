@@ -8,7 +8,7 @@ import {
 } from '@funny/shared/contracts/auto-model';
 import { getDefaultModel } from '@funny/shared/models';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 import { mockT } from '../helpers/mock-i18n';
 
@@ -77,4 +77,18 @@ test('the defaults are one click away', async () => {
       autoModelLevels: { light: null, mid: null, frontier: null },
     }),
   );
+});
+
+test('a change waits for the one before it, so an older answer never comes last', async () => {
+  let answer = (): void => {};
+  updateProfile.mockReturnValueOnce(
+    ResultAsync.fromSafePromise(new Promise<void>((resolve) => (answer = resolve))),
+  );
+  render(<AutoModelSettings />);
+  const reset = screen.getByTestId('settings-auto-model-reset');
+  fireEvent.click(reset);
+  fireEvent.click(reset);
+  await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+  answer();
+  await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
 });

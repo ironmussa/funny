@@ -7,7 +7,8 @@
  *
  * `--switchyard`: `bindings/typescript` of a built NVIDIA-NeMo/Switchyard.
  * `--classifier`: what `export-classifier.py` wrote.
- * `--to`: defaults to `<data dir>/model-router`, where the server looks.
+ * `--to`: defaults to where the server looks: `FUNNY_MODEL_ROUTER_DIR`, or
+ * `model-router` in its data directory.
  *
  * How to build both: docs/guides/auto-model.md.
  */
@@ -37,8 +38,11 @@ if (!values.switchyard || !values.classifier) {
 }
 const switchyard = resolve(values.switchyard);
 const classifier = resolve(values.classifier);
+// As the server finds it (`server/src/lib/data-dir.ts`, `services/model-router/index.ts`).
+const dataDir =
+  process.env.FUNNY_DATA_DIR || process.env.FUNNY_CENTRAL_DATA_DIR || join(homedir(), '.funny');
 const target = resolve(
-  values.to ?? join(process.env.FUNNY_DATA_DIR ?? join(homedir(), '.funny'), 'model-router'),
+  values.to || process.env.FUNNY_MODEL_ROUTER_DIR || join(dataDir, 'model-router'),
 );
 
 const needed = [
@@ -48,15 +52,20 @@ const needed = [
 const missing = needed.filter((path) => !existsSync(path));
 if (missing.length > 0) fail(`Missing:\n${missing.join('\n')}`);
 
-// It is replaced below, so a mistyped `--to` must not delete someone's folder.
-if (existsSync(target) && !existsSync(join(target, 'classifier'))) {
-  fail(`${target} exists and is not an installed model router`);
+/** Written by this script alone, so only a folder it made is ever replaced. */
+const MARKER = '.funny-model-router';
+const building = `${target}.installing`;
+// Both are deleted below: a mistyped `--to` must not cost someone's folder.
+for (const dir of [target, building]) {
+  if (existsSync(dir) && !existsSync(join(dir, MARKER))) {
+    fail(`${dir} exists and this script did not make it. Move it away, or choose another --to.`);
+  }
 }
 
 // Built beside the target and renamed, so a server never reads half of it.
-const building = `${target}.installing`;
 rmSync(building, { recursive: true, force: true });
 mkdirSync(join(building, 'classifier'), { recursive: true });
+writeFileSync(join(building, MARKER), '');
 cpSync(join(switchyard, 'dist'), join(building, 'switchyard'), { recursive: true });
 // Apache-2.0: the license and notices travel with the binary.
 for (const name of ['LICENSE', 'NOTICE']) {

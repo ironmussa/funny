@@ -6,7 +6,7 @@ Switchyard is not published on npm; its Node binding builds from source (20 MB) 
 
 ## Goals / Non-Goals
 
-**Goals:** choose in milliseconds, on the server's machine, and never stop or delay a start noticeably; move a stuck thread up; keep the provider's prompt cache; let the user see what was chosen.
+**Goals:** choose in milliseconds, on the server's machine, and never delay a start noticeably, nor stop one because the router failed; move a stuck thread up; keep the provider's prompt cache; let the user see what was chosen.
 
 **Non-Goals:** learning from the record, comparing models with each other, automations and factory steps, changing the default model, budgets, shipping the engine, deploying it.
 
@@ -22,7 +22,7 @@ Its memory (about 280 MB) exists only while Auto is used, and native code from t
 
 ### D3: Time limits
 
-The server gives the engine 3 s, loading included, and answers the thread's previous level, or the strongest one on a new thread. The runner waits 5 s and then uses the default model of the thread's provider. An old server refuses the operation, which ends the same way.
+The server gives the engine 3 s, loading included, and answers the thread's previous level, or the strongest one on a new thread. Its whole decision has 4 s: past that it refuses and writes no row, so the record never holds a choice the runner gave up on. The runner waits 5 s and then falls back by itself: the default model of the thread's provider when that provider can run the turn, else one that can (D12). An old server refuses the operation, which ends the same way.
 
 ### D4: `new_session`, not `user_turn`
 
@@ -58,7 +58,7 @@ The classifier knows nothing of models, only of difficulty. Each user maps the t
 
 ### D12: Only a provider that holds the thread's limits
 
-The runner sends the providers that are installed and can run this turn under the thread's permission mode, denied tools, tool policy, read-only or sandbox limits (`runnable-providers.ts`, from the same checks a start makes). A change of provider never loosens what the user set: `auto` mode stays on Claude, `plan` on Claude or Codex, `ask` and `confirmEdit` on Claude or pi. A level whose provider is not among them gives way to the next one up, then down, then to a provider's default model.
+The runner sends the providers that are installed and can run this turn under the thread's permission mode, denied tools, tool policy, read-only or sandbox limits (`runnable-providers.ts`, from the same checks a start makes). A change of provider never loosens what the user set: `auto` mode stays on Claude, `plan` on Claude or Codex, `ask` and `confirmEdit` on Claude or pi. A level whose provider is not among them gives way to the next one up, then down, then to a provider's default model. The runner checks the answer, and its own fallback, against the same list. When no installed provider holds the limits the start fails and says so: running the turn without them would be worse than not running it. A message that is a native command of the thread's provider (`/compact`) stays on that provider.
 
 ### D13: The thread's provider is the one of its last turn
 

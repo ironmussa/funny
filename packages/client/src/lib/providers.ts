@@ -118,9 +118,11 @@ export function withAutoModel(
   groups: ModelSelectGroup[],
   provider: string,
   labels: { group: string; option: string },
+  /** Every provider, those whose models the user hid from the picker too. */
+  installed: ModelSelectGroup[] = groups,
 ): ModelSelectGroup[] {
   // It runs wherever any provider does.
-  const unavailable = groups.every((group) => group.disabled) ? groups[0] : undefined;
+  const unavailable = installed.every((group) => group.disabled) ? installed[0] : undefined;
   const auto: ModelSelectGroup = {
     provider: AUTO_MODEL,
     providerLabel: labels.group,

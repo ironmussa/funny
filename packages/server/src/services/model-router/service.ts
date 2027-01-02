@@ -14,6 +14,7 @@ import {
   type AutoModelLevels,
   type ModelChoice,
 } from '@funny/shared/contracts/auto-model';
+import { errorMessage } from '@funny/shared/errors';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
 
 import { log } from '../../lib/logger.js';
@@ -22,6 +23,12 @@ import type { RouterEngine } from './engine.js';
 import { toRoutingMessages, type RecentCall, type RoutedThread } from './history.js';
 import { chooseLevel, isContinuation, modelOfLevel } from './policy.js';
 import type { ChoiceReason, LoggedTurn, NewTurn } from './turn-log.js';
+
+/**
+ * Below the 5 s the runner waits (`agent-startup/auto-model.ts`): past this it
+ * may have started another model, so a later choice must not be recorded.
+ */
+const DECISION_MS = 4_000;
 
 /** What the runner asks at the start of a turn. */
 export interface ThreadModelRequest {
@@ -43,7 +50,11 @@ export interface ModelRouterDeps {
   engine(): RouterEngine | null;
   thread(threadId: string): Promise<RoutedThread | undefined>;
   levels(userId: string): Promise<AutoModelLevels>;
-  previousLevel(threadId: string, levels: AutoModelLevels): Promise<AutoModelLevel | undefined>;
+  previousLevel(
+    threadId: string,
+    levels: AutoModelLevels,
+    provider: string,
+  ): Promise<AutoModelLevel | undefined>;
   lastTurn(threadId: string): Promise<LoggedTurn | undefined>;
   recentToolCalls(threadId: string): Promise<RecentCall[]>;
   recordModel(threadId: string, model: string): Promise<string | null>;
@@ -83,10 +94,27 @@ async function judge(
   return { level: chooseLevel(prompt, previous, answer.value), reason: 'judged', difficulty };
 }
 
-/** The provider and model this turn of the thread runs on. */
+/** Record the turn. Its model is already on the message: a failure here must not change it. */
+async function logTurn(deps: ModelRouterDeps, turn: NewTurn): Promise<void> {
+  try {
+    await deps.startTurn(turn);
+  } catch (error) {
+    log.error('Failed to record a routed turn', {
+      namespace: 'model-router',
+      threadId: turn.threadId,
+      error: errorMessage(error),
+    });
+  }
+}
+
+/**
+ * The provider and model this turn of the thread runs on. Rejects when the
+ * runner can start none, or when the choice came too late for it.
+ */
 export async function routeTurn(
   deps: ModelRouterDeps,
   request: ThreadModelRequest,
+  decisionMs = DECISION_MS,
 ): Promise<Routed> {
   const startedAt = performance.now();
   const { threadId } = request;
@@ -99,16 +127,21 @@ export async function routeTurn(
 
   const thread = await deps.thread(threadId);
   const levels = thread ? await deps.levels(thread.userId) : DEFAULT_AUTO_MODEL_LEVELS;
-  const previous = await deps.previousLevel(threadId, levels);
+  const current = thread?.provider ?? DEFAULT_PROVIDER;
+  const previous = await deps.previousLevel(threadId, levels, current);
   const judged = await judge(deps, request, previous);
   const choice = modelOfLevel(judged.level, levels, {
     providers: request.providers,
     unavailableModels: request.unavailableModels,
-    current: thread?.provider ?? DEFAULT_PROVIDER,
+    current,
   });
+  if (!choice) throw new Error('The runner can start no model for this turn');
+  if (performance.now() - startedAt > decisionMs) {
+    throw new Error('The model was chosen too late for the runner');
+  }
   const messageId = await deps.recordModel(threadId, choice.model);
   if (thread) {
-    await deps.startTurn({
+    await logTurn(deps, {
       threadId,
       messageId,
       userId: thread.userId,

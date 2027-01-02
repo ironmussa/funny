@@ -90,3 +90,12 @@ test('a thread without routed turns ends without a record', async () => {
   await endTurn('t1', 'completed');
   expect(await rows()).toEqual([]);
 });
+
+test('the end of an earlier turn does not close the one that started after it', async () => {
+  const before = new Date(Date.now() - 1_000).toISOString();
+  await startTurn(turn);
+  await endTurn('t1', 'failed', before);
+  expect((await rows())[0]?.state).toBe('running');
+  await endTurn('t1', 'completed');
+  expect((await rows())[0]?.state).toBe('completed');
+});

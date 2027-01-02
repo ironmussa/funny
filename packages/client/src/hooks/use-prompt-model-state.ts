@@ -137,11 +137,14 @@ function useVisibleModelGroups(unifiedModel: string, targetsSandbox: boolean) {
       hiddenPromptModels,
       unifiedModel,
     );
-    const offered = targetsSandbox ? applySandboxModelGroups(visible) : visible;
-    if (!autoModel) return offered;
-    const provider = targetsSandbox ? DEFAULT_PROVIDER : parseUnifiedModel(unifiedModel).provider;
+    const onTarget = (groups: typeof visible) =>
+      targetsSandbox ? applySandboxModelGroups(groups) : groups;
+    const selected = parseUnifiedModel(unifiedModel);
+    // A thread set to Auto keeps it while the server has not said whether it offers it.
+    if (!autoModel && !isAutoModel(selected.model)) return onTarget(visible);
+    const provider = targetsSandbox ? DEFAULT_PROVIDER : selected.provider;
     const labels = { group: t('thread.model.auto'), option: t('thread.model.autoOption') };
-    return withAutoModel(offered, provider, labels);
+    return withAutoModel(onTarget(visible), provider, labels, onTarget(baseUnifiedModelGroups));
   }, [baseUnifiedModelGroups, hiddenPromptModels, unifiedModel, targetsSandbox, autoModel, t]);
 }
 

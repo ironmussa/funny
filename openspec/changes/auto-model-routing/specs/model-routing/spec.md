@@ -42,6 +42,16 @@ A turn SHALL run only on a provider that is installed on its runner and holds th
 - **WHEN** the provider of the chosen level cannot run the turn
 - **THEN** the turn runs on the next level up that can, else the next one down, else the default model of a provider that can
 
+#### Scenario: No provider holds the limits
+
+- **WHEN** no installed provider can hold the agent to the thread's limits
+- **THEN** the start fails with a message that says so, and no agent runs
+
+#### Scenario: A provider's own command
+
+- **WHEN** the message is a native command of the thread's provider
+- **THEN** the turn stays on that provider
+
 #### Scenario: Another provider than the last turn
 
 - **WHEN** the chosen provider is not the one of the thread's last turn
@@ -61,14 +71,14 @@ The server SHALL store for each routed turn its level, provider, model, reason a
 - **WHEN** another routed turn of the thread starts while one is still open
 - **THEN** the open one is marked as replaced
 
-### Requirement: Routing never stops a start
+### Requirement: A failure of the router never stops a start
 
-A turn SHALL start on the default model of the thread's provider when no choice arrives in time.
+When no choice arrives in time, a turn SHALL start on the default model of the thread's provider, or of another provider when the thread's cannot hold its limits.
 
 #### Scenario: No answer
 
 - **WHEN** the server does not answer within the runner's limit, refuses the operation, or answers a model or provider the runner cannot start
-- **THEN** the turn starts on the default model of the thread's provider
+- **THEN** the turn starts on the default model of the thread's provider, or of one that holds the thread's limits
 
 #### Scenario: Engine failure
 

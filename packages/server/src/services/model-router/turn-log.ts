@@ -9,7 +9,7 @@
  * what the thresholds and the table of levels can later be tuned with.
  */
 import { AUTO_MODEL_LEVELS, type AutoModelLevel } from '@funny/shared/contracts/auto-model';
-import { and, asc, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
@@ -134,8 +134,15 @@ async function toolOutcome(threadId: string, startedAt: string) {
   };
 }
 
-/** Close the thread's open turn, if the router chose its model. */
-export async function endTurn(threadId: string, status: string): Promise<void> {
+/**
+ * Close the thread's open turn, if the router chose its model. A turn that
+ * started after `endedAt`, when the status was stored, is not the one that ended.
+ */
+export async function endTurn(
+  threadId: string,
+  status: string,
+  endedAt = new Date().toISOString(),
+): Promise<void> {
   const ended = endState.safeParse(status);
   if (!ended.success) return;
   const { autoModelTurns: turns, threads } = schema;
@@ -149,7 +156,13 @@ export async function endTurn(threadId: string, status: string): Promise<void> {
       })
       .from(turns)
       .innerJoin(threads, eq(turns.threadId, threads.id))
-      .where(and(eq(turns.threadId, threadId), eq(turns.state, 'running')))
+      .where(
+        and(
+          eq(turns.threadId, threadId),
+          eq(turns.state, 'running'),
+          lte(turns.startedAt, endedAt),
+        ),
+      )
       .orderBy(desc(turns.startedAt))
       .limit(1),
   );
@@ -161,7 +174,7 @@ export async function endTurn(threadId: string, status: string): Promise<void> {
       .set({
         ...outcome,
         state: ended.data,
-        endedAt: new Date().toISOString(),
+        endedAt,
         cost: Math.max(0, open.cost - open.costBefore),
       })
       .where(and(eq(turns.id, open.id), inArray(turns.state, statesBefore(ended.data)))),

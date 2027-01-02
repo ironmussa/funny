@@ -161,6 +161,8 @@ export function createRouterEngine({
     } finally {
       clearTimeout(timer);
       child.pending.delete(request.id);
+      // Nobody waits for it any more: it must not be sent once the process is ready.
+      child.held = child.held.filter((held) => held !== request);
     }
   }
 

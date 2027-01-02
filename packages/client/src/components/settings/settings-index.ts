@@ -21,6 +21,7 @@
 import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 
 import { APPEARANCE_ENTRIES } from './settings-index-appearance';
+import { AUTO_MODEL_ENTRIES } from './settings-index-auto-model';
 import { DESKTOP_APP_ENTRIES } from './settings-index-desktop';
 import { FACTORY_MERGE_ENTRIES } from './settings-index-factory-merge';
 import { MCP_SERVER_ENTRIES } from './settings-index-mcp-server';
@@ -165,6 +166,7 @@ const ENTRIES = [
     keywords: ['android', 'emulator', 'emulador', 'avd', 'adb', 'device', 'queue', 'cola', 'fila'],
   },
   ...THREAD_MESSAGE_ENTRIES,
+  ...AUTO_MODEL_ENTRIES,
   ...DESKTOP_APP_ENTRIES,
 
   // ── Preferences › Models ──────────────────────────────────────────────

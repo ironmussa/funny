@@ -13,6 +13,7 @@ import {
   parseUnifiedModel,
   getEffortLevels,
   normalizeEffort,
+  withAutoModel,
 } from '@/lib/providers';
 
 /** Mock translation function — returns the key itself (simulating missing i18n). */
@@ -341,5 +342,36 @@ describe('parseUnifiedModel', () => {
 
   test('handles empty string', () => {
     expect(parseUnifiedModel('')).toEqual({ provider: 'claude', model: '' });
+  });
+});
+
+describe('withAutoModel', () => {
+  const labels = { group: 'Auto', option: 'Experimental' };
+  const group = (provider: string, disabled?: boolean) => ({
+    provider,
+    providerLabel: provider,
+    models: [],
+    disabled,
+    disabledReason: disabled ? ('no-runner' as const) : undefined,
+  });
+
+  test('it is a group of its own, last, and keeps the thread’s provider', () => {
+    const groups = withAutoModel([group('claude'), group('codex', true)], 'codex', labels);
+    expect(groups.map((each) => each.provider)).toEqual(['claude', 'codex', 'funny-auto']);
+    expect(groups.at(-1)).toMatchObject({
+      disabled: false,
+      models: [{ value: 'codex:funny-auto', label: 'Experimental' }],
+    });
+  });
+
+  test('it cannot be picked when nothing can run', () => {
+    const groups = withAutoModel([group('claude', true)], 'claude', labels);
+    expect(groups.at(-1)).toMatchObject({ disabled: true, disabledReason: 'no-runner' });
+  });
+
+  test('hiding the models of the only installed provider does not take it away', () => {
+    const visible = [group('claude', true)];
+    const installed = [...visible, group('codex')];
+    expect(withAutoModel(visible, 'codex', labels, installed).at(-1)?.disabled).toBe(false);
   });
 });

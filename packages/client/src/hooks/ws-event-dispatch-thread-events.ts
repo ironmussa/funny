@@ -1,4 +1,5 @@
 import type { AgentModel, Thread, ThreadEvent, WSThreadDeletedData } from '@funny/shared';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
@@ -138,9 +139,35 @@ export function handleThreadUpdated(threadId: string, data: any): void {
   if (data.provider || data.model) {
     patchAgentSelection(threadId, data);
   }
+  if (data.routedModel) {
+    patchRoutedModel(threadId, data.routedModel);
+  }
   if (data.title) {
     patchTitle(threadId, data.title);
   }
+}
+
+/** The server chose the model of the newest message: it shows that one instead of `auto`. */
+function patchRoutedModel(threadId: string, routedModel: string): void {
+  // SAFETY: the server only sends models of its registry.
+  const model = routedModel as AgentModel;
+  useThreadStore.setState((state) =>
+    threadMutations.applyThreadDataPatch(state, threadId, (thread) => {
+      const index = thread.messages.findLastIndex((message) => message.role === 'user');
+      const listed = thread.messages[index];
+      // Older pages can push the newest message out of the list, but not out of this copy.
+      const last = thread.lastUserMessage;
+      const isNewest = !thread.hasMoreAfter || listed?.id === last?.id;
+      const isListed = isNewest && listed?.model === AUTO_MODEL;
+      const isLast = last?.model === AUTO_MODEL;
+      if (!isListed && !isLast) return null;
+      return {
+        ...thread,
+        messages: isListed ? thread.messages.with(index, { ...listed, model }) : thread.messages,
+        lastUserMessage: isLast ? { ...last, model } : last,
+      };
+    }),
+  );
 }
 
 /** A generated title replaced the prompt's: the row and the loaded payload take it. */

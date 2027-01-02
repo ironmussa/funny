@@ -9,6 +9,9 @@ export const teamApi = {
     trpcCall(() => trpc.settings.saveSmtp.mutate(data)),
   testSmtpSettings: () => trpcCall(() => trpc.settings.testSmtp.mutate()),
 
+  /** Whether the server can choose a thread's model by itself (the `auto` model). */
+  getModelRouter: () => trpcCall(() => trpc.settings.getModelRouter.query()),
+
   listTeamProjects: () => request<import('@funny/shared').Project[]>('/team-projects'),
   addTeamProject: (projectId: string) =>
     request<{ ok: boolean }>('/team-projects', {

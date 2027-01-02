@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PromptModelVisibilitySettings } from '@/components/PromptModelVisibilitySettings';
 import { AgentThreadModelsSetting } from '@/components/settings/AgentThreadModelsSetting';
+import { AutoModelSettings } from '@/components/settings/AutoModelSettings';
 import { FontPicker } from '@/components/settings/FontPicker';
 import { SettingAnchor, SettingRow, SettingsSection } from '@/components/settings/SettingRow';
 import { UtilityModelSettings } from '@/components/settings/UtilityModelSettings';
@@ -365,6 +366,7 @@ export function ModelsPreferencesSection() {
         <PromptModelVisibilitySettings showHeader={false} />
       </div>
       <AgentThreadModelsSetting />
+      <AutoModelSettings />
       <UtilityModelSettings />
     </>
   );

@@ -1,87 +1,144 @@
 ## ADDED Requirements
 
-### Requirement: Auto model selection via sentinel value
+### Requirement: Automatic model of a thread
 
-The system SHALL accept `'auto'` as a valid `AgentModel` value for a thread. When a thread's model is `'auto'`, the runner SHALL resolve a concrete `(provider, model)` pair at agent spawn time, before `startAgent` is invoked. When the model is any other value, the system SHALL use that fixed value unchanged (no routing).
+The system SHALL accept `funny-auto` as the model of a thread of any provider and of its follow-ups, and SHALL start each turn's agent on a real provider and model. A thread with any other model SHALL NOT be routed.
 
-#### Scenario: Auto resolves to a concrete model at spawn
+#### Scenario: Auto becomes a real model
 
-- **WHEN** a thread with `model = 'auto'` starts an agent
-- **THEN** the runner computes task features and resolves a concrete `(provider, model)` from the registry before calling `startAgent`
-- **AND** the concrete model id passed to the provider is a real registry model, never the literal string `'auto'`
+- **WHEN** a turn of a thread set to the automatic model starts
+- **THEN** the agent process is started with a provider and one of its models, never with `funny-auto`
 
-#### Scenario: Fixed model is untouched
+#### Scenario: Fixed model
 
-- **WHEN** a thread with `model = 'opus-4.8'` (or any non-`'auto'` value) starts an agent
-- **THEN** the router is not consulted and `startAgent` receives the fixed model exactly as today
+- **WHEN** a turn of a thread with a fixed model starts
+- **THEN** the runner does not ask the server for a model
 
-#### Scenario: Validation accepts auto
+#### Scenario: Where it is refused
 
-- **WHEN** a start/create request specifies `model = 'auto'`
-- **THEN** request validation (`agentModelSchema`) accepts it as valid
+- **WHEN** `funny-auto` is given for an automation, a factory step or a level
+- **THEN** the request is refused as an invalid model
 
-### Requirement: Tier-based heuristic routing from cheap features
+### Requirement: The user sets the model of each level
 
-The routing layer SHALL select a model tier (`light | mid | frontier`) from non-LLM task features only: code-graph fan-out, number of files touched, prompt length and keywords, estimated context size versus the candidate model's context window, and the user's provider/permission constraints. The router SHALL NOT call any LLM in v1. The router SHALL be a pure function returning a `neverthrow` `Result`.
+Each user SHALL be able to set the provider and model of the light, the middle and the strong level. A level not set SHALL use its default, and the server SHALL read the levels of the thread's owner at each turn.
 
-#### Scenario: Small isolated task routes light
+#### Scenario: A level of another provider
 
-- **WHEN** the task has a short prompt, a small estimated context, low code-graph fan-out, and matches low-effort keywords (e.g. rename, typo, simple test)
-- **THEN** the router selects the `light` tier
+- **WHEN** the middle level is set to a Codex model and an ordinary turn starts on a runner with Codex
+- **THEN** the turn runs on that Codex model
 
-#### Scenario: Large or complex task routes frontier
+#### Scenario: A model of the wrong provider
 
-- **WHEN** the task has high code-graph fan-out or refactor/architecture keywords, or its estimated context approaches a tier's context-window limit
-- **THEN** the router escalates the selection to `frontier`
+- **WHEN** a level is saved with a model its provider does not have
+- **THEN** the change is refused and the stored levels stay
 
-#### Scenario: Ambiguous task defaults to mid
+### Requirement: A change of provider keeps the thread's limits and history
 
-- **WHEN** the features match neither the light nor the frontier conditions
-- **THEN** the router selects the `mid` tier
+A turn SHALL run only on a provider that is installed on its runner and holds the agent to the thread's permission mode, denied tools, tool policy, and read-only or sandbox limits. When the provider changes, the thread's history SHALL be given to the new agent.
 
-#### Scenario: Context window never exceeded
+#### Scenario: A level that cannot run
 
-- **WHEN** the estimated context for a task exceeds a candidate model's `contextWindow`
-- **THEN** the router does not select that model and chooses one whose context window fits
+- **WHEN** the provider of the chosen level cannot run the turn
+- **THEN** the turn runs on the next level up that can, else the next one down, else the default model of a provider that can
 
-### Requirement: Provider and permission constraints are respected
+#### Scenario: No provider holds the limits
 
-The router SHALL only select models available for the thread's resolved provider, and SHALL honor the user's BYOK provider and permission-mode constraints. The router SHALL never route a request to a model the requesting user cannot use.
+- **WHEN** no installed provider can hold the agent to the thread's limits
+- **THEN** the start fails with a message that says so, and no agent runs
 
-#### Scenario: Selection stays within the user's provider
+#### Scenario: A provider's own command
 
-- **WHEN** the thread is bound to a specific provider
-- **THEN** the resolved model belongs to that provider's registry bucket
+- **WHEN** the message is a native command of the thread's provider
+- **THEN** the turn stays on that provider
+- **AND** the start fails when that provider cannot hold the limits and has a session of the thread
 
-#### Scenario: No available model for tier
+#### Scenario: Another provider than the last turn
 
-- **WHEN** the chosen tier has no model available for the provider
-- **THEN** the router falls back to the nearest available tier for that provider rather than erroring
+- **WHEN** the chosen provider is not the one of the thread's last turn
+- **THEN** the agent starts in a new session with the thread's history, and the thread shows the new provider
 
-### Requirement: Tier escalation primitive (v1) — full escalation deferred to v2
+### Requirement: Each routed turn is recorded
 
-v1 SHALL provide a pure, tested `escalateTier(currentTier)` primitive that returns the next-higher tier and caps at `frontier`, so a later version can drive escalation-by-result. v1 SHALL NOT wire escalation into any run: the retry counters (`ciAttempts`, `reviewAttempts`, `escalated`) live in `packages/agent` (`@funny/orchestrator`), a separate engine the runtime does not import, so a v1 `'auto'` thread has no retry path to escalate; a mid-session model swap would also invalidate the provider prompt cache. Full escalation-by-result — re-routing one tier up on a failed compile/test/review and capping at `frontier` — is a v2 requirement to be specified when the escalation home (inside `@funny/orchestrator` or a deliberate bridge) is chosen.
+The server SHALL store for each routed turn its level, provider, model, reason and difficulty, and when it ends its state, cost, tool calls, failed tool calls and last check result. It SHALL NOT store the prompt there.
 
-#### Scenario: escalateTier steps up one tier
+#### Scenario: A turn ends
 
-- **WHEN** `escalateTier('light')` is called
-- **THEN** it returns `'mid'`, and `escalateTier('mid')` returns `'frontier'`
+- **WHEN** a routed turn completes, fails, is stopped or is interrupted
+- **THEN** its record has that state and what the turn cost
 
-#### Scenario: escalateTier caps at frontier
+#### Scenario: A turn that was not seen to end
 
-- **WHEN** `escalateTier('frontier')` is called
-- **THEN** it returns `'frontier'` (no higher tier exists)
+- **WHEN** another routed turn of the thread starts while one is still open
+- **THEN** the open one is marked as replaced
 
-### Requirement: Routing decision telemetry
+### Requirement: A failure of the router never stops a start
 
-The system SHALL record each routing decision with its input features, the chosen tier and model, whether it was an escalation, and the eventual outcome, so thresholds can be tuned later. Telemetry recording SHALL NOT block or fail the agent run.
+When no choice arrives in time, a turn SHALL start on the default model of the thread's provider, or of another provider when the thread's cannot hold its limits.
 
-#### Scenario: Decision is logged
+#### Scenario: No answer
 
-- **WHEN** the router resolves a model for an `'auto'` thread
-- **THEN** a telemetry record is emitted containing the features, chosen `(tier, provider, model)`, and escalation flag
+- **WHEN** the server does not answer within the runner's limit, refuses the operation, or answers a model or provider the runner cannot start
+- **THEN** the turn starts on the default model of the thread's provider, or of one that holds the thread's limits
 
-#### Scenario: Telemetry failure is non-fatal
+#### Scenario: Engine failure
 
-- **WHEN** telemetry recording fails
-- **THEN** the agent run proceeds normally and the failure is logged, not thrown
+- **WHEN** the engine is not installed, crashes or exceeds the server's limit
+- **THEN** the server answers the thread's previous level, or the strongest one on a new thread
+
+### Requirement: Choice by difficulty
+
+The server SHALL choose among the light, the middle and the strong level from the message and the thread's recent tool calls, without sending either to another service.
+
+#### Scenario: Small change
+
+- **WHEN** a new thread asks for a small change that the classifier scores as easy
+- **THEN** it runs on the light level
+
+#### Scenario: Easy score without evidence of a small change
+
+- **WHEN** a new thread's message scores as easy but does not describe a small change
+- **THEN** it runs on the middle level
+
+#### Scenario: Hard task
+
+- **WHEN** the classifier scores the message above the cutoff
+- **THEN** it runs on the strong level
+
+#### Scenario: Stuck thread
+
+- **WHEN** the thread's recent tool calls keep failing
+- **THEN** its next turn runs on the strong level, whatever the message scores
+
+### Requirement: A thread never moves down
+
+The server SHALL NOT choose a lower level than the one of the thread's previous turn.
+
+#### Scenario: Small follow-up of hard work
+
+- **WHEN** a thread that ran on the strong level gets a small request
+- **THEN** it stays on the strong level
+
+#### Scenario: Going on
+
+- **WHEN** a message only tells the agent to go on
+- **THEN** the thread keeps its level and the engine is not asked
+
+#### Scenario: Same turn
+
+- **WHEN** a start continues a turn (a steer, an approved tool call, the replay of a lost session)
+- **THEN** it uses that turn's provider and model
+
+### Requirement: The choice is visible
+
+The chosen model SHALL be stored on the message that asked for it and shown there without a reload. The picker SHALL offer the automatic model only when the server has the router installed.
+
+#### Scenario: Live label
+
+- **WHEN** the server chooses a model for a message shown as Auto
+- **THEN** open clients show the chosen model on it
+
+#### Scenario: Router not installed
+
+- **WHEN** the server has no router files
+- **THEN** the picker does not offer Auto

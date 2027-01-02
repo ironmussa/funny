@@ -62,7 +62,7 @@ import {
   type AutomationRowUpdate,
   latestCompletedRuns,
 } from '../../services/automation-repository.js';
-import { providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
+import { modelRefusal, providerRefusal, scheduleRefusal } from '../../services/automation-rules.js';
 import { type PlacedAutomation, sandboxRefusal } from '../../services/automation-sandbox.js';
 import {
   automationRunnerPorts,
@@ -364,13 +364,15 @@ function issuesWithoutCheck(hasIssues: boolean, hasCheck: boolean) {
 function fieldsRefusal(fields: {
   schedule?: string;
   provider?: string;
+  model?: string;
   check: boolean;
   issues: boolean;
 }): ApiFailure | null {
-  const { schedule, provider, check, issues } = fields;
+  const { schedule, provider, model, check, issues } = fields;
   const message =
     (schedule === undefined ? null : scheduleRefusal(schedule)) ??
     (provider ? providerRefusal(provider, check) : null) ??
+    modelRefusal(model) ??
     issuesWithoutCheck(issues, check);
   return message === null ? null : failure(400, message, message);
 }
@@ -381,7 +383,13 @@ function updateRefusal(existing: AutomationRow, data: UpdateAutomationRequest) {
   const issues = (data.issues === undefined ? existing.issuesConfig : data.issues) !== null;
   // A provider that was accepted before is asked about only when a check needs it.
   const provider = data.provider ?? (check ? existing.provider : undefined);
-  return fieldsRefusal({ schedule: data.schedule, provider, check, issues });
+  return fieldsRefusal({
+    schedule: data.schedule,
+    provider,
+    model: data.model,
+    check,
+    issues,
+  });
 }
 
 const placeFailure = async (automation: PlacedAutomation): Promise<ApiFailure | null> => {
@@ -506,7 +514,7 @@ export const automationsPort: AutomationsPort = {
     const provider = data.provider || DEFAULT_PROVIDER;
     const { schedule, check, issues, runsIn } = data;
     const refused =
-      fieldsRefusal({ schedule, provider, check: !!check, issues: !!issues }) ??
+      fieldsRefusal({ schedule, provider, model: data.model, check: !!check, issues: !!issues }) ??
       (await placeFailure({ userId, projectId: data.projectId, provider, runsIn }));
     if (refused) return err(refused);
 

@@ -36,6 +36,7 @@ import { CODE_TOUR_DATA_HANDLERS } from './data-message-handlers-code-tours.js';
 import { FACTORY_DATA_HANDLERS } from './data-message-handlers-factory.js';
 import { ISSUE_DATA_HANDLERS } from './data-message-handlers-issues.js';
 import { MCP_CONNECTION_DATA_HANDLERS } from './data-message-handlers-mcp-connections.js';
+import { MODEL_ROUTE_DATA_HANDLERS } from './data-message-handlers-model-route.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
 import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
 import { THREAD_TOOL_DATA_HANDLERS } from './data-message-handlers-thread-tools.js';
@@ -47,6 +48,7 @@ import {
   onFactoryThreadTerminal,
 } from './factory/engine/index.js';
 import * as messageQueueRepo from './message-queue-repository.js';
+import { endTurn } from './model-router/index.js';
 import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
@@ -113,6 +115,14 @@ function notifyTerminalStatusPersisted(
   void onAutomationThreadTerminal(threadId, status).catch((error) =>
     log.error('Failed to complete automation run', {
       namespace: 'automation',
+      threadId,
+      error: errorMessage(error),
+    }),
+  );
+  // A turn whose model the router chose ends here, with what it cost and how it went.
+  void endTurn(threadId, status).catch((error) =>
+    log.error('Failed to record how a routed turn ended', {
+      namespace: 'model-router',
       threadId,
       error: errorMessage(error),
     }),
@@ -712,6 +722,7 @@ const DATA_MESSAGE_HANDLERS = {
   ...SPAWN_THREAD_DATA_HANDLERS,
   ...AUTOMATION_DATA_HANDLERS,
   ...SECRET_REQUEST_DATA_HANDLERS,
+  ...MODEL_ROUTE_DATA_HANDLERS,
   ...ARTIFACT_DATA_HANDLERS,
   ...CODE_TOUR_DATA_HANDLERS,
   ...MCP_CONNECTION_DATA_HANDLERS,

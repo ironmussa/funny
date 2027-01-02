@@ -4,6 +4,7 @@
  * client, so both offer the same levels for the same model.
  */
 
+import { isAutoModel } from './models.js';
 import { getProviderDescriptor } from './provider-descriptors.js';
 
 export interface EffortConfig {
@@ -26,7 +27,7 @@ export const EFFORT_LEVELS: EffortConfig[] = [
 
 // Claude models that support effort beyond low/medium/high.
 // Keys are the friendly model names from `@funny/shared` models registry.
-const CLAUDE_MODELS_WITH_XHIGH = new Set([
+const CLAUDE_MODELS_WITH_XHIGH = new Set<string>([
   'opus-4.7',
   'opus-4.8',
   'opus-5',
@@ -35,7 +36,7 @@ const CLAUDE_MODELS_WITH_XHIGH = new Set([
   'sonnet-5.6',
   'haiku-5.5',
 ]);
-const CLAUDE_MODELS_WITH_MAX = new Set([
+const CLAUDE_MODELS_WITH_MAX = new Set<string>([
   'opus-4.7',
   'opus-4.8',
   'opus-5',
@@ -65,6 +66,8 @@ const GROK_MODELS_WITHOUT_XHIGH = new Set(['grok-4.5']);
 
 /** Get available effort levels for a given provider + model. Returns empty array if not supported. */
 export function getEffortLevels(model: string, provider?: string): EffortConfig[] {
+  // Its turns run on any provider: the runner fits the level to the model it gets.
+  if (isAutoModel(model)) return [...EFFORT_LEVELS];
   if (provider && !getProviderDescriptor(provider)?.capabilities.effort) return [];
   if (provider === 'codex') {
     return EFFORT_LEVELS.filter((e) => {

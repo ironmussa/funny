@@ -321,6 +321,13 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
     'ok',
     'thread t1 outside sandbox runner scope',
   ],
+  'data:route_model': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'ok',
+    'thread t1 outside sandbox runner scope',
+  ],
   'data:get_minimax_api_key': ['user', 'ok', 'ok', 'ok', 'ok'],
   'data:update_profile': [
     'user',
@@ -839,10 +846,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 105 operations, and no other', () => {
+  test('the table covers the 106 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(105);
+    expect(Object.keys(EXPECTED)).toHaveLength(106);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

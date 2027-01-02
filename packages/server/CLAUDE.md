@@ -192,6 +192,17 @@ Every decision is the server's, from the stored rows. Details: [openwiki](../../
 - **A link is per respondent**, stored as a hash, shown once, revocable. The respondent has no account: `/f/<token>` and `/api/public/forms/:token` are mounted before the session middleware.
 - **An agent makes one with the `funny-artifact` command** (`$FUNNY_ARTIFACT`, `runtime/services/agent-artifact-command.ts`, skill `skills/to-form/`), never an MCP tool. The server acts as the thread's owner and refuses read-only and sandbox threads (`artifactAgentRefusal`); `canUseArtifactCommand` in the runner's `thread-context.ts` keeps the token out of their environment.
 
+## The automatic model (`auto-model-routing`)
+
+A thread set to `funny-auto` (`AUTO_MODEL`) gets a real provider and model per turn from `services/model-router/` (the runner asks with `data:route_model`). Guide: [docs/guides/auto-model.md](../../docs/guides/auto-model.md).
+
+- **The engine runs in a child process** (`worker.ts`, built as its own file): never import it, or its native packages, into the server.
+- **funny ships no binary or model of it**, and its packages are not dependencies of the server. Without them a turn keeps its level, or gets the strongest one.
+- **It never fails a turn and never moves a thread down.** It says the level; the owner's `autoModelLevels` say the model.
+- **It answers only a provider the runner sent** (`modelOfLevel`): those are the ones that hold the thread's limits.
+- **`turn-log.ts` is the only writer of `auto_model_turns`** (one row per routed turn, `running` to an end state). Never store a prompt there.
+- **`funny-auto` is not in `MODEL_REGISTRY`.** Keep it out, so automations and factory steps refuse it.
+
 ## Automations
 
 Flow and tables: [openwiki](../../openwiki/architecture/pipelines-and-automation.md).

@@ -3,6 +3,7 @@ import type {
   ResolvedAgentExecutionProfileResponse,
   UpdateProfileRequest,
 } from '@funny/shared';
+import type { DataOperationInput } from '@funny/shared/runner-data-operations';
 
 import { isObject } from '../lib/value-guards.js';
 import { sendRemoteData } from './remote-data-channel.js';
@@ -93,6 +94,12 @@ class RemoteProjectIdentityClient {
   } | null> {
     return this.request('data:get_project_secrets', { threadId });
   }
+  /** The provider and model this turn of a thread set to the automatic model runs on. */
+  routeModel(
+    input: Omit<DataOperationInput<'data:route_model'>, 'type'>,
+  ): Promise<{ provider?: string; model?: string } | null> {
+    return this.request('data:route_model', input);
+  }
   async updateProfile(userId: string, data: UpdateProfileRequest): Promise<any> {
     return (await this.request('data:update_profile', { userId, payload: data }))?.profile ?? null;
   }
@@ -177,6 +184,9 @@ export const remoteGetGithubAppToken = remoteProjectIdentityClient.getGithubAppT
   remoteProjectIdentityClient,
 );
 export const remoteGetProjectSecrets = remoteProjectIdentityClient.getProjectSecrets.bind(
+  remoteProjectIdentityClient,
+);
+export const remoteRouteModel = remoteProjectIdentityClient.routeModel.bind(
   remoteProjectIdentityClient,
 );
 export const remoteUpdateProfile = remoteProjectIdentityClient.updateProfile.bind(

@@ -15,6 +15,7 @@ import type { StartAgentOptions } from '@funny/core/agents';
 import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
 import { ok } from 'neverthrow';
 
+import type { ModelRouteRequest } from '../../services/agent-startup/auto-model.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { unmockedExport } from './unmocked-export.js';
@@ -34,6 +35,12 @@ export const edges = {
     }> => ({
       secrets: [],
     }),
+  ),
+  installedProviders: vi.fn((): string[] => ['claude', 'codex']),
+  /** The server's answer to a thread set to the automatic model. */
+  routeModel: vi.fn(
+    async (_request: ModelRouteRequest): Promise<{ provider?: string; model?: string } | null> =>
+      null,
   ),
   resolveEffectiveProfile: vi.fn(async (): Promise<ResolvedAgentExecutionProfileResponse> => ({
     profile: null,
@@ -151,6 +158,12 @@ mock.module('../../services/sensitive-path-bypass.js', () => ({
 }));
 mock.module('../../services/remote-project-identity-client.js', () => ({
   remoteGetProjectSecrets: (threadId: string) => edges.getProjectSecrets(threadId),
+  remoteRouteModel: (request: ModelRouteRequest) => edges.routeModel(request),
+}));
+// What is installed on the machine that runs the tests does not matter.
+mock.module('../../utils/provider-detection.js', () => ({
+  resolveProviderAvailability: async () => edges.installedProviders(),
+  getAvailableProviders: async () => new Map(),
 }));
 mock.module('../../services/git-checkpoints.js', () => ({
   captureGitCheckpoint: (...args: unknown[]) => edges.captureGitCheckpoint(...args),
@@ -392,6 +405,7 @@ export function resetEdges(): void {
   edges.mkdirSync.mockImplementation(() => undefined);
   edges.getProject.mockImplementation(async () => undefined);
   edges.getProjectSecrets.mockImplementation(async () => ({ secrets: [] }));
+  edges.routeModel.mockImplementation(async () => null);
   edges.resolveEffectiveProfile.mockImplementation(async () => ({ profile: null, env: {} }));
   edges.getProviderKey.mockImplementation(async () => undefined);
   edges.getProfile.mockImplementation(async () => null);

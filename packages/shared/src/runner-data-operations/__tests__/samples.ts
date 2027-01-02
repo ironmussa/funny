@@ -2455,4 +2455,40 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:route_model': {
+    kind: 'routeModel',
+    cases: [
+      {
+        body: {
+          threadId: 't1',
+          prompt: 'fix the typo',
+          providers: ['claude', 'codex'],
+          unavailableModels: ['opus-5.6'],
+          sameTurn: true,
+        },
+        value: {
+          threadId: 't1',
+          prompt: 'fix the typo',
+          providers: ['claude', 'codex'],
+          unavailableModels: ['opus-5.6'],
+          sameTurn: true,
+        },
+        received: {
+          threadId: 't1',
+          prompt: 'fix the typo',
+          providers: ['claude', 'codex'],
+          unavailableModels: ['opus-5.6'],
+          sameTurn: true,
+        },
+        request: {
+          type: 'data:route_model',
+          threadId: 't1',
+          prompt: 'fix the typo',
+          providers: ['claude', 'codex'],
+          unavailableModels: ['opus-5.6'],
+          sameTurn: true,
+        },
+      },
+    ],
+  },
 };

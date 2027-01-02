@@ -220,6 +220,48 @@ export const messageSearchText = sqliteTable('message_search_text', {
   text: text('text').notNull(),
 });
 
+/**
+ * One turn of a thread set to the automatic model (openspec
+ * `auto-model-routing`): what was chosen and how the turn ended. Its states are
+ * in `server/services/model-router/turn-log.ts`. It never holds the prompt: that is
+ * the message's, and goes with it.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const autoModelTurns = sqliteTable(
+  'auto_model_turns',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
+    /** The user message that started the turn. */
+    messageId: text('message_id'),
+    userId: text('user_id').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    /** `light` | `mid` | `frontier`: the level judged, whatever model could run. */
+    level: text('level').notNull(),
+    /** `judged` | `continuation` | `not-installed` | `engine-failed`. */
+    reason: text('reason').notNull(),
+    /** 0 to 1, when the classifier was asked. */
+    difficulty: real('difficulty'),
+    /** `running` | `completed` | `failed` | `stopped` | `interrupted` | `replaced`. */
+    state: text('state').notNull(),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+    /** The thread's cost when the turn started, in USD. */
+    costBefore: real('cost_before').notNull(),
+    /** What the turn cost, in USD. */
+    cost: real('cost'),
+    toolCalls: integer('tool_calls'),
+    failedToolCalls: integer('failed_tool_calls'),
+    /** `passed` | `failed`: the last `funny_run_checks` of the turn; null without one. */
+    checks: text('checks'),
+  },
+  (table) => [index('idx_auto_model_turns_thread').on(table.threadId, table.startedAt)],
+);
+
 export const startupCommands = sqliteTable('startup_commands', {
   id: text('id').primaryKey(),
   projectId: text('project_id')
@@ -574,6 +616,8 @@ export const userProfiles = sqliteTable('user_profiles', {
   threadMessageLimits: text('thread_message_limits'),
   /** JSON `AgentThreadModel[]`: the models the user's agents may start a thread on; null = the defaults. */
   agentThreadModels: text('agent_thread_models'),
+  /** JSON `AutoModelLevelChanges`: the levels the user changed; null = the defaults. */
+  autoModelLevels: text('auto_model_levels'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

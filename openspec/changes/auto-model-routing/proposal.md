@@ -1,35 +1,29 @@
 ## Why
 
-Today every thread carries a fixed `(provider, model)` chosen by hand in the UI. Users either over-pay by running everything on a frontier model (`DEFAULT_MODEL = 'opus-4.8'`) or under-power complex tasks by picking something cheap. Competitors (e.g. Factory Router) now select the model per task automatically and cut 20-25% of token spend while keeping frontier-level quality. funny already has the raw signals to do the same — a code-graph for fan-out, diffs, context-window metadata, and an autonomous loop with retry/escalation state — but no layer that turns those signals into a model choice.
+Every thread runs on a model its user picked by hand. Most leave the default, so a typo costs as much as a redesign; others pick something cheap and a hard task fails. funny should choose per turn, quickly and without sending the prompt to another service.
+
+An earlier version of this change described keyword rules in the runner. It was replaced before any code existed: rules alone judge too little of a task, and a runner (above all a sandbox) is the wrong place for a model of hundreds of MB.
 
 ## What Changes
 
-- Add a new sentinel model value **`'auto'`** to `AgentModel`. When a thread's model is `'auto'`, the runner resolves a concrete `(provider, model)` at spawn time instead of using a fixed value.
-- Introduce a **pure routing layer** in `packages/core` that maps cheap, non-LLM task features to a model **tier** (`light | mid | frontier`) and then to a concrete model from the existing registry.
-- Resolve the route **in the runner just before `startAgent`** (`agent-runner` / `agent-lifecycle`), where code-graph, diff, and cwd signals are available. No server-side or UI routing decision in v1.
-- Ship a pure, tested `escalateTier()` primitive so a later version can drive escalation-by-result, but do **not** wire escalation into any run in v1 (see below).
-- Extend `ModelDefinition` in `packages/shared/src/models.ts` with routing metadata (`tier`, `relCost`, optional `strengths`) so the registry stays the single source of truth.
-- Log every routing decision (features in, model out, outcome) as **telemetry** to tune thresholds later.
-- **Out of scope for v1 (deferred to v2):**
-  - The LLM "gatekeeper" classifier (e.g. Gemma 4 12B / Haiku) for ambiguous tasks. The architecture leaves a seam for it but v1 is heuristic-only.
-  - **Full escalation-by-result.** The retry counters (`ciAttempts`, `reviewAttempts`, `escalated`) live in `packages/agent` (`@funny/orchestrator`), a separate engine the runtime does not import — a v1 `'auto'` thread spawned via the runner never enters that `Session` loop, so there is no path to escalate. A mid-session model swap would also invalidate the provider prompt cache. v2 chooses the escalation home and weighs cache cost vs. gain.
+- A new model value, **`funny-auto`** ("Auto" in the picker), for a thread of any provider. It is experimental and opt-in; `DEFAULT_MODEL` does not change.
+- **The server chooses the provider and the model.** At the start of each turn of such a thread the runner asks it (`data:route_model`: thread id, message, and the providers that can run the turn there). If the answer is late or fails, the runner uses the default model of the thread's provider.
+- **The engine** is NVIDIA Switchyard's `CompositeRouter` with a local classifier (`Bitropy/prompt-difficulty-router-small`, 8-bit ONNX) as its judge, in a child process that exists only while Auto is used.
+- **Three levels** (light, normal, strong). Each user sets the model of each one in Settings > Models, from any provider; the defaults are `haiku-5.5`, `sonnet-5.6` and the default model. A thread moves up and never down.
+- **Every routed turn is recorded** (`auto_model_turns`): what was chosen and why, and how it ended (state, cost, tool calls, failed ones, last check). Nothing learns from it yet.
+- The chosen model is stored on the message and shown under it.
+- The picker offers Auto only on a server where the router's files are installed. funny ships neither binaries nor models.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `model-routing`: Automatic, per-task selection of `(provider, model)` from cheap task features, behind an `'auto'` model value, with decision telemetry. Ships the `escalateTier()` primitive; full escalation-by-result is deferred to v2.
-
-### Modified Capabilities
-
-<!-- None — no existing spec-level behavior changes; fixed-model selection remains the default and is unaffected. -->
+- `model-routing`: per-turn choice of a provider and model behind the `funny-auto` value.
 
 ## Impact
 
-- **`packages/shared/src/models.ts`** — `ModelDefinition` gains `tier`/`relCost`/`strengths`; `AgentModel` gains `'auto'`; new helpers to list models by tier.
-- **`packages/core/src/routing/` (new)** — pure `router.ts` (`extractFeatures`, `route`) returning `neverthrow` `Result` (required in `core`).
-- **`packages/runtime/src/services/agent-runner.ts` / agent-lifecycle** — resolve `'auto'` → concrete model before `startAgent`; emit telemetry.
-- **`packages/agent/src/core/session.ts`** — no change in v1. (v2 escalation would hook here, re-routing one tier up on retry.)
-- **Validation** — `agentModelSchema` (`packages/runtime/src/validation/schemas.ts`) must accept `'auto'`.
-- **Client** — `'auto'` becomes a selectable option in the model picker (label + i18n key); no other UI change required.
-- **No breaking changes** — fixed-model threads behave exactly as before; `'auto'` is purely additive.
+- **Server:** `services/model-router/` (engine, policy, history, turn log, service, worker), one data handler, `settings.getModelRouter`, a second file in the build.
+- **Runner:** `agent-startup/auto-model.ts` and `runnable-providers.ts`, called by `agent-lifecycle.ts`.
+- **Shared and protocol:** `AUTO_MODEL`, the operation `data:route_model` (protobuf field 131), `routedModel` in `thread:updated`.
+- **Client:** the picker's Auto group, the levels in Settings > Models, the live label.
+- **Database:** `user_profiles.auto_model_levels` and the table `auto_model_turns`. No new dependency of the server.

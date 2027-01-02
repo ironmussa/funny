@@ -12,7 +12,8 @@ import {
 } from 'bun:test';
 
 // Window events must go through jsdom (see the helper).
-import type { GitStatusInfo, ThreadStatus } from '@funny/shared';
+import type { GitStatusInfo, AgentModel, ThreadStatus } from '@funny/shared';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { mocked, waitFor } from '@funny/test-kit';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -252,6 +253,66 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(readThreadIndex().threadsById.t1.permissionMode).toBe('plan');
     expect(useThreadStore.getState().threadDataById.t1.permissionMode).toBe('plan');
     expect(useThreadStore.getState().activeThread?.permissionMode).toBe('plan');
+  });
+
+  test('thread:updated puts the routed model on the newest message sent with auto', () => {
+    const thread = buildThreadWithMessages({
+      model: AUTO_MODEL,
+      messages: [
+        { id: 'm1', threadId: 't1', role: 'user', content: 'a', timestamp: '1', model: AUTO_MODEL },
+        { id: 'm2', threadId: 't1', role: 'user', content: 'b', timestamp: '2', model: AUTO_MODEL },
+        { id: 'm3', threadId: 't1', role: 'assistant', content: 'c', timestamp: '3' },
+      ],
+    });
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ model: AUTO_MODEL }) },
+        threadDataById: { t1: thread },
+        selectedThreadId: 't1',
+        activeThread: thread,
+      }),
+    );
+    const send = (routedModel: string) =>
+      captureHandlers()['thread:updated']({ threadId: 't1', data: { routedModel } });
+    const models = () =>
+      useThreadStore.getState().threadDataById.t1.messages.map((message) => message.model);
+
+    send('haiku-5.5');
+    expect(models()).toEqual([AUTO_MODEL, 'haiku-5.5', undefined]);
+    // The thread itself stays on the automatic model, and a second event changes nothing.
+    send('opus-5.6');
+    expect(models()).toEqual([AUTO_MODEL, 'haiku-5.5', undefined]);
+    expect(readThreadIndex().threadsById.t1.model).toBe(AUTO_MODEL);
+  });
+
+  test('thread:updated puts the routed model on the newest message when older pages pushed it out', () => {
+    const newest = {
+      id: 'm9',
+      threadId: 't1',
+      role: 'user' as const,
+      content: 'z',
+      timestamp: '9',
+      model: AUTO_MODEL as AgentModel,
+    };
+    const thread = buildThreadWithMessages({
+      model: AUTO_MODEL,
+      // An earlier turn whose route request failed still says Auto.
+      messages: [{ ...newest, id: 'm1', timestamp: '1' }],
+      hasMoreAfter: true,
+      lastUserMessage: newest,
+    });
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ model: AUTO_MODEL }) },
+        threadDataById: { t1: thread },
+        selectedThreadId: 't1',
+        activeThread: thread,
+      }),
+    );
+    captureHandlers()['thread:updated']({ threadId: 't1', data: { routedModel: 'opus-5.6' } });
+    const { messages, lastUserMessage } = useThreadStore.getState().threadDataById.t1;
+    expect(lastUserMessage?.model).toBe('opus-5.6');
+    expect(messages[0]?.model).toBe(AUTO_MODEL);
   });
 
   // Regression: after a follow-up switched provider and model, the context

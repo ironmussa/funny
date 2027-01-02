@@ -144,7 +144,7 @@ mock.module('../../services/service-registry.js', () => ({
 
 import type { ApprovedCall, SteerRefusal } from '@funny/core/agents';
 import { internal, type DomainError } from '@funny/shared/errors';
-import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
+import { AUTO_MODEL, DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
@@ -1705,6 +1705,35 @@ describe('sendMessage — queue and interactive tool flows', () => {
       threadId: 't-completed',
       data: { provider: 'codex' },
     });
+  });
+
+  test('the automatic model keeps the thread’s provider and session', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-completed',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'completed',
+      stage: 'in_progress',
+      provider: 'codex',
+      model: 'gpt-5.6-sol',
+      permissionMode: 'autoEdit',
+      sessionId: 'codex-session',
+      worktreePath: null,
+    });
+    mocks.tm.updateThread.mockClear();
+
+    // The picker may still name the provider of an older turn.
+    const result = await sendMessage({
+      threadId: 't-completed',
+      userId: 'u-1',
+      content: 'continue',
+      provider: 'claude',
+      model: AUTO_MODEL,
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith('t-completed', { model: AUTO_MODEL });
+    expect(mocked(startAgent).mock.calls.at(-1)?.[8]).toBe('codex');
   });
 
   test('clears sessionId when model changes mid-thread', async () => {

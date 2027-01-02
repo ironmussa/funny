@@ -1,9 +1,11 @@
 import type { PermissionMode, ThreadMode } from '@funny/shared';
+import { AUTO_MODEL, DEFAULT_PROVIDER, isAutoModel } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
+import { useAutoModelAvailable } from '@/data/model-router/hooks';
 import { useProjectSandbox } from '@/data/runner/hooks';
 import { useRunnerProviders } from '@/data/runner/hooks';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
@@ -16,6 +18,7 @@ import {
   getEffortLevels,
   normalizeEffort,
   parseUnifiedModel,
+  withAutoModel,
 } from '@/lib/providers';
 import { buildRuntimeModes, isSandboxRuntimeChoice } from '@/lib/thread-payload';
 import { runsInSandbox } from '@/lib/thread-variant';
@@ -24,9 +27,16 @@ import { useUIStore } from '@/stores/ui-store';
 
 type ModelGroups = { disabled?: boolean; models: { value: string }[] }[];
 
+const isAutoChoice = (unifiedModel: string) => isAutoModel(parseUnifiedModel(unifiedModel).model);
+
 /** First usable model when the current selection can't run on the target, else undefined. */
 function findSandboxFallbackModel(groups: ModelGroups, unifiedModel: string) {
-  const usable = groups.find((g) => !g.disabled)?.models[0];
+  const usableModels = groups.filter((g) => !g.disabled).flatMap((g) => g.models);
+  // The automatic model stays selected: it only moves to a provider the sandbox has.
+  const usable =
+    (isAutoChoice(unifiedModel)
+      ? usableModels.find(({ value }) => isAutoChoice(value))
+      : undefined) ?? usableModels[0];
   const selectedUsable = groups.some(
     (g) => !g.disabled && g.models.some((m) => m.value === unifiedModel),
   );
@@ -120,6 +130,8 @@ export function usePromptRuntime({
 
 /** Visible model groups, restricted to sandbox-capable providers when targeting a sandbox. */
 function useVisibleModelGroups(unifiedModel: string, targetsSandbox: boolean) {
+  const { t } = useTranslation();
+  const autoModel = useAutoModelAvailable();
   const baseUnifiedModelGroups = useUnifiedPromptModelGroups();
   const hiddenPromptModels = useSettingsStore((s) => s.hiddenPromptModels);
   return useMemo(() => {
@@ -128,8 +140,15 @@ function useVisibleModelGroups(unifiedModel: string, targetsSandbox: boolean) {
       hiddenPromptModels,
       unifiedModel,
     );
-    return targetsSandbox ? applySandboxModelGroups(visible) : visible;
-  }, [baseUnifiedModelGroups, hiddenPromptModels, unifiedModel, targetsSandbox]);
+    const onTarget = (groups: typeof visible) =>
+      targetsSandbox ? applySandboxModelGroups(groups) : groups;
+    const selected = parseUnifiedModel(unifiedModel);
+    // A thread set to Auto keeps it while the server has not said whether it offers it.
+    if (!autoModel && !isAutoModel(selected.model)) return onTarget(visible);
+    const provider = targetsSandbox ? DEFAULT_PROVIDER : selected.provider;
+    const labels = { group: t('thread.model.auto'), option: t('thread.model.autoOption') };
+    return withAutoModel(onTarget(visible), provider, labels, onTarget(baseUnifiedModelGroups));
+  }, [baseUnifiedModelGroups, hiddenPromptModels, unifiedModel, targetsSandbox, autoModel, t]);
 }
 
 /** Calls `onProviderChange` once per distinct provider, whatever the source of the change. */
@@ -259,7 +278,12 @@ function usePromptModelSelection(args: ModelSelectionArgs) {
     const offered = unifiedModelGroups
       .filter((group) => !group.disabled)
       .flatMap((group) => group.models)[0]?.value;
-    if (offered) setUnifiedModel(offered);
+    // Auto stays selected: it only takes the name of a provider that is on.
+    const next =
+      offered && isAutoChoice(unifiedModel)
+        ? `${parseUnifiedModel(offered).provider}:${AUTO_MODEL}`
+        : offered;
+    if (next && next !== unifiedModel) setUnifiedModel(next);
   }
   // Choosing a sandbox moves a selection it can't run to its first usable model.
   // Adjusted during render; the provider notifier reports the new provider

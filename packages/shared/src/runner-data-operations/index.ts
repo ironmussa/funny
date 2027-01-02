@@ -20,6 +20,7 @@ import { FACTORY_OPERATIONS } from './factory.js';
 import { ISSUE_OPERATIONS } from './issues.js';
 import { MCP_CONNECTION_OPERATIONS } from './mcp-connections.js';
 import { MESSAGE_OPERATIONS } from './messages.js';
+import { MODEL_ROUTE_OPERATIONS } from './model-route.js';
 import { PERMISSION_OPERATIONS } from './permissions.js';
 import { PROFILE_OPERATIONS } from './profile.js';
 import { PROJECT_OPERATIONS } from './projects.js';
@@ -61,6 +62,7 @@ export const DATA_OPERATIONS = [
   ...ARTIFACT_OPERATIONS,
   ...CODE_TOUR_OPERATIONS,
   ...MCP_CONNECTION_OPERATIONS,
+  ...MODEL_ROUTE_OPERATIONS,
 ] as const;
 
 /** Any entry of the catalog. */

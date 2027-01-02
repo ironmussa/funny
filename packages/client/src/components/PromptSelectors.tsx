@@ -25,6 +25,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
+  canConfigureProvider,
   modelPicker,
   type ModelPicker,
   type ModelPickerInput,
@@ -102,11 +103,6 @@ const MODELS_PROBLEM_SUFFIX: Record<ProviderModelsProblem, string> = {
 function groupSuffix(group: PickerGroup): string | null {
   if (group.disabledReason) return DISABLED_REASON_SUFFIX[group.disabledReason];
   return group.modelsProblem ? MODELS_PROBLEM_SUFFIX[group.modelsProblem] : null;
-}
-
-/** Groups whose provider can be installed/configured from the picker. */
-function canConfigureProvider(group: PickerGroup): boolean {
-  return group.disabledReason !== 'no-runner' && group.disabledReason !== 'sandbox-unsupported';
 }
 
 /** An effort's name, with what it means on hover when there is something to say. */

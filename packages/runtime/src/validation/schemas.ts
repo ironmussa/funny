@@ -9,7 +9,7 @@ import { factoryStageEnvironmentSchema } from '@funny/shared/contracts/factory-d
 import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
-import { DEFAULT_PROVIDER, providerModelProblem } from '@funny/shared/models';
+import { DEFAULT_PROVIDER, isAutoModel, providerModelProblem } from '@funny/shared/models';
 import { MAX_ROLE_INPUT_LENGTH, MAX_ROLE_INPUTS, ROLE_INPUT_NAME } from '@funny/shared/role-inputs';
 import { isThreadId } from '@funny/shared/thread-id';
 import { toolPolicyIdSchema } from '@funny/shared/tool-policy';
@@ -41,6 +41,8 @@ function validateProviderModel(
   data: { provider?: string; model?: string },
   ctx: z.RefinementCtx,
 ): void {
+  // Only a thread takes the automatic model: the rule itself, which the factory shares, refuses it.
+  if (isAutoModel(data.model)) return;
   const problem = providerModelProblem(data.provider, data.model);
   if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['model'], message: problem });
 }

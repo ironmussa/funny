@@ -2,7 +2,9 @@ import { describe, test, expect } from 'bun:test';
 
 import { getEffortLevels } from '../effort-levels.js';
 import {
+  AUTO_MODEL,
   DEFAULT_FOLLOW_UP_MODE,
+  DEFAULT_MODEL,
   followUpNeverCutsTurn,
   resolveModelId,
   getDefaultModel,
@@ -17,6 +19,7 @@ import {
   getAttachmentLimits,
   KNOWN_PROVIDER_IDS,
   MODEL_REGISTRY,
+  providerModelProblem,
   PROVIDER_LABELS,
   retiredProviderProblem,
   type AgentModel,
@@ -31,6 +34,20 @@ test('a follow-up never cuts a Claude turn that thinks for long', () => {
   expect(followUpNeverCutsTurn('claude', 'xhigh')).toBe(true);
   expect(followUpNeverCutsTurn('claude', 'high')).toBe(false);
   expect(followUpNeverCutsTurn('codex', 'xhigh')).toBe(false);
+});
+
+test('the automatic model is offered by no list and never resolves to a model id', () => {
+  expect(getProviderModels('claude')).not.toContain(AUTO_MODEL);
+  for (const provider of ['claude', 'pi', 'cursor', 'external-one', undefined]) {
+    expect(providerModelProblem(provider, AUTO_MODEL)).not.toBeNull();
+  }
+  expect(() => resolveModelId('claude', AUTO_MODEL)).toThrow();
+  // It shows the window and the efforts of the models it chooses from.
+  expect(getModelContextWindow('claude', AUTO_MODEL)).toBe(
+    getModelContextWindow('claude', DEFAULT_MODEL),
+  );
+  expect(getModelContextWindow('external-one', AUTO_MODEL)).toBe(200_000);
+  expect(getEffortLevels(AUTO_MODEL, 'claude')).toEqual(getEffortLevels(DEFAULT_MODEL, 'claude'));
 });
 
 // ── resolveModelId ──────────────────────────────────────────────

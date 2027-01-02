@@ -286,11 +286,26 @@ export const MODEL_REGISTRY = {
   grok: grokModels,
 } as const satisfies Record<ProviderId, Record<string, ModelDefinition>>;
 
+/**
+ * The automatic model (openspec `auto-model-routing`): the server chooses a
+ * real one, of any provider, at the start of each turn, and the thread's
+ * `provider` is the one its last turn ran on. It is not in the registry, so no
+ * list offers it, automations and factory steps refuse it, and `resolveModelId`
+ * throws before it could reach a provider. Not `auto`: a provider's own catalog
+ * can have a model with that name.
+ */
+export const AUTO_MODEL = 'funny-auto';
+
+/** Whether `model` is the automatic one. */
+export function isAutoModel(model: string | null | undefined): boolean {
+  return model === AUTO_MODEL;
+}
+
 // ── Derived model type unions ─────────────────────────────────
 
 export type ClaudeModel = keyof typeof claudeModels;
 export type CodexModel = keyof typeof codexModels;
-export type AgentModel = { [P in ProviderId]: ModelsOf<P> }[ProviderId];
+export type AgentModel = { [P in ProviderId]: ModelsOf<P> }[ProviderId] | typeof AUTO_MODEL;
 
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
@@ -543,6 +558,10 @@ export function getProviderModelsWithLabels(provider: AgentProvider): ModelInfo[
 
 /** Get the context window for a model (falls back to provider sentinel, then 200k). */
 export function getModelContextWindow(provider: AgentProvider, model: AgentModel): number {
+  // A provider outside the registry has no default model to take it from.
+  if (isAutoModel(model) && isRegistryProvider(provider)) {
+    return getModelContextWindow(provider, getDefaultModel(provider));
+  }
   return (
     getModelDefinition(provider, model)?.contextWindow ??
     getModelDefinition(provider, 'default')?.contextWindow ??
@@ -612,21 +631,24 @@ export function retiredProviderProblem(provider: string): string | null {
 
 /**
  * Why `model` cannot run on `provider`, or null when it can (or when there is
- * nothing to check). Providers with a dynamic catalog
- * accept any non-empty id, discovered at runtime;
- * a provider outside the registry is not checked here. The runtime's thread
+ * nothing to check). Providers with a dynamic catalog accept any non-empty id,
+ * discovered at runtime; a provider outside the registry is not checked here.
+ * The automatic model is refused on every provider, and without one. The runtime's thread
  * schemas and the issue factory's flow validation share this rule.
  */
 export function providerModelProblem(
   provider: string | undefined,
   model: string | undefined,
 ): string | null {
+  if (isAutoModel(model)) return 'The automatic model is only for threads';
   if (!provider || !model) return null;
   if (hasDynamicCatalog(provider)) return null;
-  if (!(provider in MODEL_REGISTRY)) return null;
-  // SAFETY: the `in` check above proved `provider` names a MODEL_REGISTRY entry.
+  if (!Object.hasOwn(MODEL_REGISTRY, provider)) return null;
+  // SAFETY: the check above proved `provider` names a MODEL_REGISTRY entry.
   const bucket: object = MODEL_REGISTRY[provider as keyof typeof MODEL_REGISTRY];
-  return model in bucket ? null : `Invalid model "${model}" for provider "${provider}"`;
+  return Object.hasOwn(bucket, model)
+    ? null
+    : `Invalid model "${model}" for provider "${provider}"`;
 }
 
 /** Check if a model belongs to the given provider. */

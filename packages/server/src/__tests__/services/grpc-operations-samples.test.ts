@@ -147,7 +147,7 @@ function overTheWire(kind: string, value: JsonObject): unknown {
 
 describe('server data operation samples', () => {
   test('there is a sample for each operation', () => {
-    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(105);
+    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(106);
   });
 
   for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {
@@ -161,4 +161,21 @@ describe('server data operation samples', () => {
       }
     });
   }
+
+  // Regression: proto3 drops an empty list and a `false`, so the usual question
+  // of a runner (no model too new, a new turn) was refused as malformed.
+  test('data:route_model is accepted with nothing unavailable and a new turn', async () => {
+    const question = {
+      threadId: 't1',
+      prompt: 'fix the typo',
+      providers: ['claude'],
+      unavailableModels: [],
+      sameTurn: false,
+    };
+    const received = overTheWire('routeModel', question);
+    expect(received).not.toHaveProperty('sameTurn');
+    // SAFETY: what proto-loader decodes of a JSON value is a JSON object.
+    const handed = await requestFor('routeModel', received as JsonObject);
+    expect(handed).toEqual({ type: 'data:route_model', ...question });
+  });
 });

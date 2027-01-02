@@ -8,7 +8,7 @@
  */
 
 import type { AgentProvider } from '@funny/shared';
-import { DEFAULT_MODEL, MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
+import { AUTO_MODEL, DEFAULT_MODEL, MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
 
 export interface ProviderConfig {
   value: AgentProvider;
@@ -107,6 +107,30 @@ export function getUnifiedModelOptions(
       })),
     };
   });
+}
+
+/**
+ * The groups with the automatic model as one of its own, last: the server picks
+ * the provider of each turn, so it belongs to none. Its option carries
+ * `provider`, the one the thread has now, which choosing it does not change.
+ */
+export function withAutoModel(
+  groups: ModelSelectGroup[],
+  provider: string,
+  labels: { group: string; option: string },
+  /** Every provider, those whose models the user hid from the picker too. */
+  installed: ModelSelectGroup[] = groups,
+): ModelSelectGroup[] {
+  // It runs wherever any provider does.
+  const unavailable = installed.every((group) => group.disabled) ? installed[0] : undefined;
+  const auto: ModelSelectGroup = {
+    provider: AUTO_MODEL,
+    providerLabel: labels.group,
+    models: [{ value: `${provider}:${AUTO_MODEL}`, label: labels.option }],
+    disabled: !!unavailable,
+    disabledReason: unavailable?.disabledReason,
+  };
+  return [...groups, auto];
 }
 
 // ── Effort levels ───────────────────────────────────────────────

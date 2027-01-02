@@ -6,6 +6,7 @@
  */
 import type { ImageAttachment, Thread } from '@funny/shared';
 import { parseCodexCommand } from '@funny/shared/codex-commands';
+import { isAutoModel } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import type { TFunction } from 'i18next';
 import { useCallback, useLayoutEffect, useRef } from 'react';
@@ -117,6 +118,8 @@ async function ensureProviderReady(
   // A sandbox agent does not use the project's runner or its login: the server
   // proxies its model calls with the stored subscription token.
   if (targetsSandbox(p)) return true;
+  // Auto can run on any provider: the one it names is only that of the last turn.
+  if (isAutoModel(p.model)) return true;
   if (checking.current) return false;
   checking.current = true;
   try {

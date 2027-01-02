@@ -14,6 +14,7 @@ import { db } from '../../db/index.js';
 import { instanceSettings } from '../../db/schema.js';
 import { encrypt, decrypt } from '../../lib/crypto.js';
 import * as agentProfileRepo from '../../services/agent-execution-profile-repository.js';
+import { modelRouterInstalled } from '../../services/model-router/index.js';
 
 const profileNotFound = () => err(failure(404, 'Agent execution profile not found'));
 
@@ -95,6 +96,10 @@ export const settingsPort: SettingsPort = {
   async setProjectBinding(userId, projectId, profileId) {
     const binding = await agentProfileRepo.setProjectBinding(projectId, userId, profileId);
     return binding ? ok(binding) : profileNotFound();
+  },
+
+  async getModelRouter() {
+    return ok({ available: modelRouterInstalled() });
   },
 
   // Never exposes the password.

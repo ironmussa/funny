@@ -15,6 +15,7 @@ import {
 import { resetDataOwnershipCache } from '../../services/data-ownership.js';
 import { resetDataScopeCache } from '../../services/data-scope.js';
 import { SqlOperationIdempotencyStore } from '../../services/grpc/operation-idempotency.js';
+import { startTurn } from '../../services/model-router/turn-log.js';
 import { upsertProfile } from '../../services/profile-service.js';
 import { resetRunnerScopeCache } from '../../services/runner-scope.js';
 import { lineHasSteerShare, OWN_LINEAGE, threadLineage } from '../../services/thread-lineage.js';
@@ -1268,6 +1269,28 @@ describe('data-handler handleDataMessageWithAck', () => {
     const row = await db.select().from(schema.threads).where(eq(schema.threads.id, 't1')).get();
     expect(row?.status).toBe('running');
     expect(row?.title).toBe('Renamed from runner');
+  });
+
+  test('the end of a turn closes the record of its automatic model', async () => {
+    await startTurn({
+      threadId: 't1',
+      messageId: null,
+      userId: 'user-1',
+      provider: 'claude',
+      model: 'haiku-5.5',
+      level: 'light',
+      reason: 'judged',
+      costBefore: 0,
+    });
+    await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:update_thread',
+      threadId: 't1',
+      payload: { threadId: 't1', updates: { status: 'completed', cost: 0.5 } },
+    });
+    // Closed after the answer, which does not wait for it.
+    const turn = async () => (await db.select().from(schema.autoModelTurns))[0];
+    for (let i = 0; i < 100 && (await turn())?.state === 'running'; i++) await Bun.sleep(5);
+    expect(await turn()).toMatchObject({ state: 'completed', cost: 0.5 });
   });
 
   // The factory takes a thread an interrupted step started by its title, and a

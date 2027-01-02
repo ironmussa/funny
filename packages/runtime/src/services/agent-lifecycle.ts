@@ -20,6 +20,7 @@ import { reapOrphanedAgents, resolvePermissionApprovalCapability } from '@funny/
 import { getDiffSummary } from '@funny/core/git';
 import type { AgentProvider, AgentModel, PermissionMode, ThreadStatus } from '@funny/shared';
 import { internal, type DomainError, errorMessage as caughtMessage } from '@funny/shared/errors';
+import { isAutoModel } from '@funny/shared/models';
 import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
@@ -32,6 +33,7 @@ import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
 import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import type { OpenTurn } from './agent-runner-control.js';
+import { AutoModels, followAuto } from './agent-startup/auto-model.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
 import {
   createLaunchInputsLoader,
@@ -170,6 +172,7 @@ export class AgentLifecycleManager {
   private runSpans = new Map<string, ReturnType<typeof startSpan>>();
   /** The last start of each thread, replayed once when its resumed session is lost. */
   private lastStarts = new Map<string, StartRequest>();
+  private autoModels = new AutoModels();
   /**
    * The starts of each thread that have not handed their process to the
    * orchestrator yet. A stop that arrives meanwhile marks them stopped and
@@ -456,7 +459,7 @@ export class AgentLifecycleManager {
     // Clear stale DB-mapping state from previous runs
     this.state.clearRunState(threadId);
 
-    const begun = await this.transitionToRunning(threadId, provider);
+    const begun = await this.transitionToRunning(req);
     const ownerId = begun.currentThread?.userId;
     const startState: StartState = { ...begun, ownerId, promptStored: !!req.skipMessageInsert };
     checkpoint();
@@ -497,32 +500,37 @@ export class AgentLifecycleManager {
    * failure path (#195), an unresolvable cwd included.
    */
   private async runStartSequence(
-    req: StartRequest,
+    requested: StartRequest,
     startState: StartState,
     checkpoint: () => void,
   ): Promise<void> {
-    const { threadId, prompt, model, permissionMode } = req;
+    const { threadId, prompt, model, permissionMode } = requested;
     const { currentThread, resumeReason } = startState;
-    let cwd = req.cwd;
+    let cwd = requested.cwd;
 
     // Save user message in DB (skip when a draft message already exists).
     // The `prompt` we receive here is the agent-ready prompt (with file/symbol
     // contents inlined when references were used). Persist a path-only version
     // so the UI renders chips instead of dumping the full source files.
-    if (!req.skipMessageInsert) {
+    if (!requested.skipMessageInsert) {
       await this.threadManager.insertMessage({
         threadId,
         role: 'user',
         content: stripInlineReferencedContent(prompt),
-        images: req.images ? JSON.stringify(req.images) : null,
+        images: requested.images ? JSON.stringify(requested.images) : null,
         model,
         permissionMode,
-        effort: req.effort,
+        effort: requested.effort,
       });
       startState.promptStored = true;
     }
 
-    await this.guardColdPathSession(threadId, currentThread, req);
+    // Before the session is looked at: another provider cannot resume it.
+    const req = await this.autoModels.applyTo(requested, currentThread);
+    checkpoint();
+    const sessionThread = await followAuto(this.threadManager, currentThread, model, req.provider);
+
+    await this.guardColdPathSession(threadId, sessionThread, req);
     checkpoint();
 
     const ctx = await this.loadStartContext(threadId, prompt, resumeReason);
@@ -699,7 +707,7 @@ export class AgentLifecycleManager {
   }
 
   /** Drive the thread status machine to its running state and persist it. */
-  private async transitionToRunning(threadId: string, provider: AgentProvider) {
+  private async transitionToRunning({ threadId, provider, model }: StartRequest) {
     // Transition the thread status via the state machine
     const currentThread = await this.threadManager.getThread(threadId);
     // Whatever asked for it (a watcher, a job's end, a request): the agent of a
@@ -736,7 +744,8 @@ export class AgentLifecycleManager {
     // Update thread status + provider in DB, reset completedAt when restarting
     await this.threadManager.updateThread(threadId, {
       status: newStatus,
-      provider,
+      // The automatic model chooses it later; the request's may be an older turn's.
+      ...(!isAutoModel(model) && { provider }),
       completedAt: null,
     });
 
@@ -979,6 +988,7 @@ export class AgentLifecycleManager {
     this.state.cleanupThread(threadId);
     this.eventRouter.clearQueue(threadId);
     this.lastStarts.delete(threadId);
+    this.autoModels.forget(threadId);
   }
 
   /**

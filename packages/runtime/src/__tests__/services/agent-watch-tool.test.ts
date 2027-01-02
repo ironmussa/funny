@@ -3,6 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  offeredThreadModels,
+  type OfferedThreadModel,
+} from '@funny/shared/contracts/agent-thread-models';
 import { okAsync, errAsync } from 'neverthrow';
 
 const {
@@ -476,5 +480,57 @@ describe('the funny server instructions', () => {
     expect(text).toContain('schedules nothing');
     // An emulator launched as a command held its thread's follow-ups for an hour.
     expect(text).toContain('service: true');
+  });
+});
+
+describe('the model of funny_spawn_thread', () => {
+  const modelOf = (spawnModels?: OfferedThreadModel[]) =>
+    watchToolDefinitions({ threadId: PARENT_THREAD, userId: 'u1', spawnModels }).find(
+      (tool) => tool.name === 'funny_spawn_thread',
+    )!.schema.model;
+
+  test('offers what the owner chose, with their notes, and nothing else', () => {
+    const model = modelOf(
+      offeredThreadModels([
+        { provider: 'claude', model: 'haiku-5.5', effort: 'low', note: 'simple tasks' },
+      ]),
+    );
+    expect(model.description).toContain(
+      'claude:haiku-5.5:low (Claude Haiku 5.5, low thinking): simple tasks',
+    );
+    expect(model.safeParse('claude:haiku-5.5:low').success).toBe(true);
+    expect(model.safeParse('claude:opus-5.6').success).toBe(false);
+  });
+
+  test('by default offers current models, never the old bare names', () => {
+    expect(modelOf().safeParse('claude:sonnet-5.6').success).toBe(true);
+    expect(modelOf().safeParse('sonnet').success).toBe(false);
+  });
+
+  test('the child gets the provider, model and thinking level of the entry; an unknown one starts nothing', async () => {
+    getThread.mockResolvedValue({ id: PARENT_THREAD, projectId: 'proj-9', isScratch: 0 });
+    const tool = watchToolDefinitions({
+      threadId: PARENT_THREAD,
+      userId: 'u1',
+      spawnModels: offeredThreadModels([
+        { provider: 'codex', model: 'gpt-5.6-sol', effort: 'high', note: '' },
+      ]),
+    }).find(({ name }) => name === 'funny_spawn_thread')!;
+    const refused = await tool.run(
+      { title: 'T', prompt: 'p', model: 'claude:opus-5.6' },
+      undefined,
+    );
+    expect(refused.isError).toBe(true);
+    expect(createAndStartThread).not.toHaveBeenCalled();
+    await tool.run({ title: 'T', prompt: 'p', model: 'codex:gpt-5.6-sol:high' }, undefined);
+    expect(createAndStartThread.mock.calls[0][0]).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-5.6-sol',
+      effort: 'high',
+    });
+  });
+
+  test('has no argument when the owner offers none', () => {
+    expect(modelOf([])).toBeUndefined();
   });
 });

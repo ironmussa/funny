@@ -26,6 +26,7 @@ const parent: SpawnParentThread = {
   readOnly: false,
   runtime: 'local',
   source: 'web',
+  toolPolicy: 'default',
   permissionMode: null,
   lineage: OWN_LINEAGE,
 };
@@ -53,6 +54,7 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
   const launched: StartThreadInput[] = [];
   const sandboxes: SandboxSpawnInput[] = [];
   const asked: SpawnAsk[] = [];
+  const crew: Array<{ parentThreadId: string; childId: string }> = [];
   const recorded: Array<{ childId: string; parentThreadId: string }> = [];
   const deps: AgentSpawnThreadDeps = {
     loadParent: async () => (overrides.row === undefined ? parent : overrides.row),
@@ -81,13 +83,17 @@ function setup(overrides: Partial<AgentSpawnThreadDeps> & { row?: SpawnParentThr
     recordParent: async (childId, parentThreadId) => {
       recorded.push({ childId, parentThreadId });
     },
+    threadModels: async () => null,
+    noteChild: async (parentThreadId, childId) => {
+      crew.push({ parentThreadId, childId });
+    },
     launch: async (input) => {
       launched.push(input);
       return ok({ thread: {}, threadId: 'child-1', runnerId: 'r1' });
     },
     ...overrides,
   };
-  return { ...createAgentSpawnThread(deps), launched, recorded, sandboxes, asked };
+  return { ...createAgentSpawnThread(deps), launched, recorded, sandboxes, asked, crew };
 }
 
 describe('spawnThreadAccess', () => {
@@ -286,10 +292,94 @@ describe('createAgentSpawnThread', () => {
     }
   });
 
+  // openspec orchestrator-crew-wake, D2: an orchestrator starts several at once.
+  test.each([
+    ['', 'worktree'],
+    ['local', 'local'],
+    ['worktree', 'worktree'],
+  ] as const)('an orchestrator that names mode "%s" starts a %s thread', async (mode, expected) => {
+    const { spawn, launched } = setup({ row: { ...parent, toolPolicy: 'orchestrator' } });
+    expect((await spawn(request({ mode })))._unsafeUnwrap().mode).toBe(expected);
+    expect(launched[0]?.body).toMatchObject({ mode: expected });
+  });
+
+  test('tells the crew of each thread that started, a sandbox too, and of no other', async () => {
+    const started = setup();
+    await started.spawn(request());
+    await started.spawn(request({ mode: 'sandbox' }));
+    expect(started.crew).toEqual([
+      { parentThreadId: 't1', childId: 'child-1' },
+      { parentThreadId: 't1', childId: 'box-1' },
+    ]);
+    const failed = setup({
+      launch: async () => err({ kind: 'runner-unavailable', status: 502, message: 'offline' }),
+    });
+    await failed.spawn(request());
+    expect(failed.crew).toEqual([]);
+  });
+
   test('passes worktree mode and the model through', async () => {
     const { spawn, launched } = setup();
-    await spawn(request({ mode: 'worktree', model: 'opus' }));
-    expect(launched[0]?.body).toMatchObject({ mode: 'worktree', model: 'opus' });
+    await spawn(request({ mode: 'worktree', model: 'claude:opus-5.6' }));
+    expect(launched[0]?.body).toMatchObject({
+      mode: 'worktree',
+      provider: 'claude',
+      model: 'opus-5.6',
+    });
+  });
+
+  test('starts on the provider, model and thinking level of the entry; a sandbox takes only Claude', async () => {
+    const codex = { provider: 'codex', model: 'gpt-5.6-sol', effort: 'high', note: '' } as const;
+    const { spawn, launched, sandboxes } = setup({
+      threadModels: async () => [
+        codex,
+        { provider: 'claude', model: 'opus-5.6', effort: 'max', note: '' },
+      ],
+    });
+    await spawn(request({ model: 'codex:gpt-5.6-sol:high' }));
+    expect(launched[0]?.body).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-5.6-sol',
+      effort: 'high',
+    });
+    const refused = await spawn(request({ mode: 'sandbox', model: 'codex:gpt-5.6-sol:high' }));
+    expect(refused._unsafeUnwrapErr().message).toContain('only Claude');
+    await spawn(request({ mode: 'sandbox', model: 'claude:opus-5.6:max' }));
+    expect(sandboxes.map(({ body }) => [body.model, body.effort])).toEqual([['opus-5.6', 'max']]);
+  });
+
+  test('an approved request is refused when the owner has since removed its model', async () => {
+    const ask = {
+      threadId: 't1',
+      ownerId: OWNER,
+      projectId: 'p-goliiive',
+      title: 'T',
+      prompt: 'p',
+      mode: 'local' as const,
+      model: 'claude:opus-5.6',
+    };
+    const kept = setup();
+    expect((await kept.startApproved(ask)).isOk()).toBe(true);
+    expect(kept.launched[0]?.body).toMatchObject({ model: 'opus-5.6' });
+    const removed = setup({ threadModels: async () => [] });
+    expect((await removed.startApproved(ask)).isErr()).toBe(true);
+    expect(removed.launched).toEqual([]);
+  });
+
+  test('a model the owner does not offer is refused with the ones they do, in a sandbox too', async () => {
+    const { spawn, launched, sandboxes, asked } = setup({
+      threadModels: async () => [{ provider: 'claude', model: 'haiku-5.5', note: 'simple tasks' }],
+      canRunnerAccessProject: async () => false,
+    });
+    for (const mode of ['', 'sandbox']) {
+      const error = (await spawn(request({ mode, model: 'claude:opus-5.6' })))._unsafeUnwrapErr();
+      expect(error.kind).toBe('invalid');
+      expect(error.message).toContain('Use one of: claude:haiku-5.5');
+    }
+    expect([...launched, ...sandboxes, ...asked]).toEqual([]);
+    expect((await spawn(request({ model: 'claude:haiku-5.5' })))._unsafeUnwrapErr().kind).toBe(
+      'needs-approval',
+    );
   });
 
   test('a runner failure is the agent’s answer', async () => {
@@ -360,8 +450,8 @@ describe('a sandbox thread', () => {
 
   test('starts in another project of the owner', async () => {
     const { spawn, sandboxes } = setup();
-    await spawn(sandbox({ project: 'goliiive', model: 'sonnet' }));
-    expect(sandboxes[0]?.body).toMatchObject({ projectId: 'p-goliiive', model: 'sonnet' });
+    await spawn(sandbox({ project: 'goliiive', model: 'claude:sonnet-5.6' }));
+    expect(sandboxes[0]?.body).toMatchObject({ projectId: 'p-goliiive', model: 'sonnet-5.6' });
   });
 
   test("does not take another provider's model, nor one Claude does not have", async () => {

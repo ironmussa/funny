@@ -5,7 +5,7 @@ import {
   type QueuedMessage,
   type ThreadEvent,
 } from '@funny/shared';
-import { FACTORY_AUTHOR } from '@funny/shared/contracts/thread-messages';
+import { CREW_AUTHOR, FACTORY_AUTHOR } from '@funny/shared/contracts/thread-messages';
 import type { JsonObject } from '@funny/shared/json';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ComponentProps, ReactNode } from 'react';
@@ -211,6 +211,7 @@ const MESSAGES = {
   ),
   'From another thread': <Sent content="Please run the tests again" author="thread:sender" />,
   'From the factory': <Sent content="Run of #42 waits for you." author={FACTORY_AUTHOR} />,
+  'From the crew': <Sent content="1 event(s) on the threads you started" author={CREW_AUTHOR} />,
   "Agent's answer": (
     <MessageContent
       content={'Done. The button is in `UserMenu.tsx`:\n\n```ts\nawait logout();\n```'}

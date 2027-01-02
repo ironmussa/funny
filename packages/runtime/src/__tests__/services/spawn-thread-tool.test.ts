@@ -78,6 +78,40 @@ describe('spawnThreadForAgent', () => {
     expect(params.disallowedTools).toBeUndefined();
   });
 
+  // openspec orchestrator-crew-wake, 2.1.
+  test.each([
+    [undefined, 'worktree'],
+    ['local', 'local'],
+    ['worktree', 'worktree'],
+  ] as const)('an orchestrator parent that names %s starts a %s child', async (mode, expected) => {
+    mocks.getThread.mockResolvedValue({
+      id: PARENT_ID,
+      userId: OWNER,
+      projectId: 'proj-42',
+      isScratch: false,
+      toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+    });
+
+    const result = await spawnThreadForAgent(PARENT_ID, OWNER, { title: 't', prompt: 'p', mode });
+
+    expect(result).toEqual({ ok: true, childId: 'child-1', mode: expected });
+    expect(mocks.createAndStartThread.mock.calls[0][0].mode).toBe(expected);
+  });
+
+  test('a scratch orchestrator has no git: its child is local', async () => {
+    mocks.getThread.mockResolvedValue({
+      id: PARENT_ID,
+      userId: OWNER,
+      projectId: '',
+      isScratch: true,
+      toolPolicy: JSON.stringify({ id: 'orchestrator', allowedTools: [], disallowedTools: [] }),
+    });
+
+    const result = await spawnThreadForAgent(PARENT_ID, OWNER, { title: 't', prompt: 'p' });
+
+    expect(result.ok && result.mode).toBe('local');
+  });
+
   test('uses worktree mode only when explicitly requested', async () => {
     mocks.getThread.mockResolvedValue({
       id: PARENT_ID,

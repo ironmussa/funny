@@ -21,7 +21,7 @@ import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { postThreadFollowUp } from '../../thread-follow-ups.js';
+import { deliverClaimedWake, postServerWake } from '../../server-wakes.js';
 import { createFactoryGatesRepository } from '../gates/index.js';
 import {
   createFactoryRunsRepository,
@@ -131,22 +131,20 @@ async function wakeOne(
   const wakesLeft = sub.wakesLeft - 1;
   const ending = expired ? 'expired' : wakesLeft <= 0 ? 'last-wake' : null;
   const claimed = { cursor: reading.cursor, wakesLeft, seen: reading.seen };
-  const won = (await deps.wakes.claim(sub.threadId, version, claimed)).unwrapOr(false);
-  // Lost: another process delivered it.
-  if (!won) return;
-  const sent = await deps.deliver(
-    sub.userId,
-    sub.threadId,
-    wakeText(reading.events, wakesLeft, ending),
-  );
-  if (sent.isErr()) {
+  const outcome = await deliverClaimedWake({
+    claim: () =>
+      deps.wakes.claim(sub.threadId, version, claimed).map((won) => (won ? claimed : null)),
+    send: () => deps.deliver(sub.userId, sub.threadId, wakeText(reading.events, wakesLeft, ending)),
     // The runner is offline or refused it: the next tick tries again with the same events.
-    await deps.wakes.unclaim(sub.threadId, claimed, { ...version, seen: sub.seen });
+    putBack: () => deps.wakes.unclaim(sub.threadId, claimed, { ...version, seen: sub.seen }),
+  });
+  if (outcome.kind === 'lost') return;
+  if (outcome.kind === 'failed') {
     report.failed++;
     log.warn('Issue factory run wake was not delivered', {
       namespace: 'factory',
       threadId: sub.threadId,
-      error: sent.error,
+      error: outcome.error,
     });
     return;
   }
@@ -231,26 +229,8 @@ export async function wakeSubscribedThreadsOf(
   const ports = w.deps.ports;
   return wakeSubscribedThreads(
     liveRunWakeDeps(
-      async (userId, threadId, content) =>
-        (
-          await postThreadFollowUp(
-            ports,
-            userId,
-            threadId,
-            {
-              content,
-              // Saved with the `factory` author; the browser route refuses this field.
-              threadMessage: {
-                id: `factory-wake-${crypto.randomUUID()}`,
-                fromThreadId: threadId,
-                fromTitle: 'factory',
-                chainDepth: 0,
-                source: 'factory',
-              },
-            },
-            null,
-          )
-        ).mapErr((error) => error.message),
+      (userId, threadId, content) =>
+        postServerWake(ports, { userId, threadId, content, source: 'factory' }),
       async (threadId) => {
         const [row] = await db
           .select({ status: threads.status, archived: threads.archived })

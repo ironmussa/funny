@@ -2,12 +2,14 @@
 
 ## Why
 
+> Builds on `orchestrator-crew-wake`, which goes first: it adds the `thread_crews`
+> table, the crew wake, a worktree per child, the orchestrator's notes folder and
+> the project's rules for its threads.
+
 With more than five agents at once the owner's laptop stalls, yet
-`funny_spawn_thread` starts children there by default and tells the agent to use
-a sandbox only when the user asks. A thread with the Orchestrator policy also
-does not learn when a child ends: it polls with `funny_watch`. And nothing bounds
-how many children work at once or what they cost, only how many sandboxes are
-started per hour.
+`funny_spawn_thread` starts children there and tells the agent to use a sandbox
+only when the user asks. Nothing bounds what a crew costs, and for sandboxes only
+how many are started per hour.
 
 funny already has the parts: the Orchestrator policy, sandbox threads and the
 factory's run wake. This change joins them so an orchestrator on the laptop
@@ -23,13 +25,13 @@ branch. Its messages to the orchestrator are held.
 - **Sandbox by default.** A child an orchestrator starts runs in a sandbox
   unless the call names another mode. When a sandbox cannot start, the call
   fails with the reason; it never falls back to the laptop.
-- **Few children on the laptop.** An orchestrator may still start `local` or
-  `worktree` children when the user asks, within a small limit of their own.
-- **Crew wake.** The server wakes the orchestrator when a child ends, fails,
-  waits for a person or its machine cannot start. Nearby events arrive together.
+  This replaces the worktree default of `orchestrator-crew-wake`; `local` and
+  `worktree` stay available by name, within the places below.
+- **Sandbox events in the wake.** The orchestrator is also woken when a child's
+  machine cannot start or is lost, and with the outcome of a report.
 - **Crew limits.** Each orchestrator has a maximum of children working at once,
-  a maximum of sandbox starts per hour and an optional budget. Only the owner
-  changes them. The defaults are small; they are not the product's ceiling. The
+  counted apart for the owner's computer (3) and for sandboxes (5), a maximum of
+  sandbox starts per hour and an optional budget. Only the owner changes them. The defaults are small; they are not the product's ceiling. The
   fixed 10 starts per hour no longer applies to an orchestrator.
 - **One branch per child.** funny creates and names the child's branch. A child
   can start from a named branch or from another child's work.
@@ -55,28 +57,28 @@ Hundreds of agents at once are the goal of the factory in sandboxes, not of one
 orchestrator following each child. Raising the factory's ceiling is its own
 change.
 
-Out of scope: a merge by an agent, persistent crew rules and plan, a crew view, goals and metrics,
-wakes from CI and reviews on ordinary threads, and providers other than Claude
+Out of scope: a merge by an agent, a crew view, goals and metrics, wakes from CI and reviews on ordinary threads, and providers other than Claude
 in a sandbox.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `orchestrator-crew`: where an orchestrator's children run, how they wake it,
-  what bounds them, and how work moves between them through branches and reports.
+None.
 
 ### Modified Capabilities
 
-None.
+- `orchestrator-crew` (added by `orchestrator-crew-wake`): children run in
+  sandboxes, what bounds them there, and how work moves between them through
+  branches and reports.
 
 ## Impact
 
-- **`@funny/shared`**: a `thread_crews` table (SQLite and PostgreSQL), the crew
-  limits contract, a `crew_reports` table, data operations for spawning, reporting,
+- **`@funny/shared`**: new columns of `thread_crews` (SQLite and PostgreSQL), the
+  crew limits contract, a `crew_reports` table, data operations for spawning, reporting,
   status and reading changes.
-- **`packages/server`**: `agent-spawn-thread.ts` (default mode, limits, spawns in
-  the parent's own project), a crew wake service, a tRPC procedure for limits.
+- **`packages/server`**: `agent-spawn-thread.ts` (default mode and limits), the
+  crew wake's new events, the limits in the owner's procedure.
 - **`packages/runtime`**: the sandbox checkout, the new `funny_crew_report` and
   `funny_crew_status` tools, `funny_spawn_thread`, `funny_thread_changes`, the
   `[ORCHESTRATOR]` block.

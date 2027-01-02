@@ -82,6 +82,15 @@ export function isRestrictingToolPolicy(policy: ToolPolicyId): boolean {
   return policy !== 'default';
 }
 
+/**
+ * Where a thread started with `funny_spawn_thread` works when the call names no
+ * mode: an orchestrator starts several at once, so each gets its own branch and
+ * folder (openspec orchestrator-crew-wake, D2).
+ */
+export function defaultSpawnMode(parentPolicy: ToolPolicyId): 'local' | 'worktree' {
+  return parentPolicy === 'orchestrator' ? 'worktree' : 'local';
+}
+
 /** Why `policy` cannot start on `provider`, or null when it can. */
 export function toolPolicyProviderProblem(
   policy: ToolPolicyId,

@@ -22,6 +22,11 @@
  * Tool name as seen by the model: `mcp__funny__funny_watch`.
  */
 
+import {
+  chosenThreadModel,
+  offeredThreadModels,
+  type OfferedThreadModel,
+} from '@funny/shared/contracts/agent-thread-models';
 import { SEARCH_QUERY_MAX_LENGTH } from '@funny/shared/contracts/threads';
 import { FUNNY_COMMAND_TOOLS } from '@funny/shared/tool-policy';
 import { z } from 'zod';
@@ -58,7 +63,7 @@ import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js'
 import { compilePattern } from './job-check-in.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
-import { isScratchThread } from './thread-context.js';
+import { isScratchThread, spawnedThreadMode } from './thread-context.js';
 import { commandCwd } from './thread-cwd.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThread } from './thread-manager.js';
@@ -117,7 +122,8 @@ export interface SpawnThreadArgs {
   prompt: string;
   /** `sandbox`: a cloud machine only the server can provision. */
   mode?: SpawnThreadMode;
-  model?: 'haiku' | 'sonnet' | 'opus';
+  /** The key of an entry its owner lets it choose (`spawnModels`). */
+  model?: string;
   /** Another project of the owner (id or name); absent: the parent's project. */
   project?: string;
 }
@@ -158,7 +164,8 @@ export async function spawnThreadOnServer(
       project: args.project ?? '',
       title: args.title,
       prompt: args.prompt,
-      mode: args.mode ?? 'local',
+      // None named: the server takes the default of the parent's policy.
+      mode: args.mode ?? '',
       model: args.model ?? '',
     });
   } catch (error) {
@@ -204,7 +211,11 @@ export async function spawnThreadOnServer(
 export async function spawnThreadForAgent(
   parentThreadId: string,
   userId: string,
-  args: SpawnThreadArgs & { mode?: 'local' | 'worktree' },
+  args: Pick<SpawnThreadArgs, 'title' | 'prompt'> & {
+    mode?: 'local' | 'worktree';
+    /** The entry of its owner's list it named; absent: the project's default. */
+    choice?: OfferedThreadModel | null;
+  },
 ): Promise<
   { ok: true; childId: string; mode: 'local' | 'worktree' } | { ok: false; error: string }
 > {
@@ -219,10 +230,8 @@ export async function spawnThreadForAgent(
     return { ok: false, error: 'parent thread has no project' };
   }
 
-  // Default to 'local' (run on the parent's current branch — no new branch
-  // unless the user explicitly asks for worktree). Scratch threads are always
-  // local (no git/worktree).
-  const mode: 'local' | 'worktree' = isScratch ? 'local' : (args.mode ?? 'local');
+  // Scratch threads are always local (no git/worktree).
+  const mode: 'local' | 'worktree' = isScratch ? 'local' : (args.mode ?? spawnedThreadMode(parent));
 
   const result = await createAndStartThread({
     projectId,
@@ -230,7 +239,9 @@ export async function spawnThreadForAgent(
     title: args.title,
     prompt: args.prompt,
     mode,
-    model: args.model,
+    provider: args.choice?.provider,
+    model: args.choice?.model,
+    effort: args.choice?.effort,
     source: 'agent-spawn',
     parentThreadId,
     parentPermissionMode: parent.permissionMode,
@@ -257,8 +268,42 @@ export async function spawnThreadForAgent(
   return { ok: true, childId: result.value.id, mode };
 }
 
+/** What `mode` says of `local` and `worktree`, by the thread's default. */
+const MODE_DESCRIPTIONS = {
+  local:
+    "local (default) runs the child on the parent's CURRENT branch — " +
+    'do not create a new branch unless the user explicitly asks. ' +
+    'worktree gives the child its own isolated git branch; only use ' +
+    'it when the user requests isolation. ',
+  worktree:
+    'worktree (default) gives the child its own git branch and folder, made from the ' +
+    "project checkout's last commit: uncommitted changes are not in it. local runs the " +
+    "child in the project's own checkout, on its current branch: only for work that " +
+    'changes no file, or when the user asks for it. ',
+};
+
+/** The `model` argument: what the owner offers, with their notes. None offered: no argument. */
+function modelArgument(models: readonly OfferedThreadModel[]): AgentToolDefinition['schema'] {
+  const [first, ...rest] = models.map(({ key }) => key);
+  if (first === undefined) return {};
+  const offered = models.map(
+    ({ key, label, note }) => `${key} (${label})${note ? `: ${note}` : ''}`,
+  );
+  return {
+    model: z
+      .enum([first, ...rest])
+      .optional()
+      .describe(
+        'Provider, model and thinking level of the new thread (defaults to the project ' +
+          'default; a sandbox takes only Claude). Your owner offers ' +
+          `these; where one has a note, follow it: ${offered.join('; ')}.`,
+      ),
+  };
+}
+
 /** `funny_spawn_thread`, bound to one spawn's thread/user (from the grant, never the model). */
-function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolDefinition {
+function spawnThreadToolDefinition(ctx: AgentToolContext): AgentToolDefinition {
+  const { threadId, userId } = ctx;
   return {
     name: 'funny_spawn_thread',
     description:
@@ -280,19 +325,14 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
         .enum(['local', 'worktree', 'sandbox'])
         .optional()
         .describe(
-          "local (default) runs the child on the parent's CURRENT branch — " +
-            'do not create a new branch unless the user explicitly asks. ' +
-            'worktree gives the child its own isolated git branch; only use ' +
-            'it when the user requests isolation. Forced to local for scratch threads. ' +
+          MODE_DESCRIPTIONS[ctx.spawnMode ?? 'local'] +
+            'Forced to local for scratch threads. ' +
             "sandbox runs the child on its own cloud machine, the one the project's " +
             'settings choose; it is paid, so only use it when the user asks for a ' +
             'sandbox. It works on what is pushed to GitHub, without local changes, ' +
             'and always runs Claude.',
         ),
-      model: z
-        .enum(['haiku', 'sonnet', 'opus'])
-        .optional()
-        .describe('Model for the new thread (defaults to the project default).'),
+      ...modelArgument(ctx.spawnModels ?? offeredThreadModels(null)),
       project: z
         .string()
         .min(1)
@@ -306,11 +346,17 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
     },
     run: async (args) => {
       // parentThreadId + userId come from the closure, never the model.
-      const { mode, ...rest } = args;
-      const result =
-        args.project !== undefined || mode === 'sandbox'
-          ? await spawnThreadOnServer(threadId, args)
-          : await spawnThreadForAgent(threadId, userId, { ...rest, mode });
+      const { mode, title, prompt } = args;
+      const spawn = async () => {
+        // The server looks the model up itself, in the list as it is now.
+        if (args.project !== undefined || mode === 'sandbox') {
+          return spawnThreadOnServer(threadId, args);
+        }
+        const choice = chosenThreadModel(args.model ?? '', ctx.spawnModels);
+        if (choice.isErr()) return { ok: false as const, error: choice.error };
+        return spawnThreadForAgent(threadId, userId, { title, prompt, mode, choice: choice.value });
+      };
+      const result = await spawn();
       if ('notice' in result) {
         return { content: [{ type: 'text' as const, text: result.notice }] };
       }
@@ -619,7 +665,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         };
       },
     },
-    spawnThreadToolDefinition(threadId, userId),
+    spawnThreadToolDefinition(ctx),
     ...threadToolDefinitions(ctx),
     ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
     // Names only, never a value: listed also where the thread may not ask for a

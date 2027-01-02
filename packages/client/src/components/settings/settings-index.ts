@@ -169,6 +169,29 @@ const ENTRIES = [
 
   // ── Preferences › Models ──────────────────────────────────────────────
   {
+    id: 'models.agent-thread-models',
+    scope: 'preferences',
+    page: 'models',
+    kind: 'section',
+    title: 'settings.agentThreadModels',
+    description: 'settings.agentThreadModelsDesc',
+    keywords: [
+      'agent',
+      'agente',
+      'thread',
+      'hilo',
+      'orchestrator',
+      'orquestador',
+      'spawn',
+      'claude',
+      'provider',
+      'proveedor',
+      'effort',
+      'thinking',
+      'razonamiento',
+    ],
+  },
+  {
     id: 'models.utility-model',
     scope: 'preferences',
     page: 'models',

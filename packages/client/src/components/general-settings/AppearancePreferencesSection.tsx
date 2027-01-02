@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PromptModelVisibilitySettings } from '@/components/PromptModelVisibilitySettings';
+import { AgentThreadModelsSetting } from '@/components/settings/AgentThreadModelsSetting';
 import { FontPicker } from '@/components/settings/FontPicker';
 import { SettingAnchor, SettingRow, SettingsSection } from '@/components/settings/SettingRow';
 import { UtilityModelSettings } from '@/components/settings/UtilityModelSettings';
@@ -352,7 +353,7 @@ export function AppearancePreferencesSection() {
   );
 }
 
-/** Settings > Models: which models the prompt picker offers. */
+/** Settings > Models: which models the prompt picker offers, which ones agents may choose, and the utility model. */
 export function ModelsPreferencesSection() {
   const { t } = useTranslation();
   return (
@@ -363,6 +364,7 @@ export function ModelsPreferencesSection() {
       <div className="settings-card overflow-visible!">
         <PromptModelVisibilitySettings showHeader={false} />
       </div>
+      <AgentThreadModelsSetting />
       <UtilityModelSettings />
     </>
   );

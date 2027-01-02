@@ -1,4 +1,5 @@
 import type { AgentProvider, PermissionMode } from '@funny/shared';
+import { offeredThreadModels } from '@funny/shared/contracts/agent-thread-models';
 import { deniesShell } from '@funny/shared/tool-policy';
 
 import { log } from '../../lib/logger.js';
@@ -69,6 +70,7 @@ export async function withWatchMcpServer(
     canUseFactoryTools,
     canReportFindings,
     canSpawnThreads,
+    spawnedThreadMode,
     offersAutomationTools,
     offersCommandTools,
     offersSecretRequests,
@@ -78,6 +80,8 @@ export async function withWatchMcpServer(
   const { hasProjectFactory } = await import('../agent-factory-tools.js');
   const { secretRequestsSupported } = await import('./secret-requests-support.js');
   // Asked at every start, so turning a factory on shows the tools on the next one.
+  const spawnTool = canSpawnThreads(thread, start.permissionMode);
+  const owner = spawnTool ? await ownerPreferences(userId, 'spawn models') : null;
   const factoryTools = canUseFactoryTools(thread) && (await hasProjectFactory(threadId));
   return {
     ...(mcpServers ?? {}),
@@ -99,23 +103,26 @@ export async function withWatchMcpServer(
       secretDeletion: canUseAutomationTools(thread) && offersSecretRequests(thread),
       commandTools:
         offersCommandTools(thread) && !deniesShell(start.disallowedTools, start.permissionMode),
-      spawnTool: canSpawnThreads(thread, start.permissionMode),
+      spawnTool,
+      spawnMode: spawnedThreadMode(thread),
+      spawnModels: offeredThreadModels(owner?.agentThreadModels),
     }),
   };
 }
 
 /**
- * The thread owner's desktop preferences, or null when they cannot be read.
- * A failed read leaves the agent without the desktop tools: it must never stop
- * the agent from starting.
+ * The thread owner's preferences, or null when they cannot be read. A failed
+ * read must never stop the agent from starting: it goes on without the desktop
+ * tools, and with the default models for the threads it starts.
  */
-async function desktopPreferences(userId: string) {
+async function ownerPreferences(userId: string, purpose: 'desktop tools' | 'spawn models') {
   try {
     return (await getServices().profile.getProfile(userId)) ?? null;
   } catch (error) {
-    log.warn('Could not read the desktop preferences; starting without funny_desktop', {
-      namespace: 'desktop-automation',
+    log.warn('Could not read the preferences of the thread owner', {
+      namespace: 'agent',
       userId,
+      purpose,
       error: error instanceof Error ? error.message : String(error),
     });
     return null;
@@ -137,7 +144,7 @@ async function desktopGrant(userId: string) {
       desktopSandbox: true,
     };
   }
-  const profile = await desktopPreferences(userId);
+  const profile = await ownerPreferences(userId, 'desktop tools');
   if (!profile?.desktopToolsEnabled) return null;
   return {
     desktopFrames: profile.desktopFramesEnabled !== false,

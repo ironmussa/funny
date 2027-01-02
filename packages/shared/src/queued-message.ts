@@ -27,7 +27,7 @@ export function queuedOrigin(entry: {
       'queued thread message',
     );
     if (!parsed.ok) return { origin: 'thread' };
-    if (parsed.value.source === 'factory') return { origin: 'factory' };
+    if (parsed.value.source) return { origin: parsed.value.source };
     return { origin: 'thread', fromThreadId: parsed.value.fromThreadId };
   }
   return entry.origin === 'wake' ? { origin: 'wake' } : {};

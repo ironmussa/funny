@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import type { PermissionMode } from '@funny/shared';
 import { parseStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import {
+  defaultSpawnMode,
   parseStoredToolPolicy,
   type StoredToolPolicy,
   type ToolPolicyId,
@@ -244,6 +245,17 @@ export function canSpawnThreads(
   if (parseStageEnvironment(thread?.stageEnvironment)) return false;
   if (thread?.source === 'automation' || permissionMode === 'ask') return false;
   return toolPolicyOf(thread)?.limitedBy === undefined;
+}
+
+/**
+ * Where a thread this one starts works when `funny_spawn_thread` names no mode
+ * (openspec orchestrator-crew-wake, D2). A scratch thread has no git to branch.
+ */
+export function spawnedThreadMode(
+  thread: (ToolPolicyThread & { isScratch?: boolean | null }) | undefined,
+): 'local' | 'worktree' {
+  if (!thread || isScratchThread(thread)) return 'local';
+  return defaultSpawnMode(toolPolicyIdOf(thread));
 }
 
 /** The thread fields that decide whether the factory and automation tools are listed. */

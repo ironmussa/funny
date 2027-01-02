@@ -20,6 +20,7 @@
 
 import { randomBytes } from 'crypto';
 
+import type { OfferedThreadModel } from '@funny/shared/contracts/agent-thread-models';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
@@ -80,6 +81,10 @@ export interface AgentToolContext {
   commandTools?: boolean;
   /** False for a thread that may not start others (`canSpawnThreads`): `funny_spawn_thread` is not listed. */
   spawnTool?: boolean;
+  /** Where a thread it starts works when the call names no mode (`spawnedThreadMode`); absent: `local`. */
+  spawnMode?: 'local' | 'worktree';
+  /** The models its owner lets it choose for a thread it starts; absent: the default list. */
+  spawnModels?: OfferedThreadModel[];
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's

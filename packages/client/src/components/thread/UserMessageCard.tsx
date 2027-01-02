@@ -235,6 +235,8 @@ function buildInlineContentPattern(
     '(https?:\\/\\/[^\\s<]+)',
     // Group 5: serialized `name (path)` or raw `@@name` project references
     projectGroup,
+    // Groups 6 and 7: a thread's link as agents and funny's own wakes write it
+    '\\[([^\\]\\n]+)\\]\\((\\/threads\\?thread=[\\w%-]+)\\)',
   ];
   return new RegExp(regexParts.join('|'), 'g');
 }
@@ -283,6 +285,20 @@ function appendInlineMatch(
         />,
       );
     }
+  } else if (match[7] !== undefined) {
+    const threadId = getMarkdownThreadLinkId(match[7]);
+    parts.push(
+      threadId ? (
+        <MessageThreadLink
+          key={`thread-${match.index}`}
+          threadId={threadId}
+          fallback={match[6]}
+          variant="inverse"
+        />
+      ) : (
+        match[0]
+      ),
+    );
   }
 }
 

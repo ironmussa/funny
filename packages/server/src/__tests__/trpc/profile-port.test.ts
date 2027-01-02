@@ -183,6 +183,36 @@ describe('profile router: utility model and thread recap', () => {
     expect(await limits()).toEqual({ ...defaults, chainDepth: 15, perHour: 50 });
   });
 
+  test('the models agents may start threads on: none chosen, a saved list, unknown or repeated refused', async () => {
+    const models = async () => (await caller().profile.get()).agentThreadModels;
+    expect(await models()).toBeNull();
+
+    // First write (insert), then an existing row (update).
+    const haiku = {
+      provider: 'claude' as const,
+      model: 'haiku-5.5',
+      effort: 'low' as const,
+      note: 'simple tasks',
+    };
+    await caller().profile.update({ agentThreadModels: [haiku] });
+    await caller().profile.update({ gitName: 'Alice' });
+    expect(await models()).toEqual([haiku]);
+
+    for (const bad of [
+      [{ ...haiku, model: 'gpt-x' }],
+      [{ ...haiku, provider: 'deepagent' }],
+      [{ ...haiku, model: 'haiku', effort: 'max' as const }],
+      [haiku, { ...haiku, note: 'again' }],
+    ]) {
+      await expect(caller().profile.update({ agentThreadModels: bad })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+    }
+    expect(await models()).toEqual([haiku]);
+    await caller().profile.update({ agentThreadModels: [] });
+    expect(await models()).toEqual([]);
+  });
+
   test('an invalid utility model is refused with 400 and the stored value is kept', async () => {
     await caller().profile.update({ utilityModel: { provider: 'anthropic', model: 'claude' } });
 

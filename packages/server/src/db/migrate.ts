@@ -4113,6 +4113,31 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'thread_message_limits', 'TEXT');
     },
   },
+  {
+    // Openspec orchestrator-crew-wake: what an orchestrator's wake last saw of
+    // the threads it started.
+    name: '202701011133_thread_crews',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS thread_crews (
+          thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+          seen TEXT NOT NULL DEFAULT '{}',
+          wakes_left INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_threads_parent ON threads (parent_thread_id)
+      `);
+    },
+  },
+  {
+    name: '202701011156_profile_agent_thread_models',
+    async up() {
+      await ctx().addColumn('user_profiles', 'agent_thread_models', 'TEXT');
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

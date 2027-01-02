@@ -337,9 +337,30 @@ function offered(
 }
 
 /**
- * Strip heavy detail fields (review criteria/findings/checklist/summary and
- * proof outputTail/commands/files) from list responses. The board only needs
- * scalar verdicts and `allowsMerge`; full details load on demand via `factory.run`.
+ * Triage without the text of its contract, about a third of a list's bytes. What
+ * classes the run stays (`runChangeKind`, `lintCleanupSource`).
+ */
+function stripTriageText(triage: FactoryRun['triage']): FactoryRun['triage'] {
+  if (!triage?.contract) return triage;
+  const { lintCleanup, lintRules, changeKind } = triage.contract;
+  return {
+    ...triage,
+    contract: {
+      acceptanceCriteria: [],
+      likelyPaths: [],
+      riskHints: [],
+      lintCleanup,
+      lintRules,
+      changeKind,
+    },
+  };
+}
+
+/**
+ * Strip heavy detail fields (review criteria/findings/checklist/summary,
+ * proof outputTail/commands/files and the text of triage's contract) from list
+ * responses. The board only needs scalar verdicts and `allowsMerge`; full
+ * details load on demand via `factory.run`.
  */
 function stripListRunDetails<R extends FactoryRun>(run: R): R {
   const regressionProof = run.regressionProof
@@ -367,7 +388,7 @@ function stripListRunDetails<R extends FactoryRun>(run: R): R {
     statusPublished: review.statusPublished,
     allowsMerge: reviewAllowsMerge(review),
   }));
-  return { ...run, regressionProof, reviews };
+  return { ...run, triage: stripTriageText(run.triage), regressionProof, reviews };
 }
 
 /** A queue's runs with their offers and waits, and the lanes each run's lane conflicts with. */

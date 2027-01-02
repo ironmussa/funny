@@ -27,6 +27,8 @@ export interface ThreadRunnerError {
   answered: boolean;
   /** The runner's answer says it recorded the failed operation as an activity. */
   activityRecorded: boolean;
+  /** The runner's machine-readable reason (`worktree-missing`), when it gave one. */
+  code?: string;
 }
 
 export interface ThreadRunnerRequest {
@@ -41,12 +43,14 @@ export interface ThreadRunnerRequest {
 const runnerErrorBody = z.object({
   error: z.string(),
   activityRecorded: z.boolean().optional(),
+  code: z.string().optional(),
 });
 
 /** Why a runner refused, if it said, and whether it recorded an activity for it. */
 interface RunnerErrorDetail {
   text: string | null;
   activityRecorded: boolean;
+  code?: string;
 }
 
 /** A runner's JSON error body: why it refused (a branch mismatch), and whether it recorded it. */
@@ -54,7 +58,11 @@ function runnerError(body: string | null | undefined): RunnerErrorDetail {
   if (!body) return { text: null, activityRecorded: false };
   const parsed = parseStoredJson(runnerErrorBody, body, 'runner error');
   return parsed.ok
-    ? { text: parsed.value.error.slice(0, 500), activityRecorded: !!parsed.value.activityRecorded }
+    ? {
+        text: parsed.value.error.slice(0, 500),
+        activityRecorded: !!parsed.value.activityRecorded,
+        code: parsed.value.code,
+      }
     : { text: null, activityRecorded: false };
 }
 
@@ -128,6 +136,7 @@ export async function sendToThreadRunner(
       sandboxAsleep: false,
       answered: true,
       activityRecorded: reason.activityRecorded,
+      code: reason.code,
     });
   } catch (error) {
     return err({

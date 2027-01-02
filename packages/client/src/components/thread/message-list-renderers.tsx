@@ -9,14 +9,12 @@ import {
   threadOfAuthor,
 } from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { type ComponentProps, type ReactNode, useMemo } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { CodeTourEventCard } from '@/components/code-tour/CodeTourEventCard';
 import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, isContinuePrompt, type RenderItem, type ToolItem } from '@/lib/render-items';
-import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { cn } from '@/lib/utils';
-import { useThreadStore } from '@/stores/thread-store';
 
 import { ToolCallCard } from '../ToolCallCard';
 import { ToolCallGroup } from '../ToolCallGroup';
@@ -35,6 +33,7 @@ import { CopyButton } from './MessageContent';
 import { SandboxErrorCard } from './SandboxErrorCard';
 import { SandboxRecoveredCard } from './SandboxRecoveredCard';
 import { UnseenDivider } from './UnseenDivider';
+import { useTurnOutcome } from './use-turn-outcome';
 import { UserMessageCard } from './UserMessageCard';
 import { WorkflowEventGroup } from './WorkflowEventGroup';
 
@@ -390,11 +389,7 @@ function TurnEndBar({
   row: Extract<VirtualRow, { type: 'turn-end' }>;
   threadId: string;
 }) {
-  // Keyed by threadId (not ThreadProvider) so every host of the list works.
-  const threadEvents = useThreadStore((s) => s.threadDataById[threadId]?.threadEvents);
-  const outcome = useMemo(() => turnOutcomesFromEvents(threadEvents), [threadEvents]).get(
-    row.userItem.msg.id,
-  );
+  const outcome = useTurnOutcome(threadId, row.userItem.msg.id);
   // A turn that ended stopped already shows its inline stop row.
   if (outcome?.status === 'stopped') return null;
   const status = outcome?.status ?? 'completed';
@@ -412,6 +407,7 @@ function TurnEndBar({
           duration={0}
           startedAt={row.startedAt}
           completedAt={outcome?.completedAt ?? row.completedAt}
+          error={outcome?.error}
           copyThreadId={threadId}
           copyMessages={row.messages}
           revealForSection={row.userItem.msg.id}

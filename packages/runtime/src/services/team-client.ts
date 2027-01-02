@@ -36,7 +36,10 @@ import { getAvailableProviders, resolveProviderAvailability } from '../utils/pro
 import { reconcileActivities } from './activity-tracker.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 import { GrpcTeamTransport, type GrpcTerminalCommand } from './grpc-team-transport.js';
-import { configureProviderAdvertisement } from './provider-advertisement.js';
+import {
+  advertiseProviderState,
+  configureProviderAdvertisement,
+} from './provider-advertisement.js';
 import { configureRemoteDataTransport } from './remote-data-channel.js';
 import {
   configureRemoteProjectAssignment,
@@ -236,7 +239,10 @@ async function applyPersistedBuiltinProviders(): Promise<void> {
       namespace: 'runner',
       active,
     });
-    // Provider state is advertised on the next gRPC session activation.
+    // The server was told the default set when this runner connected, and hears
+    // it again only at the next connection: without this the model picker offers
+    // what the user turned off.
+    await advertiseProviderState();
   } catch (err) {
     log.warn('Failed to restore persisted built-in providers', {
       namespace: 'runner',

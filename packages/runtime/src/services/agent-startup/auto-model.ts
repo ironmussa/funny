@@ -167,14 +167,16 @@ export async function resolveAutoModel(
 /**
  * The automatic model chose another provider than the thread's last turn ran
  * on: the thread moves to it, and its history is rebuilt into the prompt, as
- * when the user changes the provider by hand.
+ * when the user changes the provider by hand. A start with a fixed model moves
+ * nothing.
  */
-export async function moveToProvider(
+export async function followAuto(
   threads: Pick<IThreadManager, 'updateThread'>,
   thread: RuntimeThreadRecord | undefined,
+  requestedModel: string,
   provider: AgentProvider,
 ): Promise<RuntimeThreadRecord | undefined> {
-  if (!thread || thread.provider === provider) return thread;
+  if (!isAutoModel(requestedModel) || !thread || thread.provider === provider) return thread;
   const session = thread.sessionId
     ? { sessionId: null, contextRecoveryReason: 'provider_changed' }
     : {};

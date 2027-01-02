@@ -286,7 +286,7 @@ export function factoryQueueRunsQuery() {
 const factoryRunDetailKey = (projectId: string, runId: string) =>
   ['factory', 'run-detail', projectId, runId] as const;
 
-/** Full details (review criteria, findings, proof output) for one run when its dialog is open. */
+/** Full details (triage's contract, review criteria, findings, proof output) for one run when its dialog is open. */
 export function factoryRunDetailQuery(projectId: string, runId: string) {
   return {
     queryKey: factoryRunDetailKey(projectId, runId),
@@ -294,13 +294,6 @@ export function factoryRunDetailQuery(projectId: string, runId: string) {
     staleTime: 10_000,
   };
 }
-
-/** Disabled placeholder when a run has no reviews or proof details to load. */
-export const NO_FACTORY_RUN_DETAIL = {
-  queryKey: ['factory', 'run-detail', 'none'] as const,
-  queryFn: (): Promise<FactoryRun | null> => Promise.resolve(null),
-  enabled: false,
-};
 
 const queueLanesKey = ['factory', 'queue-lanes'] as const;
 

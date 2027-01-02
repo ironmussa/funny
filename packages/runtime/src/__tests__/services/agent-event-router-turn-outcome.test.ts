@@ -66,4 +66,39 @@ describe('AgentEventRouter turn outcome', () => {
       }),
     );
   });
+
+  test('stores why an agent ended without a result, without the secrets it was given', async () => {
+    const threadManager = createThreadManagerFake({
+      getThread: vi.fn(async () => buildThreadRecord({ id: 't-1', status: 'running' })),
+      getThreadWithMessages: vi.fn(async () => ({
+        ...buildThreadRecord({ id: 't-1' }),
+        messages: [],
+        lastUserMessage: { id: 'msg-user-1' },
+      })),
+    });
+    const state = new AgentStateTracker();
+    state.secretRedactors.set('t-1', (text) => text.replaceAll('hunter2hunter2', '[secret:KEY]'));
+    const orchestrator = createOrchestrator();
+    router = new AgentEventRouter(
+      orchestrator,
+      state,
+      createMessageHandler(state),
+      threadManager,
+      createWsBrokerFake(),
+    );
+
+    orchestrator.emit('agent:error', 't-1', new Error('bad key hunter2hunter2'));
+
+    await waitFor(() =>
+      expect(saveThreadEvent).toHaveBeenCalledWith(
+        't-1',
+        'turn_outcome',
+        expect.objectContaining({
+          userMessageId: 'msg-user-1',
+          status: 'failed',
+          error: 'bad key [secret:KEY]',
+        }),
+      ),
+    );
+  });
 });

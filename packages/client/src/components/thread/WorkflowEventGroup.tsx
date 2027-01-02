@@ -7,22 +7,25 @@
 import type { ThreadEvent } from '@funny/shared';
 import { GitCommit, Check, X } from 'lucide-react';
 import { memo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 
 import { SubItemsList } from '@/components/GitProgressModal';
 import { ToolCardChevron } from '@/components/tool-cards/ToolCardChevron';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import type { GitProgressStep } from '@/lib/git-progress-types';
 import { parseThreadEventData } from '@/lib/thread-event-data';
-import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useCommitProgressStore } from '@/stores/commit-progress-store';
 
-import { EVENT_CARD_TOGGLE, EventCard, EventCardIcon, EventCardTitle } from './EventCard';
+import {
+  EVENT_CARD_TOGGLE,
+  EventCard,
+  EventCardIcon,
+  EventCardTime,
+  EventCardTitle,
+} from './EventCard';
 import { WorkflowEventCard } from './WorkflowEventCard';
 
 /** Labels for workflow actions */
@@ -226,8 +229,6 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
 }: {
   events: ThreadEvent[];
 }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
   const status = getWorkflowStatus(events);
   const [open, setOpen] = useState(status.running || !!status.error);
 
@@ -294,11 +295,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
             {badgeCount}
           </span>
         )}
-        {timestamp && (
-          <span className="thread-timestamp text-muted-foreground ml-auto">
-            {timeAgo(timestamp, t, now)}
-          </span>
-        )}
+        <EventCardTime at={timestamp} />
       </button>
 
       {expanded && (

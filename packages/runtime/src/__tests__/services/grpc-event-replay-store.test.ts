@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +43,31 @@ describe('GrpcEventReplayStore', () => {
       expect(operations.join()).not.toMatch(/private|thread-1|execution-1/);
     }
     store.close();
+  });
+
+  test('waits for the disk only on a terminal event or a discard', () => {
+    const exec = spyOn(Database.prototype, 'exec');
+    try {
+      const store = new GrpcEventReplayStore(databasePath());
+      const scope = { threadId: 'thread-1', executionId: 'execution-1' };
+      const level = () =>
+        exec.mock.calls.flatMap(([sql]) => /synchronous = (\w+)/.exec(sql)?.[1] ?? []).at(-1);
+      const append = (eventType: string, durability: EventDurability) => {
+        store.append({ scope, eventType, data: {}, durability });
+        return level();
+      };
+      expect(level()).toBe('FULL');
+      expect(append('git:status', EventDurability.TRANSIENT)).toBe('NORMAL');
+      expect(append('agent:message', EventDurability.DURABLE)).toBe('NORMAL');
+      expect(append('agent:result', EventDurability.TERMINAL)).toBe('FULL');
+      store.acknowledge(scope, 1n);
+      expect(level()).toBe('NORMAL');
+      store.discardPending(scope);
+      expect(level()).toBe('FULL');
+      store.close();
+    } finally {
+      exec.mockRestore();
+    }
   });
 
   test('resumes only the executions with events the server has not acknowledged', () => {

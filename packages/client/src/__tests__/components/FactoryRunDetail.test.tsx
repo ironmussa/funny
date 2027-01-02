@@ -4,7 +4,11 @@
  */
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import type { FactoryIncident, FactoryReviewVerdict } from '@funny/shared/contracts/factory';
+import type {
+  FactoryIncident,
+  FactoryReviewVerdict,
+  FactoryRun,
+} from '@funny/shared/contracts/factory';
 import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
@@ -22,6 +26,7 @@ const mocks = ((): {
   threads: Record<string, { id: string; title: string }>;
   approveSpec: ReturnType<typeof vi.fn>;
   gates: FactoryGateAnswer[];
+  detail: FactoryRun | undefined;
   answerGate: ReturnType<typeof vi.fn>;
   toastSuccess: ReturnType<typeof vi.fn>;
   toastError: ReturnType<typeof vi.fn>;
@@ -32,6 +37,7 @@ const mocks = ((): {
   threads: {},
   approveSpec: vi.fn(),
   gates: [],
+  detail: undefined,
   answerGate: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -45,6 +51,7 @@ mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueRuns: () => mocks.queue,
   useFactoryQueueLanes: () => [],
   useFactoryRunGates: () => mocks.gates,
+  useFactoryRunDetail: () => mocks.detail,
   useFactorySettings: (projectId: string) =>
     mocks.incidents[projectId] ? { incident: mocks.incidents[projectId] } : null,
 }));
@@ -146,6 +153,7 @@ beforeEach(() => {
   mocks.navigate = vi.fn();
   mocks.incidents = {};
   mocks.gates = [];
+  mocks.detail = undefined;
   mocks.answerGate = vi.fn();
   mocks.toastSuccess = vi.fn();
   mocks.toastError = vi.fn();
@@ -285,6 +293,25 @@ describe('the panel content', () => {
     expect(screen.getByTestId('factory-run-detail-review-1')).toHaveTextContent('bbb2222');
     fireEvent.click(screen.getByTestId('factory-run-detail-review-thread-1'));
     expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('t-rev-2'));
+  });
+
+  test("triage's contract is read from the full run: the listed one has no text", () => {
+    const at = new Date().toISOString();
+    const contract = { acceptanceCriteria: [], likelyPaths: [], riskHints: [] };
+    const listed = queueRun({
+      state: 'working',
+      triage: { decision: 'ready', at, contract },
+    });
+    mocks.detail = {
+      ...listed,
+      triage: {
+        decision: 'ready',
+        at,
+        contract: { ...contract, acceptanceCriteria: ['The page loads'] },
+      },
+    };
+    renderBody(listed);
+    expect(screen.getByTestId('factory-answer-triage')).toHaveTextContent('The page loads');
   });
 
   test('triage asked on the issue: the questions and the triage thread', () => {

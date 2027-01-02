@@ -770,6 +770,19 @@ describe('factory over tRPC', () => {
     await db
       .update(factoryRuns)
       .set({
+        triage: JSON.stringify({
+          decision: 'ready',
+          at: '2026-12-27T00:00:00.000Z',
+          threadId: 't-triage',
+          contract: {
+            acceptanceCriteria: ['a long criterion'],
+            likelyPaths: ['src/a.ts'],
+            riskHints: ['a risk'],
+            lintCleanup: true,
+            lintRules: ['eslint/max-lines'],
+            changeKind: 'cleanup',
+          },
+        }),
         regressionProof: JSON.stringify({
           headSha: 'abc1234',
           verdict: 'pass',
@@ -815,6 +828,20 @@ describe('factory over tRPC', () => {
       verdict: 'pass',
       finding: 'reproduced bug',
     });
+    // What classes the run stays; the contract's text does not.
+    expect(summary.triage).toEqual({
+      decision: 'ready',
+      at: '2026-12-27T00:00:00.000Z',
+      threadId: 't-triage',
+      contract: {
+        acceptanceCriteria: [],
+        likelyPaths: [],
+        riskHints: [],
+        lintCleanup: true,
+        lintRules: ['eslint/max-lines'],
+        changeKind: 'cleanup',
+      },
+    });
     expect(summary.regressionProof.outputTail).toBeUndefined();
     expect(summary.regressionProof.commands).toBeUndefined();
     expect(summary.regressionProof.files).toBeUndefined();
@@ -826,6 +853,11 @@ describe('factory over tRPC', () => {
 
     const detail = await query('alice', 'run', { projectId: 'p1', runId: run.id });
     expect(detail.status).toBe(200);
+    expect(detail.body.triage.contract).toMatchObject({
+      acceptanceCriteria: ['a long criterion'],
+      likelyPaths: ['src/a.ts'],
+      riskHints: ['a risk'],
+    });
     expect(detail.body.regressionProof.outputTail).toContain('HUGE OUTPUT TAIL');
     expect(detail.body.regressionProof.files).toEqual(['a.test.ts']);
     expect(detail.body.reviews[0].findings).toHaveLength(1);

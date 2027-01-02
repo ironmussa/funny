@@ -7,6 +7,10 @@
 import { eq, and, lt, lte, desc, inArray, sql } from 'drizzle-orm';
 
 import {
+  COMMAND_OUTPUT_HEAD_CHARS,
+  COMMAND_OUTPUT_TAIL_CHARS,
+  COMMAND_OUTPUT_TRUNCATE_THRESHOLD,
+  COMMAND_TOOL,
   TOOL_OUTPUT_HEAD_CHARS,
   TOOL_OUTPUT_TAIL_CHARS,
   TOOL_OUTPUT_TRUNCATE_THRESHOLD,
@@ -16,7 +20,7 @@ import type { RepoDeps } from '../deps.js';
 export type MessageRow = RepoDeps['schema']['messages']['$inferSelect'];
 /**
  * A tool call row. When read for a thread view (`truncateOutputs`), an output
- * over `TOOL_OUTPUT_TRUNCATE_THRESHOLD` comes as its head in `output`, its tail
+ * over its tool's limit (`@funny/shared/tool-output`) comes as its head in `output`, its tail
  * in `outputTail` and its length in `outputLength`; both are null otherwise.
  */
 export type ToolCallRow = RepoDeps['schema']['toolCalls']['$inferSelect'] & {
@@ -36,15 +40,20 @@ export interface ToolCallReadOptions {
  */
 function truncatedOutputColumns(deps: RepoDeps) {
   const output = deps.schema.toolCalls.output;
-  const threshold = sql.raw(String(TOOL_OUTPUT_TRUNCATE_THRESHOLD));
-  const isLong = sql`length(${output}) > ${threshold}`;
+  const isCommand = sql`${deps.schema.toolCalls.name} = ${sql.raw(`'${COMMAND_TOOL}'`)}`;
+  const limit = (command: number, other: number) =>
+    sql`CASE WHEN ${isCommand} THEN ${sql.raw(String(command))} ELSE ${sql.raw(String(other))} END`;
+  const threshold = limit(COMMAND_OUTPUT_TRUNCATE_THRESHOLD, TOOL_OUTPUT_TRUNCATE_THRESHOLD);
+  const head = limit(COMMAND_OUTPUT_HEAD_CHARS, TOOL_OUTPUT_HEAD_CHARS);
+  const beforeTail = limit(COMMAND_OUTPUT_TAIL_CHARS - 1, TOOL_OUTPUT_TAIL_CHARS - 1);
+  const isLong = sql`length(${output}) > (${threshold})`;
   return {
     output: sql<
       string | null
-    >`CASE WHEN ${isLong} THEN substr(${output}, 1, ${sql.raw(String(TOOL_OUTPUT_HEAD_CHARS))}) ELSE ${output} END`,
+    >`CASE WHEN ${isLong} THEN substr(${output}, 1, ${head}) ELSE ${output} END`,
     outputTail: sql<
       string | null
-    >`CASE WHEN ${isLong} THEN substr(${output}, length(${output}) - ${sql.raw(String(TOOL_OUTPUT_TAIL_CHARS - 1))}) ELSE NULL END`,
+    >`CASE WHEN ${isLong} THEN substr(${output}, length(${output}) - (${beforeTail})) ELSE NULL END`,
     outputLength: sql<number | null>`CASE WHEN ${isLong} THEN length(${output}) ELSE NULL END`,
   };
 }

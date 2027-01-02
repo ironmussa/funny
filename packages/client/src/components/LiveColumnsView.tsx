@@ -42,14 +42,18 @@ import { useAskOpenThread } from '@/data/git/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createClientLogger } from '@/lib/client-logger';
 import {
   firstPlacedThreadId,
   resolveGridSelection,
   threadAfterClosing,
 } from '@/lib/grid-selection';
-import { GRID_CELLS_KEY, getGridCells, type GridCellAssignments } from '@/lib/grid-storage';
+import {
+  GRID_CELLS_KEY,
+  getGridCells,
+  saveGridValue,
+  type GridCellAssignments,
+} from '@/lib/grid-storage';
 import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -150,7 +154,6 @@ function refreshStaleThreads(column: Element): void {
 }
 
 export function LiveColumnsView() {
-  useMinuteTick();
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const {
@@ -220,7 +223,7 @@ export function LiveColumnsView() {
   >(null);
 
   useEffect(() => {
-    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(gridCells));
+    saveGridValue(GRID_CELLS_KEY, JSON.stringify(gridCells));
   }, [gridCells]);
 
   const revealPickedProject = useRevealPickedProject();
@@ -290,7 +293,7 @@ export function LiveColumnsView() {
       setGridCells(withoutColumn(updated, col, gridCols));
       removeColumnAt(col);
       setPendingProjectByCell((prevPending) => withoutColumn(prevPending, col, gridCols));
-      localStorage.setItem(GRID_COLS_KEY, String(newCols));
+      saveGridValue(GRID_COLS_KEY, String(newCols));
     },
     [gridCells, gridCols, gridRows, visibleColumns, removeColumnAt],
   );
@@ -311,7 +314,7 @@ export function LiveColumnsView() {
       }));
       if (prompt !== undefined) presetPrompt(insertIndex, prompt, worktree);
       insertColumnAt(insertIndex);
-      localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
+      saveGridValue(GRID_COLS_KEY, String(gridCols + 1));
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');
       return insertIndex;
     },

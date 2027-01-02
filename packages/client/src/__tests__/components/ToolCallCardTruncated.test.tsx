@@ -118,4 +118,59 @@ describe('ToolCallCard with a truncated output', () => {
     expect(screen.queryByTestId('tool-output-truncated-tc2')).not.toBeInTheDocument();
     await flushAsyncUpdates();
   });
+
+  const collapsed = { id: 'tc3', name: 'Bash', input: { command: 'bun test' } };
+  const cut = {
+    output: 'HEAD-PART',
+    outputTail: 'TAIL-PART',
+    outputTruncated: true,
+    outputLength: 9_000,
+  };
+  const header = () => screen.getByRole('button', { expanded: false });
+
+  test('a short command output is loaded whole when its card opens, not before', async () => {
+    getToolCallOutput.mockReturnValue(okAsync({ toolCallId: 'tc3', output: 'ALL-OF-IT' }));
+    const { container } = render(<ToolCallCard {...collapsed} {...cut} />);
+    await flushAsyncUpdates();
+    expect(getToolCallOutput).not.toHaveBeenCalled();
+
+    fireEvent.click(header());
+    await waitFor(() => expect(container.textContent).toContain('ALL-OF-IT'));
+    expect(getToolCallOutput).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('tool-output-truncated-tc3')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+
+  test('a failed automatic load is tried again only when asked', async () => {
+    getToolCallOutput.mockReturnValue(errAsync({ type: 'INTERNAL', message: 'boom' }));
+    render(<ToolCallCard {...collapsed} {...cut} />);
+    fireEvent.click(header());
+    await waitFor(() => expect(screen.getByText('tools.loadFullOutputFailed')).toBeInTheDocument());
+    await flushAsyncUpdates();
+    expect(getToolCallOutput).toHaveBeenCalledTimes(1);
+  });
+
+  test('an open card stays open when a refresh brings its output truncated', async () => {
+    getToolCallOutput.mockReturnValue(okAsync({ toolCallId: 'tc3', output: 'ALL-OF-IT' }));
+    const { container, rerender } = render(<ToolCallCard {...collapsed} output="LIVE-TEXT" />);
+    fireEvent.click(header());
+    expect(container.textContent).toContain('LIVE-TEXT');
+
+    rerender(<ToolCallCard {...collapsed} {...cut} />);
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
+    await waitFor(() => expect(container.textContent).toContain('ALL-OF-IT'));
+    await flushAsyncUpdates();
+  });
+
+  test('an output that grew is loaded again', async () => {
+    getToolCallOutput.mockReturnValueOnce(okAsync({ toolCallId: 'tc3', output: 'FIRST-PART' }));
+    const { container, rerender } = render(<ToolCallCard {...collapsed} {...cut} />);
+    fireEvent.click(header());
+    await waitFor(() => expect(container.textContent).toContain('FIRST-PART'));
+
+    getToolCallOutput.mockReturnValueOnce(okAsync({ toolCallId: 'tc3', output: 'BOTH-PARTS' }));
+    rerender(<ToolCallCard {...collapsed} {...cut} outputLength={9_500} />);
+    await waitFor(() => expect(container.textContent).toContain('BOTH-PARTS'));
+    await flushAsyncUpdates();
+  });
 });

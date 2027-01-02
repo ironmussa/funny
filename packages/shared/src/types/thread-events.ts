@@ -98,4 +98,6 @@ export interface TurnOutcomeEventData {
   userMessageId: string;
   status: 'completed' | 'failed' | 'stopped';
   completedAt: string;
+  /** Why the run failed, when its agent could not start or ended without a result. */
+  error?: string;
 }

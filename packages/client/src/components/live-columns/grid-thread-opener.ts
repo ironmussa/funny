@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { createClientLogger } from '@/lib/client-logger';
-import { GRID_CELLS_KEY, getGridCells } from '@/lib/grid-storage';
+import { GRID_CELLS_KEY, getGridCells, saveGridValue } from '@/lib/grid-storage';
 import { buildPath } from '@/lib/url';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -81,9 +81,9 @@ function removeThreadFromSavedGrid(threadId: string): void {
   const kept = Object.fromEntries(Object.entries(cells).filter(([, id]) => id !== threadId));
   const { cols, rows } = savedGridSize();
   const closed = withEmptiedColumnClosed(kept, {}, Number(key) % cols, cols, rows);
-  localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(closed.cells));
+  saveGridValue(GRID_CELLS_KEY, JSON.stringify(closed.cells));
   if (closed.removed !== null) {
-    localStorage.setItem(GRID_COLS_KEY, String(closed.cols));
+    saveGridValue(GRID_COLS_KEY, String(closed.cols));
     log.info({ threadId, col: closed.removed }, 'grid.close_saved_column_of_removed_thread');
   }
 }

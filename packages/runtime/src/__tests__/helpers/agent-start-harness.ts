@@ -62,6 +62,10 @@ export const edges = {
   captureGitCheckpoint: vi.fn(async (..._args: unknown[]) => undefined),
   syncClaudeProjectAssets: vi.fn(),
   threadEventBusEmit: vi.fn(),
+  /** Runs before a start stores its prompt; reject to make that write fail. */
+  beforeInsertMessage: vi.fn(async () => undefined),
+  /** A timeline event stored for good (`turn_outcome`). */
+  saveThreadEvent: vi.fn(async (..._args: unknown[]) => undefined),
   spanEnd: vi.fn(),
   startSpan: vi.fn((..._args: unknown[]) => ({
     traceId: 'trace-1',
@@ -129,6 +133,7 @@ mock.module('../../services/service-registry.js', () => ({
       getProfile: (userId: string) => edges.getProfile(userId),
     },
     agentProfiles: { resolveEffectiveProfile: () => edges.resolveEffectiveProfile() },
+    threadEvents: { saveThreadEvent: (...args: unknown[]) => edges.saveThreadEvent(...args) },
   }),
 }));
 
@@ -244,10 +249,15 @@ export function createStartHarness() {
       if (row) threads.set(id, { ...row, ...updates });
     }),
     insertMessage: vi.fn(async (data: { threadId: string; content: string }) => {
+      await edges.beforeInsertMessage();
       insertedMessages.push({ threadId: data.threadId, content: data.content });
       return `msg-${insertedMessages.length}`;
     }),
-    getThreadWithMessages: vi.fn(async () => null),
+    getThreadWithMessages: vi.fn(async (id: string) => {
+      const row = threads.get(id);
+      if (!row || insertedMessages.length === 0) return null;
+      return { ...row, messages: [], lastUserMessage: { id: `msg-${insertedMessages.length}` } };
+    }),
   });
 
   const orchestrator = Object.assign(
@@ -400,4 +410,5 @@ export function resetEdges(): void {
   edges.getProviderKey.mockImplementation(async () => undefined);
   edges.getProfile.mockImplementation(async () => null);
   edges.listPermissionRules.mockImplementation(async () => []);
+  edges.beforeInsertMessage.mockImplementation(async () => undefined);
 }

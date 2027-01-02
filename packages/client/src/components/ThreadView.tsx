@@ -10,7 +10,6 @@ import { WorktreeCreatedCard } from '@/components/worktree/WorktreeCreatedCard';
 import { useProjects } from '@/data/projects/hooks';
 import { useQueuedCount } from '@/data/queue/hooks';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { forgetLastRoute } from '@/hooks/use-route-sync';
 import { useSandboxRetry } from '@/hooks/use-sandbox-retry';
 import { useSandboxSetupSteps } from '@/hooks/use-sandbox-setup-steps';
@@ -148,7 +147,6 @@ function SwitchingThread({ children }: { children: ReactNode }) {
 }
 
 export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
-  useMinuteTick(); // re-render every 60s so timeAgo stays fresh
   const activeThread = useThreadCore();
   // Which thread is active is the URL's call, not the async selectedThreadId.
   const urlThreadId = useActiveThreadId();

@@ -12,31 +12,36 @@ import type { ServerMessageSource } from '@funny/shared/contracts/thread-message
 import type { Result, ResultAsync } from 'neverthrow';
 
 import type { RunnerPorts } from './runner-thread-launcher.js';
-import { postThreadFollowUp } from './thread-follow-ups.js';
+import { postThreadFollowUp, type FollowUpError } from './thread-follow-ups.js';
+
+/** Why a wake was not delivered, with the runner's machine-readable reason when it gave one. */
+export type WakeFailure = Pick<FollowUpError, 'message' | 'code'>;
 
 /** One wake, with its claim as its store writes it. */
-export interface ClaimedWake<Claim> {
+export interface ClaimedWake<Claim, Failure> {
   /** A compare-and-set on what was read; null when another process won. */
   claim: () => ResultAsync<Claim | null, unknown>;
-  send: (claim: Claim) => Promise<Result<void, string>>;
-  /** Undoes the claim, so that a later pass delivers the same events. */
-  putBack: (claim: Claim) => ResultAsync<unknown, unknown>;
+  send: (claim: Claim) => Promise<Result<void, Failure>>;
+  /** Undoes the claim, so that a later pass delivers the same events, or ends what none can. */
+  putBack: (claim: Claim, failure: Failure) => ResultAsync<unknown, unknown>;
 }
 
-export type ClaimedWakeOutcome = { kind: 'delivered' | 'lost' } | { kind: 'failed'; error: string };
+export type ClaimedWakeOutcome<Failure> =
+  | { kind: 'delivered' | 'lost' }
+  | { kind: 'failed'; error: Failure };
 
 /**
  * Claims a wake before it is sent, so it is delivered once across server
  * processes, and puts the claim back when the delivery failed.
  */
-export async function deliverClaimedWake<Claim>(
-  wake: ClaimedWake<Claim>,
-): Promise<ClaimedWakeOutcome> {
+export async function deliverClaimedWake<Claim, Failure>(
+  wake: ClaimedWake<Claim, Failure>,
+): Promise<ClaimedWakeOutcome<Failure>> {
   const claim = (await wake.claim()).unwrapOr(null);
   if (claim === null) return { kind: 'lost' };
   const sent = await wake.send(claim);
   if (sent.isOk()) return { kind: 'delivered' };
-  await wake.putBack(claim);
+  await wake.putBack(claim, sent.error);
   return { kind: 'failed', error: sent.error };
 }
 
@@ -47,8 +52,8 @@ export async function deliverClaimedWake<Claim>(
 export async function postServerWake(
   ports: RunnerPorts,
   wake: { userId: string; threadId: string; content: string; source: ServerMessageSource },
-): Promise<Result<void, string>> {
-  const sent = await postThreadFollowUp(
+): Promise<Result<void, WakeFailure>> {
+  return postThreadFollowUp(
     ports,
     wake.userId,
     wake.threadId,
@@ -64,5 +69,4 @@ export async function postServerWake(
     },
     null,
   );
-  return sent.mapErr((error) => error.message);
 }

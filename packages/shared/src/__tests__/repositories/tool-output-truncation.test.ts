@@ -3,6 +3,9 @@ import { describe, test, expect, beforeEach } from 'bun:test';
 import { createMessageRepository } from '../../repositories/message-repository.js';
 import { createToolCallRepository } from '../../repositories/tool-call-repository.js';
 import {
+  COMMAND_OUTPUT_HEAD_CHARS,
+  COMMAND_OUTPUT_TAIL_CHARS,
+  COMMAND_OUTPUT_TRUNCATE_THRESHOLD,
   TOOL_OUTPUT_HEAD_CHARS,
   TOOL_OUTPUT_TAIL_CHARS,
   TOOL_OUTPUT_TRUNCATE_THRESHOLD,
@@ -97,6 +100,25 @@ describe('thread reads with truncateToolOutputs', () => {
     expect(result!.messages[0].toolCalls[0].output).toBe(output);
     const page = await messages.getThreadMessages({ threadId: 't1', limit: 10 });
     expect(page.messages[0].toolCalls[0].output).toBe(output);
+  });
+
+  test('the output of a command is cut shorter than that of another tool', async () => {
+    const output = longOutput(COMMAND_OUTPUT_TRUNCATE_THRESHOLD + 1);
+    seedToolCall(deps.db, { id: 'command', name: 'Bash', output });
+    seedToolCall(deps.db, { id: 'short', name: 'Bash', output: output.slice(1) });
+    seedToolCall(deps.db, { id: 'read', name: 'Read', output });
+
+    const result = await messages.getThreadWithMessages('t1', undefined, {
+      truncateToolOutputs: true,
+    });
+    const call = (id: string) =>
+      result!.messages[0].toolCalls.find((tc: { id: string }) => tc.id === id)!;
+    expect(call('command').output).toBe(output.slice(0, COMMAND_OUTPUT_HEAD_CHARS));
+    expect(call('command').outputTail).toBe(output.slice(-COMMAND_OUTPUT_TAIL_CHARS));
+    expect(call('command').outputLength).toBe(output.length);
+    expect(call('short').output).toBe(output.slice(1));
+    expect(call('short').outputLength).toBeNull();
+    expect(call('read').output).toBe(output);
   });
 
   test('the SQL head and tail match the client helper', async () => {

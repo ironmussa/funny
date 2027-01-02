@@ -20,10 +20,9 @@ import { useTranslation } from 'react-i18next';
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { WithTooltip } from '@/components/ui/tooltip';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSandboxSetupSteps } from '@/hooks/use-sandbox-setup-steps';
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import { useThreadById } from '@/lib/thread-selectors';
-import { timeAgo } from '@/lib/thread-utils';
 import { runsInSandbox } from '@/lib/thread-variant';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -205,16 +204,11 @@ function SandboxSetupCard({ thread }: { thread: Pick<Thread, 'id' | 'runtime' | 
 
 /** A `worktree:created` event of the timeline (or the live card while it is prepared). */
 export function WorktreeCreatedEventCard({ event }: { event: ThreadEvent }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
+  const ago = useTimeAgo(event.createdAt);
   const data = readWorktreeCreated(event);
   const thread = useThreadById(event.threadId);
   if (!data && thread && runsInSandbox(thread)) return <SandboxSetupCard thread={thread} />;
   return (
-    <WorktreeCreatedCard
-      threadId={event.threadId}
-      data={data}
-      displayTime={data ? timeAgo(event.createdAt, t, now) : null}
-    />
+    <WorktreeCreatedCard threadId={event.threadId} data={data} displayTime={data ? ago : null} />
   );
 }

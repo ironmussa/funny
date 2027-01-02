@@ -145,13 +145,20 @@ export function isThreadRunning(thread: Pick<Thread, 'status'>): boolean {
  * else when it was created; none while its agent runs (the row shows the
  * activity instead).
  */
+export function threadListDate(
+  thread: Pick<Thread, 'status' | 'completedAt' | 'createdAt'>,
+): string | undefined {
+  return isThreadRunning(thread) ? undefined : (thread.completedAt ?? thread.createdAt);
+}
+
+/** How long ago `threadListDate` was, at `now`. */
 export function threadListTime(
   thread: Pick<Thread, 'status' | 'completedAt' | 'createdAt'>,
   t: Translate,
   now = Date.now(),
 ): string | undefined {
-  if (isThreadRunning(thread)) return undefined;
-  return timeAgo(thread.completedAt ?? thread.createdAt, t, now);
+  const date = threadListDate(thread);
+  return date === undefined ? undefined : timeAgo(date, t, now);
 }
 
 /** A whole number of elapsed minutes as minutes, hours, days or months. */

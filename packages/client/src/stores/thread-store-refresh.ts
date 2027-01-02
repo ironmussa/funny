@@ -176,7 +176,7 @@ export function createRefreshActions(
               // The resync refetches in full: it exists to recover missed messages.
               metric('thread.load.fetch', 1, {
                 unit: '1',
-                attributes: { source: 'refresh', mode: 'full' },
+                attributes: { source: 'refresh', mode: 'full', reason: 'resync' },
               });
               return api.getThread(
                 threadId,

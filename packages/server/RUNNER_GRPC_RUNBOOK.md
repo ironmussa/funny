@@ -28,7 +28,7 @@ bun run protocol:compat:ingress
    sessions plus all five stream classes.
 3. Deploy the gRPC-only server/runtime release. There is no `/runner` namespace,
    direct runner HTTP fallback, canary assignment, or runtime protocol downgrade.
-4. Monitor reconnects, typed failures, queue depth, receipt lag, gaps, latency,
+4. Monitor reconnects, typed failures, queue depth, gaps, latency,
    and idempotency completion.
 
 Deploying the gRPC-only server before upgrading runners makes old runners
@@ -42,9 +42,14 @@ Build panels from `runner.grpc.transport.events`, grouped by
 - active/opened and closed streams by communication class;
 - session replacements and heartbeat expiry;
 - completed versus failed operations and typed status;
-- `runner.grpc.queue.depth` and `runner.grpc.receipt.lag` maxima;
+- `runner.grpc.queue.depth` maxima;
 - `runner.grpc.gap.size` count/distribution;
 - `runner.grpc.latency` p50, p95, and p99.
+
+Successful operations and event receipts are sent as totals every 10 seconds: add
+up the values of `runner.grpc.transport.events`, do not count its points. An
+`event-receipt` is one acknowledgement, which can cover several events. Failures
+have one point each.
 
 Transport logs use namespace `runner-grpc` and contain only safe identifiers,
 epochs, statuses, counters, and timings. Do not add credentials or payload bodies.

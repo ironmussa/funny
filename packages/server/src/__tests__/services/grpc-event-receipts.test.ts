@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { createSqliteDatabase, type DatabaseConnection } from '@funny/shared/db/connection';
 
 import {
+  type EventAcceptance,
   resolveEventResumeCursors,
   SqlEventReceiptStore,
 } from '../../services/grpc/event-receipts.js';
@@ -248,7 +249,7 @@ describe('SqlEventReceiptStore', () => {
   });
 
   describe('transient events', () => {
-    function countingStore() {
+    function countingStore(writeIntervalMs = 60_000) {
       let transactions = 0;
       const store = new SqlEventReceiptStore({
         database: connection.db,
@@ -256,25 +257,133 @@ describe('SqlEventReceiptStore', () => {
           transactions += 1;
           return work();
         },
+        writeIntervalMs,
       });
       return { store, transactions: () => transactions };
     }
     const scope = { threadId: 'thread-1', executionId: 'execution-1' };
     const noop = async () => {};
+    const transient = (
+      store: SqlEventReceiptStore,
+      sequence: bigint,
+      executionId = 'execution-1',
+    ) =>
+      store.accept(
+        { runnerId: 'runner-1', scope: { ...scope, executionId }, sequence, durable: false },
+        noop,
+      );
+    /** What a restarted server would read. */
+    const storedRow = (executionId = 'execution-1') =>
+      createStore().highestAccepted('runner-1', executionId);
+    /** The receipt of an accepted or repeated event, and whether it is stored yet. */
+    async function isStored(acceptance: EventAcceptance): Promise<boolean> {
+      if (acceptance.kind === 'out_of_order' || !acceptance.stored) return true;
+      return Promise.race([acceptance.stored.then(() => true), Bun.sleep(5).then(() => false)]);
+    }
 
-    test('after the first receipt, advance without a transaction but persist every receipt', async () => {
+    test('advance at once, and say when their receipt is stored', async () => {
       const { store, transactions } = countingStore();
-      await store.accept({ runnerId: 'runner-1', scope, sequence: 1n, durable: false }, noop);
-      expect(transactions()).toBe(1); // cold cache: read + write in a transaction
+      const first = await transient(store, 1n);
+      expect(transactions()).toBe(1); // nothing in memory: read + write in a transaction
+      expect(await isStored(first)).toBe(true);
 
-      for (const sequence of [2n, 3n, 4n]) {
-        expect(
-          await store.accept({ runnerId: 'runner-1', scope, sequence, durable: false }, noop),
-        ).toEqual({ kind: 'accepted', highestContiguousSequence: sequence });
-      }
+      const second = await transient(store, 2n);
+      const third = await transient(store, 3n);
+      expect(third).toMatchObject({ kind: 'accepted', highestContiguousSequence: 3n });
       expect(transactions()).toBe(1);
-      // Persisted each time: a fresh store (a restarted server) sees the latest receipt.
-      expect(await createStore().highestAccepted('runner-1', 'execution-1')).toBe(4n);
+      expect(await isStored(second)).toBe(false);
+      expect(await storedRow()).toBe(1n);
+
+      await store.flush();
+      expect(await storedRow()).toBe(3n);
+      // Both wait for the same write and learn the cumulative receipt.
+      expect(second).toMatchObject({ kind: 'accepted' });
+      if (second.kind === 'out_of_order' || third.kind === 'out_of_order') throw new Error('gap');
+      expect(await second.stored).toBe(3n);
+      expect(second.stored).toBe(third.stored);
+    });
+
+    test('are stored without anyone asking', async () => {
+      const { store } = countingStore(10);
+      await transient(store, 1n);
+      await transient(store, 2n);
+      await Bun.sleep(40);
+      expect(await storedRow()).toBe(2n);
+    });
+
+    test('of several executions are stored with one statement', async () => {
+      const { store } = countingStore();
+      for (const id of ['a', 'b', 'c']) await transient(store, 1n, id);
+      const query = spyOn(connection.sqlite!, 'prepare');
+      for (const id of ['a', 'b', 'c']) await transient(store, 2n, id);
+      await store.flush();
+      const inserts = query.mock.calls.filter(([text]) => /^insert/i.test(String(text)));
+      query.mockRestore();
+      expect(inserts).toHaveLength(1);
+      for (const id of ['a', 'b', 'c']) expect(await storedRow(id)).toBe(2n);
+    });
+
+    test('a repeated event waits for the first one to be stored', async () => {
+      const { store } = countingStore();
+      await transient(store, 1n);
+      await transient(store, 2n);
+      const again = await transient(store, 2n);
+      expect(again).toMatchObject({ kind: 'duplicate', highestContiguousSequence: 2n });
+      expect(await isStored(again)).toBe(false);
+      await store.flush();
+      expect(await isStored(again)).toBe(true);
+      // Also when the repeated event is one that writes to the database.
+      await transient(store, 3n);
+      const durable = await store.accept({ runnerId: 'runner-1', scope, sequence: 3n }, noop);
+      expect(durable).toMatchObject({ kind: 'duplicate', highestContiguousSequence: 3n });
+      expect(await isStored(durable)).toBe(false);
+    });
+
+    test('a durable event stores the receipts waiting before it', async () => {
+      const { store } = countingStore();
+      await transient(store, 1n);
+      const waiting = await transient(store, 2n);
+      const durable = await store.accept({ runnerId: 'runner-1', scope, sequence: 3n }, noop);
+      expect(durable).toEqual({ kind: 'accepted', highestContiguousSequence: 3n });
+      expect(await isStored(waiting)).toBe(true);
+      await store.flush();
+      expect(await storedRow()).toBe(3n);
+    });
+
+    test('a durable event that fails leaves the receipts before it waiting', async () => {
+      const { store } = countingStore();
+      await transient(store, 1n);
+      const waiting = await transient(store, 2n);
+      await expect(
+        store.accept({ runnerId: 'runner-1', scope, sequence: 3n }, async () => {
+          throw new Error('apply failed');
+        }),
+      ).rejects.toThrow('apply failed');
+      expect(await isStored(waiting)).toBe(false);
+      await store.flush();
+      expect(await isStored(waiting)).toBe(true);
+      expect(await storedRow()).toBe(2n);
+    });
+
+    test('a resume cursor answers what was accepted a moment ago', async () => {
+      const { store } = countingStore();
+      await transient(store, 1n);
+      await transient(store, 2n);
+      expect(await store.highestAcceptedMany('runner-1', ['execution-1'])).toEqual(
+        new Map([['execution-1', 2n]]),
+      );
+    });
+
+    test('lost in a crash are accepted again by the next server', async () => {
+      const { store } = countingStore();
+      await transient(store, 1n);
+      await transient(store, 2n);
+      // The process ends here: 2 was never stored, nor acknowledged.
+      const { store: restarted } = countingStore();
+      expect(await transient(restarted, 2n)).toMatchObject({
+        kind: 'accepted',
+        highestContiguousSequence: 2n,
+      });
     });
 
     test('duplicates and gaps are decided from the cached receipt without applying', async () => {
@@ -316,7 +425,7 @@ describe('SqlEventReceiptStore', () => {
       ).rejects.toThrow('apply failed');
       expect(
         await store.accept({ runnerId: 'runner-1', scope, sequence: 2n, durable: false }, noop),
-      ).toEqual({ kind: 'accepted', highestContiguousSequence: 2n });
+      ).toMatchObject({ kind: 'accepted', highestContiguousSequence: 2n });
     });
 
     test('an execution cached for one thread is still refused for another', async () => {

@@ -30,7 +30,6 @@ import {
   NO_FACTORY_APPROVAL_REQUESTS,
   NO_FACTORY_OUTCOMES,
   NO_FACTORY_OUTCOME_SERIES,
-  NO_FACTORY_RUN_DETAIL,
   NO_FACTORY_SETTINGS,
   NO_ACTIVE_FACTORY_RUNS,
   NO_PROJECT_FACTORY_RUNS,
@@ -205,13 +204,8 @@ export function useFactoryQueueRuns(): FactoryQueueRun[] | undefined {
  * Full details (review criteria, findings, proof output) for one run, loaded on
  * demand when its detail dialog opens.
  */
-export function useFactoryRunDetail(
-  projectId: string,
-  runId: string,
-  enabled: boolean,
-): FactoryRun | null | undefined {
-  return useDataQuery(enabled ? factoryRunDetailQuery(projectId, runId) : NO_FACTORY_RUN_DETAIL)
-    .data;
+export function useFactoryRunDetail(projectId: string, runId: string): FactoryRun | undefined {
+  return useDataQuery(factoryRunDetailQuery(projectId, runId)).data;
 }
 
 /** The lanes of the caller's factories across projects (the lane filter); `undefined` while loading. */

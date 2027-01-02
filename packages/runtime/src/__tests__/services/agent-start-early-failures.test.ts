@@ -94,6 +94,18 @@ describe('startAgent — failures before the agent process exists (#234)', () =>
     cleanupThreadActor(THREAD_ID);
   });
 
+  test('a prompt that was not stored leaves the turn before it as it ended', async () => {
+    const h = setup({});
+    edges.beforeInsertMessage.mockImplementation(async () => {
+      throw new Error('the server did not answer');
+    });
+
+    expect((await start(h)).isErr()).toBe(true);
+
+    expect(h.threads.get(THREAD_ID)?.status).toBe('failed');
+    expect(edges.saveThreadEvent).not.toHaveBeenCalled();
+  });
+
   describe.each(failures)('$phase', (failure) => {
     test('resolves to an Err, spawns nothing and marks the thread failed', async () => {
       const h = setup(failure.thread);
@@ -124,6 +136,23 @@ describe('startAgent — failures before the agent process exists (#234)', () =>
         expect(edges.startSpan).not.toHaveBeenCalled();
       }
       expect(h.lifecycle.getRunSpans().size).toBe(0);
+    });
+
+    test('records why on the turn, so it is there after a reload', async () => {
+      const h = setup(failure.thread);
+      failure.breakPhase();
+      expect((await start(h)).isErr()).toBe(true);
+
+      expect(edges.saveThreadEvent).toHaveBeenCalledTimes(1);
+      expect(edges.saveThreadEvent).toHaveBeenCalledWith(
+        THREAD_ID,
+        'turn_outcome',
+        expect.objectContaining({
+          userMessageId: 'msg-1',
+          status: 'failed',
+          error: expect.stringContaining(failure.error),
+        }),
+      );
     });
 
     test('leaves nothing behind: the next start runs the agent', async () => {

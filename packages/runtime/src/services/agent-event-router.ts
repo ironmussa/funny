@@ -68,6 +68,11 @@ export function recoveryReasonAfterFailure(
   return current;
 }
 
+/** How the run of a thread's latest user message ended. */
+type TurnEnd = Pick<AgentCompletedEvent, 'threadId' | 'status' | 'error'> & {
+  userId: string | undefined;
+};
+
 export class AgentEventRouter {
   /** Per-thread message queue to serialize async message handling. */
   private messageQueues = new Map<string, Promise<void>>();
@@ -85,13 +90,7 @@ export class AgentEventRouter {
         event.status !== 'completed' ? event.status : undefined,
       );
     }
-    this.persistTurnOutcome(event).catch((err) => {
-      log.warn('Failed to persist turn outcome', {
-        namespace: 'agent',
-        threadId: event.threadId,
-        error: String(err),
-      });
-    });
+    void this.recordTurnOutcome(event);
   };
 
   /** A held turn ended: its process's span ends, the run's outcome waits for the real end. */
@@ -103,9 +102,23 @@ export class AgentEventRouter {
    * Record how the run for the latest user message ended (completed / failed /
    * stopped) as a `turn_outcome` thread event, so every past turn — not just
    * the thread's current status — can show its outcome after a reload.
-   * `agent:completed` fires once per run for every terminal path.
+   * `agent:completed` fires once per run for every terminal path; a start that
+   * failed has no run to complete, so the lifecycle records its own. Best effort:
+   * never rejects.
    */
-  private async persistTurnOutcome(event: AgentCompletedEvent): Promise<void> {
+  async recordTurnOutcome(event: TurnEnd): Promise<void> {
+    try {
+      await this.persistTurnOutcome(event);
+    } catch (err) {
+      log.warn('Failed to persist turn outcome', {
+        namespace: 'agent',
+        threadId: event.threadId,
+        error: String(err),
+      });
+    }
+  }
+
+  private async persistTurnOutcome(event: TurnEnd): Promise<void> {
     const detail = await this.threadManager.getThreadWithMessages(event.threadId, 1);
     // SAFETY: the server answers data:get_thread_with_messages with a ThreadWithMessages,
     // which carries `lastUserMessage` that RuntimeThreadWithMessages does not declare;
@@ -120,6 +133,10 @@ export class AgentEventRouter {
       userMessageId,
       status: event.status,
       completedAt: createdAt,
+      // The reason can quote a secret the agent was given: this copy is stored.
+      ...(event.error
+        ? { error: redactDeep(event.error, this.state.secretRedactors.get(event.threadId)) }
+        : null),
     } satisfies TurnOutcomeEventData;
     await getServices().threadEvents.saveThreadEvent(event.threadId, 'turn_outcome', data);
     this.emitWSToUser(event.threadId, event.userId, 'thread:event', {
@@ -326,6 +343,8 @@ export class AgentEventRouter {
      * (a stop or failure): nothing is emitted once a newer run owns the thread.
      */
     run?: number,
+    /** Why the agent ended without a result. */
+    error?: string,
   ): Promise<void> {
     if (run !== undefined && this.supersededRun(threadId, run, status)) return;
     // Idempotency: skip if the bus event was already emitted for this run.
@@ -361,6 +380,7 @@ export class AgentEventRouter {
       worktreePath: thread.worktreePath ?? null,
       status,
       cost: thread.cost ?? 0,
+      error,
     });
   }
 
@@ -488,7 +508,7 @@ export class AgentEventRouter {
       status,
       permissionRecoveryReason: lostPermissionContinuation ? ('runner_lost' as const) : undefined,
     });
-    await this.finishFailedRun(threadId, thread, status, run);
+    await this.finishFailedRun(threadId, thread, status, run, errorMessage);
   }
 
   /**
@@ -517,6 +537,7 @@ export class AgentEventRouter {
     thread: Awaited<ReturnType<IThreadManager['getThread']>>,
     status: ThreadStatus,
     run: number,
+    error: string,
   ): Promise<void> {
     if (status !== 'waiting') await this.persistChangedFilesSummary(threadId);
     if (thread) {
@@ -524,7 +545,7 @@ export class AgentEventRouter {
       // 'failed'; a state that absorbs FAIL keeps its own) or 'waiting' for a lost permission
       // continuation. A value outside the union is forwarded unchanged as the event's label.
       const label = status as 'completed' | 'failed' | 'stopped';
-      await this.emitAgentCompleted(threadId, thread, label, run);
+      await this.emitAgentCompleted(threadId, thread, label, run, error);
     }
   }
 

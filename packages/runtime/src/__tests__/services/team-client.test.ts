@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { advanceTimersByTimeAsync, stubGlobal, unstubAllGlobals } from '@funny/test-kit';
+import { applyBuiltinSelection, getBuiltinSelection } from '@funny/core/agents';
+import { advanceTimersByTimeAsync, stubGlobal, unstubAllGlobals, waitFor } from '@funny/test-kit';
+
+/** The provider selection the server keeps for the runner's owner; null when none was saved. */
+const stored: { providers: string[] | null } = { providers: null };
 
 const h = (() => ({
   request: vi.fn(async (eventType: string, payload: Record<string, any>) => {
@@ -22,7 +26,9 @@ const h = (() => ({
         },
       };
     }
-    if (eventType === 'data:get_builtin_providers') return null;
+    if (eventType === 'data:get_builtin_providers') {
+      return stored.providers && { type: `${eventType}_response`, active: stored.providers };
+    }
     return { type: 'data:ack', success: true };
   }),
   start: vi.fn(),
@@ -121,6 +127,29 @@ describe('team-client', () => {
         }),
       ),
     ).resolves.toBeUndefined();
+  });
+
+  test('tells the server the restored provider selection, not the default it connected with', async () => {
+    const defaultSelection = getBuiltinSelection();
+    stored.providers = ['cursor', '!codex'];
+    const advertised: string[][] = [];
+    const serve = globalThis.fetch;
+    stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+        if (String(input).endsWith('/api/runners/heartbeat')) {
+          advertised.push(JSON.parse(String(init?.body)).activeBuiltins);
+        }
+        return serve(input, init);
+      }),
+    );
+    try {
+      await initTeamMode('http://127.0.0.1:3001');
+      await waitFor(() => expect(advertised.at(-1)).toEqual(['cursor', '!codex']));
+    } finally {
+      stored.providers = null;
+      applyBuiltinSelection(defaultSelection);
+    }
   });
 
   test('remoteCreateProject updates the local cache without HTTP fallback', async () => {

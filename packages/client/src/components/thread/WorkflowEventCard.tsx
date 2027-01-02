@@ -22,22 +22,21 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createAnsiConverter } from '@/lib/ansi-to-html';
 import {
   parseThreadEventData,
   type ThreadEventHookResult,
   type ThreadEventMetadata,
 } from '@/lib/thread-event-data';
-import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
+
+import { EventCardTime } from './EventCard';
 
 /** Open a child thread in the grid view. */
 function useNavigateToThread() {
@@ -82,8 +81,6 @@ const HooksEventCard = memo(function HooksEventCard({
   event: ThreadEvent;
   metadata: ThreadEventMetadata;
 }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
   const [expanded, setExpanded] = useState(false);
   const hasFailed = metadata.status === 'failed';
   const hooks: ThreadEventHookResult[] = metadata.hooks ?? [];
@@ -137,11 +134,7 @@ const HooksEventCard = memo(function HooksEventCard({
             )}
           />
         )}
-        {!hasError && event.createdAt && (
-          <span className="thread-timestamp text-muted-foreground ml-auto">
-            {timeAgo(event.createdAt, t, now)}
-          </span>
-        )}
+        {!hasError && <EventCardTime at={event.createdAt} />}
       </button>
       {expanded && errorOutput && (
         <ScrollArea variant="muted-outline-faint" className="mx-3 my-2 max-h-60">
@@ -160,8 +153,6 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
 }: {
   event: ThreadEvent;
 }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
   const navigateToThread = useNavigateToThread();
   const metadata = parseThreadEventData(event.data);
 
@@ -356,11 +347,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       {statusIcon || <KindIcon className={cn('icon-xs shrink-0 text-muted-foreground')} />}
       <span className="text-muted-foreground shrink-0 font-medium">{config.label}</span>
       {detail}
-      {event.createdAt && (
-        <span className="thread-timestamp text-muted-foreground ml-auto">
-          {timeAgo(event.createdAt, t, now)}
-        </span>
-      )}
+      <EventCardTime at={event.createdAt} />
     </div>
   );
 });

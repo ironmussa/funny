@@ -50,6 +50,8 @@ const TEST_CONFIG: RunnerGrpcConfig = {
 };
 
 class MemoryEventReceipts implements EventReceiptStore {
+  async flush(): Promise<void> {}
+
   private readonly accepted = new Map<string, { threadId: string; sequence: bigint }>();
 
   async highestAccepted(runnerId: string, executionId: string): Promise<bigint> {

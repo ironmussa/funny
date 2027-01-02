@@ -7,6 +7,7 @@ import type {
   PermissionRecoveryReason,
   Thread,
   ThreadStage,
+  ThreadStatus,
   WaitingReason,
 } from '@funny/shared';
 
@@ -22,6 +23,7 @@ import {
 } from '../thread-machine-bridge';
 import * as mutations from '../thread-mutations';
 import { useThreadReadStore } from '../thread-read-store';
+import type { ThreadWithMessages } from '../thread-types';
 import {
   isHydrated,
   maybeBuffer,
@@ -34,6 +36,21 @@ import {
 } from './shared';
 
 // ── Status ──────────────────────────────────────────────────────
+
+/**
+ * The result a status change leaves on the loaded thread. A run that fails by
+ * status drops what an earlier run left: its `agent:error` comes before or after.
+ */
+function resultAfterStatus(
+  t: ThreadWithMessages,
+  newStatus: ThreadStatus,
+): ThreadWithMessages['resultInfo'] {
+  if (newStatus === 'stopped' || newStatus === 'interrupted') return undefined;
+  if (newStatus === 'failed' && t.status !== 'failed') {
+    return { status: 'failed', cost: t.cost ?? 0, duration: 0 };
+  }
+  return t.resultInfo;
+}
 
 export function handleWSStatus(
   get: Get,
@@ -173,7 +190,7 @@ export function handleWSStatus(
       pendingPermissionRequest: undefined,
       permissionRecoveryReason: undefined,
       permissionApprovalCapability,
-      resultInfo: newStatus === 'stopped' || newStatus === 'interrupted' ? undefined : t.resultInfo,
+      resultInfo: resultAfterStatus(t, newStatus),
       stage: data.stage ? data.stage : t.stage,
       permissionMode: data.permissionMode ? data.permissionMode : t.permissionMode,
     };

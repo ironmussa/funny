@@ -20,10 +20,11 @@
  * its newest messages (`updatePlan`, `joinMessages`): from a few messages before
  * the kept end, or from the first tool call that had no output, whichever is
  * earlier. The page is joined only when the message counts line up exactly, so
- * a rewind, or a message slipped in earlier, is noticed. A snapshot kept while
- * the thread ran is never extended: its agent could still add a tool call to an
- * older message, and the mark does not say which. Whatever cannot be confirmed loads the
- * thread in full.
+ * a rewind, or a message slipped in earlier, is noticed. The agent of a snapshot
+ * kept while the thread ran could still add a tool call to an older message, or
+ * answer one there: it is extended only when the result has as many tool calls,
+ * and as many answered, as the server counts (`toolCallMark`). Whatever cannot be
+ * confirmed loads the thread in full, and `thread.load.fetch` says why (`reason`).
  */
 import type { Message, ThreadStatus, ThreadWithMessages, ToolCall } from '@funny/shared';
 import type { Result } from 'neverthrow';
@@ -133,23 +134,62 @@ function hasUnansweredToolCall(message: ThreadMessage): boolean {
   return (message.toolCalls ?? []).some((tc) => tc.output == null);
 }
 
+/** Why a thread was downloaded in full (the `reason` of `thread.load.fetch`). */
+type FullLoadReason =
+  /** No snapshot was kept. */
+  | 'not-kept'
+  /** Kept while the thread ran, and the server sent no mark to check it against. */
+  | 'no-mark'
+  /** The kept window misses the newest message or the scroll anchor. */
+  | 'window'
+  /** No kept message could stay: the thread is short, or a call at its start has no output. */
+  | 'none-kept'
+  /** More than a page of messages would have to be read. */
+  | 'too-many'
+  /** The page of newer messages could not be read. */
+  | 'page-failed'
+  /** The page does not continue the kept messages (a rewind, an edited message). */
+  | 'not-joined'
+  /** A tool call was added or answered under an older message. */
+  | 'tool-calls'
+  /** The last message the user saw is not in the updated window. */
+  | 'seen-mark';
+
+type Updated = { thread: ThreadDetail } | { reason: FullLoadReason };
+
 /**
- * How many of `kept`'s messages can stay when the thread changed; the messages
- * after them are read again. `null` when the thread must be loaded in full.
+ * How many of `kept`'s messages can stay when the thread changed (the messages
+ * after them are read again), or why the thread must be loaded in full.
  */
 function updatePlan(
   kept: ThreadWithMessages,
   probe: ThreadWithMessages,
   anchorId: string | undefined,
-): { keep: number } | null {
-  if (!SETTLED_STATUSES.has(kept.status) || !coversOpenPosition(kept, anchorId)) return null;
-  if (kept.windowStart === undefined || probe.total === undefined) return null;
+): { keep: number } | { reason: FullLoadReason } {
+  if (!SETTLED_STATUSES.has(kept.status) && probe.toolCallMark === undefined) {
+    return { reason: 'no-mark' };
+  }
+  if (!coversOpenPosition(kept, anchorId)) return { reason: 'window' };
+  if (kept.windowStart === undefined || probe.total === undefined) return { reason: 'window' };
   const unanswered = kept.messages.findIndex(hasUnansweredToolCall);
   const overlapStart = kept.messages.length - UPDATE_OVERLAP;
   const keep = unanswered === -1 ? overlapStart : Math.min(unanswered, overlapStart);
-  if (keep < 1) return null;
+  if (keep < 1) return { reason: 'none-kept' };
   const toRead = probe.total - kept.windowStart - keep;
-  return toRead >= 1 && toRead <= THREAD_MESSAGE_PAGE_SIZE ? { keep } : null;
+  if (toRead > THREAD_MESSAGE_PAGE_SIZE) return { reason: 'too-many' };
+  // Fewer messages than the ones that would stay: the thread was rewound.
+  return toRead >= 1 ? { keep } : { reason: 'not-joined' };
+}
+
+/**
+ * Whether `messages`, the newest of the thread, have as many tool calls and
+ * answers as `mark` counts (`calls:answered:size`). The size is not compared:
+ * the server counts the bytes of outputs the client has only a part of.
+ */
+function matchesToolCallMark(messages: ThreadMessage[], mark: string | undefined): boolean {
+  const toolCalls = messages.flatMap((m) => m.toolCalls ?? []);
+  const answered = toolCalls.filter((tc) => tc.output != null).length;
+  return mark?.startsWith(`${toolCalls.length}:${answered}:`) ?? false;
 }
 
 function lastUserMessageOf(messages: ThreadMessage[]): ThreadMessage | undefined {
@@ -192,17 +232,18 @@ function newestWindow(kept: ThreadDetail, probe: ThreadDetail, joined: ThreadMes
   };
 }
 
-/** The kept snapshot brought up to date, or `null` when it must be loaded in full. */
+/** The kept snapshot brought up to date, or why it must be loaded in full. */
 async function updateSnapshot(
   threadId: string,
   kept: ThreadDetail,
   probe: ThreadDetail,
   anchorId: string | undefined,
   signal: AbortSignal | undefined,
-): Promise<ThreadDetail | null> {
+): Promise<Updated> {
   const plan = updatePlan(kept, probe, anchorId);
-  const cursor = plan && kept.messages[plan.keep - 1]?.timestamp;
-  if (!plan || !cursor) return null;
+  if ('reason' in plan) return plan;
+  const cursor = kept.messages[plan.keep - 1]?.timestamp;
+  if (!cursor) return { reason: 'window' };
   const page = await api.getThreadMessages(
     threadId,
     cursor,
@@ -210,10 +251,18 @@ async function updateSnapshot(
     'after',
     signal,
   );
-  const joined = page.isOk() ? joinMessages(kept, page.value, plan.keep) : null;
-  if (!joined) return null;
-  const updated: ThreadDetail = { ...probe, ...newestWindow(kept, probe, joined) };
-  return coversOpenPosition(updated, anchorId) ? updated : null;
+  if (page.isErr()) return { reason: 'page-failed' };
+  const joined = joinMessages(kept, page.value, plan.keep);
+  if (!joined) return { reason: 'not-joined' };
+  const thread: ThreadDetail = { ...probe, ...newestWindow(kept, probe, joined) };
+  if (!coversOpenPosition(thread, anchorId)) return { reason: 'window' };
+  if (
+    !SETTLED_STATUSES.has(kept.status) &&
+    !matchesToolCallMark(thread.messages, probe.toolCallMark)
+  ) {
+    return { reason: 'tool-calls' };
+  }
+  return { thread };
 }
 
 /** The probe's thread fields with the kept message window. */
@@ -247,8 +296,12 @@ function holdsSeenEnd(thread: ThreadWithMessages, seenEnd: string | undefined): 
 function recordLoad(
   source: ThreadLoadSource,
   mode: 'full' | 'reused' | 'updated' | 'changed',
+  reason?: FullLoadReason,
 ): void {
-  metric('thread.load.fetch', 1, { unit: '1', attributes: { source, mode } });
+  metric('thread.load.fetch', 1, {
+    unit: '1',
+    attributes: { source, mode, ...(reason && { reason }) },
+  });
 }
 
 /**
@@ -284,14 +337,14 @@ export async function fetchThreadForOpen(
       scrollOptions.messageAnchorId,
       signal,
     );
-    if (updated && holdsSeenEnd(updated, seenEnd)) {
-      retainThreadSnapshot(threadId, updated);
+    if ('thread' in updated && holdsSeenEnd(updated.thread, seenEnd)) {
+      retainThreadSnapshot(threadId, updated.thread);
       recordLoad(source, 'updated');
-      return probe.map(() => updated);
+      return probe.map(() => updated.thread);
     }
-    recordLoad(source, 'changed');
+    recordLoad(source, 'changed', 'reason' in updated ? updated.reason : 'seen-mark');
   } else {
-    recordLoad(source, 'full');
+    recordLoad(source, 'full', 'not-kept');
   }
   const full = await api.getThread(
     threadId,

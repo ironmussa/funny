@@ -22,3 +22,18 @@ export function openPrivateDatabase(path: string): Database {
   database.exec('PRAGMA synchronous = FULL');
   return database;
 }
+
+/**
+ * Sets whether the next commits of a database opened with `openPrivateDatabase`
+ * wait for the disk: FULL (how it opens) or NORMAL. A power cut can lose the
+ * last NORMAL commits, never one before a FULL commit, which syncs them too.
+ * SQLite ignores the change inside a transaction, so make it before.
+ */
+export function diskWaits(database: Database): (level: 'FULL' | 'NORMAL') => void {
+  let current = 'FULL';
+  return (level) => {
+    if (level === current) return;
+    database.exec(`PRAGMA synchronous = ${level}`);
+    current = level;
+  };
+}

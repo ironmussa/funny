@@ -10,7 +10,8 @@
  * delivered only to an idle thread, as one follow-up per tick that lists
  * every event since the last one, on the owner's own runner, saved with the
  * `factory` author. It is claimed before it is sent, so it is delivered once
- * across server processes; a failed delivery puts the claim back. The phase
+ * across server processes; a failed delivery puts the claim back, unless no
+ * later one can matter (`undeliverable`). The phase
  * also releases finding claims that never got their issue's number.
  */
 import { errorMessage } from '@funny/shared/errors';
@@ -21,7 +22,7 @@ import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import { deliverClaimedWake, postServerWake } from '../../server-wakes.js';
+import { deliverClaimedWake, postServerWake, type WakeFailure } from '../../server-wakes.js';
 import { createFactoryGatesRepository } from '../gates/index.js';
 import {
   createFactoryRunsRepository,
@@ -73,7 +74,11 @@ export interface RunWakeDeps {
   /** The thread's stored status and whether it is archived, or null when it is gone. */
   threadState: (threadId: string) => Promise<{ status: string; archived: boolean } | null>;
   /** Sends the wake to the thread on its owner's runner. */
-  deliver: (userId: string, threadId: string, content: string) => Promise<Result<void, string>>;
+  deliver: (
+    userId: string,
+    threadId: string,
+    content: string,
+  ) => Promise<Result<void, WakeFailure>>;
   releaseStaleClaims: (before: string) => Promise<number>;
   now?: () => number;
 }
@@ -84,6 +89,38 @@ export interface RunWakeReport {
   waited: number;
   ended: number;
   failed: number;
+}
+
+/**
+ * Why a wake that failed is not tried again, or null when the next tick tries.
+ * A runner that is offline comes back; a removed worktree does not, and a
+ * subscription past its lifetime has no later wake to wait for. Without this,
+ * one such thread was refused every minute for as long as the server ran.
+ */
+function undeliverable(code: string | undefined, expired: boolean): string | null {
+  if (code === 'worktree-missing') return code;
+  return expired ? 'expired' : null;
+}
+
+/** Counts and logs a wake that failed: its subscription ended for `endReason`, or it is tried again. */
+function reportFailedWake(
+  report: RunWakeReport,
+  threadId: string,
+  error: string,
+  endReason: string | null,
+): void {
+  if (endReason) {
+    report.ended++;
+    log.warn('Issue factory run wake subscription ended without its wake', {
+      namespace: 'factory',
+      threadId,
+      reason: endReason,
+      error,
+    });
+    return;
+  }
+  report.failed++;
+  log.warn('Issue factory run wake was not delivered', { namespace: 'factory', threadId, error });
 }
 
 async function wakeOne(
@@ -135,17 +172,16 @@ async function wakeOne(
     claim: () =>
       deps.wakes.claim(sub.threadId, version, claimed).map((won) => (won ? claimed : null)),
     send: () => deps.deliver(sub.userId, sub.threadId, wakeText(reading.events, wakesLeft, ending)),
-    // The runner is offline or refused it: the next tick tries again with the same events.
-    putBack: () => deps.wakes.unclaim(sub.threadId, claimed, { ...version, seen: sub.seen }),
+    // The next tick tries again with the same events, unless no later one can matter.
+    putBack: (_claim, error) =>
+      undeliverable(error.code, expired)
+        ? deps.wakes.end(sub.threadId, claimed)
+        : deps.wakes.unclaim(sub.threadId, claimed, { ...version, seen: sub.seen }),
   });
   if (outcome.kind === 'lost') return;
   if (outcome.kind === 'failed') {
-    report.failed++;
-    log.warn('Issue factory run wake was not delivered', {
-      namespace: 'factory',
-      threadId: sub.threadId,
-      error: outcome.error,
-    });
+    const { message, code } = outcome.error;
+    reportFailedWake(report, sub.threadId, message, undeliverable(code, expired));
     return;
   }
   report.delivered++;

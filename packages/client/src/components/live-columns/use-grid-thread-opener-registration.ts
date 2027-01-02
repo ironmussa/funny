@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
-import type { GridCellAssignments } from '@/lib/grid-storage';
+import { saveGridValue, type GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
 import { GRID_COLS_KEY } from './grid-constants';
@@ -34,7 +34,7 @@ function openInInsertedColumn(
   setGridCells((prev) => withThreadInColumnAt(prev, threadId, insertIndex, gridCols));
   setPendingProjectByCell((prev) => withInsertedColumn(prev, insertIndex, gridCols));
   insertColumnAt(insertIndex);
-  localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
+  saveGridValue(GRID_COLS_KEY, String(gridCols + 1));
   useUIStore.getState().setGridSelectedThreadId(threadId);
   useGridColumnFocus.getState().requestFocus(threadId);
 }

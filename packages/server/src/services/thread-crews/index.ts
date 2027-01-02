@@ -39,8 +39,10 @@ export function startCrewWakes(ports: RunnerPorts): () => void {
     store,
     mayStartWork: (userId, projectId) =>
       projectId ? mayStartWork(userId, projectId) : isActiveAccount(userId),
-    deliver: (userId, threadId, content) =>
-      postServerWake(ports, { userId, threadId, content, source: 'crew' }),
+    deliver: async (userId, threadId, content) =>
+      (await postServerWake(ports, { userId, threadId, content, source: 'crew' })).mapErr(
+        (error) => error.message,
+      ),
   });
   const unsubscribe = onThreadStatusWrite(({ threadId, to }) => {
     void wakes.statusWritten(threadId, to);

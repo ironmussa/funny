@@ -30,6 +30,15 @@ describe('turnOutcomesFromEvents', () => {
     expect(outcomes.size).toBe(2);
   });
 
+  test('takes the newest outcome of a turn from a list with the newest first', () => {
+    const outcomes = turnOutcomesFromEvents([
+      event('e2', 'turn_outcome', { userMessageId: 'u1', status: 'completed', completedAt: 'b' }),
+      event('e1', 'turn_outcome', { userMessageId: 'u1', status: 'failed', completedAt: 'a' }),
+    ]);
+
+    expect(outcomes.get('u1')?.status).toBe('completed');
+  });
+
   test('ignores malformed payloads', () => {
     expect(
       turnOutcomesFromEvents([{ ...event('e1', 'turn_outcome', {}), data: '{bad' }]).size,

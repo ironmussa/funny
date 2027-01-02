@@ -421,10 +421,15 @@ function FactoryRunDetailBody({
   run: FactoryQueueRun;
   projectName: string | undefined;
 } & DependencyProps) {
-  const needsDetail = run.reviews.length > 0 || run.regressionProof !== null;
-  const detail = useFactoryRunDetail(run.projectId, run.id, needsDetail);
+  // The listed run has no review findings, proof output nor text of triage's contract.
+  const detail = useFactoryRunDetail(run.projectId, run.id);
   const displayRun = detail
-    ? { ...run, reviews: detail.reviews, regressionProof: detail.regressionProof }
+    ? {
+        ...run,
+        triage: detail.triage,
+        reviews: detail.reviews,
+        regressionProof: detail.regressionProof,
+      }
     : run;
 
   return (

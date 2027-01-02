@@ -2,9 +2,14 @@ import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import { log } from '../../lib/logger.js';
 import { telemetry } from '../../lib/telemetry.js';
-import { observeRunnerGrpc } from '../../services/grpc/transport-observability.js';
+import {
+  observeRunnerGrpc,
+  sendRunnerGrpcTotals,
+} from '../../services/grpc/transport-observability.js';
 
 afterEach(() => {
+  // Totals are kept between observations: none may reach the next test.
+  sendRunnerGrpcTotals();
   mock.restore();
 });
 
@@ -29,6 +34,7 @@ describe('runner gRPC transport observability', () => {
       queueDepth: 3,
       latencyMs: 12,
     });
+    sendRunnerGrpcTotals();
 
     expect(addMetric).toHaveBeenCalledTimes(2);
     expect(addHistogram).toHaveBeenCalledTimes(1);
@@ -86,7 +92,7 @@ describe('runner gRPC transport observability', () => {
     expect(debug).not.toHaveBeenCalled();
   });
 
-  test('warns and records typed failures, reconnects, receipt lag, and gaps', () => {
+  test('warns and records typed failures, reconnects, and gaps', () => {
     const warn = spyOn(log, 'warn').mockImplementation(() => log);
     const addMetric = spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
     const addHistogram = spyOn(telemetry, 'addHistogram').mockImplementation(() => undefined);
@@ -96,12 +102,11 @@ describe('runner gRPC transport observability', () => {
       streamClass: 'events',
       status: 'DEADLINE_EXCEEDED',
       reconnectReason: 'session-replaced',
-      receiptLag: 4,
       gapSize: 2,
     });
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(addMetric).toHaveBeenCalledTimes(2);
+    expect(addMetric).toHaveBeenCalledTimes(1);
     expect(addHistogram).toHaveBeenCalledTimes(1);
     // winston's typings name only the one-argument overload; the logger passes (message, meta).
     const call: readonly unknown[] = warn.mock.calls[0] ?? [];
@@ -109,7 +114,6 @@ describe('runner gRPC transport observability', () => {
     expect(logged).toMatchObject({
       status: 'DEADLINE_EXCEEDED',
       reconnectReason: 'session-replaced',
-      receiptLag: 4,
       gapSize: 2,
     });
   });
@@ -138,5 +142,55 @@ describe('runner gRPC transport observability', () => {
         status: 'ok',
       },
     });
+  });
+
+  test('successful messages are sent as totals, with every latency', () => {
+    spyOn(log, 'debug').mockImplementation(() => log);
+    const addMetric = spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
+    const addHistogram = spyOn(telemetry, 'addHistogram').mockImplementation(() => undefined);
+
+    for (const [queueDepth, latencyMs] of [
+      [1, 5],
+      [4, 900],
+      [2, 7],
+    ]) {
+      observeRunnerGrpc({
+        event: 'operation-completed',
+        streamClass: 'operations',
+        status: 'ok',
+        queueDepth,
+        latencyMs,
+      });
+    }
+    observeRunnerGrpc({ event: 'event-receipt', streamClass: 'events', status: 'ok' });
+    expect(addMetric).not.toHaveBeenCalled();
+
+    sendRunnerGrpcTotals();
+    const points = addMetric.mock.calls.map(([{ name, value, attributes }]) => [
+      name,
+      value,
+      attributes?.event,
+    ]);
+    expect(points).toEqual([
+      ['runner.grpc.transport.events', 3, 'operation-completed'],
+      ['runner.grpc.queue.depth', 4, 'operation-completed'],
+      ['runner.grpc.transport.events', 1, 'event-receipt'],
+    ]);
+    expect(addHistogram.mock.calls.map(([{ value }]) => value)).toEqual([5, 900, 7]);
+
+    // Each message is counted once.
+    sendRunnerGrpcTotals();
+    expect(addMetric).toHaveBeenCalledTimes(3);
+  });
+
+  test('a failure is recorded at once', () => {
+    spyOn(log, 'warn').mockImplementation(() => log);
+    const addMetric = spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
+    observeRunnerGrpc({
+      event: 'operation-failed',
+      streamClass: 'operations',
+      status: 'UNAVAILABLE',
+    });
+    expect(addMetric).toHaveBeenCalledTimes(1);
   });
 });

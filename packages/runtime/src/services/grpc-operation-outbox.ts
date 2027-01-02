@@ -6,7 +6,7 @@ import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { z } from 'zod';
 
 import { DATA_DIR } from '../lib/data-dir.js';
-import { openPrivateDatabase } from './private-database.js';
+import { diskWaits, openPrivateDatabase } from './private-database.js';
 
 export interface GrpcOutboxOperation {
   idempotencyKey: string;
@@ -131,9 +131,11 @@ function serialize(row: OutboxRow): GrpcOutboxOperation {
  */
 export class GrpcOperationOutbox {
   private readonly database: Database;
+  private readonly setDiskWaits: ReturnType<typeof diskWaits>;
 
   constructor(path = resolve(DATA_DIR, 'runner-grpc-outbox.db')) {
     this.database = openPrivateDatabase(path);
+    this.setDiskWaits = diskWaits(this.database);
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS grpc_operation_outbox (
         idempotency_key TEXT PRIMARY KEY,
@@ -243,15 +245,24 @@ export class GrpcOperationOutbox {
     return null;
   }
 
+  /**
+   * Count a delivery. Its commit does not wait for the disk: a power cut can
+   * lose the last counts, which only give the operation another try.
+   */
   markAttempt(idempotencyKey: string, attemptedAt = new Date().toISOString()): boolean {
-    const result = this.database
-      .query(
-        `UPDATE grpc_operation_outbox
-         SET attempt_count = attempt_count + 1, last_attempt_at = ?
-         WHERE idempotency_key = ?`,
-      )
-      .run(attemptedAt, idempotencyKey);
-    return result.changes === 1;
+    this.setDiskWaits('NORMAL');
+    try {
+      const result = this.database
+        .query(
+          `UPDATE grpc_operation_outbox
+           SET attempt_count = attempt_count + 1, last_attempt_at = ?
+           WHERE idempotency_key = ?`,
+        )
+        .run(attemptedAt, idempotencyKey);
+      return result.changes === 1;
+    } finally {
+      this.setDiskWaits('FULL');
+    }
   }
 
   confirm(idempotencyKey: string): boolean {

@@ -431,6 +431,14 @@ describe.skipIf(process.platform === 'win32')('a project in a language funny doe
 
   test('only a test run is told to print events', async () => {
     files({ checks: { build: 'sh t.sh' } });
-    expect(textOf(await run({ kind: 'build' }))).toContain('build PASSED');
+    // As when these tests run under funny_run_checks: the runner's own env has it.
+    const inherited = process.env.FUNNY_TEST_EVENTS;
+    process.env.FUNNY_TEST_EVENTS = '1';
+    try {
+      expect(textOf(await run({ kind: 'build' }))).toContain('build PASSED');
+    } finally {
+      if (inherited === undefined) delete process.env.FUNNY_TEST_EVENTS;
+      else process.env.FUNNY_TEST_EVENTS = inherited;
+    }
   });
 });

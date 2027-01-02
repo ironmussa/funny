@@ -169,6 +169,12 @@ const AGENT_MARKERS = [
   'ANTIGRAVITY_AGENT',
 ];
 
+/**
+ * Tells a test command that it may print test events (`TEST_EVENT_PREFIX`), so
+ * a script stays quiet in a terminal or in CI. A public name: projects read it.
+ */
+const TEST_EVENTS_VAR = 'FUNNY_TEST_EVENTS';
+
 /** The env a check step runs with: CI, no colors, no agent markers. */
 export function checkEnv(
   env: Record<string, string | undefined>,
@@ -178,6 +184,8 @@ export function checkEnv(
   // job, which already carries it.
   child[HOST_RUNNER_PORT_VAR] ??= String(runnerPort());
   for (const name of AGENT_MARKERS) delete child[name];
+  // Only the step's own env says it: a runner started inside a test run inherits it.
+  if (!env[TEST_EVENTS_VAR]) delete child[TEST_EVENTS_VAR];
   return child;
 }
 
@@ -465,11 +473,7 @@ function stepCommand(plan: CheckPlan, step: CheckStep): string {
     : step.command;
 }
 
-/**
- * Tells a test command that it may print test events (`TEST_EVENT_PREFIX`), so
- * a script stays quiet in a terminal or in CI. A public name: projects read it.
- */
-const TEST_EVENTS = { FUNNY_TEST_EVENTS: '1' };
+const TEST_EVENTS = { [TEST_EVENTS_VAR]: '1' };
 
 /**
  * What a step's env adds: that test events are read, where a self-reporting

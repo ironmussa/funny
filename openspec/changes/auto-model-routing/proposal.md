@@ -6,10 +6,11 @@ An earlier version of this change described keyword rules in the runner. It was 
 
 ## What Changes
 
-- A new model value, **`auto`**, for Claude threads. It is experimental and opt-in; `DEFAULT_MODEL` does not change.
-- **The server chooses.** At the start of each turn of such a thread the runner asks it (`data:route_model`, thread id and message). If the answer is late or fails, the runner uses the default model.
+- A new model value, **`funny-auto`** ("Auto" in the picker), for a thread of any provider. It is experimental and opt-in; `DEFAULT_MODEL` does not change.
+- **The server chooses the provider and the model.** At the start of each turn of such a thread the runner asks it (`data:route_model`: thread id, message, and the providers that can run the turn there). If the answer is late or fails, the runner uses the default model of the thread's provider.
 - **The engine** is NVIDIA Switchyard's `CompositeRouter` with a local classifier (`Bitropy/prompt-difficulty-router-small`, 8-bit ONNX) as its judge, in a child process that exists only while Auto is used.
-- **Three levels**: `haiku-5.5`, `sonnet-5.6` and the default model. A thread moves up and never down.
+- **Three levels** (light, normal, strong). Each user sets the model of each one in Settings > Models, from any provider; the defaults are `haiku-5.5`, `sonnet-5.6` and the default model. A thread moves up and never down.
+- **Every routed turn is recorded** (`auto_model_turns`): what was chosen and why, and how it ended (state, cost, tool calls, failed ones, last check). Nothing learns from it yet.
 - The chosen model is stored on the message and shown under it.
 - The picker offers Auto only on a server where the router's files are installed. funny ships neither binaries nor models.
 
@@ -17,12 +18,12 @@ An earlier version of this change described keyword rules in the runner. It was 
 
 ### New Capabilities
 
-- `model-routing`: per-turn choice of a Claude model behind the `auto` value.
+- `model-routing`: per-turn choice of a provider and model behind the `funny-auto` value.
 
 ## Impact
 
-- **Server:** `services/model-router/` (engine, policy, history, service, worker), one data handler, `settings.getModelRouter`, a second file in the build.
-- **Runner:** `agent-startup/auto-model.ts`, called by `agent-lifecycle.ts`.
+- **Server:** `services/model-router/` (engine, policy, history, turn log, service, worker), one data handler, `settings.getModelRouter`, a second file in the build.
+- **Runner:** `agent-startup/auto-model.ts` and `runnable-providers.ts`, called by `agent-lifecycle.ts`.
 - **Shared and protocol:** `AUTO_MODEL`, the operation `data:route_model` (protobuf field 131), `routedModel` in `thread:updated`.
-- **Client:** the picker option and the live label.
-- **No database change, no new dependency of the server.**
+- **Client:** the picker's Auto group, the levels in Settings > Models, the live label.
+- **Database:** `user_profiles.auto_model_levels` and the table `auto_model_turns`. No new dependency of the server.

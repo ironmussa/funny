@@ -4,43 +4,67 @@
  * @domain type: app-service
  * @domain layer: application
  *
- * The automatic model (openspec `auto-model-routing`): chooses the Claude model
- * of one turn. It always answers one. When the engine cannot, that is the
- * thread's previous model, or the default one.
+ * The automatic model (openspec `auto-model-routing`): chooses the provider and
+ * model of one turn. It always answers. When the engine cannot, the turn runs
+ * on the thread's previous level, or on the strongest one.
  */
-import type { AgentModel } from '@funny/shared';
-import { DEFAULT_MODEL } from '@funny/shared/models';
+import {
+  DEFAULT_AUTO_MODEL_LEVELS,
+  type AutoModelLevel,
+  type AutoModelLevels,
+  type ModelChoice,
+} from '@funny/shared/contracts/auto-model';
+import { DEFAULT_PROVIDER } from '@funny/shared/models';
 
 import { log } from '../../lib/logger.js';
 import { metric, recordHistogram } from '../../lib/telemetry.js';
 import type { RouterEngine } from './engine.js';
-import { toRoutingMessages, type RecentCall } from './history.js';
-import { chooseTier, isContinuation, modelOfTier, type Tier } from './policy.js';
+import { toRoutingMessages, type RecentCall, type RoutedThread } from './history.js';
+import { chooseLevel, isContinuation, modelOfLevel } from './policy.js';
+import type { ChoiceReason, LoggedTurn, NewTurn } from './turn-log.js';
+
+/** What the runner asks at the start of a turn. */
+export interface ThreadModelRequest {
+  threadId: string;
+  prompt: string;
+  providers: readonly string[];
+  unavailableModels: readonly string[];
+  /** The start goes on with the last turn: a steer, an approved call, a replay. */
+  sameTurn: boolean;
+}
+
+export interface Routed extends ModelChoice {
+  /** The message the choice was put on, to show it there. */
+  messageId: string | null;
+}
 
 export interface ModelRouterDeps {
   /** Null on a server without the router's files. */
   engine(): RouterEngine | null;
-  previousTier(threadId: string): Promise<Tier | undefined>;
+  thread(threadId: string): Promise<RoutedThread | undefined>;
+  levels(userId: string): Promise<AutoModelLevels>;
+  previousLevel(threadId: string, levels: AutoModelLevels): Promise<AutoModelLevel | undefined>;
+  lastTurn(threadId: string): Promise<LoggedTurn | undefined>;
   recentToolCalls(threadId: string): Promise<RecentCall[]>;
+  recordModel(threadId: string, model: string): Promise<string | null>;
+  startTurn(turn: NewTurn): Promise<void>;
 }
 
-/** Why a model was chosen: what the engine said, or why it was not asked or did not say. */
-type Reason = 'judged' | 'continuation' | 'not-installed' | 'engine-failed';
-
-interface Choice {
-  model: AgentModel;
-  reason: Reason;
+interface Judged {
+  level: AutoModelLevel;
+  reason: ChoiceReason;
   difficulty?: number;
 }
 
-async function choose(deps: ModelRouterDeps, threadId: string, prompt: string): Promise<Choice> {
-  const previous = await deps.previousTier(threadId);
-  if (isContinuation(prompt)) {
-    return { model: modelOfTier(previous ?? 'mid'), reason: 'continuation' };
-  }
-  const withoutEngine = previous ? modelOfTier(previous) : DEFAULT_MODEL;
+async function judge(
+  deps: ModelRouterDeps,
+  { threadId, prompt }: ThreadModelRequest,
+  previous: AutoModelLevel | undefined,
+): Promise<Judged> {
+  if (isContinuation(prompt)) return { level: previous ?? 'mid', reason: 'continuation' };
+  const withoutEngine = previous ?? 'frontier';
   const engine = deps.engine();
-  if (!engine) return { model: withoutEngine, reason: 'not-installed' };
+  if (!engine) return { level: withoutEngine, reason: 'not-installed' };
 
   const answer = await engine.route({
     prompt,
@@ -53,35 +77,62 @@ async function choose(deps: ModelRouterDeps, threadId: string, prompt: string): 
       threadId,
       failure: answer.error,
     });
-    return { model: withoutEngine, reason: 'engine-failed' };
+    return { level: withoutEngine, reason: 'engine-failed' };
   }
   const { difficulty } = answer.value;
-  return {
-    model: modelOfTier(chooseTier(prompt, previous, answer.value)),
-    reason: 'judged',
-    difficulty,
-  };
+  return { level: chooseLevel(prompt, previous, answer.value), reason: 'judged', difficulty };
 }
 
-/** The model this turn of the thread runs on. */
-export async function chooseModel(
+/** The provider and model this turn of the thread runs on. */
+export async function routeTurn(
   deps: ModelRouterDeps,
-  threadId: string,
-  prompt: string,
-): Promise<AgentModel> {
+  request: ThreadModelRequest,
+): Promise<Routed> {
   const startedAt = performance.now();
-  const { model, reason, difficulty } = await choose(deps, threadId, prompt);
+  const { threadId } = request;
+  if (request.sameTurn) {
+    const last = await deps.lastTurn(threadId);
+    if (last && request.providers.includes(last.provider)) {
+      return { provider: last.provider, model: last.model, messageId: null };
+    }
+  }
+
+  const thread = await deps.thread(threadId);
+  const levels = thread ? await deps.levels(thread.userId) : DEFAULT_AUTO_MODEL_LEVELS;
+  const previous = await deps.previousLevel(threadId, levels);
+  const judged = await judge(deps, request, previous);
+  const choice = modelOfLevel(judged.level, levels, {
+    providers: request.providers,
+    unavailableModels: request.unavailableModels,
+    current: thread?.provider ?? DEFAULT_PROVIDER,
+  });
+  const messageId = await deps.recordModel(threadId, choice.model);
+  if (thread) {
+    await deps.startTurn({
+      threadId,
+      messageId,
+      userId: thread.userId,
+      costBefore: thread.cost,
+      ...judged,
+      ...choice,
+    });
+  }
+
   const durationMs = performance.now() - startedAt;
-  // What the thresholds are tuned with. Never the prompt.
+  // Never the prompt.
   log.info('Automatic model chosen', {
     namespace: 'model-router',
     threadId,
-    model,
-    reason,
-    difficulty,
+    ...choice,
+    ...judged,
     durationMs,
   });
-  metric('model_router.choices', 1, { unit: '1', type: 'sum', attributes: { model, reason } });
+  const { reason, level } = judged;
+  metric('model_router.choices', 1, {
+    unit: '1',
+    type: 'sum',
+    attributes: { ...choice, level, reason },
+  });
   recordHistogram('model_router.duration', durationMs, { unit: 'ms', attributes: { reason } });
-  return model;
+  return { ...choice, messageId };
 }

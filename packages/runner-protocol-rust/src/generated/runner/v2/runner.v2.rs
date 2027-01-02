@@ -584,13 +584,22 @@ pub struct GetProjectSecrets {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
 }
-/// auto-model-routing: the Claude model this turn of a thread set to `auto` runs on.
+/// auto-model-routing: the provider and model this turn of a thread set to the automatic model runs on.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RouteModel {
     #[prost(string, tag="1")]
     pub thread_id: ::prost::alloc::string::String,
     #[prost(string, tag="2")]
     pub prompt: ::prost::alloc::string::String,
+    /// The providers that can run this turn on the runner, under the thread's limits.
+    #[prost(string, repeated, tag="3")]
+    pub providers: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Claude models the runner's Claude Code is too old for.
+    #[prost(string, repeated, tag="4")]
+    pub unavailable_models: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// The start goes on with the thread's last turn: it keeps that turn's choice.
+    #[prost(bool, tag="5")]
+    pub same_turn: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetMinimaxApiKey {

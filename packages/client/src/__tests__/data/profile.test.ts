@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { UserProfile } from '@funny/shared';
+import { DEFAULT_AUTO_MODEL_LEVELS } from '@funny/shared/contracts/auto-model';
 import type { DomainError } from '@funny/shared/errors';
 import { mocked } from '@funny/test-kit';
 import { errAsync, okAsync } from 'neverthrow';
@@ -45,6 +46,7 @@ function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
+    autoModelLevels: DEFAULT_AUTO_MODEL_LEVELS,
     threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
     agentThreadModels: null,
     createdAt: '2026-11-09T00:00:00.000Z',

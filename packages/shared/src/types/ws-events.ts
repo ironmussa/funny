@@ -384,7 +384,7 @@ export interface WSThreadUpdatedData {
   /** A follow-up switched the thread's agent provider or model. */
   provider?: string;
   model?: string;
-  /** The model the server chose for the newest message sent with the automatic one. */
+  /** The model the server chose for the newest message sent with the automatic one (`provider` is its own). */
   routedModel?: string;
 }
 

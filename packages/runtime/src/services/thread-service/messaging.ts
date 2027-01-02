@@ -20,12 +20,7 @@ import {
 } from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import {
-  DEFAULT_MODEL,
-  DEFAULT_PROVIDER,
-  DEFAULT_FOLLOW_UP_MODE,
-  followUpNeverCutsTurn,
-} from '@funny/shared/models';
+import { DEFAULT_FOLLOW_UP_MODE, followUpNeverCutsTurn } from '@funny/shared/models';
 import { worktreeMissingMessage } from '@funny/shared/worktree-state';
 import { ok, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
@@ -76,7 +71,7 @@ import { admitTurn } from './rewind-claims.js';
 import { assertShellEscapeAllowed, handleShellEscapeMessage } from './shell-escape-message.js';
 import { extractShellEscapeCommand } from './shell-escape.js';
 import { deliverFromThread, saveSteered } from './thread-message-plan.js';
-import { applyThreadSettingChanges } from './thread-setting-changes.js';
+import { agentOfMessage, applyThreadSettingChanges } from './thread-setting-changes.js';
 
 export { approveToolCall, respondPermissionRequest } from './messaging-approvals.js';
 
@@ -218,11 +213,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     return { ok: true, handledLocally: 'shell_escape' };
   }
 
-  const effectiveProvider: AgentProvider = params.provider || thread.provider || DEFAULT_PROVIDER;
-  // SAFETY: params.model passed agentModelSchema at the route and threads.model was
-  // validated the same way when written; ids of dynamic-catalog providers (pi, cursor, ...)
-  // are not in the AgentModel union and are passed through unchanged by resolveModelId.
-  const effectiveModel = (params.model || thread.model || DEFAULT_MODEL) as AgentModel;
+  const { provider: effectiveProvider, model: effectiveModel } = agentOfMessage(params, thread);
   const agentContent = await agentContentFor(
     params,
     thread,

@@ -21,6 +21,15 @@
 - [x] 4.1 The option in the picker when the server has the router (en, es, pt)
 - [x] 4.2 The chosen model on the message, live
 
+- [x] 4.3 Auto as a group of its own, for a thread of any provider
+- [x] 4.4 The model of each level in Settings > Models
+
+## 4b. Any provider, and the record
+
+- [x] 4b.1 `autoModelLevels` in the profile; `auto_model_turns`; the migration
+- [x] 4b.2 The runner sends the providers that can run the turn and moves the thread to the chosen one
+- [x] 4b.3 A row per routed turn, closed when the thread's turn ends
+
 ## 5. Install and docs
 
 - [x] 5.1 `export-classifier.py`, `install.ts`, `docs/guides/auto-model.md`
@@ -28,6 +37,7 @@
 ## 6. Verification
 
 - [x] 6.1 Isolated instance: the three levels, up and not down, failures move up, a killed engine, no engine installed
+- [x] 6.1b Isolated instance: a complete turn on Codex, and a thread that moves Codex → Claude → Codex and keeps its history
 - [ ] 6.2 A complete turn answered by Claude on each level (the instance's Claude login had expired)
 - [ ] 6.3 A sandbox thread set to Auto
 

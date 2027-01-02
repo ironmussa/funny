@@ -1,4 +1,5 @@
 import { EFFORT_LEVELS, type EffortConfig } from '@funny/shared/effort-levels';
+import { AUTO_MODEL } from '@funny/shared/models';
 
 import { getEffortLevels, parseUnifiedModel, type ModelSelectGroup } from '@/lib/providers';
 
@@ -22,6 +23,12 @@ export interface PickerModel extends ListedModel {
 
 export interface PickerGroup extends Omit<ModelSelectGroup, 'models'> {
   models: PickerModel[];
+}
+
+/** Groups whose provider can be installed or configured from the picker. */
+export function canConfigureProvider({ provider, disabledReason }: PickerGroup): boolean {
+  if (provider === AUTO_MODEL) return false;
+  return disabledReason !== 'no-runner' && disabledReason !== 'sandbox-unsupported';
 }
 
 export interface ModelPickerInput {
@@ -128,8 +135,11 @@ export function modelPicker(input: ModelPickerInput): ModelPicker {
   };
 
   const { provider, model } = parseUnifiedModel(value);
-  const providerLabel =
-    groups.find((group) => group.provider === provider)?.providerLabel ?? provider;
+  // By the model first: the automatic one is in a group of its own.
+  const picked =
+    groups.find((group) => group.models.some((listed) => listed.value === value)) ??
+    groups.find((group) => group.provider === provider);
+  const providerLabel = picked?.providerLabel ?? provider;
 
   const folded = all.find((model) => effortOfLevel(model, value) !== undefined);
   if (folded) {

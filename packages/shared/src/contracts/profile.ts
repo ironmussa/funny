@@ -10,6 +10,7 @@ import type { EffortLevel } from '../primitives.js';
 import { PROVIDER_IDS } from '../provider-descriptors.js';
 import type { UpdateProfileRequest, UserProfile } from '../types/auth.js';
 import { agentThreadModelsSchema } from './agent-thread-models.js';
+import { autoModelLevelChangesSchema } from './auto-model.js';
 import { threadMessageLimitChangesSchema } from './thread-messages.js';
 
 /** Agent providers available in project and utility model settings. */
@@ -117,6 +118,7 @@ export const updateProfileBody = z.object({
     .optional(),
   threadMessageLimits: threadMessageLimitChangesSchema.optional(),
   agentThreadModels: agentThreadModelsSchema.optional(),
+  autoModelLevels: autoModelLevelChangesSchema.optional(),
   threadRecapMinAbsenceMinutes: z
     .number()
     .int()

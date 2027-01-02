@@ -1,4 +1,5 @@
 import type { AgentThreadModel } from '../contracts/agent-thread-models.js';
+import type { AutoModelLevelChanges, AutoModelLevels } from '../contracts/auto-model.js';
 import type { UtilityModelSetting } from '../contracts/profile.js';
 import type {
   ThreadMessageLimitChanges,
@@ -128,6 +129,8 @@ export interface UserProfile {
   threadMessageLimits: ThreadMessageLimits;
   /** The models the user's agents may choose for a thread they start; null = the default list. */
   agentThreadModels: AgentThreadModel[] | null;
+  /** The model of each level of the automatic model. */
+  autoModelLevels: AutoModelLevels;
   createdAt: string;
   updatedAt: string;
 }
@@ -160,4 +163,6 @@ export interface UpdateProfileRequest {
   threadMessageLimits?: ThreadMessageLimitChanges;
   /** The whole list. */
   agentThreadModels?: AgentThreadModel[];
+  /** Only the levels to change; null gives one its default back. */
+  autoModelLevels?: AutoModelLevelChanges;
 }

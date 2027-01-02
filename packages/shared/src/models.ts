@@ -287,16 +287,18 @@ export const MODEL_REGISTRY = {
 } as const satisfies Record<ProviderId, Record<string, ModelDefinition>>;
 
 /**
- * The automatic model of Claude threads (openspec `auto-model-routing`): the
- * server chooses a real one at the start of each turn. It is not in the
- * registry, so no list offers it, automations and factory steps refuse it, and
- * `resolveModelId` throws before it could reach a provider.
+ * The automatic model (openspec `auto-model-routing`): the server chooses a
+ * real one, of any provider, at the start of each turn, and the thread's
+ * `provider` is the one its last turn ran on. It is not in the registry, so no
+ * list offers it, automations and factory steps refuse it, and `resolveModelId`
+ * throws before it could reach a provider. Not `auto`: a provider's own catalog
+ * can have a model with that name.
  */
-export const AUTO_MODEL = 'auto';
+export const AUTO_MODEL = 'funny-auto';
 
-/** Whether a thread of `provider` asks for the automatic model. */
-export function isAutoModel(provider: string | undefined, model: string | undefined): boolean {
-  return provider === 'claude' && model === AUTO_MODEL;
+/** Whether `model` is the automatic one. */
+export function isAutoModel(model: string | null | undefined): boolean {
+  return model === AUTO_MODEL;
 }
 
 // ── Derived model type unions ─────────────────────────────────
@@ -556,7 +558,7 @@ export function getProviderModelsWithLabels(provider: AgentProvider): ModelInfo[
 
 /** Get the context window for a model (falls back to provider sentinel, then 200k). */
 export function getModelContextWindow(provider: AgentProvider, model: AgentModel): number {
-  if (isAutoModel(provider, model)) return getModelContextWindow(provider, DEFAULT_MODEL);
+  if (isAutoModel(model)) return getModelContextWindow(provider, getDefaultModel(provider));
   return (
     getModelDefinition(provider, model)?.contextWindow ??
     getModelDefinition(provider, 'default')?.contextWindow ??
@@ -626,9 +628,9 @@ export function retiredProviderProblem(provider: string): string | null {
 
 /**
  * Why `model` cannot run on `provider`, or null when it can (or when there is
- * nothing to check). Providers with a dynamic catalog
- * accept any non-empty id, discovered at runtime;
- * a provider outside the registry is not checked here. The runtime's thread
+ * nothing to check). Providers with a dynamic catalog accept any non-empty id,
+ * discovered at runtime; a provider outside the registry is not checked here.
+ * The automatic model is refused on every provider. The runtime's thread
  * schemas and the issue factory's flow validation share this rule.
  */
 export function providerModelProblem(
@@ -636,6 +638,7 @@ export function providerModelProblem(
   model: string | undefined,
 ): string | null {
   if (!provider || !model) return null;
+  if (isAutoModel(model)) return 'The automatic model is only for threads';
   if (hasDynamicCatalog(provider)) return null;
   if (!(provider in MODEL_REGISTRY)) return null;
   // SAFETY: the `in` check above proved `provider` names a MODEL_REGISTRY entry.

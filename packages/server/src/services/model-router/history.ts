@@ -4,10 +4,11 @@
  * @domain type: repository
  * @domain layer: infrastructure
  *
- * What the router reads of a thread, and the one thing it writes: the chosen
- * model on the message that asked for it. That message is also the record of
- * the decision, so the next turn knows the model this one ran on.
+ * What the router reads of a thread, and the chosen model on the message that
+ * asked for it, which shows it to the user. How each turn went is in
+ * `turn-log.ts`.
  */
+import type { AutoModelLevel, AutoModelLevels } from '@funny/shared/contracts/auto-model';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { AUTO_MODEL } from '@funny/shared/models';
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
@@ -15,8 +16,10 @@ import { z } from 'zod';
 
 import { db, dbAll, dbGet, dbRun } from '../../db/index.js';
 import * as schema from '../../db/schema.js';
-import { tierOfModel, type Tier } from './policy.js';
+import { levelOfModel } from './policy.js';
 import type { RoutingMessage } from './protocol.js';
+import { isFailedOutput } from './tool-output.js';
+import { lastTurn } from './turn-log.js';
 
 /** The calls Switchyard's signals look at, and room for the ones it skips. */
 const RECENT_CALLS = 20;
@@ -24,7 +27,6 @@ const RECENT_CALLS = 20;
 const KEPT_TEXT = 2_000;
 
 const toolInput = z.record(z.string(), z.json());
-const FAILED_OUTPUT = /^\s*(<tool_use_error>|Exit code [1-9]|Error:)/;
 
 export interface RecentCall {
   id: string;
@@ -60,7 +62,7 @@ export function toRoutingMessages(calls: readonly RecentCall[], prompt: string):
           type: 'tool_result',
           tool_call_id: id,
           content: [{ type: 'text', text: output ?? '' }],
-          is_error: FAILED_OUTPUT.test(output ?? ''),
+          is_error: isFailedOutput(output),
         },
       ],
     },
@@ -94,29 +96,61 @@ export async function recentToolCalls(threadId: string): Promise<RecentCall[]> {
   return rows.reverse();
 }
 
-/** The tier of the last turn whose model is known; undefined on a thread's first one. */
-export async function previousTier(threadId: string): Promise<Tier | undefined> {
-  const { messages } = schema;
-  const row = await dbGet(
-    db
-      .select({ model: messages.model })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.threadId, threadId),
-          eq(messages.role, 'user'),
-          isNotNull(messages.model),
-          ne(messages.model, AUTO_MODEL),
-        ),
-      )
-      .orderBy(desc(messages.timestamp))
-      .limit(1),
-  );
-  return row?.model ? tierOfModel(row.model) : undefined;
+/** What a choice needs of the thread itself. */
+export interface RoutedThread {
+  userId: string;
+  provider: string;
+  cost: number;
 }
 
-/** Put the chosen model on the newest user message, when it asked for the automatic one. */
-export async function recordRoutedModel(threadId: string, model: string): Promise<boolean> {
+export async function routedThread(threadId: string): Promise<RoutedThread | undefined> {
+  const { threads } = schema;
+  return dbGet(
+    db
+      .select({ userId: threads.userId, provider: threads.provider, cost: threads.cost })
+      .from(threads)
+      .where(eq(threads.id, threadId)),
+  );
+}
+
+/**
+ * The level of the last turn: the one chosen for it, or the one of the model
+ * the user picked by hand since. Undefined on a thread's first turn.
+ */
+export async function previousLevel(
+  threadId: string,
+  levels: AutoModelLevels,
+): Promise<AutoModelLevel | undefined> {
+  const { messages } = schema;
+  const [turn, message] = await Promise.all([
+    lastTurn(threadId),
+    dbGet(
+      db
+        .select({ id: messages.id, model: messages.model, timestamp: messages.timestamp })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.threadId, threadId),
+            eq(messages.role, 'user'),
+            isNotNull(messages.model),
+            ne(messages.model, AUTO_MODEL),
+          ),
+        )
+        .orderBy(desc(messages.timestamp))
+        .limit(1),
+    ),
+  ]);
+  const isNewest =
+    !message || turn?.messageId === message.id || (turn && turn.startedAt >= message.timestamp);
+  if (turn && isNewest) return turn.level;
+  return message?.model ? levelOfModel(message.model, levels) : undefined;
+}
+
+/**
+ * Put the chosen model on the newest user message, when it asked for the
+ * automatic one. Answers that message's id, or null when there was nothing to mark.
+ */
+export async function recordRoutedModel(threadId: string, model: string): Promise<string | null> {
   const { messages } = schema;
   const newest = await dbGet(
     db
@@ -126,12 +160,12 @@ export async function recordRoutedModel(threadId: string, model: string): Promis
       .orderBy(desc(messages.timestamp))
       .limit(1),
   );
-  if (newest?.model !== AUTO_MODEL) return false;
+  if (newest?.model !== AUTO_MODEL) return null;
   await dbRun(
     db
       .update(messages)
       .set({ model })
       .where(and(eq(messages.id, newest.id), eq(messages.model, AUTO_MODEL))),
   );
-  return true;
+  return newest.id;
 }

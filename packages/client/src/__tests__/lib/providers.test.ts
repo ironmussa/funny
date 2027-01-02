@@ -345,9 +345,27 @@ describe('parseUnifiedModel', () => {
   });
 });
 
-test('the automatic model is the last of Claude’s and of no other provider', () => {
-  const groups = withAutoModel(getUnifiedModelOptions(tPassthrough), 'Auto');
-  const withAuto = groups.filter((group) => group.models.some((m) => m.model === 'auto'));
-  expect(withAuto.map((group) => group.provider)).toEqual(['claude']);
-  expect(withAuto[0]?.models.at(-1)).toMatchObject({ value: 'claude:auto', label: 'Auto' });
+describe('withAutoModel', () => {
+  const labels = { group: 'Auto', option: 'Experimental' };
+  const group = (provider: string, disabled?: boolean) => ({
+    provider,
+    providerLabel: provider,
+    models: [],
+    disabled,
+    disabledReason: disabled ? ('no-runner' as const) : undefined,
+  });
+
+  test('it is a group of its own, last, and keeps the thread’s provider', () => {
+    const groups = withAutoModel([group('claude'), group('codex', true)], 'codex', labels);
+    expect(groups.map((each) => each.provider)).toEqual(['claude', 'codex', 'funny-auto']);
+    expect(groups.at(-1)).toMatchObject({
+      disabled: false,
+      models: [{ value: 'codex:funny-auto', label: 'Experimental' }],
+    });
+  });
+
+  test('it cannot be picked when nothing can run', () => {
+    const groups = withAutoModel([group('claude', true)], 'claude', labels);
+    expect(groups.at(-1)).toMatchObject({ disabled: true, disabledReason: 'no-runner' });
+  });
 });

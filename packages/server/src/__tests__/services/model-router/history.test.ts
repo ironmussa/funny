@@ -1,16 +1,19 @@
 import { beforeEach, expect, test } from 'bun:test';
 
+import { DEFAULT_AUTO_MODEL_LEVELS } from '@funny/shared/contracts/auto-model';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { eq } from 'drizzle-orm';
 
 import { db } from '../../../db/index.js';
 import { autoMigrate } from '../../../db/migrate.js';
 import * as schema from '../../../db/schema.js';
 import {
-  previousTier,
+  previousLevel,
   recentToolCalls,
   recordRoutedModel,
   toRoutingMessages,
 } from '../../../services/model-router/history.js';
+import { startTurn } from '../../../services/model-router/turn-log.js';
 import {
   installMemoryDatabase,
   seedMessage,
@@ -37,22 +40,44 @@ beforeEach(async () => {
   seedThread(db, { id: 't1', projectId: 'p1' });
 });
 
-test('the previous tier is the one of the last message with a known model', async () => {
-  expect(await previousTier('t1')).toBeUndefined();
+const previous = () => previousLevel('t1', DEFAULT_AUTO_MODEL_LEVELS);
+
+test('the previous level is the one of the last message with a known model', async () => {
+  expect(await previous()).toBeUndefined();
   await message('m1', 1, 'haiku-5.5');
   await message('m2', 2, 'sonnet-5.6');
-  // A steered message keeps `auto`, and so does the one being routed.
-  await message('m3', 3, 'auto');
-  expect(await previousTier('t1')).toBe('mid');
+  // The one being routed keeps the automatic model.
+  await message('m3', 3, AUTO_MODEL);
+  expect(await previous()).toBe('mid');
+});
+
+test('a routed turn’s level wins over what its model says, until the user picks another', async () => {
+  // Hard, but on a model that is also the one of an easier level.
+  await message('m1', 1, 'haiku-5.5');
+  await startTurn({
+    threadId: 't1',
+    messageId: 'm1',
+    userId: 'u1',
+    provider: 'claude',
+    model: 'haiku-5.5',
+    level: 'frontier',
+    reason: 'judged',
+    costBefore: 0,
+  });
+  expect(await previous()).toBe('frontier');
+  const later = new Date(Date.now() + 60_000).toISOString();
+  seedMessage(db, { id: 'm2', threadId: 't1', role: 'user', timestamp: later });
+  await db.update(schema.messages).set({ model: 'sonnet-5.6' }).where(eq(schema.messages.id, 'm2'));
+  expect(await previous()).toBe('mid');
 });
 
 test('the chosen model goes on the newest user message, only when it asked for it', async () => {
-  await message('m1', 1, 'auto');
-  await message('m2', 2, 'auto');
+  await message('m1', 1, AUTO_MODEL);
+  await message('m2', 2, AUTO_MODEL);
   await message('m3', 3, null, 'assistant');
-  expect(await recordRoutedModel('t1', 'sonnet-5.6')).toBe(true);
-  expect([await modelOf('m1'), await modelOf('m2')]).toEqual(['auto', 'sonnet-5.6']);
-  expect(await recordRoutedModel('t1', 'opus-5.6')).toBe(false);
+  expect(await recordRoutedModel('t1', 'sonnet-5.6')).toBe('m2');
+  expect([await modelOf('m1'), await modelOf('m2')]).toEqual([AUTO_MODEL, 'sonnet-5.6']);
+  expect(await recordRoutedModel('t1', 'opus-5.6')).toBeNull();
   expect(await modelOf('m2')).toBe('sonnet-5.6');
 });
 

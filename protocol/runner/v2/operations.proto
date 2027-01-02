@@ -152,10 +152,16 @@ message GetGithubToken { string project_id = 1; }
 message GetGithubAppToken { string thread_id = 1; }
 // project-secrets: the project secrets the agent of a thread starts with.
 message GetProjectSecrets { string thread_id = 1; }
-// auto-model-routing: the Claude model this turn of a thread set to `auto` runs on.
+// auto-model-routing: the provider and model this turn of a thread set to the automatic model runs on.
 message RouteModel {
   string thread_id = 1;
   string prompt = 2;
+  // The providers that can run this turn on the runner, under the thread's limits.
+  repeated string providers = 3;
+  // Claude models the runner's Claude Code is too old for.
+  repeated string unavailable_models = 4;
+  // The start goes on with the thread's last turn: it keeps that turn's choice.
+  bool same_turn = 5;
 }
 message GetMinimaxApiKey {}
 message UpdateProfile { google.protobuf.Struct updates = 1; }

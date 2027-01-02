@@ -1,9 +1,11 @@
 import type { PermissionMode, ThreadMode } from '@funny/shared';
+import { DEFAULT_PROVIDER, isAutoModel } from '@funny/shared/models';
 import type { ToolPolicyId } from '@funny/shared/tool-policy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
+import { useAutoModelAvailable } from '@/data/model-router/hooks';
 import { useProjectSandbox } from '@/data/runner/hooks';
 import { useRunnerProviders } from '@/data/runner/hooks';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
@@ -16,6 +18,7 @@ import {
   getEffortLevels,
   normalizeEffort,
   parseUnifiedModel,
+  withAutoModel,
 } from '@/lib/providers';
 import { buildRuntimeModes, isSandboxRuntimeChoice } from '@/lib/thread-payload';
 import { runsInSandbox } from '@/lib/thread-variant';
@@ -26,7 +29,11 @@ type ModelGroups = { disabled?: boolean; models: { value: string }[] }[];
 
 /** First usable model when the current selection can't run on the target, else undefined. */
 function findSandboxFallbackModel(groups: ModelGroups, unifiedModel: string) {
-  const usable = groups.find((g) => !g.disabled)?.models[0];
+  const usableModels = groups.filter((g) => !g.disabled).flatMap((g) => g.models);
+  const isAuto = ({ value }: { value: string }) => isAutoModel(parseUnifiedModel(value).model);
+  // The automatic model stays selected: it only moves to a provider the sandbox has.
+  const usable =
+    (isAuto({ value: unifiedModel }) ? usableModels.find(isAuto) : undefined) ?? usableModels[0];
   const selectedUsable = groups.some(
     (g) => !g.disabled && g.models.some((m) => m.value === unifiedModel),
   );
@@ -120,6 +127,8 @@ export function usePromptRuntime({
 
 /** Visible model groups, restricted to sandbox-capable providers when targeting a sandbox. */
 function useVisibleModelGroups(unifiedModel: string, targetsSandbox: boolean) {
+  const { t } = useTranslation();
+  const autoModel = useAutoModelAvailable();
   const baseUnifiedModelGroups = useUnifiedPromptModelGroups();
   const hiddenPromptModels = useSettingsStore((s) => s.hiddenPromptModels);
   return useMemo(() => {
@@ -128,8 +137,12 @@ function useVisibleModelGroups(unifiedModel: string, targetsSandbox: boolean) {
       hiddenPromptModels,
       unifiedModel,
     );
-    return targetsSandbox ? applySandboxModelGroups(visible) : visible;
-  }, [baseUnifiedModelGroups, hiddenPromptModels, unifiedModel, targetsSandbox]);
+    const offered = targetsSandbox ? applySandboxModelGroups(visible) : visible;
+    if (!autoModel) return offered;
+    const provider = targetsSandbox ? DEFAULT_PROVIDER : parseUnifiedModel(unifiedModel).provider;
+    const labels = { group: t('thread.model.auto'), option: t('thread.model.autoOption') };
+    return withAutoModel(offered, provider, labels);
+  }, [baseUnifiedModelGroups, hiddenPromptModels, unifiedModel, targetsSandbox, autoModel, t]);
 }
 
 /** Calls `onProviderChange` once per distinct provider, whatever the source of the change. */

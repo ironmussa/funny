@@ -4,6 +4,7 @@
  */
 
 import { failure, type ProfilePort } from '@funny/api';
+import { DEFAULT_AUTO_MODEL_LEVELS } from '@funny/shared/contracts/auto-model';
 import {
   DEFAULT_DEVICE_MAX_EMULATORS,
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
@@ -37,6 +38,7 @@ const defaultProfile = (userId: string) => ({
   deviceMaxEmulators: DEFAULT_DEVICE_MAX_EMULATORS,
   threadMessageLimits: { ...DEFAULT_THREAD_MESSAGE_LIMITS },
   agentThreadModels: null,
+  autoModelLevels: { ...DEFAULT_AUTO_MODEL_LEVELS },
 });
 
 export const profilePort: ProfilePort = {

@@ -110,24 +110,25 @@ export function getUnifiedModelOptions(
 }
 
 /**
- * The groups with the automatic model in Claude's. Last, since callers that
- * need any model take the first one.
+ * The groups with the automatic model as one of its own, last: the server picks
+ * the provider of each turn, so it belongs to none. Its option carries
+ * `provider`, the one the thread has now, which choosing it does not change.
  */
 export function withAutoModel(
-  groups: ReturnType<typeof getUnifiedModelOptions>,
-  label: string,
-): ReturnType<typeof getUnifiedModelOptions> {
-  return groups.map((group) => {
-    if (group.provider !== 'claude') return group;
-    const auto: UnifiedModelOption = {
-      value: `${group.provider}:${AUTO_MODEL}`,
-      label,
-      provider: group.provider,
-      providerLabel: group.providerLabel,
-      model: AUTO_MODEL,
-    };
-    return { ...group, models: [...group.models, auto] };
-  });
+  groups: ModelSelectGroup[],
+  provider: string,
+  labels: { group: string; option: string },
+): ModelSelectGroup[] {
+  // It runs wherever any provider does.
+  const unavailable = groups.every((group) => group.disabled) ? groups[0] : undefined;
+  const auto: ModelSelectGroup = {
+    provider: AUTO_MODEL,
+    providerLabel: labels.group,
+    models: [{ value: `${provider}:${AUTO_MODEL}`, label: labels.option }],
+    disabled: !!unavailable,
+    disabledReason: unavailable?.disabledReason,
+  };
+  return [...groups, auto];
 }
 
 // ── Effort levels ───────────────────────────────────────────────

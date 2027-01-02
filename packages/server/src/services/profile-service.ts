@@ -13,6 +13,12 @@ import {
   type AgentThreadModel,
 } from '@funny/shared/contracts/agent-thread-models';
 import {
+  resolveAutoModelLevels,
+  storedAutoModelLevelsSchema,
+  type AutoModelLevelChanges,
+  type AutoModelLevels,
+} from '@funny/shared/contracts/auto-model';
+import {
   DEFAULT_DEVICE_MAX_EMULATORS,
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
   UtilityModelSetting,
@@ -97,6 +103,30 @@ export async function getAgentThreadModels(userId: string): Promise<AgentThreadM
     .from(userProfiles)
     .where(eq(userProfiles.userId, userId));
   return parseAgentThreadModels(rows[0]?.models ?? null);
+}
+
+/** The levels a user changed. A value the schema refuses reads as none changed. */
+function parseAutoModelLevels(raw: string | null): AutoModelLevelChanges {
+  if (!raw) return {};
+  const parsed = parseStoredJson(
+    storedAutoModelLevelsSchema,
+    raw,
+    'user_profiles.auto_model_levels',
+  );
+  return parsed.ok ? parsed.value : {};
+}
+
+async function changedAutoModelLevels(userId: string): Promise<AutoModelLevelChanges> {
+  const rows = await db
+    .select({ levels: userProfiles.autoModelLevels })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId));
+  return parseAutoModelLevels(rows[0]?.levels ?? null);
+}
+
+/** The model each level of the automatic model runs on, for this user's threads. */
+export async function getAutoModelLevels(userId: string): Promise<AutoModelLevels> {
+  return resolveAutoModelLevels(await changedAutoModelLevels(userId));
 }
 
 /** Provider key id → whether the user saved one. */
@@ -222,6 +252,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
       ...parseThreadMessageLimits(r.threadMessageLimits),
     },
     agentThreadModels: parseAgentThreadModels(r.agentThreadModels),
+    autoModelLevels: resolveAutoModelLevels(parseAutoModelLevels(r.autoModelLevels)),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -251,6 +282,7 @@ export async function upsertProfile(
     deviceMaxEmulators?: number;
     threadMessageLimits?: ThreadMessageLimitChanges;
     agentThreadModels?: AgentThreadModel[];
+    autoModelLevels?: AutoModelLevelChanges;
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -302,6 +334,11 @@ export async function upsertProfile(
       });
     if (updates.agentThreadModels !== undefined)
       set.agentThreadModels = JSON.stringify(updates.agentThreadModels);
+    if (updates.autoModelLevels !== undefined)
+      set.autoModelLevels = JSON.stringify({
+        ...(await changedAutoModelLevels(userId)),
+        ...updates.autoModelLevels,
+      });
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -332,6 +369,7 @@ export async function upsertProfile(
       agentThreadModels: updates.agentThreadModels
         ? JSON.stringify(updates.agentThreadModels)
         : null,
+      autoModelLevels: updates.autoModelLevels ? JSON.stringify(updates.autoModelLevels) : null,
       createdAt: now,
       updatedAt: now,
     });

@@ -38,7 +38,9 @@ test('a follow-up never cuts a Claude turn that thinks for long', () => {
 
 test('the automatic model is offered by no list and never resolves to a model id', () => {
   expect(getProviderModels('claude')).not.toContain(AUTO_MODEL);
-  expect(providerModelProblem('claude', AUTO_MODEL)).not.toBeNull();
+  for (const provider of ['claude', 'pi', 'cursor', 'external-one']) {
+    expect(providerModelProblem(provider, AUTO_MODEL)).not.toBeNull();
+  }
   expect(() => resolveModelId('claude', AUTO_MODEL)).toThrow();
   // It shows the window and the efforts of the models it chooses from.
   expect(getModelContextWindow('claude', AUTO_MODEL)).toBe(

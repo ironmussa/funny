@@ -1,6 +1,6 @@
 ## Context
 
-A Claude thread starts a process, or reuses its live one, at each turn, and the orchestrator already restarts and resumes the session when the model changed. So the model can be chosen per turn by resolving it just before the launch.
+A thread starts a process, or reuses its live one, at each turn, and the orchestrator already restarts and resumes the session when the model changed. A change of provider already rebuilds the thread's history into the prompt. So both can be chosen per turn by resolving them before the session is looked at.
 
 Switchyard is not published on npm; its Node binding builds from source (20 MB) and loads in Bun. It routes between two tiers, from a judge's answer and from signals of the last tool calls (failures, edits, tests).
 
@@ -8,7 +8,7 @@ Switchyard is not published on npm; its Node binding builds from source (20 MB) 
 
 **Goals:** choose in milliseconds, on the server's machine, and never stop or delay a start noticeably; move a stuck thread up; keep the provider's prompt cache; let the user see what was chosen.
 
-**Non-Goals:** other providers, automations and factory steps, changing the default model, budgets, shipping the engine, deploying it.
+**Non-Goals:** learning from the record, comparing models with each other, automations and factory steps, changing the default model, budgets, shipping the engine, deploying it.
 
 ## Decisions
 
@@ -22,7 +22,7 @@ Its memory (about 280 MB) exists only while Auto is used, and native code from t
 
 ### D3: Time limits
 
-The server gives the engine 3 s, loading included, and answers the thread's previous model or the default one. The runner waits 5 s and then uses the default. An old server refuses the operation, which ends the same way.
+The server gives the engine 3 s, loading included, and answers the thread's previous level, or the strongest one on a new thread. The runner waits 5 s and then uses the default model of the thread's provider. An old server refuses the operation, which ends the same way.
 
 ### D4: `new_session`, not `user_turn`
 
@@ -30,38 +30,52 @@ Switchyard's `user_turn` trigger drops tool results from before the newest user 
 
 ### D5: A third level, from evidence of its own
 
-The classifier scores ordinary work in few words ("arregla el login") as low as a typo, so a low score is not proof of a small task. `haiku-5.5` needs a score of at most 0.05, a short message and the words of a small change (English and Spanish). Everything else that is not hard runs on `sonnet-5.6`.
+The classifier scores ordinary work in few words ("arregla el login") as low as a typo, so a low score is not proof of a small task. The light level needs a score of at most 0.05, a short message and the words of a small change (English and Spanish). Everything else that is not hard is the middle level.
 
 ### D6: Up, never down
 
 Another model starts without the prompt cache, so reading a long conversation again costs more than a cheaper turn saves. The engine is told when a thread is already on top (`pinned`), and the policy takes the higher of the two levels. A message that only says to go on ("sí, hazlo") keeps the model without a question.
 
-### D7: The message is the record
+### D7: One record per routed turn
 
-The chosen model replaces `auto` on the user message that asked for it. That shows it to the user, and is where the next turn reads the previous level. No table was added. A turn that fell back to the default model on the server counts as that level afterwards.
+The chosen model replaces the automatic one on the user message, which shows it to the user. The level is in `auto_model_turns`, because the same model can be set for two levels: the next turn reads it there, unless the user picked a model by hand since (then that model's level counts). The row also gets how the turn ended, when the runner reports the thread's end: state, cost of the turn, tool calls, failed ones, and the last `funny_run_checks` result. It never holds the prompt. Its states are `running`, then one of `completed`, `failed`, `stopped`, `interrupted` or `replaced` (another turn started first), each written only from `running`. Deleting a thread deletes its rows.
 
 ### D8: One choice per turn
 
-A steer, an approved tool call and the replay of a lost session keep the turn's model: they must not replace the live process. The runner keeps it in memory; after a restart it asks again.
+A steer, an approved tool call and the replay of a lost session keep the turn's provider and model: they must not replace the live process. The runner keeps them in memory; after a restart it asks with `sameTurn` and the server answers the recorded ones, without a new row.
 
-### D9: `auto` is not in the registry
+### D9: `funny-auto` is not in the registry
 
-So no list offers it by accident, `providerModelProblem` refuses it for automations and factory steps, and `resolveModelId` throws before it could reach Claude. Only the thread schemas accept it.
+So no list offers it by accident, `providerModelProblem` refuses it for automations and factory steps, and `resolveModelId` throws before it could reach Claude. Only the thread schemas accept it. The name is funny's own because a provider's catalog can have a model called `auto`.
 
 ### D10: Nothing heavy in git
 
 `scripts/model-router/` exports the classifier and installs the files; `settings.getModelRouter` says whether they are there. See `docs/guides/auto-model.md`.
 
+### D11: The router says how hard, the user says which model
+
+The classifier knows nothing of models, only of difficulty. Each user maps the three levels to models of any provider (`autoModelLevels` of the profile, read at each turn). _Considered:_ routers trained on comparisons between models (michaelneale/llm-router, NVIDIA's `prefill` checkpoint). They know a fixed list of models, so a new one needs new data; D7's record is the first step to have our own.
+
+### D12: Only a provider that holds the thread's limits
+
+The runner sends the providers that are installed and can run this turn under the thread's permission mode, denied tools, tool policy, read-only or sandbox limits (`runnable-providers.ts`, from the same checks a start makes). A change of provider never loosens what the user set: `auto` mode stays on Claude, `plan` on Claude or Codex, `ask` and `confirmEdit` on Claude or pi. A level whose provider is not among them gives way to the next one up, then down, then to a provider's default model.
+
+### D13: The thread's provider is the one of its last turn
+
+`threads.provider` follows the choice, so everything that reads it (the live process, slash commands, the context ring) stays right. A request's own provider is ignored while the model is the automatic one: it can be an older turn's. Another provider means a new session with the history rebuilt; the same one keeps its session.
+
 ## Measurements
 
-One Linux x64 machine, 23 sample tasks written for this change: small and ordinary ones score up to 0.35, hard ones from 0.74, so the cutoff is 0.5. One hard task in Spanish (a race condition between two services) scored 0.14 and would run on `sonnet-5.6`. First question 0.6 s, next ones about 5 ms.
+One Linux x64 machine, 23 sample tasks written for this change: small and ordinary ones score up to 0.35, hard ones from 0.74, so the cutoff is 0.5. One hard task in Spanish (a race condition between two services) scored 0.14 and would run on the middle level. First question 0.6 s, next ones about 5 ms.
 
 ## Risks / Trade-offs
 
-- **The thresholds come from 23 sentences**, not from real use. The log `Automatic model chosen` is there to tune them.
+- **The thresholds come from 23 sentences**, not from real use. `auto_model_turns` is there to tune them.
 - **Spanish scores lower than English** for the same difficulty; the classifier was not trained for it as far as we know. Moving up after failures is the safety net.
 - **A change of model restarts the live process**, as when the user changes it by hand, so what the agent left running in the background inside that process ends.
-- **All three models must run on the runner's Claude Code.** One that is too old fails the start with the usual message; Auto does not look for another model.
+- **Changing provider costs more than changing model**: the new one reads the whole history again, and what only the old session knew (its tool results beyond what funny stores) is gone.
+- **Installed is not signed in.** The runner cannot tell for every provider, so a level set to one without a login fails its turn with that provider's message; Auto does not try another.
+- **A finished turn is not a right answer.** The record says that it ended and what its checks said, not that the user was happy.
 - **The licenses of Switchyard's Rust dependencies were not reviewed.** That must happen before funny distributes the binary.
 
 ## Open Questions

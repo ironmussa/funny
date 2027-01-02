@@ -1,48 +1,91 @@
 import { expect, test, vi } from 'bun:test';
 
+import { resolveAutoModelLevels, type AutoModelLevel } from '@funny/shared/contracts/auto-model';
 import { DEFAULT_MODEL } from '@funny/shared/models';
 import { err, ok } from 'neverthrow';
 
 import type { RouterEngine } from '../../../services/model-router/engine.js';
-import type { Tier } from '../../../services/model-router/policy.js';
 import type { EngineVerdict } from '../../../services/model-router/protocol.js';
-import { chooseModel, type ModelRouterDeps } from '../../../services/model-router/service.js';
+import { routeTurn, type ModelRouterDeps } from '../../../services/model-router/service.js';
 
-function setup(previous: Tier | undefined, verdict?: EngineVerdict) {
+const MID = { provider: 'codex', model: 'gpt-5.6-sol' };
+const LEVELS = resolveAutoModelLevels({ mid: MID });
+const LIGHT = { provider: 'claude', model: 'haiku-5.5' };
+const FRONTIER = { provider: 'claude', model: DEFAULT_MODEL };
+
+function setup(previous: AutoModelLevel | undefined, verdict?: EngineVerdict) {
   const route = vi.fn<RouterEngine['route']>(async () => (verdict ? ok(verdict) : err('timeout')));
+  const startTurn = vi.fn<ModelRouterDeps['startTurn']>(async () => {});
   const deps: ModelRouterDeps = {
     engine: () => ({ route, stop: () => {} }),
-    previousTier: async () => previous,
+    thread: async () => ({ userId: 'u1', provider: 'claude', cost: 1.5 }),
+    levels: async () => LEVELS,
+    previousLevel: async () => previous,
+    lastTurn: async () => undefined,
     recentToolCalls: async () => [
       { id: 'c1', name: 'Bash', input: '{"command":"bun test"}', output: 'Exit code 1\nfail' },
     ],
+    recordModel: async () => 'm1',
+    startTurn,
   };
-  return { deps, route };
+  return { deps, route, startTurn };
 }
+
+const request = (prompt: string, sameTurn = false) => ({
+  threadId: 't1',
+  prompt,
+  providers: ['claude', 'codex'],
+  unavailableModels: [],
+  sameTurn,
+});
 
 test('the engine gets the prompt, what the agent did and whether the thread is on top', async () => {
   const { deps, route } = setup('frontier', { tier: 'capable', difficulty: 0 });
-  expect(await chooseModel(deps, 't1', 'arregla el login')).toBe(DEFAULT_MODEL);
+  expect(await routeTurn(deps, request('arregla el login'))).toMatchObject(FRONTIER);
   const [question] = route.mock.calls[0] ?? [];
   expect(question?.pinned).toBe(true);
   expect(question?.messages.map((message) => message.role)).toEqual(['assistant', 'tool', 'user']);
   expect(question?.messages[1]?.content[0]).toMatchObject({ is_error: true });
 });
 
-test('a stuck thread moves up', async () => {
-  const { deps } = setup('mid', { tier: 'capable', difficulty: 0.01 });
-  expect(await chooseModel(deps, 't1', 'sigue fallando el test')).toBe(DEFAULT_MODEL);
+test('an ordinary task runs on the provider set for its level, and the turn is recorded', async () => {
+  const { deps, startTurn } = setup(undefined, { tier: 'efficient', difficulty: 0.2 });
+  expect(await routeTurn(deps, request('arregla el login'))).toEqual({ ...MID, messageId: 'm1' });
+  expect(startTurn).toHaveBeenCalledWith({
+    threadId: 't1',
+    messageId: 'm1',
+    userId: 'u1',
+    ...MID,
+    level: 'mid',
+    reason: 'judged',
+    difficulty: 0.2,
+    costBefore: 1.5,
+  });
 });
 
-test('a reply that only says to go on keeps the model and asks nothing', async () => {
+test('a stuck thread moves up', async () => {
+  const { deps } = setup('mid', { tier: 'capable', difficulty: 0.01 });
+  expect(await routeTurn(deps, request('sigue fallando el test'))).toMatchObject(FRONTIER);
+});
+
+test('a reply that only says to go on keeps the level and asks nothing', async () => {
   const { deps, route } = setup('light', { tier: 'capable', difficulty: 1 });
-  expect(await chooseModel(deps, 't1', 'sí, hazlo')).toBe('haiku-5.5');
+  expect(await routeTurn(deps, request('sí, hazlo'))).toMatchObject(LIGHT);
   expect(route).not.toHaveBeenCalled();
 });
 
-test('without an answer a new thread gets the default model and an old one keeps its own', async () => {
-  expect(await chooseModel(setup(undefined).deps, 't1', 'arregla el login')).toBe(DEFAULT_MODEL);
-  expect(await chooseModel(setup('mid').deps, 't1', 'arregla el login')).toBe('sonnet-5.6');
+test('without an answer a new thread gets the strongest level and an old one keeps its own', async () => {
+  const ask = request('arregla el login');
+  expect(await routeTurn(setup(undefined).deps, ask)).toMatchObject(FRONTIER);
+  expect(await routeTurn(setup('mid').deps, ask)).toMatchObject(MID);
   const notInstalled = { ...setup(undefined).deps, engine: () => null };
-  expect(await chooseModel(notInstalled, 't1', 'arregla el login')).toBe(DEFAULT_MODEL);
+  expect(await routeTurn(notInstalled, ask)).toMatchObject(FRONTIER);
+});
+
+test('a start that goes on with the last turn keeps its choice and records none', async () => {
+  const { deps, route, startTurn } = setup('mid');
+  deps.lastTurn = async () => ({ ...LIGHT, level: 'light', messageId: 'm0', startedAt: '' });
+  expect(await routeTurn(deps, request('x', true))).toEqual({ ...LIGHT, messageId: null });
+  expect(route).not.toHaveBeenCalled();
+  expect(startTurn).not.toHaveBeenCalled();
 });

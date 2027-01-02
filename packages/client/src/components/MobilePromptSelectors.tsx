@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
-import type { ModelPicker, PickerGroup } from '@/lib/model-picker';
+import { canConfigureProvider, type ModelPicker, type PickerGroup } from '@/lib/model-picker';
 
 import {
   PromptSelectionDrawer,
@@ -148,22 +148,18 @@ export function MobileModelSelect({
                     </span>
                   )}
                 </h3>
-                {group.disabledReason !== 'no-runner' &&
-                  group.disabledReason !== 'sandbox-unsupported' && (
-                    <PromptSelectionOption
-                      onClick={() => {
-                        changeOpen(false);
-                        setSetupProvider(group);
-                      }}
-                    >
-                      {group.disabledReason === 'not-installed'
-                        ? t(
-                            'prompt.mobileSelectors.installProvider',
-                            'Install / configure provider…',
-                          )
-                        : t('prompt.mobileSelectors.configureProvider', 'Configure provider…')}
-                    </PromptSelectionOption>
-                  )}
+                {canConfigureProvider(group) && (
+                  <PromptSelectionOption
+                    onClick={() => {
+                      changeOpen(false);
+                      setSetupProvider(group);
+                    }}
+                  >
+                    {group.disabledReason === 'not-installed'
+                      ? t('prompt.mobileSelectors.installProvider', 'Install / configure provider…')
+                      : t('prompt.mobileSelectors.configureProvider', 'Configure provider…')}
+                  </PromptSelectionOption>
+                )}
                 {group.models.map((model) => (
                   <PromptSelectionOption
                     key={model.value}

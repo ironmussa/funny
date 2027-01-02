@@ -57,6 +57,7 @@ describe('split shared entry points keep their exports', () => {
       'artifactAnswers',
       'artifactLinks',
       'artifacts',
+      'autoModelTurns',
       'automationFindings',
       'automationOccurrenceClaims',
       'automationRuns',

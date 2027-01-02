@@ -1,20 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 
-import { DEFAULT_MODEL, isModelForProvider } from '@funny/shared/models';
+import {
+  DEFAULT_AUTO_MODEL_LEVELS,
+  resolveAutoModelLevels,
+} from '@funny/shared/contracts/auto-model';
+import { DEFAULT_MODEL } from '@funny/shared/models';
 
 import { calibrate, classifierWindow } from '../../../services/model-router/classifier-input.js';
 import {
-  chooseTier,
+  chooseLevel,
   isContinuation,
-  modelOfTier,
-  tierOfModel,
+  levelOfModel,
+  modelOfLevel,
 } from '../../../services/model-router/policy.js';
 
 const easy = { tier: 'efficient', difficulty: 0.01 } as const;
 const ordinary = { tier: 'efficient', difficulty: 0.2 } as const;
 const hard = { tier: 'capable', difficulty: 0.9 } as const;
 
-describe('chooseTier', () => {
+describe('chooseLevel', () => {
   test.each([
     'corrige el typo en el README',
     'cambia el color del botón a azul',
@@ -24,28 +28,28 @@ describe('chooseTier', () => {
     'corre los tests',
     'añade un comentario a esta función',
   ])('a small change with an easy score is light: %s', (prompt) => {
-    expect(chooseTier(prompt, undefined, easy)).toBe('light');
+    expect(chooseLevel(prompt, undefined, easy)).toBe('light');
   });
 
   test('an easy score alone is not enough for the light model', () => {
-    expect(chooseTier('arregla el login', undefined, easy)).toBe('mid');
+    expect(chooseLevel('arregla el login', undefined, easy)).toBe('mid');
   });
 
   test('words of a small change do not make a harder task light', () => {
-    expect(chooseTier('rename the tenant model everywhere', undefined, ordinary)).toBe('mid');
-    expect(chooseTier(`rename it. ${'And then more work. '.repeat(10)}`, undefined, easy)).toBe(
+    expect(chooseLevel('rename the tenant model everywhere', undefined, ordinary)).toBe('mid');
+    expect(chooseLevel(`rename it. ${'And then more work. '.repeat(10)}`, undefined, easy)).toBe(
       'mid',
     );
   });
 
   test('a hard verdict is frontier whatever the words say', () => {
-    expect(chooseTier('fix the typo', undefined, hard)).toBe('frontier');
+    expect(chooseLevel('fix the typo', undefined, hard)).toBe('frontier');
   });
 
   test('a thread moves up and never down', () => {
-    expect(chooseTier('fix the typo', 'frontier', easy)).toBe('frontier');
-    expect(chooseTier('fix the typo', 'mid', easy)).toBe('mid');
-    expect(chooseTier('arregla el login', 'light', ordinary)).toBe('mid');
+    expect(chooseLevel('fix the typo', 'frontier', easy)).toBe('frontier');
+    expect(chooseLevel('fix the typo', 'mid', easy)).toBe('mid');
+    expect(chooseLevel('arregla el login', 'light', ordinary)).toBe('mid');
   });
 });
 
@@ -65,13 +69,58 @@ test.each([
   expect(isContinuation(prompt)).toBe(expected);
 });
 
-test('every tier is a registry model that reads back as that tier, the top one the default', () => {
-  for (const tier of ['light', 'mid', 'frontier'] as const) {
-    expect(isModelForProvider('claude', modelOfTier(tier))).toBe(true);
-    expect(tierOfModel(modelOfTier(tier))).toBe(tier);
-  }
-  expect(modelOfTier('frontier')).toBe(DEFAULT_MODEL);
-  expect(tierOfModel('gpt-5.6-sol')).toBeUndefined();
+describe('modelOfLevel', () => {
+  const codex = { provider: 'codex', model: 'gpt-5.6-sol' };
+  const pi = { provider: 'pi', model: 'default' };
+  const levels = resolveAutoModelLevels({ light: pi, mid: codex });
+  const runnable = (providers: string[], current = 'claude', unavailableModels: string[] = []) => ({
+    providers,
+    current,
+    unavailableModels,
+  });
+
+  test('a level runs on the model the user set, of any provider', () => {
+    const all = runnable(['claude', 'codex', 'pi']);
+    expect(modelOfLevel('light', levels, all)).toEqual(pi);
+    expect(modelOfLevel('mid', levels, all)).toEqual(codex);
+    expect(modelOfLevel('frontier', levels, all)).toEqual({
+      provider: 'claude',
+      model: DEFAULT_MODEL,
+    });
+  });
+
+  test('a level the runner cannot start goes up first, then down', () => {
+    expect(modelOfLevel('light', levels, runnable(['claude', 'codex']))).toEqual(codex);
+    expect(modelOfLevel('light', levels, runnable(['claude']))).toEqual(levels.frontier);
+    expect(modelOfLevel('frontier', levels, runnable(['codex', 'pi']))).toEqual(codex);
+    expect(
+      modelOfLevel('frontier', levels, runnable(['claude', 'pi'], 'claude', [DEFAULT_MODEL])),
+    ).toEqual(pi);
+  });
+
+  test('with no level that can run, the default model of a provider that can', () => {
+    const choice = modelOfLevel(
+      'mid',
+      DEFAULT_AUTO_MODEL_LEVELS,
+      runnable(['pi', 'codex'], 'codex'),
+    );
+    expect(choice.provider).toBe('codex');
+    expect(modelOfLevel('mid', DEFAULT_AUTO_MODEL_LEVELS, runnable(['pi'], 'codex')).provider).toBe(
+      'pi',
+    );
+  });
+});
+
+test('a model picked by hand has the level it is set for, else its Claude family’s', () => {
+  const levels = resolveAutoModelLevels({
+    light: { provider: 'codex', model: 'gpt-5.6-luna' },
+    mid: { provider: 'claude', model: 'opus-5.6' },
+  });
+  expect(levelOfModel('gpt-5.6-luna', levels)).toBe('light');
+  expect(levelOfModel('haiku-5.5', levels)).toBe('light');
+  expect(levelOfModel('sonnet-5.6', levels)).toBe('mid');
+  expect(levelOfModel('opus-5', levels)).toBe('frontier');
+  expect(levelOfModel('gpt-5.6-sol', levels)).toBeUndefined();
 });
 
 describe('classifier input', () => {

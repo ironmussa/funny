@@ -1,31 +1,41 @@
-import type { ApprovedCall } from '@funny/core/agents';
-import type { AgentModel, AgentProvider } from '@funny/shared';
 /**
  * The automatic model at agent start (openspec `auto-model-routing`): ask the
- * server which Claude model this turn runs on. It never stops a start: a
- * server that is slow, old or failing leaves the turn on the default model.
+ * server which provider and model this turn runs on. It never stops a start: a
+ * server that is slow, old or failing leaves the turn on the default model of
+ * the thread's provider.
  */
+import type { ApprovedCall } from '@funny/core/agents';
+import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
+import { normalizeEffort } from '@funny/shared/effort-levels';
 import { errorMessage } from '@funny/shared/errors';
-import { DEFAULT_MODEL, isAutoModel, isModelForProvider } from '@funny/shared/models';
+import {
+  DEFAULT_PROVIDER,
+  getDefaultModel,
+  isAutoModel,
+  providerModelProblem,
+} from '@funny/shared/models';
+import type { DataOperationInput } from '@funny/shared/runner-data-operations';
 
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
-import { isString } from '../../lib/value-guards.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
+import type { IThreadManager, RuntimeThreadRecord } from '../server-interfaces.js';
+import { runnableProviders } from './runnable-providers.js';
 
-/** Longer than the server takes to give up on its router and answer the default. */
+/** Longer than the server takes to give up on its router and answer without it. */
 const ANSWER_TIMEOUT_MS = 5_000;
 /** The classifier reads a message's start and end; what is between never counts. */
 const PROMPT_EDGE = 2_000;
 
-export type FetchModelRoute = (
-  threadId: string,
-  prompt: string,
-) => Promise<{ model?: string } | null>;
+export type ModelRouteRequest = Omit<DataOperationInput<'data:route_model'>, 'type'>;
 
-const defaultFetch: FetchModelRoute = async (threadId, prompt) => {
+export type FetchModelRoute = (
+  request: ModelRouteRequest,
+) => Promise<{ provider?: string; model?: string } | null>;
+
+const defaultFetch: FetchModelRoute = async (request) => {
   const { remoteRouteModel } = await import('../remote-project-identity-client.js');
-  return remoteRouteModel(threadId, prompt);
+  return remoteRouteModel(request);
 };
 
 function routingText(prompt: string): string {
@@ -47,68 +57,126 @@ async function inTime<T>(answer: Promise<T>, timeoutMs: number): Promise<T> {
   }
 }
 
-function routedModel(model: string | undefined): AgentModel {
-  if (!isString(model)) throw new Error('The server answered no model');
-  // SAFETY: isModelForProvider only looks the string up in the model registry.
-  const candidate = model as AgentModel;
-  if (!isModelForProvider('claude', candidate)) {
-    throw new Error('The server answered an unknown model');
-  }
-  return candidate;
-}
-
-/** The Claude model a turn of a thread set to `auto` runs on. */
-export async function resolveAutoModel(
-  { threadId, prompt }: { threadId: string; prompt: string },
-  fetchRoute: FetchModelRoute = defaultFetch,
-  timeoutMs: number = ANSWER_TIMEOUT_MS,
-): Promise<AgentModel> {
-  try {
-    const reply = await inTime(fetchRoute(threadId, routingText(prompt)), timeoutMs);
-    return routedModel(reply?.model);
-  } catch (error) {
-    log.warn('Automatic model not available; using the default one', {
-      namespace: 'auto-model',
-      threadId,
-      model: DEFAULT_MODEL,
-      error: errorMessage(error),
-    });
-    metric('agent.auto_model.fallback', 1, { unit: '1', type: 'sum' });
-    return DEFAULT_MODEL;
-  }
-}
-
-/** What a start says about its model. */
-interface ModelRequest {
-  threadId: string;
-  prompt: string;
+/** What a turn runs on. */
+export interface TurnModel {
   provider: AgentProvider;
   model: AgentModel;
+}
+
+/** The server's answer, checked against what this runner said it can run. */
+function routedModel(
+  reply: { provider?: string; model?: string } | null,
+  providers: readonly string[],
+): TurnModel {
+  const { provider, model } = reply ?? {};
+  if (!provider || !model) throw new Error('The server answered no model');
+  if (!providers.includes(provider)) {
+    throw new Error('The server answered a provider that cannot run this turn');
+  }
+  if (providerModelProblem(provider, model)) {
+    throw new Error('The server answered an unknown model');
+  }
+  // SAFETY: a provider this runner detected, and a model just checked against it.
+  return { provider: provider as AgentProvider, model: model as AgentModel };
+}
+
+/** What a start says about the model it wants. */
+export interface AutoModelRequest {
+  threadId: string;
+  prompt: string;
+  permissionMode: PermissionMode;
+  allowedTools?: string[];
+  disallowedTools?: string[];
   steer?: boolean;
   approvedCall?: ApprovedCall;
   lostSessionReplay?: boolean;
 }
 
-/** The model each thread set to `auto` runs its current turn on. */
+/** The provider and model a turn of a thread set to the automatic model runs on. */
+export async function resolveAutoModel(
+  request: AutoModelRequest,
+  thread: RuntimeThreadRecord | undefined,
+  {
+    fetchRoute = defaultFetch,
+    runnable = runnableProviders,
+    timeoutMs = ANSWER_TIMEOUT_MS,
+  }: {
+    fetchRoute?: FetchModelRoute;
+    runnable?: typeof runnableProviders;
+    timeoutMs?: number;
+  } = {},
+): Promise<TurnModel> {
+  const { threadId, prompt, permissionMode, allowedTools, disallowedTools } = request;
+  const current = thread?.provider || DEFAULT_PROVIDER;
+  try {
+    const { providers, unavailableModels } = await runnable({
+      thread,
+      permissionMode,
+      override: { allowedTools, disallowedTools },
+    });
+    // None: the start itself then says why this thread cannot run.
+    const offered = providers.length > 0 ? providers : [current];
+    const sameTurn = !!(request.steer || request.approvedCall || request.lostSessionReplay);
+    const route = { threadId, prompt: routingText(prompt), unavailableModels, sameTurn };
+    const reply = await inTime(fetchRoute({ ...route, providers: offered }), timeoutMs);
+    return routedModel(reply, offered);
+  } catch (error) {
+    const fallback = { provider: current, model: getDefaultModel(current) };
+    log.warn('Automatic model not available; using the default one', {
+      namespace: 'auto-model',
+      threadId,
+      ...fallback,
+      error: errorMessage(error),
+    });
+    metric('agent.auto_model.fallback', 1, { unit: '1', type: 'sum' });
+    return fallback;
+  }
+}
+
+/**
+ * The automatic model chose another provider than the thread's last turn ran
+ * on: the thread moves to it, and its history is rebuilt into the prompt, as
+ * when the user changes the provider by hand.
+ */
+export async function moveToProvider(
+  threads: Pick<IThreadManager, 'updateThread'>,
+  thread: RuntimeThreadRecord | undefined,
+  provider: AgentProvider,
+): Promise<RuntimeThreadRecord | undefined> {
+  if (!thread || thread.provider === provider) return thread;
+  const session = thread.sessionId
+    ? { sessionId: null, contextRecoveryReason: 'provider_changed' }
+    : {};
+  await threads.updateThread(thread.id, { provider, ...session });
+  return { ...thread, provider, ...session };
+}
+
+/** What each thread set to the automatic model runs its current turn on. */
 export class AutoModels {
-  private readonly current = new Map<string, AgentModel>();
+  private readonly current = new Map<string, TurnModel>();
 
   constructor(private readonly resolve: typeof resolveAutoModel = resolveAutoModel) {}
 
   /**
-   * The model the process starts with. The automatic one is chosen per turn: a
-   * start that goes on with a turn (a steer, an approved call, a replay after a
-   * lost session) keeps that turn's model, which also keeps its live process.
+   * The start with a real provider and model. The automatic one is chosen per
+   * turn: a start that goes on with a turn (a steer, an approved call, a replay
+   * after a lost session) keeps that turn's, which also keeps its live process.
    */
-  async launchModel(request: ModelRequest): Promise<AgentModel> {
-    const { threadId, prompt, provider, model } = request;
-    if (!isAutoModel(provider, model)) return model;
+  async applyTo<Request extends AutoModelRequest & TurnModel & { effort?: string }>(
+    request: Request,
+    thread: RuntimeThreadRecord | undefined,
+  ): Promise<Request> {
+    const { threadId, model, effort } = request;
+    if (!isAutoModel(model)) return request;
     const sameTurn = request.steer || request.approvedCall || request.lostSessionReplay;
     const last = this.current.get(threadId);
-    if (sameTurn && last) return last;
-    const chosen = await this.resolve({ threadId, prompt });
+    const chosen = sameTurn && last ? last : await this.resolve(request, thread);
     this.current.set(threadId, chosen);
-    return chosen;
+    return {
+      ...request,
+      ...chosen,
+      effort: effort && (normalizeEffort(chosen.model, chosen.provider, effort) || undefined),
+    };
   }
 
   forget(threadId: string): void {

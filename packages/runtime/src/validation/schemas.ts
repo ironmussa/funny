@@ -42,7 +42,7 @@ function validateProviderModel(
   ctx: z.RefinementCtx,
 ): void {
   // Only a thread takes the automatic model: the rule itself, which the factory shares, refuses it.
-  if (isAutoModel(data.provider, data.model)) return;
+  if (isAutoModel(data.model)) return;
   const problem = providerModelProblem(data.provider, data.model);
   if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['model'], message: problem });
 }

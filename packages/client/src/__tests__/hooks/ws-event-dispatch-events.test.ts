@@ -13,6 +13,7 @@ import {
 
 // Window events must go through jsdom (see the helper).
 import type { GitStatusInfo } from '@funny/shared';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { mocked, waitFor } from '@funny/test-kit';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -256,16 +257,16 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
 
   test('thread:updated puts the routed model on the newest message sent with auto', () => {
     const thread = buildThreadWithMessages({
-      model: 'auto',
+      model: AUTO_MODEL,
       messages: [
-        { id: 'm1', threadId: 't1', role: 'user', content: 'a', timestamp: '1', model: 'auto' },
-        { id: 'm2', threadId: 't1', role: 'user', content: 'b', timestamp: '2', model: 'auto' },
+        { id: 'm1', threadId: 't1', role: 'user', content: 'a', timestamp: '1', model: AUTO_MODEL },
+        { id: 'm2', threadId: 't1', role: 'user', content: 'b', timestamp: '2', model: AUTO_MODEL },
         { id: 'm3', threadId: 't1', role: 'assistant', content: 'c', timestamp: '3' },
       ],
     });
     useThreadStore.setState(
       withThreadIndex({
-        threadsById: { t1: buildThread({ model: 'auto' }) },
+        threadsById: { t1: buildThread({ model: AUTO_MODEL }) },
         threadDataById: { t1: thread },
         selectedThreadId: 't1',
         activeThread: thread,
@@ -277,11 +278,11 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       useThreadStore.getState().threadDataById.t1.messages.map((message) => message.model);
 
     send('haiku-5.5');
-    expect(models()).toEqual(['auto', 'haiku-5.5', undefined]);
+    expect(models()).toEqual([AUTO_MODEL, 'haiku-5.5', undefined]);
     // The thread itself stays on the automatic model, and a second event changes nothing.
     send('opus-5.6');
-    expect(models()).toEqual(['auto', 'haiku-5.5', undefined]);
-    expect(readThreadIndex().threadsById.t1.model).toBe('auto');
+    expect(models()).toEqual([AUTO_MODEL, 'haiku-5.5', undefined]);
+    expect(readThreadIndex().threadsById.t1.model).toBe(AUTO_MODEL);
   });
 
   // Regression: after a follow-up switched provider and model, the context

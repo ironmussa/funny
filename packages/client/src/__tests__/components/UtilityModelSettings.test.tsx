@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import type { UserProfile } from '@funny/shared';
 import { agentThreadModelKey } from '@funny/shared/contracts/agent-thread-models';
+import { DEFAULT_AUTO_MODEL_LEVELS } from '@funny/shared/contracts/auto-model';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
@@ -51,6 +52,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
+    autoModelLevels: DEFAULT_AUTO_MODEL_LEVELS,
     threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
     agentThreadModels: null,
     createdAt: '2026-11-09T00:00:00.000Z',

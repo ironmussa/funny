@@ -4138,6 +4138,38 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'agent_thread_models', 'TEXT');
     },
   },
+  {
+    // Openspec auto-model-routing: the model of each level, and how each turn went.
+    name: '202701020252_auto_model_levels_and_turns',
+    async up() {
+      await ctx().addColumn('user_profiles', 'auto_model_levels', 'TEXT');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS auto_model_turns (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+          message_id TEXT,
+          user_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          model TEXT NOT NULL,
+          level TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          difficulty REAL,
+          state TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          ended_at TEXT,
+          cost_before REAL NOT NULL,
+          cost REAL,
+          tool_calls INTEGER,
+          failed_tool_calls INTEGER,
+          checks TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_auto_model_turns_thread
+        ON auto_model_turns (thread_id, started_at)
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

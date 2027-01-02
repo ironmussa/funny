@@ -7,8 +7,11 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { appRouter, type ApiPorts } from '@funny/api';
+import { DEFAULT_AUTO_MODEL_LEVELS } from '@funny/shared/contracts/auto-model';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 
+import { getAutoModelLevels } from '../../services/profile-service.js';
 import { profilePort } from '../../trpc/ports/profile.js';
 
 const profileOnly = { profile: profilePort };
@@ -211,6 +214,32 @@ describe('profile router: utility model and thread recap', () => {
     expect(await models()).toEqual([haiku]);
     await caller().profile.update({ agentThreadModels: [] });
     expect(await models()).toEqual([]);
+  });
+
+  test('the levels of the automatic model: defaults, any provider, one changed at a time', async () => {
+    const levels = async () => (await caller().profile.get()).autoModelLevels;
+    expect(await levels()).toEqual(DEFAULT_AUTO_MODEL_LEVELS);
+
+    const mid = { provider: 'codex', model: 'gpt-5.6-sol' };
+    const light = { provider: 'pi', model: 'zai/glm-5.1' };
+    // First write (insert), then an existing row (update).
+    await caller().profile.update({ autoModelLevels: { mid } });
+    await caller().profile.update({ autoModelLevels: { light } });
+    await caller().profile.update({ gitName: 'Alice' });
+    expect(await levels()).toEqual({ ...DEFAULT_AUTO_MODEL_LEVELS, light, mid });
+    expect(await getAutoModelLevels('alice')).toEqual(await levels());
+
+    for (const bad of [
+      { provider: 'claude', model: 'gpt-5.6-sol' },
+      { provider: 'not-a-provider', model: 'x' },
+      { provider: 'claude', model: AUTO_MODEL },
+    ]) {
+      await expect(
+        caller().profile.update({ autoModelLevels: { mid: bad } }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    await caller().profile.update({ autoModelLevels: { light: null } });
+    expect(await levels()).toEqual({ ...DEFAULT_AUTO_MODEL_LEVELS, mid });
   });
 
   test('an invalid utility model is refused with 400 and the stored value is kept', async () => {

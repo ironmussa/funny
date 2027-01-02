@@ -9,14 +9,14 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { AgentModel } from '@funny/shared';
-
 import { DATA_DIR } from '../../lib/data-dir.js';
+import { getAutoModelLevels } from '../profile-service.js';
 import { createRouterEngine, type RouterEngine } from './engine.js';
-import { previousTier, recentToolCalls } from './history.js';
-import { chooseModel } from './service.js';
+import { previousLevel, recentToolCalls, recordRoutedModel, routedThread } from './history.js';
+import { routeTurn, type Routed, type ThreadModelRequest } from './service.js';
+import { lastTurn, startTurn } from './turn-log.js';
 
-export { recordRoutedModel } from './history.js';
+export { endTurn } from './turn-log.js';
 
 /** Beside this file in the sources; built next to the bundle (`build.ts`). */
 const WORKER_FILES = ['worker.ts', 'model-router-worker.js'];
@@ -34,7 +34,7 @@ function workerPath(): string | undefined {
   return WORKER_FILES.map((name) => join(import.meta.dir, name)).find((path) => existsSync(path));
 }
 
-/** Whether this server can choose models: what the `auto` option is offered on. */
+/** Whether this server can choose models: what the picker offers Auto on. */
 export function modelRouterInstalled(): boolean {
   const dir = installDir();
   return (
@@ -53,7 +53,19 @@ function installedEngine(): RouterEngine | null {
   return engine;
 }
 
-/** The model this turn of a thread set to `auto` runs on. */
-export function chooseThreadModel(threadId: string, prompt: string): Promise<AgentModel> {
-  return chooseModel({ engine: installedEngine, previousTier, recentToolCalls }, threadId, prompt);
+/** The provider and model this turn of a thread set to the automatic model runs on. */
+export function chooseThreadModel(request: ThreadModelRequest): Promise<Routed> {
+  return routeTurn(
+    {
+      engine: installedEngine,
+      thread: routedThread,
+      levels: getAutoModelLevels,
+      previousLevel,
+      lastTurn,
+      recentToolCalls,
+      recordModel: recordRoutedModel,
+      startTurn,
+    },
+    request,
+  );
 }

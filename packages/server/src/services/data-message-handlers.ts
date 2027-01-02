@@ -48,6 +48,7 @@ import {
   onFactoryThreadTerminal,
 } from './factory/engine/index.js';
 import * as messageQueueRepo from './message-queue-repository.js';
+import { endTurn } from './model-router/index.js';
 import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import { runnerMessageLimit } from './runner-message-limit.js';
@@ -114,6 +115,14 @@ function notifyTerminalStatusPersisted(
   void onAutomationThreadTerminal(threadId, status).catch((error) =>
     log.error('Failed to complete automation run', {
       namespace: 'automation',
+      threadId,
+      error: errorMessage(error),
+    }),
+  );
+  // A turn whose model the router chose ends here, with what it cost and how it went.
+  void endTurn(threadId, status).catch((error) =>
+    log.error('Failed to record how a routed turn ended', {
+      namespace: 'model-router',
       threadId,
       error: errorMessage(error),
     }),

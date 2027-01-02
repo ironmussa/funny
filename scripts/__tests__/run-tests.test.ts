@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { parseTestProgress } from '../../packages/shared/src/test-progress';
 import {
   discoverPackages,
   type Narrowing,
@@ -11,6 +12,7 @@ import {
   runLabel,
   runTests,
   scopedRuns,
+  selectedRuns,
   selectAffectedPackages,
   testCommand,
   timeoutScaleFor,
@@ -302,6 +304,42 @@ describe('suites that run on another machine', () => {
     expect(turns).toBe(1);
     expect(await events()).toBe('remote\nlocal\n');
   });
+
+  /** The suite as the progress file ends up with it, after a remote run that says its steps. */
+  const machineAfter = async (code: number) => {
+    const path = join(root, 'progress.json');
+    const steps = ['machine', 'files', 'step-of-a-later-version', 'delete']
+      .map((id) => `echo '##funny-machine ${id}'`)
+      .join('; ');
+    // Without being asked, a remote run says nothing about its machine.
+    const script = `if [ -n "$FUNNY_TEST_MACHINE_STEPS" ]; then ${steps}; fi; exit ${code}`;
+    await runTests(
+      suite(),
+      root,
+      2,
+      path,
+      { trigger: 'manual', send: async () => {} },
+      { remote: () => shellArgv(script) },
+    );
+    const parsed = parseTestProgress(await Bun.file(path).text());
+    if (!parsed.ok) throw new Error(parsed.error);
+    return parsed.value.suites[0];
+  };
+
+  test('the progress file has the steps of its machine, each with its time', async () => {
+    const { status, machine } = await machineAfter(0);
+    expect(status).toBe('passed');
+    expect(machine?.provider).toBe('InstaBox');
+    expect(machine?.steps.map((step) => step.id)).toEqual(['machine', 'files', 'delete']);
+    expect(machine?.steps.every((step) => step.durationMs !== undefined)).toBe(true);
+    expect(machine?.unavailable).toBeUndefined();
+  });
+
+  test('and says when the machine could not run it', async () => {
+    const { status, machine } = await machineAfter(75);
+    expect(status).toBe('passed');
+    expect(machine?.unavailable).toBe(true);
+  });
 });
 
 test('the suites another machine could not run share this computer like any others', async () => {
@@ -338,6 +376,12 @@ describe('scopedRuns', () => {
     expect(runs(['@x/core'])).toEqual(whole);
     expect(runs(['packages/core', 'packages/core/src/a.test.ts'])).toEqual(whole);
     expect(runs(['packages/core/src/a.test.ts', 'packages/core'])).toEqual(whole);
+  });
+
+  test('--scope said again before each path is not a path', () => {
+    const argv = ['--scope', 'packages/core', '--scope', 'packages/shared'];
+    const names = selectedRuns(argv, discoverPackages(root)).map((run) => run.pkg.name);
+    expect(names.toSorted()).toEqual(['@x/core', '@x/shared']);
   });
 
   test('other paths run in their own package, or from the root', () => {

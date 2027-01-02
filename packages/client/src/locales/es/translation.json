@@ -2356,6 +2356,19 @@
     "outputPlaceholder": "La salida de la prueba aparecerá aquí..."
   },
   "testProgress": {
+    "machine": {
+      "on": "en {{provider}}",
+      "title": "Máquina en {{provider}}",
+      "unavailable": "{{provider}} no pudo correrla: corre en esta computadora",
+      "steps": {
+        "image": "Crear la imagen",
+        "machine": "Crear la máquina",
+        "files": "Enviar los archivos",
+        "setup": "Instalar",
+        "tests": "Correr las pruebas",
+        "delete": "Borrar la máquina"
+      }
+    },
     "related": "relacionadas",
     "suites": "{{done}}/{{total}} suites",
     "passed": "{{count}} pasaron",

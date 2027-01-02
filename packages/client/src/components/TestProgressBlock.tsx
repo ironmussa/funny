@@ -14,6 +14,7 @@ import {
   type TFunction,
 } from '@/components/progress/progress-parts';
 import { TestFileList } from '@/components/progress/TestFileList';
+import { TestMachineCard } from '@/components/progress/TestMachineCard';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
@@ -84,6 +85,7 @@ function SuiteActivity({ suite, now, t }: { suite: TestProgressSuite; now: numbe
 }
 
 function SuiteRow({ suite, now, t }: { suite: TestProgressSuite; now: number; t: T }) {
+  const unended = suite.status === 'queued' || suite.status === 'running';
   const elapsed =
     suite.durationMs ?? (suite.startedAt !== undefined ? now - suite.startedAt : undefined);
   return (
@@ -100,11 +102,19 @@ function SuiteRow({ suite, now, t }: { suite: TestProgressSuite; now: number; t:
             {t('testProgress.related')}
           </Badge>
         )}
+        {suite.machine && !suite.machine.unavailable && (
+          <Badge variant="outline" size="xs" weight="normal">
+            {t('testProgress.machine.on', { provider: suite.machine.provider })}
+          </Badge>
+        )}
         <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 tabular-nums">
           <Counts {...suite} />
           {elapsed !== undefined && <span>{formatDuration(elapsed, t)}</span>}
         </span>
       </div>
+      {suite.machine && (unended || suite.machine.unavailable) && (
+        <TestMachineCard suite={suite.name} machine={suite.machine} now={now} t={t} />
+      )}
       {suite.status === 'running' && <SuiteActivity suite={suite} now={now} t={t} />}
     </li>
   );

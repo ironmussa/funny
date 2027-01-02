@@ -13,7 +13,9 @@ import {
 } from '../packages/shared/src/checks/progress-file';
 import {
   TEST_PROGRESS_VERSION,
+  type TestMachine,
   type TestProgress,
+  type TestMachineStepId,
   type TestProgressSuite,
 } from '../packages/shared/src/test-progress';
 
@@ -61,8 +63,38 @@ export class ProgressFile {
     this.patch(index, suiteFields(counts));
   }
 
+  /** The suite's machine went on to its next step. */
+  machineStep(index: number, provider: string, id: TestMachineStepId): void {
+    const steps = this.file.value.suites[index].machine?.steps ?? [];
+    if (steps.at(-1)?.id === id) return;
+    const next = { id, startedAt: this.file.now() };
+    this.patch(index, { machine: { provider, steps: [...this.ended(steps), next] } });
+  }
+
+  /** The machine could not run the suite: it waits for its turn on this computer. */
+  machineUnavailable(index: number): void {
+    const { machine } = this.file.value.suites[index];
+    if (!machine) return;
+    this.patch(index, {
+      status: 'queued',
+      machine: { ...machine, steps: this.ended(machine.steps), unavailable: true },
+    });
+  }
+
+  /** The steps with the open one ended now. */
+  private ended(steps: TestMachine['steps']): TestMachine['steps'] {
+    const now = this.file.now();
+    return steps.map((step) => ({ ...step, durationMs: step.durationMs ?? now - step.startedAt }));
+  }
+
   finish(index: number, code: number, durationMs: number): void {
-    this.patch(index, { status: code === 0 ? 'passed' : 'failed', durationMs, running: [] });
+    const { machine } = this.file.value.suites[index];
+    this.patch(index, {
+      status: code === 0 ? 'passed' : 'failed',
+      durationMs,
+      running: [],
+      ...(machine && { machine: { ...machine, steps: this.ended(machine.steps) } }),
+    });
   }
 
   /** Marks the run finished and writes it now. */

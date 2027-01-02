@@ -2362,6 +2362,19 @@
     "outputPlaceholder": "Test output will appear here..."
   },
   "testProgress": {
+    "machine": {
+      "on": "on {{provider}}",
+      "title": "Machine on {{provider}}",
+      "unavailable": "{{provider}} could not run it: it runs on this computer",
+      "steps": {
+        "image": "Make the image",
+        "machine": "Create the machine",
+        "files": "Send the files",
+        "setup": "Install",
+        "tests": "Run the tests",
+        "delete": "Delete the machine"
+      }
+    },
     "related": "related",
     "suites": "{{done}}/{{total}} suites",
     "passed": "{{count}} passed",

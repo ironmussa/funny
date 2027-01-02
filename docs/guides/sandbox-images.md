@@ -60,6 +60,8 @@ These stay on your computer:
 - Everything, when there is no key or `FUNNY_TEST_REMOTE=off` is set.
 - A suite that InstaBox could not run to its end (`remote-test.ts` exits with 75: no network, a bad key, the 10-minute limit). The run says so and starts it here.
 
+The progress widget in the thread shows the steps of each machine (create it, send the files, run the tests, delete it) and how long each takes. While the files are sent, the machine reads its own disk ahead: a new machine gets each file of its image from InstaBox's storage the first time it is read, and a test that starts a whole server could pass its time limit waiting for that.
+
 The suites that run here still take turns, one test run at a time on the whole computer.
 
 **The key:** the project secret `INSTABOX_API_KEY` (**Project settings > Secrets**), stored encrypted on the server. Who gets it:

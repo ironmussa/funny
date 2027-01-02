@@ -25,7 +25,8 @@ import { join } from 'node:path';
 
 import { createOutputParser, isEventLine, type SuiteCounts } from '../packages/shared/src/checks';
 import { createSecretRedactor } from '../packages/shared/src/project-secrets';
-import { NOT_RUN } from './lib/instabox';
+import { readMachineStep } from '../packages/shared/src/test-progress';
+import { MACHINE_STEPS_VAR, NOT_RUN } from './lib/instabox';
 import { collectOutput } from './progress-io';
 import { type RemoteCommand, remoteSuites } from './remote-suites';
 import { shellArgv, withPathPrefix } from './shell';
@@ -429,7 +430,7 @@ async function runPackageTests(
   const bins = [join(root, pkg.dir, 'node_modules', '.bin'), join(root, 'node_modules', '.bin')];
   const proc = Bun.spawn(remote ?? testCommand(run, maxWorkers, timeoutScale), {
     cwd: join(root, pkg.dir),
-    env: withPathPrefix(env, bins),
+    env: { ...withPathPrefix(env, bins), ...(remote && { [MACHINE_STEPS_VAR]: '1' }) },
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: buffered ? 'ignore' : 'inherit',
@@ -439,7 +440,7 @@ async function runPackageTests(
     buffered,
     start,
     onLine,
-    hide: isEventLine,
+    hide: (line) => isEventLine(line) || readMachineStep(line) !== null,
   });
   return { ...pkg, narrowed: Boolean(run.testFiles ?? run.filter), code, durationMs };
 }
@@ -523,6 +524,11 @@ export async function runTests(
     let erroredOutsideTests = false;
     progress?.start(index);
     const onLine = (line: string) => {
+      const step = remoteCommand && readMachineStep(line);
+      if (step) {
+        progress?.machineStep(index, 'InstaBox', step);
+        return;
+      }
       counts = parse(redact(line));
       if (BUN_ERRORS_OUTSIDE_TESTS.test(line)) erroredOutsideTests = true;
       progress?.report(index, counts);
@@ -533,7 +539,10 @@ export async function runTests(
       ...(remoteCommand ? { remote: remoteCommand } : local),
     });
     results[index] = { ...result, counts, erroredOutsideTests };
-    if (remoteCommand && result.code === NOT_RUN) return;
+    if (remoteCommand && result.code === NOT_RUN) {
+      progress?.machineUnavailable(index);
+      return;
+    }
     progress?.finish(index, result.code, result.durationMs);
   };
   const runHere = (indices: readonly number[]) =>
@@ -630,7 +639,7 @@ export function scopedRuns(
 }
 
 /** What the command line asks to run. */
-function selectedRuns(argv: string[], packages: readonly TestPackage[]): TestRun[] {
+export function selectedRuns(argv: string[], packages: readonly TestPackage[]): TestRun[] {
   const affected = argv.indexOf('--affected');
   if (affected !== -1) {
     const files = argv.slice(affected + 1);
@@ -642,7 +651,9 @@ function selectedRuns(argv: string[], packages: readonly TestPackage[]): TestRun
   if (scopeFlag !== undefined && scopeFlag !== '--scope') {
     throw new Error(`Unknown argument: ${scopeFlag}`);
   }
-  return scopedRuns(scope, packages, { filter });
+  // Said again before each path, it is not one: as a path it would run every test of the repository.
+  const paths = scope.filter((path) => path !== '--scope');
+  return scopedRuns(paths, packages, { filter });
 }
 
 if (import.meta.main) {

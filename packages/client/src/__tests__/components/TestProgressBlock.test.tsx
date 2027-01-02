@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, setSystemTime, vi, mock } from 'bun:test';
 
-import type { TestProgress } from '@funny/shared/test-progress';
+import type {
+  TestMachine,
+  TestMachineStepId,
+  TestProgress,
+  TestProgressSuite,
+} from '@funny/shared/test-progress';
 import { act, screen } from '@testing-library/react';
 import { ok, err } from 'neverthrow';
 
@@ -320,5 +325,50 @@ describe('TestProgressBlock', () => {
     renderWithProviders(<TestProgressBlock path={null} />);
     expect(screen.getByTestId('test-progress-error')).toBeInTheDocument();
     expect(apiMock.readFile).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a suite on another machine', () => {
+    const step = (id: TestMachineStepId, durationMs?: number) => ({
+      id,
+      startedAt: 4_000,
+      durationMs,
+    });
+    const onMachine = (suite: Partial<TestProgressSuite>, machine: Partial<TestMachine>) => {
+      const run = progress();
+      const [, client] = run.suites;
+      const steps = [step('machine', 9_000), step('files')];
+      const value = { ...client, machine: { provider: 'InstaBox', steps, ...machine }, ...suite };
+      apiMock.readFile.mockResolvedValue(respond({ ...run, suites: [value] }));
+      renderWithProviders(<TestProgressBlock path={PATH} />);
+      return flush();
+    };
+    const statusOf = (id: TestMachineStepId) =>
+      screen.getByTestId(`test-progress-machine-step-${id}`).dataset.status;
+
+    test('shows its steps and the time of the open one', async () => {
+      await onMachine({}, {});
+      expect(screen.getByTestId('test-progress-machine-@funny/client')).toHaveTextContent(
+        'Machine on InstaBox',
+      );
+      expect(statusOf('machine')).toBe('passed');
+      expect(statusOf('files')).toBe('running');
+      expect(screen.getByTestId('test-progress-machine-step-files')).toHaveTextContent('6s');
+    });
+
+    test('an ended suite only says where it ran', async () => {
+      await onMachine({ status: 'passed', durationMs: 5_000 }, {});
+      expect(screen.queryByTestId('test-progress-machine-@funny/client')).not.toBeInTheDocument();
+      expect(screen.getByText('on InstaBox')).toBeInTheDocument();
+    });
+
+    test('says that it could not run it, and at which step', async () => {
+      const steps = [step('machine', 9_000), step('delete', 1_000)];
+      await onMachine({}, { steps, unavailable: true });
+      expect(screen.getByTestId('test-progress-machine-@funny/client')).toHaveTextContent(
+        'InstaBox could not run it: it runs on this computer',
+      );
+      expect(statusOf('machine')).toBe('failed');
+      expect(statusOf('delete')).toBe('passed');
+    });
   });
 });

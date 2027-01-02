@@ -26,6 +26,8 @@ export function startMcpSignInFixture() {
     redirectTo: null as string | null,
     /** New tokens are not accepted by the MCP server either. */
     acceptsRenewed: true,
+    /** The second event of an event stream waits for it. */
+    restOfStream: Promise.resolve(),
   };
 
   const issue = () => {
@@ -80,13 +82,13 @@ export function startMcpSignInFixture() {
         headers: { ...answered, 'Content-Type': 'application/json' },
       });
     }
-    // Two events with time between them: a relay that collects the answer shows.
+    // Two events, the second held by the test: a relay that collects the answer shows.
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const event = (data: string) =>
           controller.enqueue(new TextEncoder().encode(`data: ${data}\n\n`));
         event('first');
-        await Bun.sleep(200);
+        await state.restOfStream;
         event(answer);
         controller.close();
       },

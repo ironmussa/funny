@@ -73,11 +73,33 @@ export const TEST_FAILURE_LIMIT = 50;
 /** Files and tests at least this slow are listed for monitoring. */
 export const SLOW_TEST_MS = 10_000;
 
+/** What a suite's machine is doing, in the order it goes through them (`image` only when there is none yet). */
+const machineStepId = z.enum(['image', 'machine', 'files', 'setup', 'tests', 'delete']);
+
+/** The machine a suite runs on when it is not this computer. */
+const testMachineSchema = z.object({
+  /** Who gives the machine, as shown ("InstaBox"). */
+  provider: z.string(),
+  /** The steps so far; the last one is open while it has no duration. */
+  steps: z.array(
+    z.object({
+      id: machineStepId,
+      /** Epoch milliseconds. */
+      startedAt: z.number(),
+      durationMs: z.number().optional(),
+    }),
+  ),
+  /** It could not run the suite, which then ran on this computer. */
+  unavailable: z.boolean().optional(),
+});
+
 const testProgressSuiteSchema = z.object({
   name: z.string(),
   status: suiteStatus,
   /** Ran only the test files related to the changed files (a test-impact map's selection). */
   related: z.boolean().default(false),
+  /** Absent when the suite runs on this computer. */
+  machine: testMachineSchema.optional(),
   /** Epoch milliseconds. */
   startedAt: z.number().optional(),
   durationMs: z.number().optional(),
@@ -119,9 +141,22 @@ export type TestProgress = z.infer<typeof testProgressSchema>;
 export type TestProgressSuite = z.infer<typeof testProgressSuiteSchema>;
 export type TestProgressSuiteStatus = z.infer<typeof suiteStatus>;
 export type TestProgressSlowEntry = z.infer<typeof slowEntrySchema>;
+export type TestMachine = z.infer<typeof testMachineSchema>;
+export type TestMachineStepId = z.infer<typeof machineStepId>;
 export type TestFailure = z.infer<typeof failureSchema>;
 export type TestFileResult = z.infer<typeof testFileSchema>;
 export type TestResult = z.infer<typeof testResultSchema>;
+
+/** Starts a line in which a runner on another machine says which step it is at. */
+const MACHINE_STEP_PREFIX = '##funny-machine ';
+
+export const machineStepLine = (id: TestMachineStepId): string => `${MACHINE_STEP_PREFIX}${id}`;
+
+/** The step a line announces; null for any other line. */
+export function readMachineStep(line: string): TestMachineStepId | null {
+  if (!line.startsWith(MACHINE_STEP_PREFIX)) return null;
+  return machineStepId.safeParse(line.slice(MACHINE_STEP_PREFIX.length).trim()).data ?? null;
+}
 
 export function parseTestProgress(raw: string): JsonValidationResult<TestProgress> {
   return parseStoredJson(testProgressSchema, raw, 'test progress');

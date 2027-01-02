@@ -21,7 +21,7 @@ prompt: |
   number or its last commit, and whether its work seems to be on this branch, with what shows it.
   Put what to do with it, to finish, close or delete it, under "Hypothesis, not confirmed", with what you did not check.
   Say in the issue that a person decides each one, and that the last commit of a branch is enough to bring it back.
-  A branch that is kept on purpose goes, with its reason, in `KEPT` of `scripts/abandoned-branches.ts`.
+  Work that is kept on purpose is a tag, `experiment/<name>` or `archive/<name>`, not a branch (docs/agents/landing.md).
 check:
   command: bun scripts/abandoned-branches.ts
   timeout_minutes: 5

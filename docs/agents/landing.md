@@ -36,6 +36,19 @@ Publish at least once a day. The longer commits stay local, the more conflicts t
 
 Push the branch, write the body with the `pr` skill, `gh pr create`, then `gh pr merge --auto --squash`. The merge queue squashes the branch into one commit.
 
+## Work that is kept, not landed
+
+Work that is not going to `master` now is a tag, not a branch, so it is never among the branches to land:
+
+| Tag                 | Meaning                                                      |
+| ------------------- | ------------------------------------------------------------ |
+| `experiment/<name>` | Paused: it works or is promising, and may be taken up again. |
+| `archive/<name>`    | Closed: rejected, or replaced by something else.             |
+
+- "aterriza todo" and "publica" never include them. Take one up only when the user names it: `git switch -c <branch> experiment/<name>`.
+- To keep a branch this way: `git tag -a experiment/<name> <branch> -m "<date and why it is paused>"`, check the tag, then delete the branch.
+- A tag stays local until the user asks to push it: the repository is public.
+
 ## What must go through a pull request
 
 Open a pull request, and say why, even when the user said "aterriza" or "publica", when the change touches:

@@ -4,7 +4,8 @@
 
 Lets a thread with the Orchestrator policy coordinate the threads it starts
 without polling them, with notes kept outside its conversation and rules that
-reach each of its threads.
+reach each of its threads, and keeps other threads from directing its work
+unnoticed.
 
 ## ADDED Requirements
 
@@ -167,3 +168,47 @@ what the child is permitted to do.
 
 - **WHEN** an orchestrator's agent wants to change the rules
 - **THEN** it has no tool to do it and can only add to a child's brief
+
+### Requirement: Only an orchestrator coordinates on its own initiative
+
+The system SHALL instruct the agent of a thread with the Default policy to start
+a thread or write to another one only when its owner asks for it. It SHALL NOT
+give that limit to an orchestrator, and SHALL NOT refuse the call of a Default
+thread for this reason.
+
+#### Scenario: Default thread with work another thread could do
+
+- **WHEN** the agent of a Default thread starts and its owner asked for no other thread
+- **THEN** its instructions tell it to do the work itself or to propose the split to its owner
+
+#### Scenario: Owner asks for another thread
+
+- **WHEN** the owner asks a Default thread to start a thread for a task
+- **THEN** the thread is started
+
+#### Scenario: Orchestrator
+
+- **WHEN** the agent of an orchestrator starts
+- **THEN** its instructions do not limit it to what its owner asked to delegate
+
+### Requirement: A held message names the receiver's orchestrator
+
+The system SHALL show, in a held message whose receiver an orchestrator started,
+which orchestrator that is, unless the sender is that orchestrator. It SHALL read
+it from stored data and not from the message. It SHALL NOT change which messages
+are held.
+
+#### Scenario: Another thread writes to a child
+
+- **WHEN** a thread writes to a child of an orchestrator it is not, and the message is held
+- **THEN** the owner sees in the held message a link to that child's orchestrator
+
+#### Scenario: Receiver without an orchestrator
+
+- **WHEN** the held message's receiver was started by the owner or by a Default thread
+- **THEN** the message names no orchestrator
+
+#### Scenario: Receiver takes messages directly
+
+- **WHEN** the owner set the child to take messages directly and another thread writes to it
+- **THEN** the message is delivered as it is today

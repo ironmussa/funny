@@ -107,6 +107,31 @@ provider gets it. A changed rule reaches a child at its next start.
 thread, the orchestrator included. No agent tool writes the setting. Rules give a
 child no permission.
 
+### D9. The policy chosen at creation says who coordinates
+
+There is no second setting for a coordinator. The descriptions of
+`funny_spawn_thread` and `funny_send_to_thread` tell a Default thread to use them
+only when its owner asks for it, and otherwise to do the work or propose the
+split. An orchestrator gets the descriptions without that limit.
+
+It is an instruction because the server cannot tell whether the owner asked. What
+holds without the agent's cooperation is what exists today: a message to a thread
+the sender did not start is held, and the limits on messages between threads.
+
+An orchestrator's child has the Default policy, so the instruction also keeps a
+child from starting a crew of its own. It may still write to its orchestrator.
+
+_Alternative:_ take both tools from Default threads. The owner could then not ask
+a working thread to start another one.
+
+### D10. A held message names the receiver's orchestrator
+
+When the receiver is an orchestrator's child (D1) and the sender is not that
+orchestrator, the held message shows a link to the orchestrator. It is read from
+the stored rows when the message is shown, never from what the sender wrote, and
+it changes no delivery rule: a thread its owner set to take messages directly
+still takes them.
+
 ## Risks / Trade-offs
 
 - **A child that also writes to its orchestrator causes two turns** → the
@@ -115,6 +140,8 @@ child no permission.
   no other.
 - **Nothing limits how many children work at once yet** → D6 bounds the loop; the
   places come with `orchestrator-sandbox-crew`.
+- **A Default thread can ignore D9** → its messages to threads it did not start are
+  held anyway; a thread it starts is visible under it, and the owner can stop it.
 - **A worktree starts from the parent's commit** → uncommitted changes of the
   checkout do not reach a child; the tool says so.
 

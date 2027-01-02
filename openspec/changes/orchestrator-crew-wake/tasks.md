@@ -29,8 +29,13 @@ Groups 1 and 2 are usable without the others. The owner tries them before 3 and 
 - [ ] 4.1 Add `projects.crew_rules` and its field in the project's settings beside the System Prompt. Verify who may edit it and the size limit.
 - [ ] 4.2 Send it in a `[CREW RULES]` block at each start of an orchestrator's child. Verify Claude, Codex and one other provider, a changed rule, the orchestrator itself and an unrelated thread.
 
-## 5. Close
+## 5. One coordinator
 
-- [ ] 5.1 Update the `CLAUDE.md` files, `docs/architecture/state-machines.md` and `openwiki/architecture/agent-execution.md` with each group.
-- [x] 5.2 Run `bun run lint`, `bun run typecheck` and the affected tests.
-- [ ] 5.3 The owner uses it on real work and records what is missing, before the relation with the factory is designed.
+- [ ] 5.1 Tell a Default thread, in the descriptions of `funny_spawn_thread` and `funny_send_to_thread`, to use them only when its owner asks; leave the limit out for an orchestrator. Verify the descriptions of both policies and of an orchestrator's child.
+- [ ] 5.2 Show a held message's receiver's orchestrator as a link. Verify with a component test: another sender, the orchestrator itself, a child of a Default thread, and a receiver set to take messages directly.
+
+## 6. Close
+
+- [ ] 6.1 Update the `CLAUDE.md` files, `docs/architecture/state-machines.md` and `openwiki/architecture/agent-execution.md` with each group.
+- [x] 6.2 Run `bun run lint`, `bun run typecheck` and the affected tests.
+- [ ] 6.3 The owner uses it on real work and records what is missing, before the relation with the factory is designed.

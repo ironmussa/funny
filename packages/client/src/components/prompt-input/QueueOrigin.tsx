@@ -1,6 +1,6 @@
 import type { QueuedMessage } from '@funny/shared';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { Factory, MessagesSquare, Network, User, type LucideProps } from 'lucide-react';
+import { Activity, Factory, MessagesSquare, Network, User, type LucideProps } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,6 +26,7 @@ const ORIGIN_ICONS: Record<
   thread: MessagesSquare,
   factory: Factory,
   crew: Network,
+  pulse: Activity,
   wake: WatcherIcon,
 };
 
@@ -39,6 +40,7 @@ export function QueueOrigin({ message }: { message: QueuedMessage }) {
     thread: t('prompt.queuedByThread', 'From another thread'),
     factory: t('threadMessages.fromFactory', 'From the factory'),
     crew: t('threadMessages.fromCrew', 'From funny, about its threads'),
+    pulse: t('threadMessages.fromPulse', 'From Pulse, automatic event update'),
     wake: t('prompt.queuedByWake', 'Automatic: a watcher or a task that ended'),
   };
   return (

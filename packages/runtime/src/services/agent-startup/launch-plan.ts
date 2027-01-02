@@ -26,6 +26,7 @@ import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import {
   canDoGitOps,
   hasLazyCwd,
+  isPulseThread,
   isReadOnlyThread,
   offersCommandTools,
   resolveThreadCwd,
@@ -210,6 +211,7 @@ export function planSession(
     secrets,
     secretFiles,
     toolPolicy: toolPolicyIdOf(thread),
+    isPulse: isPulseThread(thread),
     sparseExcluded,
     worktreePorts: inputs.worktreePorts,
     network: thread && isReadOnlyThread(thread) ? undefined : stageNetworkOf(thread),

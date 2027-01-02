@@ -1,6 +1,13 @@
 // ── Server-only tables (multi/team mode) ───────────────────────
 // Re-exported from `../schema.sqlite.js`.
-import { sqliteTable, text, integer, primaryKey } from 'drizzle-orm/sqlite-core';
+import {
+  sqliteTable,
+  text,
+  integer,
+  primaryKey,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 import { projects } from './runtime-tables.js';
 
@@ -494,4 +501,63 @@ export const userUiState = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+/** Per-user Pulse configuration and pointer to the active Pulse thread (`/pulse`). */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const pulseSettings = sqliteTable('pulse_settings', {
+  userId: text('user_id').primaryKey(),
+  threadId: text('thread_id'),
+  paused: integer('paused').notNull().default(0),
+  sessionTurnCount: integer('session_turn_count').notNull().default(0),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** Live structured index of pending and recent entities tracked by Pulse for each user. */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const pulseIndex = sqliteTable(
+  'pulse_index',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    projectId: text('project_id'),
+    projectName: text('project_name'),
+    title: text('title').notNull(),
+    status: text('status').notNull(),
+    summary: text('summary').notNull(),
+    deepLink: text('deep_link').notNull(),
+    metaJson: text('meta_json'),
+    lastEventAt: text('last_event_at').notNull(),
+    seenAt: text('seen_at'),
+    resolvedAt: text('resolved_at'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('pulse_index_user_entity_uq').on(t.userId, t.entityType, t.entityId),
+    index('idx_pulse_index_user_status').on(t.userId, t.status),
+  ],
+);
+
+/** Debounced event queue claimed once across server processes to wake a user's Pulse thread. */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const pulsePendingEvents = sqliteTable(
+  'pulse_pending_events',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    eventKind: text('event_kind').notNull(),
+    payloadJson: text('payload_json').notNull(),
+    createdAt: text('created_at').notNull(),
+    deliverAfter: text('deliver_after').notNull(),
+    claimedAt: text('claimed_at'),
+    deliveredAt: text('delivered_at'),
+  },
+  (t) => [index('idx_pulse_pending_user_deliver').on(t.userId, t.deliveredAt, t.deliverAfter)],
 );

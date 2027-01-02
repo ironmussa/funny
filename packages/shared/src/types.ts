@@ -650,7 +650,7 @@ export interface QueuedMessage {
  * Who queued a follow-up nobody typed: another thread's agent, the issue
  * factory's report, or funny waking the agent (a watcher, a finished setup).
  */
-export type QueuedMessageOrigin = 'thread' | 'factory' | 'crew' | 'wake';
+export type QueuedMessageOrigin = 'thread' | 'factory' | 'crew' | 'pulse' | 'wake';
 
 export interface StageRequest {
   paths: string[];

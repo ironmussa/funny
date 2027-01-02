@@ -70,6 +70,11 @@ import {
   specRequestKey,
   type FactoryApprovalRequestRecord,
 } from './factory-approval-requests.js';
+import {
+  listFactoryRunSummaries,
+  listUserFactories,
+  resolveOwnedFactoryRun,
+} from './factory-pulse-tools.js';
 import { withRunOffers } from './factory-run-offers.js';
 import { NO_FACTORY_RUN_WAIT_FACTS } from './factory-run-wait-facts.js';
 
@@ -141,7 +146,12 @@ const FACTORY_TOOL_WORDS: OwnerToolWords = {
 export function ownerToolAccess(
   thread: ToolThread | null,
   writes: boolean,
-  facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
+  facts: {
+    runnerOwnerId: string;
+    sandboxRunner: boolean;
+    steerShared: boolean;
+    allowPulse?: boolean;
+  },
   words: OwnerToolWords,
 ): string | null {
   if (!thread) return 'Thread not found.';
@@ -150,7 +160,8 @@ export function ownerToolAccess(
     return `${words.tools} are not available in a sandbox thread.`;
   }
   if (thread.readOnly) return `${words.tools} are not available in a read-only thread.`;
-  if (thread.isScratch || !thread.projectId) {
+  const isPulseAllowed = Boolean(facts.allowPulse) && thread.source === 'pulse';
+  if ((thread.isScratch || !thread.projectId) && !isPulseAllowed) {
     return `${words.tools} need a thread in a project.`;
   }
   if ([thread.source, ...thread.lineage.sources].includes('factory')) return words.factoryThread;
@@ -166,7 +177,8 @@ export function factoryToolAccess(
   facts: { runnerOwnerId: string; sandboxRunner: boolean; steerShared: boolean },
 ): string | null {
   const writes = action !== 'list' && action !== 'get';
-  const refusal = ownerToolAccess(thread, writes, facts, FACTORY_TOOL_WORDS);
+  const allowPulse = action !== 'send';
+  const refusal = ownerToolAccess(thread, writes, { ...facts, allowPulse }, FACTORY_TOOL_WORDS);
   if (refusal || !thread) return refusal;
   // An automation reads issues, logs and pages nobody checked, with nobody watching.
   return writes && [thread.source, ...thread.lineage.sources].includes('automation')
@@ -641,11 +653,10 @@ async function readRunHistory(
 }
 
 export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
-  /** The thread's owner and project, once `action` is allowed from it. */
-  const admitted = (
+  const admittedMaybeProject = (
     request: FactoryToolRequest,
     action: FactoryToolAction,
-  ): ResultAsync<{ userId: string; projectId: string }, FactoryToolError> =>
+  ): ResultAsync<{ userId: string; projectId: string | null }, FactoryToolError> =>
     ResultAsync.fromPromise(
       Promise.all([
         deps.loadThread(request.threadId),
@@ -659,47 +670,41 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
         sandboxRunner: boundThread !== null,
         steerShared,
       });
-      if (reason || !thread?.projectId) {
+      const allowNullProject = thread?.source === 'pulse' && action !== 'send';
+      if (reason || !thread || (!thread.projectId && !allowNullProject)) {
         audit({
           action: 'factory.agent_tool_refused',
           actorId: request.runnerOwnerId,
           detail: `Factory tool ${action} refused: ${reason ?? 'no project'}`,
           meta: { threadId: request.threadId, runnerId: request.runnerId, tool: action },
         });
-        return errAsync<{ userId: string; projectId: string }, FactoryToolError>(
-          refused(reason ?? 'The factory tools need a thread in a project.'),
-        );
+        return errAsync(refused(reason ?? 'The factory tools need a thread in a project.'));
       }
-      return okAsync({ userId: thread.userId, projectId: thread.projectId });
+      return okAsync({ userId: thread.userId, projectId: thread.projectId ?? null });
     });
 
-  /** The owner's factory in the project, or null when they have none. */
+  const admitted = (request: FactoryToolRequest, action: FactoryToolAction) =>
+    admittedMaybeProject(request, action).andThen(({ userId, projectId }) =>
+      projectId
+        ? okAsync({ userId, projectId })
+        : errAsync(refused('The factory tools need a thread in a project.')),
+    );
+
+  const userFactories = (userId: string) => listUserFactories(userId, storage);
   const ownFactory = (userId: string, projectId: string) =>
     deps.factoryId(userId, projectId).mapErr(storage);
-
-  /** The run, when it belongs to the owner's factory in the thread's project. */
-  /** The runs of `run`'s factory; unreadable, only itself (no newer run is known then). */
   const siblingsOf = (run: FactoryRunView): ResultAsync<FactoryRunView[], never> =>
     deps.runs.list(run.factoryId).orElse(() => okAsync([run]));
 
-  const ownRun = (
-    userId: string,
-    projectId: string,
-    runId: string,
-  ): ResultAsync<{ run: FactoryRunView; factoryId: string }, FactoryToolError> =>
-    ownFactory(userId, projectId).andThen((factoryId) =>
-      factoryId
-        ? deps.runs
-            .get(runId)
-            .mapErr(storage)
-            .andThen((run) =>
-              run && run.factoryId === factoryId
-                ? okAsync({ run, factoryId })
-                : errAsync<{ run: FactoryRunView; factoryId: string }, FactoryToolError>(
-                    RUN_NOT_FOUND,
-                  ),
-            )
-        : errAsync<{ run: FactoryRunView; factoryId: string }, FactoryToolError>(RUN_NOT_FOUND),
+  const ownRun = (userId: string, projectId: string | null, runId: string) =>
+    resolveOwnedFactoryRun(
+      userId,
+      projectId,
+      runId,
+      { ownFactory, getRun: (id) => deps.runs.get(id) },
+      storage,
+      storage,
+      RUN_NOT_FOUND,
     );
 
   const steering = (userId: string, projectId: string): ResultAsync<true, FactoryToolError> =>
@@ -711,62 +716,64 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
         : errAsync<true, FactoryToolError>(refused(NO_STEER)),
     );
 
+  const listRunsForFactoryId = (factoryId: string) =>
+    listFactoryRunSummaries(
+      factoryId,
+      {
+        listRuns: (id) => deps.runs.list(id),
+        syncRequest: (id, run) => deps.requests.sync(id, run),
+        listRequests: (id, limit) => deps.requests.listForFactory(id, limit),
+        relevant,
+        summarize,
+      },
+      storage,
+    );
+
   return {
     /**
-     * Whether the thread's owner has a factory in its project. The runner asks
-     * it when an agent starts, so the factory tools are listed only then; it
-     * reads no run.
+     * Whether the thread's owner has a factory in its project (or any project
+     * for Pulse). The runner asks it when an agent starts, so the factory
+     * tools are listed only then; it reads no run.
      */
     status(request: FactoryToolRequest): ResultAsync<{ factory: boolean }, FactoryToolError> {
-      return admitted(request, 'list').andThen(({ userId, projectId }) =>
-        ownFactory(userId, projectId).map((factoryId) => ({ factory: factoryId !== null })),
+      return admittedMaybeProject(request, 'list').andThen(({ userId, projectId }) =>
+        projectId
+          ? ownFactory(userId, projectId).map((factoryId) => ({ factory: factoryId !== null }))
+          : userFactories(userId).map((factories) => ({ factory: factories.length > 0 })),
       );
     },
-    /** The owner's runs in the thread's project, with each run's approval request. */
+    /** The owner's runs in the thread's project (or across all factories for Pulse). */
     listRuns(
       request: FactoryToolRequest,
     ): ResultAsync<{ factory: boolean; runs: AgentRunSummary[] }, FactoryToolError> {
-      return admitted(request, 'list').andThen(({ userId, projectId }) =>
-        ownFactory(userId, projectId).andThen((factoryId) => {
-          const noRuns: AgentRunSummary[] = [];
-          if (!factoryId) return okAsync({ factory: false, runs: noRuns });
-          return deps.runs
-            .list(factoryId)
-            .mapErr(storage)
-            .andThen((all) => {
-              const shown = relevant(all);
-              // A request is brought in line with its run before anyone reads it.
-              return ResultAsync.combine(
-                shown.map((run) => deps.requests.sync(run.id, run).mapErr(storage)),
-              )
-                .andThen(() => deps.requests.listForFactory(factoryId, 200).mapErr(storage))
-                .map((requests) => {
-                  // Newest first: the first one seen for a run is its latest.
-                  const latest = new Map<string, FactoryApprovalRequestRecord>();
-                  for (const item of requests) {
-                    if (!latest.has(item.runId)) latest.set(item.runId, item);
-                  }
-                  return {
-                    factory: true,
-                    runs: shown.map((run) => summarize(run, latest.get(run.id), all)),
-                  };
-                });
-            });
-        }),
-      );
+      return admittedMaybeProject(request, 'list').andThen(({ userId, projectId }) => {
+        const noRuns: AgentRunSummary[] = [];
+        if (projectId) {
+          return ownFactory(userId, projectId).andThen((factoryId) => {
+            if (!factoryId) return okAsync({ factory: false, runs: noRuns });
+            return listRunsForFactoryId(factoryId).map((runs) => ({ factory: true, runs }));
+          });
+        }
+        return userFactories(userId).andThen((factories) => {
+          if (factories.length === 0) return okAsync({ factory: false, runs: noRuns });
+          return ResultAsync.combine(factories.map((f) => listRunsForFactoryId(f.id))).map(
+            (groups) => ({ factory: true, runs: groups.flat() }),
+          );
+        });
+      });
     },
 
-    /** One run of the owner's factory in the thread's project, in detail. Reads only. */
+    /** One run of the owner's factory in the thread's project (or any project for Pulse). */
     getRun(
       request: FactoryToolRequest,
       runId: string,
     ): ResultAsync<AgentRunDetail, FactoryToolError> {
-      return admitted(request, 'get').andThen(({ userId, projectId }) =>
-        ownRun(userId, projectId, runId).andThen(({ run }) =>
+      return admittedMaybeProject(request, 'get').andThen(({ userId, projectId }) =>
+        ownRun(userId, projectId, runId).andThen(({ run, projectId: runProjectId }) =>
           ResultAsync.fromPromise(
             run.issueNumber === null
               ? Promise.resolve([])
-              : deps.runHistory(userId, projectId, run.issueNumber, run.startedAt),
+              : deps.runHistory(userId, runProjectId, run.issueNumber, run.startedAt),
             (error) => storage(error instanceof Error ? error : new Error(String(error))),
           ).andThen((history) =>
             siblingsOf(run).andThen((siblings) =>
@@ -798,25 +805,26 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
           message: 'Putting a run on hold needs a reason of at most 300 characters.',
         });
       }
-      return admitted(request, action).andThen(({ userId, projectId }) =>
-        steering(userId, projectId)
-          .andThen(() => ownRun(userId, projectId, runId))
-          .andThen(() =>
-            deps
-              .control(action, userId, projectId, runId, request.threadId, holdReason?.data)
-              .mapErr<FactoryToolError>((failure) => ({
-                kind: failure.status === 404 ? 'not-found' : 'conflict',
-                message: failure.message,
-              })),
-          )
-          .andThen((run) =>
-            // A run that left its hold takes its pending request with it.
-            deps.requests
-              .sync(run.id, run)
-              .mapErr(storage)
-              .andThen(() => siblingsOf(run))
-              .map((siblings) => summarize(run, undefined, siblings)),
-          ),
+      return admittedMaybeProject(request, action).andThen(({ userId, projectId }) =>
+        ownRun(userId, projectId, runId).andThen(({ projectId: runProjectId }) =>
+          steering(userId, runProjectId)
+            .andThen(() =>
+              deps
+                .control(action, userId, runProjectId, runId, request.threadId, holdReason?.data)
+                .mapErr<FactoryToolError>((failure) => ({
+                  kind: failure.status === 404 ? 'not-found' : 'conflict',
+                  message: failure.message,
+                })),
+            )
+            .andThen((run) =>
+              // A run that left its hold takes its pending request with it.
+              deps.requests
+                .sync(run.id, run)
+                .mapErr(storage)
+                .andThen(() => siblingsOf(run))
+                .map((siblings) => summarize(run, undefined, siblings)),
+            ),
+        ),
       );
     },
 

@@ -50,6 +50,14 @@ and Git; `.gitignore` already excludes `.env.*` except `.env.example`.
 - Retry only operations whose retry policy is explicit and safe. Test cancellation
   during execution and backoff, exhausted retries, and concurrency limits.
 
+## Browser ↔ Server state and realtime channels
+
+- Keep a **single unified communication model** between the browser and the central server — never invent parallel transport channels or duplicate server state in separate Zustand stores:
+  - **Reads and mutations** go through the server's **tRPC API** (`@funny/api`, called via `trpcCall` in `packages/client/src/lib/api/`).
+  - **Server-backed entity state** lives in the client **`DataLayer`** (`packages/client/src/data/<entity>/`, backed by the shared `QueryClient` and read via `hooks.ts` / `useDataQuery`). It resets automatically on logout / organization switch and resyncs on reconnect (`data/resync.ts`).
+  - **Realtime push** uses the single multiplexed **Socket.IO** stream (`packages/server/src/services/browser-events.ts` → `packages/client/src/hooks/ws-event-dispatch.ts`) as an **invalidation signal** (`apply*Event()` → `queryClient.invalidateQueries`), not as a second source of truth.
+- Reserve Zustand stores (`packages/client/src/stores/`) for UI-only state and active thread view state, never for server-owned entity lists or counts.
+
 ## Fast shell tools
 
 - Search file contents with your search tool or `rg`, not `grep -r`.

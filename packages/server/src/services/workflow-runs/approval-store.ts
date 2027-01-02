@@ -29,6 +29,9 @@ export async function insertApproval(approval: NewApproval): Promise<boolean> {
       .onConflictDoNothing()
       .returning({ id: workflowRunApprovals.id }),
   );
+  if (rows.length > 0) {
+    void notifyPulseForWorkflowApproval(approval.runId, approval.id, approval.message, false);
+  }
   return rows.length > 0;
 }
 
@@ -43,7 +46,7 @@ export async function settleApproval(
   answeredAt: number,
   response?: string,
 ): Promise<boolean> {
-  const rows = await dbAll<{ id: string }>(
+  const rows = await dbAll<{ id: string; runId: string; message: string }>(
     db
       .update(workflowRunApprovals)
       .set({ status: to, answeredAt, response: response ?? null })
@@ -53,9 +56,39 @@ export async function settleApproval(
           inArray(workflowRunApprovals.status, [...WORKFLOW_APPROVAL_WRITTEN_FROM[to]]),
         ),
       )
-      .returning({ id: workflowRunApprovals.id }),
+      .returning({
+        id: workflowRunApprovals.id,
+        runId: workflowRunApprovals.runId,
+        message: workflowRunApprovals.message,
+      }),
   );
+  const settled = rows[0];
+  if (settled) {
+    void notifyPulseForWorkflowApproval(settled.runId, settled.id, settled.message, true);
+  }
   return rows.length > 0;
+}
+
+async function notifyPulseForWorkflowApproval(
+  runId: string,
+  approvalId: string,
+  message: string,
+  resolved: boolean,
+): Promise<void> {
+  const run = await dbGet<typeof workflowRuns.$inferSelect>(
+    db.select().from(workflowRuns).where(eq(workflowRuns.id, runId)).limit(1),
+  );
+  if (!run?.userId) return;
+  const { notifyPulseWorkflowApproval } = await import('../pulse/index.js');
+  notifyPulseWorkflowApproval({
+    userId: run.userId,
+    approvalId,
+    projectId: run.projectId ?? null,
+    threadId: run.threadId ?? null,
+    title: `Workflow: ${run.workflowName}`,
+    message,
+    resolved,
+  });
 }
 
 /** Close what an ended run still asks. */

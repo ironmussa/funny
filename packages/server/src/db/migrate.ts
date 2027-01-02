@@ -4170,6 +4170,65 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    name: '202701020705_pulse_tables',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS pulse_settings (
+          user_id TEXT PRIMARY KEY,
+          thread_id TEXT,
+          paused INTEGER NOT NULL DEFAULT 0,
+          session_turn_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS pulse_index (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          project_id TEXT,
+          project_name TEXT,
+          title TEXT NOT NULL,
+          status TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          deep_link TEXT NOT NULL,
+          meta_json TEXT,
+          last_event_at TEXT NOT NULL,
+          seen_at TEXT,
+          resolved_at TEXT,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS pulse_index_user_entity_uq
+          ON pulse_index (user_id, entity_type, entity_id)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_pulse_index_user_status
+          ON pulse_index (user_id, status)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS pulse_pending_events (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          event_kind TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          deliver_after TEXT NOT NULL,
+          claimed_at TEXT,
+          delivered_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_pulse_pending_user_deliver
+          ON pulse_pending_events (user_id, delivered_at, deliver_after)
+      `);
+    },
+  },
 ];
 
 /** The columns that held a token in clear, and the ones of its encrypted copy. */

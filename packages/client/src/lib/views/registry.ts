@@ -13,6 +13,7 @@ import type { ToolId } from '@/lib/tool-panels/registry';
 
 export type ComposedViewId = 'threads' | 'grid' | 'inbox' | 'kanban' | 'factory';
 export type SingleViewId =
+  | 'pulse'
   | 'workflows'
   | 'analytics'
   | 'artifacts'
@@ -123,6 +124,7 @@ export const VIEWS: readonly ViewDef[] = [
   composed('inbox', true),
   composed('kanban', true),
   composed('factory', true),
+  single('pulse'),
   single('workflows'),
   single('analytics'),
   single('artifacts'),
@@ -207,6 +209,7 @@ export interface ViewInputs {
   liveColumnsOpen: boolean;
   allThreadsOpen: boolean;
   workflowsOpen: boolean;
+  pulseOpen?: boolean;
   externalClaudeSessionId: string | null;
   leftView: LeftViewState;
 }
@@ -243,6 +246,7 @@ export function resolveActiveView(i: ViewInputs): ActiveView {
 }
 
 const TOP_VIEW_RULES: ReadonlyArray<[(i: ViewInputs) => boolean, ViewId]> = [
+  [(i) => Boolean(i.pulseOpen), 'pulse'],
   [(i) => i.workflowsOpen, 'workflows'],
   [(i) => i.analyticsOpen, 'analytics'],
   [(i) => i.artifactsOpen, 'artifacts'],

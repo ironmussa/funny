@@ -499,6 +499,11 @@ export type WSEvent =
   | { type: 'automation:run_started'; threadId: string; data: WSAutomationRunStartedData }
   | { type: 'automation:run_completed'; threadId: string; data: WSAutomationRunCompletedData }
   | { type: 'automation:run_updated'; threadId: string; data: WSAutomationRunUpdatedData }
+  | {
+      type: 'pulse:updated';
+      threadId: string;
+      data: import('../contracts/pulse.js').PulseCounts;
+    }
   | { type: 'watcher:created'; threadId: string; data: WSWatcherData }
   | { type: 'watcher:fired'; threadId: string; data: WSWatcherData }
   | { type: 'watcher:rescheduled'; threadId: string; data: WSWatcherData }

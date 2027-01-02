@@ -54,6 +54,11 @@ export type ResolveThreadCwdInput = {
  * - Local threads placed in an existing worktree (`worktreePath` set) → `thread.worktreePath`.
  * - Otherwise → `project.path`.
  */
+/** True for the per-user proactive Pulse thread (`source === 'pulse'`). */
+export function isPulseThread(thread: { source?: string | null } | null | undefined): boolean {
+  return thread?.source === 'pulse';
+}
+
 export function resolveThreadCwd(
   thread: ResolveThreadCwdInput,
   project: ResolveCwdProject | null,

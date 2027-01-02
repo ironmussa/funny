@@ -90,6 +90,28 @@ export async function endRun(
       failure: end.failure ?? undefined,
     },
   });
+  if (!quiet && automation.userId) {
+    void Promise.all([
+      import('./pulse/index.js'),
+      automationRepo.getAutomation(automation.id),
+    ]).then(([{ notifyPulseAutomationEvent }, fullAutomation]) => {
+      if (!fullAutomation) return;
+      notifyPulseAutomationEvent({
+        userId: automation.userId,
+        runId: run.id,
+        projectId: fullAutomation.projectId,
+        title: fullAutomation.name,
+        status: status === 'failed' ? 'failed' : 'completed_unread',
+        summary:
+          summary || (status === 'failed' ? 'Automation run failed' : 'New findings reported'),
+        meta: {
+          automationId: automation.id,
+          hasFindings,
+          threadId: run.threadId ?? null,
+        },
+      });
+    });
+  }
   void clearRunWorkspace(run.id, at);
   return true;
 }

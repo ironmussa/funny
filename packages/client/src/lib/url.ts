@@ -13,6 +13,7 @@ const STATIC_ROUTES = new Set([
   'code-tours',
   'factory',
   'workflows',
+  'pulse',
   'grid',
   'threads',
   'new',

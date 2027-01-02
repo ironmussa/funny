@@ -133,7 +133,8 @@
     "viewToolbar": "Visualização",
     "gridSize": "Tamanho da grade: {{size}}",
     "hideNavigator": "Ocultar barra lateral",
-    "showNavigator": "Mostrar barra lateral"
+    "showNavigator": "Mostrar barra lateral",
+    "pulse": "Pulse"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -3722,7 +3723,8 @@
     "send": "Enviar ao agente",
     "sendAgain": "Enviar de novo",
     "directMenu": "Receber mensagens de outras threads diretamente",
-    "heldIndicator": "Uma mensagem de outra thread espera que você a envie ou descarte"
+    "heldIndicator": "Uma mensagem de outra thread espera que você a envie ou descarte",
+    "fromPulse": "Do Pulse"
   },
   "secretRequest": {
     "label": "Segredo",
@@ -4301,5 +4303,21 @@
     "description": "Este agente lê e responde, mas não pode alterar arquivos.",
     "continue": "Continuar em uma nova thread",
     "continuing": "Continuando a thread: {{title}}"
+  },
+  "pulse": {
+    "title": "Pulse",
+    "pending": "Pendentes ({{count}})",
+    "threads": "Threads ({{count}})",
+    "factory": "Factory ({{count}})",
+    "automations": "Automações ({{count}})",
+    "workflows": "Workflows ({{count}})",
+    "markSeen": "Marcar visto",
+    "paused": "Pausado",
+    "live": "Ativo",
+    "emptyCategory": "Nada pendente nesta categoria.",
+    "open": "Abrir",
+    "starting": "Iniciando o Pulse…",
+    "connectRunnerHint": "Conecte um runner online para iniciar sua thread do Pulse.",
+    "retry": "Tentar novamente"
   }
 }

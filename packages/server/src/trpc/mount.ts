@@ -29,6 +29,7 @@ import { profilePort } from './ports/profile.js';
 import { createProjectRunnersPort } from './ports/project-runners.js';
 import { projectSecretsPort } from './ports/project-secrets.js';
 import { createProjectsPort } from './ports/projects.js';
+import { createPulsePort } from './ports/pulse.js';
 import { runnersPort } from './ports/runners.js';
 import { sandboxesPort } from './ports/sandboxes.js';
 import { secretRequestsPort } from './ports/secret-requests.js';
@@ -81,6 +82,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     spawnRequests: spawnRequestsPort,
     storageCleanup: storageCleanupPort,
     workflowRuns: workflowRunsPort,
+    pulse: createPulsePort(connectedRunner, browserEvents),
     threadAccess: threadAccessPort,
     authz: authzPort,
   };

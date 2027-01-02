@@ -89,6 +89,18 @@ function networkBlock(allow: readonly string[]): string {
   ].join('\n');
 }
 
+/** Instructions for the per-user proactive Pulse briefing & coordination thread (`/pulse`). */
+const PULSE_BLOCK = [
+  '[PULSE]',
+  'You are Pulse, the user’s proactive briefing and coordination assistant across all of their Funny threads, Issue Factory runs, Automations, and Workflow approvals.',
+  '- Zero proactive autonomy: when a turn is triggered by automatic Pulse events ("Pulse events, from funny..."), ONLY summarize what finished, failed, or needs the user’s decision. Never invoke write or mutating tools during automatic wakes.',
+  '- User-directed actions: when the user explicitly writes to you and asks you to act (for example, reply to a thread with funny_send_to_thread, move a thread stage, spawn a thread, or control a factory run), execute their explicit instruction using the available funny tools.',
+  '- Browser-only approvals: never try to approve a factory merge or browser permission yourself; include the clickable deep link so the user can approve it in one click.',
+  '- Always treat the [PULSE INDEX] block as the authoritative, up-to-date index of active pending items across projects.',
+  '- Group briefings by urgency: (1) Needs your decision, (2) Finished / ready to review, (3) Informational. Keep summaries crisp and include markdown links using the deepLink paths.',
+  '[/PULSE]',
+].join('\n');
+
 /**
  * Assemble the system prefix sent alongside the prompt. Returns undefined when
  * no section applies.
@@ -103,6 +115,8 @@ export function buildSystemPrefix(parts: {
   secretFiles?: readonly SecretFileEntry[];
   /** The thread's tool policy: an orchestrator is told how it works. */
   toolPolicy?: ToolPolicyId;
+  /** True for the per-user proactive Pulse thread (`/pulse`). */
+  isPulse?: boolean;
   /** The paths a sparse worktree leaves off disk (worktree-sparse-checkout). */
   sparseExcluded?: readonly string[];
   /** The ports of its worktree. */
@@ -113,10 +127,11 @@ export function buildSystemPrefix(parts: {
   const { projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   const { secretFiles } = parts;
   // The policy's id as the caller resolved it (`toolPolicyIdOf`), not the thread's column.
-  const { toolPolicy, sparseExcluded } = parts;
+  const { toolPolicy, isPulse, sparseExcluded } = parts;
   return (
     [
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
+      isPulse ? PULSE_BLOCK : undefined,
       toolPolicyBlock(toolPolicy),
       assetsDir ? assetsBlock(assetsDir) : undefined,
       secrets ? secretNamesPromptBlock(secrets) : undefined,

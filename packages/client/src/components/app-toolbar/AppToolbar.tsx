@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   BookOpenCheck,
   ClipboardList,
@@ -40,6 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { useAutomationInbox } from '@/data/automations/hooks';
+import { usePulseUnreadCount } from '@/data/pulse/hooks';
 import { useWorkflowApprovals } from '@/data/workflow-runs/hooks';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { useAuthStore } from '@/stores/auth-store';
@@ -58,6 +60,12 @@ interface ViewItem {
  * workbench's launcher (`ToolLauncher`).
  */
 const PRIMARY_VIEW_ITEMS: readonly ViewItem[] = [
+  {
+    id: 'pulse',
+    icon: Activity,
+    labelKey: 'sidebar.pulse',
+    labelFallback: 'Pulse',
+  },
   {
     id: 'grid',
     icon: MessagesSquare,
@@ -134,7 +142,9 @@ function ViewButton({ item, pending = 0 }: { item: ViewItem; pending?: number })
 
 function PrimaryViews() {
   const { pendingCount } = useAutomationInbox();
+  const pulseUnread = usePulseUnreadCount();
   const waiting: Partial<Record<ViewItem['id'], number>> = {
+    pulse: pulseUnread,
     inbox: pendingCount,
     workflows: useWorkflowApprovals().length,
   };

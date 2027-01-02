@@ -3,6 +3,8 @@ import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 import { useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
+import { isPulse } from '@/lib/thread-variant';
+
 import { useDataLayer, useDataQuery } from '../hooks';
 import { linkedThreadQuery, NO_LINKED_THREAD } from './linked';
 import {
@@ -108,7 +110,8 @@ export function useThreadsForProject(projectId: string): Thread[] {
 
 /** Ordered scratch list (most recent first). */
 export function useScratchThreads(): Thread[] {
-  return useSourceThreads('scratch');
+  const rows = useSourceThreads('scratch');
+  return useMemo(() => rows.filter((t) => !isPulse(t)), [rows]);
 }
 
 /** Ordered "shared with me" list. */

@@ -100,7 +100,7 @@ export function ProviderSetupDialog({
         <DialogHeader>
           <DialogTitle>Configure {label}</DialogTitle>
           <DialogDescription>
-            Check and install this provider on your project’s runner.
+            Check and install this provider on your {projectId ? 'project’s' : 'default'} runner.
           </DialogDescription>
         </DialogHeader>
         <p role="status" className="text-sm">

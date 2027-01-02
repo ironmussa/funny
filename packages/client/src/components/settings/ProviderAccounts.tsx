@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
 import { ProviderSignInDialog } from '@/components/ProviderSignInDialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -33,6 +34,8 @@ const rowKey = (row: AccountRow) => `${row.provider}${row.profileId ? `-${row.pr
 export function ProviderAccounts() {
   const { t } = useTranslation();
   const profiles = useClaudeProfiles();
+  // Bumped after a setup, which every row of that provider depends on.
+  const [revision, setRevision] = useState(0);
 
   const rows: AccountRow[] = ACCOUNT_PROVIDERS.flatMap((provider) => [
     { provider },
@@ -58,7 +61,12 @@ export function ProviderAccounts() {
       </p>
       <div className="settings-card divide-border mb-4 divide-y">
         {rows.map((row) => (
-          <AccountLine key={rowKey(row)} row={row} />
+          <AccountLine
+            key={rowKey(row)}
+            row={row}
+            revision={revision}
+            onSetupClosed={() => setRevision((value) => value + 1)}
+          />
         ))}
       </div>
     </>
@@ -82,7 +90,8 @@ function useClaudeProfiles(): AgentExecutionProfileResponse[] {
   return profiles;
 }
 
-function useAccount({ provider, profileId }: AccountRow) {
+/** The account of a row, read again when `revision` changes. */
+function useAccount({ provider, profileId }: AccountRow, revision: number) {
   const [account, setAccount] = useState<ProviderAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,22 +108,33 @@ function useAccount({ provider, profileId }: AccountRow) {
     void (async () => {
       const result = await systemApi.providerAccount(provider, { profileId });
       if (stopped) return;
-      if (result.isOk()) setAccount(result.value);
-      else setError(result.error.message);
+      if (result.isOk()) {
+        setAccount(result.value);
+        setError(null);
+      } else setError(result.error.message);
     })();
     return () => {
       stopped = true;
     };
-  }, [provider, profileId]);
+  }, [provider, profileId, revision]);
 
   return { account, setAccount, error, reload };
 }
 
-function AccountLine({ row }: { row: AccountRow }) {
+function AccountLine({
+  row,
+  revision,
+  onSetupClosed,
+}: {
+  row: AccountRow;
+  revision: number;
+  onSetupClosed: () => void;
+}) {
   const { t } = useTranslation();
   const { provider, profileId, profileName } = row;
-  const { account, setAccount, error, reload } = useAccount(row);
+  const { account, setAccount, error, reload } = useAccount(row, revision);
   const [signingIn, setSigningIn] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const label = PROVIDER_DESCRIPTORS[provider].label;
@@ -145,11 +165,23 @@ function AccountLine({ row }: { row: AccountRow }) {
       <AccountAction
         state={account?.state}
         rowKey={key}
+        // One executable serves every profile: only the provider's own row installs it.
+        onInstall={profileId ? undefined : () => setInstalling(true)}
         onSignIn={() => setSigningIn(true)}
         onSignOut={() => setConfirming(true)}
       />
       {!profileId && <EnableSwitch provider={provider} label={label} />}
 
+      {installing && (
+        <ProviderSetupDialog
+          provider={provider}
+          label={label}
+          onClose={() => {
+            setInstalling(false);
+            onSetupClosed();
+          }}
+        />
+      )}
       {signingIn && (
         <ProviderSignInDialog
           provider={provider}
@@ -181,20 +213,30 @@ function AccountLine({ row }: { row: AccountRow }) {
   );
 }
 
-/** Sign out of a session; sign in where there is none. */
+/** Sign out of a session; sign in where there is none; install what the runner lacks. */
 function AccountAction({
   state,
   rowKey,
+  onInstall,
   onSignIn,
   onSignOut,
 }: {
   state: ProviderAccount['state'] | undefined;
   rowKey: string;
+  onInstall?: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
 }) {
   const { t } = useTranslation();
-  if (!state || state === 'not-installed') return null;
+  if (!state) return null;
+  if (state === 'not-installed') {
+    if (!onInstall) return null;
+    return (
+      <Button onClick={onInstall} data-testid={`provider-account-install-${rowKey}`}>
+        {t('providerAccounts.install', 'Install')}
+      </Button>
+    );
+  }
   if (state === 'signed-in') {
     return (
       <Button

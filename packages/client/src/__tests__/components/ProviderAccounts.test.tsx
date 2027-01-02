@@ -14,6 +14,8 @@ const mocks = (() => ({
   submit: vi.fn(),
   cancel: vi.fn(),
   profiles: vi.fn(),
+  setupStatus: vi.fn(),
+  install: vi.fn(),
 }))();
 mock.module('@/lib/api/system', () => ({
   systemApi: {
@@ -23,9 +25,12 @@ mock.module('@/lib/api/system', () => ({
     providerSignIn: mocks.poll,
     submitProviderSignInCode: mocks.submit,
     cancelProviderSignIn: mocks.cancel,
+    providerSetupStatus: mocks.setupStatus,
+    installProviderTool: mocks.install,
   },
 }));
 mock.module('@/lib/api', () => ({ api: { listAgentExecutionProfiles: mocks.profiles } }));
+mock.module('@/lib/open-terminal-tab', () => ({ openProviderLoginTerminal: vi.fn() }));
 mock.module('@/data/runner/queries', () => ({
   refreshRunnerProviders: vi.fn(),
   setActiveBuiltins: vi.fn(),
@@ -57,6 +62,39 @@ describe('ProviderAccounts', () => {
     expect(await screen.findByTestId('provider-account-sign-in-claude-p1')).toBeTruthy();
     expect(mocks.signOut).toHaveBeenCalledWith('claude', { profileId: 'p1' });
     expect(screen.getByTestId('provider-account-sign-out-claude')).toBeTruthy();
+  });
+});
+
+describe('a provider the runner does not have', () => {
+  const setup = { provider: 'claude', installable: true, login: 'login', auth: 'unknown' };
+
+  it('is installed from its row, and every row of it is read again', async () => {
+    mocks.account.mockImplementation((provider: string) =>
+      Promise.resolve(ok({ provider, state: 'not-installed' })),
+    );
+    mocks.setupStatus.mockResolvedValue(ok({ ...setup, state: 'missing' }));
+    mocks.install.mockResolvedValue(ok({ ...setup, state: 'installing' }));
+    render(<ProviderAccounts />);
+
+    expect(await screen.findByTestId('provider-account-install-grok')).toBeTruthy();
+    await screen.findByTestId('provider-account-claude-p1');
+    fireEvent.click(await screen.findByTestId('provider-account-install-claude'));
+    // The profiles share the provider's executable.
+    expect(screen.queryByTestId('provider-account-install-claude-p1')).toBeNull();
+
+    const install = await screen.findByTestId('provider-setup-install');
+    mocks.setupStatus.mockResolvedValue(ok({ ...setup, state: 'installed', auth: 'required' }));
+    fireEvent.click(install);
+    await screen.findByTestId('provider-setup-sign-in');
+    expect(mocks.install).toHaveBeenCalledWith('claude', undefined);
+
+    mocks.account.mockImplementation((provider: string) =>
+      Promise.resolve(ok({ provider, state: 'signed-out' })),
+    );
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(await screen.findByTestId('provider-account-sign-in-claude')).toBeTruthy();
+    expect(await screen.findByTestId('provider-account-sign-in-claude-p1')).toBeTruthy();
+    expect(screen.queryByTestId('provider-account-install-claude')).toBeNull();
   });
 });
 

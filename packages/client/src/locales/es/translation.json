@@ -982,6 +982,7 @@
   "providerAccounts": {
     "title": "Cuentas",
     "description": "Las cuentas con las que tu runner predeterminado inicia sesión. Desactivar un proveedor lo oculta del selector de modelos. Los hilos de Claude y Codex siguen; los de Grok no arrancan hasta que lo actives de nuevo.",
+    "install": "Instalar",
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
     "signOutTitle": "¿Cerrar sesión de {{provider}}?",

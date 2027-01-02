@@ -13,6 +13,7 @@ import {
   parseUnifiedModel,
   getEffortLevels,
   normalizeEffort,
+  withAutoModel,
 } from '@/lib/providers';
 
 /** Mock translation function — returns the key itself (simulating missing i18n). */
@@ -342,4 +343,11 @@ describe('parseUnifiedModel', () => {
   test('handles empty string', () => {
     expect(parseUnifiedModel('')).toEqual({ provider: 'claude', model: '' });
   });
+});
+
+test('the automatic model is the last of Claude’s and of no other provider', () => {
+  const groups = withAutoModel(getUnifiedModelOptions(tPassthrough), 'Auto');
+  const withAuto = groups.filter((group) => group.models.some((m) => m.model === 'auto'));
+  expect(withAuto.map((group) => group.provider)).toEqual(['claude']);
+  expect(withAuto[0]?.models.at(-1)).toMatchObject({ value: 'claude:auto', label: 'Auto' });
 });

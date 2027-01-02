@@ -286,11 +286,24 @@ export const MODEL_REGISTRY = {
   grok: grokModels,
 } as const satisfies Record<ProviderId, Record<string, ModelDefinition>>;
 
+/**
+ * The automatic model of Claude threads (openspec `auto-model-routing`): the
+ * server chooses a real one at the start of each turn. It is not in the
+ * registry, so no list offers it, automations and factory steps refuse it, and
+ * `resolveModelId` throws before it could reach a provider.
+ */
+export const AUTO_MODEL = 'auto';
+
+/** Whether a thread of `provider` asks for the automatic model. */
+export function isAutoModel(provider: string | undefined, model: string | undefined): boolean {
+  return provider === 'claude' && model === AUTO_MODEL;
+}
+
 // ── Derived model type unions ─────────────────────────────────
 
 export type ClaudeModel = keyof typeof claudeModels;
 export type CodexModel = keyof typeof codexModels;
-export type AgentModel = { [P in ProviderId]: ModelsOf<P> }[ProviderId];
+export type AgentModel = { [P in ProviderId]: ModelsOf<P> }[ProviderId] | typeof AUTO_MODEL;
 
 // Helper: narrow a provider string to keys of its sub-registry.
 type ModelsOf<P extends keyof typeof MODEL_REGISTRY> = keyof (typeof MODEL_REGISTRY)[P];
@@ -543,6 +556,7 @@ export function getProviderModelsWithLabels(provider: AgentProvider): ModelInfo[
 
 /** Get the context window for a model (falls back to provider sentinel, then 200k). */
 export function getModelContextWindow(provider: AgentProvider, model: AgentModel): number {
+  if (isAutoModel(provider, model)) return getModelContextWindow(provider, DEFAULT_MODEL);
   return (
     getModelDefinition(provider, model)?.contextWindow ??
     getModelDefinition(provider, 'default')?.contextWindow ??

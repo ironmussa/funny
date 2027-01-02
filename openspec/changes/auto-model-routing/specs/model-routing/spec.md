@@ -1,87 +1,91 @@
 ## ADDED Requirements
 
-### Requirement: Auto model selection via sentinel value
+### Requirement: Automatic model of a Claude thread
 
-The system SHALL accept `'auto'` as a valid `AgentModel` value for a thread. When a thread's model is `'auto'`, the runner SHALL resolve a concrete `(provider, model)` pair at agent spawn time, before `startAgent` is invoked. When the model is any other value, the system SHALL use that fixed value unchanged (no routing).
+The system SHALL accept `auto` as the model of a Claude thread and of its follow-ups, and SHALL start each turn's agent on a real Claude model of the registry. A thread with any other model SHALL NOT be routed.
 
-#### Scenario: Auto resolves to a concrete model at spawn
+#### Scenario: Auto becomes a real model
 
-- **WHEN** a thread with `model = 'auto'` starts an agent
-- **THEN** the runner computes task features and resolves a concrete `(provider, model)` from the registry before calling `startAgent`
-- **AND** the concrete model id passed to the provider is a real registry model, never the literal string `'auto'`
+- **WHEN** a turn of a thread set to `auto` starts
+- **THEN** the agent process is started with a model of the registry, never with `auto`
 
-#### Scenario: Fixed model is untouched
+#### Scenario: Fixed model
 
-- **WHEN** a thread with `model = 'opus-4.8'` (or any non-`'auto'` value) starts an agent
-- **THEN** the router is not consulted and `startAgent` receives the fixed model exactly as today
+- **WHEN** a turn of a thread with a fixed model starts
+- **THEN** the runner does not ask the server for a model
 
-#### Scenario: Validation accepts auto
+#### Scenario: Where it is refused
 
-- **WHEN** a start/create request specifies `model = 'auto'`
-- **THEN** request validation (`agentModelSchema`) accepts it as valid
+- **WHEN** `auto` is given for another provider, an automation or a factory step
+- **THEN** the request is refused as an invalid model
 
-### Requirement: Tier-based heuristic routing from cheap features
+### Requirement: Routing never stops a start
 
-The routing layer SHALL select a model tier (`light | mid | frontier`) from non-LLM task features only: code-graph fan-out, number of files touched, prompt length and keywords, estimated context size versus the candidate model's context window, and the user's provider/permission constraints. The router SHALL NOT call any LLM in v1. The router SHALL be a pure function returning a `neverthrow` `Result`.
+A turn SHALL start on the default model when no choice arrives in time.
 
-#### Scenario: Small isolated task routes light
+#### Scenario: No answer
 
-- **WHEN** the task has a short prompt, a small estimated context, low code-graph fan-out, and matches low-effort keywords (e.g. rename, typo, simple test)
-- **THEN** the router selects the `light` tier
+- **WHEN** the server does not answer within the runner's limit, refuses the operation, or answers an unknown model
+- **THEN** the turn starts on the default model
 
-#### Scenario: Large or complex task routes frontier
+#### Scenario: Engine failure
 
-- **WHEN** the task has high code-graph fan-out or refactor/architecture keywords, or its estimated context approaches a tier's context-window limit
-- **THEN** the router escalates the selection to `frontier`
+- **WHEN** the engine is not installed, crashes or exceeds the server's limit
+- **THEN** the server answers the thread's previous model, or the default one on a new thread
 
-#### Scenario: Ambiguous task defaults to mid
+### Requirement: Choice by difficulty
 
-- **WHEN** the features match neither the light nor the frontier conditions
-- **THEN** the router selects the `mid` tier
+The server SHALL choose among a light, a middle and the default model from the message and the thread's recent tool calls, without sending either to another service.
 
-#### Scenario: Context window never exceeded
+#### Scenario: Small change
 
-- **WHEN** the estimated context for a task exceeds a candidate model's `contextWindow`
-- **THEN** the router does not select that model and chooses one whose context window fits
+- **WHEN** a new thread asks for a small change that the classifier scores as easy
+- **THEN** it runs on the light model
 
-### Requirement: Provider and permission constraints are respected
+#### Scenario: Easy score without evidence of a small change
 
-The router SHALL only select models available for the thread's resolved provider, and SHALL honor the user's BYOK provider and permission-mode constraints. The router SHALL never route a request to a model the requesting user cannot use.
+- **WHEN** a new thread's message scores as easy but does not describe a small change
+- **THEN** it runs on the middle model
 
-#### Scenario: Selection stays within the user's provider
+#### Scenario: Hard task
 
-- **WHEN** the thread is bound to a specific provider
-- **THEN** the resolved model belongs to that provider's registry bucket
+- **WHEN** the classifier scores the message above the cutoff
+- **THEN** it runs on the default model
 
-#### Scenario: No available model for tier
+#### Scenario: Stuck thread
 
-- **WHEN** the chosen tier has no model available for the provider
-- **THEN** the router falls back to the nearest available tier for that provider rather than erroring
+- **WHEN** the thread's recent tool calls keep failing
+- **THEN** its next turn runs on the default model, whatever the message scores
 
-### Requirement: Tier escalation primitive (v1) — full escalation deferred to v2
+### Requirement: A thread never moves down
 
-v1 SHALL provide a pure, tested `escalateTier(currentTier)` primitive that returns the next-higher tier and caps at `frontier`, so a later version can drive escalation-by-result. v1 SHALL NOT wire escalation into any run: the retry counters (`ciAttempts`, `reviewAttempts`, `escalated`) live in `packages/agent` (`@funny/orchestrator`), a separate engine the runtime does not import, so a v1 `'auto'` thread has no retry path to escalate; a mid-session model swap would also invalidate the provider prompt cache. Full escalation-by-result — re-routing one tier up on a failed compile/test/review and capping at `frontier` — is a v2 requirement to be specified when the escalation home (inside `@funny/orchestrator` or a deliberate bridge) is chosen.
+The server SHALL NOT choose a lower level than the one of the thread's previous turn.
 
-#### Scenario: escalateTier steps up one tier
+#### Scenario: Small follow-up of hard work
 
-- **WHEN** `escalateTier('light')` is called
-- **THEN** it returns `'mid'`, and `escalateTier('mid')` returns `'frontier'`
+- **WHEN** a thread that ran on the default model gets a small request
+- **THEN** it stays on the default model
 
-#### Scenario: escalateTier caps at frontier
+#### Scenario: Going on
 
-- **WHEN** `escalateTier('frontier')` is called
-- **THEN** it returns `'frontier'` (no higher tier exists)
+- **WHEN** a message only tells the agent to go on
+- **THEN** the thread keeps its model and the engine is not asked
 
-### Requirement: Routing decision telemetry
+#### Scenario: Same turn
 
-The system SHALL record each routing decision with its input features, the chosen tier and model, whether it was an escalation, and the eventual outcome, so thresholds can be tuned later. Telemetry recording SHALL NOT block or fail the agent run.
+- **WHEN** a start continues a turn (a steer, an approved tool call, the replay of a lost session)
+- **THEN** it uses that turn's model
 
-#### Scenario: Decision is logged
+### Requirement: The choice is visible
 
-- **WHEN** the router resolves a model for an `'auto'` thread
-- **THEN** a telemetry record is emitted containing the features, chosen `(tier, provider, model)`, and escalation flag
+The chosen model SHALL be stored on the message that asked for it and shown there without a reload. The picker SHALL offer `auto` only when the server has the router installed.
 
-#### Scenario: Telemetry failure is non-fatal
+#### Scenario: Live label
 
-- **WHEN** telemetry recording fails
-- **THEN** the agent run proceeds normally and the failure is logged, not thrown
+- **WHEN** the server chooses a model for a message shown as `auto`
+- **THEN** open clients show the chosen model on it
+
+#### Scenario: Router not installed
+
+- **WHEN** the server has no router files
+- **THEN** the picker does not offer `auto`

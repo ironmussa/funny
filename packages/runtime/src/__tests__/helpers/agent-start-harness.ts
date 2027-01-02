@@ -35,6 +35,10 @@ export const edges = {
       secrets: [],
     }),
   ),
+  /** The server's answer to a thread set to the automatic model. */
+  routeModel: vi.fn(
+    async (_threadId: string, _prompt: string): Promise<{ model?: string } | null> => null,
+  ),
   resolveEffectiveProfile: vi.fn(async (): Promise<ResolvedAgentExecutionProfileResponse> => ({
     profile: null,
     env: {},
@@ -146,6 +150,7 @@ mock.module('../../services/sensitive-path-bypass.js', () => ({
 }));
 mock.module('../../services/remote-project-identity-client.js', () => ({
   remoteGetProjectSecrets: (threadId: string) => edges.getProjectSecrets(threadId),
+  remoteRouteModel: (threadId: string, prompt: string) => edges.routeModel(threadId, prompt),
 }));
 mock.module('../../services/git-checkpoints.js', () => ({
   captureGitCheckpoint: (...args: unknown[]) => edges.captureGitCheckpoint(...args),
@@ -382,6 +387,7 @@ export function resetEdges(): void {
   edges.mkdirSync.mockImplementation(() => undefined);
   edges.getProject.mockImplementation(async () => undefined);
   edges.getProjectSecrets.mockImplementation(async () => ({ secrets: [] }));
+  edges.routeModel.mockImplementation(async () => null);
   edges.resolveEffectiveProfile.mockImplementation(async () => ({ profile: null, env: {} }));
   edges.getProviderKey.mockImplementation(async () => undefined);
   edges.getProfile.mockImplementation(async () => null);

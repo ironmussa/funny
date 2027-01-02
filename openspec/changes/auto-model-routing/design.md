@@ -1,89 +1,70 @@
 ## Context
 
-Model selection in funny is static. The single source of truth is `MODEL_REGISTRY` in `packages/shared/src/models.ts`, which exposes `ModelDefinition { id, label, contextWindow, i18nKey }` plus `resolveModelId(provider, model)`, `getDefaultModel`, `getProviderModels`, and `getModelContextWindow`. A `Thread` carries fixed `provider: AgentProvider` and `model: AgentModel`; the runner passes `model` into `agent-runner.startAgent(threadId, prompt, cwd, model?, …)` at `packages/runtime/src/services/agent-runner.ts:63`. `DEFAULT_MODEL = 'opus-4.8'`.
+A Claude thread starts a process, or reuses its live one, at each turn, and the orchestrator already restarts and resumes the session when the model changed. So the model can be chosen per turn by resolving it just before the launch.
 
-Two facts make per-task routing cheap to add:
-
-1. There is already an autonomous loop in `packages/agent` whose `Session` (`packages/agent/src/core/session.ts`) tracks `plan.estimated_complexity`, `ciAttempts`, `reviewAttempts`, and an `escalated` state — i.e. the retry/escalation machinery exists.
-2. The runner has access at spawn time to live signals grep cannot give: code-graph fan-out (impact), the working diff, and the cwd.
-
-Constraints: code under `packages/core/**` MUST return `neverthrow` `Result`/`ResultAsync` (no raw throw). The runner is per-user and per-runner isolated — routing MUST stay within the requesting user's provider/credentials. This change is **design-only**; no code is written until `/opsx:apply`.
-
-**Prior art — Factory Router (GA June 2026, confirmed from Factory's docs).** Factory's equivalent feature validates two of our decisions and surfaces one constraint we had not considered:
-
-- It uses **a mix of session and per-request routing**, explicitly tuned to **preserve prompt cache** — because switching models mid-session invalidates the provider prompt cache and erodes the savings. This is the constraint (see Risks).
-- It confirms **escalation-by-result**: _"if the selected model struggles to complete the task, Factory Router moves the session to a more capable model."_ Our D5 mirrors this — it is not a novel bet.
-- Reported impact: 20–25% token savings on benchmark, ~43% aggregate in production, at 96–99% of frontier pass rate; pool spans Anthropic/OpenAI/Google/NVIDIA + US-hosted open-source. The exact classification algorithm is not disclosed, so our heuristic (D4) is our own, not a reproduction.
+Switchyard is not published on npm; its Node binding builds from source (20 MB) and loads in Bun. It routes between two tiers, from a judge's answer and from signals of the last tool calls (failures, edits, tests).
 
 ## Goals / Non-Goals
 
-**Goals:**
+**Goals:** choose in milliseconds, on the server's machine, and never stop or delay a start noticeably; move a stuck thread up; keep the provider's prompt cache; let the user see what was chosen.
 
-- Add an `'auto'` model value that the runner resolves to a concrete `(provider, model)` at spawn time, with the smallest possible blast radius.
-- Keep the routing decision a pure, testable function driven by cheap non-LLM features.
-- Ship `escalateTier()` as a pure, tested primitive so v2 can drive escalation without new state.
-- Emit telemetry so thresholds are tuned from data, not guesses.
-- Leave a clean seam for a v2 LLM classifier without committing to it now.
-
-**Non-Goals:**
-
-- No LLM "gatekeeper" classifier in v1 (Gemma 4 12B / Haiku) — deferred to v2.
-- No wired escalation-by-result in v1 (the counters live in a separate engine + prompt-cache cost) — deferred to v2; only the `escalateTier()` primitive ships.
-- No server-side or UI-side routing decision; the UI only gains `'auto'` as a selectable value.
-- No change to the thread state machine, the WS protocol, or persistence schema beyond accepting `'auto'`.
-- No cross-provider routing that would violate per-user runner isolation.
-- No automatic cost budgeting / spend caps (possible future work).
+**Non-Goals:** other providers, automations and factory steps, changing the default model, budgets, shipping the engine, deploying it.
 
 ## Decisions
 
-### D1 — Routing runs in the runner, just before `startAgent`
+### D1: The server decides, not the runner
 
-The resolution point is `agent-runner` / `agent-lifecycle`, immediately before `startAgent`. Rationale: only here are the live signals (code-graph impact, diff, cwd) and the resolved per-user provider available, and escalation-on-retry naturally lives in the same loop. _Alternative considered:_ deciding at thread creation on the server — rejected because it has no live repo signals and can't re-route on failure. _Alternative:_ a separate routing service — rejected as over-engineered for a pure function.
+Sandboxes are runners too: each would have to install and load the model. One process on the server serves them all. The question travels on the data channel, whose guards already check that the runner may act on the thread. _Rejected:_ a separate routing service, which would be one more thing to run and secure.
 
-### D2 — `'auto'` is an additive sentinel, not a new provider
+### D2: A child process, loaded on first use
 
-`'auto'` is added to `AgentModel` and accepted by `agentModelSchema`. The runner branches: `model === 'auto'` → call router; else → unchanged. Rationale: zero behavior change for existing threads; the feature is opt-in per thread. _Alternative considered:_ a separate `routingMode` field on `Thread` — rejected as redundant; the model field already expresses "let the system choose."
+Its memory (about 280 MB) exists only while Auto is used, and native code from two projects cannot crash the server. It starts at the first question, stops after 10 minutes without one, gets only `PATH` and `HOME`, and is not started again for a minute when it could not load. At most 32 questions wait.
 
-### D3 — Tiers, not direct model picks
+### D3: Time limits
 
-The router outputs a tier (`light | mid | frontier`), then maps tier → concrete model via the registry for the thread's provider. Rationale: decouples heuristics from the model catalog, so adding/retiring a model is a registry edit, not a router edit; escalation becomes "tier + 1". `ModelDefinition` gains `tier`, `relCost` (relative cost, 1 = cheapest), and optional `strengths` (`'code' | 'planning' | 'vision' | 'cheap-bulk'`). _Alternative considered:_ router returns a concrete model id — rejected; couples policy to catalog and complicates escalation.
+The server gives the engine 3 s, loading included, and answers the thread's previous model or the default one. The runner waits 5 s and then uses the default. An old server refuses the operation, which ends the same way.
 
-### D4 — Heuristic feature set (v1, no LLM)
+### D4: `new_session`, not `user_turn`
 
-`extractFeatures` produces: `fanOut` (code-graph impact count), `filesTouched` (diff), `promptTokens`, `estContextTokens`, `isFollowUp`, plus the user's `provider`/`permissionMode`. `route(features)` applies ordered rules: context-window fit is a hard filter; high fan-out / refactor-architecture keywords push `frontier`; short prompt + small context + low-effort keywords (rename/typo/simple test) push `light`; everything else is `mid`. Rationale: cheap signals already in hand classify the majority with zero inference cost. The exact thresholds are seeded conservatively and tuned from telemetry (D7).
+Switchyard's `user_turn` trigger drops tool results from before the newest user message. A funny turn always starts with a user message, so failures would never count. Each question is therefore a new session with the last 20 tool calls in it.
 
-### D5 — Escalation reuses existing `Session` counters
+### D5: A third level, from evidence of its own
 
-On a failed attempt that the loop retries, the next route is computed at `previousTier + 1`, derived from `ciAttempts`/`reviewAttempts`/`escalated` already on `Session`. Caps at `frontier`. Only applies to `'auto'` threads. Rationale: escalation-by-result is more reliable than predicting success up front (this is also how Factory Router behaves), and the counters already exist — no new state.
+The classifier scores ordinary work in few words ("arregla el login") as low as a typo, so a low score is not proof of a small task. `haiku-5.5` needs a score of at most 0.05, a short message and the words of a small change (English and Spanish). Everything else that is not hard runs on `sonnet-5.6`.
 
-> **⚠️ Open — escalation is likely v2, not v1.** Those counters live in `packages/agent` (`@funny/orchestrator`), a **separate engine** the runtime `agent-runner` does not import; a normal `'auto'` thread spawned via D1 never enters that `Session` loop, so there is nothing to escalate in the v1 path. On top of that, the prompt-cache constraint above means an intra-session model swap has a real cache cost. Both point the same way: **ship spawn-time routing (D1–D4, D6, D7) in v1 and defer escalation to v2**, where it either lands inside `@funny/orchestrator` or a bridge is designed deliberately. This is pending the user's call from the plan review.
+### D6: Up, never down
 
-### D6 — `neverthrow` boundary
+Another model starts without the prompt cache, so reading a long conversation again costs more than a cheaper turn saves. The engine is told when a thread is already on top (`pinned`), and the policy takes the higher of the two levels. A message that only says to go on ("sí, hazlo") keeps the model without a question.
 
-`packages/core/src/routing/router.ts` is pure and returns `Result<{provider, model}, RouteError>`. The runner consumes the `Result` and, on `err`, falls back to `getDefaultModel(provider)` so a routing bug can never block a run. Rationale: required by the core error-handling mandate and gives a safe default.
+### D7: The message is the record
 
-### D7 — Telemetry to tune thresholds
+The chosen model replaces `auto` on the user message that asked for it. That shows it to the user, and is where the next turn reads the previous level. No table was added. A turn that fell back to the default model on the server counts as that level afterwards.
 
-Each decision logs `{ features, tier, provider, model, escalated, outcome, cost }`. Recording is best-effort (never throws, never blocks the run). Rationale: v1 thresholds are guesses; only real outcomes tell us where `light` fails and where the eventual v2 classifier is actually needed.
+### D8: One choice per turn
+
+A steer, an approved tool call and the replay of a lost session keep the turn's model: they must not replace the live process. The runner keeps it in memory; after a restart it asks again.
+
+### D9: `auto` is not in the registry
+
+So no list offers it by accident, `providerModelProblem` refuses it for automations and factory steps, and `resolveModelId` throws before it could reach Claude. Only the thread schemas accept it.
+
+### D10: Nothing heavy in git
+
+`scripts/model-router/` exports the classifier and installs the files; `settings.getModelRouter` says whether they are there. See `docs/guides/auto-model.md`.
+
+## Measurements
+
+One Linux x64 machine, 23 sample tasks written for this change: small and ordinary ones score up to 0.35, hard ones from 0.74, so the cutoff is 0.5. One hard task in Spanish (a race condition between two services) scored 0.14 and would run on `sonnet-5.6`. First question 0.6 s, next ones about 5 ms.
 
 ## Risks / Trade-offs
 
-- **Wrong-tier picks waste a run** → Escalation-by-result (D5) self-corrects on retry; conservative initial thresholds bias toward `mid`/`frontier` until telemetry justifies more aggressive `light` routing.
-- **Heuristics are coarse vs an LLM classifier** → Accepted for v1; the tier seam (D3) lets a v2 classifier slot in as an alternate `route()` implementation without touching callers.
-- **Cost estimation (`estContextTokens`) is approximate** → Use it only as a hard upper-bound filter against `contextWindow` (safe direction) plus a soft signal, not a precise budget.
-- **Provider has no model for the chosen tier** → Router falls back to the nearest available tier for that provider (spec requirement), never errors.
-- **Routing diverges from manual selection silently** → Telemetry + surfacing the resolved model on the thread (already shown via `resolveModelLabel`) keep the choice visible to the user.
-- **Per-user isolation violation** → Router is constrained to the thread's resolved provider/credentials (D1); it cannot pick another user's model/runner.
-- **Mid-session model swap invalidates the provider prompt cache** → funny resumes conversations via `sessionId`; changing the model on a resumed session throws away the cached prefix and can cost more than the cheaper tier saves. Factory addresses this by keeping routing "cache-aware." v1 avoids the problem entirely by routing **only at spawn** (D1) and treating escalation as v2 (see D5). When escalation is built, it must weigh the cache-invalidation cost against the expected gain, not escalate blindly.
-
-## Migration Plan
-
-- Purely additive; no data migration. Existing threads keep their fixed model and are unaffected.
-- Rollout: ship `'auto'` as a non-default, opt-in selectable value. `DEFAULT_MODEL` stays `'opus-4.8'`, so nothing auto-routes unless a user picks `'auto'`.
-- Rollback: remove `'auto'` from the picker / schema; fixed-model threads are untouched. The pure router module can remain dormant.
+- **The thresholds come from 23 sentences**, not from real use. The log `Automatic model chosen` is there to tune them.
+- **Spanish scores lower than English** for the same difficulty; the classifier was not trained for it as far as we know. Moving up after failures is the safety net.
+- **A change of model restarts the live process**, as when the user changes it by hand, so what the agent left running in the background inside that process ends.
+- **All three models must run on the runner's Claude Code.** One that is too old fails the start with the usual message; Auto does not look for another model.
+- **The licenses of Switchyard's Rust dependencies were not reviewed.** That must happen before funny distributes the binary.
 
 ## Open Questions
 
-- Should `'auto'` eventually become the default for new threads once telemetry validates quality? (Out of scope for v1.)
-- Do we expose the per-tier model mapping to admins (Factory-style "routing guidance"), or keep it registry-defined in v1? (Lean registry-defined for v1.)
-- Where should telemetry land — existing thread/cost tables vs a dedicated routing-decisions store? (To be decided in tasks; prefer reusing existing persistence.)
+- Whether it saves money or time at the same quality: it needs real threads.
+- How to distribute the files (release artifact, image layer) and which platforms; macOS, Windows and the desktop app's bundled server are untested or unsupported.

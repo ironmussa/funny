@@ -244,6 +244,8 @@
       "worktree": "Worktree"
     },
     "model": {
+      "auto": "Auto",
+      "autoOption": "Auto (experimental)",
       "haiku": "Haiku 4.5",
       "haiku55": "Haiku 5.5",
       "sonnet": "Sonnet 4.5",

@@ -31,6 +31,15 @@ await Bun.build({
   ],
 });
 
+// The model router runs in a process of its own (`services/model-router/`).
+await Bun.build({
+  entrypoints: ['./src/services/model-router/worker.ts'],
+  outdir: './dist',
+  naming: 'model-router-worker.js',
+  target: 'bun',
+  format: 'esm',
+});
+
 // grpc-js loads the canonical proto descriptor at runtime. Keep it beside the
 // bundled server so published artifacts do not depend on repository sources.
 await cp('../../protocol', './dist/protocol', { recursive: true });

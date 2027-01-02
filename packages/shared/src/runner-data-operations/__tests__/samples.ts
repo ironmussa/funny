@@ -2455,4 +2455,15 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:route_model': {
+    kind: 'routeModel',
+    cases: [
+      {
+        body: { threadId: 't1', prompt: 'fix the typo' },
+        value: { threadId: 't1', prompt: 'fix the typo' },
+        received: { threadId: 't1', prompt: 'fix the typo' },
+        request: { type: 'data:route_model', threadId: 't1', prompt: 'fix the typo' },
+      },
+    ],
+  },
 };

@@ -192,6 +192,15 @@ Every decision is the server's, from the stored rows. Details: [openwiki](../../
 - **A link is per respondent**, stored as a hash, shown once, revocable. The respondent has no account: `/f/<token>` and `/api/public/forms/:token` are mounted before the session middleware.
 - **An agent makes one with the `funny-artifact` command** (`$FUNNY_ARTIFACT`, `runtime/services/agent-artifact-command.ts`, skill `skills/to-form/`), never an MCP tool. The server acts as the thread's owner and refuses read-only and sandbox threads (`artifactAgentRefusal`); `canUseArtifactCommand` in the runner's `thread-context.ts` keeps the token out of their environment.
 
+## The automatic model (`auto-model-routing`)
+
+A Claude thread set to `auto` gets a real model per turn from `services/model-router/` (the runner asks with `data:route_model`). Guide: [docs/guides/auto-model.md](../../docs/guides/auto-model.md).
+
+- **The engine runs in a child process** (`worker.ts`, built as its own file): never import it, or its native packages, into the server.
+- **funny ships no binary or model of it**, and its packages are not dependencies of the server. Without them `auto` runs on the default model.
+- **It never fails a turn and never moves a thread down.** The chosen model on the user message is the record the next turn reads.
+- **`auto` is not in `MODEL_REGISTRY`.** Keep it out, so automations and factory steps refuse it.
+
 ## Automations
 
 Flow and tables: [openwiki](../../openwiki/architecture/pipelines-and-automation.md).

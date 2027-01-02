@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAutoModelAvailable } from '@/data/model-router/hooks';
 import { useAcpPromptModels } from '@/hooks/use-acp-prompt-models';
 import { useRunnerProviderGroups } from '@/hooks/use-runner-provider-groups';
-import { getUnifiedModelOptions } from '@/lib/providers';
+import { getUnifiedModelOptions, withAutoModel } from '@/lib/providers';
 
 /**
  * Static registry models, plus the runtime-discovered catalogs of every
@@ -13,7 +14,11 @@ import { getUnifiedModelOptions } from '@/lib/providers';
  */
 export function useUnifiedPromptModelGroups() {
   const { t } = useTranslation();
-  const baseUnifiedModelGroups = useMemo(() => getUnifiedModelOptions(t), [t]);
+  const autoModel = useAutoModelAvailable();
+  const baseUnifiedModelGroups = useMemo(() => {
+    const groups = getUnifiedModelOptions(t);
+    return autoModel ? withAutoModel(groups, t('thread.model.autoOption')) : groups;
+  }, [t, autoModel]);
   const withAcp = useAcpPromptModels(baseUnifiedModelGroups);
   return useRunnerProviderGroups(withAcp);
 }

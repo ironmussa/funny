@@ -254,6 +254,36 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(useThreadStore.getState().activeThread?.permissionMode).toBe('plan');
   });
 
+  test('thread:updated puts the routed model on the newest message sent with auto', () => {
+    const thread = buildThreadWithMessages({
+      model: 'auto',
+      messages: [
+        { id: 'm1', threadId: 't1', role: 'user', content: 'a', timestamp: '1', model: 'auto' },
+        { id: 'm2', threadId: 't1', role: 'user', content: 'b', timestamp: '2', model: 'auto' },
+        { id: 'm3', threadId: 't1', role: 'assistant', content: 'c', timestamp: '3' },
+      ],
+    });
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ model: 'auto' }) },
+        threadDataById: { t1: thread },
+        selectedThreadId: 't1',
+        activeThread: thread,
+      }),
+    );
+    const send = (routedModel: string) =>
+      captureHandlers()['thread:updated']({ threadId: 't1', data: { routedModel } });
+    const models = () =>
+      useThreadStore.getState().threadDataById.t1.messages.map((message) => message.model);
+
+    send('haiku-5.5');
+    expect(models()).toEqual(['auto', 'haiku-5.5', undefined]);
+    // The thread itself stays on the automatic model, and a second event changes nothing.
+    send('opus-5.6');
+    expect(models()).toEqual(['auto', 'haiku-5.5', undefined]);
+    expect(readThreadIndex().threadsById.t1.model).toBe('auto');
+  });
+
   // Regression: after a follow-up switched provider and model, the context
   // ring's account header still named the previous provider.
   test('thread:updated patches provider and model on the row and the payload', () => {

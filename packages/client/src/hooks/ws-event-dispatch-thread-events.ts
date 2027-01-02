@@ -1,4 +1,5 @@
 import type { AgentModel, Thread, WSThreadDeletedData } from '@funny/shared';
+import { AUTO_MODEL } from '@funny/shared/models';
 import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
@@ -136,9 +137,34 @@ export function handleThreadUpdated(threadId: string, data: any): void {
   if (data.provider || data.model) {
     patchAgentSelection(threadId, data);
   }
+  if (data.routedModel) {
+    patchRoutedModel(threadId, data.routedModel);
+  }
   if (data.title) {
     patchTitle(threadId, data.title);
   }
+}
+
+/** The server chose the model of the newest message: it shows that one instead of `auto`. */
+function patchRoutedModel(threadId: string, routedModel: string): void {
+  // SAFETY: the server only sends models of its registry.
+  const model = routedModel as AgentModel;
+  useThreadStore.setState((state) =>
+    threadMutations.applyThreadDataPatch(state, threadId, (thread) => {
+      const index = thread.messages.findLastIndex((message) => message.role === 'user');
+      if (thread.messages[index]?.model !== AUTO_MODEL) return null;
+      return {
+        ...thread,
+        messages: thread.messages.map((message, i) =>
+          i === index ? { ...message, model } : message,
+        ),
+        lastUserMessage:
+          thread.lastUserMessage?.model === AUTO_MODEL
+            ? { ...thread.lastUserMessage, model }
+            : thread.lastUserMessage,
+      };
+    }),
+  );
 }
 
 /** A generated title replaced the prompt's: the row and the loaded payload take it. */

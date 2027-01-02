@@ -45,6 +45,11 @@ export const settingsRouter = router({
       ),
     ),
 
+  // ── Automatic model (openspec auto-model-routing) ──
+  getModelRouter: protectedProcedure.query(async ({ ctx }) =>
+    unwrap(await ctx.ports.settings.getModelRouter()),
+  ),
+
   // ── SMTP (instance-level, admin only) ──
   getSmtp: adminProcedure.query(async ({ ctx }) => unwrap(await ctx.ports.settings.getSmtp())),
   saveSmtp: adminProcedure

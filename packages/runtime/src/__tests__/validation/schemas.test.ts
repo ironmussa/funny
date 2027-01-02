@@ -775,3 +775,12 @@ describe('hookTypeSchema', () => {
     expect(hookTypeSchema.safeParse('../../etc').success).toBe(false);
   });
 });
+
+test('a thread and a follow-up take the automatic model, on Claude only', () => {
+  const thread = { projectId: 'p1', title: 't', mode: 'local', prompt: 'hi', model: 'auto' };
+  expect(createThreadSchema.safeParse({ ...thread, provider: 'claude' }).success).toBe(true);
+  expect(createThreadSchema.safeParse({ ...thread, provider: 'codex' }).success).toBe(false);
+  const message = { content: 'hi', model: 'auto' };
+  expect(sendMessageSchema.safeParse({ ...message, provider: 'claude' }).success).toBe(true);
+  expect(sendMessageSchema.safeParse({ ...message, provider: 'codex' }).success).toBe(false);
+});

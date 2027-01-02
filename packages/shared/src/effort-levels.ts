@@ -4,8 +4,8 @@
  * client, so both offer the same levels for the same model.
  */
 
+import { AUTO_MODEL } from './models.js';
 import { getProviderDescriptor } from './provider-descriptors.js';
-
 export interface EffortConfig {
   value: string;
   label: string;
@@ -26,7 +26,9 @@ export const EFFORT_LEVELS: EffortConfig[] = [
 
 // Claude models that support effort beyond low/medium/high.
 // Keys are the friendly model names from `@funny/shared` models registry.
-const CLAUDE_MODELS_WITH_XHIGH = new Set([
+const CLAUDE_MODELS_WITH_XHIGH = new Set<string>([
+  // Every model the automatic one chooses from takes both levels.
+  AUTO_MODEL,
   'opus-4.7',
   'opus-4.8',
   'opus-5',
@@ -35,7 +37,8 @@ const CLAUDE_MODELS_WITH_XHIGH = new Set([
   'sonnet-5.6',
   'haiku-5.5',
 ]);
-const CLAUDE_MODELS_WITH_MAX = new Set([
+const CLAUDE_MODELS_WITH_MAX = new Set<string>([
+  AUTO_MODEL,
   'opus-4.7',
   'opus-4.8',
   'opus-5',

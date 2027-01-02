@@ -93,6 +93,10 @@ class RemoteProjectIdentityClient {
   } | null> {
     return this.request('data:get_project_secrets', { threadId });
   }
+  /** The model this turn of a thread set to `auto` runs on. */
+  routeModel(threadId: string, prompt: string): Promise<{ model?: string } | null> {
+    return this.request('data:route_model', { threadId, prompt });
+  }
   async updateProfile(userId: string, data: UpdateProfileRequest): Promise<any> {
     return (await this.request('data:update_profile', { userId, payload: data }))?.profile ?? null;
   }
@@ -177,6 +181,9 @@ export const remoteGetGithubAppToken = remoteProjectIdentityClient.getGithubAppT
   remoteProjectIdentityClient,
 );
 export const remoteGetProjectSecrets = remoteProjectIdentityClient.getProjectSecrets.bind(
+  remoteProjectIdentityClient,
+);
+export const remoteRouteModel = remoteProjectIdentityClient.routeModel.bind(
   remoteProjectIdentityClient,
 );
 export const remoteUpdateProfile = remoteProjectIdentityClient.updateProfile.bind(

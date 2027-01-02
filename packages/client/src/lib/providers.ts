@@ -8,7 +8,7 @@
  */
 
 import type { AgentProvider } from '@funny/shared';
-import { DEFAULT_MODEL, MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
+import { AUTO_MODEL, DEFAULT_MODEL, MODEL_REGISTRY, PROVIDER_LABELS } from '@funny/shared/models';
 
 export interface ProviderConfig {
   value: AgentProvider;
@@ -106,6 +106,27 @@ export function getUnifiedModelOptions(
         model: m.value,
       })),
     };
+  });
+}
+
+/**
+ * The groups with the automatic model in Claude's. Last, since callers that
+ * need any model take the first one.
+ */
+export function withAutoModel(
+  groups: ReturnType<typeof getUnifiedModelOptions>,
+  label: string,
+): ReturnType<typeof getUnifiedModelOptions> {
+  return groups.map((group) => {
+    if (group.provider !== 'claude') return group;
+    const auto: UnifiedModelOption = {
+      value: `${group.provider}:${AUTO_MODEL}`,
+      label,
+      provider: group.provider,
+      providerLabel: group.providerLabel,
+      model: AUTO_MODEL,
+    };
+    return { ...group, models: [...group.models, auto] };
   });
 }
 

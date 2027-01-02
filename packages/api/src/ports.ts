@@ -362,6 +362,8 @@ export interface SettingsPort {
     projectId: string,
     profileId: string | null,
   ): PortResult<ProjectAgentProfileBindingResponse>;
+  /** Whether this server can choose a thread's model by itself (the `auto` model). */
+  getModelRouter(): PortResult<{ available: boolean }>;
   /** Instance-level, admin only (`adminProcedure`). */
   getSmtp(): PortResult<SmtpSettingsResponse>;
   saveSmtp(data: SmtpSettingsRequest): PortResult<Ok>;

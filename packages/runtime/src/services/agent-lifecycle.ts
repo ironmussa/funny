@@ -32,6 +32,7 @@ import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
 import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import type { OpenTurn } from './agent-runner-control.js';
+import { AutoModels } from './agent-startup/auto-model.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
 import {
   createLaunchInputsLoader,
@@ -168,6 +169,7 @@ export class AgentLifecycleManager {
   private runSpans = new Map<string, ReturnType<typeof startSpan>>();
   /** The last start of each thread, replayed once when its resumed session is lost. */
   private lastStarts = new Map<string, StartRequest>();
+  private autoModels = new AutoModels();
   /**
    * The starts of each thread that have not handed their process to the
    * orchestrator yet. A stop that arrives meanwhile marks them stopped and
@@ -541,7 +543,9 @@ export class AgentLifecycleManager {
       checkpoint();
     }
 
-    await this.prepareAndLaunch(req, startState, ctx, cwd, checkpoint);
+    const launched = { ...req, model: await this.autoModels.launchModel(req) };
+    checkpoint();
+    await this.prepareAndLaunch(launched, startState, ctx, cwd, checkpoint);
   }
 
   /**
@@ -975,6 +979,7 @@ export class AgentLifecycleManager {
     this.state.cleanupThread(threadId);
     this.eventRouter.clearQueue(threadId);
     this.lastStarts.delete(threadId);
+    this.autoModels.forget(threadId);
   }
 
   /**

@@ -72,7 +72,7 @@ describe('staged uploads', () => {
 
     expect(refs).toEqual([{ path: join('.funny', 'uploads', 't-1', 'spec.pdf') }]);
     expect(readFileSync(join(cwd, refs[0].path), 'utf-8')).toBe('pdf bytes');
-    expect(readFileSync(join(cwd, '.funny', '.gitignore'), 'utf-8')).toContain('*');
+    expect(readFileSync(join(cwd, '.funny', 'uploads', '.gitignore'), 'utf-8')).toBe('*\n');
     const entry = join(dataPath, 'uploads-staging', 'u-1', staged.stagedId);
     expect(existsSync(entry)).toBe(true);
 

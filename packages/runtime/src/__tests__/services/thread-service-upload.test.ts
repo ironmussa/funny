@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -61,8 +62,8 @@ describe('uploadFile', () => {
 
         rmSync(join(cwd, '.funny'));
         writeFileSync(join(outside, 'victim'), 'original');
-        mkdirSync(join(cwd, '.funny'));
-        symlinkSync(join(outside, 'victim'), join(cwd, '.funny', '.gitignore'));
+        mkdirSync(join(cwd, '.funny', 'uploads'), { recursive: true });
+        symlinkSync(join(outside, 'victim'), join(cwd, '.funny', 'uploads', '.gitignore'));
         expect((await attach()).isErr()).toBe(true);
         expect(readFileSync(join(outside, 'victim'), 'utf8')).toBe('original');
       } finally {
@@ -161,7 +162,36 @@ describe('uploadFile', () => {
 
     const fullPath = join(cwd, '.funny', 'uploads', 't-1', 'my_notes.txt');
     expect(readFileSync(fullPath, 'utf8')).toBe(content);
-    expect(existsSync(join(cwd, '.funny', '.gitignore'))).toBe(true);
+  });
+
+  test('git ignores the uploads and nothing else of .funny', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+    const attach = async () =>
+      (
+        await uploadFile({
+          threadId: 't-1',
+          userId: 'u-1',
+          provider: 'claude',
+          filename: 'notes.txt',
+          contentBase64: Buffer.from('hello').toString('base64'),
+        })
+      )._unsafeUnwrap();
+    git('init', '-q');
+
+    await attach();
+    expect(git('status', '--porcelain', '-uall')).toBe('');
+    expect(existsSync(join(cwd, '.funny', '.gitignore'))).toBe(false);
+
+    mkdirSync(join(cwd, '.funny', 'automations'));
+    writeFileSync(join(cwd, '.funny', 'automations', 'x.yaml'), 'name: x\n');
+    writeFileSync(join(cwd, '.funny', '.gitignore'), 'local/\n');
+    await attach();
+
+    expect(git('status', '--porcelain', '-uall').trim().split('\n')).toEqual([
+      '?? .funny/.gitignore',
+      '?? .funny/automations/x.yaml',
+    ]);
+    expect(readFileSync(join(cwd, '.funny', '.gitignore'), 'utf8')).toBe('local/\n');
   });
 
   test('sanitizes path traversal in browser filename', async () => {

@@ -332,7 +332,7 @@ async function startAgentInNewWorktree(ctx: ProjectThreadContext, wtPath: string
   // the main repo; untracked/gitignored files won't exist in the freshly
   // created worktree.
   const augmentedPrompt = await augmentPromptReferences(params, ctx.projectPath);
-  // Uploads live under the gitignored `.funny/`, so the new worktree does not
+  // Uploads live under the gitignored `.funny/uploads/`, so the new worktree does not
   // have them — copy them so the agent can Read the referenced paths.
   const copied = await copyThreadUploads(ctx.projectPath, wtPath, threadId);
   if (copied.isErr()) {

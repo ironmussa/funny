@@ -56,7 +56,8 @@ export function sanitizeFilename(name: string): string {
 }
 
 const UPLOADS_DIR = '.funny/uploads';
-const GITIGNORE_CONTENTS = '*\n!.gitignore\n';
+// Kept inside the uploads folder: the rest of `.funny/` (automations, workflows) is the project's.
+const GITIGNORE_CONTENTS = '*\n';
 
 /** Decode and size-check base64 upload content against the provider's limits. */
 export function decodeUploadContent(
@@ -85,7 +86,7 @@ export function decodeUploadContent(
 
 /**
  * Resolve `<cwd>/.funny/uploads/<threadId>/<safeName>` and make sure the
- * directory exists (self-gitignored so uploads don't pollute commits).
+ * directory exists (`.funny/uploads` ignores itself, so uploads don't pollute commits).
  * Returns the absolute target path and its cwd-relative form.
  */
 export async function prepareThreadUploadPath(
@@ -101,7 +102,7 @@ export async function prepareThreadUploadPath(
     return err(badRequest('Upload path escapes thread cwd'));
   }
   // Before the mkdir: the branch may track `.funny`, or a file in it, as a link.
-  const gitignore = resolveInCheckout(cwd, join('.funny', '.gitignore'));
+  const gitignore = resolveInCheckout(cwd, join(UPLOADS_DIR, '.gitignore'));
   if (gitignore.isErr()) return err(gitignore.error);
   const target = resolveInCheckout(cwd, fullPath);
   if (target.isErr()) return err(target.error);

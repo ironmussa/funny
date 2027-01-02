@@ -198,7 +198,7 @@ export function releaseStagedUploads(
 /**
  * Copy a thread's uploads from one checkout to another — a new worktree is
  * created after the files were adopted into the project checkout, and
- * `.funny/` is gitignored so the worktree does not get them otherwise.
+ * `.funny/uploads/` is gitignored so the worktree does not get them otherwise.
  */
 export function copyThreadUploads(
   fromCwd: string,

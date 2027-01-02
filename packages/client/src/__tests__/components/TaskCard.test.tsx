@@ -31,9 +31,24 @@ describe('TaskCard', () => {
     expect(screen.getByTestId('task-card').children).toHaveLength(1);
   });
 
+  test('a subagent with nothing to open has no arrow and is not a control, until it has', () => {
+    const { rerender } = renderWithProviders(
+      <TaskCard parsed={{ description: 'Map path' }} running displayTime={null} />,
+    );
+    const toggle = screen.getByTestId('task-card-toggle');
+    expect(toggle.querySelector('.lucide-chevron-right')).toBeNull();
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toHaveAttribute('aria-expanded');
+
+    rerender(<TaskCard parsed={{ description: 'Map path' }} running output="Report" />);
+    expect(toggle.querySelector('.lucide-chevron-right')).not.toBeNull();
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('collapsed, the running spinner stays in the header', () => {
     renderWithProviders(
-      <TaskCard parsed={{ description: 'Map path' }} running displayTime={null} />,
+      <TaskCard parsed={{ description: 'Map path' }} running output="Report" displayTime={null} />,
     );
 
     fireEvent.click(screen.getByTestId('task-card-toggle'));
@@ -71,5 +86,22 @@ describe('TaskCard', () => {
     const [running, done] = screen.getAllByTestId('task-card');
     expect(spinnerIn(running)).not.toBeNull();
     expect(spinnerIn(done)).toBeNull();
+  });
+});
+
+describe('tool cards with nothing to open', () => {
+  test.each([
+    ['Bash', {}],
+    ['Write', { file_path: '/repo/a.ts' }],
+    ['Edit', { description: 'Change a file' }],
+    ['Command', { label: 'Build' }],
+    ['SomeTool', {}],
+    ['mcp__funny__funny_list_secrets', {}],
+  ])('%s has no arrow', (name, input) => {
+    const { container } = renderWithProviders(<ToolCallCard name={name} input={input} />);
+
+    expect(container.querySelector('.tool-card-frame')).toHaveAttribute('data-expanded', 'false');
+    expect(container.querySelector('.lucide-chevron-right')).toBeNull();
+    expect(container.querySelector('[aria-expanded]')).toBeNull();
   });
 });

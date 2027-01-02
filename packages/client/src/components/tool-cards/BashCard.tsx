@@ -12,11 +12,11 @@ import { unwrapShellCommand } from './format-utils';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 
 function isString(value: unknown): value is string {
@@ -66,8 +66,10 @@ export function BashCard({
   displayTime?: string | null;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(author === 'shell');
+  const [open, setOpen] = useState(author === 'shell');
   const command = useMemo(() => commandToText(parsed), [parsed]);
+  const canExpand = !!command;
+  const expanded = open && canExpand;
   const description = useMemo(() => bashDescription(parsed), [parsed]);
   const summary =
     description ?? (showsCallSummary({ running, expanded, hideLabel }) ? command : null);
@@ -79,15 +81,16 @@ export function BashCard({
     >
       <button
         type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
+        disabled={!canExpand}
+        aria-expanded={canExpand ? expanded : undefined}
+        onClick={() => setOpen(!expanded)}
         className={cn(
-          TOOL_CARD_HEADER,
+          toolCardHeader(canExpand),
           'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
         )}
       >
         {!hideLabel && <ToolCardTitle>{t('tools.runCommand')}</ToolCardTitle>}
-        <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+        {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
         {summary && (!expanded || hideLabel) && (
           <ToolCardSummary
             text={summary}

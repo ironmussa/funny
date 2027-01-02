@@ -1,7 +1,7 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
 import { isJsonObject, type JsonObject } from '@funny/shared/json';
 import { Maximize2 } from 'lucide-react';
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -20,12 +20,12 @@ import { EditFileDiffUnavailable, EditFileInlineDiff, EditFilePathLink } from '.
 import { ExpandedDiffDialog } from './ExpandedDiffDialog';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 import {
   computeInlineDiffSlotHeight,
@@ -227,6 +227,54 @@ function ReplaceAllLabel({ parsed, shown }: { parsed: JsonObject; shown: boolean
   );
 }
 
+/** The edited file, or what the call says it does when it names none. */
+function EditFileSummary({
+  filePath,
+  description,
+  onToggle,
+  ...link
+}: Omit<ComponentProps<typeof EditFilePathLink>, 'filePath'> & {
+  filePath: string | undefined;
+  description: string | undefined;
+  onToggle?: () => void;
+}) {
+  if (filePath) {
+    return (
+      <span className="pointer-events-auto flex min-w-0 items-center">
+        <EditFilePathLink filePath={filePath} {...link} />
+      </span>
+    );
+  }
+  return description ? <ToolCardSummary text={description} onClick={onToggle} /> : null;
+}
+
+/** What an open card shows: the diff, that it loads, or that it could not be read. */
+function EditFileCardBody({
+  hasDiff,
+  isDiffLoading,
+  isDiffUnavailable,
+  onRetry,
+  ...diff
+}: ComponentProps<typeof EditFileInlineDiff> & {
+  hasDiff: boolean;
+  isDiffLoading: boolean;
+  isDiffUnavailable: boolean;
+  onRetry: (path: string) => void;
+}) {
+  const { filePath } = diff;
+  if (hasDiff) return <EditFileInlineDiff {...diff} />;
+  if (isDiffLoading) {
+    return (
+      <div
+        className="border-border/40 bg-muted/20 h-16 animate-pulse border-t"
+        data-testid="edit-file-inline-diff-loading"
+      />
+    );
+  }
+  if (!isDiffUnavailable || !filePath) return null;
+  return <EditFileDiffUnavailable onRetry={() => onRetry(filePath)} />;
+}
+
 export function EditFileCard({
   parsed,
   running = false,
@@ -267,8 +315,7 @@ export function EditFileCard({
 
   // hideLabel selects the initial uncontrolled state; user toggles own expansion after mount.
   // react-doctor-disable-next-line no-derived-useState
-  const [expanded, setExpanded] = useState(!hideLabel);
-  const showSummary = showsCallSummary({ running, expanded, hideLabel });
+  const [open, setOpen] = useState(!hideLabel);
   const [showExpandedDiff, setShowExpandedDiff] = useState(false);
   const openExpandedDiff = useCallback(() => setShowExpandedDiff(true), [setShowExpandedDiff]);
   const openMediaPreview = useMediaPreviewOpener(diffFilePath, projectPath);
@@ -278,12 +325,13 @@ export function EditFileCard({
     newString,
     rawDiff,
     hasCapturedDiff,
+    loadsLiveDiff,
     isDiffLoading,
     isDiffUnavailable,
     retryDiff,
-  } = useLiveFileDiff({ expanded, activeEntry, diffFilePath, threadId });
+  } = useLiveFileDiff({ expanded: open, activeEntry, diffFilePath, threadId });
 
-  const { diffMounted, diffSlotRef } = useDiffMountOnVisible(expanded);
+  const { diffMounted, diffSlotRef } = useDiffMountOnVisible(open);
   const snippetBaseLine = useSnippetBaseLine({
     diffMounted,
     rawDiff,
@@ -322,6 +370,9 @@ export function EditFileCard({
       (!rawDiff || hasCapturedDiff)
     );
   }, [activeEntry, hasCapturedDiff, oldString, newString, rawDiff]);
+  const canExpand = hasDiff || loadsLiveDiff;
+  const expanded = open && canExpand;
+  const showSummary = showsCallSummary({ running, expanded, hideLabel, canExpand });
 
   const unifiedDiff = useMemo(() => {
     if (!hasDiff) return '';
@@ -345,38 +396,32 @@ export function EditFileCard({
       <div className="flex w-full items-center overflow-hidden">
         <div
           className={cn(
-            TOOL_CARD_HEADER,
+            toolCardHeader(canExpand),
             'relative flex min-w-0 flex-1 items-center overflow-hidden rounded-md',
           )}
         >
           <button
             type="button"
-            aria-expanded={expanded}
+            disabled={!canExpand}
+            aria-expanded={canExpand ? expanded : undefined}
             aria-label={t('tools.editFile')}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => setOpen(!expanded)}
             className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           />
           <div className="phone:min-h-touch pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
             {!hideLabel && <ToolCardTitle>{t('tools.editFile')}</ToolCardTitle>}
-            <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
-            {!showSummary ? null : filePath ? (
-              <span className="pointer-events-auto flex min-w-0 items-center">
-                <EditFilePathLink
-                  filePath={filePath}
-                  displayPath={displayPath}
-                  hasDiff={hasDiff}
-                  defaultEditor={defaultEditor}
-                  onExpand={openExpandedDiff}
-                  onPreview={openMediaPreview}
-                />
-              </span>
-            ) : (
-              fallbackDescription && (
-                <ToolCardSummary
-                  text={fallbackDescription}
-                  onClick={() => setExpanded(!expanded)}
-                />
-              )
+            {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
+            {showSummary && (
+              <EditFileSummary
+                filePath={filePath}
+                displayPath={displayPath}
+                hasDiff={hasDiff}
+                defaultEditor={defaultEditor}
+                onExpand={openExpandedDiff}
+                onPreview={openMediaPreview}
+                description={fallbackDescription}
+                onToggle={canExpand ? () => setOpen(!expanded) : undefined}
+              />
             )}
             <ReplaceAllLabel parsed={parsed} shown={showSummary} />
             <span className={TOOL_CARD_HEADER_END}>
@@ -400,8 +445,12 @@ export function EditFileCard({
           </Tooltip>
         )}
       </div>
-      {expanded && hasDiff && (
-        <EditFileInlineDiff
+      {expanded && (
+        <EditFileCardBody
+          hasDiff={hasDiff}
+          isDiffLoading={isDiffLoading}
+          isDiffUnavailable={isDiffUnavailable}
+          onRetry={retryDiff}
           slotRef={diffSlotRef}
           slotHeight={inlineDiffSlotHeight}
           diffMounted={diffMounted}
@@ -410,15 +459,6 @@ export function EditFileCard({
           contextLines={INLINE_DIFF_CONTEXT_LINES}
           onExpand={openExpandedDiff}
         />
-      )}
-      {expanded && !hasDiff && isDiffLoading && (
-        <div
-          className="border-border/40 bg-muted/20 h-16 animate-pulse border-t"
-          data-testid="edit-file-inline-diff-loading"
-        />
-      )}
-      {expanded && !hasDiff && !isDiffLoading && isDiffUnavailable && filePath && (
-        <EditFileDiffUnavailable onRetry={() => retryDiff(filePath)} />
       )}
       <ExpandedDiffDialog
         open={showExpandedDiff}

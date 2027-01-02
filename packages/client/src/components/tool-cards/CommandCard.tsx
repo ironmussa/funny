@@ -15,11 +15,11 @@ import { jobOutput } from './job-output';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 
 const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled', 'orphaned']);
@@ -105,9 +105,9 @@ export function CommandCard({
   onExpandedChange?: (expanded: boolean) => void;
   testId?: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   const toggle = () => {
-    setExpanded(!expanded);
+    setOpen(!expanded);
     onExpandedChange?.(!expanded);
   };
   const { command, cwd, summary, status, exitCode } = jobFields(parsed);
@@ -117,6 +117,8 @@ export function CommandCard({
   // A background `funny_run_checks` job prints only its summary: show it as the
   // check card does (its real command and widget), not the `run-cli` wrapper.
   const checkSummary = shownOutput && isCheckSummary(shownOutput) ? shownOutput : null;
+  const canExpand = !!checkSummary || !!command;
+  const expanded = open && canExpand;
 
   return (
     <div
@@ -126,6 +128,7 @@ export function CommandCard({
     >
       <div className="flex min-w-0 items-center">
         <CommandCardHeader
+          canExpand={canExpand}
           expanded={expanded}
           onToggle={toggle}
           hideLabel={hideLabel}
@@ -160,6 +163,7 @@ type JobFields = ReturnType<typeof jobFields>;
 
 /** The toggle row: label, the command's summary, how it ended, its time. */
 function CommandCardHeader({
+  canExpand,
   expanded,
   onToggle,
   hideLabel,
@@ -170,6 +174,7 @@ function CommandCardHeader({
   displayTime,
   spinning,
 }: {
+  canExpand: boolean;
   expanded: boolean;
   onToggle: () => void;
   hideLabel?: boolean;
@@ -184,16 +189,17 @@ function CommandCardHeader({
   return (
     <button
       type="button"
-      aria-expanded={expanded}
+      disabled={!canExpand}
+      aria-expanded={canExpand ? expanded : undefined}
       onClick={onToggle}
       data-testid="command-card-toggle"
       className={cn(
-        TOOL_CARD_HEADER,
+        toolCardHeader(canExpand),
         'flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
       )}
     >
       {!hideLabel && <ToolCardTitle>{t('tools.command')}</ToolCardTitle>}
-      <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+      {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
       {summary && (
         <ToolCardSummary
           text={summary}

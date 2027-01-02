@@ -18,10 +18,10 @@ import { FileContentActions } from './FileContentActions';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 import {
   getFileExtension,
@@ -137,9 +137,11 @@ export function WriteFileCard({
   displayTime?: string | null;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(true);
+  const [open, setOpen] = useState(true);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
   const { filePath, content, ext, fileName, isMarkdown } = writeFileFields(parsed);
+  const canExpand = content != null;
+  const expanded = open && canExpand;
   const projectPath = useCurrentProjectPath();
   const displayPath = filePath ? makeRelativePath(filePath, projectPath) : undefined;
   const [renderMarkdown, setRenderMarkdown] = useResettableState(isMarkdown, [
@@ -157,18 +159,19 @@ export function WriteFileCard({
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
+      <div className={cn(toolCardHeader(canExpand), 'relative w-full rounded-md text-left')}>
         <button
           type="button"
-          aria-expanded={expanded}
+          disabled={!canExpand}
+          aria-expanded={canExpand ? expanded : undefined}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${t('tools.writeFile')}`}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => setOpen(!expanded)}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
         />
         <div className="phone:min-h-touch pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {!hideLabel && <ToolCardTitle>{t('tools.writeFile')}</ToolCardTitle>}
-          <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
-          {filePath && showsCallSummary({ running, expanded, hideLabel }) && (
+          {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
+          {filePath && showsCallSummary({ running, expanded, hideLabel, canExpand }) && (
             <span className="pointer-events-auto flex min-w-0 items-center">
               <EditFilePathLink
                 filePath={filePath}

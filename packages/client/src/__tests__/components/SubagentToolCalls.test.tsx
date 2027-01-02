@@ -134,7 +134,12 @@ describe('Subagent tool calls', () => {
   test.each(['Task', 'Agent'])(
     '%s renders groups and cards without leading tool icons and with right-side chevrons',
     async (name) => {
-      const call = { id: 'agent', name, input: { description: 'Inspect dependencies' } };
+      const call = {
+        id: 'agent',
+        name,
+        input: { description: 'Inspect dependencies' },
+        output: 'Report',
+      };
       renderWithProviders(
         <ToolCallGroup
           name={name}

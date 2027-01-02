@@ -5,8 +5,9 @@
  * @domain layer: application
  *
  * The automatic model (openspec `auto-model-routing`): chooses the provider and
- * model of one turn. It always answers. When the engine cannot, the turn runs
- * on the thread's previous level, or on the strongest one.
+ * model of one turn, from what the runner's judge said of the message, else the
+ * local classifier. It always answers. When nobody can judge, the turn runs on
+ * the thread's previous level, or on the strongest one.
  */
 import {
   canRunChoice,
@@ -15,15 +16,17 @@ import {
   type AutoModelLevels,
   type ModelChoice,
 } from '@funny/shared/contracts/auto-model';
+import { isContinuation, type JudgeVerdict } from '@funny/shared/contracts/auto-model-judge';
 import { errorMessage } from '@funny/shared/errors';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
+import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { metric, recordHistogram } from '../../lib/telemetry.js';
 import type { RouterEngine } from './engine.js';
 import { toRoutingMessages, type RecentCall, type RoutedThread } from './history.js';
-import { chooseLevel, isContinuation, modelOfLevel } from './policy.js';
-import type { ChoiceReason, LoggedTurn, NewTurn } from './turn-log.js';
+import { CLASSIFIER_VERSION, isStuck, judgedLevel, modelOfLevel, notBelow } from './policy.js';
+import type { ChoiceReason, Judgement, LoggedTurn, NewTurn } from './turn-log.js';
 
 /**
  * Below the 5 s the runner waits (`agent-startup/auto-model.ts`): past this it
@@ -39,11 +42,15 @@ export interface ThreadModelRequest {
   unavailableModels: readonly string[];
   /** The start goes on with the last turn: a steer, an approved call, a replay. */
   sameTurn: boolean;
+  /** What the runner's judge said of the message, when it answered in time. */
+  verdict?: JudgeVerdict;
 }
 
 export interface Routed extends ModelChoice {
   /** The message the choice was put on, to show it there. */
   messageId: string | null;
+  /** Absent for a start that goes on with a turn. */
+  level?: AutoModelLevel;
 }
 
 export interface ModelRouterDeps {
@@ -62,37 +69,59 @@ export interface ModelRouterDeps {
   startTurn(turn: NewTurn): Promise<void>;
 }
 
-interface Judged {
+interface Judged extends Partial<Judgement> {
   level: AutoModelLevel;
   reason: ChoiceReason;
-  difficulty?: number;
 }
 
-async function judge(
+/** What the runner's judge said, else what the server's own classifier says. */
+async function judgement(
   deps: ModelRouterDeps,
-  { threadId, prompt }: ThreadModelRequest,
-  previous: AutoModelLevel | undefined,
-): Promise<Judged> {
-  if (isContinuation(prompt)) return { level: previous ?? 'mid', reason: 'continuation' };
-  const withoutEngine = previous ?? 'frontier';
+  { threadId, prompt, verdict }: ThreadModelRequest,
+  calls: readonly RecentCall[],
+): Promise<Result<Judgement, 'not-installed' | 'engine-failed'>> {
+  if (verdict) {
+    return ok({
+      judgeModel: verdict.model,
+      judgeVersion: verdict.version,
+      judgeLevel: verdict.level,
+      judgeMs: verdict.durationMs,
+    });
+  }
   const engine = deps.engine();
-  if (!engine) return { level: withoutEngine, reason: 'not-installed' };
-
-  const answer = await engine.route({
-    prompt,
-    messages: toRoutingMessages(await deps.recentToolCalls(threadId), prompt),
-    pinned: previous === 'frontier',
-  });
+  if (!engine) return err('not-installed');
+  const startedAt = performance.now();
+  const answer = await engine.route({ prompt, messages: toRoutingMessages(calls, prompt) });
   if (answer.isErr()) {
     log.warn('Model router gave no answer', {
       namespace: 'model-router',
       threadId,
       failure: answer.error,
     });
-    return { level: withoutEngine, reason: 'engine-failed' };
+    return err('engine-failed');
   }
-  const { difficulty } = answer.value;
-  return { level: chooseLevel(prompt, previous, answer.value), reason: 'judged', difficulty };
+  return ok({
+    judgeModel: 'local-classifier',
+    judgeVersion: CLASSIFIER_VERSION,
+    judgeLevel: judgedLevel(prompt, answer.value),
+    judgeMs: Math.round(performance.now() - startedAt),
+    difficulty: answer.value.difficulty,
+  });
+}
+
+async function judge(
+  deps: ModelRouterDeps,
+  request: ThreadModelRequest,
+  previous: AutoModelLevel | undefined,
+): Promise<Judged> {
+  if (isContinuation(request.prompt)) return { level: previous ?? 'mid', reason: 'continuation' };
+  // It never moves down, so there is nothing to ask.
+  if (previous === 'frontier') return { level: previous, reason: 'on-top' };
+  const calls = await deps.recentToolCalls(request.threadId);
+  const said = await judgement(deps, request, calls);
+  if (isStuck(calls)) return { ...said.unwrapOr({}), level: 'frontier', reason: 'stuck' };
+  if (said.isErr()) return { level: previous ?? 'frontier', reason: said.error };
+  return { ...said.value, level: notBelow(previous, said.value.judgeLevel), reason: 'judged' };
 }
 
 /** Record the turn. Its model is already on the message: a failure here must not change it. */
@@ -147,6 +176,7 @@ export async function routeTurn(
       messageId,
       userId: thread.userId,
       costBefore: thread.cost,
+      previousLevel: previous,
       ...judged,
       ...choice,
     });
@@ -161,12 +191,12 @@ export async function routeTurn(
     ...judged,
     durationMs,
   });
-  const { reason, level } = judged;
+  const { reason, level, judgeModel } = judged;
   metric('model_router.choices', 1, {
     unit: '1',
     type: 'sum',
-    attributes: { ...choice, level, reason },
+    attributes: { ...choice, level, reason, judge: judgeModel ?? 'none' },
   });
   recordHistogram('model_router.duration', durationMs, { unit: 'ms', attributes: { reason } });
-  return { ...choice, messageId };
+  return { ...choice, messageId, level };
 }

@@ -134,11 +134,10 @@ async function loadRouter(dir: string) {
 async function main(dir: string): Promise<void> {
   const [score, router] = await Promise.all([loadClassifier(dir), loadRouter(dir)]);
 
-  const route = async ({ prompt, messages, pinned }: RouteRequest) => {
+  const route = async ({ prompt, messages }: RouteRequest) => {
     const difficulty = await score(prompt);
-    const capable = pinned ? 1 : difficulty;
-    const selected = capable > CAPABLE_CUTOFF ? 'capable' : 'efficient';
-    const data = { selected, probabilities: { capable, efficient: 1 - capable } };
+    const selected = difficulty > CAPABLE_CUTOFF ? 'capable' : 'efficient';
+    const data = { selected, probabilities: { capable: difficulty, efficient: 1 - difficulty } };
     const { model } = await router.route(messages, {
       decide: async () => ({ answers: { route: { value: { type: 'choice', data } } } }),
     });

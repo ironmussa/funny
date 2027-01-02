@@ -34,7 +34,7 @@ function workerPath(): string | undefined {
   return WORKER_FILES.map((name) => join(import.meta.dir, name)).find((path) => existsSync(path));
 }
 
-/** Whether this server can choose models: what the picker offers Auto on. */
+/** Whether this server can judge a message itself, when the runner's judge did not. */
 export function modelRouterInstalled(): boolean {
   const dir = installDir();
   return (

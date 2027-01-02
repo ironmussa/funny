@@ -15,11 +15,11 @@ import { chooseThreadModel } from './model-router/index.js';
 export const MODEL_ROUTE_DATA_HANDLERS = {
   'data:route_model': async ({ ownerId, input }) => {
     const { threadId } = input;
-    const { provider, model, messageId } = await chooseThreadModel(input);
+    const { provider, model, messageId, level } = await chooseThreadModel(input);
     const data = messageId ? { provider, routedModel: model } : { provider };
     const event = { type: 'thread:updated', threadId, data };
     relayToUser(ownerId, event);
     relayToThreadStream(threadId, event);
-    return { type: 'data:route_model_response', provider, model };
+    return { type: 'data:route_model_response', provider, model, level };
   },
 } satisfies Partial<DataOperationHandlers>;

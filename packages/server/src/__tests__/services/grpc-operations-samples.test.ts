@@ -178,4 +178,14 @@ describe('server data operation samples', () => {
     const handed = await requestFor('routeModel', received as JsonObject);
     expect(handed).toEqual({ type: 'data:route_model', ...question });
   });
+
+  test('data:route_model goes on without a verdict this server does not know', async () => {
+    const question = { threadId: 't1', prompt: 'x', providers: ['claude'], unavailableModels: [] };
+    const verdict = { level: 'titanic', model: 'claude:haiku-9', version: 'rubric-9' };
+    const received = overTheWire('routeModel', { ...question, sameTurn: false, verdict });
+    // SAFETY: what proto-loader decodes of a JSON value is a JSON object.
+    const handed = await requestFor('routeModel', received as JsonObject);
+    expect(handed).toMatchObject({ type: 'data:route_model', ...question });
+    expect(handed).not.toHaveProperty('verdict.level');
+  });
 });

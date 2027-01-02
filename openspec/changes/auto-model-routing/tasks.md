@@ -30,6 +30,14 @@
 - [x] 4b.2 The runner sends the providers that can run the turn and moves the thread to the chosen one
 - [x] 4b.3 A row per routed turn, closed when the thread's turn ends
 
+## 4c. A small model as the judge, and the training data
+
+- [x] 4c.1 `auto-model-judge.ts` on the runner; the verdict in `data:route_model`
+- [x] 4c.2 The server decides with it; the classifier as the way out; its own stuck rule
+- [x] 4c.3 Who judged and what they said in `auto_model_turns`; the migration
+- [x] 4c.4 `export-training-data.ts`
+- [x] 4c.5 The picker offers Auto without the router's files
+
 ## 5. Install and docs
 
 - [x] 5.1 `export-classifier.py`, `install.ts`, `docs/guides/auto-model.md`
@@ -39,6 +47,7 @@
 - [x] 6.1 Isolated instance: the three levels, up and not down, failures move up, a killed engine, no engine installed
 - [x] 6.1b Isolated instance: a complete turn on Codex, and a thread that moves Codex → Claude → Codex and keeps its history
 - [x] 6.2 A complete turn answered by Claude on each level
+- [x] 6.2b Isolated instance without the router's files: the three levels judged by Haiku, a stuck thread, the export
 - [ ] 6.3 A sandbox thread set to Auto
 
 ## 7. Before it stops being experimental

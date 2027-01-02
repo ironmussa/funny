@@ -1357,7 +1357,7 @@
     "projectFactoryMergeDriver": "Merge driver no runner: {{driver}}",
     "projectFactoryQueueCiTime": "O CI de um lote leva {{ci}} (mediana); a espera do lote é {{wait}}",
     "autoModel": "Modelo automático",
-    "autoModelDesc": "Com o Auto, o funny lê cada mensagem e decide o quanto ela é difícil. Escolha o modelo de cada nível, de qualquer provedor.",
+    "autoModelDesc": "Com o Auto, o modelo utilitário (Claude Haiku 5.5 se você não escolheu outro) lê cada mensagem e decide o quanto ela é difícil. Escolha o modelo de cada nível, de qualquer provedor.",
     "autoModelLight": "Leve",
     "autoModelLightDesc": "Mudanças pequenas e claras: um erro de digitação, uma renomeação, um commit.",
     "autoModelMid": "Normal",

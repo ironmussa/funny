@@ -132,6 +132,8 @@ export const UTILITY_SESSION_ISOLATION = {
   mcpServers: {},
   strictMcpConfig: true,
   plugins: [],
+  // Nobody resumes one, and Auto asks at each turn: no session file for each.
+  persistSession: false,
 } as const satisfies Partial<NonNullable<Parameters<typeof query>[0]['options']>>;
 
 async function runClaudeSdk(

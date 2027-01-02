@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, test, vi } from 'bun:test';
 import type { PermissionMode } from '@funny/shared';
 import { AUTO_MODEL, DEFAULT_MODEL } from '@funny/shared/models';
 
-import type { ModelRouteRequest } from '../../services/agent-startup/auto-model.js';
+import type {
+  AutoModelRequest,
+  ModelRouteRequest,
+} from '../../services/agent-startup/auto-model.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
 import { cleanupThreadActor } from '../../services/thread-status-machine.js';
 import { createStartHarness, edges, resetEdges } from '../helpers/agent-start-harness.js';
@@ -36,6 +39,31 @@ describe('resolveAutoModel', () => {
       unavailableModels: ['sonnet-5.6'],
       sameTurn: false,
     });
+  });
+
+  test('what the judge said goes with the question, from a message that says something', async () => {
+    const verdict = {
+      level: 'mid',
+      model: 'claude:haiku-5.5',
+      version: 'rubric-1',
+      durationMs: 900,
+    } as const;
+    const judge = vi.fn(async () => verdict);
+    const fetchRoute = vi.fn(async (_request: ModelRouteRequest) => HAIKU);
+    const ask = async (change: Partial<AutoModelRequest>, onTop = false) => {
+      await resolveAutoModel({ ...REQUEST, ...change }, undefined, {
+        fetchRoute,
+        runnable,
+        judge,
+        onTop,
+      });
+      return fetchRoute.mock.lastCall?.[0].verdict;
+    };
+    expect(await ask({})).toEqual(verdict);
+    expect(await ask({ prompt: 'sí, hazlo' })).toBeUndefined();
+    expect(await ask({ steer: true })).toBeUndefined();
+    expect(await ask({}, true)).toBeUndefined();
+    expect(judge).toHaveBeenCalledTimes(1);
   });
 
   test.each([
@@ -195,7 +223,7 @@ describe('a start of a thread set to the automatic model', () => {
   };
   const spawned = () =>
     edges.spawn.mock.calls.map(([{ provider, model }]) => ({ provider, model }));
-  const choose = (choice: typeof HAIKU | typeof SOL) =>
+  const choose = (choice: (typeof HAIKU | typeof SOL) & { level?: string }) =>
     edges.routeModel.mockImplementation(async () => choice);
 
   test('asks at each turn, and a steer keeps the turn’s model', async () => {
@@ -208,6 +236,19 @@ describe('a start of a thread set to the automatic model', () => {
     await start(harness);
     expect(spawned()).toEqual([HAIKU, HAIKU, SOL]);
     expect(edges.routeModel).toHaveBeenCalledTimes(2);
+  });
+
+  test('a thread on the strongest level is not judged until its user picks another model', async () => {
+    const harness = createStartHarness();
+    harness.seedThread({ id: 't1', model: AUTO_MODEL });
+    choose({ ...SOL, level: 'frontier' });
+    await start(harness);
+    await start(harness);
+    expect(edges.judgeMessage).toHaveBeenCalledTimes(1);
+    await start(harness, { model: 'opus-5.6' });
+    await start(harness);
+    expect(edges.judgeMessage).toHaveBeenCalledTimes(2);
+    expect(spawned()[0]).toEqual(SOL);
   });
 
   test('a steer that asks to confirm each edit leaves a provider that cannot', async () => {

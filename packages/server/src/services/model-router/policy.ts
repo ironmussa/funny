@@ -26,6 +26,10 @@ import {
 import { isModelForProvider } from '@funny/shared/models';
 
 import type { EngineVerdict } from './protocol.js';
+import { isFailedOutput } from './tool-output.js';
+
+/** Which rules and cutoffs judged a turn, for its record: raise it when they change. */
+export const CLASSIFIER_VERSION = 'rules-2';
 
 /** A light task scored at most this in the sample of `worker.ts`. */
 const LIGHT_DIFFICULTY = 0.05;
@@ -80,14 +84,6 @@ const HARD_PROBLEM = [
   /\b(vulnerabilit\w+|vulnerabilidad\w*|threat model\w*|modelo de amenazas)\b/,
 ];
 
-/** The words of a reply that only tells the agent to go on. */
-const CONTINUATION = new Set(
-  (
-    'si yes yep ok okay dale vale claro perfecto perfect great genial gracias thanks thank you ' +
-    'hazlo do it go ahead on adelante continua continue sigue proceed procede no please por favor'
-  ).split(' '),
-);
-
 /** Lower case and without accents, which `\b` does not count as letters. */
 const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
@@ -111,15 +107,8 @@ export function levelOfModel(
   return model.startsWith('sonnet') ? 'mid' : 'frontier';
 }
 
-/** Whether `prompt` only goes on with the work: it says nothing to judge. */
-export function isContinuation(prompt: string): boolean {
-  const text = prompt.trim();
-  if (text === '' || /^\/\S+$/.test(text)) return true;
-  const words = plain(text).match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.length > 0 && words.every((word) => CONTINUATION.has(word));
-}
-
-function judgedLevel(prompt: string, verdict: EngineVerdict): AutoModelLevel {
+/** The level the local classifier and the words of the message give it. */
+export function judgedLevel(prompt: string, verdict: EngineVerdict): AutoModelLevel {
   if (verdict.tier === 'capable') return 'frontier';
   const text = plain(prompt);
   const small =
@@ -131,19 +120,27 @@ function judgedLevel(prompt: string, verdict: EngineVerdict): AutoModelLevel {
 }
 
 /**
- * The level of a turn. Never below the thread's previous one: another model
- * starts without the provider's prompt cache, so reading the whole
- * conversation again costs more than the cheaper turn saves.
+ * The level of a turn: the one judged, and never below the thread's previous
+ * one. Another model starts without the provider's prompt cache, so reading the
+ * whole conversation again costs more than the cheaper turn saves.
  */
-export function chooseLevel(
-  prompt: string,
+export function notBelow(
   previous: AutoModelLevel | undefined,
-  verdict: EngineVerdict,
+  judged: AutoModelLevel,
 ): AutoModelLevel {
-  const judged = judgedLevel(prompt, verdict);
   const isLower =
     previous && AUTO_MODEL_LEVELS.indexOf(previous) > AUTO_MODEL_LEVELS.indexOf(judged);
   return isLower ? previous : judged;
+}
+
+/** The agent is stuck when most of its last calls failed: the next turn needs a stronger model. */
+const STUCK_WINDOW = 5;
+const STUCK_FAILURES = 3;
+
+/** Whether the thread's last tool calls, oldest first, say that its agent is stuck. */
+export function isStuck(calls: readonly { output: string | null }[]): boolean {
+  const failed = calls.slice(-STUCK_WINDOW).filter((call) => isFailedOutput(call.output));
+  return failed.length >= STUCK_FAILURES;
 }
 
 /**

@@ -97,7 +97,7 @@ class RemoteProjectIdentityClient {
   /** The provider and model this turn of a thread set to the automatic model runs on. */
   routeModel(
     input: Omit<DataOperationInput<'data:route_model'>, 'type'>,
-  ): Promise<{ provider?: string; model?: string } | null> {
+  ): Promise<{ provider?: string; model?: string; level?: string } | null> {
     return this.request('data:route_model', input);
   }
   async updateProfile(userId: string, data: UpdateProfileRequest): Promise<any> {

@@ -14,6 +14,9 @@
 
 import type { JsonObject } from '../../json.js';
 
+/** What the judge of the automatic model says. */
+const VERDICT = { level: 'mid', model: 'claude:haiku-5.5', version: 'rubric-1', durationMs: 900 };
+
 /** The user id of the authenticated runner in every `request` below. */
 export const SAMPLE_PRINCIPAL_USER_ID = 'user-1';
 
@@ -2465,6 +2468,7 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           providers: ['claude', 'codex'],
           unavailableModels: ['opus-5.6'],
           sameTurn: true,
+          verdict: VERDICT,
         },
         value: {
           threadId: 't1',
@@ -2472,6 +2476,7 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           providers: ['claude', 'codex'],
           unavailableModels: ['opus-5.6'],
           sameTurn: true,
+          verdict: VERDICT,
         },
         received: {
           threadId: 't1',
@@ -2479,6 +2484,7 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           providers: ['claude', 'codex'],
           unavailableModels: ['opus-5.6'],
           sameTurn: true,
+          verdict: VERDICT,
         },
         request: {
           type: 'data:route_model',
@@ -2487,6 +2493,7 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           providers: ['claude', 'codex'],
           unavailableModels: ['opus-5.6'],
           sameTurn: true,
+          verdict: VERDICT,
         },
       },
     ],

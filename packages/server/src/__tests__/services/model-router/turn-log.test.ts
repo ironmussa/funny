@@ -23,6 +23,11 @@ const turn = {
   level: 'mid' as const,
   reason: 'judged' as const,
   difficulty: 0.2,
+  judgeModel: 'local-classifier',
+  judgeVersion: 'rules-2',
+  judgeLevel: 'light' as const,
+  judgeMs: 7,
+  previousLevel: 'mid' as const,
   costBefore: 1,
 };
 
@@ -57,6 +62,11 @@ test('a turn ends with what it cost, its tool calls and its last check', async (
     {
       state: 'completed',
       level: 'mid',
+      judgeModel: 'local-classifier',
+      judgeVersion: 'rules-2',
+      judgeLevel: 'light',
+      judgeMs: 7,
+      previousLevel: 'mid',
       cost: 0.25,
       toolCalls: 3,
       failedToolCalls: 1,

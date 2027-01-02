@@ -194,13 +194,13 @@ Every decision is the server's, from the stored rows. Details: [openwiki](../../
 
 ## The automatic model (`auto-model-routing`)
 
-A thread set to `funny-auto` (`AUTO_MODEL`) gets a real provider and model per turn from `services/model-router/` (the runner asks with `data:route_model`). Guide: [docs/guides/auto-model.md](../../docs/guides/auto-model.md).
+A thread set to `funny-auto` (`AUTO_MODEL`) gets a real provider and model per turn from `services/model-router/` (the runner asks with `data:route_model`, which carries what its judge, the user's utility model, said of the message: `runtime/services/agent-startup/auto-model-judge.ts`). Guide: [docs/guides/auto-model.md](../../docs/guides/auto-model.md).
 
-- **The engine runs in a child process** (`worker.ts`, built as its own file): never import it, or its native packages, into the server.
+- **The engine is the local classifier, asked only without a verdict.** It runs in a child process (`worker.ts`, built as its own file): never import it, or its native packages, into the server.
 - **funny ships no binary or model of it**, and its packages are not dependencies of the server. Without them a turn keeps its level, or gets the strongest one.
-- **It never fails a turn and never moves a thread down.** It says the level; the owner's `autoModelLevels` say the model.
+- **It never fails a turn and never moves a thread down.** The judge says the level; the owner's `autoModelLevels` say the model.
 - **It answers only a provider the runner sent** (`modelOfLevel`): those are the ones that hold the thread's limits.
-- **`turn-log.ts` is the only writer of `auto_model_turns`** (one row per routed turn, `running` to an end state). Never store a prompt there.
+- **`turn-log.ts` is the only writer of `auto_model_turns`** (one row per routed turn, `running` to an end state). Never store a prompt there. Raise `RUBRIC_VERSION` or `CLASSIFIER_VERSION` when what judges changes: the record is training data.
 - **`funny-auto` is not in `MODEL_REGISTRY`.** Keep it out, so automations and factory steps refuse it.
 
 ## Automations

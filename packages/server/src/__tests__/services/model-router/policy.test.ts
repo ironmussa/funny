@@ -4,21 +4,23 @@ import {
   DEFAULT_AUTO_MODEL_LEVELS,
   resolveAutoModelLevels,
 } from '@funny/shared/contracts/auto-model';
+import { isContinuation } from '@funny/shared/contracts/auto-model-judge';
 import { DEFAULT_MODEL } from '@funny/shared/models';
 
 import { calibrate, classifierWindow } from '../../../services/model-router/classifier-input.js';
 import {
-  chooseLevel,
-  isContinuation,
+  isStuck,
+  judgedLevel,
   levelOfModel,
   modelOfLevel,
+  notBelow,
 } from '../../../services/model-router/policy.js';
 
 const easy = { tier: 'efficient', difficulty: 0.01 } as const;
 const ordinary = { tier: 'efficient', difficulty: 0.2 } as const;
 const hard = { tier: 'capable', difficulty: 0.9 } as const;
 
-describe('chooseLevel', () => {
+describe('judgedLevel', () => {
   test.each([
     'corrige el typo en el README',
     'cambia el color del botón a azul',
@@ -31,11 +33,11 @@ describe('chooseLevel', () => {
     'cambia el padding de la tarjeta a 12px',
     'add dist/ to .gitignore',
   ])('a small change with an easy score is light: %s', (prompt) => {
-    expect(chooseLevel(prompt, undefined, easy)).toBe('light');
+    expect(judgedLevel(prompt, easy)).toBe('light');
   });
 
   test('an easy score alone is not enough for the light model', () => {
-    expect(chooseLevel('arregla el login', undefined, easy)).toBe('mid');
+    expect(judgedLevel('arregla el login', easy)).toBe('mid');
   });
 
   test.each([
@@ -48,7 +50,7 @@ describe('chooseLevel', () => {
     'pasa los ids a uuid sin ventana de mantenimiento',
     'rediseña el esquema de facturas',
   ])('a hard problem is frontier although it scores easy: %s', (prompt) => {
-    expect(chooseLevel(prompt, undefined, easy)).toBe('frontier');
+    expect(judgedLevel(prompt, easy)).toBe('frontier');
   });
 
   test.each([
@@ -57,29 +59,38 @@ describe('chooseLevel', () => {
     'rediseña el botón de guardar',
     'write the guide to deploy to production',
   ])('a technical word alone does not make ordinary work hard: %s', (prompt) => {
-    expect(chooseLevel(prompt, undefined, easy)).toBe('mid');
+    expect(judgedLevel(prompt, easy)).toBe('mid');
   });
 
   test('a small change that names a hard problem is still small', () => {
-    expect(chooseLevel('fix the typo in "race condition"', undefined, easy)).toBe('light');
+    expect(judgedLevel('fix the typo in "race condition"', easy)).toBe('light');
   });
 
   test('words of a small change do not make a harder task light', () => {
-    expect(chooseLevel('rename the tenant model everywhere', undefined, ordinary)).toBe('mid');
-    expect(chooseLevel(`rename it. ${'And then more work. '.repeat(10)}`, undefined, easy)).toBe(
-      'mid',
-    );
+    expect(judgedLevel('rename the tenant model everywhere', ordinary)).toBe('mid');
+    expect(judgedLevel(`rename it. ${'And then more work. '.repeat(10)}`, easy)).toBe('mid');
   });
 
   test('a hard verdict is frontier whatever the words say', () => {
-    expect(chooseLevel('fix the typo', undefined, hard)).toBe('frontier');
+    expect(judgedLevel('fix the typo', hard)).toBe('frontier');
   });
+});
 
-  test('a thread moves up and never down', () => {
-    expect(chooseLevel('fix the typo', 'frontier', easy)).toBe('frontier');
-    expect(chooseLevel('fix the typo', 'mid', easy)).toBe('mid');
-    expect(chooseLevel('arregla el login', 'light', ordinary)).toBe('mid');
-  });
+test('a thread moves up and never down', () => {
+  expect(notBelow('frontier', 'light')).toBe('frontier');
+  expect(notBelow('mid', 'light')).toBe('mid');
+  expect(notBelow('light', 'mid')).toBe('mid');
+  expect(notBelow(undefined, 'light')).toBe('light');
+});
+
+test('an agent is stuck when most of its last calls failed, not when one did', () => {
+  const calls = (outputs: string) =>
+    [...outputs].map((each) => ({ output: each === 'x' ? 'Exit code 1\nfail' : 'done' }));
+  expect(isStuck(calls('..xx.x'))).toBe(true);
+  expect(isStuck(calls('x...x'))).toBe(false);
+  // It failed at first and then went on.
+  expect(isStuck(calls('xxxx.....'))).toBe(false);
+  expect(isStuck([])).toBe(false);
 });
 
 test.each([

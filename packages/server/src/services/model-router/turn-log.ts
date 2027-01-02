@@ -17,8 +17,28 @@ import { db, dbAll, dbGet, dbRun } from '../../db/index.js';
 import * as schema from '../../db/schema.js';
 import { isFailedOutput } from './tool-output.js';
 
-/** Why a level was chosen: what the engine said, or why it was not asked or did not say. */
-export type ChoiceReason = 'judged' | 'continuation' | 'not-installed' | 'engine-failed';
+/**
+ * Why a level was chosen: what the judge said; the message said nothing to
+ * judge, the thread was on the strongest level or its agent was stuck; or nobody
+ * could judge it.
+ */
+export type ChoiceReason =
+  | 'judged'
+  | 'continuation'
+  | 'on-top'
+  | 'stuck'
+  | 'not-installed'
+  | 'engine-failed';
+
+/** Who judged a message and what they said of it alone. */
+export interface Judgement {
+  judgeModel: string;
+  judgeVersion: string;
+  judgeLevel: AutoModelLevel;
+  judgeMs: number;
+  /** The local classifier's score. */
+  difficulty?: number;
+}
 
 /**
  * A turn's states. `replaced`: another turn started before this one was seen to
@@ -66,7 +86,7 @@ export async function lastTurn(threadId: string): Promise<LoggedTurn | undefined
   return row && level.success ? { ...row, level: level.data } : undefined;
 }
 
-export interface NewTurn {
+export interface NewTurn extends Partial<Judgement> {
   threadId: string;
   messageId: string | null;
   userId: string;
@@ -74,7 +94,7 @@ export interface NewTurn {
   model: string;
   level: AutoModelLevel;
   reason: ChoiceReason;
-  difficulty?: number;
+  previousLevel?: AutoModelLevel;
   costBefore: number;
 }
 

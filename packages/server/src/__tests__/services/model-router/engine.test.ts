@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { createRouterEngine, type RouterEngine } from '../../../services/model-router/engine.js';
 
-const question = (prompt: string, pinned = false) => ({ prompt, pinned, messages: [] });
+const question = (prompt: string) => ({ prompt, messages: [] });
 
 let dir = '';
 let engine: RouterEngine | null = null;
@@ -33,10 +33,7 @@ function makeEngine(mode = 'ok', times: { answerMs?: number; idleMs?: number } =
 
 test('questions asked while the process starts are all answered by that one process', async () => {
   const router = makeEngine();
-  const answers = await Promise.all([
-    router.route(question('a')),
-    router.route(question('b', true)),
-  ]);
+  const answers = await Promise.all([router.route(question('a')), router.route(question('hard'))]);
   expect(answers.map((answer) => answer._unsafeUnwrap().tier)).toEqual(['efficient', 'capable']);
   expect(starts()).toBe(1);
 });

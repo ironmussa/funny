@@ -80,7 +80,8 @@ export function automationToolAccess(
     return 'The automation tools are not available in a sandbox thread.';
   }
   if (thread.readOnly) return 'The automation tools are not available in a read-only thread.';
-  if (thread.isScratch || !thread.projectId) {
+  const isPulse = thread.source === 'pulse';
+  if ((thread.isScratch || !thread.projectId) && !(isPulse && action !== 'create')) {
     return 'The automation tools need a thread in a project.';
   }
   const sources = [thread.source, ...thread.lineage.sources];
@@ -135,7 +136,7 @@ function mapPortFailure(failure: {
 async function resolveAuthorizedThread(
   ctx: AutomationToolContext,
   action: AutomationToolAction,
-): Promise<Result<{ userId: string; projectId: string }, AutomationToolError>> {
+): Promise<Result<{ userId: string; projectId: string | null }, AutomationToolError>> {
   const [row] = await db
     .select({
       id: threads.id,
@@ -171,19 +172,21 @@ async function resolveAuthorizedThread(
     steerShared,
   });
   if (denied) return refusal(denied);
-  if (!thread || !thread.projectId) return refusal('Thread not found.');
+  if (!thread || (!thread.projectId && thread.source !== 'pulse')) {
+    return refusal('Thread not found.');
+  }
 
-  return ok({ userId: thread.userId, projectId: thread.projectId });
+  return ok({ userId: thread.userId, projectId: thread.projectId ?? null });
 }
 
 async function ensureAutomationInProject(
   userId: string,
-  projectId: string,
+  projectId: string | null,
   automationId: string,
 ): Promise<Result<Automation, AutomationToolError>> {
   const got = await automationsPort.get(userId, automationId);
   if (got.isErr()) return err(mapPortFailure(got.error));
-  if (got.value.projectId !== projectId) {
+  if (projectId !== null && got.value.projectId !== projectId) {
     return err({ kind: 'not-found', message: 'Automation not found in this project.' });
   }
   return ok(got.value);
@@ -193,9 +196,10 @@ export const automationAgentTools = {
   async list(ctx: AutomationToolContext): Promise<Result<Automation[], AutomationToolError>> {
     const auth = await resolveAuthorizedThread(ctx, 'list');
     if (auth.isErr()) return err(auth.error);
-    const listed = await automationsPort.list(auth.value.userId, {
-      projectId: auth.value.projectId,
-    });
+    const listed = await automationsPort.list(
+      auth.value.userId,
+      auth.value.projectId ? { projectId: auth.value.projectId } : {},
+    );
     return listed.isOk() ? ok(listed.value) : err(mapPortFailure(listed.error));
   },
 
@@ -205,6 +209,9 @@ export const automationAgentTools = {
   ): Promise<Result<Automation, AutomationToolError>> {
     const auth = await resolveAuthorizedThread(ctx, 'create');
     if (auth.isErr()) return err(auth.error);
+    if (!auth.value.projectId) {
+      return refusal('Creating an automation needs a thread in a project.');
+    }
 
     const created = await automationsPort.create(auth.value.userId, {
       ...input,

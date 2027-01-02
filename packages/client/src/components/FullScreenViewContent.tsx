@@ -8,6 +8,9 @@ import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
 
 // Lazy-load conditional views (bundle-conditional / bundle-dynamic-imports)
 const AllThreadsView = lazy(preloadAllThreadsView);
+const PulseView = lazy(() =>
+  import('@/components/PulseView').then((m) => ({ default: m.PulseView })),
+);
 const TestRunnerPane = lazy(() =>
   import('@/components/TestRunnerPane').then((m) => ({ default: m.TestRunnerPane })),
 );
@@ -41,6 +44,7 @@ type ViewRenderer = (route: ParsedRoute) => ReactNode;
 
 /** Each single view's content; the route names the workflows' project and the external session. */
 const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
+  pulse: () => <PulseView />,
   workflows: (route) =>
     route.workflowsProjectId ? (
       <WorkflowsView projectId={route.workflowsProjectId} />

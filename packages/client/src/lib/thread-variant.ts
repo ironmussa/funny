@@ -41,6 +41,11 @@ export function isScratch(thread: ThreadLike): boolean {
   return !!thread?.isScratch;
 }
 
+/** True for the per-user proactive Pulse thread (`/pulse`). */
+export function isPulse(thread: { source?: string | null } | null | undefined): boolean {
+  return thread?.source === 'pulse';
+}
+
 /**
  * True when the thread's agent runs in its own sandbox (thread-sandboxes): its
  * runner, checkout and model credential live there, not on the project's

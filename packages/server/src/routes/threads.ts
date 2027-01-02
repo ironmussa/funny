@@ -524,6 +524,47 @@ const recoverLostSandbox = createSandboxRecovery({
   launcherFor: (env) => sandboxThreadLauncherFor(env ?? {}),
 });
 
+/**
+ * On a user message to their Pulse thread (`/pulse`), attach the live
+ * `[PULSE INDEX]` (and rotate the SDK session if due) via `precedingPrompt` so
+ * the agent sees up-to-date state while the user's visible message stays clean.
+ */
+async function preparePulseUserFollowUp(c: Context<ServerEnv>, next: Next) {
+  const thread: ServerEnv['Variables']['thread'] | undefined = c.get('thread');
+  const userId = c.get('userId');
+  if (thread && thread.source === 'pulse' && thread.userId === userId) {
+    try {
+      const { isPlainObject, isString } = await import('../lib/value-guards.js');
+      const rawBody: unknown = await c.req.raw.clone().json();
+      if (isPlainObject(rawBody)) {
+        const { preparePulseTurnContext } = await import('../services/pulse/index.js');
+        const indexContext = await preparePulseTurnContext(userId, thread.id);
+        const existingPreceding =
+          'precedingPrompt' in rawBody && isString(rawBody.precedingPrompt)
+            ? `${rawBody.precedingPrompt}\n\n`
+            : '';
+        const nextJson = JSON.stringify({
+          ...rawBody,
+          precedingPrompt: `${existingPreceding}${indexContext}`,
+        });
+        const headers = new Headers(c.req.raw.headers);
+        headers.delete('content-length');
+        Object.defineProperty(c.req, 'raw', {
+          value: new Request(c.req.raw.url, {
+            method: c.req.raw.method,
+            headers,
+            body: nextJson,
+          }),
+          configurable: true,
+        });
+      }
+    } catch {
+      // Malformed body falls through to normal validation downstream.
+    }
+  }
+  await next();
+}
+
 // POST /api/threads/:id/message — send message to running agent.
 // ALLOW-LISTED for steer sharees (thread-sharing-steer): owner OR a sharee
 // whose grant level is `steer`. This is one of only two runner-bound actions a
@@ -537,6 +578,7 @@ threadRoutes.post(
   refuseForgedThreadMessage,
   noteFactoryOwnerFollowUp,
   noteCrewOwnerFollowUp,
+  preparePulseUserFollowUp,
   recoverLostSandbox,
   proxyToRunner,
 );

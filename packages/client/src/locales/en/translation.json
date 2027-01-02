@@ -134,7 +134,8 @@
     "viewToolbar": "View",
     "gridSize": "Grid size: {{size}}",
     "hideNavigator": "Hide sidebar",
-    "showNavigator": "Show sidebar"
+    "showNavigator": "Show sidebar",
+    "pulse": "Pulse"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -3758,7 +3759,8 @@
     "send": "Send to the agent",
     "sendAgain": "Send again",
     "directMenu": "Take messages from other threads directly",
-    "heldIndicator": "A message from another thread is waiting for you to send or discard it"
+    "heldIndicator": "A message from another thread is waiting for you to send or discard it",
+    "fromPulse": "From Pulse"
   },
   "secretRequest": {
     "label": "Secret",

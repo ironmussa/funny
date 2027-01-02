@@ -40,7 +40,9 @@ export type ThreadSource =
   // Started by another agent via `funny_spawn_thread`.
   | 'agent-spawn'
   // Forked from another thread at one of its user messages (runtime `forkThread`).
-  | 'fork';
+  | 'fork'
+  // Persistent per-user proactive briefing & coordination thread (`/pulse`).
+  | 'pulse';
 
 // ─── Agent ──────────────────────────────────────────────
 /** The bundled providers funny ships with — literal union for autocomplete + exhaustiveness. */

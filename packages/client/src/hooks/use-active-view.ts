@@ -34,10 +34,18 @@ export function useActiveView(): ActiveView {
         ...flags,
         liveColumnsOpen: route.liveColumns,
         workflowsOpen: route.workflows,
+        pulseOpen: route.pulse,
         externalClaudeSessionId: route.externalClaudeSessionId,
         leftView,
       }),
-    [flags, route.liveColumns, route.workflows, route.externalClaudeSessionId, leftView],
+    [
+      flags,
+      route.liveColumns,
+      route.workflows,
+      route.pulse,
+      route.externalClaudeSessionId,
+      leftView,
+    ],
   );
 }
 

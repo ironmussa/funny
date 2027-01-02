@@ -17,6 +17,7 @@ import { useUIStore } from '@/stores/ui-store';
 
 /** The views the view switcher (the app toolbar) opens. */
 export type SwitchableView =
+  | 'pulse'
   | 'threads'
   | 'grid'
   | 'kanban'
@@ -71,7 +72,7 @@ interface ViewPathContext {
 type PathView = Exclude<SwitchableView, 'tests' | 'grid'>;
 
 /** The views that open at one path, filtered by the project scope. */
-const SCOPED_VIEW_PATHS: Record<Exclude<PathView, 'threads' | 'workflows'>, string> = {
+const SCOPED_VIEW_PATHS: Record<Exclude<PathView, 'threads' | 'workflows' | 'pulse'>, string> = {
   ...LEFT_VIEW_ROUTES,
   analytics: '/analytics',
   artifacts: '/artifacts',
@@ -83,6 +84,7 @@ function pathOfView(
   view: PathView,
   { threadLocation, projectId, projectIds }: ViewPathContext,
 ): string {
+  if (view === 'pulse') return buildPath('/pulse');
   if (view === 'threads') {
     return threadLocation
       ? withLeftView(withoutTestsView(threadLocation), null)

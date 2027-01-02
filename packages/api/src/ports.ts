@@ -1069,6 +1069,19 @@ export interface CodeToursPort {
   generate(userId: string, input: GenerateCodeTourInput): PortResult<GeneratedCodeTourRun>;
 }
 
+export interface PulsePort {
+  state(
+    userId: string,
+    query?: import('@funny/shared/contracts/pulse').PulseIndexQuery,
+  ): PortResult<import('@funny/shared/contracts/pulse').PulseStateResponse>;
+  ensureThread(userId: string): PortResult<{ threadId: string }>;
+  markSeen(
+    userId: string,
+    input: import('@funny/shared/contracts/pulse').PulseMarkSeenInput,
+  ): PortResult<{ marked: number }>;
+  setPaused(userId: string, paused: boolean): PortResult<{ paused: boolean }>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
@@ -1099,6 +1112,7 @@ export interface ApiPorts {
   mcpConnections: McpConnectionsPort;
   storageCleanup: StorageCleanupPort;
   workflowRuns: WorkflowRunsPort;
+  pulse: PulsePort;
   threadAccess: ThreadAccessPort;
   authz: AuthzPort;
 }

@@ -133,7 +133,8 @@
     "viewToolbar": "Vista",
     "gridSize": "Tamaño de la grilla: {{size}}",
     "hideNavigator": "Ocultar barra lateral",
-    "showNavigator": "Mostrar barra lateral"
+    "showNavigator": "Mostrar barra lateral",
+    "pulse": "Pulse"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -3753,7 +3754,8 @@
     "send": "Enviar al agente",
     "sendAgain": "Enviar de nuevo",
     "directMenu": "Recibir mensajes de otros hilos directamente",
-    "heldIndicator": "Un mensaje de otro hilo espera que lo envíes o lo descartes"
+    "heldIndicator": "Un mensaje de otro hilo espera que lo envíes o lo descartes",
+    "fromPulse": "Desde Pulse"
   },
   "secretRequest": {
     "label": "Secreto",

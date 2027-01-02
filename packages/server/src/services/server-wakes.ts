@@ -51,7 +51,13 @@ export async function deliverClaimedWake<Claim, Failure>(
  */
 export async function postServerWake(
   ports: RunnerPorts,
-  wake: { userId: string; threadId: string; content: string; source: ServerMessageSource },
+  wake: {
+    userId: string;
+    threadId: string;
+    content: string;
+    source: ServerMessageSource;
+    disallowedTools?: readonly string[];
+  },
 ): Promise<Result<void, WakeFailure>> {
   return postThreadFollowUp(
     ports,
@@ -59,6 +65,9 @@ export async function postServerWake(
     wake.threadId,
     {
       content: wake.content,
+      ...(wake.disallowedTools && wake.disallowedTools.length > 0
+        ? { disallowedTools: [...wake.disallowedTools] }
+        : null),
       threadMessage: {
         id: `${wake.source}-wake-${crypto.randomUUID()}`,
         fromThreadId: wake.threadId,

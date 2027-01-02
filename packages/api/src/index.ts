@@ -26,6 +26,7 @@ import { pipelinesRouter } from './routers/pipelines.js';
 import { profileRouter } from './routers/profile.js';
 import { projectSecretsRouter } from './routers/project-secrets.js';
 import { projectsRouter } from './routers/projects.js';
+import { pulseRouter } from './routers/pulse.js';
 import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
 import { sandboxesRouter } from './routers/sandboxes.js';
 import { secretRequestsRouter } from './routers/secret-requests.js';
@@ -68,6 +69,7 @@ export const appRouter = router({
   codeTours: codeToursRouter,
   storageCleanup: storageCleanupRouter,
   workflowRuns: workflowRunsRouter,
+  pulse: pulseRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -96,6 +98,7 @@ export type {
   JobsPort,
   McpConnectionsPort,
   PersonalTokensPort,
+  PulsePort,
   SandboxesPort,
   UiStatePort,
   ArtifactsPort,

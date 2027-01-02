@@ -5,7 +5,7 @@
  */
 import type { ServerMessageSource } from '@funny/shared/contracts/thread-messages';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { Factory, MessagesSquare, Network } from 'lucide-react';
+import { Activity, Factory, MessagesSquare, Network } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -53,12 +53,13 @@ export function FromThreadChip({
   );
 }
 
-/** Says a message is funny's own report, not the owner's: of the factory runs or the crew it follows. */
+/** Says a message is funny's own report, not the owner's: of the factory runs, crew, or Pulse. */
 export function FromServerChip({ source }: { source: ServerMessageSource }) {
   const { t } = useTranslation();
   const { Icon, label } = {
     factory: { Icon: Factory, label: t('threadMessages.fromFactory', 'From the factory') },
     crew: { Icon: Network, label: t('threadMessages.fromCrew', 'From funny, about its threads') },
+    pulse: { Icon: Activity, label: t('threadMessages.fromPulse', 'From Pulse') },
   }[source];
   return (
     <span

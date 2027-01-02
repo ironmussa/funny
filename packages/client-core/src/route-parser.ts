@@ -16,6 +16,8 @@ export interface ParsedClientRoute {
   /** The workflows view: of `workflowsProjectId`, or asking which project (`/workflows`). */
   workflows: boolean;
   workflowsProjectId: string | null;
+  /** The per-user proactive Pulse briefing view (`/pulse`). */
+  pulse: boolean;
   liveColumns: boolean;
   addProject: boolean;
   designId: string | null;
@@ -40,6 +42,7 @@ const STATIC_ROUTES = new Set([
   'code-tours',
   'factory',
   'workflows',
+  'pulse',
   'grid',
   'threads',
   'new',
@@ -86,6 +89,7 @@ function blank(orgSlug: string | null): ParsedClientRoute {
     codeTours: false,
     workflows: false,
     workflowsProjectId: null,
+    pulse: false,
     liveColumns: false,
     addProject: false,
     designId: null,
@@ -182,6 +186,7 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
   // `/grid` is the old address of the threads grid, kept for saved links.
   if (path === '/threads' || path === '/grid') return { ...result, liveColumns: true };
   if (path === '/workflows') return { ...result, workflows: true };
+  if (path === '/pulse') return { ...result, pulse: true };
   if (path === '/new') return { ...result, addProject: true };
   if (path === '/scratch/new') return { ...result, scratchNew: true };
   const externalSession = matchPath('/external/claude/:sessionId', path);

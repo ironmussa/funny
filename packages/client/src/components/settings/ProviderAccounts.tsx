@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/toast';
 import { useRunnerProviders } from '@/data/runner/hooks';
 import { refreshRunnerProviders, setActiveBuiltins } from '@/data/runner/queries';
 import { isProviderOff } from '@/hooks/use-runner-provider-groups';
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { api } from '@/lib/api';
 import { systemApi } from '@/lib/api/system';
 
@@ -65,7 +66,7 @@ export function ProviderAccounts() {
             key={rowKey(row)}
             row={row}
             revision={revision}
-            onSetupClosed={() => setRevision((value) => value + 1)}
+            onSetupEnded={() => setRevision((value) => value + 1)}
           />
         ))}
       </div>
@@ -121,24 +122,74 @@ function useAccount({ provider, profileId }: AccountRow, revision: number) {
   return { account, setAccount, error, reload };
 }
 
+const INSTALL_POLL_MS = 1500;
+
+/**
+ * Whether the runner is installing the provider now, asked while `watch` is set:
+ * an install goes on after its dialog is closed. `onEnd` runs when it ends.
+ */
+function useInstallInProgress(
+  provider: AccountProvider,
+  watch: boolean,
+  revision: number,
+  onEnd: () => void,
+): boolean {
+  const [installing, setInstalling] = useState(false);
+  const ended = useStableCallback(onEnd);
+
+  useEffect(() => {
+    if (!watch) return;
+    let stopped = false;
+    let seen = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      const result = await systemApi.providerSetupStatus(provider);
+      if (stopped) return;
+      const now = result.isOk() && result.value.state === 'installing';
+      setInstalling(now);
+      if (now) {
+        seen = true;
+        timer = setTimeout(poll, INSTALL_POLL_MS);
+      } else if (seen) ended();
+    }
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      setInstalling(false);
+    };
+  }, [provider, watch, revision, ended]);
+
+  return installing;
+}
+
 function AccountLine({
   row,
   revision,
-  onSetupClosed,
+  onSetupEnded,
 }: {
   row: AccountRow;
   revision: number;
-  onSetupClosed: () => void;
+  onSetupEnded: () => void;
 }) {
   const { t } = useTranslation();
   const { provider, profileId, profileName } = row;
   const { account, setAccount, error, reload } = useAccount(row, revision);
   const [signingIn, setSigningIn] = useState(false);
-  const [installing, setInstalling] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const label = PROVIDER_DESCRIPTORS[provider].label;
   const key = rowKey(row);
+  const installing = useInstallInProgress(
+    provider,
+    !profileId && !settingUp && account?.state === 'not-installed',
+    revision,
+    () => {
+      onSetupEnded();
+      void refreshRunnerProviders();
+    },
+  );
 
   async function signOut() {
     setSigningOut(true);
@@ -159,26 +210,26 @@ function AccountLine({
           className="text-muted-foreground truncate text-xs"
           data-testid={`provider-account-state-${key}`}
         >
-          {error ?? <AccountSummary account={account} />}
+          {error ?? <AccountSummary account={account} installing={installing} />}
         </p>
       </div>
       <AccountAction
         state={account?.state}
         rowKey={key}
         // One executable serves every profile: only the provider's own row installs it.
-        onInstall={profileId ? undefined : () => setInstalling(true)}
+        onInstall={profileId || installing ? undefined : () => setSettingUp(true)}
         onSignIn={() => setSigningIn(true)}
         onSignOut={() => setConfirming(true)}
       />
       {!profileId && <EnableSwitch provider={provider} label={label} />}
 
-      {installing && (
+      {settingUp && (
         <ProviderSetupDialog
           provider={provider}
           label={label}
           onClose={() => {
-            setInstalling(false);
-            onSetupClosed();
+            setSettingUp(false);
+            onSetupEnded();
           }}
         />
       )}
@@ -255,9 +306,16 @@ function AccountAction({
   );
 }
 
-function AccountSummary({ account }: { account: ProviderAccount | null }) {
+function AccountSummary({
+  account,
+  installing,
+}: {
+  account: ProviderAccount | null;
+  installing: boolean;
+}) {
   const { t } = useTranslation();
   if (!account) return <>{t('providerAccounts.checking', 'Checking…')}</>;
+  if (installing) return <>{t('providerAccounts.state.installing', 'Installing on the runner…')}</>;
   const text = {
     'signed-in': t('providerAccounts.state.signedIn', 'Signed in'),
     'signed-out': t('providerAccounts.state.signedOut', 'Signed out'),

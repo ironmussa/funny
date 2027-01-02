@@ -980,6 +980,47 @@
     "searchRemotes": "Search remotes",
     "noRemotes": "No remotes"
   },
+  "providerSetup": {
+    "title": "Configure {{provider}}",
+    "descriptionProject": "Check and install this provider on your project's runner.",
+    "descriptionDefault": "Check and install this provider on your default runner.",
+    "checking": "Checking runner…",
+    "checkAgain": "Check again",
+    "connect": "Connect {{provider}}",
+    "useTerminal": "Use the terminal",
+    "install": "Install on runner",
+    "installing": "Installing…",
+    "retryInstall": "Retry installation",
+    "installNewer": "Install a newer version on runner",
+    "piSignIn": "Connect Pi, then type /login in the terminal and choose your provider. After signing in, return to your message.",
+    "piInstall": "Install Pi to sign in, then connect and type /login in the terminal to choose your provider.",
+    "version": "Version",
+    "source": "Source",
+    "path": "Path",
+    "unknown": "Unknown",
+    "dropped": "Not offered on this runner until Claude Code is updated:",
+    "droppedModel": "{{model}} needs Claude Code {{version}} or newer",
+    "state": {
+      "missing": "No executable was found on this runner. Install it to continue setup.",
+      "bundled": "An integrated SDK is available. You can install the standalone CLI for terminal login and troubleshooting.",
+      "installed": "The executable is installed on this runner.",
+      "installing": "Installing on the runner… You can close this dialog; installation will continue.",
+      "failed": "Installation did not complete. You can retry.",
+      "manual": "This provider requires manual setup. Follow its installation instructions on the runner or configure its extension in Settings → Providers."
+    },
+    "auth": {
+      "connected": "Connected. You can close this dialog.",
+      "configured": "Credentials are configured. You can close this dialog.",
+      "signIn": "Sign in to continue.",
+      "terminal": "Sign in to continue. Funny will open the login process in its terminal.",
+      "unverified": "Open the terminal to sign in. This provider does not support automatic session verification."
+    },
+    "sources": {
+      "besideExecutable": "Beside the funny executable",
+      "user": "Your own install",
+      "funny": "Installed by funny"
+    }
+  },
   "providerAccounts": {
     "title": "Accounts",
     "description": "The accounts your default runner signs in with. Turning a provider off hides it from the model picker. Claude and Codex threads go on; Grok threads do not start until you turn it on again.",
@@ -995,6 +1036,7 @@
       "signedOut": "Signed out",
       "configured": "Configured with an API key or token",
       "notInstalled": "Not installed on the runner",
+      "installing": "Installing on the runner…",
       "unknown": "Could not check the session"
     },
     "signInTitle": "Sign in to {{provider}}",

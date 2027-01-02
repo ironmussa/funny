@@ -96,6 +96,27 @@ describe('a provider the runner does not have', () => {
     expect(await screen.findByTestId('provider-account-sign-in-claude-p1')).toBeTruthy();
     expect(screen.queryByTestId('provider-account-install-claude')).toBeNull();
   });
+
+  it('follows an install that is still running when its dialog is not open', async () => {
+    mocks.account.mockImplementation((provider: string) =>
+      Promise.resolve(ok({ provider, state: provider === 'grok' ? 'not-installed' : 'signed-in' })),
+    );
+    mocks.setupStatus.mockResolvedValueOnce(ok({ ...setup, state: 'installing' }));
+    mocks.setupStatus.mockResolvedValue(ok({ ...setup, state: 'installed' }));
+    render(<ProviderAccounts />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('provider-account-state-grok').textContent).toBe(
+        'Installing on the runner…',
+      ),
+    );
+    expect(screen.queryByTestId('provider-account-install-grok')).toBeNull();
+
+    mocks.account.mockImplementation((provider: string) =>
+      Promise.resolve(ok({ provider, state: 'signed-out' })),
+    );
+    expect(await screen.findByTestId('provider-account-sign-in-grok')).toBeTruthy();
+  });
 });
 
 describe('ProviderSignInDialog', () => {

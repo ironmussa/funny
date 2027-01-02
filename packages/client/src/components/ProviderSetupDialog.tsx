@@ -1,4 +1,5 @@
 import { isAccountProvider } from '@funny/shared/provider-account';
+import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,23 +16,48 @@ import { refreshRunnerProviders } from '@/data/runner/queries';
 import { systemApi, type ProviderSetupStatus } from '@/lib/api/system';
 import { openProviderLoginTerminal } from '@/lib/open-terminal-tab';
 
-const descriptions: Record<ProviderSetupStatus['state'], string> = {
-  missing: 'No executable was found on this runner. Install it to continue setup.',
-  bundled:
-    'An integrated SDK is available. You can install the standalone CLI for terminal login and troubleshooting.',
-  installed: 'The executable is installed on this runner.',
-  installing: 'Installing on the runner… You can close this dialog; installation will continue.',
-  failed: 'Installation did not complete. You can retry.',
-  manual:
-    'This provider requires manual setup. Follow its installation instructions on the runner or configure its extension in Settings → Providers.',
-};
+function stateText(t: TFunction, state: ProviderSetupStatus['state']): string {
+  return {
+    missing: t(
+      'providerSetup.state.missing',
+      'No executable was found on this runner. Install it to continue setup.',
+    ),
+    bundled: t(
+      'providerSetup.state.bundled',
+      'An integrated SDK is available. You can install the standalone CLI for terminal login and troubleshooting.',
+    ),
+    installed: t('providerSetup.state.installed', 'The executable is installed on this runner.'),
+    installing: t(
+      'providerSetup.state.installing',
+      'Installing on the runner… You can close this dialog; installation will continue.',
+    ),
+    failed: t('providerSetup.state.failed', 'Installation did not complete. You can retry.'),
+    manual: t(
+      'providerSetup.state.manual',
+      'This provider requires manual setup. Follow its installation instructions on the runner or configure its extension in Settings → Providers.',
+    ),
+  }[state];
+}
 
-function authDescription(auth: ProviderSetupStatus['auth']): string {
-  if (auth === 'connected') return 'Connected. You can return to your message.';
-  if (auth === 'configured') return 'Credentials are configured. You can return to your message.';
+/** `inFunny`: the provider signs in with funny's own dialog, not in a terminal. */
+function authText(t: TFunction, auth: ProviderSetupStatus['auth'], inFunny: boolean): string {
+  if (auth === 'connected')
+    return t('providerSetup.auth.connected', 'Connected. You can close this dialog.');
+  if (auth === 'configured')
+    return t(
+      'providerSetup.auth.configured',
+      'Credentials are configured. You can close this dialog.',
+    );
+  if (inFunny) return t('providerSetup.auth.signIn', 'Sign in to continue.');
   if (auth === 'required')
-    return 'Sign in to continue. Funny will open the login process in its terminal.';
-  return 'Open the terminal to sign in. This provider does not support automatic session verification.';
+    return t(
+      'providerSetup.auth.terminal',
+      'Sign in to continue. Funny will open the login process in its terminal.',
+    );
+  return t(
+    'providerSetup.auth.unverified',
+    'Open the terminal to sign in. This provider does not support automatic session verification.',
+  );
 }
 
 export function ProviderSetupDialog({
@@ -98,13 +124,23 @@ export function ProviderSetupDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Configure {label}</DialogTitle>
+          <DialogTitle>
+            {t('providerSetup.title', 'Configure {{provider}}', { provider: label })}
+          </DialogTitle>
           <DialogDescription>
-            Check and install this provider on your {projectId ? 'project’s' : 'default'} runner.
+            {projectId
+              ? t(
+                  'providerSetup.descriptionProject',
+                  "Check and install this provider on your project's runner.",
+                )
+              : t(
+                  'providerSetup.descriptionDefault',
+                  'Check and install this provider on your default runner.',
+                )}
           </DialogDescription>
         </DialogHeader>
         <p role="status" className="text-sm">
-          {status ? descriptions[status.state] : 'Checking runner…'}
+          {status ? stateText(t, status.state) : t('providerSetup.checking', 'Checking runner…')}
         </p>
         {(error || status?.error) && (
           <p role="alert" className="text-destructive text-sm">
@@ -114,14 +150,22 @@ export function ProviderSetupDialog({
         {status?.path && <ClaudeExecutableDetails status={status} />}
         {status?.state === 'installed' && (
           <p className="text-sm">
-            {reauthenticate ? t('thread.providerAuthExpired') : authDescription(status.auth)}
+            {reauthenticate
+              ? t('thread.providerAuthExpired')
+              : authText(t, status.auth, isAccountProvider(provider))}
           </p>
         )}
         {provider === 'pi' && (reauthenticate || status?.auth === 'required') && (
           <p className="text-sm">
             {status?.loginCommand
-              ? 'Connect Pi, then type /login in the terminal and choose your provider. After signing in, return to your message.'
-              : 'Install Pi to sign in, then connect and type /login in the terminal to choose your provider.'}
+              ? t(
+                  'providerSetup.piSignIn',
+                  'Connect Pi, then type /login in the terminal and choose your provider. After signing in, return to your message.',
+                )
+              : t(
+                  'providerSetup.piInstall',
+                  'Install Pi to sign in, then connect and type /login in the terminal to choose your provider.',
+                )}
           </p>
         )}
         <SetupActions
@@ -149,26 +193,30 @@ export function ProviderSetupDialog({
   );
 }
 
-const SOURCE_LABELS: Record<NonNullable<ProviderSetupStatus['source']>, string> = {
-  env: 'CLAUDE_BINARY_PATH',
-  'beside-executable': 'Beside the funny executable',
-  user: 'Your own install',
-  funny: 'Installed by funny',
-};
+function sourceText(t: TFunction, source: ProviderSetupStatus['source']): string {
+  if (!source) return t('providerSetup.unknown', 'Unknown');
+  return {
+    env: 'CLAUDE_BINARY_PATH',
+    'beside-executable': t('providerSetup.sources.besideExecutable', 'Beside the funny executable'),
+    user: t('providerSetup.sources.user', 'Your own install'),
+    funny: t('providerSetup.sources.funny', 'Installed by funny'),
+  }[source];
+}
 
 /** Which Claude Code the runner uses: path, version, where it came from, and what it cannot run. */
 function ClaudeExecutableDetails({ status }: { status: ProviderSetupStatus }) {
+  const { t } = useTranslation();
   const dropped = status.droppedModels ?? [];
   return (
     <div className="space-y-2 text-sm" data-testid="provider-setup-executable">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        <dt className="text-muted-foreground">Version</dt>
-        <dd data-testid="provider-setup-executable-version">{status.version ?? 'Unknown'}</dd>
-        <dt className="text-muted-foreground">Source</dt>
-        <dd data-testid="provider-setup-executable-source">
-          {status.source ? SOURCE_LABELS[status.source] : 'Unknown'}
+        <dt className="text-muted-foreground">{t('providerSetup.version', 'Version')}</dt>
+        <dd data-testid="provider-setup-executable-version">
+          {status.version ?? t('providerSetup.unknown', 'Unknown')}
         </dd>
-        <dt className="text-muted-foreground">Path</dt>
+        <dt className="text-muted-foreground">{t('providerSetup.source', 'Source')}</dt>
+        <dd data-testid="provider-setup-executable-source">{sourceText(t, status.source)}</dd>
+        <dt className="text-muted-foreground">{t('providerSetup.path', 'Path')}</dt>
         <dd className="font-mono break-all" data-testid="provider-setup-executable-path">
           {status.path}
         </dd>
@@ -185,12 +233,16 @@ function ClaudeExecutableDetails({ status }: { status: ProviderSetupStatus }) {
       {dropped.length > 0 && (
         <div data-testid="provider-setup-executable-dropped">
           <p className="text-muted-foreground">
-            Not offered on this runner until Claude Code is updated:
+            {t('providerSetup.dropped', 'Not offered on this runner until Claude Code is updated:')}
           </p>
           <ul className="list-disc pl-5">
             {dropped.map((d) => (
               <li key={d.model} data-testid={`provider-setup-dropped-${d.model}`}>
-                {d.model} needs Claude Code {d.needs} or newer
+                {t(
+                  'providerSetup.droppedModel',
+                  '{{model}} needs Claude Code {{version}} or newer',
+                  { model: d.model, version: d.needs },
+                )}
               </li>
             ))}
           </ul>
@@ -221,10 +273,11 @@ function SetupActions({
   onClose: () => void;
   onSignIn?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex justify-end gap-2">
       <Button variant="outline" disabled={pending} onClick={onCheck}>
-        Check again
+        {t('providerSetup.checkAgain', 'Check again')}
       </Button>
       <ConnectActions
         status={status}
@@ -277,10 +330,12 @@ function ConnectActions({
   onSignIn?: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   if (!status) return null;
   const signedIn = status.auth === 'connected' || status.auth === 'configured';
   if (signedIn && !reauthenticate) return null;
   const terminal = status.loginCommand && projectId;
+  const connect = t('providerSetup.connect', 'Connect {{provider}}', { provider: label });
   return (
     <>
       {terminal && (
@@ -292,28 +347,29 @@ function ConnectActions({
               projectId,
               command: status.loginCommand!,
               shell: status.loginShell ?? 'default',
-              label: `Connect ${label}`,
+              label: connect,
             });
             onClose();
           }}
         >
-          {onSignIn ? 'Use the terminal' : `Connect ${label}`}
+          {onSignIn ? t('providerSetup.useTerminal', 'Use the terminal') : connect}
         </Button>
       )}
       {onSignIn && status.state === 'installed' && (
         <Button data-testid="provider-setup-sign-in" onClick={onSignIn}>
-          Connect {label}
+          {connect}
         </Button>
       )}
     </>
   );
 }
 
-function installLabel(state: ProviderSetupStatus['state']): string {
-  if (state === 'failed') return 'Retry installation';
+function installLabel(t: TFunction, state: ProviderSetupStatus['state']): string {
+  if (state === 'failed') return t('providerSetup.retryInstall', 'Retry installation');
   // Shown for an installed executable only when it is too old.
-  if (state === 'installed') return 'Install a newer version on runner';
-  return 'Install on runner';
+  if (state === 'installed')
+    return t('providerSetup.installNewer', 'Install a newer version on runner');
+  return t('providerSetup.install', 'Install on runner');
 }
 
 function InstallAction({
@@ -325,18 +381,19 @@ function InstallAction({
   pending: boolean;
   onInstall: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   if (!status?.installable) return null;
   // An installed executable that is too old can still be replaced by funny's own copy.
   if (status.state === 'installed' && !status.updateOffered) return null;
   const installing = pending || status.state === 'installing';
-  const label = installLabel(status.state);
+  const label = installLabel(t, status.state);
   return (
     <Button
       data-testid="provider-setup-install"
       disabled={installing}
       onClick={() => void onInstall()}
     >
-      {installing ? 'Installing…' : label}
+      {installing ? t('providerSetup.installing', 'Installing…') : label}
     </Button>
   );
 }

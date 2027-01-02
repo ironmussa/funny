@@ -979,6 +979,47 @@
     "searchRemotes": "Buscar remotos",
     "noRemotes": "Sin remotos"
   },
+  "providerSetup": {
+    "title": "Configurar {{provider}}",
+    "descriptionProject": "Comprueba e instala este proveedor en el runner de tu proyecto.",
+    "descriptionDefault": "Comprueba e instala este proveedor en tu runner predeterminado.",
+    "checking": "Comprobando el runner…",
+    "checkAgain": "Comprobar de nuevo",
+    "connect": "Conectar {{provider}}",
+    "useTerminal": "Usar la terminal",
+    "install": "Instalar en el runner",
+    "installing": "Instalando…",
+    "retryInstall": "Reintentar la instalación",
+    "installNewer": "Instalar una versión más reciente en el runner",
+    "piSignIn": "Conecta Pi, escribe /login en la terminal y elige tu proveedor. Después de iniciar sesión, vuelve a tu mensaje.",
+    "piInstall": "Instala Pi para iniciar sesión; luego conéctalo y escribe /login en la terminal para elegir tu proveedor.",
+    "version": "Versión",
+    "source": "Origen",
+    "path": "Ruta",
+    "unknown": "Desconocido",
+    "dropped": "No se ofrecen en este runner hasta que se actualice Claude Code:",
+    "droppedModel": "{{model}} necesita Claude Code {{version}} o posterior",
+    "state": {
+      "missing": "No se encontró ningún ejecutable en este runner. Instálalo para continuar.",
+      "bundled": "Hay un SDK integrado. Puedes instalar el CLI independiente para iniciar sesión en la terminal y resolver problemas.",
+      "installed": "El ejecutable está instalado en este runner.",
+      "installing": "Instalando en el runner… Puedes cerrar este diálogo; la instalación continuará.",
+      "failed": "La instalación no terminó. Puedes reintentarla.",
+      "manual": "Este proveedor requiere configuración manual. Sigue sus instrucciones de instalación en el runner o configura su extensión en Configuración → Providers."
+    },
+    "auth": {
+      "connected": "Conectado. Puedes cerrar este diálogo.",
+      "configured": "Las credenciales están configuradas. Puedes cerrar este diálogo.",
+      "signIn": "Inicia sesión para continuar.",
+      "terminal": "Inicia sesión para continuar. Funny abrirá el inicio de sesión en su terminal.",
+      "unverified": "Abre la terminal para iniciar sesión. Este proveedor no permite comprobar la sesión automáticamente."
+    },
+    "sources": {
+      "besideExecutable": "Junto al ejecutable de funny",
+      "user": "Tu propia instalación",
+      "funny": "Instalado por funny"
+    }
+  },
   "providerAccounts": {
     "title": "Cuentas",
     "description": "Las cuentas con las que tu runner predeterminado inicia sesión. Desactivar un proveedor lo oculta del selector de modelos. Los hilos de Claude y Codex siguen; los de Grok no arrancan hasta que lo actives de nuevo.",
@@ -994,6 +1035,7 @@
       "signedOut": "Sin sesión",
       "configured": "Configurado con una API key o un token",
       "notInstalled": "No instalado en el runner",
+      "installing": "Instalando en el runner…",
       "unknown": "No se pudo comprobar la sesión"
     },
     "signInTitle": "Iniciar sesión en {{provider}}",

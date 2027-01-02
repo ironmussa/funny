@@ -5,12 +5,17 @@ import { err, ok } from 'neverthrow';
 
 import { ProviderSetupDialog } from '@/components/ProviderSetupDialog';
 
+import { mockT } from '../helpers/mock-i18n';
+
 const mocks = (() => ({
   status: vi.fn(),
   install: vi.fn(),
   fetch: vi.fn(),
   terminal: vi.fn(),
 }))();
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
+}));
 mock.module('@/lib/api/system', () => ({
   systemApi: { providerSetupStatus: mocks.status, installProviderTool: mocks.install },
 }));
@@ -186,8 +191,18 @@ it('shows a verified session without asking for another login', async () => {
   render(
     <ProviderSetupDialog provider="opencode" label="opencode" projectId="p1" onClose={vi.fn()} />,
   );
-  await screen.findByText('Connected. You can return to your message.');
+  await screen.findByText('Connected. You can close this dialog.');
   expect(screen.queryByRole('button', { name: 'Connect opencode' })).toBeNull();
+});
+
+it('does not send a provider that signs in inside funny to the terminal', async () => {
+  mocks.status.mockResolvedValue(
+    ok({ ...missing, provider: 'grok', state: 'installed', auth: 'unknown' }),
+  );
+  render(<ProviderSetupDialog provider="grok" label="Grok" onClose={vi.fn()} />);
+  await screen.findByText('Sign in to continue.');
+  expect(screen.getByTestId('provider-setup-sign-in').textContent).toBe('Connect Grok');
+  expect(screen.queryByText(/terminal/)).toBeNull();
 });
 
 it('guides Pi installation and opens its login terminal after installation', async () => {
@@ -239,6 +254,6 @@ it.each(['connected', 'configured'])(
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: 'p1', command: 'login' }),
     );
-    expect(screen.queryByText('Connected. You can return to your message.')).toBeNull();
+    expect(screen.queryByText('Connected. You can close this dialog.')).toBeNull();
   },
 );

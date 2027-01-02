@@ -20,6 +20,15 @@ The system SHALL show, for Claude, Codex and Grok, whether the runner's CLI is s
 - **WHEN** the runner has an API key or token for the provider and no session
 - **THEN** the row shows that it is configured by a key and offers no sign-out
 
+### Requirement: Installing a missing provider
+
+The row of a provider that is not installed on the runner SHALL offer to install it, and SHALL show the resulting state without a page reload, also when the install dialog is closed before the install ends.
+
+#### Scenario: Dialog closed during the install
+
+- **WHEN** the user closes the dialog while the runner installs the provider
+- **THEN** the row shows that it is installing, and then offers to sign in
+
 ### Requirement: Device code sign-in
 
 For Codex and Grok the system SHALL show a verification link and a one-time code to enter on the provider's page, and SHALL update the account state when the provider confirms.

@@ -135,4 +135,9 @@ describe('parseGitVersion', () => {
     expect(parseGitVersion('git version 2.39.3 (Apple Git-146)')).toEqual([2, 39]);
     expect(parseGitVersion('nonsense')).toBeNull();
   });
+
+  test('takes from bgit the version of git it works like', () => {
+    expect(parseGitVersion('bgit version 0.1.0 (works like git 2.98.0)')).toEqual([2, 98]);
+    expect(parseGitVersion('bgit version 3.1.0')).toBeNull();
+  });
 });

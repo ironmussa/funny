@@ -43,9 +43,14 @@ export type BranchConflictReport =
       fetched: boolean;
     };
 
-/** `[major, minor]` from `git version 2.43.0` (or `git version 2.39.3 (Apple Git-146)`). */
+/**
+ * `[major, minor]` from `git version 2.43.0` (or `git version 2.39.3 (Apple Git-146)`).
+ * For bgit it is the git it works like, not its own version: `bgit version 0.1.0 (works like git 2.98.0)`.
+ */
 export function parseGitVersion(text: string): [number, number] | null {
-  const match = /git version (\d+)\.(\d+)/.exec(text);
+  const match =
+    /^bgit version .*\(works like git (\d+)\.(\d+)/m.exec(text) ??
+    /\bgit version (\d+)\.(\d+)/.exec(text);
   return match ? [Number(match[1]), Number(match[2])] : null;
 }
 
